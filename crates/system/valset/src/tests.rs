@@ -1,5 +1,6 @@
 // The program natively over `program::MockHost`, at its own boundary.
 
+use ::program::implements::Called;
 use ::program::{Env, Error, MockHost, Origin, Principal, Program, code};
 use identity_contract::mock::HostIdentity as _;
 
@@ -11,7 +12,7 @@ use store::PageRequest;
 
 use crate::{
     Adopted, Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Membership, Motion, Op, Outcome,
-    Pending, Query, QueryPolicy, Reply, Role, Valset, Voted, Waiting,
+    Pending, Query, QueryPolicy, Reply, Role, Valset, VoteCame, VoteEnd, Voted, Waiting,
 };
 
 mod asked;
@@ -126,7 +127,7 @@ const LISTENER: &str = "acme/subscriptions";
 fn votes_heard(store: &MockHost, voter: u8, height: u64, motion: Motion) -> Result<(), Error> {
     let env = Env {
         height,
-        roles: MockHost::roles_with(subscriptions_contract::ROLE, LISTENER),
+        roles: MockHost::roles_with(subscriptions_trait::NAME, LISTENER),
         ..env(Origin::Signed(key(voter)))
     };
     store.attempt(|| Valset::execute(&store.exec(env), Op::Vote(motion)))
@@ -151,8 +152,12 @@ fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
 fn announced(store: &MockHost) -> Vec<(String, Adopted)> {
     let told = told_apart(store).into_iter();
     let announced = told.filter(|(target, _)| target == LISTENER);
-    let read = announced.map(|(_, payload)| match abi::decode(&payload).unwrap() {
-        subscriptions_contract::Op::Announce(mut said) => {
+    let opened = |payload: &[u8]| Called::opened::<subscriptions_trait::Op, _>(payload);
+    let read = announced.map(|(_, payload)| match opened(&payload) {
+        Some(subscriptions_trait::Op::Announce {
+            announced: mut said,
+            ..
+        }) => {
             let address = said.addresses.remove(0);
             (address, abi::decode(&said.event).unwrap())
         }
@@ -663,7 +668,7 @@ fn decision(store: &MockHost, motion: &Motion) -> Option<Outcome> {
 
 fn answered(store: &MockHost, seq: u64, outcome: ::program::Outcome) {
     let env = ::program::Env {
-        roles: MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM),
+        roles: MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM),
         ..env(Origin::Program(MockHost::role(abi::role::PROGRAMS)))
     };
     let id = ::program::MessageId {
@@ -674,7 +679,7 @@ fn answered(store: &MockHost, seq: u64, outcome: ::program::Outcome) {
 }
 
 #[test]
-fn a_passed_role_motion_whose_run_is_refused_is_recorded_and_told_to_approvals() {
+fn a_passed_role_motion_whose_run_is_refused_is_recorded_and_announced() {
     let store = founded();
     let motion = Motion::Role {
         role: abi::role::PROGRAMS.into(),
@@ -692,13 +697,24 @@ fn a_passed_role_motion_whose_run_is_refused_is_recorded_and_told_to_approvals()
     answered(&store, 0, refused);
     assert_eq!(decision(&store, &motion), Some(became.clone()));
     let [(target, payload)] = told_apart(&store).try_into().unwrap();
-    assert_eq!(target, approvals::PROGRAM);
+    assert_eq!(target, subscriptions::PROGRAM);
+    let said = Called::opened::<subscriptions_trait::Op, _>(&payload).unwrap();
+    let subscriptions_trait::Op::Announce { announced, .. } = said else {
+        panic!("{said:?}");
+    };
+    let id = abi::hex(&crate::rules::named(
+        &store.query(env(Origin::Root)),
+        &motion,
+    ));
+    assert_eq!(announced.addresses, [format!("valset/vote/{id}")]);
     assert_eq!(
-        abi::decode::<approvals::Op>(&payload).unwrap(),
-        approvals::Op::Decided {
+        abi::decode::<VoteEnd>(&announced.event).unwrap(),
+        VoteEnd {
             role: abi::role::PROGRAMS.into(),
             op: vec![1],
-            refused: Some("no such change".into()),
+            came: VoteCame::Refused {
+                why: "no such change".into()
+            },
         }
     );
     let ignores_it = ::program::Outcome::Rejected(Error::new(code::INVALID_INPUT, "unknown"));

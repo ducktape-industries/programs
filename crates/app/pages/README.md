@@ -279,20 +279,20 @@ An edit whose wish already stands writes nothing, and its event is still told, s
 - **An edit entry in the page's conversation.** A run that opens while the page's newest run is another's, or while the page has none, leaves one `edit` notice there, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`: one entry each time the page's editor changes.
 - **`WriteMarkdown`** reads with `markdown::read`, the reader the view's paste uses too, and lands as one `Edit` would: `Insert`s, and a `SetChecked` for each ticked to-do. It counts from one past the higher of `highest/` and the page's highest block. Markdown that reads as no blocks writes nothing. A duck:// link in it is kept as ducklink spells it, however it was typed (`crates/lib/typed-link`), and so is one a person types in the view. An email address, bare or behind words, is a link to `mailto:` and itself, whatever subject or words were typed after it.
 - **`Reword`** splices no more than differs (`reword.rs`), so a mention, a style or another writer's words beside the change stay, and lands through the same path, history and feed as `Edit`.
-- **Who is told of a mention.** An edit that changes the set of accounts a block's marks mention tells the notifications role (attribution, where a founding seats it) that block's whole set as one `Report` (object `block` `<page>.<block>`, revision the edit's seq), the sender left out unless the block already mentioned them. The role records only who was added or withdrawn, so a mention that stays through later edits is told once. A version's note is one `Report` (object `version` `<page>.v<n>`) for the accounts it names. Both go at the strength of an account's act (alert), and `Words` words each. Other edits wake no one.
+- **Who is told of a mention.** An edit that changes the set of accounts a block's marks mention tells the notifications role (attribution, where a founding seats it) that block's whole set in one report (object `block` `<page>.<block>`), the sender left out unless the block already mentioned them. The role records only who was added or withdrawn, so a mention that stays through later edits is told once. A version's note is one report (object `version` `<page>.v<n>`) for the accounts it names. Both go at the strength of an account's act (alert), and `Notifier::words` words each. Other edits wake no one.
 - **`RemovePage`** writes one `removed` row, that row's place in `removed-newest/` and its `alone/` row, and nothing else. conversations is told to read the page's access again, which closes its conversation to posts, and the program filling the hierarchy role that it ended, so it leaves the workspace; the entries filed under it are Ungrouped, or, under a page in a Personal Workspace, take its place there and stay its owner's alone. A removal from before removals took their page alone also hid each page under it, by the `parent` those pages' rows were left with. As the workspace is told where a page sat (the walk "pages in the workspace"), its parent is let go and a page hidden so gets a `removed` row of its own; until then its parent hides it.
 - **`BringBack`** takes away what the removal wrote. Whoever was told of the removal is told of the return: conversations reads the page's access again, the live room of a page everyone reads opens again, and the program filling the hierarchy role files it where it sat (its `bring_back`; `crates/app/hierarchy/README.md`, Brought back). **Set hierarchy before pages**: one that knows no `bring_back` refuses it, and the page then stays removed whole. A page kept in someone's Personal Workspace is no page at all to anyone else, in the refusal too.
 - **`PrepareLive`** opens the live room `page/<id>`: each account speaks under `at/<its own number>/` alone and all of it is heard by whoever reads the page. What a track is called and what one object on it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same people. A view sends it when the node answers that the room is not open yet, so it is sent once in a page's life.
-- **`CarryOn`** walks `MOVES` in `src/upgrade.rs` (`crates/sdk/moves`). "pages in the workspace" registers each live page with the program filling the hierarchy role, each with the pages an earlier build kept under it in `tree/`, in their order, and lets go of what it told in the same run, so a page someone has taken out since is never put back; its last run sends `RegistersAll`, so the workspace may sweep the entries of pages removed before. "who reads a kept page" has conversations read each kept page's access again (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal Workspace stays open to anyone until then. "removed pages by who may bring them back" notes in `removed-newest/` what was removed before that row was kept; until it has, `Removed` leaves those out.
+- **`CarryOn`** walks `MOVES` in `src/upgrade.rs` (`crates/sdk/moves`). "pages in the workspace" registers each live page with the program filling the hierarchy role, each with the pages an earlier build kept under it in `tree/`, in their order, and lets go of what it told in the same run, so a page someone has taken out since is never put back; its last run says it told all (`told_all`), so the workspace may sweep the entries of pages removed before. "who reads a kept page" has conversations read each kept page's access again (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal Workspace stays open to anyone until then. "removed pages by who may bring them back" notes in `removed-newest/` what was removed before that row was kept; until it has, `Removed` leaves those out.
 
-`init` registers pages with conversations as a program whose pages are discussed there, and `upgraded` does again as its code changes: its hooks (`Discussable`, `MayPost`, `Label`, `Link`, `PartLabel`, `PlaceOf`, `LinkPlace`, `Hearing`, and the hand stream while pages holds notes from before) and its switches (`NotifyParent` on, so a block's comment leaves its bare link as an activity row in the page's conversation; `Threads` off, so its conversations take no thread reply). Its keep hooks for the program filling the hierarchy role, `Alone` and `Kept`, and the pages it files follow once that program has landed, where both come together.
+`init` registers pages with conversations as a program whose pages are discussed there, and `upgraded` does again as its code changes: its hooks (`Discussable`, `MayPost`, `Label`, `Link`, `PartLabel`, `PlaceOf`, `LinkPlace`, `Hearing`, and the hand stream while pages holds notes from before) and its switches (`NotifyParent` on, so a block's comment leaves its bare link as an activity row in the page's conversation; `Threads` off, so its conversations take no thread reply). The pages it files follow once the program filling the hierarchy role has landed, where both come together. That program asks and tells pages by the `personal` trait which page is one account's alone (`src/by_trait.rs`).
 
 ## Pages kept in a Personal Workspace
 
 A page filed in a Personal Workspace (`crates/app/hierarchy/README.md`, Kept folders) is read and
 changed by that workspace's owner alone. pages keeps a row of its own for each such page
-(`hierarchy_contract::keeping`, `keeper/`): when the workspace sends `Kept` for one that went in or came
-out, pages asks it who keeps the page and writes the answer. So who fills the hierarchy role later,
+(`personal_trait::keeping`, `keeper/`): when one goes in or comes out, the workspace
+tells pages whom it is kept for (the `personal` trait's `kept`) and pages writes that. So who fills the hierarchy role later,
 or that none does, opens no page. `keepers-learned` says how far pages has read what was filed
 before it kept rows: each op learns the next twenty, and a page not learned yet is asked of the
 workspace, or, with no program in the role to ask, read by the chain alone. pages decides at its
@@ -306,17 +306,17 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
   `PagesOf`, `Search`, `LinksFound`, `Behind`, `Removed`) leaves it out, and `LinkPreviews` answers no title
   for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
-  owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
+  owner alone, so its conversation is the owner's alone; what the workspace tells (`kept`) has pages retell
   conversations as it goes in or comes out;
-- `Presence` answers its owner null, `PrepareLive` is refused, and `Kept` ends the page's live room
+- `Presence` answers its owner null, `PrepareLive` is refused, and `kept` ends the page's live room
   as the page goes in and opens it as it comes out, so who is on a kept page is told to nobody.
 
 A page made under a private page before the workspace filed pages as they are made is read by
 everyone until its maker files it, and so is a page left under a private page that was deleted before
-`Kept` went on answering for what had ended. Nothing in the state tells either from a page meant to
+the workspace went on answering for what had ended. Nothing in the state tells either from a page meant to
 be shared, so no upgrade files them.
 
-`Alone { rest, account }` is the workspace's question before a page goes in: the account made the
+`is_alone`, of the `personal` trait, is the workspace's question before a page goes in: the account made the
 page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its
 `written-through/` row is short of its seq, until the walk "writers" reads the edits in between). Of the hooks
 conversations asks, `Discussable`, `MayPost`, `Hearing`, `PartLabel`, `PlaceOf` and, for the page
@@ -326,8 +326,8 @@ conversation, so no one but pages knows its readers, and `Label` of one checks t
 Which account keeps a page is therefore visible to anyone; its title and text are not.
 `Link`, `LinkPlace`, `Held`, `Holds` and `Shapes`, by hash, name no page's content and answer anyone. The boundary itself
 (whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
-`hierarchy_contract::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
-addresses, `Alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads
+`personal_trait::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
+addresses, `is_alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads
 every page.
 
 ## How its queries read

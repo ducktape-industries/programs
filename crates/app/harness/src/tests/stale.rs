@@ -185,7 +185,7 @@ fn a_post_is_refused_only_by_burying_its_thread(post: Spot) {
         }
         let row = landed.unwrap_or_else(|| panic!("{text}: {arrivals:?}"));
         assert_eq!(row.author, Principal::Account(rig.world.agent));
-        assert_eq!(crate::rooms::room(&row), rig.channel(post));
+        assert_eq!(crate::rooms::room(&message_of(&row)), rig.channel(post));
         assert_eq!(row.thread, root(post));
         assert_eq!(row.blocks, ::conversations::parse_message("first"));
         if !rig.stale {

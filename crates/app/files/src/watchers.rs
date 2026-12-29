@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply};
 use store::ends::WaitEnd;
-use subscriptions_contract::Op;
+use subscriptions_trait::Announced;
 
 use crate::SnapshotRow;
 use crate::commit::ReadBy;
@@ -33,9 +33,6 @@ pub(crate) fn announce(
     left_to_open: &BTreeSet<Vec<String>>,
     read_by: ReadBy,
 ) -> Result<(), Error> {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let readers = match read_by {
         ReadBy::PersonalFolder(_) => return Ok(()),
         ReadBy::PersonalFolderItself => Some(Vec::new()),
@@ -60,7 +57,7 @@ pub(crate) fn announce(
     if addresses.is_empty() {
         return Ok(());
     }
-    let announced = subscriptions_contract::Announced {
+    let announced = Announced {
         addresses,
         kind: "changed".to_owned(),
         by,
@@ -71,11 +68,7 @@ pub(crate) fn announce(
         related: Vec::new(),
         event: abi::encode(row),
     };
-    let announce = match readers {
-        Some(readers) => Op::AnnounceTo { announced, readers },
-        None => Op::Announce(announced),
-    };
-    ctx.emit(subscriptions, &announce, Reply::Wanted);
+    subscriptions_trait::announce(ctx, announced, readers);
     Ok(())
 }
 

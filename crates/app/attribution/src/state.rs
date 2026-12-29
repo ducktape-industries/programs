@@ -1,7 +1,8 @@
 //! Everything attribution keeps: each object's relations and the change that added each, every change,
-//! when it was recorded and its indexes, the programs changes are handed to, who words and draws each
-//! reporter's notices, who has panels to show and who has something that waits on an account, what each
-//! account asked to be alerted of and how far it has read, sealed.
+//! when it was recorded and its indexes, the programs changes are handed to and the work one of them
+//! could not take yet, who words and draws each reporter's notices, who has panels to show and who has
+//! something that waits on an account, what each account asked to be alerted of and how far it has
+//! read, sealed.
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
@@ -26,8 +27,14 @@ pub const ADDED: Map<ObjectKey, Vec<(AccountNumber, Reason, u64)>> = Map::new("a
 pub const TIMES: Map<u64, u64> = Map::new("time/");
 pub const OF: Set<(ProgramId, String, String, u64)> = Set::new("of/");
 pub const REGISTERED: Map<ProgramId, Vec<u8>> = Map::new("registered/");
+/// The changes that give an agent work or take it back, told while the program that acts for it was
+/// handed changes as it registered: by the trait alone does one take work from them.
+pub const UNTAKEN: Set<(ProgramId, u64)> = Set::new("untaken/");
 pub const WORDS: Map<ProgramId, Worder> = Map::new("words/");
 pub type Worder = (ProgramId, WordsAsk, Later<bool>);
+/// The programs that report by the `notifications` trait, each of which answers the `notifier`
+/// trait: what it said of its queries before stands no longer.
+pub const NOTIFIERS: Set<ProgramId> = Set::new("notifier/");
 pub const PANELS: Map<ProgramId, PanelsAsk> = Map::new("panels/");
 pub const ASKS: Map<ProgramId, PanelsAsk> = Map::new("asks/");
 pub const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");

@@ -1,0 +1,553 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Actor",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Actor__Account"
+            ],
+            [
+              1,
+              "Key",
+              "Actor__Key"
+            ],
+            [
+              2,
+              "Program",
+              "Actor__Program"
+            ],
+            [
+              3,
+              "System",
+              "Actor__System"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Actor__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__Key",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__System",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Noted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "reason",
+                "Reason"
+              ],
+              [
+                "detail",
+                "Vec<u8>"
+              ],
+              [
+                "strength",
+                "Option<Strength>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Object",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Report",
+              "Op__Report"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reports",
+                "Vec<Report>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Strength>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Strength"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Concerned",
+              "Query__Concerned"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Concerned",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "object",
+                "Object"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reason",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mention",
+              "Reason__Mention"
+            ],
+            [
+              1,
+              "Authorship",
+              "Reason__Authorship"
+            ],
+            [
+              2,
+              "Ownership",
+              "Reason__Ownership"
+            ],
+            [
+              3,
+              "Assignment",
+              "Reason__Assignment"
+            ],
+            [
+              4,
+              "Credit",
+              "Reason__Credit"
+            ],
+            [
+              5,
+              "Result",
+              "Reason__Result"
+            ],
+            [
+              6,
+              "Report",
+              "Reason__Report"
+            ],
+            [
+              7,
+              "Defined",
+              "Reason__Defined"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reason__Assignment",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Authorship",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Credit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Defined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reason__Mention",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Ownership",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Report",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Result",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Relation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "reason",
+                "Reason"
+              ],
+              [
+                "detail",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Concerned",
+              "Reply__Concerned"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Concerned",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Relation>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "object",
+                "Object"
+              ],
+              [
+                "actor",
+                "Actor"
+              ],
+              [
+                "relations",
+                "Vec<Noted>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Strength",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ring",
+              "Strength__Ring"
+            ],
+            [
+              1,
+              "Alert",
+              "Strength__Alert"
+            ],
+            [
+              2,
+              "Present",
+              "Strength__Present"
+            ],
+            [
+              3,
+              "Quiet",
+              "Strength__Quiet"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Strength__Alert",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Present",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Ring",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Noted>",
+      {
+        "sequence": {
+          "elements": "Noted",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Relation>",
+      {
+        "sequence": {
+          "elements": "Relation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Report>",
+      {
+        "sequence": {
+          "elements": "Report",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

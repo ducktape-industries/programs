@@ -1,8 +1,10 @@
 //! The rows earlier builds kept, which an upgrade walks: offers and runs are brought to what this build
-//! reads, and runs still stopping are ended.
+//! reads, the runs that are checks are told of as every run is, and runs still stopping are ended.
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use forge_ci_contract::runner::RunEvent;
+use halo_queue::Delivery;
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
@@ -51,6 +53,41 @@ pub(crate) enum Stage {
 pub(crate) const OFFERED: Map<Vec<u8>, LabeledOwnersOffer> = Map::new("offered/");
 pub(crate) const UNREPORTED: Set<(Vec<u8>, u64)> = Set::new("unreported/");
 pub(crate) const STOPPING: Set<u64> = Set::new("stopping/");
+
+/// The runs that are a check of forge-ci's, kept while compute claimed and reported each itself. Each
+/// is told of from now on as any other run is, by the op forge-ci hears of its runs with.
+pub(crate) const CHECK_OF: Map<u64, u64> = Map::new("check_of/");
+pub(crate) const RUN_OF: Map<(AccountNumber, u64), u64> = Map::new("run_of/");
+pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
+
+/// What the events of the run of `check` follow: forge-ci's op up to its event.
+fn told_of(check: u64) -> Vec<u8> {
+    let event = RunEvent {
+        id: 0,
+        seq: 0,
+        data: Vec::new(),
+    };
+    let unsaid = abi::encode(&event).len();
+    let mut op = abi::encode(&forge_ci_contract::Op::Told { check, event });
+    op.truncate(op.len() - unsaid);
+    op
+}
+
+pub(crate) fn told_as_runs(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    let page = PageRequest::first(u64::from(limit));
+    let checks = CHECK_OF.range(ctx, &page)?;
+    for (run, check) in checks.items {
+        let deliver = told_of(check);
+        halo_queue::redeliver(ctx, run, Delivery::Events { deliver })?;
+        CHECK_OF.remove(ctx, &run);
+        UNCLAIMED.remove(ctx, &run);
+    }
+    let by_check = RUN_OF.range(ctx, &page)?;
+    for (check, _) in by_check.items {
+        RUN_OF.remove(ctx, &check);
+    }
+    Ok(checks.next.is_some() || by_check.next.is_some())
+}
 
 pub(crate) fn page(ctx: &ExecCtx, from: Stage, limit: u32) -> Result<Option<Stage>, Error> {
     match from {

@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::{fmt, slice};
 
-use super::{Roots, returned, roots};
+use super::{Roots, TRAITS, is_by_trait, returned, roots, without_traits};
 use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
@@ -108,7 +108,7 @@ pub fn kept(
 }
 
 pub fn grew(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Result<bool, &'static str> {
-    let found = spoken(old, new)?;
+    let found = spoken(&without_traits(old), &without_traits(new))?;
     Ok(found
         .iter()
         .all(|difference| difference.change != Change::Breaking))
@@ -504,6 +504,8 @@ impl Walk<'_> {
                 if old_width != new_width {
                     let what = format!("its tag was {old_width} bytes, is {new_width}");
                     self.note(at, Change::Breaking, what);
+                } else if old_name == TRAITS && new_name == TRAITS {
+                    self.traits(at, old_variants, new_variants);
                 } else {
                     self.variants(at, old_variants, new_variants);
                 }
@@ -668,6 +670,23 @@ impl Walk<'_> {
         self.answers = answers;
     }
 
+    // Each trait's tag is its name's, so which one comes last says nothing.
+    fn traits(&mut self, at: &str, old: &[Variant], new: &[Variant]) {
+        let missing = |one: &[Variant], other: &[Variant]| {
+            let named = |name: &str| other.iter().any(|(_, held, _)| held == name);
+            let names = one.iter().map(|(_, name, _)| name.clone());
+            names.filter(|name| !named(name)).collect::<Vec<_>>()
+        };
+        for name in missing(old, new) {
+            let what = format!("the trait {name} is not implemented");
+            self.note(at, Change::Breaking, what);
+        }
+        for name in missing(new, old) {
+            let what = format!("the trait {name} is implemented");
+            self.note(at, Change::Appended, what);
+        }
+    }
+
     fn returns(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
         let returns = (returning(self.old, was), returning(self.new, is));
         let (old, new) = &returns;
@@ -791,7 +810,8 @@ fn names_the_rest((tag, name, _): &Variant) -> bool {
 }
 
 fn last(variants: &[Variant]) -> Option<i64> {
-    let named = variants.iter().filter(|variant| !names_the_rest(variant));
+    let of_its_own = |variant: &&Variant| !names_the_rest(variant) && !is_by_trait(variant);
+    let named = variants.iter().filter(of_its_own);
     named.map(|(tag, _, _)| *tag).max()
 }
 

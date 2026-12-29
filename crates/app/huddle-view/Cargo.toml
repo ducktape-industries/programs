@@ -47,6 +47,7 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 huddle = { path = "../huddle" }
 chat = { path = "../chat" }
+resource-trait = { path = "../../traits/resource" }
 conversations = { path = "../conversations" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }

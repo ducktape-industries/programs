@@ -1,7 +1,7 @@
 //! What is left of the accounts, as a phone shows it.
 use super::availability::{report, window};
 use super::*;
-use notifications_contract::{Panel, PanelFrame, PanelMark, PanelPiece, PanelsFor};
+use notifier_trait::{Panel, PanelFrame, PanelMark, PanelPiece, PanelsFor};
 
 fn panels(chain: &MockChain) -> Vec<Panel> {
     let of = PanelsFor {

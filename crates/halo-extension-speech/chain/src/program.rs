@@ -15,6 +15,9 @@ pub struct Speech;
 
 impl Program for Speech {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Speech: notifier_trait, resource_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -27,9 +30,9 @@ impl Program for Speech {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
+        programs: &[],
         roles: &[
-            notifications_contract::ROLE,
+            notifications_trait::NAME,
             ::program::abi::role::SCHEDULER,
             ::program::abi::role::OWNERSHIP,
         ],
@@ -55,12 +58,6 @@ impl Program for Speech {
             let config: Config = decoded(PROGRAM, "Config", params)?;
             rules::init(ctx, config)?;
         }
-        crate::told::discuss(ctx);
-        Ok(())
-    }
-
-    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        crate::told::discuss(upgrade.ctx());
         Ok(())
     }
 
@@ -84,14 +81,18 @@ impl Program for Speech {
                 })?)
             }
             Query::Discussable { kind, id } => {
-                Reply::Discussable(crate::told::discussable(ctx, &kind, &id)?)
+                Reply::Discussable(crate::told::access(ctx, &kind, &id)?.map(Into::into))
             }
             Query::MayPost { kind, id, sender } => {
                 Reply::MayPost(crate::told::may_post(ctx, &kind, &id, &sender)?)
             }
-            Query::Hearing { kind, id } => Reply::Hearing(crate::told::hearing(ctx, &kind, &id)?),
+            Query::Hearing { kind, id } => {
+                let access = crate::told::access(ctx, &kind, &id)?;
+                Reply::Hearing(access.and_then(|access| access.hearing))
+            }
             Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
             Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
                 Reply::Words(crate::told::words(ctx, &change.0)?.map(Box::new))
             }
         })

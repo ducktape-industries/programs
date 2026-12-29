@@ -68,15 +68,10 @@ impl<'a> Quoting<'a> {
         if link.chain != *here {
             return None;
         }
-        let (mut resource, Some(seq)) =
-            crate::opened::linked(ctx, &link.program, &link.tail).ok()??
-        else {
+        let (at, Some(seq)) = crate::asked::link(ctx, &link.program, &link.tail).ok()?? else {
             return None;
         };
-        crate::names::Names::stored(ctx)
-            .resource(&mut resource)
-            .ok()?;
-        Some((resource.key(), seq))
+        Some((at.resource.key(), seq))
     }
 
     fn quoting(&self, link: &str, room: String, seq: u64) -> Result<String, Error> {
@@ -94,7 +89,8 @@ impl<'a> Quoting<'a> {
                 .author(&row.author)
                 .to_string()
         });
-        let first = crate::previews::first_line(&crate::voices::in_its_words(self.ctx, row)?);
+        let first =
+            crate::previews::first_line(&crate::voices::in_its_words(self.ctx, row)?.blocks);
         Ok(format!("Quoted message from {author} ({link}): {first}"))
     }
 }

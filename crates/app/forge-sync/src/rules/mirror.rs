@@ -8,7 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use awaits_contract::{Ending, Ends as _, WorkEnd};
-use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
+use crosspond_trait::{Carried, Carrying, Delivery, LinkId};
 use forge_contract::{PackFrom, Received, RefMove, Repo, hash_of};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use gitcore::server::valid_ref_name;
@@ -18,18 +18,13 @@ use protocol::Peer;
 use store::{PageRequest, PageResponse};
 
 use super::{
-    book, exhausted, link_is_open, notice, own_account, port, refs_after, repo_of, role,
-    tried_at_crosspond, watched,
+    PORT, book, exhausted, hears_it_close, link_is_open, notice, own_account, refs_after, repo_of,
+    role,
 };
 use crate::state::{
     COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
 };
 use crate::{Ahead, BlobId, HashKind, Mirror, Op, Syncing};
-
-fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
-    let crosspond = role(ctx, abi::role::CROSSPOND)?;
-    ctx.sent_by(&crosspond)
-}
 
 fn to_forge(ctx: &ExecCtx, op: &forge_contract::Op, pending: Option<Pending>) -> Result<(), Error> {
     let forge = role(ctx, forge_contract::ROLE)?;
@@ -199,7 +194,7 @@ fn fetch_cancelled(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
         Syncing::Fetching {
             request: Some(request),
             ..
-        } => tried_at_crosspond(ctx, &crosspond_contract::Op::Cancel { request }),
+        } => crosspond_trait::withdraw_request(ctx, request),
         _ => Ok(()),
     }
 }
@@ -360,20 +355,6 @@ fn answered_told(local: &str, ask: u64) -> Vec<u8> {
     told_prefix(&whole, tail)
 }
 
-fn carried_told(local: &str) -> Vec<u8> {
-    let unknown = Carried {
-        request: 0,
-        blob: BlobId::Sha256([0; 32]),
-        state: Carrying::Open,
-    };
-    let tail = abi::encode(&unknown).len();
-    let whole = Op::Carried {
-        local: local.to_owned(),
-        carried: unknown,
-    };
-    told_prefix(&whole, tail)
-}
-
 fn next_ask(ctx: &ExecCtx) -> Result<u64, Error> {
     let asked = NEXT_ASK.get(ctx)?.unwrap_or(1);
     let next = asked.checked_add(1).ok_or_else(|| exhausted("ask"))?;
@@ -486,7 +467,7 @@ pub(crate) fn answered(
     asked: u64,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    crosspond_trait::by_the_links_keeper(ctx)?;
     let Some(row) = MIRRORS.get(ctx, &local)? else {
         return Ok(());
     };
@@ -790,7 +771,7 @@ fn ask_pack(
         return failed(ctx, row, why);
     }
     WAITING.put(ctx, &(row.link, asked), &row.local);
-    watched(ctx, row.link)?;
+    hears_it_close(ctx, row.link)?;
     say(ctx, &row, asked, &op)?;
     let state = Syncing::Packing {
         ask: asked,
@@ -829,15 +810,17 @@ fn fetch(
         let why = "the other network told a pack of no parts".to_owned();
         return failed(ctx, row, why);
     };
-    let crosspond = role(ctx, abi::role::CROSSPOND)?;
-    let request = crosspond_contract::Op::Request {
+    let wanted = crosspond_trait::Wanted {
         link: row.link,
-        port: port(),
+        role: PORT.to_owned(),
         blob: part.blob,
         len: part.len,
-        told: Some(carried_told(&row.local)),
+        told: Some(crosspond_trait::told(|carried| Op::Carried {
+            local: row.local.clone(),
+            carried,
+        })),
     };
-    let id = ctx.emit(crosspond, &request, Wanted::Wanted);
+    let id = crosspond_trait::try_request(ctx, wanted)?;
     let pending = Pending::Request {
         local: row.local.clone(),
         blob: part.blob,
@@ -872,7 +855,7 @@ pub(crate) fn unpackable(ctx: &ExecCtx, peer: &Peer, asked: u64, why: String) ->
 }
 
 pub(crate) fn carried(ctx: &ExecCtx, local: String, carried: Carried) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    crosspond_trait::by_the_links_keeper(ctx)?;
     let Some(row) = MIRRORS.get(ctx, &local)? else {
         return Ok(());
     };
@@ -1043,7 +1026,7 @@ fn requested(ctx: &ExecCtx, local: &str, blob: BlobId, outcome: &Outcome) -> Res
     });
     match (fetching, outcome) {
         (Some((row, ask, parts, at, ahead)), Outcome::Applied { output }) => {
-            let request: u64 = abi::decode(output).map_err(::program::kernel::error_from)?;
+            let request = crosspond_trait::asked(output)?;
             let state = Syncing::Fetching {
                 ask,
                 parts,
@@ -1059,8 +1042,8 @@ fn requested(ctx: &ExecCtx, local: &str, blob: BlobId, outcome: &Outcome) -> Res
             format!("crosspond refused the pack's request: {}", refused.message),
         ),
         (None, Outcome::Applied { output }) => {
-            let request: u64 = abi::decode(output).map_err(::program::kernel::error_from)?;
-            tried_at_crosspond(ctx, &crosspond_contract::Op::Cancel { request })
+            let request = crosspond_trait::asked(output)?;
+            crosspond_trait::withdraw_request(ctx, request)
         }
         (None, Outcome::Rejected(_)) => Ok(()),
     }

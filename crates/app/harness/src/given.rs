@@ -1,10 +1,13 @@
-//! Work a program gave an agent (`Give`): the conversation that hears its place carries it until the
-//! program closes it there or takes it back (`TakeBack`), and a turn there that ends with nothing left
+//! Work a program gave an agent, as the notifications role tells of it (`Reason::Assignment` at the
+//! work's own object): the conversation that hears its place carries it until the program takes it
+//! back or says that nobody works there any more, and a turn there that ends with nothing left
 //! to wake it is told so once, unless the program says the work is held by something else, and again
 //! only after the conversation hears something new.
-use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
-use conversations_contract::Resource;
+use ::program::{Ctx, Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
+use messaging_trait::Resource;
+use notifier_trait::{Actor, Change, Kind, Reason, Source};
+use resource_trait::Posting;
 use serde_json::json;
 use store::standings::{On, QUERY, Stage, Standings};
 use store::{Map, Set};
@@ -12,6 +15,7 @@ use store::{Map, Set};
 use crate::agents::thread;
 use crate::resting::{Rest, rest_of};
 use crate::turns::wake_with;
+use crate::unheard::Unheard;
 use crate::{Body, HarnessNotice, Place, ThreadRow};
 
 pub(crate) const GIVEN: Set<(u64, String)> = Set::new("given/");
@@ -21,6 +25,90 @@ pub(crate) const TOLD: Map<u64, u64> = Map::new("resting-told/");
 pub(crate) fn given(ctx: &ExecCtx, conversation: u64, place: &str) {
     GIVEN.insert(ctx, &(conversation, place.to_owned()));
     GIVEN_AT.insert(ctx, &(place.to_owned(), conversation));
+    crate::covers::gives(ctx, place);
+}
+
+/// What a report of whom an object concerns says of work: given with an assignment by an account,
+/// and taken back with it, unless the work is over, which its place itself tells.
+pub(crate) async fn reported(ctx: &Ctx, change: &Change) -> Result<(), Error> {
+    let agent = change.recipient;
+    if crate::agents::running(ctx, agent)?.is_none() {
+        return Ok(());
+    }
+    let Source { program, object } = &change.source;
+    let named = Resource::new(program, object.kind(), object.id());
+    let resource = crate::place_names::resource(ctx, named)?;
+    let assigned = change.reason == Reason::Assignment;
+    let by = match &change.actor {
+        Actor::Account(by) => Some(*by),
+        Actor::Key(_) | Actor::Program(_) | Actor::System => None,
+    };
+    match change.kind {
+        Kind::Added | Kind::TransferredIn { .. } => match by.filter(|_| assigned) {
+            Some(by) => {
+                let given = Unheard::Given {
+                    resource,
+                    agent,
+                    by,
+                };
+                crate::unheard::hear(ctx, given).await
+            }
+            None => Ok(()),
+        },
+        Kind::Withdrawn | Kind::TransferredOut { .. } => {
+            let goes_on = is_over(ctx, agent, &resource)? == Some(false);
+            match assigned && goes_on {
+                true => taken_back(ctx, resource, agent, by.unwrap_or(agent)),
+                false => Ok(()),
+            }
+        }
+    }
+}
+
+/// Who may read and post at a place changed: once the work there is over, the conversations bound
+/// there end with it, whoever the work was.
+pub(crate) async fn place_changed(ctx: &Ctx, named: Resource) -> Result<(), Error> {
+    let resource = crate::place_names::resource(ctx, named)?;
+    let Some(agent) = an_agent_there(ctx, &resource)? else {
+        return Ok(());
+    };
+    match is_over(ctx, agent, &resource)? {
+        Some(true) => crate::agents::over(ctx, resource).await,
+        Some(false) | None => Ok(()),
+    }
+}
+
+fn whole(resource: &Resource) -> String {
+    let place = Place::Resource {
+        resource: resource.clone(),
+        root: None,
+    };
+    place.key()
+}
+
+/// An agent with a conversation bound there or given the work there.
+fn an_agent_there(ctx: &QueryCtx, resource: &Resource) -> Result<Option<AccountNumber>, Error> {
+    let bound = crate::conversations::bound_in_resource(ctx, resource)?;
+    let given = GIVEN_AT.scan(ctx, GIVEN_AT.prefix_of(&whole(resource)).limit(1))?;
+    let given = given.into_iter().map(|(_, conversation)| conversation);
+    let there = bound.into_iter().chain(given).next();
+    there.map(|id| Ok(thread(ctx, id)?.agent)).transpose()
+}
+
+/// Whether a place takes no more posts and its program says the work there is over; none where its
+/// program does not say who posts there. A closed place of a program that says nothing of work, such
+/// as an archived room, may open again.
+fn is_over(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    resource: &Resource,
+) -> Result<Option<bool>, Error> {
+    let Some(Some(access)) = crate::messages::access(ctx, resource)? else {
+        return Ok(None);
+    };
+    let is_closed = access.posting == Posting::Closed;
+    let stands = is_closed.then(|| held_by(ctx, agent, &whole(resource)));
+    Ok(Some(stands.flatten().is_some_and(|stage| stage.is_over())))
 }
 
 pub(crate) fn carries(ctx: &QueryCtx, conversation: u64, place: &str) -> bool {
@@ -46,13 +134,6 @@ pub(crate) fn taken_back(
     agent: AccountNumber,
     by: AccountNumber,
 ) -> Result<(), Error> {
-    if !crate::gate::from_its_program(ctx, &resource)? {
-        return Err(unauthorized(format!(
-            "only {} takes back the work it gave at {}",
-            resource.program,
-            resource.key()
-        )));
-    }
     let place = Place::Resource {
         resource,
         root: None,

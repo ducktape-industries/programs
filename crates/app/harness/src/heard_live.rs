@@ -3,10 +3,11 @@
 //! (`private_work.rs`): everyone, or those who read each private place that work is for.
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, QueryCtx, unexpected_reply};
+use ::program::{AccountNumber, Error, QueryCtx, code};
 use abi::open::Open;
-use conversations_contract::Readers;
+use model_trait::Feed;
 use model_wire::forming::{Forming, Hears, Lands};
+use resource_trait::Readers;
 
 use crate::sight::Sight;
 use crate::state::PARTIALS;
@@ -45,21 +46,10 @@ pub(crate) fn feeds(
     Ok(feeds)
 }
 
-fn said_at(
-    ctx: &QueryCtx,
-    conversation: u64,
-) -> Result<Option<model_contract::feed::LiveFeed>, Error> {
-    let asked = model_contract::Query::LiveFeed {
-        requester: ctx.env().program.clone(),
-        delivery: crate::turns::delivered(conversation),
-    };
-    match ctx.query(model_contract::PROGRAM, &asked)? {
-        model_contract::Reply::LiveFeed(feed) => Ok(feed),
-        other => Err(unexpected_reply(
-            model_contract::PROGRAM,
-            "LiveFeed",
-            &other,
-        )),
+fn said_at(ctx: &QueryCtx, conversation: u64) -> Result<Option<Feed>, Error> {
+    match model_trait::feed(ctx, crate::turns::delivered(conversation)) {
+        Err(refused) if refused.code == code::UNSUPPORTED => Ok(None),
+        said => said,
     }
 }
 
@@ -69,9 +59,9 @@ fn hears(ctx: &QueryCtx, conversation: u64) -> Result<Hears, Error> {
     places.extend(private_work::place_till_noted(ctx, conversation)?);
     for at in places {
         let peers = match sight::readers(ctx, &at) {
-            Ok(Readers::Anyone) => continue,
-            Ok(Readers::Peers(peers)) => BTreeSet::from_iter(peers),
-            Err(_) => return Ok(Hears::Nobody),
+            Ok(Some(Readers::Anyone)) => continue,
+            Ok(Some(Readers::Peers(peers))) => BTreeSet::from_iter(peers),
+            Ok(None) | Err(_) => return Ok(Hears::Nobody),
         };
         only = Some(match only {
             Some(others) => &others & &peers,

@@ -1,5 +1,6 @@
-//! quickchat over a MockHost: numbering, both peers' lists newest first, what open sends
-//! conversations and harness, the hooks' answers, and who may name a quickchat and when.
+//! quickchat over a MockHost: numbering, both peers' lists newest first, what open says
+//! to whoever keeps the conversations, what it answers of one, and who may name a quickchat and when.
+use ::program::implements::Called;
 use ::program::{Env, Error, MockHost, Origin, Program, ProgramId};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use identity_contract::{Category, Kind, Profile, Standing};
@@ -33,8 +34,7 @@ fn ask(host: &MockHost, query: Query) -> Reply {
     Quickchat::query(&host.query(the_chain), query).unwrap()
 }
 
-fn two_people_and_two_agents() -> MockHost {
-    let host = MockHost::default();
+fn profiles() -> Vec<Profile> {
     let account = |number: u64, kind: Kind| Profile {
         number,
         name: format!("account {number}"),
@@ -46,12 +46,17 @@ fn two_people_and_two_agents() -> MockHost {
         script: None,
         standing: Standing::Active,
     };
-    host.identity(vec![
+    vec![
         account(ORTHORY, Kind::User),
         account(EDDY, Kind::User),
         account(TECH, agent()),
         account(SCOUT, agent()),
-    ]);
+    ]
+}
+
+fn two_people_and_two_agents() -> MockHost {
+    let host = MockHost::default();
+    host.identity(profiles());
     host
 }
 
@@ -60,14 +65,14 @@ fn said(text: &str) -> conversations::Block {
 }
 
 fn posted(host: &MockHost) -> Vec<conversations::Block> {
-    let relayed = |op| match op {
-        conversations::Op::Relay {
-            write: conversations::Carried::Post { blocks, .. },
+    let blocks_of = |op| match op {
+        messaging_trait::Op::Post(messaging_trait::Post {
+            said: messaging_trait::Said::Blocks(blocks),
             ..
-        } => Some(blocks),
+        }) => Some(blocks),
         _ => None,
     };
-    let mut posts = sent_to_conversations(host).into_iter().filter_map(relayed);
+    let mut posts = told(host).into_iter().filter_map(blocks_of);
     posts.next().unwrap()
 }
 
@@ -114,13 +119,24 @@ fn first(limit: u64) -> PageRequest {
     }
 }
 
-fn sent_to(host: &MockHost, program: &str) -> Vec<(Vec<u8>, bool)> {
-    let to = ProgramId::from(program);
-    host.take_emitted()
+fn told(host: &MockHost) -> Vec<messaging_trait::Op> {
+    let emitted = host
+        .take_emitted()
         .into_iter()
-        .filter(|emitted| emitted.message.target == to)
-        .map(|emitted| (emitted.message.payload, emitted.message.reply))
-        .collect()
+        .map(|emitted| emitted.message);
+    let opened = |message: ::program::Message| {
+        assert!(!message.reply, "a refusal refuses the whole act");
+        assert_eq!(message.target, ProgramId::from(conversations::PROGRAM));
+        Called::opened::<messaging_trait::Op, _>(&message.payload).unwrap()
+    };
+    emitted.map(opened).collect()
+}
+
+fn joined(quickchat: QuickchatId, account: u64) -> messaging_trait::Op {
+    messaging_trait::Op::Changed {
+        resource: the_quickchat(quickchat),
+        news: messaging_trait::News::Joined(account),
+    }
 }
 
 fn the_quickchat(quickchat: QuickchatId) -> conversations::Resource {
@@ -150,13 +166,6 @@ fn may_post(host: &MockHost, quickchat: QuickchatId, sender: Principal) -> bool 
     }
 }
 
-fn sent_to_conversations(host: &MockHost) -> Vec<conversations::Op> {
-    sent_to(host, conversations::PROGRAM)
-        .iter()
-        .map(|(payload, _)| abi::decode(payload).unwrap())
-        .collect()
-}
-
 fn hearing(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Hearing> {
     let asked = Query::Hearing {
         kind: kind.into(),
@@ -169,38 +178,8 @@ fn hearing(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Heari
 }
 
 #[test]
-fn init_registers_its_hooks_and_its_agents_hearing_and_switches_threads_off() {
-    let host = MockHost::default();
-    host.attempt(|| Quickchat::init(&host.exec(env()), &[]))
-        .unwrap();
-    let sent = sent_to_conversations(&host);
-    let [
-        conversations::Op::Register { hooks },
-        conversations::Op::RegisterHearing { hearing },
-        conversations::Op::Switch { switch, on },
-    ] = sent.as_slice()
-    else {
-        panic!("{sent:?}");
-    };
-    assert!(hooks.may_post.is_some());
-    assert!(hooks.label.is_some());
-    assert_eq!(*hearing, crate::discussed::hearing_tags());
-    assert_eq!((*switch, *on), (conversations::Switch::Threads, false));
-}
-
-#[test]
-fn register_sends_what_init_sends_from_anyone() {
-    let host = MockHost::default();
-    host.attempt(|| Quickchat::init(&host.exec(env()), &[]))
-        .unwrap();
-    let at_init = sent_to_conversations(&host);
-    send(&host, EDDY, Op::Register).unwrap();
-    assert_eq!(sent_to_conversations(&host), at_init);
-}
-
-#[test]
 fn its_agent_hears_every_message_of_a_quickchat_and_no_other_resource_is_stated() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let quickchat = open(&host, ORTHORY, TECH);
     assert_eq!(
         hearing(&host, QUICKCHAT, &quickchat.to_string()),
@@ -211,59 +190,25 @@ fn its_agent_hears_every_message_of_a_quickchat_and_no_other_resource_is_stated(
     );
     assert_eq!(hearing(&host, QUICKCHAT, "2"), None);
     assert_eq!(hearing(&host, "room", &quickchat.to_string()), None);
-}
-
-#[test]
-fn the_hook_tags_are_the_variants_conversations_asks_by() {
-    let hooks = crate::discussed::hooks();
-    let may_post = hooks.may_post.unwrap();
-    let label = hooks.label.unwrap();
-    let asked = abi::encode(&crate::examples::may_post());
-    assert_eq!(asked[0], may_post.query);
-    assert_eq!(abi::encode(&Reply::MayPost(true))[0], may_post.reply);
-    assert_eq!(abi::encode(&crate::examples::label())[0], label.query);
-    let hearing = crate::discussed::hearing_tags();
-    assert_eq!(abi::encode(&crate::examples::hearing())[0], hearing.query);
-    assert_eq!(abi::encode(&Reply::Hearing(None))[0], hearing.reply);
-    assert_eq!(
-        abi::encode(&crate::examples::discussable())[0],
-        hooks.discussable.query
-    );
-}
-
-#[test]
-fn opening_numbers_from_one_follows_the_opener_and_binds_the_agent_so_its_refusal_refuses_the_open()
-{
-    let host = MockHost::default();
-    assert_eq!(open(&host, ORTHORY, TECH), 1);
-    let followed: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
-        .into_iter()
-        .map(|(payload, wanted)| {
-            assert!(!wanted, "a refused follow refuses the open");
-            abi::decode(&payload).unwrap()
-        })
-        .collect();
-    assert_eq!(
-        followed,
-        [conversations::Op::Follow {
-            resource: the_quickchat(1),
-            account: ORTHORY,
-            following: true,
-        }]
-    );
-    open(&host, ORTHORY, TECH);
-    let bound = sent_to(&host, harness::PROGRAM);
-    let [(payload, wanted)] = bound.as_slice() else {
-        panic!("{bound:?}");
+    let the_chain = Env {
+        origin: Origin::Root,
+        ..env()
     };
-    assert!(!wanted, "harness's refusal refuses the open");
-    assert_eq!(
-        abi::decode::<harness::Op>(payload).unwrap(),
-        harness::Op::OpenThread {
-            agent: TECH,
-            place: harness::Place::of(conversations::Address::of(the_quickchat(2)), None),
-        }
-    );
+    let ctx = host.query(the_chain);
+    let access = crate::discussed::access(&ctx, QUICKCHAT, &quickchat.to_string());
+    let access = access.unwrap().unwrap();
+    assert!(access.apart, "no two are answered out of one conversation");
+}
+
+#[test]
+fn opening_numbers_from_one_has_the_opener_follow_and_refuses_an_account_that_is_no_agent() {
+    let host = two_people_and_two_agents();
+    assert_eq!(open(&host, ORTHORY, TECH), 1);
+    assert_eq!(told(&host), [joined(1, ORTHORY)]);
+    for no_agent in [EDDY, 99] {
+        assert!(send(&host, ORTHORY, Op::Open { agent: no_agent }).is_err());
+    }
+    assert_eq!(open(&host, ORTHORY, TECH), 2);
     let second = row(&host, 2);
     assert_eq!(
         (second.opener, second.agent, second.title),
@@ -289,45 +234,17 @@ fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
         abi::decode::<QuickchatId>(&host.borrow().output).unwrap()
     };
     assert_eq!(asked(ORTHORY, "ask-15-1"), 1);
-    let sent: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
-        .into_iter()
-        .map(|(payload, wanted)| {
-            assert!(!wanted, "a refused follow or post refuses the ask");
-            abi::decode(&payload).unwrap()
-        })
-        .collect();
+    let first_post = messaging_trait::Post {
+        at: conversations::Address::of(the_quickchat(1)),
+        message_id: "ask-15-1".into(),
+        said: messaging_trait::Said::Blocks(blocks.clone()),
+        author: Some(Principal::Account(ORTHORY)),
+    };
     assert_eq!(
-        sent,
-        [
-            conversations::Op::Follow {
-                resource: the_quickchat(1),
-                account: ORTHORY,
-                following: true,
-            },
-            conversations::Op::Relay {
-                resource: the_quickchat(1),
-                author: Principal::Account(ORTHORY),
-                write: conversations::Carried::Post {
-                    blocks: blocks.clone(),
-                    message_id: "ask-15-1".into(),
-                    thread: None,
-                },
-            },
-        ]
+        told(&host),
+        [joined(1, ORTHORY), messaging_trait::Op::Post(first_post)]
     );
     assert_eq!(asked(EDDY, "ask-18-1"), 2);
-    let bound = sent_to(&host, harness::PROGRAM);
-    let [(payload, wanted)] = bound.as_slice() else {
-        panic!("{bound:?}");
-    };
-    assert!(!wanted, "harness's refusal refuses the ask");
-    assert_eq!(
-        abi::decode::<harness::Op>(payload).unwrap(),
-        harness::Op::OpenThread {
-            agent: TECH,
-            place: harness::Place::of(conversations::Address::of(the_quickchat(2)), None),
-        }
-    );
     let second = row(&host, 2);
     let question = Title {
         text: "Why is the release build slow?".into(),
@@ -423,7 +340,7 @@ fn an_agent_that_asks_another_tags_it_once_and_the_title_keeps_its_own_words() {
 
 #[test]
 fn each_peer_lists_its_quickchats_newest_first_a_page_at_a_time() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     open(&host, ORTHORY, TECH);
     open(&host, EDDY, TECH);
     open(&host, ORTHORY, TECH);
@@ -445,7 +362,7 @@ fn each_peer_lists_its_quickchats_newest_first_a_page_at_a_time() {
 
 #[test]
 fn only_the_two_peers_read_and_post_and_the_label_reads_new_until_named() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let quickchat = open(&host, ORTHORY, TECH);
     let asked = Query::Discussable {
         kind: QUICKCHAT.into(),
@@ -479,7 +396,7 @@ fn only_the_two_peers_read_and_post_and_the_label_reads_new_until_named() {
 
 #[test]
 fn the_agent_names_and_renames_until_the_opener_names_it_and_then_only_the_opener_does() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let quickchat = open(&host, ORTHORY, TECH);
     retitle(&host, TECH, quickchat, "  Slow release build ").unwrap();
     assert_eq!(label(&host, quickchat).title, "Slow release build");
@@ -504,7 +421,7 @@ fn the_agent_names_and_renames_until_the_opener_names_it_and_then_only_the_opene
 #[test]
 fn the_persons_name_stands_whichever_of_the_two_names_it_first() {
     for order in [[ORTHORY, TECH], [TECH, ORTHORY]] {
-        let host = MockHost::default();
+        let host = two_people_and_two_agents();
         let quickchat = open(&host, ORTHORY, TECH);
         for who in order {
             let title = match who {
@@ -521,7 +438,7 @@ fn the_persons_name_stands_whichever_of_the_two_names_it_first() {
 
 #[test]
 fn a_title_sent_back_unchanged_writes_nothing_so_the_agent_still_names_it() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let quickchat = open(&host, ORTHORY, TECH);
     retitle(&host, TECH, quickchat, "Slow release build").unwrap();
     retitle(&host, ORTHORY, quickchat, " Slow release build ").unwrap();
@@ -544,7 +461,7 @@ fn a_title_sent_back_unchanged_writes_nothing_so_the_agent_still_names_it() {
 
 #[test]
 fn a_blank_title_a_third_account_and_an_unknown_quickchat_are_refused() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let quickchat = open(&host, ORTHORY, TECH);
     assert!(retitle(&host, ORTHORY, quickchat, "   ").is_err());
     assert!(retitle(&host, EDDY, quickchat, "Mine now").is_err());
@@ -565,35 +482,19 @@ fn one_asked_aside_is_asked_as_any_other_and_is_on_its_agents_list_alone() {
     };
     send(&host, ORTHORY, op).unwrap();
     let aside = abi::decode::<QuickchatId>(&host.borrow().output).unwrap();
-    let sent = host.take_emitted();
-    let to = |program: &str| -> Vec<Vec<u8>> {
-        let to = ProgramId::from(program);
-        let sent = sent.iter().filter(|sent| sent.message.target == to);
-        sent.map(|sent| sent.message.payload.clone()).collect()
-    };
-    let followed = conversations::Op::Follow {
-        resource: the_quickchat(aside),
-        account: ORTHORY,
-        following: true,
-    };
-    let posted = conversations::Op::Relay {
-        resource: the_quickchat(aside),
-        author: Principal::Account(ORTHORY),
-        write: conversations::Carried::Post {
-            blocks,
-            message_id: "tidy-15-1".into(),
-            thread: None,
-        },
-    };
-    let bound = harness::Op::OpenThread {
-        agent: TECH,
-        place: harness::Place::of(conversations::Address::of(the_quickchat(aside)), None),
+    let first_post = messaging_trait::Post {
+        at: conversations::Address::of(the_quickchat(aside)),
+        message_id: "tidy-15-1".into(),
+        said: messaging_trait::Said::Blocks(blocks),
+        author: Some(Principal::Account(ORTHORY)),
     };
     assert_eq!(
-        to(conversations::PROGRAM),
-        [abi::encode(&followed), abi::encode(&posted)]
+        told(&host),
+        [
+            joined(aside, ORTHORY),
+            messaging_trait::Op::Post(first_post)
+        ]
     );
-    assert_eq!(to(harness::PROGRAM), [abi::encode(&bound)]);
     assert_eq!(label(&host, aside).title, "Put these rooms in folders.");
     assert_eq!(ids(&mine(&host, ORTHORY, first(10))), [kept]);
     assert_eq!(ids(&mine(&host, TECH, first(10))), [aside, kept]);
@@ -614,7 +515,7 @@ fn one_asked_aside_is_asked_as_any_other_and_is_on_its_agents_list_alone() {
 
 #[test]
 fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let named = open(&host, ORTHORY, TECH);
     let untitled = open(&host, ORTHORY, TECH);
     retitle(&host, TECH, named, "Spec review").unwrap();
@@ -629,7 +530,7 @@ fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
 
 #[test]
 fn a_link_to_a_quickchat_reads_as_its_title() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let named = open(&host, ORTHORY, TECH);
     let untitled = open(&host, ORTHORY, TECH);
     retitle(&host, TECH, named, "Spec review").unwrap();
@@ -662,11 +563,14 @@ fn a_link_to_a_quickchat_reads_as_its_title() {
 
 #[test]
 fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let key = |account: u64| format!("key-{account}").into_bytes();
     host.identity(Roster {
         keys: [ORTHORY, TECH, EDDY].map(|one| (key(one), one)).into(),
-        profiles: std::collections::BTreeMap::new(),
+        profiles: profiles()
+            .into_iter()
+            .map(|one| (one.number, one))
+            .collect(),
     });
     let quickchat = open(&host, ORTHORY, TECH);
     retitle(&host, ORTHORY, quickchat, "the words it opened with").unwrap();
@@ -735,4 +639,11 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         let conversations = Origin::Program(conversations::PROGRAM.into());
         assert!(shows(asked(conversations, query)));
     }
+    let [title, hearing, access] = hooks();
+    let an_agents_runner = || Origin::Program("ducktape-industries/harness".into());
+    for who_reads_it in [hearing, access] {
+        let told = shows(asked(an_agents_runner(), who_reads_it));
+        assert!(told, "a program told of no quickchat takes it for anyone's");
+    }
+    assert!(!shows(asked(an_agents_runner(), title)));
 }

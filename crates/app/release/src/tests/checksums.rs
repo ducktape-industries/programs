@@ -22,8 +22,8 @@ fn publish_from(host: &MockHost, source: &str) {
 fn told_over_links(emitted: &[Emitted]) -> Vec<(u64, Told)> {
     sent_to(emitted, CROSSPOND)
         .iter()
-        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
-            crosspond_contract::Op::SendAbout { to, op, .. } => {
+        .filter_map(|(_, payload)| match mock::told(payload).unwrap() {
+            Crosses::Send(Packet { to, op, .. }) => {
                 let envelope: Envelope = abi::decode(&op).unwrap();
                 Some((to, abi::decode(&envelope.op).unwrap()))
             }

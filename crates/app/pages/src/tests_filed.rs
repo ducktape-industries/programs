@@ -16,7 +16,7 @@ fn signed(account: u64) -> Origin {
 }
 
 fn chain() -> MockChain {
-    let roles = MockHost::roles_with(hierarchy::ROLE, hierarchy::PROGRAM);
+    let roles = MockHost::roles_with(hierarchy_trait::NAME, hierarchy::PROGRAM);
     let mut chain = MockChain::founded(roles);
     identity_contract::mock::answer_identity(&chain);
     chain.seat::<Pages>(PROGRAM);
@@ -81,7 +81,7 @@ fn reads(chain: &MockChain, account: u64, page: PageId) -> bool {
     its_text
 }
 
-fn discussed_by(chain: &MockChain, page: PageId) -> conversations::Readers {
+fn discussed_by(chain: &MockChain, page: PageId) -> resource_trait::Readers {
     let asked = Query::Discussable {
         kind: "page".into(),
         id: page.to_string(),
@@ -137,7 +137,7 @@ fn a_deleted_private_page_and_the_pages_under_it_stay_their_makers_alone() {
             assert!(reads(&chain, ORTHORY, page), "{page} {when}");
             assert!(!reads(&chain, TECH, page), "{page} {when}");
             assert_eq!(kept_for(&chain, page), Some(ORTHORY), "{page} {when}");
-            let its_makers = conversations::Readers::Peers(vec![ORTHORY]);
+            let its_makers = resource_trait::Readers::Peers(vec![ORTHORY]);
             assert_eq!(discussed_by(&chain, page), its_makers, "{page} {when}");
         }
     };
@@ -184,7 +184,7 @@ fn a_page_brought_back_is_filed_where_it_was_with_the_pages_it_held() {
     send(Op::BringBack { page: 9 });
     let filed = [9, 11].map(|page| filed_under(&chain, page));
     assert_eq!(filed, [under(7), under(9)]);
-    assert_eq!(discussed_by(&chain, 9), conversations::Readers::Anyone);
+    assert_eq!(discussed_by(&chain, 9), resource_trait::Readers::Anyone);
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn a_private_page_is_brought_back_by_its_maker_and_nobody_else_learns_it_was_the
     assert!(reads(&chain, ORTHORY, 7));
     assert_eq!(filed_under(&chain, 7), before);
     assert_eq!(filed_under(&chain, 9), Some(Parent::Entry(address(7))));
-    let its_makers = conversations::Readers::Peers(vec![ORTHORY]);
+    let its_makers = resource_trait::Readers::Peers(vec![ORTHORY]);
     assert_eq!(discussed_by(&chain, 7), its_makers);
 }
 

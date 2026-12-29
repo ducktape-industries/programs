@@ -1,35 +1,20 @@
 //! Who hears a resource's conversation: an account's own choice there first, else the default its
-//! resource's program states through its hearing hook (its owner hears at the level it names,
+//! resource's program states of it (its owner hears at the level it names,
 //! everyone else by mentions).
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
+use ::program::{AccountNumber, Error, QueryCtx};
 pub use conversations_contract::hearing::*;
 use std::collections::BTreeSet;
 
-use crate::state::{FOLLOWING, HEARING, LISTENERS, LISTENING, NOTICES};
+use crate::state::{FOLLOWING, LISTENERS, LISTENING, NOTICES};
 
-use crate::{Notices, PageRequest, PageResponse, Resource, Tags};
-
-pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
-    let Some(program) = crate::opened::program_of(ctx)? else {
-        return Err(unauthorized(
-            "RegisterHearing comes from a program, as itself",
-        ));
-    };
-    let program = program.to_string();
-    HEARING.put(ctx, &program, &hearing);
-    Ok(())
-}
+use crate::{Notices, PageRequest, PageResponse, Resource};
 
 pub(crate) fn stated(ctx: &QueryCtx, root_key: &str) -> Result<Option<Hearing>, Error> {
     let resource_key = crate::address::resource_key(root_key);
     let Some(resource) = Resource::of_key(resource_key) else {
         return Ok(None);
     };
-    let Some(tags) = HEARING.get(ctx, &resource.program)? else {
-        return Ok(None);
-    };
-    let fields = abi::encode(&(resource.kind.clone(), resource.id.clone()));
-    crate::opened::ask(ctx, &resource.program, &tags, fields, "hearing")
+    crate::asked::hearing(ctx, &resource)
 }
 
 fn chosen(

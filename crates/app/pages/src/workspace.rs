@@ -5,7 +5,7 @@
 //! in that build's tree, in its order, or in the page's row alone. What was told is let go in the
 //! same run, so a page taken out since is never put back.
 use ::program::{AccountNumber, Error, ExecCtx};
-use hierarchy_contract::{Op, Parent, Registration};
+use hierarchy_trait::Made;
 use store::PageRequest;
 
 use crate::rules::{let_parent_go, removed};
@@ -18,20 +18,17 @@ fn address(ctx: &ExecCtx, page: PageId) -> Option<String> {
 }
 
 pub(crate) fn register(ctx: &ExecCtx, pages: &[(PageId, Option<PageId>)]) {
-    let above = |parent: Option<PageId>| Some(Parent::Entry(address(ctx, parent?)?));
-    let resources: Vec<Registration> = (pages.iter())
+    let pages = (pages.iter())
         .filter_map(|(page, parent)| {
-            Some(Registration {
+            Some(Made {
                 address: address(ctx, *page)?,
                 members: Vec::new(),
-                under: above(*parent),
+                under: parent.and_then(|parent| address(ctx, parent)),
+                by: None,
             })
         })
         .collect();
-    if resources.is_empty() {
-        return;
-    }
-    hierarchy_contract::tell_the_workspace(ctx, &Op::Register { resources });
+    hierarchy_trait::made(ctx, pages);
 }
 
 pub(crate) fn register_made(
@@ -40,31 +37,23 @@ pub(crate) fn register_made(
     by: AccountNumber,
     parent: Option<PageId>,
 ) {
-    let above = parent.and_then(|parent| address(ctx, parent));
-    let (Some(address), Some(above)) = (address(ctx, page), above) else {
-        return register(ctx, &[(page, None)]);
-    };
-    let made = Op::RegisterMade {
+    let made = address(ctx, page).map(|address| Made {
         address,
-        by,
-        parent: Parent::Entry(above),
-    };
-    hierarchy_contract::tell_the_workspace(ctx, &made);
+        members: Vec::new(),
+        under: parent.and_then(|parent| self::address(ctx, parent)),
+        by: Some(by),
+    });
+    hierarchy_trait::made(ctx, made.into_iter().collect());
 }
 
 pub(crate) fn end(ctx: &ExecCtx, page: PageId) {
-    let addresses: Vec<String> = address(ctx, page).into_iter().collect();
-    hierarchy_contract::tell_the_workspace(ctx, &Op::End { addresses });
+    hierarchy_trait::ended(ctx, address(ctx, page).into_iter().collect());
 }
 
 pub(crate) fn bring_back(ctx: &ExecCtx, page: PageId) {
     if let Some(address) = address(ctx, page) {
-        hierarchy_contract::tell_the_workspace(ctx, &Op::BringBack { address });
+        hierarchy_trait::brought_back(ctx, address);
     }
-}
-
-pub(crate) fn registers_all(ctx: &ExecCtx) {
-    hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
 }
 
 const REGISTRATIONS_A_RUN: usize = 50;
@@ -76,7 +65,7 @@ pub(crate) fn register_existing_page(
     let mut pages_left = list.limit.unwrap_or(20);
     let mut after = list.after;
     let mut found = Vec::new();
-    let told = ctx.env().role(hierarchy_contract::ROLE).is_ok();
+    let told = hierarchy_trait::seated(ctx).is_some();
     loop {
         let one = PageRequest {
             after,
@@ -105,9 +94,6 @@ pub(crate) fn register_existing_page(
         }
     }
     register(ctx, &found);
-    if after.is_none() {
-        registers_all(ctx);
-    }
     Ok(after)
 }
 

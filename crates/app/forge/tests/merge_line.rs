@@ -6,7 +6,7 @@ use common::*;
 use forge::tool::{ChangesArgs, ToolQuery};
 use forge::{CheckState, MergeLeft, MergeWay, OpReply, Principal, Watched};
 use gitcore::{Hash, Oid};
-use subscriptions_contract::Announced;
+use subscriptions_trait::Announced;
 
 fn squash(story: &Story) -> Op {
     Op::SquashMerge {

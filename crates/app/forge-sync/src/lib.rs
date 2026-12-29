@@ -1,6 +1,7 @@
 //! The `forge-sync` program: this network mirrors a repository of a linked network's forge, walking
 //! its proven refs and the mirror's a page at a time, each page pushed with one pack carried in parts;
 //! and it builds the same packs for the networks that mirror its own (README: a sync's states).
+mod by_trait;
 mod program;
 mod rules;
 mod state;

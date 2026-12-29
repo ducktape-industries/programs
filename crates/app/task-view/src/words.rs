@@ -1,7 +1,5 @@
 //! How a task, an account and a time are said on screen, the route that opens a task and the task a
 //! link names.
-use std::convert::Infallible;
-
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::parse_message;
 use view::App;
@@ -132,12 +130,23 @@ pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
     number.parse().ok().filter(|_| names_a_task)
 }
 
+/// The task an address of its own, or of its conversation, names, and the message there.
 fn talked_in(link: &str, chain: &str) -> Option<(u32, Option<u64>)> {
     let link = on_this_chain(link, chain)?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
-    let is_same = |one: &str, other: &str| Ok::<_, Infallible>(one == other);
-    let Ok(talked_in) = ::task_contract::task_talked_in(&link.program, &tail, is_same);
-    talked_in
+    if link.program == ::task_contract::PROGRAM {
+        let task = tail.first()?.parse().ok()?;
+        let message = tail.get(1).and_then(|message| message.parse().ok());
+        return Some((task, message));
+    }
+    if link.program != conversations_contract::PROGRAM {
+        return None;
+    }
+    let (at, message) = conversations_contract::link::of(&tail)?;
+    let is_a_tasks = at.resource.kind == ::task_contract::TASK
+        && at.resource.program == ::task_contract::PROGRAM;
+    let task = at.resource.id.parse().ok().filter(|_| is_a_tasks)?;
+    Some((task, message))
 }
 
 pub(crate) fn is_within_the_task(link: &str, chain: &str, task: u32) -> bool {

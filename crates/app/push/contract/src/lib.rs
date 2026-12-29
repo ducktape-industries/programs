@@ -23,7 +23,7 @@ pub use interface::*;
 pub use seen::*;
 use store::progress::ProgressAsk;
 use store::{PageRequest, PageResponse};
-use subscriptions_contract::Announcement;
+use subscriber_trait::Announcement;
 
 pub const PROGRAM: &str = "ducktape-industries/push";
 pub const PURPOSE: &str = "push-batch/v1";

@@ -1,11 +1,35 @@
 //! The watches harness keeps in `watched/`: a compute row kept while a run's want also named owners
 //! reads as today's, and an upgrade rewrites a bounded page of them a run until none is left.
-use ::program::{Error, ExecCtx, QueryCtx, Range};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, corrupt};
+use abi::NetworkId;
+use abi::role::halo::http::Head;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::Map;
 
-use crate::state::{Streamed, Watching};
+use crate::state::{Requested, Streamed, Watching};
+
+/// What a run wanted of a machine, as its row says it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Want {
+    pub labels: Vec<String>,
+}
+
+/// A request as its row says it: harness asks the outside by HTTP alone, so it reads no other.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) enum Request {
+    Relay {
+        note: Vec<u8>,
+    },
+    Http {
+        service: String,
+        head: Head,
+        body: Vec<BlobId>,
+    },
+    Crosspond {
+        link: NetworkId,
+    },
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct OwnersWant {
@@ -17,7 +41,7 @@ pub(crate) struct OwnersWant {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub(crate) enum KeptStreamed {
-    Egress(egress_contract::Request),
+    Egress(Request),
     Compute {
         body: Vec<u8>,
         want: OwnersWant,
@@ -26,7 +50,7 @@ pub(crate) enum KeptStreamed {
     } = 2,
     Labelled {
         body: Vec<u8>,
-        want: compute::Want,
+        want: Want,
         keep: String,
         every: Option<u64>,
     },
@@ -63,7 +87,14 @@ impl Watches {
     }
 
     pub fn get(&self, ctx: &QueryCtx, watch: &u64) -> Result<Option<Watching>, Error> {
-        Ok(self.0.get(ctx, watch)?.map(watching))
+        let kept = self.0.get(ctx, watch)?;
+        kept.map(|row| watching(row).ok_or_else(|| self.unread(watch)))
+            .transpose()
+    }
+
+    fn unread(&self, watch: &u64) -> Error {
+        let why = "streams from a request harness never sends";
+        corrupt("watched", &self.0.key(watch), why)
     }
 
     pub fn has(&self, ctx: &QueryCtx, watch: &u64) -> bool {
@@ -95,7 +126,8 @@ pub(crate) fn recode_page(
     let last = rows.last().map(|(watch, _)| *watch);
     for (watch, row) in rows {
         if matches!(row.request, KeptStreamed::Compute { .. }) {
-            watches.put(ctx, &watch, &kept(watching(row)));
+            let row = watching(row).ok_or_else(|| crate::state::WATCHES.unread(&watch))?;
+            watches.put(ctx, &watch, &kept(row));
         }
     }
     let next = match every_watch_read {
@@ -105,61 +137,65 @@ pub(crate) fn recode_page(
     Ok(next)
 }
 
-fn watching(row: KeptWatching) -> Watching {
+fn watching(row: KeptWatching) -> Option<Watching> {
     let request = match row.request {
-        KeptStreamed::Egress(request) => Streamed::Egress(request),
+        KeptStreamed::Egress(Request::Http {
+            service,
+            head,
+            body,
+        }) => Streamed::Egress(Requested {
+            service,
+            head,
+            body,
+        }),
+        KeptStreamed::Egress(Request::Relay { .. } | Request::Crosspond { .. }) => return None,
         KeptStreamed::Routed { want, call } => Streamed::Routed { want, call },
         KeptStreamed::RoutedTo { node, want, call } => Streamed::RoutedTo { node, want, call },
         KeptStreamed::Compute {
             body,
-            want,
+            want: OwnersWant { labels, .. },
             keep,
-            every,
-        } => Streamed::Compute {
+            ..
+        }
+        | KeptStreamed::Labelled {
             body,
-            want: compute::Want {
-                labels: want.labels,
-            },
+            want: Want { labels },
             keep,
-            every,
-        },
-        KeptStreamed::Labelled {
-            body,
-            want,
+            ..
+        } => Streamed::Run {
+            job: body,
+            labels,
             keep,
-            every,
-        } => Streamed::Compute {
-            body,
-            want,
-            keep,
-            every,
         },
     };
-    Watching {
+    Some(Watching {
         thread: row.thread,
         agent: row.agent,
         call: row.call,
         tool: row.tool,
         about: row.about,
         request,
-    }
+    })
 }
 
 fn kept(row: Watching) -> KeptWatching {
     let request = match row.request {
-        Streamed::Egress(request) => KeptStreamed::Egress(request),
+        Streamed::Egress(Requested {
+            service,
+            head,
+            body,
+        }) => KeptStreamed::Egress(Request::Http {
+            service,
+            head,
+            body,
+        }),
         Streamed::Routed { want, call } => KeptStreamed::Routed { want, call },
         Streamed::RoutedTo { node, want, call } => KeptStreamed::RoutedTo { node, want, call },
-        Streamed::Compute {
-            body,
-            want,
+        Streamed::Run { job, labels, keep } => KeptStreamed::Labelled {
+            body: job,
+            want: Want { labels },
             keep,
-            every,
-        } => KeptStreamed::Labelled {
-            body,
-            want,
-            keep,
-            every,
+            every: None,
         },
     };
     KeptWatching {

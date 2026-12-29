@@ -38,7 +38,7 @@ pub(crate) fn uses_threads(ctx: &QueryCtx, root_key: &str) -> Result<bool, Error
     let Some(resource) = Resource::of_key(root_key) else {
         return Ok(true);
     };
-    crate::opened::is_on(ctx, &resource.program, Switch::Threads)
+    crate::asked::has(ctx, &resource, Switch::Threads)
 }
 
 pub(crate) fn of(ctx: &QueryCtx, row: &MsgRow) -> Result<Discussion, Error> {

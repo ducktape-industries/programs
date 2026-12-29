@@ -172,8 +172,9 @@ forge-ci, forge and whoever runs the checks know each other by contract alone:
   takes statuses. Which statuses a merge requires, and what a merge line does with them, is forge's.
 - **forge-ci** decides what an event starts and ends, keeps each run and check as one row, and is
   the one place that says why a check ended.
-- **a runner** takes a check and says how it ended, by `forge_ci_contract::runner`: the program
-  forge-ci's params name (`Params::runner`; a founding names compute), or an account a job names.
+- **a runner** takes a check and says how it ended: the program that fills the network's `runner`
+  role (a founding seats compute), by the `runner` trait (`crates/traits/runner`), or an account a job
+  names, by `forge_ci_contract::runner`.
 
 Shapes: `contract/`. Code, in reading order:
 
@@ -231,7 +232,7 @@ A push, an opened change, a dispatch, a `Trigger`, a `Rerun`, a `Start` or an `E
 answers at once, and its end comes later (awaits' README): once every run it started is over, in one
 sentence that counts its checks and names each that failed, or says that none ran because no `.toml`
 file in `.forge/workflows` starts on it. Where the runner says that nobody there takes a check
-(`Untaken`, below), the end is that they wait, for what, and that they run by themselves once it is
+(below), the end is that they wait, for what, and that they run by themselves once it is
 there: a network starts with no computer offered, and an end that waited for one might never come. It
 is Failed where one failed and Withdrawn where none did and something newer replaced one, or somebody
 stopped it. forge holds the call it makes here for whoever called it, so an agent that pushed hears
@@ -374,33 +375,30 @@ holds:
 | `first` | whether a merge line waits on it, and with it every change behind: a squash's check, or one at a change's head whose word its squash waits for, from the change's approval on. It goes before the other checks that are `ahead` |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and
-a runner built before still takes it. A runner passes such a field over, so what it must not pass
-over is a new kind of `Asked` instead, which it refuses.
+a runner built before still takes it.
 
 forge-ci puts an offer together once, in a frame of its own (`Hand`). One that cannot be put
 together ends its check `Errored`, saying why, so what a runner finds in `Offered` can always be
 read.
 
-**A program** is named by forge-ci's params with the bytes put before each call (`deliver`).
-forge-ci calls it with `deliver ++ borsh(Asked::Offered(offer))` and waits. The runner keeps that
-call open while it has the check. It sends `Claim { check, at }` once, as a machine first has the
-check, `at` where it runs as a `duck://` path (`@ducktape-industries/compute/run/1`), and `Report`
-whatever ends it, no machine or a broken one too, then lets the call end. A runner that refuses the
-call, or lets it end without a report, ends the check `Errored` with its words; one whose code
-declares no op at `deliver` is older than this contract, and the check says to update it.
-While nobody at all is there to take a check, or nobody there takes one like it, the runner says so
-once with `Untaken { check, why }`: the check stays `Queued` with `why` as its summary, whoever asked
-for it hears that it waits, and a `Claim` goes on as ever. A machine that is there and full is no such
-case, and the runner says nothing of it.
-`Asked::Withdrawn { check, at }` asks it to stop, `at` as the claim said and none where forge-ci has
-heard no claim, and whatever it reports afterwards is refused.
+**A program** runs a check whose job names no account: whichever fills the network's `runner` role.
+forge-ci makes one job of the offer (`jobs.rs`: the steps as one script, the outputs handed to
+forge-ci to hold), asks for it with the trait's `Run` and waits. What the runner says on the way comes
+as `Told { check, event }`: that it accepted the run and where it is
+(`@ducktape-industries/compute/run/1`), which is the check's `at`; its first word from a computer,
+which makes the check `Running`; and its end, which ends the check. A runner that refuses the run, or
+lets the call end with nothing said, ends the check `Errored` with its words.
+Where nobody at all is there to take the run, or nobody there takes one like it, the runner says so
+as it accepts: the check stays `Queued` with that as its summary, whoever asked for it hears that it
+waits, and it runs once somebody comes. A computer that is there and full is no such case.
+A check that something newer ends has its run withdrawn (`crates/traits/pending`), and whatever is
+said of it afterwards is refused.
 
-A Set of forge-ci's code ends every call forge-ci holds open, and no check with it: one its runner
-has goes on, and the runner's report ends it. That is why a report is owed for each check taken, not
-only for one that ran.
+A Set of forge-ci's code ends every call forge-ci holds open, and no check with it: the run goes on,
+and what is told of its end ends the check.
 
-Another runner takes compute's place by a Set of forge-ci's params: nothing in forge-ci names
-compute.
+Another runner takes compute's place by filling the role: nothing in forge-ci names compute. A network
+where nothing fills it installs no forge-ci (`REQUIRES`), since every check there would end `Errored`.
 
 **An account** a job names in `runners` reads its work with `Offered { account }`, each an offer whole,
 takes one with `Claim` and answers with the same `Report`. Only the claimant reports a check; one it

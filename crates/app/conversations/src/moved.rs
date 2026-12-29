@@ -22,7 +22,7 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
     let Some(hand) = hooks.hand else {
         return Err(not_found(format!("{program} hands no history over")));
     };
-    let held: Held = crate::opened::ask(ctx, program, &hand.held, abi::encode(&limit), "held")?;
+    let held: Held = crate::asked::by_tags(ctx, program, &hand.held, abi::encode(&limit), "held")?;
     let ended = held.through.is_empty();
     ctx.set_return_data(abi::encode(&ended));
     if ended {

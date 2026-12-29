@@ -1,53 +1,67 @@
-//! The places each resource covers, as its own program says (`Covers`): a conversation bound to the
-//! resource whole hears and posts there, after one bound to the place itself, and a message it hears
-//! there and the resource's notice of it reach it once, whichever comes first.
-use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply};
-use conversations_contract::{MsgRow, Resource};
+//! The places a resource takes in, as its own program answers (`resource`'s `TakenIn`), asked of
+//! each program that ever gave an agent work: a conversation bound to the resource whole hears and
+//! posts there, after one bound to the place itself, and a message it hears there and the
+//! resource's notice of it reach it once, whichever comes first.
+use ::program::{Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
+use messaging_trait::{Address, Message, Resource};
 use store::{Map, Set};
 
 use crate::agents::thread;
 use crate::state::BOUND;
-use crate::{Place, ThreadRow};
+use crate::{Place, ThreadRow, place_names};
 
-pub(crate) const COVERS: Map<(String, String), Place> = Map::new("covers/");
-pub(crate) const COVERED: Set<(String, String)> = Set::new("covered/");
+pub(crate) const GIVERS: Set<String> = Set::new("givers/");
 pub(crate) const ONCE: Map<(u64, String, u64), bool> = Map::new("once/");
 
-fn by(resource: &Resource) -> String {
-    Place::of(conversations_contract::Address::of(resource.clone()), None).key()
+const TOLD: &str = "covers/";
+pub(crate) const COVERS: Map<(String, String), Place> = Map::new(TOLD);
+pub(crate) const TOLD_BEFORE: &[&str] = &[COVERS.prefix(), "covered/"];
+
+pub(crate) fn gives(ctx: &ExecCtx, place: &str) {
+    if let Some(at) = Place::of_key(place) {
+        GIVERS.insert(ctx, &at.resource().program);
+    }
 }
 
-pub(crate) fn covers(
-    ctx: &ExecCtx,
-    resource: Resource,
-    place: Place,
-    covered: bool,
-) -> Result<(), Error> {
-    if !crate::gate::from_its_program(ctx, &resource)? {
-        return Err(unauthorized(format!(
-            "only {} says what its {} {} covers, as itself",
-            resource.program, resource.kind, resource.id
-        )));
+/// The key of each place that a resource takes in, and that resource's.
+pub(crate) type Taken = Vec<(String, String)>;
+
+pub(crate) fn taken_in(ctx: &QueryCtx, places: &[String]) -> Result<Taken, Error> {
+    let mut taken = Vec::new();
+    let givers = GIVERS.scan(ctx, GIVERS.prefix_of(&()))?;
+    if givers.is_empty() || places.is_empty() {
+        return Ok(taken);
     }
-    let (by, at) = (by(&resource), place.key());
-    if covered {
-        COVERS.put(ctx, &(by.clone(), at.clone()), &place);
-        COVERED.insert(ctx, &(at, by));
-    } else {
-        COVERS.remove(ctx, &(by.clone(), at.clone()));
-        COVERED.remove(ctx, &(at, by));
+    let mut asked = Vec::new();
+    for place in places.iter().filter_map(|key| Place::of_key(key)) {
+        asked.push(place_names::now_at(
+            ctx,
+            &place.thread_address(place.root()),
+        )?);
     }
-    Ok(())
+    for giver in givers {
+        let giver = place_names::NAMES.now(ctx, &giver)?;
+        // what one program can't say of its own things keeps no agent from hearing a message
+        let its_own = resource_trait::taken_in(ctx, &giver, asked.clone()).unwrap_or_default();
+        for (at, resource) in its_own {
+            let at = place_names::address(ctx, at)?;
+            let root = at.thread();
+            let by = Address::of(place_names::resource(ctx, resource)?);
+            taken.push((Place::of(at, root).key(), Place::of(by, None).key()));
+        }
+    }
+    Ok(taken)
 }
 
-pub(crate) fn covering(
+pub(crate) fn covering<'t>(
     ctx: &QueryCtx,
     agent: AccountNumber,
+    taken: impl Iterator<Item = &'t (String, String)>,
     key: &str,
 ) -> Result<Option<ThreadRow>, Error> {
-    for (_, by) in COVERED.scan(ctx, COVERED.prefix_of(&key.to_owned()))? {
-        let Some(bound) = BOUND.get(ctx, &(agent, by))? else {
+    for (_, by) in taken.filter(|(at, _)| at == key) {
+        let Some(bound) = BOUND.get(ctx, &(agent, by.clone()))? else {
             continue;
         };
         let row = thread(ctx, bound.thread)?;
@@ -58,20 +72,16 @@ pub(crate) fn covering(
     Ok(None)
 }
 
-pub(crate) fn covered(ctx: &QueryCtx, whole: &Place) -> Result<Vec<Place>, Error> {
-    let covered = COVERS.scan(ctx, COVERS.prefix_of(&whole.key()))?;
-    Ok(covered.into_iter().map(|(_, place)| place).collect())
-}
-
-pub(crate) fn covered_by(ctx: &QueryCtx, wholes: &[Place], keys: &[String]) -> bool {
-    let covers = |by: String, at: &String| COVERS.has(ctx, &(by, at.clone()));
-    (wholes.iter()).any(|whole| keys.iter().any(|at| covers(whole.key(), at)))
+pub(crate) fn covered_by(ctx: &QueryCtx, wholes: &[Place], keys: &[String]) -> Result<bool, Error> {
+    let taken = taken_in(ctx, keys)?;
+    let is_whole = |by: &String| wholes.iter().any(|whole| whole.key() == *by);
+    Ok(taken.iter().any(|(_, by)| is_whole(by)))
 }
 
 pub(crate) fn told_already(
     ctx: &ExecCtx,
     row: &ThreadRow,
-    said: &MsgRow,
+    said: &Message,
     covered: bool,
 ) -> Result<bool, Error> {
     let by_notice = said.notice().is_some();
@@ -80,7 +90,7 @@ pub(crate) fn told_already(
             Some(link) => covered_message(ctx, row, link)?,
             None => None,
         },
-        None if covered => Some((crate::rooms::address(said)?.resource.key(), said.seq)),
+        None if covered => Some((said.at.resource.key(), said.seq)),
         None => None,
     };
     let Some((resource, seq)) = message else {
@@ -107,40 +117,18 @@ fn covered_message(
     let Some((resource, seq)) = message_of(ctx, link)? else {
         return Ok(None);
     };
-    let Some(said) = crate::reading::message_for(ctx, row.agent, resource.clone(), seq) else {
+    let Some(said) = crate::messages::said_at(ctx, row.agent, &resource, seq) else {
         return Ok(None);
     };
-    let places = crate::agents::places_of(&crate::rooms::room(&said), said.thread)?;
+    let places = crate::agents::places_of(&crate::rooms::room(&said), said.thread())?;
     let heard = crate::conversations::heard_at(ctx, row.agent, &places)?;
     let heard_here = heard.is_some_and(|(found, _, covered)| covered && found.id == row.id);
     Ok(heard_here.then(|| (resource.key(), seq)))
 }
 
 pub(crate) fn message_of(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, u64)>, Error> {
-    let Ok(parsed) = ducklink::Link::parse(link) else {
-        return Ok(None);
-    };
-    if ctx.same_program(&parsed.program, conversations_contract::PROGRAM)? {
-        let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
-        return Ok(match conversations_contract::link::of(&tail) {
-            Some((at, Some(seq))) => Some((crate::place_names::resource(ctx, at.resource)?, seq)),
-            _ => None,
-        });
-    }
-    let asked = conversations_contract::Query::Linked {
-        link: link.to_owned(),
-    };
-    match crate::place_names::ask(ctx, &asked)? {
-        conversations_contract::Reply::Linked(Some((resource, Some(seq)))) => {
-            Ok(Some((resource, seq)))
-        }
-        conversations_contract::Reply::Linked(_) => Ok(None),
-        other => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "Linked",
-            &other,
-        )),
-    }
+    let named = crate::messages::named(ctx, link)?;
+    Ok(named.and_then(|(at, seq)| Some((at.resource, seq?))))
 }
 
 pub(crate) fn released(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -148,4 +136,33 @@ pub(crate) fn released(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         ONCE.remove(ctx, &key);
     }
     Ok(())
+}
+
+/// A page of what programs told harness that their resources cover, before they were asked: what
+/// stays of it is which programs did.
+pub(crate) fn told_before_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = moves::take(ctx, TOLD_BEFORE, after, limit);
+    for (_, row) in &page.rows {
+        if row.key.starts_with(COVERS.prefix().as_bytes()) {
+            let (by, _) = COVERS.key_of(&row.key)?;
+            gives(ctx, &by);
+        }
+    }
+    Ok(page.next)
+}
+
+pub(crate) fn givers_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let given = crate::given::GIVEN_AT.batch(ctx, after.as_deref(), limit)?;
+    for ((place, _), ()) in given.rows {
+        gives(ctx, &place);
+    }
+    Ok(given.next)
 }

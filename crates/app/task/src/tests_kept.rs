@@ -1,14 +1,17 @@
 //! Tasks kept in a Personal Workspace over a MockHost: the owner alone reads and changes one, its
 //! conversation is read by the owner alone, the workspace's Kept retells it, and a task is one
 //! account's alone only when that account asked for it, owns it and alone has changed it.
+use ::program::implements::Called;
 use std::collections::BTreeMap;
 
 use ::program::{Env, Error, MockHost, Program, Sibling};
 use identity_contract::mock::{HostIdentity as _, Roster};
 
+use crate::tests::TALKS;
 use crate::*;
 
 const WORKSPACE: &str = "workspace-tree";
+const CHAT: &str = "ducktape-industries/chat";
 const SUBSCRIPTIONS: &str = "subscriptions";
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
@@ -22,9 +25,9 @@ fn with_workspace(env: Env) -> Env {
     let roles = (env.roles.iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain([
-            (hierarchy::ROLE.to_owned(), WORKSPACE.to_owned()),
+            (hierarchy_trait::NAME.to_owned(), WORKSPACE.to_owned()),
             (
-                subscriptions_contract::ROLE.to_owned(),
+                subscriptions_trait::NAME.to_owned(),
                 SUBSCRIPTIONS.to_owned(),
             ),
         ])
@@ -37,16 +40,8 @@ fn with_workspace(env: Env) -> Env {
 }
 
 fn orthory_keeps_task_one(request: &[u8]) -> Result<Vec<u8>, Error> {
-    let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
-        panic!("task asks the workspace only whom it keeps a task for");
-    };
-    let kept = (children.into_iter())
-        .map(|child| {
-            let is_task_one = child == hierarchy::Child::Entry(KEPT_TASK.into());
-            (child, is_task_one.then_some(ORTHORY))
-        })
-        .collect();
-    Ok(abi::encode(&hierarchy::Reply::Kept(kept)))
+    let keeper = |address: &str| (address == KEPT_TASK).then_some(ORTHORY);
+    Ok(hierarchy_trait::mock::kept(request, keeper))
 }
 
 fn host() -> MockHost {
@@ -59,17 +54,18 @@ fn host() -> MockHost {
     host.borrow_mut()
         .siblings
         .insert(WORKSPACE.into(), workspace);
+    let crosspond: Sibling = Box::new(crate::tests::crosspond_answers);
+    host.borrow_mut()
+        .siblings
+        .insert("crosspond".into(), crosspond);
     host
 }
 
 fn host_that_links() -> MockHost {
     let host = host();
-    let conversations: Sibling = Box::new(crate::tests::conversations_answers);
-    let crosspond: Sibling = Box::new(crate::tests::crosspond_answers);
-    for (program, answers) in [
-        (conversations::PROGRAM, conversations),
-        ("crosspond", crosspond),
-    ] {
+    let talks: Sibling = Box::new(crate::tests::talks_answer);
+    let chat: Sibling = Box::new(|_, asked| crate::tests::described(CHAT, asked));
+    for (program, answers) in [(TALKS, talks), (CHAT, chat)] {
         host.borrow_mut().siblings.insert(program.into(), answers);
     }
     crate::tests::runs_programs(&host);
@@ -83,7 +79,7 @@ fn that_links(env: Env) -> Env {
 }
 
 fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
-    let env = with_workspace(MockHost::env(PROGRAM).signed(key(account), Some(account)));
+    let env = that_links(MockHost::env(PROGRAM).signed(key(account), Some(account)));
     host.attempt(|| Task::execute(&host.exec(env), op))
 }
 
@@ -160,11 +156,37 @@ fn alone(host: &MockHost, task: TaskId, account: u64) -> bool {
 }
 
 fn hook(host: &MockHost, query: Query) -> Reply {
-    let env = MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None);
+    asked_by(host, TALKS, query)
+}
+
+fn asked_by(host: &MockHost, program: &str, query: Query) -> Reply {
+    let env = MockHost::env(PROGRAM).from_program(program, None);
     Task::query(&host.query(with_workspace(env)), query).unwrap()
 }
 
-fn readers(host: &MockHost, task: TaskId) -> conversations::Readers {
+#[test]
+fn a_program_that_shows_what_is_done_there_is_told_who_reads_a_kept_task_and_never_its_title() {
+    let host = host();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    let (kind, id) = ("task".to_owned(), "1".to_owned());
+    let runs_agents = "ducktape-industries/harness";
+    let who_reads_it = Query::Discussable {
+        kind: kind.clone(),
+        id: id.clone(),
+    };
+    let Reply::Discussable(Some(access)) = asked_by(&host, runs_agents, who_reads_it) else {
+        panic!("told of no task, it would show everyone the work done there");
+    };
+    assert_eq!(
+        access.readers,
+        resource_trait::Readers::Peers(vec![ORTHORY])
+    );
+    let title = asked_by(&host, runs_agents, Query::Label { kind, id });
+    assert!(matches!(title, Reply::Label(None)));
+}
+
+fn readers(host: &MockHost, task: TaskId) -> resource_trait::Readers {
     let query = Query::Discussable {
         kind: "task".into(),
         id: task.to_string(),
@@ -205,9 +227,9 @@ fn a_kept_task_is_read_and_changed_by_its_owner_alone() {
 
     assert_eq!(
         readers(&host, 1),
-        conversations::Readers::Peers(vec![ORTHORY])
+        resource_trait::Readers::Peers(vec![ORTHORY])
     );
-    assert_eq!(readers(&host, 2), conversations::Readers::Anyone);
+    assert_eq!(readers(&host, 2), resource_trait::Readers::Anyone);
 }
 
 #[test]
@@ -218,15 +240,15 @@ fn the_workspace_alone_tells_task_a_task_went_in_or_came_out() {
     host.take_emitted();
 
     told(&host, 1).unwrap();
-    let retold: Vec<conversations::Op> = (host.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == conversations::PROGRAM)
-        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+    let retold: Vec<messaging_trait::Op> = (host.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == TALKS)
+        .filter_map(|emitted| Called::opened::<messaging_trait::Op, _>(&emitted.message.payload))
         .collect();
-    let retells_task_one = matches!(
-        retold.as_slice(),
-        [conversations::Op::Retell { kind, id }] if kind == "task" && id == "1"
-    );
-    assert!(retells_task_one, "{retold:?}");
+    let retells_task_one = messaging_trait::Op::Changed {
+        resource: resource(1),
+        news: messaging_trait::News::Access,
+    };
+    assert_eq!(retold, [retells_task_one]);
 }
 
 #[test]
@@ -266,7 +288,7 @@ fn may_post(host: &MockHost, task: TaskId, account: u64) -> bool {
     }
 }
 
-fn label(host: &MockHost, account: u64, task: TaskId) -> Option<conversations::Label> {
+fn label(host: &MockHost, account: u64, task: TaskId) -> Option<messaging_trait::Label> {
     let query = Query::Label {
         kind: "task".into(),
         id: task.to_string(),
@@ -290,14 +312,13 @@ fn a_kept_tasks_conversation_and_title_are_its_owners_alone() {
     let Reply::Discussable(Some(access)) = hook(&host, query) else {
         panic!("a task is discussable");
     };
-    assert_eq!(access.posting, conversations::Posting::Asked);
+    assert_eq!(access.posting, resource_trait::Posting::Asked);
     assert!(may_post(&host, 1, ORTHORY));
     assert!(!may_post(&host, 1, TECH), "no one else posts in it");
     assert!(
         !may_post(&host, 2, TECH),
         "a task no one keeps lets anyone post, so it is never asked"
     );
-    assert!(crate::discussed::hooks().may_post.is_some());
 
     assert!(label(&host, TECH, 1).is_none());
     assert!(label(&host, ORTHORY, 1).is_some());
@@ -417,13 +438,13 @@ fn a_kept_task_is_not_shown_where_it_was_asked_for() {
     }
     told(&host, 1).unwrap();
     let shown = || -> Vec<_> {
-        let general = conversations::Resource::new("ducktape-industries/chat", "room", "general");
+        let general = messaging_trait::Resource::new("ducktape-industries/chat", "room", "general");
         let asked = Query::Linking {
-            at: conversations::Address::of(general),
-            between: vec![conversations::Between::one(3)],
+            at: messaging_trait::Address::of(general),
+            between: vec![resource_trait::Between::one(3)],
             page: PageRequest::every(),
         };
-        let env = that_links(MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None));
+        let env = that_links(MockHost::env(PROGRAM).from_program(TALKS, None));
         let Reply::Linking(told) = Task::query(&host.query(env), asked).unwrap() else {
             panic!("Linking answers what links the messages asked about");
         };
@@ -441,7 +462,7 @@ fn a_panel_leaves_out_a_task_kept_for_another_account() {
         send(&host, ORTHORY, open(TECH, ORTHORY)).unwrap();
     }
     let own = |account: u64| -> Vec<_> {
-        let of = notifications_contract::PanelsFor { account, rows: 3 };
+        let of = notifier_trait::PanelsFor { account, rows: 3 };
         let env = crate::tests::asked_by_the_seat(with_workspace(MockHost::env(PROGRAM)));
         let Reply::Panels(made) = Task::query(&host.query(env), Query::Panels(of)).unwrap() else {
             panic!("Panels answers panels");
@@ -460,8 +481,8 @@ fn whether_each_progress_closes(host: &MockHost) -> Vec<bool> {
         if emitted.message.target != SUBSCRIPTIONS {
             continue;
         }
-        let sent = abi::decode(&emitted.message.payload).unwrap();
-        if let subscriptions_contract::Op::Announce(announced) = sent {
+        let sent = Called::opened::<subscriptions_trait::Op, _>(&emitted.message.payload);
+        if let Some(subscriptions_trait::Op::Announce { announced, .. }) = sent {
             told.extend((announced.kind == "progress").then_some(announced.closed));
         }
     }

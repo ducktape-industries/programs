@@ -1,6 +1,7 @@
 //! Listening remains explicit, and a listened message starts a turn immediately.
 use ::program::{ExecCtx, MockHost, Origin, Program, QueryCtx};
-use crosspond_contract as role;
+use crosspond_trait::mock::{self, StandIn};
+use crosspond_trait::{LinkId, Linked};
 use messaging_protocol::Op as Wire;
 use protocol::{Delivered, Envelope, Protocol as _};
 
@@ -181,42 +182,34 @@ fn a_listen_pattern_seeds_every_open_room_it_names_as_it_appears() {
     assert_eq!(listened_to(chain, world.agent), ["j-1", "j-3"]);
 }
 
-const LINK: role::LinkId = 1;
+const LINK: LinkId = 1;
 
 pub(super) struct Heard;
 
 impl Program for Heard {
     const NAME: &'static str = "crosspond";
-    type Op = role::Op;
-    type Query = role::Query;
-    type Reply = role::Reply;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Heard: crosspond_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = ();
 
-    fn execute(_: &ExecCtx, _: role::Op) -> Result<(), Error> {
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
+}
 
-    fn query(_: &QueryCtx, query: role::Query) -> Result<role::Reply, Error> {
-        Ok(match query {
-            role::Query::Home => role::Reply::Home([0x11; 32]),
-            role::Query::Link { link } => role::Reply::Link((link == LINK).then(|| role::Link {
-                network: [0x22; 32],
-                peer: Some(7),
-                name: "net".into(),
-                epoch_length: 4,
-                trusted: 0,
-                header: None,
-                next_in: 1,
-                next_out: 1,
-                refused: None,
-                closed: false,
-                validators: Vec::new(),
-            })),
-            role::Query::Called { link } => {
-                role::Reply::Called((link == LINK).then(|| "net-22222222".to_owned()))
-            }
-            role::Query::Heard { .. } => role::Reply::Spoken(None),
-            other => return Err(::program::invalid(format!("not asked here: {other:?}"))),
-        })
+impl StandIn for Heard {
+    fn takes(_: &ExecCtx, _: crosspond_trait::Op) -> Result<u64, Error> {
+        Ok(1)
+    }
+
+    fn linked(_: &QueryCtx, link: LinkId, _: Option<String>) -> Result<Option<Linked>, Error> {
+        let there = || Linked {
+            called: Some("net-22222222".into()),
+            ..mock::linked(mock::confirmed([0x22; 32], "net", 7), None)
+        };
+        Ok((link == LINK).then(there))
     }
 }
 

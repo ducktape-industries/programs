@@ -2,7 +2,7 @@
 //! for each hour of it, and the last of them.
 use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
-use notifications_contract::{
+use notifier_trait::{
     Panel, PanelAt, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk, PanelMark,
     PanelPiece, PanelRoom, PanelRow, PanelStyle, PanelTone, PanelTongue, PanelWay, PanelsFor,
 };

@@ -218,33 +218,22 @@ fn a_direct_message_from_an_author_it_does_not_answer_reaches_its_manager_with_i
     let went = format!("its text went to this agent's manager, account {manager}");
     assert!(told.iter().any(|text| text.contains(&went)), "{told:?}");
 
-    let identity_contract::Reply::Number(Some(account)) = chain
-        .query(
-            identity::PROGRAM,
-            &identity_contract::Query::OfProgram {
-                program: PROGRAM.into(),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
+    let asked = attribution::Query::LiveNotices {
+        recipient: manager,
+        page: PageRequest::default(),
     };
-    let channel_id = chat::dm_channel_id(account, world.ada);
-    let ::conversations::Reply::Roots(page) = chain
-        .query(
-            ::conversations::PROGRAM,
-            &::conversations::Query::Roots {
-                at: ::conversations::Address::of(chat::room(&channel_id)),
-                viewer: vec![],
-                page: PageRequest::default(),
-            },
-        )
-        .unwrap()
+    let attribution::Reply::Notices(held) = chain.query(attribution::PROGRAM, &asked).unwrap()
     else {
-        panic!()
+        panic!("what an account is told")
     };
-    let detail = &page.items[0].notice().unwrap().detail;
-    assert!(detail.contains("the key is in the drawer"), "{detail}");
-    assert!(detail.contains(&direct), "{detail}");
+    let [notice] = &held.items[..] else {
+        panic!("one notice of the one message: {held:?}")
+    };
+    let drawn = crate::told_managers::words(&notice.change)
+        .unwrap()
+        .unwrap();
+    let body = drawn.words.read().unwrap().body;
+    assert!(body.contains("the key is in the drawer"), "{body}");
+    assert!(body.contains(&direct), "{body}");
     assert!(called(chain).is_empty(), "a dropped message asks no model");
 }

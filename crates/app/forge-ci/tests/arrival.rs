@@ -25,18 +25,12 @@ impl Program for ForgeOfBefore {
     }
 }
 
-fn params() -> Params {
-    Params {
-        runner: Some(runner()),
-    }
-}
-
 fn arrive_as_forge_is_replaced(world: &mut World) {
     let before = world.chain.host(forge::PROGRAM).clone();
     let old = world.chain.seat::<ForgeOfBefore>(forge::PROGRAM);
     old.borrow_mut().state = before.borrow().state.clone();
 
-    world.ci_arrives(&params());
+    world.ci_arrives();
 
     let new = world.chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
     let mut new = new.borrow_mut();
@@ -61,7 +55,7 @@ fn forge_checked(world: &World, commit: &str, state: CheckState) {
 }
 
 fn waiting_for_a_check_of_forges_own() -> (World, String) {
-    let mut world = World::before_ci(&params());
+    let mut world = World::before_ci(Some(MACHINE));
     let topic = world.ready_to_merge(ON_MERGE_ONLY, &["ci.toml#build"], FORGE_ACCOUNT);
     world.ask_merge(topic);
     let staged = world.staged().expect("the change is staged");
@@ -109,7 +103,7 @@ fn what_forge_kept_of_its_own_checks_goes_once_its_new_code_runs() {
 }
 
 fn a_change_forge_checked(state: CheckState) -> (World, String) {
-    let mut world = World::before_ci(&params());
+    let mut world = World::before_ci(Some(MACHINE));
     let head = world.ready_to_merge(ON_CHANGE, &[], FORGE_ACCOUNT).to_hex();
     forge_checked(&world, &head, state);
     arrive_as_forge_is_replaced(&mut world);

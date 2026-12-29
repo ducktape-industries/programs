@@ -1,28 +1,23 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices, their words, and how far it has received
 //! and read them, and the rows node code follows. Whatever program a network seats at the role speaks it.
+mod asked;
 mod examples;
-mod panels;
-mod words;
 
 pub use abi::AccountNumber;
 use abi::open::Open;
+pub use asked::{PanelsAsk, Told, ToldPage, Worded, WordsAsk};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use panels::{
-    Panel, PanelAbout, PanelClear, PanelMark, PanelRoom, PanelRow, PanelsAsk, PanelsFor, Unanswered,
-};
-use program::Error;
-pub use program::{Cause, Env, ProgramId};
-pub use store::drawn::{
-    DEEPEST, MOST, PanelAt, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk,
-    PanelPiece, PanelPress, PanelStyle, PanelTime, PanelTone, PanelTongue, PanelWay,
-};
-pub use store::{PageRequest, PageResponse};
-pub use words::{
-    NoticeDrawn as Drawn, NoticeFiled as Filed, NoticePicture as Picture, NoticeSaid as Said,
-    NoticeSealed as Sealed, NoticeWords as Words, Reported, Told, ToldPage, Worded, WordsAsk,
+pub use notifications_trait::{Noted, Notice, Relation, Strength};
+pub use notifier_trait::{
+    Actor, Change, DEEPEST, Drawn, Filed, Kind, MOST, Object, Panel, PanelAbout, PanelAt,
+    PanelClear, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk, PanelMark,
+    PanelPiece, PanelPress, PanelRoom, PanelRow, PanelStyle, PanelTime, PanelTone, PanelTongue,
+    PanelWay, PanelsFor, Picture, Reason, Reported, Said, Sealed, Source, Unanswered, Words,
     for_the_seat,
 };
+pub use program::{Cause, Env, ProgramId};
+pub use store::{PageRequest, PageResponse};
 
 pub const ROLE: &str = "notifications";
 /// The role whose program carries each notice to its recipient's devices.
@@ -30,84 +25,6 @@ pub const CARRIER: &str = "push";
 
 pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
     env.role(ROLE).ok().cloned()
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct Object {
-    kind: String,
-    id: String,
-}
-
-impl Object {
-    pub fn new(kind: impl Into<String>, id: impl Into<String>) -> Result<Object, Error> {
-        let object = Object {
-            kind: kind.into(),
-            id: id.into(),
-        };
-        object.well_named()?;
-        Ok(object)
-    }
-
-    pub fn well_named(&self) -> Result<(), Error> {
-        let named = |text: &str| !text.is_empty() && !text.contains('/');
-        match named(&self.kind) && named(&self.id) {
-            true => Ok(()),
-            false => Err(program::invalid(format!(
-                "an object has a kind and an id, each named and with no '/': kind {:?}, id {:?}",
-                self.kind, self.id
-            ))),
-        }
-    }
-
-    pub fn kind(&self) -> &str {
-        &self.kind
-    }
-
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct Source {
-    pub program: ProgramId,
-    pub object: Object,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Actor {
-    Account(AccountNumber),
-    Key(Vec<u8>),
-    Program(ProgramId),
-    System,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub enum Reason {
-    Mention,
-    Authorship,
-    Ownership,
-    Assignment,
-    Credit,
-    Result,
-    Report,
-    Defined(String),
-}
-
-impl store::KeyCodec for Reason {
-    fn encode_key(&self, out: &mut Vec<u8>) {
-        abi::encode(self).encode_key(out);
-    }
-
-    fn decode_key(bytes: &mut &[u8]) -> Option<Self> {
-        abi::decode(&Vec::<u8>::decode_key(bytes)?).ok()
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -118,101 +35,10 @@ pub struct Transfer {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Kind {
-    Added,
-    Withdrawn,
-    TransferredIn { from: AccountNumber },
-    TransferredOut { to: AccountNumber },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Change {
-    pub seq: u64,
-    pub source: Source,
-    pub revision: u64,
-    pub recipient: AccountNumber,
-    pub reason: Reason,
-    pub kind: Kind,
-    pub detail: Vec<u8>,
-    pub actor: Actor,
-    pub cause: Cause,
-    pub height: u64,
-}
-
-impl Change {
-    pub fn payload(deliver: &[u8], change: &Change) -> Vec<u8> {
-        let mut payload = deliver.to_vec();
-        payload.extend(abi::encode(change));
-        payload
-    }
-}
-
-impl PartialOrd for Change {
-    fn partial_cmp(&self, other: &Change) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Change {
-    fn cmp(&self, other: &Change) -> std::cmp::Ordering {
-        abi::encode(self).cmp(&abi::encode(other))
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Relation {
-    pub recipient: AccountNumber,
-    pub reason: Reason,
-    pub detail: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Relations {
     pub source: Source,
     pub revision: u64,
     pub relations: Vec<Relation>,
-}
-
-/// How strongly a relation is told to the account it concerns.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Strength {
-    /// Someone is waiting for the recipient now: a reader rings, and stops when the withdrawal comes.
-    Ring,
-    /// A reader may raise a banner or send a push.
-    Alert,
-    /// A notice only for a reader following as it happens; one catching up later passes it over.
-    Present,
-    /// Kept among the account's notices in this record and told nowhere: no notification row,
-    /// banner or push.
-    Quiet,
-}
-
-impl Strength {
-    pub fn of_act_by(actor: &Actor, addressed: bool) -> Strength {
-        match (actor, addressed) {
-            (Actor::Account(_) | Actor::Key(_), true) => Strength::Alert,
-            _ => Strength::Quiet,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Noted {
-    pub recipient: AccountNumber,
-    pub reason: Reason,
-    pub detail: Vec<u8>,
-    pub strength: Option<Strength>,
-}
-
-impl Relation {
-    pub fn noted(self, strength: Option<Strength>) -> Noted {
-        Noted {
-            recipient: self.recipient,
-            reason: self.reason,
-            detail: self.detail,
-            strength,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -222,12 +48,6 @@ pub struct Report {
     pub actor: Actor,
     pub relations: Vec<Noted>,
     pub transfers: Vec<Transfer>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Notice {
-    pub change: Change,
-    pub strength: Strength,
 }
 
 /// One reason an account asks to be alerted of a program's notices for, beside what it alerts of by itself.
@@ -280,26 +100,26 @@ pub const PROGRAM: &str = "ducktape-industries/attribution";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Notifications: what rings a person's phone, what a press on a notice opens, and what each account was told. Use it to reach somebody who is away, when someone wants their phone to ring for more or for less, and to catch up on what you were told yourself (ToldSince). No op here sends a notice: one comes of an act that concerns somebody, a message that mentions them, a request to sign, a call, so do that act; this program's guide says which acts ring and how to bring a person to a screen: ## Reach a person who is away. What an account was told is read by that account alone. A program tells people of its own objects with ReportWorded (## Tell people what your program does). Getting notices to phones at all is push's."
+    "Notifications: what rings a person's phone, what a press on a notice opens, and what each account was told. Use it to reach somebody who is away, when someone wants their phone to ring for more or for less, and to catch up on what you were told yourself (ToldSince). No op here sends a notice: one comes of an act that concerns somebody, a message that mentions them, a request to sign, a call, so do that act; this program's guide says which acts ring and how to bring a person to a screen: ## Reach a person who is away. What an account was told is read by that account alone. A program tells people of its own objects by the notifications trait (## Tell people what your program does). Getting notices to phones at all is push's."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "From a program whose agents wait for their relations: hand me each change about an account whose script calls me, as deliver followed by the change. Again replaces deliver.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "From a program whose agents wait for their relations: hand me each change about an account whose script calls me, as deliver followed by the change. Again replaces deliver. For a program that does not hear them through the subscriptions role yet, and gone once it does.", example = crate::examples::register)]
     Register { deliver: Vec<u8> } = 2,
-    #[tool_op(ends = at_once, description = "From a program, about one of its objects (a kind and an id, neither with a /): whom it concerns now, in place of whom the last report named, at a revision later than that one's. Each account stands once per reason, each with how it is told: ring (someone waits for them now, until it is withdrawn), alert (a banner, and a push to a phone), present (only an app that is open), quiet (kept, told nowhere), or null for a relation nobody is told of. Leaving somebody out withdraws what they were told, and takes it off their screens. What an account did itself, and what somebody it blocks did, is no notice to it. Strength::of_act_by picks alert or quiet as every program here does: alert where a person's or an agent's act addresses them, quiet else. Refused as stale at a revision not later than the last, and from anyone but a program.", example = crate::examples::report)]
+    #[tool_op(ends = at_once, description = "From a program, about one of its objects (a kind and an id, neither with a /): whom it concerns now, in place of whom the last report named, at a revision later than that one's. Each account stands once per reason, each with how it is told: ring (someone waits for them now, until it is withdrawn), alert (a banner, and a push to a phone), present (only an app that is open), quiet (kept, told nowhere), or null for a relation nobody is told of. Leaving somebody out withdraws what they were told, and takes it off their screens. What an account did itself, and what somebody it blocks did, is no notice to it. Strength::of_act_by picks alert or quiet as every program here does: alert where a person's or an agent's act addresses them, quiet else. Refused as stale at a revision not later than the last, and from anyone but a program. For a program that does not report by the notifications trait yet.", example = crate::examples::report)]
     Report(Report) = 5,
-    #[tool_op(ends = at_once, description = "From a program: several reports of its objects in one op, in order; one refused refuses them all.", example = crate::examples::report_batch)]
+    #[tool_op(ends = at_once, description = "From a program: several reports of its objects in one op, in order; one refused refuses them all. For a program that does not report by the notifications trait yet.", example = crate::examples::report_batch)]
     ReportBatch { reports: Vec<Report> },
     #[tool_op(ends = at_once, description = "From an account's own device, as the account: it showed the notices through this change number. The number only moves forward, and one past the newest change is refused. It says that a device is up, never that the person saw them.", example = crate::examples::received_through)]
     Received { through: u64 } = 8,
-    #[tool_op(ends = at_once, description = "From a program: Report, and where to ask it for the notice's words. ask is the tag of its query that takes one Change and of its reply that answers the words or none: title, body, the duck:// path a press opens, what it is filed under, and for a ring the path that leaves it. They are asked each time the notice is read, so they change with the program's code. A plain Report reads as the program's name and the reason, and a press on it opens the program alone.", example = crate::examples::report_worded)]
+    #[tool_op(ends = at_once, description = "From a program: Report, and where to ask it for the notice's words. ask is the tag of its query that takes one Change and of its reply that answers the words or none: title, body, the duck:// path a press opens, what it is filed under, and for a ring the path that leaves it. They are asked each time the notice is read, so they change with the program's code. A plain Report reads as the program's name and the reason, and a press on it opens the program alone. For a program that does not report by the notifications trait yet.", example = crate::examples::report_worded)]
     ReportWorded { report: Report, ask: WordsAsk },
     #[tool_op(ends = at_once, description = "From an account's own device, as the account: how far it has read some places, sealed for the account's other devices, which follow with Reads. Each row is a 32-byte name only they can make out and bytes only they open. after is the newest read number the device had taken in: refused as stale, changing nothing, where a row under one of the names is newer, so take that in first.", example = crate::examples::read)]
     Read { after: u64, reads: Vec<SealedRead> },
-    #[tool_op(ends = at_once, description = "From a program whose notices tell what somebody said: ReportWorded, whose words come with what the notice is made of, so a phone draws it with a face and a picture and lets the person answer in place: who said it, the room unless it was said to them alone, the text, its picture, and the op a typed answer is sent as.", example = crate::examples::report_drawn)]
+    #[tool_op(ends = at_once, description = "From a program whose notices tell what somebody said: ReportWorded, whose words come with what the notice is made of, so a phone draws it with a face and a picture and lets the person answer in place: who said it, the room unless it was said to them alone, the text, its picture, and the op a typed answer is sent as. For a program that does not report by the notifications trait yet.", example = crate::examples::report_drawn)]
     ReportDrawn { report: Report, ask: WordsAsk },
-    #[tool_op(ends = at_once, description = "From a program with something to show at a glance, on a phone's home screen for one: ask is the tag of its query that takes PanelsFor (the account, and how many rows a panel) and of its reply that answers the panels. They are asked each time they are read. A panel is rows each device draws its own way, or a look of its own for each size (drawn). Send it with your ordinary work: the same ask again changes nothing.", example = crate::examples::register_panels)]
+    #[tool_op(ends = at_once, description = "From a program with something to show at a glance, on a phone's home screen for one: ask is the tag of its query that takes PanelsFor (the account, and how many rows a panel) and of its reply that answers the panels. They are asked each time they are read. A panel is rows each device draws its own way, or a look of its own for each size (drawn). Send it with your ordinary work: the same ask again changes nothing. For a program that does not report by the notifications trait yet.", example = crate::examples::register_panels)]
     RegisterPanels { ask: PanelsAsk },
     #[tool_op(
         ends = at_once,
@@ -311,7 +131,7 @@ pub enum Op {
         program: ProgramId,
         reasons: Vec<Reason>,
     },
-    #[tool_op(ends = at_once, description = "From a program in which something waits on somebody's own answer (a question, a request to sign, an invitation): ask is the tag of its query that takes PanelsFor and of its reply that answers what waits on that account now, the newest first: who asks, the title, the question whole, since when, the link that opens it, and the op one press answers it with where one press can. Only what must be answered before something goes on; what is new to somebody is a notice (Report). Send it with your ordinary work: the same ask again changes nothing.", example = crate::examples::register_asks)]
+    #[tool_op(ends = at_once, description = "From a program in which something waits on somebody's own answer (a question, a request to sign, an invitation): ask is the tag of its query that takes PanelsFor and of its reply that answers what waits on that account now, the newest first: who asks, the title, the question whole, since when, the link that opens it, and the op one press answers it with where one press can. Only what must be answered before something goes on; what is new to somebody is a notice (Report). Send it with your ordinary work: the same ask again changes nothing. For a program that does not report by the notifications trait yet.", example = crate::examples::register_asks)]
     RegisterAsks { ask: PanelsAsk },
 }
 

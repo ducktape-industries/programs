@@ -8,6 +8,8 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 forge-contract = { path = "../../forge/contract" }
+# what a run says of itself reaches forge-ci as one of these events
+pending-trait = { path = "../../../traits/pending" }
 program = { path = "../../../sdk/program" }
 scheduler-contract = { path = "../../../system/scheduler/contract" }
 store = { path = "../../../sdk/store" }

@@ -1,8 +1,9 @@
 //! Voices a message carries: each is asked to be written down once, as its message is posted, and
 //! from the moment the program seated at transcripts has its words it reads and is found by them.
 use ::program::BlobId;
+use ::program::implements::Called;
 use abi::open::Open;
-use transcripts_contract::Said;
+use transcripts_trait::Said;
 
 use super::attachments::{SNAPSHOT, filed, recorded, sealed, with_files};
 use super::*;
@@ -12,26 +13,35 @@ use crate::{Block, Voice};
 
 const HEARD: &str = "Shall we meet at three?";
 
-struct WrittenDown;
+/// Another program than this network ships, which is all a voice needs: it fills the role.
+pub(super) const SCRIBE: &str = "someone/scribe";
 
-impl Program for WrittenDown {
-    const NAME: &'static str = transcripts_contract::PROGRAM;
-    type Op = transcripts_contract::Op;
-    type Query = transcripts_contract::Query;
-    type Reply = transcripts_contract::Reply;
+struct Scribe;
 
-    fn execute(_: &ExecCtx, _: transcripts_contract::Op) -> Result<(), ::program::Error> {
-        Err(::program::invalid("the transcripts stand-in takes no op"))
+impl Program for Scribe {
+    const NAME: &'static str = SCRIBE;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Scribe: transcripts_trait));
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), ::program::Error> {
+        Ok(())
+    }
+}
+
+impl transcripts_trait::Transcripts for Scribe {
+    fn write(_: &ExecCtx, _: Vec<BlobId>, _: Option<Vec<u8>>) -> Result<(), ::program::Error> {
+        Err(::program::invalid("the scribe takes no op here"))
     }
 
-    fn query(
+    fn said(
         ctx: &QueryCtx,
-        transcripts_contract::Query::Said { sounds }: transcripts_contract::Query,
-    ) -> Result<transcripts_contract::Reply, ::program::Error> {
+        sounds: Vec<Vec<BlobId>>,
+    ) -> Result<Vec<Option<Open<Said>>>, ::program::Error> {
         let said = |sound: Vec<BlobId>| ctx.get(abi::encode(&sound)).map(Open::carried);
-        Ok(transcripts_contract::Reply::Said(
-            sounds.into_iter().map(said).collect(),
-        ))
+        Ok(sounds.into_iter().map(said).collect())
     }
 }
 
@@ -46,8 +56,7 @@ impl Room {
         let (mut chat, files) = with_files();
         chat.transcribing = true;
         let written = MockHost::default();
-        chat.store
-            .sibling::<WrittenDown>(transcripts_contract::PROGRAM, &written);
+        chat.store.sibling::<Scribe>(SCRIBE, &written);
         Room {
             chat,
             files,
@@ -85,13 +94,12 @@ impl Room {
 
     fn asked(&self) -> Vec<(Vec<BlobId>, Vec<u8>)> {
         (self.chat.store.take_emissions().into_iter())
-            .filter(|sent| sent.target == transcripts_contract::PROGRAM)
-            .map(|sent| match abi::decode(&sent.payload).unwrap() {
-                transcripts_contract::Op::Write {
-                    sound,
-                    tell: Some(tell),
-                } => (sound, tell),
-                other => panic!("a voice is asked for with whom to tell: {other:?}"),
+            .filter(|sent| sent.target == SCRIBE)
+            .map(|sent| {
+                let asked =
+                    Called::opened::<transcripts_trait::Op, transcripts_trait::Op>(&sent.payload);
+                let transcripts_trait::Op::Write { sound, tell } = asked.unwrap();
+                (sound, tell.expect("a voice is asked for with whom to tell"))
             })
             .collect()
     }

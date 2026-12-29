@@ -11,10 +11,12 @@ borsh = { workspace = true }
 # a sign-in's credential sealed to the node that makes the account
 delivery = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
+# what a request may need of a provider, which its askers say in the trait's words
+model-trait = { path = "../../traits/model" }
 # a usage window's name from its length, as the provider's wire tells it
 model-wire = { path = "../../lib/model-wire" }
-# what a phone's home screen shows of the accounts, and the words of a notice
-notifications-contract = { path = "../../app/attribution/contract" }
+# what a phone's home screen shows of the accounts
+notifier-trait = { path = "../../traits/notifier" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
 seal = { path = "../../lib/seal" }

@@ -17,7 +17,10 @@ use crate::since::{Ask, ask};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::ctx::Frame;
-use crate::{AccountNumber, Cause, Env, Error, ExecCtx, Program, ProgramId, Ticket, decoded};
+use crate::implements::Called;
+use crate::{
+    AccountNumber, Cause, Env, Error, ExecCtx, Program, ProgramId, Ticket, decoded, wrong_state,
+};
 
 pub type Answer = Result<Vec<u8>, Error>;
 
@@ -34,6 +37,15 @@ type Answers = Rc<RefCell<BTreeMap<Ticket, Answer>>>;
 pub struct Ctx {
     exec: ExecCtx,
     answers: Answers,
+}
+
+impl Clone for Ctx {
+    fn clone(&self) -> Ctx {
+        Ctx {
+            exec: self.exec.again(),
+            answers: self.answers.clone(),
+        }
+    }
 }
 
 impl Deref for Ctx {
@@ -213,7 +225,8 @@ impl Future for Call {
     }
 }
 
-type Root = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
+/// The work of one frame, to its end.
+pub type Root = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
 
 pub struct Suspended {
     root: Root,
@@ -226,14 +239,22 @@ pub enum Step {
     Parked(Suspended),
 }
 
+enum Asked<O> {
+    ByTrait(Called),
+    Op(O),
+}
+
 pub fn start<A: Awaiting>(exec: ExecCtx, payload: &[u8]) -> Step {
     let env = exec.env();
     if let Cause::Reply { id, outcome } = &env.cause {
         return Step::Done(A::reply(&exec, id, outcome));
     }
-    let op = match decoded::<A::Op>(&env.program, "Op", payload) {
-        Ok(op) => op,
-        Err(refused) => return Step::Done(Err(refused)),
+    let asked = match Called::read(payload) {
+        Some(called) => Asked::ByTrait(called),
+        None => match decoded::<A::Op>(&env.program, "Op", payload) {
+            Ok(op) => Asked::Op(op),
+            Err(refused) => return Step::Done(Err(refused)),
+        },
     };
     let frame = exec.frame().clone();
     let answers = Answers::default();
@@ -241,7 +262,10 @@ pub fn start<A: Awaiting>(exec: ExecCtx, payload: &[u8]) -> Step {
         exec,
         answers: answers.clone(),
     };
-    let root = root::<A>(ctx, op);
+    let root = match asked {
+        Asked::ByTrait(called) => crate::implements::take::<A>(&ctx, &called),
+        Asked::Op(op) => root::<A>(ctx, op),
+    };
     poll(Suspended {
         root,
         frame,
@@ -263,6 +287,23 @@ fn root<A: Awaiting>(ctx: Ctx, op: A::Op) -> Root {
         crate::ends::hold::<A>(&named, &frame);
         Ok(())
     })
+}
+
+/// A call by a trait to a program that awaits nothing, over as it was made.
+pub(crate) fn at_once<P: Program>(exec: &ExecCtx, called: &Called) -> Result<(), Error> {
+    let ctx = Ctx {
+        exec: exec.again(),
+        answers: Answers::default(),
+    };
+    let mut root = crate::implements::take::<P>(&ctx, called);
+    match root.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(done) => done,
+        Poll::Pending => Err(wrong_state(format!(
+            "{} answers {} by awaiting another program, and only an `Awaiting` program waits",
+            P::NAME,
+            called.of
+        ))),
+    }
 }
 
 pub fn resume(suspended: Suspended, env: Env, ticket: Ticket, answer: Answer) -> Step {

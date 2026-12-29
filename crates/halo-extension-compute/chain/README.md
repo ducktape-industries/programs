@@ -142,7 +142,7 @@ A run fetches its forge inputs inside its confinement with the `git`, and gives 
 
 ## A run's body
 
-A run's body is JSON, and compute's contract crate holds its one type, `Body`: a caller writes it with `written`, and compute reads it with `read` as it takes the run. compute's placed code turns it into the steps its halo runs (`process` `Steps`), so the halo knows nothing of it. The body grows by an optional field, in a Set of compute that ships before any caller writes it.
+A run's body is JSON, and the `runner` trait holds its one type, `Job` (`crates/traits/runner`): a program writes it with `written` and asks for the run by that trait, never naming compute, and compute reads it with `read` as it takes the run. compute's placed code turns it into the steps its halo runs (`process` `Steps`), so the halo knows nothing of it. The body grows by an optional field, in a Set of compute that ships before any caller writes it.
 
 - No path reaches above `work`, and no input lies in or above another, so none is written through another's files or into a repository's `.git`. compute holds the blobs its inputs name from when it takes the run, queued or at a node, until the run ends, so whoever put them may end their upload meanwhile. A blob the network does not hold as the run is asked is held by nothing.
 - A `files` input is read as the run is asked, at its `snapshot` or else as files stands: a file becomes the chunks that hold it, a folder one input for each file under it. However long the run waits, it is placed what files held then. A path or a snapshot files does not hold, and a link, are refused there and then.
@@ -179,6 +179,8 @@ compute announces each run at the subscriptions role, at the run's own address, 
 
 A run asked with a low turn may wait for hours for a place by its asker's own wish, so what a computer keeps anyone waiting for is the time from `started`. Exactly one of the last three comes, as the run closes, by the account that asked for it, with `{ run, outcome }` as an `ended` line of the stream as its event. The first two name no account: Now shows what an account did last, and a run has no name there.
 
-## Checks
+## A run another program asks for
 
-`check` keeps the contract a CI program has with whoever runs its checks (`forge_ci_contract::runner`). An offered check is one run of the calling program's own account. compute claims the check once, with the run's `duck://` address, as a node is first handed the run, so a check whose run waits for a place is not claimed; where no computer of the network offers, or none of those that do takes the run, it says so once as it queues the run (`Untaken`), so whoever asked for the check is not left to wait for an end that may never come; it tells the program nothing of the run's beats, and reports how the run ended, whatever ended it. A check withdrawn, claimed or not, cancels its run, and no report follows.
+A program asks for a run by the `runner` trait's `run` (`crates/traits/runner`), which any program at the network's `runner` role answers; forge-ci asks a check's run so. The first note says the run's own `duck://` address and, where no computer of the network offers or none of those that do takes the run, what it waits for, so whoever asked is not left to wait for an end that may never come. The `pending` trait's `withdraw` and `rejoin` are for the program that asked the run, which names it by the delivery it asked for.
+
+A CI program from before that trait sent `Check`, which is refused now with those words. The runs such a one had asked for go on over the update: `CarryOn` has what they say go to forge-ci as `Told`. So compute's code names forge-ci's op, and a network takes the two updates together.

@@ -3,7 +3,6 @@
 //! its caller named. A program that streams here answers every `reply` Ok: an event its caller refuses is passed over and undoes nothing.
 mod holds;
 mod state;
-pub mod stream;
 #[cfg(test)]
 mod tests;
 
@@ -31,16 +30,12 @@ pub use holds::hold;
 pub use state::TABLES;
 
 pub const EXPIRED: &str = "queue_expired";
-pub const CUT: &str = "queue_stream_cut";
-pub const WITHDRAWN: &str = "queue_withdrawn";
-pub const NODE_LOST: &str = "queue_node_lost";
-pub const REJOINED: &str = "queue_rejoined";
 pub const NO_EXPIRY: EntryId = EntryId::MAX;
 
 const NO_WAIT: u64 = 0;
 const NAMED: &str = "named";
 
-pub use egress_contract::{Delivery, Event};
+pub use pending_trait::{CUT, Delivery, Event, NODE_LOST, REJOINED, WITHDRAWN, stream};
 
 /// What is told as a call closes, beside its answer, which this may still put in the program's words.
 pub type LastWord = fn(&ExecCtx, u64, &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>>;
@@ -1060,6 +1055,34 @@ pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
     );
     ctx.resolve(waited_before, Err(rejoined))?;
     Ok(id)
+}
+
+/// The open call the caller has under this delivery.
+pub fn open_call(ctx: &QueryCtx, delivery: &Delivery) -> Result<u64, Error> {
+    delivered_as(ctx, &called(ctx)?, delivery)
+}
+
+/// Tells of an open call from now on as `delivery` says, for a program whose requester hears of its
+/// calls another way since an upgrade.
+pub fn redeliver(ctx: &ExecCtx, id: u64, delivery: Delivery) -> Result<(), Error> {
+    let (requester, before) = if let Some(mut held) = held_call(ctx, id)? {
+        let before = std::mem::replace(&mut held.call.delivery, delivery.clone());
+        CALLS.put(ctx, &id, &held);
+        (held.call.requester, before)
+    } else if let Some(mut waiting) = queued_at(ctx, id)? {
+        let before = std::mem::replace(&mut waiting.queued.delivery, delivery.clone());
+        QUEUED.put(ctx, &id, &waiting);
+        (waiting.queued.requester, before)
+    } else {
+        return Ok(());
+    };
+    if let Some(key) = delivering_key(ctx, &requester, &before)? {
+        DELIVERING.remove(ctx, &(key, id));
+    }
+    if let Some(key) = delivering_key(ctx, &requester, &delivery)? {
+        DELIVERING.insert(ctx, &(key, id));
+    }
+    Ok(())
 }
 
 fn delivered_as(ctx: &QueryCtx, requester: &ProgramId, delivery: &Delivery) -> Result<u64, Error> {

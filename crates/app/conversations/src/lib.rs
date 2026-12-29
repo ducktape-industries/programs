@@ -2,9 +2,11 @@
 //! resource it is about, with its messages, threads, reactions, read state and sealing.
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 mod across;
+mod asked;
 mod attached;
 pub mod attributed;
 mod blocked;
+mod by_trait;
 mod carried;
 mod custom_emoji;
 mod description;
@@ -23,11 +25,9 @@ mod legacy;
 mod linking;
 mod listen;
 mod live;
-mod members;
 mod mentions;
 mod moved;
 mod names;
-mod naming;
 mod opened;
 mod ops;
 mod order;

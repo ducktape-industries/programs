@@ -1,12 +1,12 @@
 //! What an agent hears a message say: its text as conversations flattens it, each link kept as
 //! Markdown `[text](url)` and a bare link as its address.
-use ::conversations_contract::{Block, Mark, Span};
+use ::messaging_trait::{Block, Mark, Span};
 
 pub(crate) fn heard_text(blocks: &[Block]) -> String {
     let linked: Vec<Block> = (blocks.iter().cloned())
         .map(|block| block.respanned(&mut |spans| linked_spans(spans)))
         .collect();
-    ::conversations_contract::plain_text(&linked)
+    ::messaging_trait::plain_text(&linked)
 }
 
 fn linked_spans(spans: Vec<Span>) -> Vec<Span> {

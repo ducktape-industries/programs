@@ -19,9 +19,9 @@ type File = Vec<[u8; 32]>;
 fn attaching() -> Attaching {
     let (mut chat, registry) = dm();
     let (ada, bo) = joined(&mut chat, &registry);
-    let limit = files_contract::Reply::FileLimit(Some(LIMIT));
+    let limit = files_trait::Reply::Limit(Some(LIMIT));
     let answer: Sibling = Box::new(move |_, _| Ok(abi::encode(&limit)));
-    let files = files_contract::PROGRAM.to_owned();
+    let files = MockHost::role(files_trait::NAME);
     chat.store.borrow_mut().siblings.insert(files, answer);
     Attaching { chat, ada, bo }
 }

@@ -1,4 +1,5 @@
 //! pages' link labels read the way a view reads them: through its own schema, page by page.
+use ::program::implements::Called;
 use ::program::{MockHost, Program};
 
 use crate::*;
@@ -6,7 +7,7 @@ use crate::*;
 fn run(host: &MockHost, account: u64, height: u64, op: Op) {
     let env = ::program::Env {
         height,
-        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+        roles: MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM),
         ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
     };
     Pages::execute(&host.exec(env), op).unwrap();
@@ -94,8 +95,8 @@ fn first_block(host: &MockHost, page: PageId, block: BlockId, text: &str, height
 fn part_label(
     host: &MockHost,
     page: &str,
-    anchor: Vec<conversations::Part>,
-) -> Option<conversations::Label> {
+    anchor: Vec<resource_trait::Part>,
+) -> Option<resource_trait::Label> {
     let asked = Query::PartLabel {
         kind: crate::discussed::PAGE.into(),
         id: page.into(),
@@ -107,8 +108,8 @@ fn part_label(
     }
 }
 
-fn block(id: &str) -> Vec<conversations::Part> {
-    vec![conversations::Part::new(crate::discussed::BLOCK, id)]
+fn block(id: &str) -> Vec<resource_trait::Part> {
+    vec![resource_trait::Part::new(crate::discussed::BLOCK, id)]
 }
 
 #[test]
@@ -119,7 +120,7 @@ fn a_block_is_named_by_its_first_line_and_links_to_its_comments_in_its_page() {
     made(&host, 8, "Gone", 3);
     first_block(&host, 8, 5, "Also gone", 4);
     run(&host, 1, 5, Op::RemovePage { page: 8 });
-    let named = conversations::Label {
+    let named = resource_trait::Label {
         title: "Ship the comment row".into(),
         path: path(&["7", "5", "comments"]),
     };
@@ -129,52 +130,21 @@ fn a_block_is_named_by_its_first_line_and_links_to_its_comments_in_its_page() {
     assert_eq!(part_label(&host, "7", Vec::new()), None);
     let deeper = [block("5"), block("6")].concat();
     assert_eq!(part_label(&host, "7", deeper), None);
-    let cell = vec![conversations::Part::new("cell", "5")];
+    let cell = vec![resource_trait::Part::new("cell", "5")];
     assert_eq!(part_label(&host, "7", cell), None);
-}
-
-#[test]
-fn the_part_label_hook_pages_registers_asks_its_part_label_query() {
-    let fresh = MockHost::default();
-    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
-    let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let registered = (fresh.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .find_map(|op| match op {
-            conversations::Op::RegisterPartLabel { part_label } => Some(part_label),
-            _ => None,
-        })
-        .expect("pages registers a part label hook");
-    let anchor = block("5");
-    let mut asked = vec![registered.query];
-    asked.extend(abi::encode(&(
-        crate::discussed::PAGE.to_owned(),
-        "7".to_owned(),
-        anchor.clone(),
-    )));
-    let expected = Query::PartLabel {
-        kind: crate::discussed::PAGE.into(),
-        id: "7".into(),
-        anchor,
-    };
-    assert_eq!(abi::decode::<Query>(&asked).unwrap(), expected);
-    let answered = abi::encode(&Reply::Label(None));
-    assert_eq!(answered[0], registered.reply);
 }
 
 fn mentioned_objects(host: &MockHost) -> Vec<attribution::Object> {
     host.take_emissions()
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
-        .filter_map(|message| match abi::decode(&message.payload) {
-            Ok(notifications_contract::Op::ReportWorded { report, .. }) => Some(report.object),
-            _ => None,
-        })
+        .filter_map(|message| Called::opened::<notifications_trait::Op, _>(&message.payload))
+        .flat_map(|notifications_trait::Op::Report { reports }| reports)
+        .map(|report| report.object)
         .collect()
 }
 
-fn label(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Label> {
+fn label(host: &MockHost, kind: &str, id: &str) -> Option<resource_trait::Label> {
     let asked = Query::Label {
         kind: kind.into(),
         id: id.into(),
@@ -216,7 +186,7 @@ fn a_mention_in_a_block_or_a_version_note_is_named_by_its_page_and_links_where_i
     run(&host, 1, 3, freeze);
     let told = mentioned_objects(&host);
     let named = |parts: &[&str]| {
-        Some(conversations::Label {
+        Some(resource_trait::Label {
             title: "Roadmap".into(),
             path: path(parts),
         })
@@ -243,7 +213,7 @@ fn a_mention_in_a_block_or_a_version_note_is_named_by_its_page_and_links_where_i
     assert_eq!(read_back(&host), vec![None, None]);
 }
 
-fn place_of(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Address> {
+fn place_of(host: &MockHost, kind: &str, id: &str) -> Option<resource_trait::Address> {
     let asked = Query::PlaceOf {
         kind: kind.into(),
         id: id.into(),
@@ -262,7 +232,7 @@ fn a_page_block_or_version_sits_in_its_pages_conversation_and_a_block_where_its_
     made(&host, 8, "Gone", 3);
     first_block(&host, 8, 5, "Also gone", 4);
     run(&host, 1, 5, Op::RemovePage { page: 8 });
-    let page = conversations::Address::of(crate::discussed::resource(7));
+    let page = resource_trait::Address::of(crate::discussed::resource(7));
     let comments = crate::discussed::block_address(7, 5);
     assert_eq!(place_of(&host, "block", "7.5"), Some(comments));
     assert_eq!(place_of(&host, "page", "7"), Some(page.clone()));
@@ -284,7 +254,7 @@ fn a_link_to_a_block_or_its_comments_names_the_blocks_place_whether_or_not_it_is
             other => panic!("LinkPlace answers a place, not {other:?}"),
         }
     };
-    let page = conversations::Address::of(crate::discussed::resource(7));
+    let page = resource_trait::Address::of(crate::discussed::resource(7));
     let block = crate::discussed::block_address(7, 5);
     assert_eq!(named(&["7"]), Some(page));
     assert_eq!(named(&["7", "5"]), Some(block.clone()));
@@ -297,48 +267,27 @@ fn a_link_to_a_block_or_its_comments_names_the_blocks_place_whether_or_not_it_is
 }
 
 #[test]
-fn the_link_place_hook_pages_registers_asks_its_link_place_query() {
-    let fresh = MockHost::default();
-    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
-    let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let registered = (fresh.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .find_map(|op| match op {
-            conversations::Op::RegisterLinkPlace { link_place } => Some(link_place),
-            _ => None,
-        })
-        .expect("pages registers a link place hook");
-    let tail = vec!["7".to_owned(), "5".to_owned()];
-    let mut asked = vec![registered.query];
-    asked.extend(abi::encode(&tail));
-    let expected = Query::LinkPlace { tail };
-    assert_eq!(abi::decode::<Query>(&asked).unwrap(), expected);
-    assert_eq!(abi::encode(&Reply::Place(None))[0], registered.reply);
-}
-
-#[test]
-fn the_place_hook_pages_registers_asks_its_place_of_query() {
-    let fresh = MockHost::default();
-    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
-    let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let registered = (fresh.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .find_map(|op| match op {
-            conversations::Op::RegisterPlaceOf { place_of } => Some(place_of),
-            _ => None,
-        })
-        .expect("pages registers a place hook");
-    let mut asked = vec![registered.query];
-    asked.extend(abi::encode(&(
-        crate::discussed::BLOCK.to_owned(),
-        "7.5".to_owned(),
-    )));
-    let expected = Query::PlaceOf {
-        kind: crate::discussed::BLOCK.into(),
-        id: "7.5".into(),
-    };
-    assert_eq!(abi::decode::<Query>(&asked).unwrap(), expected);
-    assert_eq!(abi::encode(&Reply::Place(None))[0], registered.reply);
+fn a_link_and_a_part_are_described_as_any_program_asks_of_them() {
+    use resource_trait::{Address, Described, Resources, What};
+    let host = MockHost::default();
+    made(&host, 7, "Roadmap", 1);
+    first_block(&host, 7, 5, "Ship the comment row", 2);
+    let ctx = host.query(MockHost::env(PROGRAM));
+    let described = |what: What| Pages::describe(&ctx, what).unwrap();
+    let link = |tail: &[&str]| described(What::Link { tail: path(tail) });
+    let at = |described: Option<Described>| described.map(|named| named.at);
+    let comments = crate::discussed::block_address(7, 5);
+    assert_eq!(at(link(&["7", "5", "comments"])), Some(comments.clone()));
+    let page = Address::of(crate::discussed::resource(7));
+    assert_eq!(at(link(&["7"])), Some(page));
+    assert_eq!(link(&["roadmap"]), None);
+    let first_line = described(What::Object {
+        kind: crate::discussed::PAGE.into(),
+        id: "7".into(),
+        part: block("5"),
+    });
+    let first_line = first_line.expect("a block has a name");
+    assert_eq!(first_line.at, comments);
+    let title = first_line.label.map(|label| label.title);
+    assert_eq!(title.as_deref(), Some("Ship the comment row"));
 }

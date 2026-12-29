@@ -8,8 +8,8 @@ license.workspace = true
 quickchat-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-conversations-contract = { path = "../conversations/contract" }
-harness-contract = { path = "../harness/contract" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 describe = { path = "../../sdk/describe" }
 # whom a query is read for: a quickchat is its two peers' alone
 identity-contract = { path = "../../system/identity/contract" }
@@ -18,4 +18,3 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 conversations = { path = "../conversations" }
-harness = { path = "../harness" }

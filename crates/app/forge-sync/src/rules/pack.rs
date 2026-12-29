@@ -1,16 +1,12 @@
 //! The forge being mirrored: what a repository is, its refs a page at a time, and one live pack per
 //! link and repository, begun by one node, held part by part, told built, and let go when its asker
 //! says so, asks another, or the node that began it ends without it.
-use ::program::{
-    Error, ExecCtx, QueryCtx, Reply as Wanted, invalid, not_found, unauthorized, wrong_state,
-};
-use crosspond_contract::LinkId;
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+use crosspond_trait::LinkId;
 use forge_sync_protocol::{Code, PAGE, Ref, RefsPage, RepoIs, asks_whole_packs};
 use protocol::Peer;
 
-use super::{
-    exhausted, link_is_open, notice, port, refs_after, repo_of, role, tried_at_crosspond, watched,
-};
+use super::{PORT, exhausted, hears_it_close, link_is_open, notice, refs_after, repo_of};
 use crate::state::{LIVE, NEXT_PACK, OFFERED, OPEN, PACKS};
 use crate::{Pack, Packing};
 
@@ -93,7 +89,7 @@ pub(crate) fn pack(
         state: Packing::Open,
     };
     PACKS.put(ctx, &n, &row);
-    watched(ctx, peer.link)?;
+    hears_it_close(ctx, peer.link)?;
     Ok(n)
 }
 
@@ -207,12 +203,8 @@ pub(crate) fn built(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     if !link_is_open(ctx, row.link)? {
         return dropped(ctx, &row);
     }
-    let offer = crosspond_contract::Op::Offer {
-        link: row.link,
-        port: port(),
-        blobs: parts.iter().map(|part| (part.blob, part.len)).collect(),
-    };
-    ctx.emit(role(ctx, abi::role::CROSSPOND)?, &offer, Wanted::None);
+    let offered = parts.iter().map(|part| (part.blob, part.len)).collect();
+    crosspond_trait::offer(ctx, row.link, PORT, offered)?;
     for part in &parts {
         OFFERED.insert(ctx, &(row.link, abi::encode(&part.blob), n));
     }
@@ -257,10 +249,5 @@ fn withdrawn(ctx: &ExecCtx, row: &Pack, parts: &[Code]) -> Result<(), Error> {
     if blobs.is_empty() {
         return Ok(());
     }
-    let withdraw = crosspond_contract::Op::Withdraw {
-        link: row.link,
-        port: port(),
-        blobs,
-    };
-    tried_at_crosspond(ctx, &withdraw)
+    crosspond_trait::withdraw_offers(ctx, row.link, PORT, blobs)
 }

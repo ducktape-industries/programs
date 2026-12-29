@@ -106,7 +106,10 @@ fn a_removal_from_before_hides_every_page_under_it_and_no_answer_names_a_parent(
     let roles = &mut beside_a_workspace.roles;
     *roles = (roles.iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
-        .chain([(hierarchy::ROLE.to_owned(), "workspace-tree".to_owned())])
+        .chain([(
+            hierarchy_trait::NAME.to_owned(),
+            "workspace-tree".to_owned(),
+        )])
         .collect();
     let run = || host.exec(beside_a_workspace.clone());
     moves::walked(run, crate::upgrade::MOVES);

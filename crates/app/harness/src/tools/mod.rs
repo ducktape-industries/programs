@@ -1,6 +1,7 @@
 //! The tools a thread's model may call, each over one program of the network: its schema, the
 //! check a call's input passes, the run once its input is whole, how what it did is taken back, and
 //! what its stream says, for one that streams.
+mod asking;
 mod blob;
 mod chat;
 pub(crate) mod file;
@@ -11,9 +12,12 @@ mod inner_op;
 pub(crate) mod interface;
 mod network;
 mod page;
+pub(crate) mod saying;
 mod schedule;
 mod service;
+pub(crate) mod set_for;
 pub(crate) mod sign;
+pub(crate) mod taken;
 mod thread;
 
 use std::cell::OnceCell;
@@ -101,7 +105,7 @@ pub(crate) enum Run {
         about: String,
     },
     Model {
-        request: model_contract::Op,
+        request: model_trait::Request,
         then: AfterAnswer,
     },
 }

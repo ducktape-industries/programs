@@ -2,7 +2,7 @@
 //! path is carried to its new path and a removed path is ended, so a filed path follows its file
 //! and leaves the workspace with it. files registers nothing: a path is not listed as Ungrouped.
 use ::program::ExecCtx;
-use hierarchy_contract::Op;
+use hierarchy_trait::Op;
 
 pub(crate) enum Told {
     Ended(Vec<String>),
@@ -16,12 +16,8 @@ fn address(ctx: &ExecCtx, segments: &[String]) -> Option<String> {
 
 fn one(ctx: &ExecCtx, told: &Told) -> Option<Op> {
     Some(match told {
-        Told::Ended(path) => Op::End {
-            addresses: vec![address(ctx, path)?],
-        },
-        Told::Moved(from, to) => Op::Moved {
-            moves: vec![(address(ctx, from)?, address(ctx, to)?)],
-        },
+        Told::Ended(path) => Op::Ended(vec![address(ctx, path)?]),
+        Told::Moved(from, to) => Op::Moved(vec![(address(ctx, from)?, address(ctx, to)?)]),
     })
 }
 
@@ -29,12 +25,12 @@ pub(crate) fn tell(ctx: &ExecCtx, told: &[Told]) {
     let mut runs: Vec<Op> = Vec::new();
     for op in told.iter().filter_map(|told| one(ctx, told)) {
         match (runs.last_mut(), op) {
-            (Some(Op::End { addresses }), Op::End { addresses: more }) => addresses.extend(more),
-            (Some(Op::Moved { moves }), Op::Moved { moves: more }) => moves.extend(more),
+            (Some(Op::Ended(gone)), Op::Ended(more)) => gone.extend(more),
+            (Some(Op::Moved(moves)), Op::Moved(more)) => moves.extend(more),
             (_, op) => runs.push(op),
         }
     }
     for op in &runs {
-        hierarchy_contract::tell_the_workspace(ctx, op);
+        hierarchy_trait::tell(ctx, op);
     }
 }

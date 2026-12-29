@@ -6,7 +6,8 @@ use ::program::{
     code,
 };
 use conversations::{Address, Block, Mark, MsgRow, Resource};
-use crosspond_contract::{self as role, LinkId};
+use crosspond_trait::mock::{self, StandIn};
+use crosspond_trait::{LinkId, Linked, Which};
 use identity_contract::CallsAccount as _;
 use messaging_protocol::{Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _};
@@ -22,90 +23,33 @@ struct Heard;
 
 impl Program for Heard {
     const NAME: &'static str = "crosspond";
-    type Op = role::Op;
-    type Query = role::Query;
-    type Reply = role::Reply;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Heard: crosspond_trait));
 
-    fn execute(_: &ExecCtx, _: role::Op) -> Result<(), Error> {
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
+}
 
-    fn query(_: &QueryCtx, query: role::Query) -> Result<role::Reply, Error> {
-        let row = |name: &str| role::Link {
-            network: [0x22; 32],
-            peer: Some(7),
-            name: name.into(),
-            epoch_length: 4,
-            trusted: 0,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: false,
-            validators: Vec::new(),
+impl StandIn for Heard {
+    fn takes(_: &ExecCtx, _: crosspond_trait::Op) -> Result<u64, Error> {
+        Ok(1)
+    }
+
+    fn linked(_: &QueryCtx, link: LinkId, _: Option<String>) -> Result<Option<Linked>, Error> {
+        let named = LINKS.iter().find(|(id, _)| *id == link);
+        Ok(named.map(|(_, name)| mock::linked(mock::confirmed([0x22; 32], name, 7), None)))
+    }
+
+    fn found(_: &QueryCtx, which: Which) -> Vec<LinkId> {
+        let Which::Called(name) = which else {
+            return Vec::new();
         };
-        Ok(match query {
-            role::Query::Link { link } => role::Reply::Link(
-                (LINKS.iter())
-                    .find(|(id, _)| *id == link)
-                    .map(|(_, name)| row(name)),
-            ),
-            role::Query::Called { link } => role::Reply::Called(
-                (LINKS.iter())
-                    .find(|(id, _)| *id == link)
-                    .map(|(_, called)| (*called).to_owned()),
-            ),
-            role::Query::LinkedAs { called, .. } => role::Reply::Linked {
-                links: (LINKS.iter())
-                    .filter(|(_, held)| *held == called)
-                    .map(|(id, _)| *id)
-                    .collect(),
-                next: None,
-            },
-            role::Query::Home => role::Reply::Home([0x11; 32]),
-            role::Query::Heard { .. } => role::Reply::Spoken(None),
-            role::Query::Outbound { .. }
-            | role::Query::Receipts { .. }
-            | role::Query::Receipted { .. }
-            | role::Query::Status { .. }
-            | role::Query::Ports
-            | role::Query::Ported { .. }
-            | role::Query::Links { .. }
-            | role::Query::Linked { .. }
-            | role::Query::Relays { .. }
-            | role::Query::Low { .. }
-            | role::Query::Door
-            | role::Query::To { .. }
-            | role::Query::Holder
-            | role::Query::Halos
-            | role::Query::Offered { .. }
-            | role::Query::Introduction
-            | role::Query::PeerReads { .. }
-            | role::Query::Cards { .. }
-            | role::Query::Waiting { .. }
-            | role::Query::Genesis
-            | role::Query::Spoken { .. }
-            | role::Query::Speaking { .. }
-            | role::Query::Offers { .. }
-            | role::Query::Carriage { .. }
-            | role::Query::Open { .. }
-            | role::Query::Claimed { .. }
-            | role::Query::Trust { .. }
-            | role::Query::Delegated { .. }
-            | role::Query::Meeting
-            | role::Query::Meets { .. }
-            | role::Query::Letters { .. }
-            | role::Query::Hears { .. }
-            | role::Query::Record { .. }
-            | role::Query::Hosts { .. }
-            | role::Query::EveryLink { .. }
-            | role::Query::Reaching { .. }
-            | role::Query::OpenedBy { .. }
-            | role::Query::Untold { .. }
-            | role::Query::Takes { .. } => {
-                return Err(Error::new(code::UNSUPPORTED, "not here"));
-            }
-        })
+        let named = LINKS.iter().filter(|(_, held)| *held == name);
+        named.map(|(id, _)| *id).collect()
     }
 }
 

@@ -141,7 +141,7 @@ it, and offers it to each following link for as long as it holds it.
 A channel carries the newest release of each subject and, last of all, the word that it goes together
 (`Bundle`, below). Each has its place in the order it was published (`CARRIES`): a release that replaces
 another leaves that one's place and takes the last. For each following link release keeps how far it was
-told (`TOLD_TO`) and tells it what comes after that, a page (`crosspond_contract::MAX_PAGE` packets) at a
+told (`TOLD_TO`) and tells it what comes after that, a page (`crosspond_trait::MAX_PAGE` packets) at a
 time, the next one only once the last is answered. So a network that never answers again, as one founded to
 try something and then left, costs its publisher that one page however much is published afterwards, and
 one that comes back is told what the channel carries by then and nothing that was replaced meanwhile.
@@ -475,13 +475,13 @@ stateDiagram-v2
 - The role tells a relation as it begins and never again while it stands. So before each state that is
   told, release reports the arrival as concerning nobody. That ends whatever notice stands, and is no
   change where none does.
-- `Words { change }` words each for the role by where things stand now. Release shows its arrivals
+- `Notifier::words` words each for the role by where things stand now. Release shows its arrivals
   nowhere itself, so a notice is filed under the app it is about and opens that; one of the core or the
   web app opens nothing. The report's detail is the same words, as an agent hears them.
 - Each state is reported before release sends the message whose answer moves the arrival on (a
   `Request`, a `ScheduleAfter`), since that answer runs before anything release emits after the
-  message, reports run in the order they were booked, and attribution refuses a revision no later
-  than the last it took.
+  message, and reports run in the order they were booked, so the last one told is where the
+  arrival stands.
 - Only crosspond knows whether a request has ended, so an arrival that ends while one is
   unanswered sends `Cancel` and takes a refusal for a request that ended already.
 

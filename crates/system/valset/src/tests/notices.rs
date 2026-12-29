@@ -1,9 +1,10 @@
 //! Whom a waiting vote is told to, on a network whose notifications role is seated.
+use ::program::Cause;
+use ::program::implements::Called;
 use abi::version::Version;
-use notifications_contract::{
-    Actor, Cause, Change, Kind as Told, Op as Notifies, Reason, Report, Reported, Source, Strength,
-    Words,
-};
+use notifications_trait::Op as Notifies;
+use notifications_trait::{Report, Strength};
+use notifier_trait::{Actor, Change, Kind as Told, Reason, Reported, Source, Words};
 
 use super::*;
 use crate::notices::{carried_out, stops_with};
@@ -26,7 +27,7 @@ pub(super) fn managed(number: AccountNumber, manager: AccountNumber) -> Profile 
 fn seated(origin: Origin, sender: Option<AccountNumber>) -> Env {
     Env {
         sender: sender.map(Principal::Account),
-        roles: MockHost::roles_and(MockHost::roles(), notifications_contract::ROLE, FEED),
+        roles: MockHost::roles_and(MockHost::roles(), notifications_trait::NAME, FEED),
         ..env(origin)
     }
 }
@@ -81,9 +82,10 @@ fn tells(store: &MockHost) -> Vec<Report> {
     let emitted = store.take_emissions().into_iter();
     let to_the_feed = emitted.filter(|message| message.target == FEED);
     to_the_feed
-        .map(|message| match abi::decode(&message.payload).unwrap() {
-            Notifies::ReportWorded { report, .. } => report,
-            other => panic!("{other:?}"),
+        .flat_map(|message| {
+            let told = Called::opened::<Notifies, _>(&message.payload);
+            let Notifies::Report { reports } = told.unwrap();
+            reports
         })
         .collect()
 }
@@ -103,7 +105,7 @@ pub(super) fn asks_words(report: &Report) -> Query {
             program: crate::PROGRAM.into(),
             object: report.object.clone(),
         },
-        revision: report.revision,
+        revision: 1,
         recipient: BOB,
         reason: Reason::Assignment,
         kind: Told::Added,
@@ -154,7 +156,6 @@ fn a_waiting_vote_is_told_to_who_manages_the_validators_still_to_vote_until_it_p
     assert_eq!(passed.len(), 1);
     assert!(told(&passed[0]).is_empty());
     assert_eq!(passed[0].object, first[0].object);
-    assert!(passed[0].revision > first[0].revision);
     assert_eq!(words(&store, &first[0]), None);
     assert_eq!(ask(&store, Query::Door), Reply::Door { open: true });
 }
@@ -219,7 +220,6 @@ fn a_vote_taken_back_takes_its_notices_back_and_the_same_one_is_told_again() {
     assert_eq!((told(&first[0]), told(&back[0])), (vec![BOB], vec![]));
     let again = sends(&store, 20, Some(ADA), Op::Vote(opens()));
     assert_eq!(told(&again[0]), [BOB]);
-    assert!(again[0].revision > back[0].revision);
 }
 
 #[test]

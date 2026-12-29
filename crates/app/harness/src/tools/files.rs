@@ -10,7 +10,7 @@ pub(crate) use edit::Edit;
 use std::collections::BTreeMap;
 
 use ::program::{
-    BlobId, Error, ExecCtx, HashKind, Principal, QueryCtx, invalid, not_found, stale, unauthorized,
+    BlobId, Error, ExecCtx, Principal, QueryCtx, invalid, not_found, stale, unauthorized,
     wrong_state,
 };
 use approvals_contract::{ProgramOp, Target};
@@ -29,6 +29,7 @@ use super::{
 };
 use crate::network_list::say_elsewhere;
 pub(crate) use files_contract::client::{named_snapshot, snapshot};
+use files_trait::Snapshot;
 
 pub(crate) fn resolved(
     ctx: &QueryCtx,
@@ -36,7 +37,8 @@ pub(crate) fn resolved(
     at: Option<BlobId>,
 ) -> Result<Option<BlobId>, Error> {
     crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
-        files_contract::client::resolved(ctx, at)
+        let at = files_trait::resolved(ctx, at.map(Snapshot::named))?;
+        Ok(at.map(Snapshot::id))
     })
 }
 
@@ -47,7 +49,7 @@ pub(crate) fn stat(
     at: Option<&BlobId>,
 ) -> Result<Option<EntryInfo>, Error> {
     crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
-        files_contract::client::stat(ctx, path, at)
+        files_trait::stat(ctx, path, at.copied().map(Snapshot::named))
     })
 }
 
@@ -57,7 +59,9 @@ pub(crate) fn chunks(
     file: BlobId,
 ) -> Result<(u64, Vec<BlobId>), Error> {
     crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
-        files_contract::client::chunks(ctx, file)
+        let held = files_trait::held(ctx, file)?;
+        let held = held.ok_or_else(|| not_found("the network holds no such file"))?;
+        Ok((held.size, held.blobs()))
     })
 }
 
@@ -70,7 +74,7 @@ pub(crate) fn read_here(
     at: Option<&BlobId>,
 ) -> Result<Vec<u8>, Error> {
     crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
-        let (_, bytes) = files_contract::client::read_here(ctx, path, at.copied())?;
+        let (_, bytes) = files_trait::read_here(ctx, path, at.copied().map(Snapshot::named))?;
         Ok(bytes)
     })
 }
@@ -1279,14 +1283,7 @@ pub(crate) fn chunked(
     held_for_the_call: &[u8],
     bytes: &[u8],
 ) -> Result<Content, Error> {
-    let chunks = bytes
-        .chunks(files_contract::CHUNK_SIZE as usize)
-        .enumerate()
-        .map(|(index, chunk)| {
-            let line = [held_for_the_call, &(index as u64).to_be_bytes()].concat();
-            ctx.blob_put_on(HashKind::Sha256, files_contract::CHUNK, chunk, line)
-        })
-        .collect::<Result<_, _>>()?;
+    let chunks = files_trait::put_blobs(ctx, held_for_the_call, bytes)?;
     Ok(Content::Chunks {
         size: bytes.len() as u64,
         chunks,

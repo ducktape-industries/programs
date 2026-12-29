@@ -1,7 +1,7 @@
 //! The checksum of a release: issued as this network publishes one, sent with it to each network that
 //! reads one, and worked out again for one that arrives (README).
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
-use crosspond_contract::LinkId;
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use crosspond_trait::LinkId;
 use release_protocol::{Arrival, Checksum, Op as Told, Released};
 
 use crate::BlobId;
@@ -93,27 +93,13 @@ pub(crate) fn texts(ctx: &QueryCtx, codes: Vec<BlobId>) -> Result<Vec<Option<Str
 }
 
 fn this_network(ctx: &QueryCtx) -> Result<Option<String>, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let genesis = match ctx.query::<Query, Reply>(&crosspond, &Query::Genesis)? {
-        Reply::Genesis(genesis) => genesis,
-        other => return Err(unexpected_reply(&crosspond, "Genesis", &other)),
-    };
-    let home = match ctx.query::<Query, Reply>(&crosspond, &Query::Home)? {
-        Reply::Home(home) => home,
-        other => return Err(unexpected_reply(&crosspond, "Home", &other)),
-    };
-    Ok(genesis.and_then(|genesis| label(&genesis.name, &home)))
+    let here = crosspond_trait::here(ctx)?;
+    Ok(here.name.and_then(|name| label(&name, &here.network)))
 }
 
 fn linked_network(ctx: &QueryCtx, link: LinkId) -> Result<String, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let row = match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
-        Reply::Link(row) => row,
-        other => return Err(unexpected_reply(&crosspond, "Link", &other)),
-    };
-    row.and_then(|row| label(&row.name, &row.network))
+    crosspond_trait::link(ctx, link)?
+        .and_then(|row| label(&row.name, &row.network))
         .ok_or_else(|| {
             invalid(format!(
                 "link {link} names no network a checksum could be of"

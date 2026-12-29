@@ -7,11 +7,12 @@ license.workspace = true
 # One queue of requests a program's halo placements answer, linked by each extension's chain side.
 [dependencies]
 awaits-contract = { path = "../../system/awaits/contract" }
-egress-contract = { path = "../../app/egress/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 halo = { package = "halo-contract", path = "../../system/halo/contract" }
+# how a call is delivered, and the words for one that ends without its answer
+pending-trait = { path = "../../traits/pending" }
 ownership = { package = "ownership-contract", path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

@@ -1,62 +1,25 @@
-//! A change's conversation in conversations, at kind `change` and id `<repo>:<n>`: what forge
-//! answers about it (anyone reads and posts, its title) and the notice and follows each event leaves.
+//! A change's conversation, at kind `change` and id `<repo>:<n>`: what forge
+//! answers about it (anyone reads and posts, its title, who answers there) and what each event says
+//! there.
 use crate::CHANGE_KIND;
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply as Wanted};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub(crate) use forge_contract::{NOTICE, change_conversation, change_id, change_named};
 use std::collections::BTreeSet;
 
-use borsh::BorshSerialize;
-use conversations_contract::attributed::mentioned;
-use conversations_contract::message::Status;
-use conversations_contract::{
-    Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags,
-};
+use identity_contract::RequireAccount as _;
+use messaging_trait::{Address, Label, News, Notice, Post, Resource, Said, Status, mentioned};
+use resource_trait::before::Linked;
+use resource_trait::{Access, Described, To, What};
 
 use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
-use identity_contract::RequireAccount as _;
+use crate::{Change, ChangeState, ReviewDraft, Right, Side, Verdict, Watched};
 
-use crate::{Change, ChangeState, ReviewDraft, Right, Side, Verdict};
-
-use crate::{Query, Reply, Watched};
-
-fn tag(value: &impl BorshSerialize) -> u8 {
-    abi::encode(value)[0]
-}
-
-fn tags(query: &Query, reply: &Reply) -> Tags {
-    Tags {
-        query: tag(query),
-        reply: tag(reply),
-    }
-}
-
-pub(crate) fn hooks() -> Hooks {
-    let (kind, id) = (String::new(), String::new());
-    let discussable = Query::Discussable {
-        kind: kind.clone(),
-        id: id.clone(),
-    };
-    Hooks {
-        discussable: tags(&discussable, &Reply::Discussable(None)),
-        may_post: None,
-        told: None,
-        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
-        hand: None,
-        label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
-    }
-}
-
-pub(crate) fn discuss(ctx: &ExecCtx) {
-    let register = conversations_contract::Op::Register { hooks: hooks() };
-    ctx.emit(conversations_contract::PROGRAM, &register, Wanted::Wanted);
-}
-
-pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
+pub(crate) fn link(tail: &[String]) -> Option<Linked> {
     let (repo, n, seq) = match crate::change_link(tail) {
         Some((repo, n)) => (repo, n, None),
         None => crate::change_message_link(tail).map(|(repo, n, seq)| (repo, n, Some(seq)))?,
     };
-    Some(conversations_contract::Linked {
+    Some(Linked {
         kind: CHANGE_KIND.to_owned(),
         id: change_id(&repo, n),
         seq,
@@ -71,15 +34,44 @@ fn held(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<(String, Change)>
     Ok(change.map(|change| (repo, change)))
 }
 
-pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
-    let access = held(ctx, kind, id)?.map(|_| Access {
-        readers: Readers::Anyone,
-        group: None,
-        posting: Posting::Anyone,
-        hears_posts: false,
-        moving: false,
-    });
-    Ok(access)
+pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+    Ok(held(ctx, kind, id)?.map(|_| Access::OPEN))
+}
+
+/// A reviewer answers what it was asked to review; what a person says there to nobody by name is not
+/// its to answer.
+pub(crate) fn admits(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    to: To,
+    mut who: Vec<Principal>,
+) -> Result<Vec<Principal>, Error> {
+    let Some((_, change)) = held(ctx, kind, id)? else {
+        return Ok(Vec::new());
+    };
+    if to == To::Answer {
+        who.retain(|one| !change.reviewers.contains(one));
+    }
+    Ok(who)
+}
+
+pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
+    let (kind, id, seq) = match what {
+        What::Object { kind, id, part } if part.is_empty() => (kind, id, None),
+        What::Object { .. } => return Ok(None),
+        What::Link { tail } => match link(&tail) {
+            Some(linked) => (linked.kind, linked.id, linked.seq),
+            None => return Ok(None),
+        },
+    };
+    let label = label(ctx, &kind, &id)?;
+    let program = &ctx.env().program;
+    Ok(label.map(|label| Described {
+        at: Address::of(Resource::new(program, &kind, &id)),
+        seq,
+        label: Some(label),
+    }))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
@@ -252,7 +244,7 @@ fn owners_left_to_land_it(
 }
 
 fn named_in(ctx: &QueryCtx, said: &str) -> Result<Vec<Principal>, Error> {
-    let blocks = conversations_contract::parse_message(said);
+    let blocks = messaging_trait::parse_message(said);
     let named: BTreeSet<AccountNumber> = mentioned(&blocks).collect();
     let mut held = Vec::new();
     for number in named {
@@ -268,11 +260,11 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         Watched::Opened { repo, n, by, .. } => {
             let change = load_change(ctx, repo, *n)?;
             let taking_part = std::iter::once(&change.author).chain(&change.reviewers);
-            follow(ctx, repo, *n, taking_part);
+            take_part(ctx, repo, *n, taking_part);
             post(ctx, repo, &change, Event::Opened, Some(by))
         }
         Watched::Edited { repo, n, asked, by } => {
-            follow(ctx, repo, *n, asked);
+            take_part(ctx, repo, *n, asked);
             let change = load_change(ctx, repo, *n)?;
             let event = Event::Requested {
                 reviewers: asked.clone(),
@@ -288,7 +280,7 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         } => {
             let change = load_change(ctx, repo, *n)?;
             let text = review_text(&load_review(ctx, repo, *n, *id)?.draft);
-            follow(ctx, repo, *n, [by]);
+            take_part(ctx, repo, *n, [by]);
             let event = Event::Reviewed {
                 id: *id,
                 verdict: *verdict,
@@ -333,18 +325,14 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     }
 }
 
-fn follow<'a>(ctx: &ExecCtx, repo: &str, n: u64, who: impl IntoIterator<Item = &'a Principal>) {
+fn take_part<'a>(ctx: &ExecCtx, repo: &str, n: u64, who: impl IntoIterator<Item = &'a Principal>) {
     let accounts: BTreeSet<AccountNumber> = who
         .into_iter()
         .filter_map(|principal| principal.account())
         .collect();
     for account in accounts {
-        let follow = conversations_contract::Op::Follow {
-            resource: change_conversation(&ctx.env().program, repo, n),
-            account,
-            following: true,
-        };
-        ctx.emit(conversations_contract::PROGRAM, &follow, Wanted::Wanted);
+        let conversation = change_conversation(&ctx.env().program, repo, n);
+        messaging_trait::try_changed(ctx, conversation, News::Joined(account));
     }
 }
 
@@ -379,15 +367,17 @@ fn post(
         detail: event.detail(change),
         concerns: told(event.concerns(ctx, repo, change)?, actor),
     };
-    let by = actor.filter(|actor| matches!(actor, Principal::Account(_)));
-    let line = conversations_contract::Op::Notify {
+    let line = Post {
         at: Address::of(change_conversation(&program, repo, change.n)),
         message_id: next_notice(ctx)?,
-        notice,
-        by: by.cloned(),
-        text: tagging_who_moves_next(&event, change, actor),
+        said: Said::Notice {
+            notice,
+            text: tagging_who_moves_next(&event, change, actor),
+            by: actor.and_then(Principal::account),
+        },
+        author: None,
     };
-    ctx.emit(conversations_contract::PROGRAM, &line, Wanted::Wanted);
+    messaging_trait::try_post(ctx, line);
     Ok(())
 }
 
@@ -423,10 +413,7 @@ fn next_notice(ctx: &ExecCtx) -> Result<String, Error> {
     let posted = next(NOTICES.get(ctx)?.unwrap_or(0))?;
     NOTICES.put(ctx, &posted);
     let name = format!("notice-{posted}");
-    Ok(conversations_contract::namespace::id(
-        &ctx.env().program,
-        &name,
-    ))
+    Ok(messaging_trait::message_id(&ctx.env().program, &name))
 }
 
 fn told(who: Vec<Principal>, actor: Option<&Principal>) -> Vec<AccountNumber> {

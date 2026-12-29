@@ -1,8 +1,9 @@
 //! What this network agreed to keep. `agreed` is what people do with a promise, `hearing` where
 //! promises listens and what it takes down there, `counting` what that comes to and whether a promise
-//! still holds, `work` the task a broken one opens, `telling` how it is announced, and `queries` and
-//! `discussed` what is answered.
+//! still holds, `work` the task a broken one opens, `telling` how it is announced, and `queries`,
+//! `discussed` and `by_trait` what is answered.
 mod agreed;
+mod by_trait;
 mod counting;
 mod discussed;
 mod hearing;
@@ -30,14 +31,18 @@ impl Program for Promises {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
+        programs: &[],
         roles: &[
-            subscriptions_contract::ROLE,
+            subscriptions_trait::NAME,
             abi::role::SCHEDULER,
             abi::role::OWNERSHIP,
         ],
         halo: None,
     };
+
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Promises: resource_trait, subscriber_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const TABLES: &'static [Table] = state::TABLES;
 
@@ -49,13 +54,7 @@ impl Program for Promises {
         Tools::of::<Op, Query>()
     }
 
-    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        discussed::register(ctx);
-        Ok(())
-    }
-
-    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        discussed::register(upgrade.ctx());
+    fn init(_: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         Ok(())
     }
 
@@ -85,7 +84,10 @@ impl Awaiting for Promises {
                 kept,
                 said,
             } => counting::report(&ctx, promise, kept, said),
-            Op::Announced(activity) => hearing::announced(&ctx, activity),
+            Op::Announced(activity) => {
+                subscriber_trait::handed(&ctx)?;
+                hearing::announced(&ctx, activity)
+            }
             Op::Due { promise, address } => counting::due(&ctx, promise, &address),
             Op::Count { which } => counting::count(&ctx, which),
             Op::Tend { promise, case } => work::tend(&ctx, promise, case).await,

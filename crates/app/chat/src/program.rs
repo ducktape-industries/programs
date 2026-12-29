@@ -22,6 +22,9 @@ pub struct Chat;
 impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
     const FILLS: &'static [&'static str] = &[crate::ROLE];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Chat: subscriber_trait, resource_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -30,7 +33,11 @@ impl Program for Chat {
 
     const REQUIRES: Requires = Requires {
         programs: &[conversations_contract::PROGRAM],
-        roles: &[::program::abi::role::OWNERSHIP, hierarchy_contract::ROLE],
+        roles: &[
+            ::program::abi::role::OWNERSHIP,
+            hierarchy_trait::NAME,
+            messaging_trait::NAME,
+        ],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -42,7 +49,7 @@ impl Program for Chat {
         crate::discussed::register(ctx)?;
         crate::whose::has_hand_overs_told(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
-            crate::workspace::registers_all(ctx);
+            hierarchy_trait::told_all(ctx);
             moves::founded(ctx, crate::upgrade::MOVES);
             Ok(())
         })
@@ -160,7 +167,10 @@ impl Program for Chat {
                 crate::linked::withdraw_offers(ctx, &channel_id, after)
             }
             Op::SetNewcomersRoom { channel_id } => crate::newcomers::set(ctx, channel_id),
-            Op::Announced(activity) => crate::newcomers::announced(ctx, activity),
+            Op::Announced(activity) => {
+                subscriber_trait::handed(ctx)?;
+                crate::newcomers::announced(ctx, activity)
+            }
             Op::Hear {
                 channel_id,
                 address,

@@ -2,6 +2,7 @@
 //! handed to its function; an address is turned into its resource's root key here and nowhere else.
 use ::program::requires::Requires;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+use abi::open::Open;
 
 use crate::index::Within;
 use crate::listen::{
@@ -47,6 +48,9 @@ fn place(at: &Address) -> Result<(String, Option<u64>), Error> {
 
 impl Program for Conversations {
     const NAME: &'static str = crate::PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Conversations: messaging_trait, notifier_trait, resource_trait),
+    );
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -54,9 +58,10 @@ impl Program for Conversations {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[files_contract::PROGRAM],
+        programs: &[],
         roles: &[
-            notifications_contract::ROLE,
+            files_trait::NAME,
+            notifications_trait::NAME,
             ::program::abi::role::OWNERSHIP,
             ::program::abi::role::SCHEDULER,
         ],
@@ -387,23 +392,17 @@ impl Program for Conversations {
             }
             Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
-            Op::Register { hooks } => crate::opened::register(ctx, hooks),
-            Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
-            Op::RegisterMembers { members } => crate::members::register(ctx, members),
-            Op::RegisterNaming { naming } => crate::naming::register(ctx, naming),
-            Op::RegisterWritten { written } => crate::opened::register_written(ctx, written),
-            Op::RegisterPartLabel { part_label } => {
-                crate::opened::register_part_label(ctx, part_label)
-            }
-            Op::RegisterPlaceOf { place_of } => crate::opened::register_place_of(ctx, place_of),
-            Op::RegisterLinkPlace { link_place } => {
-                crate::opened::register_link_place(ctx, link_place)
-            }
-            Op::RegisterLinking { linking } => crate::linking::register(ctx, linking),
-            Op::RegisterSealing { sealed_only, news } => {
-                crate::opened::register_sealing(ctx, sealed_only, news)
-            }
-            Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
+            Op::Register { .. }
+            | Op::RegisterHearing { .. }
+            | Op::RegisterMembers { .. }
+            | Op::RegisterNaming { .. }
+            | Op::RegisterWritten { .. }
+            | Op::RegisterPartLabel { .. }
+            | Op::RegisterPlaceOf { .. }
+            | Op::RegisterLinkPlace { .. }
+            | Op::RegisterLinking { .. }
+            | Op::RegisterSealing { .. }
+            | Op::Switch { .. } => crate::asked::register(ctx, op),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
             Op::Relay {
@@ -429,6 +428,8 @@ impl Program for Conversations {
         }
     }
 
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }
@@ -445,6 +446,13 @@ impl Program for Conversations {
         let mut op = op.clone();
         crate::names::op_in(ctx, &mut op)?;
         crate::gate::needs(ctx, &op)
+    }
+
+    fn access_by_trait(
+        ctx: &QueryCtx,
+        called: &::program::implements::Called,
+    ) -> Result<Vec<::program::Need>, Error> {
+        crate::by_trait::needs(ctx, called)
     }
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {
@@ -476,7 +484,7 @@ fn answer_named_as_now(ctx: &QueryCtx, reader: &Reader, mut asked: Query) -> Res
     Ok(reply)
 }
 
-fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
+pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
     let (reply, viewer) = match query {
         Query::MessageById { message_id } => {
             let row = by_id(ctx, &message_id)?;
@@ -837,11 +845,16 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let label = crate::opened::shown(ctx, reader, &resource, label)?;
             (Reply::Label(label), vec![])
         }
-        Query::Words { change } => (
-            Reply::Words(crate::worded::words(ctx, &change.0)?.map(Box::new)),
-            vec![],
-        ),
-        Query::Drawn { change } => (Reply::Drawn(crate::worded::drawn(ctx, &change.0)?), vec![]),
+        Query::Words { change } => {
+            notifier_trait::for_the_seat(ctx)?;
+            let words = crate::worded::words(ctx, &change.0)?;
+            (Reply::Words(words.map(Box::new)), vec![])
+        }
+        Query::Drawn { change } => {
+            notifier_trait::for_the_seat(ctx)?;
+            let drawn = crate::worded::drawn(ctx, &change.0)?;
+            (Reply::Drawn(drawn.map(Open::from)), vec![])
+        }
         Query::Hearing { resource } => (
             Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
             vec![],
@@ -855,11 +868,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             vec![],
         ),
         Query::Members { resource, accounts } => (
-            Reply::Members(crate::members::of(ctx, &key(&resource)?, accounts)?),
+            Reply::Members(crate::asked::members(ctx, &key(&resource)?, accounts)?),
             vec![],
         ),
         Query::Nameable { resource, accounts } => (
-            Reply::Nameable(crate::naming::of(ctx, &key(&resource)?, accounts)?),
+            Reply::Nameable(crate::asked::nameable(ctx, &key(&resource)?, accounts)?),
             vec![],
         ),
         Query::Hearers { resource, page } => (
@@ -885,7 +898,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             vec![],
         ),
         Query::Switches { program } => (
-            Reply::Switches(crate::opened::switches(ctx, &program)?),
+            Reply::Switches(crate::asked::switches(ctx, &program)?),
             vec![],
         ),
         Query::Parts { resource, page } => {

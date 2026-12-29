@@ -1,6 +1,7 @@
 //! Work an agent's op started that goes on after its first answer. Before each op an agent sends, harness
 //! asks awaits for its end; an op still open once it is answered is kept here under the conversation
 //! that sent it, and its end is told there as one message, whatever program it came from.
+use ::program::within::filled_by;
 use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx};
 use awaits_contract::{Answer, AwaitedCall, CallBrought, CallCame, Ends, Ticket, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -43,13 +44,13 @@ pub(crate) fn sending(
     agent: AccountNumber,
     waiter: &Waiter,
     call: &AwaitedCall,
-    op: Option<u8>,
+    op: Vec<u8>,
 ) -> Result<(), Error> {
     if let Some(key) = sent_by(waiter) {
         let sent = Sent {
             ticket: call.ticket,
             program: call.program.clone(),
-            op: op.into_iter().collect(),
+            op,
         };
         SENT.put(ctx, &key, &sent);
     }
@@ -317,11 +318,12 @@ pub(crate) fn waited(ctx: &QueryCtx, conversation: u64) -> Result<Option<WaitFor
     let newest = UNDER_WAY_IN.prefix_of(&conversation).reverse().limit(1);
     let newest = UNDER_WAY_IN.scan(ctx, newest)?.into_iter().next();
     let Some((_, ticket)) = newest else {
-        let its_model = RETRIES.has(ctx, &conversation).then(|| WaitFor::Work {
-            program: model_contract::PROGRAM.to_owned(),
+        let asks_again = RETRIES.has(ctx, &conversation);
+        let model = filled_by::<model_trait::Op>(ctx).filter(|_| asks_again);
+        return Ok(model.map(|program| WaitFor::Work {
+            program,
             about: None,
-        });
-        return Ok(its_model);
+        }));
     };
     let row = UNDER_WAY.get(ctx, &ticket)?;
     Ok(row.map(|row| WaitFor::Work {

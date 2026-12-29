@@ -12,7 +12,7 @@ use store::ends::Endings;
 use store::labels::Labels;
 use store::standings::Standings;
 pub use store::{PageRequest, PageResponse};
-use subscriptions_contract::Announcement;
+use subscriber_trait::Announcement;
 pub use terms::{Measure, Pattern, SECOND, Share, TERMS_BYTES, Terms};
 
 pub const PROGRAM: &str = "ducktape-industries/promises";
@@ -319,13 +319,13 @@ pub enum Query {
     #[ask(Reply::LinkEnds(Endings))]
     #[tool_query(description = "What ends a wait at a link: at a proposal, that it is agreed to or taken back; at a time a promise broke, that it is back or ended.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 8,
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: everyone reads a promise's conversation and posts there, also once it ended.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 9,
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: a promise's sentence and its link path.", example = crate::examples::label)]
     Label { kind: String, id: String } = 10,
-    #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
+    #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
     #[tool_query(description = "For conversations: whoever proposed a promise hears what is said of it.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 11,
 }
@@ -342,13 +342,13 @@ pub enum Reply {
     LinkPreviews(Labels) = 5,
     LinkStandings(Standings) = 6,
     LinkEnds(Endings) = 7,
-    Discussable(Option<conversations_contract::Access>) = 8,
-    Label(Option<conversations_contract::Label>) = 9,
-    Hearing(Option<conversations_contract::Hearing>) = 10,
+    Discussable(Option<resource_trait::before::Access>) = 8,
+    Label(Option<resource_trait::Label>) = 9,
+    Hearing(Option<resource_trait::Hearing>) = 10,
 }
 
-pub fn resource(program: &str, promise: PromiseId) -> conversations_contract::Resource {
-    conversations_contract::Resource::new(program, PROMISE, &promise.to_string())
+pub fn resource(program: &str, promise: PromiseId) -> resource_trait::Resource {
+    resource_trait::Resource::new(program, PROMISE, &promise.to_string())
 }
 
 pub struct Contract;

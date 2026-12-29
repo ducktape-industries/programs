@@ -18,7 +18,9 @@ pub struct Approvals;
 
 impl Program for Approvals {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[::program::abi::role::APPROVALS];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Approvals: approvals_trait, notifier_trait, subscriber_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -27,7 +29,7 @@ impl Program for Approvals {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[notifications_contract::ROLE],
+        roles: &[notifications_trait::NAME, subscriptions_trait::NAME],
         halo: None,
     };
 
@@ -69,7 +71,8 @@ impl Program for Approvals {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::panels::register(ctx);
+        crate::upgrade::hear_the_votes(ctx)?;
+        notifications_trait::introduce(ctx);
         crate::upgrade::carry_on(ctx)
     }
 
@@ -85,13 +88,13 @@ impl Program for Approvals {
                 target,
                 why,
                 signers,
-            } => ask(ctx, target, why, signers),
+            } => ask(ctx, target, why, signers).map(drop),
             Op::AskFrom {
                 target,
                 why,
                 signers,
                 from,
-            } => ask_from(ctx, target, why, signers, from),
+            } => ask_from(ctx, target, why, signers, from).map(drop),
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
             Op::Ran { n } => ran(ctx, n, Vec::new()),
@@ -100,7 +103,7 @@ impl Program for Approvals {
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Settle { key, by, approved } => settle(ctx, key, by, approved),
             Op::WithdrawChoice { key } => withdraw_choice(ctx, key),
-            Op::Decided { role, op, refused } => decided(ctx, role, op, refused, None),
+            Op::Decided { role, op, refused } => decided(ctx, role, op, refused),
             Op::Voted { role, op, came } => voted(ctx, role, op, came),
         }
     }
@@ -136,9 +139,20 @@ impl Program for Approvals {
             Query::LinkActions { path, reader } => {
                 Ok(Reply::LinkActions(actions(ctx, &path, reader)?))
             }
-            Query::Words { change } => Ok(Reply::Words(words(ctx, &change.0)?.map(Box::new))),
-            Query::Panels(of) => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
-            Query::Asks(of) => Ok(Reply::Asks(crate::panels::asks(ctx, of)?)),
+            Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
+                Ok(Reply::Words(words(ctx, &change.0)?.map(Box::new)))
+            }
+            Query::Panels(of) => {
+                notifier_trait::for_the_seat(ctx)?;
+                let panels = crate::panels::panels(ctx, of)?.into_iter();
+                Ok(Reply::Panels(panels.map(Open::from).collect()))
+            }
+            Query::Asks(of) => {
+                notifier_trait::for_the_seat(ctx)?;
+                let asks = crate::panels::asks(ctx, of)?.into_iter();
+                Ok(Reply::Asks(asks.map(Open::from).collect()))
+            }
             Query::LinkStatus { path } => Ok(Reply::LinkStatus(status(ctx, &path)?)),
             Query::LinkStandings(ask) => Ok(Reply::LinkStandings(::store::standings::answer(
                 ctx,

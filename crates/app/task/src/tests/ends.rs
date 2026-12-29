@@ -58,7 +58,9 @@ impl Program for Older {
 
 fn checks_say(host: &MockHost, end: Option<WaitEnd>) {
     let answers = move |_: Env, asked: &[u8]| {
-        let Asked::LinkEnds(ask) = abi::decode(asked).unwrap() else {
+        // Built before the traits: it reads no question of one.
+        let asked = ::program::decoded(CHECKS, "Query", asked)?;
+        let Asked::LinkEnds(ask) = asked else {
             panic!("task asks the checks only what ends a wait");
         };
         assert_eq!(ask.paths, [["check", "8489"]]);
@@ -127,7 +129,6 @@ fn a_wait_on_a_check_wakes_its_task_as_the_check_ends_passed_or_failed() {
         host.take_emitted();
         announce(&host, ended(how)).unwrap();
         assert_eq!(woke(&host).0, [TECH], "{how}");
-        answer_tell(&host, Outcome::Applied { output: vec![] });
         assert_eq!(wait_state(&host, id), None);
         assert_eq!(task(&host, id).status, Status::Active);
     }
@@ -152,7 +153,6 @@ fn a_wait_on_a_commit_ends_as_its_last_check_does_and_says_how_each_went() {
     announce(&host, ended("tests")).unwrap();
     let words = told_in_words(&host);
     assert!(words.contains(&whole), "{words}");
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(wait_state(&host, id), None);
     assert_eq!(task(&host, id).status, Status::Active);
 }
@@ -247,18 +247,27 @@ fn an_account_is_awaited_where_a_merged_change_is_talked_about() {
         }
         _ => forge_answers(env, asked),
     };
-    let place = move |env: Env, asked: &[u8]| match abi::decode(asked) {
-        Ok(conversations::Query::LinkedAt { link }) if link == CHANGE => {
-            let at = Some((conversations::Address::of(discussed()), None));
-            Ok(abi::encode(&conversations::Reply::LinkedAt(at)))
-        }
-        _ => conversations_answers(env, asked),
+    let named = move |_: Env, asked: &[u8]| {
+        use resource_trait::{Described, Query, Reply, What};
+        let asked = Called::opened::<resource_trait::Op, Query>(asked);
+        let Some(Query::Describe { what }) = asked else {
+            panic!("asked what a change's link names: {asked:?}");
+        };
+        let What::Link { tail } = what else {
+            panic!("asked of a link: {what:?}");
+        };
+        assert_eq!(tail, ["programs", "change", "1500"]);
+        Ok(abi::encode(&Reply::Described(Some(Described {
+            at: Address::of(discussed()),
+            seq: None,
+            label: None,
+        }))))
     };
     {
         let mut held = host.borrow_mut();
         held.siblings.insert(forge::PROGRAM.into(), Box::new(over));
-        let conversations = conversations::PROGRAM.into();
-        held.siblings.insert(conversations, Box::new(place));
+        let as_its_link_names_it = "forge".into();
+        held.siblings.insert(as_its_link_names_it, Box::new(named));
     }
     let id = open_linking(&host, CHANGE);
     let merged = refusal(&host, id, CHANGE, None);
@@ -310,9 +319,6 @@ fn another_task_ends_a_wait_as_it_is_done_and_not_once_it_is() {
 #[test]
 fn an_upgrade_lets_go_of_the_ends_an_earlier_build_kept() {
     let host = host_numbered_from(1104);
-    let answers = Box::new(attribution_answers);
-    let seat = attribution::PROGRAM.into();
-    host.borrow_mut().siblings.insert(seat, answers);
     let kept = store::Map::<(TaskId, String), String>::new("ks/");
     let at = (1104, CHANGE.to_owned());
     kept.put(&host.exec(env()), &at, &"merged".to_owned());

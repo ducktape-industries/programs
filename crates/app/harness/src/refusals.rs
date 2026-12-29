@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::message::Status;
-use conversations_contract::{Address, Notice, Op};
+use messaging_trait::message::Status;
+use messaging_trait::{Address, Notice};
 use store::{Map, Set};
 
 use crate::owed::Waiting;
@@ -288,20 +288,16 @@ pub(crate) async fn tell(ctx: &Ctx, id: u64, told: Option<Told>) {
     let waiting = who_hears(owes, &told).unwrap_or_default();
     let height = ctx.env().height;
     for (n, asked) in waiting.into_values().enumerate() {
-        let op = Op::Notify {
-            at: asked.at,
-            message_id: format!("harness-refused-{id}-{height}-{n}"),
-            notice: notice(ctx, &row, &told, asked.people),
-            by: None,
-            text: None,
-        };
+        let message_id = format!("harness-refused-{id}-{height}-{n}");
+        let notice = notice(ctx, &row, &told, asked.people);
+        let post = crate::messages::notice(ctx, &asked.at, message_id, notice);
         if no_answer_comes && crate::owed::never_came(ctx, &asked.answers).is_err() {
             return;
         }
-        let payload = abi::encode(&op);
-        let sent = ctx
-            .carry_raw_as(row.agent, conversations_contract::PROGRAM, payload)
-            .await;
+        let sent = match post {
+            Ok(post) => messaging_trait::post_as(ctx, row.agent, post).await,
+            Err(error) => Err(error),
+        };
         if no_answer_comes && sent.is_err() {
             let _ = crate::owed::untold(ctx, &asked.answers);
         }
@@ -351,16 +347,12 @@ async fn tell_where_it_lives(ctx: &Ctx, row: &ThreadRow, told: Told) {
     let Some(place) = &told.lives_in else {
         return;
     };
-    let op = Op::Notify {
-        at: place.thread_address(place.root()),
-        message_id: format!("harness-refused-{}-{}", row.id, ctx.env().height),
-        notice: notice(ctx, row, &told, Vec::new()),
-        by: None,
-        text: None,
-    };
-    let _ = ctx
-        .call_raw(conversations_contract::PROGRAM, abi::encode(&op))
-        .await;
+    let at = place.thread_address(place.root());
+    let message_id = format!("harness-refused-{}-{}", row.id, ctx.env().height);
+    let notice = notice(ctx, row, &told, Vec::new());
+    if let Ok(post) = crate::messages::notice(ctx, &at, message_id, notice) {
+        let _ = messaging_trait::posted(ctx, post).await;
+    }
 }
 
 fn notice(ctx: &Ctx, row: &ThreadRow, told: &Told, concerns: Vec<AccountNumber>) -> Notice {

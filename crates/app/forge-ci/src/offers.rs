@@ -1,18 +1,19 @@
-//! Handing a check to its runner and hearing back, by the contract `forge_ci_contract::runner`: the
-//! accounts its job names find it in `Offered`, the program the params name is called with it. A
-//! check nobody can be asked to run ends here, so what `Offered` lists can always be read.
+//! Handing a check to its runner and hearing back. The accounts its job names find it in `Offered` and
+//! answer with `Claim` and `Report` (`forge_ci_contract::runner`); any other is a run of whichever
+//! program fills the network's `runner` role, which says how it goes as `Told`. A check nobody can be
+//! asked to run ends here, so what `Offered` lists can always be read.
+use ::program::within::filled_by;
 use ::program::{
-    Ctx, Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply, decoded, invalid,
-    not_found, schema, section, unauthorized, unexpected_reply, wrong_state,
+    Ctx, Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply, invalid, not_found,
+    unauthorized, unexpected_reply, wrong_state,
 };
-use abi::open::{Later, Open};
-use borsh::BorshDeserialize;
-use borsh::schema::{BorshSchemaContainer, Definition};
+use abi::open::Later;
 use forge_ci_contract::runner::{
-    Asked, Branch, Cache, CheckOffer, CheckOutput, Ended, From, Input, Runner,
+    Branch, Cache, CheckOffer, CheckOutput, Ended, From, Input, RunEvent,
 };
-use forge_ci_contract::{Event, Op, PROGRAM, Params, State};
-use programs_contract::Entry;
+use forge_ci_contract::{Event, Op, State};
+use pending_trait::Delivery;
+use runner_trait::{Id, Outcome as Went, Run, Told};
 
 use crate::checks::{Ending, finish};
 use crate::events::from_itself;
@@ -20,9 +21,9 @@ use crate::state::{
     CHECK_HANDED_BY_MESSAGE, CHECKS, CHECKS_OFFERED, CHECKS_UNTAKEN, CheckRow, Handed, RunRow,
     load_check, load_run,
 };
-use crate::{announced, asks, keeps, lines, state};
+use crate::{announced, asks, jobs, keeps, lines, state};
 
-const NO_RUNNER: &str = "this network's forge-ci names no program that runs checks, nor does the job name an account: name one in the job's runners";
+const NO_RUNNER: &str = "this network has no program at the runner role, which runs checks, nor does the job name an account: name one in the job's runners";
 
 pub(crate) fn offer(ctx: &ExecCtx, check: &CheckRow) {
     let hand = Op::Hand { check: check.id };
@@ -60,8 +61,8 @@ pub(crate) async fn hand(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if check.state != State::Queued {
         return Ok(());
     }
-    let (runner, account, offer) = match taker(ctx, &check) {
-        Ok(Taker::Program(runner, account, offer)) => (runner, account, offer),
+    let (account, offer) = match taker(ctx, &check) {
+        Ok(Taker::Program(account, offer)) => (account, *offer),
         Ok(Taker::Accounts(accounts)) => {
             for account in accounts {
                 CHECKS_OFFERED.insert(ctx, &(account, id));
@@ -70,55 +71,41 @@ pub(crate) async fn hand(ctx: &Ctx, id: u64) -> Result<(), Error> {
         }
         Err(refused) => return finish(ctx, check, Ending::errored(refused.message)),
     };
+    let deliver = told_as(id);
     check.handed = Some(Handed {
         account,
-        deliver: runner.deliver.clone(),
+        deliver: deliver.clone(),
     });
     CHECKS.put(ctx, &id, &check);
-    let offered = abi::encode(&Asked::Offered(offer));
-    let asked = [runner.deliver.as_slice(), &offered].concat();
-    let why = match ctx.call_raw(runner.program.clone(), asked).await {
-        Ok(_) => "its runner let it go without saying how it ended".to_owned(),
-        Err(refused) => why_refused(ctx, &runner, refused.message)?,
+    let run = Run {
+        job: jobs::job(&offer).written(),
+        labels: offer.runs_on,
+        keep: offer.keep,
+        deliver,
+    };
+    let why = match runner_trait::run(ctx, run).await {
+        Ok(()) => "its runner let it go without saying how it ended".to_owned(),
+        Err(refused) => refused.message,
     };
     end_if_going(ctx, id, why)
 }
 
-fn why_refused(ctx: &QueryCtx, runner: &Runner, said: String) -> Result<String, Error> {
-    if takes_checks(ctx, runner)? {
-        return Ok(said);
-    }
-    let program = runner.program.as_str();
-    let name = program.rsplit_once('/').map_or(program, |(_, name)| name);
-    Ok(format!(
-        "This network's {name} is too old for CI. Update {name}, then run this check again. \
-         It said: {said}"
-    ))
-}
-
-fn takes_checks(ctx: &QueryCtx, runner: &Runner) -> Result<bool, Error> {
-    let entry = entry_of(ctx, &runner.program)?;
-    let (Some(entry), Some(tag)) = (entry, runner.deliver.first()) else {
-        return Ok(true);
+/// What a run's `Event`s follow, as one op of forge-ci's: `Op::Told` up to its event.
+fn told_as(check: u64) -> Vec<u8> {
+    let event = RunEvent {
+        id: 0,
+        seq: 0,
+        data: Vec::new(),
     };
-    let interface = section::read(ctx, entry.code, schema::SECTION)
-        .ok()
-        .flatten()
-        .and_then(|bytes| BorshSchemaContainer::try_from_slice(&bytes).ok());
-    let ops = interface
-        .as_ref()
-        .and_then(|interface| interface.get_definition(schema::roots(interface)?.op));
-    Ok(match ops {
-        Some(Definition::Enum { variants, .. }) => {
-            variants.iter().any(|(at, ..)| *at == i64::from(*tag))
-        }
-        _ => true,
-    })
+    let after = abi::encode(&event).len();
+    let mut op = abi::encode(&Op::Told { check, event });
+    op.truncate(op.len() - after);
+    op
 }
 
 enum Taker {
     Accounts(Vec<u64>),
-    Program(Runner, u64, Open<CheckOffer>),
+    Program(u64, Box<CheckOffer>),
 }
 
 fn taker(ctx: &QueryCtx, check: &CheckRow) -> Result<Taker, Error> {
@@ -128,26 +115,10 @@ fn taker(ctx: &QueryCtx, check: &CheckRow) -> Result<Taker, Error> {
     if !accounts.is_empty() {
         return Ok(Taker::Accounts(accounts.clone()));
     }
-    let runner = params(ctx)?.runner.ok_or_else(|| wrong_state(NO_RUNNER))?;
-    let account = identity_contract::account_of(ctx, &runner.program)?
-        .ok_or_else(|| not_found(format!("{} holds no account to run as", runner.program)))?;
-    Ok(Taker::Program(runner, account, offer.into()))
-}
-
-pub(crate) fn params(ctx: &QueryCtx) -> Result<Params, Error> {
-    match entry_of(ctx, &ctx.env().program)? {
-        Some(entry) => decoded(PROGRAM, "Params", &entry.params),
-        None => Ok(Params::default()),
-    }
-}
-
-fn entry_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<Entry>, Error> {
-    use programs_contract::{Query, Reply};
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    match ctx.query::<Query, Reply>(programs.clone(), &Query::Program(program.clone()))? {
-        Reply::Program { entry, .. } => Ok(entry),
-        other => Err(unexpected_reply(&programs, "Program", &other)),
-    }
+    let runner = filled_by::<runner_trait::Op>(ctx).ok_or_else(|| wrong_state(NO_RUNNER))?;
+    let account = identity_contract::account_of(ctx, &runner)?
+        .ok_or_else(|| not_found(format!("{runner} holds no account to run as")))?;
+    Ok(Taker::Program(account, Box::new(offer)))
 }
 
 pub(crate) fn offer_of(
@@ -293,6 +264,55 @@ pub(crate) fn claim(ctx: &ExecCtx, id: u64, at: Option<String>) -> Result<(), Er
     Ok(())
 }
 
+/// What the program running a check says of its run. A word this build does not know says nothing.
+pub(crate) fn told(ctx: &ExecCtx, id: u64, heard: &RunEvent) -> Result<(), Error> {
+    let mut check = load_check(ctx, id)?;
+    let teller = ctx.sender_account()?;
+    if check.handed.as_ref().map(|handed| handed.account) != Some(teller) {
+        return Err(unauthorized(format!(
+            "check {id} is run by another: only the program it was handed to tells of it"
+        )));
+    }
+    match Told::read(&heard.data).map_err(invalid)? {
+        None | Some(Told::Alive(_)) => Ok(()),
+        Some(Told::Note(note)) => {
+            if let Some(accepted) = note.accepted {
+                check.at = accepted.at;
+                CHECKS.put(ctx, &id, &check);
+                return match accepted.waits {
+                    Some(why) => untaken(ctx, id, why),
+                    None => Ok(()),
+                };
+            }
+            match (note.requeued, check.state) {
+                (None, State::Queued) => claim(ctx, id, check.at),
+                _ => Ok(()),
+            }
+        }
+        Some(Told::Refused(refused)) => {
+            report(ctx, id, Ended::Errored, refused.error, None, Vec::new())
+        }
+        Some(Told::Ended(end)) => {
+            let ended = match end.outcome {
+                Went::Passed => Ended::Passed,
+                Went::Failed => Ended::Failed,
+                Went::Errored | Went::Cancelled => Ended::Errored,
+            };
+            let log = end.kept.map(|kept| format!("{}/log", kept.path));
+            let outputs = end.outputs.unwrap_or_default().into_iter();
+            let outputs = outputs.map(|put| {
+                let Id(blob) = put.blob;
+                CheckOutput {
+                    path: put.path,
+                    blob,
+                    size: put.size,
+                }
+            });
+            report(ctx, id, ended, end.line, log, outputs.collect())
+        }
+    }
+}
+
 pub(crate) fn untaken(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Error> {
     let account = ctx.sender_account()?;
     let mut check = load_check(ctx, id)?;
@@ -387,12 +407,9 @@ pub(crate) fn taken_back(
     let Some(program) = program_of(ctx, handed.account)? else {
         return Ok(());
     };
-    let withdrawn = Asked::Withdrawn {
-        check: check.id,
-        at: check.at.clone(),
-    };
-    let asked = [handed.deliver.clone(), abi::encode(&withdrawn)].concat();
-    ctx.emit_raw(program, asked, Reply::Wanted);
+    let deliver = told_as(check.id);
+    let stop = pending_trait::withdrawal(Delivery::Events { deliver });
+    ctx.emit(program, &stop, Reply::Wanted);
     Ok(())
 }
 

@@ -1163,6 +1163,11 @@
               16,
               "SendBatch",
               "Op__SendBatch"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -4482,6 +4487,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ]
+          ]
         }
       }
     ],

@@ -577,6 +577,11 @@
               4,
               "AskAside",
               "Op__AskAside"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1774,6 +1779,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              6537223359004507802,
+              "resource",
+              "()"
+            ]
+          ]
         }
       }
     ],

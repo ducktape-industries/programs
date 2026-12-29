@@ -2,10 +2,11 @@
 //! the indexes its listings page over, how many each status holds, the messages linked, the open ones
 //! listening at each subscribed address, waits, the answers recommended to them and the questions an
 //! account cleared, what keeps one open, each account's tasks as its panels read them, the words a
-//! search finds them by, and what the programs its rows name became.
+//! search finds them by, what the programs its rows name became, and whether its conversations take
+//! replies in threads.
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use hierarchy_contract::keeping::Keepers;
+use personal_trait::keeping::Keepers;
 use store::{Item, Map, Renamed, Set};
 
 use crate::said::Place;
@@ -34,8 +35,7 @@ pub const LISTENED: Set<(String, TaskId, String)> = Set::new("kl/");
 pub const WAITS: Map<TaskId, WaitRow> = Map::new("w/");
 pub const MORE_WAITS: Map<(TaskId, u64), WaitRow> = Map::new("wm/");
 pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");
-pub const TELLING: Map<u64, (TaskId, bool)> = Map::new("wt/");
-pub const TOLD_OF: Map<u64, Vec<String>> = Map::new("we/");
+pub const THREADS: Item<bool> = Item::new("threads");
 pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
 pub const RECOMMENDED: Map<(TaskId, String), Recommendation> = Map::new("wr/");
 pub const CLEARED: Set<(TaskId, String, AccountNumber)> = Set::new("wc/");
@@ -111,8 +111,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WAITS.table(),
     MORE_WAITS.table(),
     AWAITED.table(),
-    TELLING.table(),
-    TOLD_OF.table(),
+    THREADS.table(),
     RECOMMENDED.table(),
     CLEARED.table(),
     KEPT_OPEN.table(),

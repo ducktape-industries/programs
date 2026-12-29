@@ -3,6 +3,7 @@
 //! top, a folder or another entry, in its place among its siblings (README.md).
 mod address;
 mod brought_back;
+mod by_trait;
 mod finding;
 mod keep;
 mod levels;
@@ -16,6 +17,8 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_brought_back;
+#[cfg(test)]
+mod tests_by_trait;
 #[cfg(test)]
 mod tests_finding;
 #[cfg(test)]

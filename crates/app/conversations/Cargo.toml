@@ -10,9 +10,13 @@ license.workspace = true
 document = ["conversations-contract/document"]
 
 [dependencies]
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
 conversations-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
@@ -21,12 +25,11 @@ design = { path = "../../sdk/design" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { workspace = true }
 # the subscriptions role's interface: each post and cleared place announced at its own path
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 # the notifications role's interface: whom each message and reaction is reported for
-notifications-contract = { path = "../attribution/contract" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 # the transcripts role's interface: what a voice says, asked as its message is posted
-transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../halo-extension-transcripts/contract" }
+transcripts-trait = { path = "../../traits/transcripts" }
 describe = { path = "../../sdk/describe" }
 # one message out of two edits of it
 both-edits = { path = "../../lib/both-edits" }

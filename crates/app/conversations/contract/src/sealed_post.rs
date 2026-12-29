@@ -152,12 +152,10 @@ impl SealedFile {
             content_type,
         }
     }
-}
 
-impl Attachment {
     /// The [`SealedFile::id`] an attachment of a sealed post names its file by; none for one in files.
-    pub fn sealed(&self) -> Option<[u8; 32]> {
-        (self.path == SEALED).then_some(self.snapshot)
+    pub fn named_by(attached: &Attachment) -> Option<[u8; 32]> {
+        (attached.path == SEALED).then_some(attached.snapshot)
     }
 }
 
@@ -211,7 +209,7 @@ mod tests {
     #[test]
     fn an_attachment_names_one_sealed_file_and_never_holds_its_key() {
         let attached = file(7).attached("map.png".into(), 3, "image/png".into());
-        assert_eq!(attached.sealed(), Some(file(7).id()));
+        assert_eq!(SealedFile::named_by(&attached), Some(file(7).id()));
         assert_ne!(file(7).id(), file(8).id());
         let shown = borsh::to_vec(&attached).unwrap();
         assert!(!shown.windows(32).any(|bytes| bytes == [7; 32]));
@@ -219,6 +217,6 @@ mod tests {
             path: "/shared/map.png".into(),
             ..attached
         };
-        assert_eq!(filed.sealed(), None);
+        assert_eq!(SealedFile::named_by(&filed), None);
     }
 }

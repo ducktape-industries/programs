@@ -8,7 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use abi::Refusal;
-use crosspond_contract as role;
+use crosspond_trait::{Holder, Link, MAX_PAGE, OpenedBy};
 use identity_contract::{CallsAccount as _, FOREIGN};
 use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Sealed, Seats};
 use protocol::Protocol as _;
@@ -31,25 +31,6 @@ fn copied<'a>(namespace: &str, message_id: &'a str) -> Option<(LinkId, &'a str)>
 
 fn foreign_principal(principal: &Principal) -> bool {
     matches!(principal, Principal::Account(number) if is_foreign(*number))
-}
-
-pub(crate) fn crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
-    ctx.env().role(abi::role::CROSSPOND).ok().cloned()
-}
-
-fn ask(ctx: &QueryCtx, crosspond: &ProgramId, query: &role::Query) -> Result<role::Reply, Error> {
-    ctx.query::<role::Query, role::Reply>(crosspond, query)
-}
-
-pub(crate) fn link_of(
-    ctx: &QueryCtx,
-    crosspond: &ProgramId,
-    link: LinkId,
-) -> Result<Option<role::Link>, Error> {
-    match ask(ctx, crosspond, &role::Query::Link { link })? {
-        role::Reply::Link(row) => Ok(row),
-        other => Err(unexpected_reply(crosspond, "Link", &other)),
-    }
 }
 
 fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Principal> {
@@ -138,8 +119,8 @@ fn confined(ctx: &QueryCtx, channel_id: &str, principal: &Principal) -> Result<(
     }
 }
 
-fn open_link(ctx: &QueryCtx, crosspond: &ProgramId, link: LinkId) -> Result<role::Link, Error> {
-    let Some(row) = link_of(ctx, crosspond, link)? else {
+fn open_link(ctx: &QueryCtx, link: LinkId) -> Result<Link, Error> {
+    let Some(row) = crosspond_trait::link(ctx, link)? else {
         return Err(not_found(format!(
             "crosspond holds no link {link}: name a link crosspond keeps open"
         )));
@@ -169,8 +150,7 @@ pub(crate) fn direct_peer(
             "account {counterpart} is no account of another network: open a direct room with it by CreateDmChannel"
         )));
     };
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let row = open_link(ctx, &crosspond, link)?;
+    let row = open_link(ctx, link)?;
     let Some(peer_link) = row.peer else {
         return Err(wrong_state(format!(
             "crosspond's link {link} to {} is not confirmed yet: it names no link there to send over",
@@ -197,8 +177,7 @@ pub(crate) fn link(
     rules::not_dm(&room)?;
     if let Some(peer) = &peer {
         rules::id("the peer's channel_id", &peer.channel_id)?;
-        let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-        open_link(ctx, &crosspond, peer.link)?;
+        open_link(ctx, peer.link)?;
     }
     crate::ops::touch_channel_for_policy(ctx, &room);
     let unlinked = peer.is_none();
@@ -225,7 +204,7 @@ pub(crate) fn withdraw_offers(
 ) -> Result<(), Error> {
     let room = channel_id.to_owned();
     let linked = PEERS.get(ctx, &room)?.map(|peer| peer.link);
-    let page = u64::from(role::MAX_PAGE);
+    let page = u64::from(MAX_PAGE);
     let scan = OFFERED.prefix_of(&room).limit(page);
     let scan = match after {
         Some(after) => scan.after(OFFERED.key(&(room.clone(), after))),
@@ -262,7 +241,6 @@ fn attach(
         let (room, message) = at.clone();
         (link, sha256.clone(), room, message)
     };
-    let port = Wire::ROLE;
     let before = OFFERED.get(ctx, &at)?;
     OFFERED.remove(ctx, &at);
     if let Some((link, held)) = &before {
@@ -278,14 +256,10 @@ fn attach(
                 OFFERING.insert(ctx, &offering(link, sha256));
             }
             OFFERED.put(ctx, &at, &(link, held));
-            let offer = role::Op::Offer {
-                link,
-                port: port.to_owned(),
-                blobs: (chunks.iter())
-                    .map(|chunk| (BlobId::Sha256(chunk.sha256), chunk.len))
-                    .collect(),
-            };
-            ctx.emit(ctx.env().role(abi::role::CROSSPOND)?, &offer, Answer::None);
+            let blobs = (chunks.iter())
+                .map(|chunk| (BlobId::Sha256(chunk.sha256), chunk.len))
+                .collect();
+            crosspond_trait::offer(ctx, link, Wire::ROLE, blobs)?;
         }
     }
     let Some((link, held)) = before else {
@@ -300,16 +274,7 @@ fn attach(
         }
     }
     if !let_go.is_empty() {
-        let withdraw = role::Op::Withdraw {
-            link,
-            port: port.to_owned(),
-            blobs: let_go,
-        };
-        ctx.emit(
-            ctx.env().role(abi::role::CROSSPOND)?,
-            &withdraw,
-            Answer::None,
-        );
+        crosspond_trait::withdraw_offers(ctx, link, Wire::ROLE, let_go)?;
     }
     Ok(())
 }
@@ -324,7 +289,7 @@ fn seats_after(
     if let Some(after) = after {
         range = range.after(MEMBERS.key(&(id.clone(), Principal::Account(after))));
     }
-    let page = u64::from(role::MAX_PAGE);
+    let page = u64::from(MAX_PAGE);
     let rows = MEMBERS.scan(ctx, range.limit(page))?;
     Ok(rows
         .into_iter()
@@ -401,8 +366,7 @@ fn send_seats(
     let Some(peer) = PEERS.get(ctx, &channel_id.to_owned())? else {
         return Ok(());
     };
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let confirmed = link_of(ctx, &crosspond, peer.link)?.is_some_and(|row| row.peer.is_some());
+    let confirmed = crosspond_trait::link(ctx, peer.link)?.is_some_and(|row| row.peer.is_some());
     if !confirmed {
         return Ok(());
     }
@@ -424,7 +388,7 @@ fn send_seats(
         sent,
         about,
     };
-    to_peer.send(ctx, &crosspond)
+    to_peer.send(ctx)
 }
 
 fn seats_from(ctx: &ExecCtx, channel_id: &str, link: LinkId, seats: Seats) -> Result<(), Error> {
@@ -464,7 +428,6 @@ pub(crate) fn peer(ctx: &QueryCtx, channel_id: &str) -> Result<Option<Peer>, Err
 
 struct Sending<'a> {
     channel_id: &'a str,
-    crosspond: ProgramId,
     peer: Peer,
     here: String,
     account: AccountNumber,
@@ -485,10 +448,8 @@ fn sending<'a>(
     let Some(peer) = PEERS.get(ctx, &channel_id.to_owned())? else {
         return Ok(None);
     };
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
     Ok(Some(Sending {
         channel_id,
-        crosspond,
         peer,
         here: String::from_utf8_lossy(&ctx.env().chain_id).into_owned(),
         account: *account,
@@ -545,7 +506,7 @@ impl Sending<'_> {
             sent,
             about,
         };
-        to_peer.send(ctx, &self.crosspond)
+        to_peer.send(ctx)
     }
 }
 
@@ -559,8 +520,8 @@ pub(crate) struct ToPeer<'a> {
 }
 
 impl ToPeer<'_> {
-    fn send(self, ctx: &ExecCtx, crosspond: &ProgramId) -> Result<(), Error> {
-        if let Some(refusal) = self.carried_nowhere(ctx, crosspond)? {
+    fn send(self, ctx: &ExecCtx) -> Result<(), Error> {
+        if let Some(refusal) = self.carried_nowhere(ctx)? {
             return delivery::became(ctx, self.channel_id, self.sent, self.link, Err(refusal));
         }
         self.go(ctx)
@@ -576,12 +537,8 @@ impl ToPeer<'_> {
         Ok(())
     }
 
-    pub(crate) fn carried_nowhere(
-        &self,
-        ctx: &QueryCtx,
-        crosspond: &ProgramId,
-    ) -> Result<Option<Refusal>, Error> {
-        let Some(link) = link_of(ctx, crosspond, self.link)? else {
+    pub(crate) fn carried_nowhere(&self, ctx: &QueryCtx) -> Result<Option<Refusal>, Error> {
+        let Some(link) = crosspond_trait::link(ctx, self.link)? else {
             return Ok(None);
         };
         let (reason, why) = match (link.closed, link.peer) {
@@ -771,18 +728,11 @@ fn file_of(ctx: &QueryCtx, attached: &Attachment) -> Result<Option<File>, Error>
     let Some(file) = object else {
         return Ok(None);
     };
-    let asked = files_contract::Query::Spans {
-        file,
-        offset: 0,
-        len: u64::MAX,
-    };
-    let held = match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::Spans(Some(held)) => held,
-        files_contract::Reply::Spans(None) => return Ok(None),
-        other => return Err(unexpected_reply(files_contract::PROGRAM, "Spans", &other)),
+    let Some(held) = files_trait::held(ctx, file)? else {
+        return Ok(None);
     };
     let mut chunks = Vec::new();
-    for files_contract::Span { blob, len, .. } in held.spans {
+    for files_trait::Piece { blob, len } in held.pieces {
         let BlobId::Sha256(sha256) = blob else {
             return Ok(None);
         };
@@ -821,7 +771,7 @@ fn received(ctx: &QueryCtx, link: LinkId, blocks: Vec<Block>) -> Result<Vec<Bloc
 }
 
 pub(crate) fn by_crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
-    let bound = crosspond(ctx)?;
+    let bound = crosspond_trait::seated(ctx)?;
     let sent = matches!(&ctx.env().origin, ::program::Origin::Program(sender) if *sender == bound);
     sent.then_some(bound)
 }
@@ -863,8 +813,7 @@ pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
         ctx.emit(chat, &Op::OpenPond { link }, Answer::None);
         return Ok(());
     }
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let row = open_link(ctx, &crosspond, link)?;
+    let row = open_link(ctx, link)?;
     let Some(theirs) = row.peer else {
         return Err(wrong_state(format!(
             "crosspond's link {link} to {} names no link there yet: its pond room opens once it does",
@@ -879,7 +828,7 @@ pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
     if let Some(holder) = held_by_another(ctx, &id)? {
         return kept_as_its_holder_has_it(ctx, &id, &peer, &holder);
     }
-    let owner = holder_of_links(ctx, &crosspond)?;
+    let owner = holder_of_links(ctx)?;
     let name = format!("pond/{}-{}", row.name, first_eight_hex_digits(&row.network));
     crate::ops::open_pond(ctx, &owner, &id, name)?;
     PEERS.put(ctx, &id, &peer);
@@ -911,15 +860,11 @@ fn kept_as_its_holder_has_it(
     )))
 }
 
-fn holder_of_links(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<Principal, Error> {
-    let holder = match ask(ctx, crosspond, &role::Query::Holder)? {
-        role::Reply::Holder(holder) => holder,
-        other => return Err(unexpected_reply(crosspond, "Holder", &other)),
-    };
-    Ok(match holder {
-        role::Holder::Vote => Principal::Root,
-        role::Holder::Account(account) => Principal::Account(account),
-        role::Holder::Accounts(accounts) => accounts
+fn holder_of_links(ctx: &QueryCtx) -> Result<Principal, Error> {
+    Ok(match crosspond_trait::here(ctx)?.holder {
+        Holder::Vote => Principal::Root,
+        Holder::Account(account) => Principal::Account(account),
+        Holder::Accounts(accounts) => accounts
             .first()
             .map_or(Principal::Root, |first| Principal::Account(*first)),
     })
@@ -1128,19 +1073,10 @@ fn direct_room_takes(ctx: &QueryCtx, link: LinkId, channel_id: &str) -> Result<(
     if CHANNELS.has(ctx, &channel_id.to_owned()) {
         return Ok(());
     }
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let asked = role::Query::OpenedBy {
-        link,
-        role: Wire::ROLE.into(),
-    };
-    let opened_by = match ask(ctx, &crosspond, &asked)? {
-        role::Reply::OpenedBy(opened_by) => opened_by,
-        other => return Err(unexpected_reply(&crosspond, "OpenedBy", &other)),
-    };
-    if opened_by == Some(role::OpenedBy::Name) {
+    if crosspond_trait::opened_by(ctx, link, Wire::ROLE)? == Some(OpenedBy::Name) {
         return Ok(());
     }
-    let there = open_link(ctx, &crosspond, link)?.name;
+    let there = open_link(ctx, link)?.name;
     let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     Err(unauthorized(format!(
         "{here} takes no direct messages from {there} yet: write in the room the two networks share, which {here}'s people and agents read. To have direct messages too, ask there: they open once {here} gives {there} the role {} by name, with crosspond's Port",

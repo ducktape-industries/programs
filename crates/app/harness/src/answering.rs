@@ -1,9 +1,10 @@
 //! The places each agent answers: where a conversation of an active agent is bound, kept here as it
-//! binds and let go as it lets go. The turn reads them for a person's untagged word. A forge change
-//! that names the agent its reviewer is where it hears, never a place it answers.
-use ::program::{Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
-use conversations_contract::Resource;
+//! binds and let go as it lets go. The turn reads them for a person's untagged word. A place
+//! whose program says that the agent hears what is said there and doesn't answer it (`To::Answer`),
+//! as a change says of its reviewers, is none of them.
+use ::program::{Error, ExecCtx, QueryCtx};
 use identity_contract::{AccountNumber, Standing};
+use messaging_trait::Resource;
 use store::{Map, PageRequest};
 
 use crate::Place;
@@ -32,7 +33,7 @@ pub(crate) fn say(
         .and_then(|profile| harnessed(profile, &me))
         .map(|(_, standing)| standing);
     let active = standing == Some(Standing::Active);
-    if !active || reviews(ctx, agent, place)? {
+    if !active || !crate::messages::answers_at(ctx, agent, &place.resource())? {
         return Ok(());
     }
     if !ANSWERS.has(ctx, &key) {
@@ -84,23 +85,4 @@ fn in_the_order_they_said_so(
     let mut said = ANSWERS.scan(ctx, ANSWERS.prefix_of(&part))?;
     said.sort_by_key(|(key, height)| (*height, key.2));
     Ok(said.into_iter().map(|(key, _)| key.2).collect())
-}
-
-fn reviews(ctx: &QueryCtx, agent: AccountNumber, place: &Place) -> Result<bool, Error> {
-    let resource = place.resource();
-    let in_forge = ctx.same_program(&resource.program, forge_contract::PROGRAM)?;
-    let change = forge_contract::change_named(&resource.kind, &resource.id);
-    let Some((repo, n)) = change.filter(|_| in_forge) else {
-        return Ok(false);
-    };
-    let asked = forge_contract::Query::Change {
-        repo: repo.to_owned(),
-        n,
-        page: PageRequest::default(),
-    };
-    let change = match ctx.query(forge_contract::PROGRAM, &asked)? {
-        forge_contract::Reply::Change { change, .. } => change,
-        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
-    };
-    Ok(change.reviewers.contains(&Principal::Account(agent)))
 }

@@ -62,7 +62,7 @@ fn a_packed_program_names_each_program_its_crate_calls() {
     for callee in [
         role("programs"),
         role("identity"),
-        role("hierarchy"),
+        role("scheduler"),
         Callee::Program("ducktape-industries/conversations".into()),
     ] {
         assert!(called.contains(&callee), "{called:?}");

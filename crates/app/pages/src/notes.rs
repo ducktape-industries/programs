@@ -2,8 +2,9 @@
 //! block's or a version note's marks mention.
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, Reply};
-use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength, WordsAsk};
+use ::program::{AccountNumber, Error, ExecCtx};
+use notifications_trait::{Relation, Report, Strength};
+use notifier_trait::{Actor, Object, Reason};
 
 use crate::{BlockId, Marked, PageId, Style};
 
@@ -57,28 +58,17 @@ fn attribute(
     ctx: &ExecCtx,
     sender: AccountNumber,
     object: Object,
-    revision: u64,
     relations: Vec<Relation>,
 ) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let actor = Actor::Account(sender);
     let made = Strength::of_act_by(&actor, true);
     let told = relations.into_iter();
     let report = Report {
         object,
-        revision,
         actor,
         relations: told.map(|related| related.noted(Some(made))).collect(),
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
-    )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    ctx.emit(&seat, &op, Reply::None);
+    notifications_trait::report(ctx, vec![report]);
     Ok(())
 }
 
@@ -97,14 +87,13 @@ pub(crate) fn tell_mentioned(
         return Ok(());
     }
     let object = Object::new(kind, id)?;
-    attribute(ctx, sender, object, 1, mentions(recipients))
+    attribute(ctx, sender, object, mentions(recipients))
 }
 
 pub(crate) fn tell_block_mentions(
     ctx: &ExecCtx,
     sender: AccountNumber,
     (page, block): (PageId, BlockId),
-    seq: u64,
     before: &BTreeSet<AccountNumber>,
     after: &BTreeSet<AccountNumber>,
 ) -> Result<(), Error> {
@@ -117,5 +106,5 @@ pub(crate) fn tell_block_mentions(
         return Ok(());
     }
     let object = Object::new(BLOCK, format!("{page}.{block}"))?;
-    attribute(ctx, sender, object, seq, mentions(relations))
+    attribute(ctx, sender, object, mentions(relations))
 }

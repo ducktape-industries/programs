@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use identity_contract::{USER_CREATED_KIND, UserCreated};
 use ownership_contract::{Party, acts_for, network_owners};
 use store::Item;
-use subscriptions_contract::{Announcement, seated};
+use subscriber_trait::Announcement;
 
 use crate::state::channel;
 use crate::{ChannelId, ChannelRow, Principal, hearing, rules};
@@ -80,15 +80,6 @@ fn by_the_vote_or_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
-    let from_the_role = match seated(ctx.env()) {
-        Some(subscriptions) => ctx.sent_by_program(&subscriptions)?,
-        None => false,
-    };
-    if !from_the_role {
-        return Err(unauthorized(
-            "only the subscriptions role hands chat an activity",
-        ));
-    }
     hearing::announced(ctx, &activity)?;
     if !a_person_came(ctx, &activity)? {
         return Ok(());

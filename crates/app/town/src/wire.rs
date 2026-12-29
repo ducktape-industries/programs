@@ -1,6 +1,6 @@
 //! Town's bytes-to-model boundary against the compiled session ABI.
 //!
-//! Motion-only codec/reducer. The handler judges input numbers (sessions_contract::turns). Proof
+//! Motion-only codec/reducer. The handler judges input numbers (sessions_trait::turns). Proof
 //! verification, presence authentication and roots are the host's job.
 use abi::session::{Call, Event, Write};
 pub use town_contract::wire::*;

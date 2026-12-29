@@ -859,7 +859,7 @@ impl Conversation {
                     .zip(put_from_here(file, &standing, shows))
                     .map(|(landed, shown)| (key_of(landed), shown));
                 read_already = (file.again.as_ref())
-                    .filter(|again| again.sealed().is_none())
+                    .filter(|again| SealedFile::named_by(again).is_none())
                     .zip(file.landed())
                     .map(|(again, landed)| (key_of(again), landed.clone()));
                 let seen = self.enlarged.as_ref();
@@ -1042,7 +1042,7 @@ impl Conversation {
             .flat_map(|picking| picking.contents())
             .map(|kept| &kept.file);
         let wanted: Vec<&Attachment> = posted.chain(&drafted).chain(offered).collect();
-        let opens = |file: &Attachment| self.sealed_file(&file.sealed()?);
+        let opens = |file: &Attachment| self.sealed_file(&SealedFile::named_by(file)?);
         (self.files_held()).update(cx, |files, cx| files.hold(&wanted, opens, cx));
     }
 
@@ -1254,7 +1254,7 @@ async fn locate(
     file: Attachment,
     sealed: Option<SealedFile>,
 ) -> Result<Option<Located>, Error> {
-    if file.sealed().is_some() {
+    if SealedFile::named_by(&file).is_some() {
         return match sealed {
             Some(sealed) => unsealed(&once, &file, sealed).await,
             None => Ok(None),

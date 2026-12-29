@@ -345,6 +345,11 @@ impl MockChain {
             .map_err(crate::kernel::error_from)
     }
 
+    /// Has the program fill the role from now on, as the validators' vote does.
+    pub fn give_role(&mut self, role: &str, program: &str) {
+        self.roles = MockHost::roles_and(self.roles.clone(), role, program);
+    }
+
     pub fn founded(roles: Roles) -> MockChain {
         MockChain {
             roles,

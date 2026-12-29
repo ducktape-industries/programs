@@ -1,0 +1,252 @@
+{
+  "declaration": "(Op, Nothing, Nothing)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Nothing, Nothing)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Nothing",
+            "Nothing"
+          ]
+        }
+      }
+    ],
+    [
+      "Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
+              ],
+              [
+                "approve",
+                "Vec<u8>"
+              ],
+              [
+                "decline",
+                "Vec<u8>"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "signers",
+                "Vec<u64>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ask",
+              "Op__Ask"
+            ],
+            [
+              1,
+              "Settle",
+              "Op__Settle"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Ask",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Choice"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Settle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
+              ],
+              [
+                "settled",
+                "Settled"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Settled",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Approved",
+              "Settled__Approved"
+            ],
+            [
+              1,
+              "Declined",
+              "Settled__Declined"
+            ],
+            [
+              2,
+              "TakenBack",
+              "Settled__TakenBack"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Settled__Approved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Settled__Declined",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Settled__TakenBack",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

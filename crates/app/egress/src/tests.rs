@@ -11,6 +11,7 @@ use valset::{Genesis, Member, Valset};
 use crate::*;
 
 mod batches;
+mod by_trait;
 mod catalog;
 mod crosspond;
 mod election;
@@ -41,6 +42,7 @@ enum Ask {
     Batch(Request),
     HeardBatch(Vec<Event>),
     Tell(Box<Op>),
+    Raw(Vec<u8>),
 }
 
 fn heard_tag() -> u8 {
@@ -132,6 +134,13 @@ impl Awaiting for Asker {
                 let answer = ctx
                     .call_raw_as(account, egress, abi::encode(&request))
                     .await;
+                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+                answers.push(answer);
+                ANSWERS.put(&ctx, &answers);
+                return Ok(());
+            }
+            Ask::Raw(op) => {
+                let answer = ctx.call_raw(egress, op).await;
                 let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
                 answers.push(answer);
                 ANSWERS.put(&ctx, &answers);

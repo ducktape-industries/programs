@@ -4,7 +4,7 @@ use ::program::schema::{SECTION, interface};
 use ::program::{ExecCtx, Program, QueryCtx, Ticket, invalid};
 use awaits_contract::{Ending, Ends as _, Resolve as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::standings::{On, Stage, Standing};
+use store::standings::{On, Stage, Standing, Tone};
 
 use super::places::{channel, opened_at, renewed};
 use super::schedule::{answered, turn};
@@ -14,6 +14,7 @@ use crate::schema::tests::module;
 
 pub(super) const YARD: &str = "acme/yard";
 const OWED: store::Map<String, Ticket> = store::Map::new("owed/");
+const SHUT: store::Set<String> = store::Set::new("shut/");
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(super) enum YardOp {
@@ -24,6 +25,7 @@ pub(super) enum YardOp {
     Scrap { ship: String },
     Refuse,
     Discuss,
+    Shut { ship: String },
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -46,7 +48,9 @@ impl Program for Yard {
     type Op = YardOp;
     type Query = YardQuery;
     type Reply = YardReply;
-    const TABLES: &'static [::program::schema::Table] = &[OWED.table()];
+    const TABLES: &'static [::program::schema::Table] = &[OWED.table(), SHUT.table()];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Yard: resource_trait));
 
     fn execute(ctx: &ExecCtx, op: YardOp) -> Result<(), Error> {
         let building = |ship: &String| Ending::later(ship, ducklink::path(YARD, &["ship", ship]));
@@ -83,6 +87,10 @@ impl Program for Yard {
                 ctx.emit(::conversations::PROGRAM, &register, ::program::Reply::None);
                 Ok(())
             }
+            YardOp::Shut { ship } => {
+                SHUT.insert(ctx, &ship);
+                Ok(())
+            }
         }
     }
 
@@ -95,6 +103,11 @@ impl Program for Yard {
             }
         };
         let page = store::standings::answer(ctx, ask, |path| {
+            if path.first().is_some_and(|ship| SHUT.has(ctx, ship)) {
+                let (word, tone) = ("launched".to_owned(), Tone::Good);
+                let stage = Stage::Over { word, tone };
+                return Ok(Some(Standing { stage, since: 1 }));
+            }
             let on = match path.first().map(String::as_str) {
                 Some("waits-on-a-link") => On::Link("duck://example-0a1b2c3d/dock".into()),
                 Some("waits-on-one") => On::Account(7),
@@ -105,6 +118,45 @@ impl Program for Yard {
         })?;
         Ok(YardReply::LinkStandings(page))
     }
+}
+
+impl resource_trait::Resources for Yard {
+    fn access(
+        ctx: &QueryCtx,
+        _kind: &str,
+        id: &str,
+    ) -> Result<Option<resource_trait::Access>, Error> {
+        let posting = match SHUT.has(ctx, &id.to_owned()) {
+            true => resource_trait::Posting::Closed,
+            false => resource_trait::Posting::Anyone,
+        };
+        Ok(Some(resource_trait::Access {
+            posting,
+            ..resource_trait::Access::OPEN
+        }))
+    }
+
+    fn describe(
+        _: &QueryCtx,
+        _: resource_trait::What,
+    ) -> Result<Option<resource_trait::Described>, Error> {
+        Ok(None)
+    }
+}
+
+/// A ship is over, as its yard says and as whoever keeps the conversations hears of its place.
+pub(super) fn shut(world: &World, ship: &str) {
+    let chain = &world.chain;
+    let op = YardOp::Shut { ship: ship.into() };
+    chain.submit(signed(ADA), YARD, &op).unwrap();
+    let changed = messaging_trait::Op::Changed {
+        resource: messaging_trait::Resource::new(YARD, "ship", ship),
+        news: messaging_trait::News::Access,
+    };
+    let changed = ::program::within::Sealed::of::<messaging_trait::Op>(&changed);
+    let its_own = ::program::Origin::Program(YARD.into());
+    let seat = ::conversations::PROGRAM;
+    chain.submit(its_own, seat, &changed).unwrap();
 }
 
 pub(super) fn yard_code() -> Vec<u8> {

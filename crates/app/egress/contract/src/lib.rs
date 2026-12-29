@@ -9,6 +9,7 @@ use abi::kernel::scheduler::EntryId;
 pub use abi::role::halo::{Capability, http};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use identity_contract::AccountNumber;
+pub use pending_trait::{Delivery, Event};
 pub use store::{PageRequest, PageResponse};
 
 pub const OWNED: [&str; 1] = [<state::Service as store::Kind>::KIND];
@@ -66,42 +67,6 @@ pub enum Answer {
     Output(Vec<u8>),
     Failed(String),
     Declined(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Delivery {
-    Whole,
-    Events {
-        deliver: Vec<u8>,
-    },
-    Batches {
-        deliver: Vec<u8>,
-    },
-    /// Answered whole, under a name its requester withdraws it by.
-    Named {
-        name: Vec<u8>,
-    },
-}
-
-impl Delivery {
-    pub fn whole(&self) -> bool {
-        matches!(self, Delivery::Whole | Delivery::Named { .. })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Event {
-    pub id: u64,
-    pub seq: u64,
-    pub data: Vec<u8>,
-}
-
-impl Event {
-    pub fn payload(&self, deliver: &[u8]) -> Vec<u8> {
-        let mut payload = deliver.to_vec();
-        payload.extend(abi::encode(self));
-        payload
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -58,7 +58,7 @@ impl Conversation {
         let (author, said) = match row.notice() {
             Some(notice) => {
                 let said = crate::message::notice_under(title, notice, names);
-                (named_author(row, names), said)
+                (named_author(&row.author, &row.blocks, names), said)
             }
             None => {
                 let (author, words) = self.words_quoted(row, &self.rooms_shown);

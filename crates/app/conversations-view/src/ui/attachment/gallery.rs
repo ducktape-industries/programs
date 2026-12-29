@@ -5,6 +5,7 @@ use crate::attach::Enlarged;
 use crate::attach::gallery::{Attached, Gallery, seen};
 use crate::composer::attachments::is_on_its_way;
 use crate::{Conversation, words};
+use conversations_contract::SealedFile;
 use conversations_contract::message::Attachment;
 use gallery_view::{Action, Saving, Viewing};
 use view::design::Ladder;
@@ -157,7 +158,7 @@ impl Viewing for Conversation {
         ladder: &Ladder,
     ) -> Option<AnyElement> {
         let file = seen(gallery).clone();
-        let is_in_files = !is_on_its_way(&file) && file.sealed().is_none();
+        let is_in_files = !is_on_its_way(&file) && SealedFile::named_by(&file).is_none();
         let leads_there = is_in_files && gallery.count() == 1;
         leads_there.then(|| {
             let open =

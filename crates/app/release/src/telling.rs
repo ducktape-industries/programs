@@ -1,17 +1,13 @@
 //! What a channel carries, in the order it was published, and how far each follower was told of it: a
 //! page at a time, and the next one only as the last is answered. So a follower that never answers
 //! costs one page however much is published, and one that answers again hears only what stands by then.
-use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, Range, Reply as Wanted, not_found, wrong_state,
-};
-use crosspond_contract::{Delivery, LinkId};
-use protocol::{Peer, Protocol};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, not_found, wrong_state};
+use crosspond_trait::{Delivery, LinkId, by_the_links_keeper, is_open};
+use protocol::Peer;
 use release_protocol::{Answer, Bundled, Released};
 use scheduler_contract::{again_next_block, run_apart};
 
-use crate::rules::{
-    PAGE, blob_ids, channel_name, crosspond, from_crosspond, open, own_account, told_as,
-};
+use crate::rules::{PAGE, PORT, blob_ids, channel_name, own_account, told_as};
 use crate::state::{
     ANSWERS, BUNDLES, CARRIES, CAUGHT_UP_TO, IDLE_FOLLOWERS, PUBLISHED, Place, SUBSCRIBERS,
     TOLD_TO, Told,
@@ -200,7 +196,7 @@ fn tell(ctx: &ExecCtx, follower: &Follower, most: u64) -> Result<u64, Error> {
         return Ok(0);
     };
     let (channel, link) = follower;
-    let still_follows = SUBSCRIBERS.has(ctx, follower) && open(ctx, *link)?;
+    let still_follows = SUBSCRIBERS.has(ctx, follower) && is_open(ctx, *link)?;
     if !still_follows {
         forget(ctx, follower)?;
         return Ok(0);
@@ -238,12 +234,8 @@ fn tell_release(
         .ok_or_else(|| not_found(format!("no release {n} of {channel}")))?;
     let released = &published.released;
     let blobs = released.what.blobs().into_iter();
-    let offer = crosspond_contract::Op::Offer {
-        link: *link,
-        port: release_protocol::Op::ROLE.to_owned(),
-        blobs: blobs.map(|code| (code.blob, code.len)).collect(),
-    };
-    ctx.emit(crosspond(ctx)?, &offer, Wanted::None);
+    let offered = blobs.map(|code| (code.blob, code.len)).collect();
+    crosspond_trait::offer(ctx, *link, PORT, offered)?;
     withdraw_older(ctx, *link, &published)?;
     let answered = told_as(|delivery| Op::Taken {
         channel: channel.clone(),
@@ -271,13 +263,7 @@ fn withdraw_older(ctx: &ExecCtx, link: LinkId, published: &Published) -> Result<
     if gone.is_empty() {
         return Ok(());
     }
-    let withdraw = crosspond_contract::Op::Withdraw {
-        link,
-        port: release_protocol::Op::ROLE.to_owned(),
-        blobs: gone,
-    };
-    ctx.emit(crosspond(ctx)?, &withdraw, Wanted::None);
-    Ok(())
+    crosspond_trait::withdraw_offers(ctx, link, PORT, gone)
 }
 
 fn tell_word(
@@ -310,7 +296,7 @@ pub(crate) fn taken(
     n: u64,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    by_the_links_keeper(ctx)?;
     let (channel, link) = &follower;
     if let Some(published) = PUBLISHED.get(ctx, &(channel.clone(), n))? {
         let taken = match delivery.result.map(|bytes| abi::decode::<Answer>(&bytes)) {
@@ -349,7 +335,7 @@ fn keep_answer(
 }
 
 pub(crate) fn word_taken(ctx: &ExecCtx, follower: Follower, word: Place) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    by_the_links_keeper(ctx)?;
     page_is_answered(ctx, follower, word)
 }
 

@@ -63,6 +63,9 @@ impl release_protocol::Release for Release {
 
 impl Program for Release {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Release: notifier_trait, subscriber_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -73,9 +76,9 @@ impl Program for Release {
         programs: &[],
         roles: &[
             abi::role::CROSSPOND,
-            notifications_contract::ROLE,
+            notifications_trait::NAME,
             abi::role::SCHEDULER,
-            subscriptions_contract::ROLE,
+            subscriptions_trait::NAME,
         ],
         halo: None,
     };
@@ -244,7 +247,10 @@ impl Program for Release {
             } => telling::taken(ctx, (channel, link), n, delivery),
             #[allow(deprecated)]
             Op::SetEnded { arrival, ended } => rules::set_ended(ctx, arrival, ended),
-            Op::Announced(activity) => rules::announced(ctx, &activity),
+            Op::Announced(activity) => {
+                subscriber_trait::handed(ctx)?;
+                rules::announced(ctx, &activity)
+            }
             Op::Judge { arrival } => rules::judge(ctx, arrival),
             Op::JudgeRefused { arrival, refused } => rules::judge_refused(ctx, arrival, refused),
             Op::Hear { after } => rules::begin_to_hear(ctx, after),
@@ -299,6 +305,7 @@ impl Program for Release {
                 Ok(Reply::Answers(rules::answers(ctx, channel, &page)?))
             }
             Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
                 Ok(Reply::Words(rules::words(ctx, &change.0)?.map(Box::new)))
             }
             Query::Origins { link, codes } => Ok(Reply::Origins(rules::origins(ctx, link, codes)?)),

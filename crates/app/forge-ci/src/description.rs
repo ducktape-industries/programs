@@ -68,6 +68,7 @@ pub fn describe(op: &Op) -> Description {
             format!("Say that {} was not acted on", said(event)),
             vec![field("why", Value::Text(refused.refusal.sentence.clone()))],
         ),
+        Op::Told { check, .. } => (format!("Say how check {check} goes"), of(*check)),
         Op::Hand { check } => (format!("Hand check {check} to its runner"), of(*check)),
     };
     Description { title, fields }

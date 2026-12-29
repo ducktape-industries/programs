@@ -5,15 +5,15 @@ pub mod examples;
 use std::collections::BTreeSet;
 
 pub use ::program::{AccountNumber, ProgramId};
-pub use abi::BlobId;
+pub use abi::{BlobId, NetworkId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use crosspond_contract::{Carried, Delivery, LinkId, NetworkId};
+pub use crosspond_trait::{Carried, Delivery, LinkId, Request};
 pub use release_protocol::{Checksum, Code, Issued, Params, Platform, Released, What};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
 
-pub const CODES_AT_ONCE: usize = crosspond_contract::MAX_PAGE as usize;
+pub const CODES_AT_ONCE: usize = crosspond_trait::MAX_PAGE as usize;
 
 pub const ROLE: &str = <release_protocol::Op as protocol::Protocol>::ROLE;
 pub const STABLE: &str = "stable";
@@ -110,7 +110,7 @@ pub struct Coming {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Fetch {
     pub code: Code,
-    pub request: Option<u64>,
+    pub request: Option<Request>,
     pub held: bool,
 }
 
@@ -292,7 +292,7 @@ pub mod op {
             ends = at_once,
             description = "Only the subscriptions role sends it: a change to a name, to the core or to the web app, which moves the arrivals that carry that code or were held because of it."
         )]
-        Announced(subscriptions_contract::Announcement) = 15,
+        Announced(subscriber_trait::Announcement) = 15,
         #[tool_op(
             ends = at_once,
             description = "Only release sends it, to itself: judges one arrived release against what runs, and puts it in or leaves it for a person.",
@@ -462,10 +462,10 @@ pub enum Query {
     #[ask(Reply::Answers(PageResponse<Answered>))]
     #[tool_query(description = "What each network that follows channel made of the last release of each app, a page at a time: announced, it acts on it; already_have; not_source, it takes that app from another channel; not_running, it does not run that app, and release adds none; or why it refused or was never reached.", example = crate::examples::answers)]
     Answers { channel: String, page: PageRequest } = 9,
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "Only for the notifications role, which hands it on: the words of one notice about an arrived release, or null.", example = crate::examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     } = 10,
     #[ask(Reply::Followable(PageResponse<LinkId>))]
     #[tool_query(description = "The links to networks that release can follow over right now, a page at a time. It does not say whether one of them published anything.", example = crate::examples::followable)]
@@ -524,7 +524,7 @@ pub enum Reply {
     Notes(Vec<Option<Note>>),
     Latest(PageResponse<Newest>),
     Answers(PageResponse<Answered>),
-    Words(Option<Box<notifications_contract::Words>>),
+    Words(Option<Box<notifier_trait::Words>>),
     Followable(PageResponse<LinkId>),
     Origins(Vec<Option<Origin>>),
     Coming(PageResponse<Coming>),

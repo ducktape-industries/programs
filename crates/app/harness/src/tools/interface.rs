@@ -2,7 +2,9 @@
 //! `borsh_json::discover`'s words: the programs that run, a program's index, one op or query
 //! unfolded with an example to edit, a query asked and its reply read back, and an op sent.
 use ::program::ends::When;
+use ::program::implements::Called;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, code, invalid};
+use abi::role::halo::http;
 use borsh_json::discover::{self, Ask, Refusal, Side};
 use borsh_json::{spelled, unread};
 use serde::Deserialize;
@@ -549,7 +551,20 @@ pub(crate) fn machine_said(program: &str, payload: &[u8], output: &[u8]) -> Opti
     }
 }
 
+// What a request harness made by the `egress` trait came back with, whichever program answers it.
+fn web_said(payload: &[u8], output: &[u8]) -> Option<Value> {
+    Called::read(payload).filter(|called| called.of == egress_trait::NAME)?;
+    let response = abi::decode::<http::Response>(output).ok()?;
+    let mut said = json!({ "ok": true, "status": response.status, "headers": response.headers });
+    said["body"] = serde_json::from_slice(&response.body)
+        .unwrap_or_else(|_| json!(String::from_utf8_lossy(&response.body)));
+    Some(said)
+}
+
 pub(crate) fn answered(ctx: &QueryCtx, program: &str, payload: &[u8], output: &[u8]) -> Value {
+    if let Some(said) = web_said(payload, output) {
+        return said;
+    }
     let read =
         schema_of(ctx, program).and_then(|interface| reading(program, interface, payload)(output));
     match read {

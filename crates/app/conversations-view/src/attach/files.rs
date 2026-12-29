@@ -407,7 +407,7 @@ impl Files {
 
     fn streamed(&self, file: &Attachment) -> Option<VideoFile> {
         let blobs = self.chunks(file)?;
-        let lengths = match file.sealed() {
+        let lengths = match SealedFile::named_by(file) {
             Some(_) => (0..blobs.len() as u64)
                 .map(|index| segments::length(file.size, index))
                 .collect(),

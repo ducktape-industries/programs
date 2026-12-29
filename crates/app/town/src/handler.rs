@@ -1,7 +1,6 @@
-use abi::session::{self, Call, Declared, Event, INPUT_TRACKS, STATE_TRACK};
-use identity_contract as identity;
+use abi::session::{Call, Declared, Event, INPUT_TRACKS, STATE_TRACK};
 use program::{Error, ExecCtx, Principal, Range, code, live};
-use sessions_contract::turns;
+use sessions_trait::turns;
 
 use crate::{COMMIT_EVERY, ROOM, model, wire};
 
@@ -9,34 +8,10 @@ pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     // Chain authority is needed here, not in the session handler. The op has
     // fixed values and can only reassert this room's open player policy.
     ctx.sender_account()?;
-    // All fallible reads precede writes. The current role row, not a local
+    // All fallible reads precede writes. The current session, not a local
     // prepared flag, decides whether a declaration is already in force.
-    let role = ctx.env().role(abi::role::SESSIONS)?.clone();
-    let town = session::Session {
-        program: ctx.env().program.clone(),
-        room: ROOM.into(),
-    };
-    let asked = sessions_contract::Query::Session(town.clone());
-    let current = match ctx.query::<_, sessions_contract::Reply>(role.clone(), &asked)? {
-        sessions_contract::Reply::Session(row) => row,
-        other => return Err(program::unexpected_reply(&role, "Session", &other)),
-    };
-    let asked = sessions_contract::Query::Failure(town);
-    let failed = match ctx.query::<_, sessions_contract::Reply>(role.clone(), &asked)? {
-        sessions_contract::Reply::Failure(failure) => failure.is_some(),
-        other => return Err(program::unexpected_reply(&role, "Failure", &other)),
-    };
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram {
-        program: ctx.env().program.clone(),
-    };
-    let own = match ctx.query::<_, identity::Reply>(identity.clone(), &asked)? {
-        identity::Reply::Number(Some(account)) => account,
-        identity::Reply::Number(None) => {
-            return Err(Error::new(code::NOT_FOUND, "Town holds no program account"));
-        }
-        other => return Err(program::unexpected_reply(&identity, "Account", &other)),
-    };
+    let current = sessions_trait::session(ctx, ROOM)?;
+    let own = sessions_trait::own_account(ctx)?;
     let declared = Declared {
         tick_micros: model::TICK_MICROS,
         commit_every: COMMIT_EVERY,
@@ -47,16 +22,17 @@ pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     };
     let player_grant = ctx.record::<live::Grant>(live::key(ROOM, None))?;
     let leader_grant = ctx.record::<live::Grant>(live::key(ROOM, Some(own)))?;
-    let declared_already = current.is_some_and(|row| row.declared == declared);
+    let declared_already =
+        current.is_some_and(|status| status.declared == declared && status.failure.is_none());
     let players_granted = player_grant.as_ref() == Some(&players);
-    let leader_granted = leader_grant == Some(sessions_contract::leading());
-    let unchanged = declared_already && !failed && players_granted && leader_granted;
+    let leader_granted = leader_grant == Some(sessions_trait::leading());
+    let unchanged = declared_already && players_granted && leader_granted;
     if unchanged {
         return Ok(());
     }
     // The SDK owns the leader/program-account grant. Redeclaration retains
     // the sessions role's leader, tip and replay queue; it never resets them.
-    sessions_contract::declare(ctx, ROOM, Some(declared))?;
+    sessions_trait::declare(ctx, ROOM, Some(declared))?;
     live::grant(ctx, ROOM, None, players);
     Ok(())
 }

@@ -6,7 +6,7 @@ use common::line::settle;
 use common::story::*;
 use common::*;
 use forge::Verdict;
-use subscriptions_contract::Announced;
+use subscriptions_trait::Announced;
 
 fn opened() -> (Rig, Story) {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);

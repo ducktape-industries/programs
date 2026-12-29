@@ -2,7 +2,8 @@
 //! the accounts it holds and seals the answer to the one-time key the turn names. A conversation
 //! its agent keeps outside harness asks a model through one (`Ask`) and keeps the sealed answer.
 use ::program::{Ctx, Error, ExecCtx, HashKind, QueryCtx, invalid, not_found};
-use egress_contract::{self as egress, http};
+use abi::role::halo::http;
+use pending_trait::Delivery;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{GATEWAYS, SEALED_ANSWERS};
@@ -41,12 +42,12 @@ pub(crate) fn set(
             "a gateway's name is lowercase letters, digits, -, _ and .",
         ));
     }
-    let reserved = egress::RESERVED.contains(&service.as_str());
+    let reserved = service == egress_trait::WEB;
     let registered_name = crate::providers::lowercase_name(&service);
     let reaches_a_registered_service = registered_name && !reserved;
     if !reaches_a_registered_service {
         return Err(invalid(
-            "a gateway is a registered egress service, not http or relay",
+            "a gateway is a registered egress service, not http",
         ));
     }
     if model.is_empty() {
@@ -85,32 +86,22 @@ pub(crate) async fn ask(
         sealed,
         held_while_asked.clone(),
     )?;
-    let request = egress::Op::Request {
-        request: egress::Request::Http {
-            service: gateway.service,
-            head: http::Head {
-                method: http::Method::Post,
-                target: model_wire::SEALED_TURN.to_owned(),
-                headers: Vec::new(),
-            },
-            body: vec![part],
+    let request = egress_trait::Request {
+        service: gateway.service,
+        head: http::Head {
+            method: http::Method::Post,
+            target: model_wire::SEALED_TURN.to_owned(),
+            headers: Vec::new(),
         },
-        delivery: egress::Delivery::Whole,
-        wait: None,
+        body: vec![part],
+        delivery: Delivery::Whole,
     };
-    let program = crate::turns::bound(ctx)?;
-    let answered = match ctx.call_raw(program, abi::encode(&request)).await {
-        Ok(answer) => abi::decode::<http::Response>(&answer).map_err(|fault| {
-            format!(
-                "egress answered gateway {name} with no HTTP answer: {}",
-                fault.sentence
-            )
-        }),
-        Err(error) => Err(format!(
+    let answered = egress_trait::request(ctx, request).await.map_err(|error| {
+        format!(
             "gateway {name} was not answered: {}: {}",
             error.code, error.message
-        )),
-    };
+        )
+    });
     ctx.blob_release_lines(held_while_asked);
     let ask = SEALED_ANSWERS
         .get(ctx, &thread)?

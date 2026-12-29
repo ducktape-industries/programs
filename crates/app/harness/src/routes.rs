@@ -3,12 +3,12 @@
 //! its next call is written for, and the answers each account gave.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::role::halo::http;
+use model_trait::{Answering, answering};
 use store::{PageRequest, PageResponse};
 
 use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES, THREADS};
-use crate::turns::{Served, served};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
 const ORGANIZATION: &str = "anthropic-organization-id";
@@ -84,10 +84,10 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
         organization: None,
     };
     PICKS.put(ctx, &thread.id, &pick);
-    Ok(match served(ctx, &reach.provider)? {
-        Served::Asked => Picked::Chosen(pick),
-        Served::Held(why) => Picked::Held(pick, why),
-        Served::Unserved => Picked::Unserved(pick.service),
+    Ok(match answering(ctx, &reach.provider, None)? {
+        Answering::Now(_) | Answering::Later => Picked::Chosen(pick),
+        Answering::Held(why) => Picked::Held(pick, why),
+        Answering::Never => Picked::Unserved(pick.service),
     })
 }
 
@@ -140,7 +140,8 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(pick) = PICKS.get(ctx, &thread)? else {
         return Ok(false);
     };
-    Ok(crate::turns::ready(ctx, &pick.service)? > 1)
+    let answering = answering(ctx, &pick.service, None)?;
+    Ok(matches!(answering, Answering::Now(accounts) if accounts > 1))
 }
 
 pub(crate) fn released(ctx: &ExecCtx, thread: u64) {

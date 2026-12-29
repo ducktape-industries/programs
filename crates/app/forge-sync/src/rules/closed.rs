@@ -1,7 +1,7 @@
 //! A link closed: what waited on the network at its other end fails here with that reason, and the
 //! packs that network asked go, a page of each a block.
 use ::program::{Error, ExecCtx, wrong_state};
-use crosspond_contract::LinkId;
+use crosspond_trait::LinkId;
 use forge_sync_protocol::PAGE;
 
 use super::{book, link_is_open, mirror, pack};

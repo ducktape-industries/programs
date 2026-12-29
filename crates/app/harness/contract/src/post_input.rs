@@ -1,6 +1,6 @@
 //! A post call's input as it arrives: where it posts, once it says so, and its text so far. The
 //! input is JSON cut anywhere, and each step reads only what was added since the last.
-use conversations_contract::{Address, Part, Resource};
+use resource_trait::{Address, Part, Resource};
 use serde::Deserialize;
 
 use crate::Place;

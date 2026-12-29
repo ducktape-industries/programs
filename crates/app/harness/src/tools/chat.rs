@@ -21,7 +21,7 @@ use crate::network_list::say_elsewhere;
 use crate::schema::schema_of;
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
-    crate::reading::chat_for(ctx, seat.agent, &query)
+    super::asking::chat_for(ctx, seat.agent, &query)
 }
 
 fn said(
@@ -29,7 +29,7 @@ fn said(
     seat: &Seat,
     query: conversations_contract::Query,
 ) -> Result<conversations_contract::Reply, Error> {
-    crate::reading::said_for(ctx, seat.agent, &query)
+    super::asking::said_for(ctx, seat.agent, &query)
 }
 
 fn agent(seat: &Seat) -> Principal {
@@ -53,7 +53,6 @@ const NEWEST_REPLY_CHARS: usize = 200;
 
 fn message(
     ctx: &QueryCtx,
-    seat: &Seat,
     names: &Names,
     reactors: &[SomeReactors],
     row: &MsgRow,
@@ -75,7 +74,7 @@ fn message(
         "seq": row.seq,
         "author": names.said(ctx, &row.author),
         "time": row.time,
-        "text": crate::voices::text(ctx, seat.agent, row)?,
+        "text": crate::voices::text(ctx, &row.blocks),
         "reply_to": row.thread,
         "replies": row.reply_count,
         "reactions": reactions,
@@ -92,7 +91,7 @@ fn listed(ctx: &QueryCtx, seat: &Seat, rows: &[MsgRow]) -> Result<Vec<Value>, Er
         authors.chain(reactors.iter().flat_map(|some| &some.by)),
     );
     rows.iter()
-        .map(|row| message(ctx, seat, &names, &reactors, row))
+        .map(|row| message(ctx, &names, &reactors, row))
         .collect()
 }
 
@@ -137,7 +136,7 @@ fn newest_reply(ctx: &QueryCtx, seat: &Seat, row: &MsgRow) -> Result<Option<Valu
     let Some(newest) = replies.items.first().filter(|row| !row.deleted) else {
         return Ok(None);
     };
-    let text = crate::voices::text(ctx, seat.agent, newest)?;
+    let text = crate::voices::text(ctx, &newest.blocks);
     let mut shown: String = text.chars().take(NEWEST_REPLY_CHARS).collect();
     if shown.len() < text.len() {
         shown.push('…');
@@ -454,12 +453,11 @@ const SEARCH_SNIPPET_BYTES: usize = 4096;
 
 fn hit(
     ctx: &QueryCtx,
-    seat: &Seat,
     row: &MsgRow,
     terms: &[String],
     around: Option<usize>,
 ) -> Result<Value, Error> {
-    let text = crate::voices::text(ctx, seat.agent, row)?;
+    let text = crate::voices::text(ctx, &row.blocks);
     let mut snippets = match around {
         Some(bytes) => conversations_contract::around_matches(&text, terms, bytes),
         None => conversations_contract::sentences_holding(&text, terms),
@@ -489,7 +487,7 @@ fn hit(
         }
     }
     Ok(json!({
-        "channel": crate::rooms::room(row),
+        "channel": super::asking::room(row),
         "seq": row.seq,
         "author": crate::agents::name_of(ctx, &row.author),
         "time": row.time,
@@ -555,7 +553,7 @@ impl ReadTool for Search {
             say_elsewhere(ctx, conversations_contract::PROGRAM, &mut answer);
         }
         for (at, row) in rows.items.iter().enumerate() {
-            hits.push(hit(ctx, seat, row, &terms, args.around)?);
+            hits.push(hit(ctx, row, &terms, args.around)?);
             let ends_the_page = at + 1 == rows.items.len();
             let resume = match ends_the_page {
                 true => rows.next.clone(),
@@ -805,7 +803,7 @@ fn post(message_id: String, placed: &Placed) -> Write {
 
 fn edit(row: &MsgRow, placed: &Placed) -> Result<Write, Error> {
     let op = conversations_contract::Op::Edit {
-        resource: crate::rooms::address(row)?.resource,
+        resource: super::asking::place(row)?.resource,
         seq: row.seq,
         blocks: placed.blocks.clone(),
         base_rev: None,
@@ -819,7 +817,7 @@ fn edit(row: &MsgRow, placed: &Placed) -> Result<Write, Error> {
 
 fn delete(row: &MsgRow) -> Result<Write, Error> {
     let op = conversations_contract::Op::Delete {
-        resource: crate::rooms::address(row)?.resource,
+        resource: super::asking::place(row)?.resource,
         seq: row.seq,
     };
     Ok(Write {
@@ -837,7 +835,7 @@ fn placing(ctx: &ExecCtx, seat: &Seat, placed: &Placed) -> Result<(String, Vec<W
         return Ok((own.clone(), vec![post(own, placed)]));
     };
     let same_place =
-        crate::rooms::room(&row) == crate::rooms::of(&placed.at) && row.thread == placed.reply_to;
+        super::asking::room(&row) == crate::rooms::of(&placed.at) && row.thread == placed.reply_to;
     let same_blocks = row.blocks == placed.blocks;
     match (same_place, same_blocks) {
         (true, true) => Ok((own, Vec::new())),

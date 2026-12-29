@@ -3,8 +3,8 @@
 //! writer read are refused with the ones that stand.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
 use abi::open::{Later, Open};
-use conversations_contract::{naming_mentions, parse_message, plain_text};
 use identity_contract::CallsAccount as _;
+use messaging_trait::{naming_mentions, parse_message, plain_text};
 use store::drawn::PanelDrawn;
 use store::progress::{Over, Progress, StageMark, Tone};
 

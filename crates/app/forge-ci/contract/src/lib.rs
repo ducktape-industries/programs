@@ -1,5 +1,5 @@
-//! The `forge-ci` program's contract: the ops it takes, the questions it answers, and what it asks
-//! of whoever runs its checks (`runner`), for whoever speaks to it without its code.
+//! The `forge-ci` program's contract: the ops it takes, the questions it answers, and what it offers
+//! the accounts that run its checks (`runner`), for whoever speaks to it without its code.
 mod examples;
 pub mod runner;
 
@@ -10,7 +10,7 @@ use forge_contract::Watched;
 use scheduler_contract::RunRefused;
 pub use store::{PageRequest, PageResponse};
 
-use runner::{CheckOffer, CheckOutput, Ended, Runner};
+use runner::{CheckOffer, CheckOutput, Ended};
 
 pub const PROGRAM: &str = "ducktape-industries/forge-ci";
 pub const ROLE: &str = "ci";
@@ -27,12 +27,6 @@ impl ::program::Interface for Contract {
     const ROLE: Option<&'static str> = Some(ROLE);
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
-}
-
-/// What a network publishes forge-ci with. With no runner, only checks whose jobs name accounts run.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Params {
-    pub runner: Option<Runner>,
 }
 
 #[derive(
@@ -86,6 +80,8 @@ pub enum Op {
     Untaken { check: u64, why: String } = 14,
     #[tool_op(ends = at_once, description = "Stop a run: every check of it that waits or runs ends superseded, its runner is told to stop, and a run of its file that waited for it goes. It is how to hold what a dispatch or a push began, such as a release, without its reading as broken; Rerun of its first check starts it again. A check says which run it is of. Whoever may push to the repository; refused for a run that has ended, and for a merge line's, which forge's MergeLeave ends.", example = crate::examples::stop)]
     Stop { run: u64 } = 15,
+    #[tool_op(ends = at_once, description = "What the program running a check says of its run as it goes and as it ends, one event of the runner trait's: the check is Running once a machine has it, and ends as the run did.", example = crate::examples::told)]
+    Told { check: u64, event: runner::RunEvent } = 16,
 }
 
 #[derive(

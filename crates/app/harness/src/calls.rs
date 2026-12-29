@@ -1,15 +1,18 @@
 //! Tool calls run independently of the model. A reply acknowledges each accepted call (a nil tool
 //! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
+use ::program::implements::Called;
+use ::program::within::{Sealed, filler};
 use ::program::{
     AccountNumber, BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all,
     unauthorized, wrong_state,
 };
 use abi::role::reads;
+use files_trait::Snapshot;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
-use crate::let_go::{self, Holder, OWN, Waiter};
+use crate::let_go::{self, OWN, Waiter};
 use crate::owed::Answering;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
@@ -244,7 +247,7 @@ pub(crate) async fn written(
     let mut wrote = Answered::default();
     for write in writes {
         relayable(ctx, &write.target, &write.payload, write.rollback)?;
-        let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
+        let request = crate::usage::egress::request(&write.payload);
         let uploads = crate::uploads::puts(ctx, &write.target, &write.payload)?;
         let started = ctx.env().time;
         let answer = sent_for(ctx, agent, &waiter, write.target, write.payload).await;
@@ -269,15 +272,12 @@ pub(crate) async fn sent_for(
     target: String,
     payload: Vec<u8>,
 ) -> Result<Answered, Error> {
-    let named = let_go::asked(ctx, &target)?.and_then(|holder| {
-        let named = let_go::named(holder, &payload, waiter.name())?;
-        Some((holder, named))
-    });
-    let op = payload.first().copied();
+    let named = let_go::named(ctx, &target, &payload, waiter.name())?;
+    let op = said_by(&payload);
     let mut sent = match named {
-        Some((holder, payload)) => {
-            let_go::asks(ctx, waiter, holder);
-            ctx.call_raw_as(agent, target.clone(), payload)
+        Some(named) => {
+            let_go::asks(ctx, waiter, &target);
+            ctx.call_raw_as(agent, target.clone(), named.bytes())
         }
         None => ctx.carry_raw_as(agent, target.clone(), payload),
     };
@@ -295,6 +295,18 @@ pub(crate) async fn sent_for(
         output,
         started: started.into_iter().collect(),
     })
+}
+
+/// What tells one op of a program from its others, for whoever reads its answer later: the op's tag,
+/// after the trait's name where it is asked by one.
+fn said_by(payload: &[u8]) -> Vec<u8> {
+    match Called::read(payload) {
+        Some(called) => {
+            let tag = called.asked.first().copied().unwrap_or_default();
+            Called::sealed(&called.of, &tag)
+        }
+        None => payload.iter().copied().take(1).collect(),
+    }
 }
 
 pub(crate) fn relayable(
@@ -1183,8 +1195,12 @@ async fn performed(
                 crate::resume::awaiting(ctx, id, call);
                 let read = files
                     .iter()
-                    .map(|(path, at)| files_contract::client::read_all(ctx, path, *at));
+                    .map(|(path, at)| files_trait::read_all(ctx, path, at.map(Snapshot::named)));
                 let read: Result<Vec<_>, Error> = all(read).await.into_iter().collect();
+                let read = read.map(|read| {
+                    let of_a_file = |(at, bytes): (Snapshot, Vec<u8>)| (at.id(), bytes);
+                    read.into_iter().map(of_a_file).collect()
+                });
                 next = read.and_then(|read| then(ctx, read));
                 continue;
             }
@@ -1209,10 +1225,15 @@ async fn performed(
                 mark(ctx, id, call, CallState::Writing)?;
                 let waiter = Waiter::call(id, call, OWN);
                 crate::resume::awaiting(ctx, id, call);
-                let_go::asks(ctx, &waiter, Holder::Model);
-                let answer = ctx
-                    .call_raw(model_contract::PROGRAM, abi::encode(&request))
-                    .await;
+                let answer = match filler::<model_trait::Op>(ctx) {
+                    Ok(program) => {
+                        let_go::asks(ctx, &waiter, &program);
+                        let asked =
+                            Sealed::of::<model_trait::Op>(&model_trait::Op::Request(request));
+                        ctx.call_raw(program, asked.bytes()).await
+                    }
+                    Err(error) => Err(error),
+                };
                 let_go::asks_no_more(ctx, &waiter);
                 ctx.blob_release_lines(tools::held_for(id, call));
                 next = then(ctx, answer);
@@ -1241,20 +1262,20 @@ async fn performed(
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call);
         let post_call = crate::gather::origin(ctx, id, call)?;
-        let posts = crate::agents::posts_in(ctx, &writes)?;
+        let posts = crate::tools::saying::posts_in(ctx, &writes)?;
         let is_an_op = row.tool == <tools::interface::Call as tools::Tool>::NAME;
         let chunks = match is_an_op {
-            true => crate::taken::chunks(ctx, &writes)?,
+            true => crate::tools::taken::chunks(ctx, &writes)?,
             false => Vec::new(),
         };
         let set_for = match is_an_op {
-            true => crate::set_for::SetFor::of(ctx, &writes),
-            false => crate::set_for::SetFor::default(),
+            true => crate::tools::set_for::SetFor::of(ctx, &writes),
+            false => crate::tools::set_for::SetFor::default(),
         };
         let mut also = Vec::new();
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
-            crate::taken::end_custody(ctx, owner.agent, chunks).await?;
+            crate::tools::taken::end_custody(ctx, owner.agent, chunks).await?;
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
             match answering {
                 Answering::Hands { owed, to } => crate::owed::hand(ctx, owner.agent, &owed, to)?,

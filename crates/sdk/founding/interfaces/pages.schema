@@ -3467,6 +3467,11 @@
               26,
               "BringBack",
               "Op__BringBack"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -7322,6 +7327,31 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ],
+            [
+              1184262614115755446,
+              "personal",
+              "()"
+            ],
+            [
+              6537223359004507802,
+              "resource",
+              "()"
+            ]
+          ]
         }
       }
     ],

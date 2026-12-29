@@ -52,7 +52,12 @@ pub(crate) fn label(
     let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
         return Ok(None);
     };
-    Ok(Some(message_label(ctx, &named(ctx, &at)?, &row)?))
+    Ok(Some(message_label(
+        ctx,
+        &named(ctx, &at)?,
+        &row.author,
+        &row.blocks,
+    )?))
 }
 
 pub(crate) fn preview(
@@ -77,5 +82,10 @@ pub(crate) fn preview(
     let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
         return Ok(None);
     };
-    Ok(Some(message_preview(ctx, &named(ctx, &at)?, &row, lines)?))
+    Ok(Some(message_preview(
+        ctx,
+        &named(ctx, &at)?,
+        (row.seq, &row.author, &row.blocks),
+        lines,
+    )?))
 }

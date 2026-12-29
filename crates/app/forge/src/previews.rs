@@ -24,7 +24,7 @@ fn message_label(ctx: &QueryCtx, repo: String, n: u64, seq: u64) -> Result<Optio
     let Some(called) = crate::conversation::label(ctx, &talk.kind, &talk.id)? else {
         return Ok(None);
     };
-    conversations_contract::linked_message_label(ctx, &called.title, talk, seq)
+    messaging_trait::linked_message_label(ctx, &called.title, talk, seq)
 }
 
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {

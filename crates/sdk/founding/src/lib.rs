@@ -45,15 +45,6 @@ pub fn forge_bounds() -> forge::Bounds {
     }
 }
 
-pub fn ci_runner() -> forge_ci::Params {
-    forge_ci::Params {
-        runner: Some(forge_ci::runner::Runner {
-            program: compute::PROGRAM.to_owned(),
-            deliver: compute::TAKES_CHECKS.to_vec(),
-        }),
-    }
-}
-
 pub fn files_roots() -> Vec<files::paths::Root> {
     use files::paths::{Owner, Root};
     vec![
@@ -152,7 +143,6 @@ pub fn config(release: &Path, anchors: Option<&Path>, out: &Path) -> Result<()> 
         abi::encode(&programs_founding()),
     )?;
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
-    fs::write(out.join("forge-ci.params"), abi::encode(&ci_runner()))?;
     fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
     let proxies = abi::encode(&reader_proxies());

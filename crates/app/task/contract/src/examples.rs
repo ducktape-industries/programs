@@ -204,14 +204,14 @@ pub(crate) fn awaited_by() -> Query {
 }
 
 pub(crate) fn asks() -> Query {
-    Query::Asks(notifications_contract::PanelsFor {
+    Query::Asks(notifier_trait::PanelsFor {
         account: 3,
         rows: 20,
     })
 }
 
 pub(crate) fn panels() -> Query {
-    Query::Panels(notifications_contract::PanelsFor {
+    Query::Panels(notifier_trait::PanelsFor {
         account: 3,
         rows: 3,
     })
@@ -344,10 +344,10 @@ pub(crate) fn participants_of() -> Query {
 }
 
 pub(crate) fn linking() -> Query {
-    let room = conversations_contract::Resource::new("ducktape-industries/chat", "room", "general");
+    let room = resource_trait::Resource::new("ducktape-industries/chat", "room", "general");
     Query::Linking {
-        at: conversations_contract::Address::of(room),
-        between: vec![conversations_contract::Between {
+        at: resource_trait::Address::of(room),
+        between: vec![resource_trait::Between {
             from: 12,
             before: None,
         }],

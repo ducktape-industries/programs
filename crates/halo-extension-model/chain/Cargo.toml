@@ -19,12 +19,15 @@ halo-queue = { path = "../../lib/halo-queue" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+model-trait = { path = "../../traits/model" }
 model-wire = { path = "../../lib/model-wire" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
+notifications-trait = { path = "../../traits/notifications" }
+# what a phone's home screen shows of the accounts, and the words of the notice of one out of use
+notifier-trait = { path = "../../traits/notifier" }
 ownership-contract = { path = "../../system/ownership/contract" }
-# what a phone's home screen shows of the accounts, and who added one while it is out of use
-notifications-contract = { path = "../../app/attribution/contract" }
+pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
@@ -40,7 +43,10 @@ access = { path = "../../system/access" }
 # the program the tests seat at the notifications role
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
+# the link a notice opens
+ducklink = { workspace = true }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+notifications-contract = { path = "../../app/attribution/contract" }
 programs = { path = "../../system/programs" }
 scheduler = { path = "../../system/scheduler" }

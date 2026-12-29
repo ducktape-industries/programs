@@ -185,17 +185,6 @@
       }
     ],
     [
-      "(u32, bool)",
-      {
-        "tuple": {
-          "elements": [
-            "u32",
-            "bool"
-          ]
-        }
-      }
-    ],
-    [
       "Access",
       {
         "struct": {
@@ -1603,6 +1592,11 @@
               35,
               "Clear",
               "Op__Clear"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -6960,12 +6954,8 @@
                 "()"
               ],
               [
-                "wt/",
-                "(u32, bool)"
-              ],
-              [
-                "we/",
-                "Vec<String>"
+                "threads",
+                "bool"
               ],
               [
                 "wr/",
@@ -7166,6 +7156,36 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ],
+            [
+              1184262614115755446,
+              "personal",
+              "()"
+            ],
+            [
+              6537223359004507802,
+              "resource",
+              "()"
+            ],
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ]
+          ]
         }
       }
     ],
@@ -7864,11 +7884,11 @@
                 "()"
               ],
               [
-                "links heard",
+                "links heard, a place's talk by its role",
                 "()"
               ],
               [
-                "places no link names left",
+                "places no link names by its role left",
                 "()"
               ],
               [

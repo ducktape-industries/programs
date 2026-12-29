@@ -6,8 +6,10 @@ use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, not_found, wrong_state};
 use abi::HashKind;
 use abi::prove::{Asked, Found, Prove, Proved};
+use abi::role::halo::http;
 use awaits_contract::WorkEnd;
-use egress_contract::{Delivery, HTTP, Request, http};
+use egress_trait::{Request, WEB};
+use pending_trait::Delivery;
 use scheduler_contract::run_apart;
 
 use super::ends::{Work, ends, starts};
@@ -198,22 +200,18 @@ fn asking(origin: &str) -> http::Head {
 }
 
 async fn proved(ctx: &Ctx, origin: &str, rows: Vec<Asked>, bodies: &str) -> Result<Proved, Error> {
-    let egress = ctx.env().role(abi::role::EGRESS)?.clone();
     let asked = Prove {
         program: PROGRAM.to_owned(),
         rows,
     };
     let body = ctx.blob_put_on(HashKind::Sha256, PART, abi::encode(&asked), bodies)?;
-    let request = egress_contract::Op::Request {
-        request: Request::Http {
-            service: HTTP.to_owned(),
-            head: asking(origin),
-            body: vec![body],
-        },
+    let request = Request {
+        service: WEB.to_owned(),
+        head: asking(origin),
+        body: vec![body],
         delivery: Delivery::Whole,
-        wait: None,
     };
-    let answer = ctx.call::<_, http::Response>(egress, &request).await;
+    let answer = egress_trait::request(ctx, request).await;
     ctx.blob_release_lines(bodies);
     let http::Response { status, body, .. } = answer?;
     if status != 200 {

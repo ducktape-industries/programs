@@ -147,6 +147,10 @@ fn line_that_asks(chain: &MockChain) {
         .unwrap();
 }
 
+/// No op's bytes: a call by a trait has its own, and one of a key on no account is refused before any
+/// program reads it (`crates/sdk/program/src/implements/tests.rs`).
+const SAYS_IT_TAKES_CALLS_BY_A_TRAIT: &str = "ByTrait";
+
 fn ops(program: &str) -> Vec<(String, Vec<u8>)> {
     let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
     let interface = Interface::read(&schema).unwrap();
@@ -164,7 +168,11 @@ fn ops(program: &str) -> Vec<(String, Vec<u8>)> {
         let bytes = bytes.unwrap_or_else(|fault| panic!("{program} {name}: {fault}"));
         (name, bytes)
     };
-    variants(schema, op).into_iter().map(written).collect()
+    let names = variants(schema, op).into_iter();
+    names
+        .filter(|name| name != SAYS_IT_TAKES_CALLS_BY_A_TRAIT)
+        .map(written)
+        .collect()
 }
 
 #[test]

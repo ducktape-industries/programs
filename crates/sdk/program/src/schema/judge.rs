@@ -6,7 +6,7 @@ use std::fmt;
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 
-use super::{CALLS_SECTION, Callee, Calls, SECTION, diff};
+use super::{CALLS_SECTION, Callee, Calls, SECTION, TAKES_BY_TRAIT, diff};
 use crate::answers::{self, Routes};
 use crate::requires::{self, Stated};
 
@@ -56,7 +56,7 @@ impl fmt::Display for Reason {
 pub enum Unmet {
     /// It runs nowhere here.
     Absent,
-    /// It runs an interface the one built against grew from.
+    /// It runs an interface the one built against grew from, or implements a trait asked of it not yet.
     Older(String),
     /// It runs one that grew from the one built against.
     Newer(String),
@@ -271,13 +271,16 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<&Runs>) -> Option<
     if met.is_empty() {
         return None;
     }
+    let lacks_a_trait = met
+        .iter()
+        .any(|(request, _)| *request == diff::Request::Op(TAKES_BY_TRAIT.to_owned()));
     let met: Vec<String> = met
         .iter()
         .map(|(request, difference)| format!("{request}: {difference}"))
         .collect();
     let met = met.join("; ");
     let grew = |from, to| diff::grew(from, to) == Ok(true);
-    Some(match grew(runs, &built_against) {
+    Some(match lacks_a_trait || grew(runs, &built_against) {
         true => Unmet::Older(met),
         false if grew(&built_against, runs) => Unmet::Newer(met),
         false => Unmet::Unlike(met),

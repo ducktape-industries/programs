@@ -1,6 +1,6 @@
 use crate::Place;
 use ::program::{Error, invalid};
-use conversations_contract::{Address, Part};
+use resource_trait::{Address, Part};
 
 pub fn of(at: &Address) -> String {
     match Place::of(at.clone(), None) {
@@ -19,7 +19,7 @@ pub fn address_of(room: &str) -> Result<Address, Error> {
 
 pub fn thread_at(mut at: Address, root: Option<u64>) -> Address {
     if let Some(root) = root {
-        let part = Part::new(conversations_contract::address::MESSAGE, &root.to_string());
+        let part = Part::new(resource_trait::address::MESSAGE, &root.to_string());
         at.anchor.push(part);
     }
     at

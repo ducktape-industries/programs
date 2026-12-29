@@ -13,11 +13,10 @@ use abi::kernel::validators::{
 };
 use abi::open::Open;
 use abi::version::Version;
-use approvals_contract::VoteCame;
 use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
+use valset_contract::VoteCame;
 
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
@@ -644,11 +643,8 @@ pub(crate) fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<()
     if had_passed_before {
         DROPPED.insert(ctx, &work);
     }
-    tell_approvals(ctx, motion, |role, op| {
-        let why = end.said.clone();
-        let came = VoteCame::Dropped { why, after: None };
-        approvals_contract::Op::Voted { role, op, came }
-    });
+    let why = end.said.clone();
+    crate::announced::vote_end(ctx, motion, VoteCame::Dropped { why });
     Unhindered(ctx).end(&work, end)
 }
 
@@ -750,15 +746,12 @@ pub(crate) async fn carry(ctx: &Ctx, role: String, op: Vec<u8>) -> Result<(), Er
     if !goes_on {
         Unhindered(ctx).end(&work, over.work_end())?;
     }
-    let refused = over.came_to_nothing();
-    tell_approvals(ctx, &motion, |role, op| match goes_on {
-        true => approvals_contract::Op::Voted {
-            role,
-            op,
-            came: VoteCame::GoesOn(sent),
-        },
-        false => approvals_contract::Op::Decided { role, op, refused },
-    });
+    let came = match (goes_on, over.came_to_nothing()) {
+        (true, _) => VoteCame::GoesOn(sent),
+        (false, Some(why)) => VoteCame::Refused { why },
+        (false, None) => VoteCame::Applied,
+    };
+    crate::announced::vote_end(ctx, &motion, came);
     Ok(())
 }
 
@@ -772,7 +765,7 @@ pub(crate) fn left_out(refusal: &Error) -> Outcome {
 fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> {
     let why = refusal.message.clone();
     let code = refusal.code.clone();
-    let refused = Some(why.clone());
+    let came = VoteCame::Refused { why: why.clone() };
     let outcome = Outcome::Refused { code, why };
     let outcome = match decision(ctx, &motion)?.map(|passed| passed.outcome) {
         Some(Outcome::Each(parts)) => {
@@ -787,11 +780,7 @@ fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> 
     became(ctx, &motion, outcome, Vec::new())?;
     let over = crate::passed::over(ctx, &motion)?;
     Unhindered(ctx).end(&named(ctx, &motion), over.work_end())?;
-    tell_approvals(ctx, &motion, |role, op| approvals_contract::Op::Decided {
-        role,
-        op,
-        refused,
-    });
+    crate::announced::vote_end(ctx, &motion, came);
     Ok(())
 }
 
@@ -841,20 +830,6 @@ pub(crate) fn named(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
 
 pub(crate) fn decision(ctx: &QueryCtx, motion: &Motion) -> Result<Option<Decision>, Error> {
     DECIDED.get(ctx, &named(ctx, motion))
-}
-
-fn tell_approvals(
-    ctx: &ExecCtx,
-    motion: &Motion,
-    told: impl FnOnce(String, Vec<u8>) -> approvals_contract::Op,
-) {
-    let Motion::Role { role, op } = motion else {
-        return;
-    };
-    let Ok(seat) = ctx.env().role(abi::role::APPROVALS).cloned() else {
-        return;
-    };
-    run_apart(ctx, seat, abi::encode(&told(role.clone(), op.clone())));
 }
 
 pub(crate) fn voices(

@@ -51,16 +51,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "awaits-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
- "store",
-]
-
-[[package]]
 name = "blob"
 version = "0.1.0"
 source = "git+duck://duckpond-725bcad1/forge/core?rev=3a1aa20156b12c6b32204e6dff38c2e59f5795e4#3a1aa20156b12c6b32204e6dff38c2e59f5795e4"
@@ -171,14 +161,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "crosspond-contract"
+name = "crosspond-trait"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
  "borsh",
- "identity-contract",
+ "ducklink",
  "program",
+ "records",
 ]
 
 [[package]]
@@ -787,7 +777,7 @@ name = "profile-contract"
 version = "0.1.0"
 dependencies = [
  "borsh",
- "crosspond-contract",
+ "crosspond-trait",
  "ownership-contract",
  "profile-protocol",
  "program",
@@ -848,11 +838,10 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
- "crosspond-contract",
+ "crosspond-trait",
  "identity-contract",
  "program",
- "serde_json",
- "sha2",
+ "records",
 ]
 
 [[package]]
@@ -889,6 +878,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
 dependencies = [
  "rand_core",
+]
+
+[[package]]
+name = "records"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "borsh-json",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

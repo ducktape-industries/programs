@@ -1,11 +1,13 @@
 //! Who may act as whom: a node that places connect takes a person's request to connect, and that
 //! node alone then issues, refreshes, revokes and acts with the request's code and tokens; the user
 //! approves or declines it, and the account's manager disconnects it, voiding all before.
+use ::program::within::call;
 use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, already_exists, invalid,
-    not_found, stale, unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, stale,
+    unauthorized, unexpected_reply, wrong_state,
 };
 use abi::open::Open;
+use approvals_trait::{Choice, Settled};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity_contract::{Account, Control, Life, Script};
@@ -396,18 +398,15 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     let why = format!(
         "{name} at {host} asks to act on this network as {whom}. Approve it only if the page that sent you here shows confirm code {confirm}."
     );
-    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
-    let ask = approvals_contract::Op::Ask {
-        target: approvals_contract::Target::Choice {
-            program: own(&ctx),
-            key: id.to_string(),
-            approve: abi::encode(&Op::Approve { id }),
-            decline: abi::encode(&Op::Decline { id }),
-        },
+    let choice = Choice {
+        key: id.to_string(),
+        approve: abi::encode(&Op::Approve { id }),
+        decline: abi::encode(&Op::Decline { id }),
         why,
         signers: vec![row.user],
+        from: None,
     };
-    row.approval = ctx.call(approvals, &ask).await?;
+    row.approval = approvals_trait::ask(&ctx, choice).await?.get();
     REQUESTS.put(&ctx, &id, &row);
     ctx.set_return_data(abi::encode(&id));
     Ok(())
@@ -447,15 +446,9 @@ fn traded(id: u64) -> Error {
     ))
 }
 
-fn settle(ctx: &ExecCtx, id: u64, by: AccountNumber, approved: bool) -> Result<(), Error> {
-    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
-    let settled = approvals_contract::Op::Settle {
-        key: id.to_string(),
-        by,
-        approved,
-    };
-    ctx.emit(approvals, &settled, Wanted::None);
-    Ok(())
+fn settle(ctx: &ExecCtx, id: u64, settled: Settled) -> Result<(), Error> {
+    let key = id.to_string();
+    call(ctx, &approvals_trait::Op::Settle { key, settled }).map(drop)
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -463,7 +456,7 @@ pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     match row.state {
         RequestState::Pending => {
             untraded(ctx, id, &row);
-            settle(ctx, id, row.user, false)
+            settle(ctx, id, Settled::Declined { by: row.user })
         }
         RequestState::Approved { account, .. } => Err(wrong_state(format!(
             "connection request {id} was approved and connects agent account {account}: Disconnect ends that"
@@ -501,7 +494,7 @@ pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
     };
     REQUESTS.put(&ctx, &id, &row);
     UNTRADED.insert(&ctx, &(account, id));
-    settle(&ctx, id, row.user, true)?;
+    settle(&ctx, id, Settled::Approved { by: row.user })?;
     ctx.set_return_data(abi::encode(&account));
     Ok(())
 }

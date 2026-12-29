@@ -509,6 +509,10 @@ one answers what runs, the old code, while the kernel itself is answered what it
 (`Listed::wanted`). `Landed` lists it by the height it was scheduled for, with the time of the block
 that took it in.
 
+A change is judged as it is scheduled, by the rules of the code that runs then. When this program's own
+code changes, the new one judges what waits for a later block again as it comes (`judged_anew`), so no
+change lands by rules that no longer hold: one that they refuse ends in `Unlanded` with the reason.
+
 ## Which change lands first
 
 A program's changes land one after another, each over what the one before it left, and so do the
@@ -637,7 +641,9 @@ it landed. `ScheduleTold` alone is refused a change that waits already, since th
 whoever scheduled it first.
 
 A change is taken, and a cancel allowed, only if the whole schedule still holds after it: every
-required role stays filled, a protocol role's versions only grow, a name is a program or a view
+required role stays filled, a protocol role's versions only grow, whoever asks a role by a trait finds
+a program there that speaks it (so one goes back to code from before a trait only while nobody asks it
+by that), a name is a program or a view
 and never both, a retired id stays retired, and each waiting change still has what it acts on.
 
 ## Changes that land as one
@@ -926,7 +932,7 @@ the role speaks (`Speaking`). A change that gives a protocol role to a
 program whose code names no version of it there is refused: a program
 implements the protocol first and takes the role then (one that fills the
 role already is not asked again, so its code can still be Set). And a change
-that would leave any role speaking versions that do not begin with those it
+that would leave a protocol role speaking versions that do not begin with those it
 speaks now is refused, since another network may send in any of them. The record of each of those versions is
 the part `<program>.records`, the `ducktape.records` section; crosspond reads it to hand a
 linked network that asks the records it writes an adapter from (`Record`).
@@ -968,8 +974,11 @@ a line gains one once a person has said yes to that program and that power, both
 `<program>.requires`, the `ducktape.requires` section, which names the program's `NAME` too, the id
 its view and its callers ask for. No list elsewhere
 is read for them: the catalog a founding packs, the grants it seeds and the votes an older network is
-asked for are all read from there. **The roles it fills are its `Program::FILLS` and each protocol
-role its `Program::CROSSPOND` speaks**, in the same part: the founding file a pack writes gives them,
+asked for are all read from there. **The roles it fills are its `Program::FILLS`, each protocol
+role its `Program::CROSSPOND` speaks and each role whose trait its `Program::IMPLEMENTS` names**, in the same part, beside
+the traits it asks other programs by (`Program::ASKS`), which a change is held to: an asker is refused where the
+program that fills the role speaks none of the versions it knows, and an empty role takes only a program
+those that run can ask (`docs/roles.md`, "Traits"): the founding file a pack writes gives them,
 and an update or an add gives the ones no other program fills, always by a person's press, since a
 role is a power: release never gives one by itself. A program needs nothing sent by hand after its
 first block: it opens its own lanes and registers its own hooks in `init`. The turns of a round

@@ -5,9 +5,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
 harness-contract = { path = "contract" }
-egress-contract = { path = "../egress/contract" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+egress-trait = { path = "../../traits/egress" }
+model-trait = { path = "../../traits/model" }
+pending-trait = { path = "../../traits/pending" }
+runner-trait = { path = "../../traits/runner" }
+crosspond-trait = { path = "../../traits/crosspond" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # the end of every op an agent sends is asked of awaits
 awaits-contract = { path = "../../system/awaits/contract" }
@@ -16,10 +21,6 @@ valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 # a tool file's `workspace` step: a tool call routed to a machine's workspace placement
 workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
-rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
-# a tool file's `compute` step: a confined run compute hands to an offering node in turn
-compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
-model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 access-contract = { path = "../../system/access/contract" }
 abi = { workspace = true }
@@ -36,16 +37,19 @@ activity-contract = { path = "../activity/contract" }
 # the approvals role's interface: a refusal ends with the request that asks for the signature
 approvals-contract = { path = "../approvals/contract" }
 # the notifications role's interface: the changes its program hands harness about an agent
-notifications-contract = { path = "../attribution/contract" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
-# the transcripts role's interface: a voice's words, waited for before a request that shows them
-transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../halo-extension-transcripts/contract" }
+# a voice's words, waited for before a request that shows them
+transcripts-trait = { path = "../../traits/transcripts" }
 # every post, as conversations announces it at its own address
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriber-trait = { path = "../../traits/subscriber" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 # whether a post's `json-render` block reads, by the reading the conversations view draws it with
 json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { workspace = true }
+files-trait = { path = "../../traits/files" }
 files-contract = { path = "../files/contract" }
 forge-contract = { path = "../forge/contract" }
 # files_diff's unified patch
@@ -66,9 +70,13 @@ serde_json = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# a second program in the `messaging` role, which knows nothing of the conversations program
+other-messaging = { path = "../../lib/other-messaging" }
 # a picture's bytes in the body a provider is sent
 base64 = { workspace = true }
 egress = { path = "../egress" }
+compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
+rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
 model = { path = "../../halo-extension-model/chain" }
 ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
@@ -85,6 +93,8 @@ protocol = { path = "../../sdk/protocol" }
 conversations = { path = "../conversations" }
 files = { path = "../files" }
 forge = { path = "../forge" }
+# a program that keeps each talk to two people, as an agent's runner meets it
+quickchat = { path = "../quickchat" }
 sha2 = { workspace = true }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

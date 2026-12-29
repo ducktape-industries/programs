@@ -1,7 +1,7 @@
 //! A mail's notice: who wrote it, and its subject over its first words, out of its envelope.
 use email_contract::{Keyring, Noted, PROGRAM, Sender};
 use mail::sealing::Kept;
-use notifications_contract::Sealed;
+use notifier_trait::Sealed;
 
 use crate::Opened;
 

@@ -5,15 +5,16 @@
 use std::cell::RefCell;
 
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, code};
-use conversations::{ACCESS_KIND, AccessChanged, Address, Resource};
+use messaging_trait::{ACCESS_KIND, AccessChanged, Address, Resource};
 use programs_contract::mock::Rostered;
 use store::progress::{LinkProgress, Progress};
-use subscriptions::Subscriptions;
-use subscriptions_contract::Announcement;
+use subscriptions::{Announcement, Subscriptions};
 
 use super::places::{LOBBY, Rooms, SEATED, TEAM, at, join, leave, start_in};
 use super::{ADA, BO, CY, DEE};
-use crate::{Call, Huddle, Op, PROGRAM, Query, Reply, announced_as};
+use crate::{Call, Huddle, Op, PROGRAM, Query, Reply};
+
+const CONVERSATIONS: &str = "ducktape-industries/conversations";
 
 thread_local! {
     static SHOWN: RefCell<Vec<Announcement>> = const { RefCell::new(Vec::new()) };
@@ -39,16 +40,16 @@ impl Program for Showing {
 
 fn chain() -> MockChain {
     SEATED.set(vec![BO, CY, DEE]);
-    let roles = MockHost::roles_with(subscriptions_contract::ROLE, subscriptions::PROGRAM);
+    let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat::<Rostered>("programs");
     chain.seat::<Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
-    chain.seat::<Rooms>(chat::PROGRAM);
+    chain.seat::<Rooms>(chat_contract::PROGRAM);
     chain.seat::<Huddle>(PROGRAM);
     chain.register(subscriptions::PROGRAM, 900);
     chain.register(PROGRAM, 902);
-    chain.register(conversations::PROGRAM, 903);
+    chain.register(CONVERSATIONS, 903);
     for account in [ADA, BO, CY, DEE] {
         chain.hold(account.to_be_bytes(), account);
     }
@@ -62,19 +63,23 @@ fn send(chain: &MockChain, who: u64, op: Op) -> Result<(), Error> {
 }
 
 fn address(channel: &str) -> String {
-    let room = Address::of(Resource::new(chat::PROGRAM, chat::ROOM, channel));
-    let tail = conversations::link::path(&room, None);
+    let room = Address::of(Resource::new(
+        chat_contract::PROGRAM,
+        chat_contract::ROOM,
+        channel,
+    ));
+    let tail = messaging_trait::link::path(&room, None);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(conversations::PROGRAM, &tail).unwrap()
+    ducklink::path(CONVERSATIONS, &tail).unwrap()
 }
 
 fn changed(channel: &str, account: Option<u64>) -> Vec<u8> {
-    let resource = Resource::new(chat::PROGRAM, chat::ROOM, channel);
+    let resource = Resource::new(chat_contract::PROGRAM, chat_contract::ROOM, channel);
     abi::encode(&AccessChanged { resource, account })
 }
 
 fn announce(chain: &MockChain, channel: &str, kind: &str, event: Vec<u8>) {
-    let announced = subscriptions_contract::Announced {
+    let announced = subscriptions::Announced {
         addresses: vec![address(channel)],
         kind: kind.into(),
         by: None,
@@ -85,17 +90,17 @@ fn announce(chain: &MockChain, channel: &str, kind: &str, event: Vec<u8>) {
         related: Vec::new(),
         event,
     };
-    let by = Origin::Program(conversations::PROGRAM.into());
-    let op = subscriptions_contract::Op::Announce(announced);
+    let by = Origin::Program(CONVERSATIONS.into());
+    let op = subscriptions::Op::Announce(announced);
     chain.submit(by, subscriptions::PROGRAM, &op).unwrap();
 }
 
 fn hears(chain: &MockChain, channel: &str) -> bool {
-    let asked = subscriptions_contract::Query::Subscribers {
+    let asked = subscriptions::Query::Subscribers {
         address: address(channel),
-        page: subscriptions_contract::PageRequest::first(8),
+        page: subscriptions::PageRequest::first(8),
     };
-    let subscriptions_contract::Reply::Subscribers(page) =
+    let subscriptions::Reply::Subscribers(page) =
         chain.query(subscriptions::PROGRAM, &asked).unwrap()
     else {
         panic!("Subscribers answers a page");
@@ -147,7 +152,7 @@ fn a_room_that_lets_a_caller_go_ends_the_call_they_were_alone_in() {
     send(&chain, BO, start_in("c1", &at(TEAM, None))).unwrap();
     SEATED.set(vec![]);
     announce(&chain, LOBBY, ACCESS_KIND, changed(LOBBY, None));
-    announce(&chain, TEAM, conversations::POSTED_KIND, Vec::new());
+    announce(&chain, TEAM, messaging_trait::POSTED_KIND, Vec::new());
     assert_eq!(call(&chain, "c1").joined, [BO], "neither lets them go");
     announce(&chain, TEAM, ACCESS_KIND, changed(TEAM, None));
     assert!(call(&chain, "c1").ended.is_some());
@@ -172,7 +177,7 @@ fn the_subscriptions_role_alone_hands_huddle_an_activity() {
     let chain = chain();
     send(&chain, BO, start_in("c1", &at(TEAM, None))).unwrap();
     SEATED.set(vec![]);
-    let heard = Op::Announced(subscriptions_contract::Announcement {
+    let heard = Op::Announced(subscriptions::Announcement {
         n: 1,
         addresses: vec![address(TEAM)],
         kind: ACCESS_KIND.into(),
@@ -185,8 +190,7 @@ fn the_subscriptions_role_alone_hands_huddle_an_activity() {
         related: Vec::new(),
         event: changed(TEAM, None),
     });
-    assert_eq!(abi::encode(&heard)[..1], announced_as());
-    let conversations = Origin::Program(conversations::PROGRAM.into());
+    let conversations = Origin::Program(CONVERSATIONS.into());
     let stranger = Origin::Signed(CY.to_be_bytes().to_vec());
     for by in [conversations, stranger] {
         let refused = chain.submit(by, PROGRAM, &heard).unwrap_err();
@@ -211,7 +215,7 @@ fn who_shows_a_call_hears_it_change_and_reads_who_is_in_it_until_it_ended() {
     let mut chain = chain();
     chain.seat::<Showing>("showing");
     SHOWN.take();
-    let subscribe = subscriptions_contract::Op::Subscribe {
+    let subscribe = subscriptions::Op::Subscribe {
         address: ducklink::path(PROGRAM, &["call", "c1"]).unwrap(),
         deliver: Vec::new(),
     };

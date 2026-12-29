@@ -127,8 +127,8 @@ A client writes the call with conversations' `PostText`, in this order and in wo
 The two the session is between read the place and post there, after the session ended too, so a late
 answer lands (`Discussable`, `MayPost`). The agent hears all of it by default (`Hearing`), so what the
 person writes there later needs no tag. `Label` names it by who talks with whom, at the session's link
-(`[room, session]`), which opens the call screen on that room. speech registers these hooks with
-conversations in its init, and again as its code is upgraded.
+(`[room, session]`), which opens the call screen on that room. speech answers whoever keeps the
+conversations all of it by the `resource` trait (`crates/traits/resource`), and registers nothing.
 
 ## What a session is sent
 
@@ -184,9 +184,8 @@ Speech reports each ring to the program seated at the `notifications` role, in t
 account rung, for the reason `ring`, at strength ring, by the agent that rang. As the ring is
 answered, declined or runs out, speech reports the same object with no one, which withdraws the
 notice. A reader rings for it while it stands. On a network that
-seats no program at the role, speech reports nothing. `Words { change }` words a ring for the role: `<caller> is calling`, the
+seats no program at the role, speech reports nothing. `Notifier::words` words a ring for the role: `<caller> is calling`, the
 reason it was rung with, and the ring's link, which answers it.
 
-Conversations' `Label` asks speech `Label { kind, id }`: a
-ring that rings answers its reason and its link path, and one that ended answers null.
-`Discussable` answers null for a ring: nobody posts at one.
+`Label { kind, id }` answers for a ring that rings its reason and its link path, and null for one
+that ended. Nobody posts at a ring.

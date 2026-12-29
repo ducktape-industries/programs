@@ -5,7 +5,7 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use conversations_contract::Address;
+use messaging_trait::Address;
 use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
@@ -457,7 +457,7 @@ impl<'a> Toolbox<'a> {
 
     fn threads_linked(&self, at: &Place, text: &str) -> Vec<Place> {
         let at = at.thread_address(at.root());
-        let blocks = conversations_contract::parse_message(text);
+        let blocks = messaging_trait::parse_message(text);
         let threads = crate::buried::linked(self.ctx, &at, &blocks);
         let place = |at: Address| {
             let thread = at.thread();

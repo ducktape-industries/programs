@@ -1,9 +1,9 @@
 //! What approvals announces of a request: once as it is asked and once as nobody is waited on for it
 //! any more, which is also what a wait on its link hears.
-use ::program::ExecCtx;
+use ::program::{ExecCtx, ProgramId};
 use store::Item;
 use store::ends::{LinkEnds, WaitEnd};
-use subscriptions_contract::{Announced, ROLE};
+use subscriptions_trait::{Announced, Hears, NAME, Place, Subscriptions};
 
 use super::*;
 
@@ -14,18 +14,13 @@ struct Listener;
 
 impl Program for Listener {
     const NAME: &'static str = LISTENER;
-    type Op = subscriptions_contract::Op;
+    type Op = ();
     type Query = ();
     type Reply = Vec<Announced>;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Listener: subscriptions_trait));
 
-    fn execute(ctx: &ExecCtx, op: Self::Op) -> Result<(), Error> {
-        let subscriptions_contract::Op::Announce(announced) = op else {
-            panic!("anyone may read a request: {op:?}");
-        };
-        ctx.sent_by(PROGRAM)?;
-        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-        heard.push(announced);
-        HEARD.put(ctx, &heard);
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
@@ -34,8 +29,35 @@ impl Program for Listener {
     }
 }
 
+impl Subscriptions for Listener {
+    fn announce(
+        ctx: &ExecCtx,
+        announced: Announced,
+        readers: Option<Vec<AccountNumber>>,
+    ) -> Result<(), Error> {
+        ctx.sent_by(PROGRAM)?;
+        assert_eq!(readers, None, "anyone may read a request");
+        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+        heard.push(announced);
+        HEARD.put(ctx, &heard);
+        Ok(())
+    }
+
+    fn subscribe(_: &ExecCtx, _: Place, _: Hears) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn unsubscribe(_: &ExecCtx, _: Place) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
+        Ok(true)
+    }
+}
+
 fn listened_to() -> MockChain {
-    let mut chain = chain_with(MockHost::roles_and(roles(), ROLE, LISTENER));
+    let mut chain = chain_of(MockHost::roles_and(roles(), NAME, LISTENER));
     chain.register(&MockHost::role(abi::role::VALIDATORS), 904);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<Listener>(LISTENER);

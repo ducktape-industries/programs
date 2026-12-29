@@ -667,7 +667,7 @@ Three views ride harness, and it ships the one its `Cargo.toml` names (`[package
 
 An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request, a workspace call or a rank ask for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result.
 
-No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent; a compute run goes on unheard until compute's `Cancel`. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
+No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent, and a compute run with it. Each is asked of the program it went to by the `pending` trait, so harness knows none of their ops. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
 `network_activity` lists what an account did from the activity program (`Sent`), at the normal tool
 page size when `limit` is omitted; the caller's `limit` and the returned `next` cursor are kept for
@@ -761,10 +761,10 @@ channel is `{"resource": {"program": "ducktape-industries/chat", "kind": "room",
 heard input names the `at` to answer it with, as its `post=` key. Harness keys every
 place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
 and its conversations root key; a `/` place that names no conversations place is refused.
-Every place is keyed under the name conversations keeps its program's conversations under
-(conversations `KeptAs`), not the name the program runs under now, save chat, keyed by its
-contract's id (`chat_contract::PROGRAM`): `place_names` turns each place a conversations reply, an op or a
-tool write names into that name where it enters harness, so a binding or an owed answer
+Every place is keyed under the name its program had when harness first kept a row of it, not the
+name the program runs under now, save chat, keyed by its contract's id (`chat_contract::PROGRAM`):
+`place_names` turns each address that comes in, by whatever trait or tool, into that name, and back
+into the name of now as it goes out, so a binding or an owed answer
 made before a program's rename still matches what is heard after it. A change to how
 `place_names` spells a key moves the rows kept under the old spelling in the same change, as the walk
 `place keys` (`src/upgrade.rs`) moves each part's last answerer, the places agents answer and the
@@ -849,11 +849,10 @@ and topics of the conversations it names, and `UnderWayOf`, in one answer.
 `StandingOf { conversations, page }` answers the same rows for the open conversations named by number,
 wherever they are bound, for a reader that holds them by their `<agent>/~<conversation>` links.
 `StandingAt { links, page }` answers them for many places at once, each row beside the duck:// link
-that names its place (a task, a page, a change, or a part of one, as conversations' `LinkedAt` reads it),
+that names its place (a task, a page, a change, or a part of one, as its program's `resource` describes it),
 for a reader that draws links; a link to a chat room or a message answers none.
 `LinksOf { conversations, page }` reads it the other way: the link of the thing each conversation named
-was opened at, or at a part of, by the path that thing's program gives it (conversations' `Label`, read
-for whoever asks), for a reader that holds conversations and asks their things' programs how those stand.
+was opened at, or at a part of, by the path that thing's program gives it (its `resource`'s `describe`), for a reader that holds conversations and asks their things' programs how those stand.
 It has no height, as `OpenedAt` has none: a turn does not change what a conversation was opened at.
 
 `files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
@@ -1105,9 +1104,10 @@ splices, which its sealed messages still hold: another walk moves its row (`pict
 read now, where it stays that part until its conversation is summarized. The notice queue harness kept before conversations owned the
 answers each account owes (each mention, direct message or thread reply a conversation held until its
 agent posted in its place) is let go by one too. Harness records each answer an agent owes itself,
-and alone keeps it; `init` subscribes at the subscriptions role to conversations' own
-address for every post (`Announced`), and an upgrade asks again; where harness comes
-together with the program that fills that role, both ask once that program has landed.
+and alone keeps it; `init` subscribes at the subscriptions role to every post of whoever fills the
+`messaging` role, whichever program that is as a post is made (`subscriptions_trait::Place::Role`), so
+where the role goes to another program harness hears that one from its next post on. An upgrade and
+each `CarryOn` ask again.
 The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
 
@@ -1184,7 +1184,8 @@ does not return, stays until its reset or a completed use. Local metadata and a 
 A turn carries nothing about the pool's accounts. Which account answers is model's alone, and
 model hands a limited account's calls to the next ready one, so no single account's usage tells an
 agent whether it can go on. People read usage in Models; an agent that needs it queries model's
-`Status` or `Availability`.
+`Status` or `Availability`. harness asks the program that fills the `model` role by its trait alone:
+`request`, and `answering`, whether a provider answers now, later or not at all.
 
 `Availability { provider, usage: Known }` counts ready
 unlimited accounts, counting a login only with a readable measurement. With none it reports the
@@ -1286,20 +1287,22 @@ The node that answers judges what its account reads of it, by model-wire's lane 
 page }` records each turn and summary's service, account and move, and usage records the
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
-or what is wrong, and its current thread. Harness registers with `attribution` at
-its init, so what conversations relates an agent to reaches harness.
+or what is wrong, and its current thread. What concerns an account harness acts for
+is announced by the program at the notifications role, and harness subscribes to it at that role at
+its init (`notifications_trait::heard_below`).
 
 ## What an agent hears
 
-conversations announces
-every post at the subscriptions role, which hands it to harness in the post's own block as `Announced`
-(conversations' `Posted` in its event, never its words), and harness alone decides whom a post
+Whoever fills the `messaging` role announces
+every post at the subscriptions role, which hands it to harness in the post's own block
+(`messaging_trait::Posted`, never its words), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
-registrations are made at init and again as harness's code is upgraded, later where a role
-harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which any account may send. A tag hands it to
+subscriptions are at the role and not at a program (`subscriptions_trait::Place::Role`), and are made
+at init, again as harness's code is upgraded, later where a role harness asks is still to be filled by
+a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which any account may send. A tag hands it to
 every agent tagged, whoever wrote it: all wake at once, each owes an answer of its own, and none waits
 for another. A person's `@agents` or `@here`, at the top level or in a thread, hands it to every agent it
-calls, which conversations decides (`Query::Reached`: those that take part in the place, in chat its seated
+calls, which the `messaging` role answers (`Hearers`: those that take part in the place, in chat its seated
 members, and hear it at all), and to those tagged beside it. An `@here` that calls no agent is said to the
 place's people all the same, so it passes as an untagged post does; an `@agents` that calls none hands it
 to no one. An agent's post that tags no agent hands it back to each agent whose tag gave its author a turn there (kept for each part in
@@ -1343,15 +1346,16 @@ A direct message from an author it doesn't hear reaches none of the agent's conv
 its canonical conversation gets a notice naming who wrote and where, and the message's
 text goes to the agent's manager in harness's manager report (`Report`, booked for the next
 block as turn reports are, so a block's dropped messages reach the manager together):
-into the manager's current conversation when harness runs the manager, else as one chat
-notice in the manager's direct room with harness. An agent that manages hears each dropped
-message by itself, from harness, as a notice at the room it was said in, so it is read by whom
-that room lets in, and the turns reported beside them as one post.
+into the manager's current conversation when harness runs the manager, else as a notice of the
+manager's own (`told_managers.rs`), which opens the conversation the message was dropped from.
+An agent that manages hears each dropped message by itself, from harness, as a notice at the room
+it was said in, so it is read by whom that room lets in, and the turns reported beside them as one
+post.
 A mention or direct message from an author it doesn't hear is told to that author too: the
 agent posts a failed chat notice (kind `delivery`) in the message's thread concerning its
-author, so a tag the agent never takes is never silent. A notice chat refuses (a members-only
+author, so a tag the agent never takes is never silent. A notice the place refuses (a members-only
 room the agent holds no seat in, an id already posted) leaves the drop as it was, and the
-conversation is told the author could not be told, with chat's refusal.
+conversation is told the author could not be told, with the refusal.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead; opening
 a place where the agent has one open answers that one.
@@ -1369,10 +1373,10 @@ envelope read when it is heard: who (`from="<name> (account <n>)"`, as a refusal
 why (`why=mention`, `direct`, `thread`, `listen`, `watch`, `notice`, `agents` or `turn`; `waited`
 and `reaction:<emoji>` stand in frames from when agents armed waits, and a reaction is told to no
 one now), where, by the label the place's program gives
-(conversations `Label`, `at="<title>"`), the address to post at
+(its `resource`'s `describe`, `at="<title>"`), the address to post at
 (`post=<program>:<kind>:<id>`, each part `/<kind>:<id>`; an object with no conversation has
 `link=` or `of=` instead), its seq and thread, `owed=<id>` where it owes the message an answer, and `threads=off` where the place's program
-takes no thread replies (conversations `Switches`). `wire::heard` alone renders it: one line of
+takes no thread replies (the message's `place`). `wire::heard` alone renders it: one line of
 the keys that have a value, then what was said. What the model is sent has one key more, `time=`,
 the block clock as the conversation heard it (`wire::heard`). `Record` refuses it, since harness reads it
 itself. What harness itself tells a conversation is kept as `Body::Harness { notice }`, the
@@ -1454,12 +1458,16 @@ a message goes to the conversation bound to its place where there is one, else t
 Its places run from
 the most specific (a thread, then its channel or part, then the whole resource of a part),
 and at each a conversation bound to the place itself comes before one bound to a resource
-that covers it (`Covers`, below).
-`Covers { resource, place, covered }`, sent by the program the resource names as itself,
-says whether a resource covers a place (task, for each place an open task's links name):
+that takes it in (below).
+A place whose program says it is a talk with the agent alone (`apart` in the trait `resource`'s `Access`,
+as a quickchat is) has a conversation opened for it by the first message there, so no two such talks
+are ever answered out of one.
+A resource may take in what is said elsewhere, as a task does the talk its links name: its own
+program says so (`resource`'s `taken_in`), asked, as a message comes, of each program that ever gave
+an agent work (`covers.rs`):
 a conversation bound to the resource whole hears the place as above and posts and reacts
-there as at its own, even where another conversation of its agent is bound to it. It
-writes the state it is sent, so a repeat changes nothing. A message heard through coverage
+there as at its own, even where another conversation of its agent is bound to it.
+A message heard through coverage
 and a notice whose `link` names that message reach the conversation once, whichever comes
 first: the second of the pair is not told, and the message heard again (an edit that relates
 it anew) is told as before.
@@ -1470,7 +1478,7 @@ A conversation bound to a place posts, reacts and listens there alone:
 a tool call of it that writes such a chat op (directly or booked) for another channel is
 refused naming its places (a change room it opened counts as its own). It also posts, edits
 and deletes messages (no more) in each part of a resource it is bound to whole, in each place
-a resource it is bound to covers, and in each channel its agent's front matter lists in
+a resource it is bound to takes in, and in each channel its agent's front matter lists in
 `also_posts_in = [channel ids]` (default empty), such as a network's release log. The
 canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
 thread reply, edit or delete into a place bound to another open conversation of the same
@@ -1520,8 +1528,8 @@ program fills that role, over the lists kept there and the owners harness itself
 keys (`access_contract::judge_own`), and once the agent's conversations are claimed, that row's policy must admit
 `account` (ownership's `Record`, then `Admits`); with neither, `account` must be the agent's manager. Sent by anyone but the place's program it is
 refused. An agent's current conversation that is bound to no place stays unbound under `BindFor` and
-carries the place as given work (`given.rs`), so a `Give` or `Tell` there finds it and opens no
-second one, and the resource's `CloseBound` ends the work and leaves the conversation open. `Close` lets every place
+carries the place as given work (`given.rs`), so work given there finds it and opens no
+second one, and the end of the work leaves the conversation open. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. `BoundPlaces { conversation, page }` names
 every place one conversation is bound to: the place it was opened bound to (null for one
@@ -1560,37 +1568,33 @@ block has passed and the run did not go on (it was refused), any account may sta
 
 ## Opening a conversation for a resource
 
-`Give { resource, agent, by }` is its opening counterpart, sent by the program the resource
-names as itself (task, as it tells a task's owner of a step): it opens a conversation for `agent`
-bound to the resource's conversation, as `OpenThread` (open to any account) would, and starts
-the agent's turn there with the handoff itself: one input heard from `by` as a notice at the
-resource. The notice the program posts next starts nothing, since a program account's untagged
-post passes no turn (`turn.rs`), so the handoff is the conversation's first input. It changes nothing for an account that is no active agent harness runs, an agent
-that keeps a single conversation or already has a conversation hearing that place (bound there,
-bound to a resource that covers it, or the canonical one `BindFor` handed the work), or an agent that does not answer `by` (identity `Hears`),
-the account whose act gave it (an agent always answers its own act, as when it opens a task for
-itself); from anyone else it is refused. The conversation hearing the place a `Give` names, the one
-it opens or one already there, carries that place as given work (`given/`, `given-at/`) until the
-program's `CloseBound` for the resource or the conversation's close; a conversation that takes a
-closed one's place takes it over (`given.rs`). `TakeBack { resource, agent, by }`, sent by the same
-program as itself when the work is no longer the agent's (task, as a task's owner changes), ends
-that sooner: the conversation carries it no longer and hears so once (`harness taken-back`), unless
-the agent itself gave it up, and it stays bound there. `Tell { resource, agent, by, text }`, from the
-same program only, tells `agent` what happened at the resource (task, as an activity of something
-linked to a task ends what its owner waits on or asks its owner to look): `text`, heard from `by`
-as a notice at the resource, in `agent`'s conversation hearing that place, or in one opened there
-by `Give`'s rule, which then carries the place as given work; it wakes through a `Resume` harness
-sends itself. Unlike `Give`, it is refused, so its sender hears that no one was told, for an
-account that is no active agent harness runs, an agent that neither hears the place nor gets a
-conversation there by `Give`'s rule, a conversation kept outside harness, and empty text. An
-accepted Forge review request (`opened` or `requested`, from forge's message namespace at a
-change's conversation, concerning an account the change names as reviewer) opens or reuses that
-reviewer's conversation bound to the change's conversation, through the one opening `Give` takes
-(none for a single-conversation agent or one that does not answer the actor; one already hearing
-the place is reused). forge does not send `Give` itself: harness reads forge's contract
-(`Change`, `Compare`, `Repo`), so forge naming harness's `Op` would make the two crates depend on
-each other; harness reads forge's request from its notice and `Change` instead. Each change has its own conversation
-and starts its model turn directly, without visiting the canonical conversation. Identity hearing and answer rules still apply before a conversation opens.
+A program gives an agent work by saying whose it is: it reports the account at the work's own object
+to the notifications role as `Reason::Assignment` (task, of each open task's owner), as it would for a
+person, and names no agent runner. Harness hears of each change at the role (`given.rs`) and opens a
+conversation for the agent bound to the resource's conversation, as `OpenThread` (open to any account)
+would, and starts the agent's turn there with the handoff itself: one input heard from whose act gave
+it, as a notice at the resource. It changes nothing for an account that is no active agent harness
+runs, an agent that keeps a single conversation or already has a conversation hearing that place
+(bound there, bound to a resource that takes it in, or the canonical one `BindFor` handed the work),
+or an agent that does not answer the account whose act gave it (identity `Hears`; an agent always
+answers its own act, as when it opens a task for itself). Only an account's act gives work: a program
+that reports again what stood before gives nobody anything.
+The conversation hearing the place, the one opened or one already there, carries it as given work
+(`given/`, `given-at/`) until the conversation closes or the report is withdrawn, and one that takes a
+closed one's place takes it over. Withdrawn while the resource still takes posts, the work is no
+longer the agent's: the conversation hears so once (`harness taken-back`), unless the agent itself gave
+it up, and stays bound there. That the work is over the place itself tells: whoever keeps the
+conversations announces that its access changed, and where its posting is then `Closed` and its
+program's `LinkStandings` says it is over, every conversation bound there closes, given the work or
+not, unless something else is left for it (`given::place_changed`, `given::goes_on_after`). A room
+that is archived says nothing of work, so nothing closes with it. Whatever else happens at the resource its program says there: a
+notice whose text tags the agent gives it the turn, in the conversation that hears the place.
+`Give`, `TakeBack` and `Covers`, by which a task program made before that told harness itself, do
+nothing now, since such a program reports the same; its `Tell` and `CloseBound` stand.
+A program that asks an agent for one part of something still running, as forge asks a change's
+reviewers, posts a `Running` notice at the resource whose text tags the agent: harness opens or reuses
+that agent's conversation bound to the resource's, by the same rule (`asked_there`), and its turn starts
+there without visiting the canonical conversation. Identity hearing and answer rules still apply before a conversation opens.
 The conversation that opens a change with `forge_change_open` is bound to it too:
 the tool file asks forge's `Conversation` for the change's conversation, then sends `Bind`
 with `$conversation`. Other input in a room where
@@ -2051,7 +2055,7 @@ in the block of the landing, so the waits are told at harness's next turn in the
 walks: the block after, or later where other programs' walks stand in it. A run that is refused is not
 booked again and keeps every later walk from starting, so this one sends nothing another program would
 refuse: nothing as an agent that is suspended or revoked, and no end of a watch on a room that
-conversations doesn't know. Such a watch wakes no one.
+nobody knows. Such a watch wakes no one.
 wake went with them: what a network that still runs it tells of an alarm wakes no conversation.
 
 ## What reaches a closed conversation
@@ -2059,7 +2063,7 @@ wake went with them: what a network that still runs it tells of an alarm wakes n
 An agent's late word goes where people look (`buried.rs`). A thread, or a part of a resource such as a
 page's block, is buried once `NEWER_POSTS` (5) posts were started at the resource's top level since a
 person last wrote there, or since it opened where none did; automatic notices, replies and deleted
-posts start nothing (conversations `Started`, `Speakers`), and other agents' words do not keep it open.
+posts start nothing (harness reads the messages on both sides of the thread), and other agents' words do not keep it open.
 There harness refuses an agent's `Post`, `PostText` and `Notify` before anything is sent, a booked one
 as it runs, and says what to do instead: post at the top level with the thread's link. A post there
 that links a buried thread of the same resource carries that thread on. It answers what the agent owed
@@ -2187,12 +2191,12 @@ address: it waits on the message, with the agent named.
 
 ## A room's rules and the network's context
 
-A chat room's rules
-(its `rules`
-meta: the text, or the content of the file a files path names) reach a conversation as
+The rules of a place
+(`rules` in what its `resource` says of who writes there: the text, or the files path of a file that
+holds it; a chat room's `rules` meta) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
-the room drops brings none. The network's context (`SetContext { root }`, sent by
+the place drops brings none. The network's context (`SetContext { root }`, sent by
 the validators' vote or an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
@@ -2290,9 +2294,9 @@ file write in place. The chunk rule is the existing one, so this changes no cons
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
-provider if `ducktape-industries/model` `AvailabilityFor { capability: Image }` has an available
-image-capable account, else the first available image-drawing provider in `Provider::ALL`), asks
-that provider's pool via `halo_extension_model_contract::Op::RequestFor { capability: Image, .. }` for its models
+provider if the `model` trait's `answering` says an account that draws answers now, else the first
+provider in `Provider::ALL` of which it says so), asks that provider by the trait's `request`, its
+`needs` the capability to draw, for its models
 (`GET /models`), resolves the turn model through `model_wire::adapt::image_turn_model`, and sends
 one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
 `Provider::draws_images` and `Provider::default_image_model` own each provider's drawing capability
@@ -2425,9 +2429,12 @@ told and when.
 ## Who reads what an agent does
 
 Harness's queries answer anyone, and tell each reader the words they may read. Whose a place is to read is
-said by the program that keeps it (conversations' `Access`: `Readers::Anyone`, or the `Peers` of a direct
+said by the program that keeps it (`Access` of the `resource` trait: `Readers::Anyone`, or the `Peers` of a direct
 room, a quickchat or a page of a Personal Workspace), and work an agent does for what was said there is read
-by the same people (`src/private_work.rs` notes which work that is, `src/sight.rs` tells it). Harness adds no
+by the same people (`src/private_work.rs` notes which work that is, `src/sight.rs` tells it). Harness asks
+that for itself and not for its reader, so the program tells it of a thing the reader may not know of
+(`resource_trait::asked_by_a_program`); one the program says it has not is kept from no one. Where that
+program cannot say, implementing no `resource`, nobody but the agent reads it. Harness adds no
 reader of its own: not the agent's manager, not the network's owners, and two agents in a direct room have
 it to themselves too. An agent reads all of its own conversations, and the chain itself reads everything.
 Anyone else is told that the work went on: where, since when, with which tools and how many tokens, which
@@ -2547,8 +2554,7 @@ and of a call's end it does not know, never a part of them, so a reader says tha
 keeps nothing from it. A forked conversation is noted whole as it is copied.
 
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
-object's program places it: harness asks conversations `PlaceOf` for the object, read as the
-agent, and with no answer it works as a placeless input does. `MarksInParts { resource, page }` answers every
+object's program places it (its `resource`'s `describe`), and with no answer it works as a placeless input does. `MarksInParts { resource, page }` answers every
 part of one resource at once (a page's blocks), the same rows `Marks` answers at each part, so
 a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
 working conversations under their resource as `activity-place/` keeps them under a part.
@@ -2590,7 +2596,8 @@ identity to the same canonical request evidence: service, method, target, start/
 optional status and outcome. A stream-registration response without an HTTP status has an
 unknown outcome. Its round trip does not measure completion of the streamed work. Egress
 round trips are not added again to execution durations, and never carry extra model tokens.
-Only requests that pass through harness's egress boundary are measured, not unseen downstream
+Only requests harness makes itself are measured (a tool file's `service` step, `network_activity`),
+not one an agent sends egress as an op of its own, whose words are egress's, nor unseen downstream
 requests within a remote service.
 
 An upgrade indexes the transcripts kept before usage was, one bounded page a run, and

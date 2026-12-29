@@ -1594,7 +1594,29 @@ pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     for (at, change) in SCHEDULE.all(ctx)? {
         held::waits(ctx, &at, &change)?;
     }
-    laid::what_runs(ctx)
+    laid::what_runs(ctx)?;
+    judged_anew(ctx)
+}
+
+// What waits was let in by the rules of the code that ran before. A change these rules refuse ends
+// here, and one of this block is the kernel's to land already.
+fn judged_anew(ctx: &ExecCtx) -> Result<(), Error> {
+    let scheduled: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    if scheduled.is_empty() {
+        return Ok(());
+    }
+    let codes = Codes::of(ctx);
+    let live = stored(ctx)?;
+    let over = made_over(live.clone(), &scheduled);
+    let refused = faults(ctx, &codes, live, &scheduled, &over)?;
+    let still_to_come = |fault: &Fault| fault.at.0 > ctx.env().height;
+    let mut gone = Vec::new();
+    for Fault { at, why } in refused.into_iter().filter(still_to_come) {
+        let why = Why::Refused(::program::kernel::refusal_from(why));
+        let change = unland(ctx, &codes, &at, why)?;
+        gone.push((at, change));
+    }
+    forget(ctx, gone)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, told: Ask) -> Result<(), Error> {
@@ -2095,6 +2117,7 @@ fn broken(
         .collect();
     found.extend(unfilled(before, after));
     found.extend(misspoken(ctx, codes, before, after)?);
+    found.extend(unanswered(ctx, codes, before, after)?);
     Ok(found)
 }
 
@@ -2120,7 +2143,11 @@ fn misspoken(
     after: &Roster,
 ) -> Result<Vec<Broken>, Error> {
     let mut found = Vec::new();
-    for (role, program) in &after.roles {
+    let protocols = after
+        .roles
+        .iter()
+        .filter(|(role, _)| ::program::crosspond::is_protocol_role(role));
+    for (role, program) in protocols {
         let filled = before.roles.get(role);
         let was = filled.and_then(|filler| before.programs.get(filler));
         let is = after.programs.get(program);
@@ -2133,9 +2160,8 @@ fn misspoken(
             _ => Vec::new(),
         };
         let speaks = spoken_by(codes, is, role)?;
-        let implements_none = ::program::crosspond::is_protocol_role(role) && speaks.is_empty();
         let seated_anew = filled != Some(program);
-        let why = match (speaks.starts_with(&spoke), implements_none && seated_anew) {
+        let why = match (speaks.starts_with(&spoke), speaks.is_empty() && seated_anew) {
             (false, _) => format!(
                 "the change leaves {role} speaking {} versions that do not begin with the {} it speaks now: a protocol role's versions only grow, since another network may send any of them",
                 speaks.len(),
@@ -2152,6 +2178,66 @@ fn misspoken(
         });
     }
     Ok(found)
+}
+
+// A program that asks a role by a trait which the program filling it speaks no version of. Looked for
+// where the asker is new or the role is filled otherwise than it was, by another program or by other
+// code of the same one, so a program goes back to code from before a trait while nobody asks it by
+// that. An empty role is no fault: whoever asks it is told so.
+fn unanswered(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    before: &Roster,
+    after: &Roster,
+) -> Result<Vec<Broken>, Error> {
+    let filled_otherwise: BTreeSet<&String> = after
+        .roles
+        .keys()
+        .filter(|role| filled_by_code(before, role) != filled_by_code(after, role))
+        .collect();
+    let mut found = Vec::new();
+    for (asker, entry) in &after.programs {
+        let ran = before.programs.get(asker).map(|ran| ran.code);
+        let is_new = ran != Some(entry.code);
+        let judged = is_new || !filled_otherwise.is_empty();
+        if !judged || ctx.blob_stat(entry.code).is_none() {
+            continue;
+        }
+        let section = codes.says(asker, entry.code, requires::SECTION)?;
+        for asks in stated(section)?.asks {
+            let role = asks.of;
+            let Some(filler) = after.roles.get(&role) else {
+                continue;
+            };
+            let Some(runs) = after.programs.get(filler) else {
+                continue;
+            };
+            if !is_new && !filled_otherwise.contains(&role) {
+                continue;
+            }
+            let speaks = spoken_by(codes, runs, &role)?;
+            if asks.versions.iter().any(|version| speaks.contains(version)) {
+                continue;
+            }
+            let why = invalid(format!(
+                "{asker} asks {role} by a trait that {filler}, which fills it, speaks no version of: {filler} implements it first"
+            ));
+            let asker = asker.clone();
+            let by: Box<dyn Fn(&Change) -> bool> = match is_new {
+                true => Box::new(move |change| {
+                    *change.program() == asker || change.lands() == Some(asker.as_str())
+                }),
+                false => fills(&role, before, after),
+            };
+            found.push(Broken { why, by });
+        }
+    }
+    Ok(found)
+}
+
+fn filled_by_code(roster: &Roster, role: &str) -> Option<BlobId> {
+    let filler = roster.roles.get(role)?;
+    roster.programs.get(filler).map(|entry| entry.code)
 }
 
 fn spoken_by(
@@ -2373,22 +2459,26 @@ pub(crate) fn sections(
 }
 
 pub(crate) fn written(ctx: &QueryCtx, code: BlobId) -> Result<Written, Error> {
-    stated(::program::section::read(ctx, code, requires::SECTION)?)
+    let section = ::program::section::read(ctx, code, requires::SECTION)?;
+    Ok(as_written(stated(section)?))
 }
 
 /// What a code of a change or of a program that runs states, as [`written`] reads it of any.
 pub(crate) fn states(codes: &Codes, program: &str, code: BlobId) -> Result<Written, Error> {
-    stated(codes.says(program, code, requires::SECTION)?)
+    let section = codes.says(program, code, requires::SECTION)?;
+    Ok(as_written(stated(section)?))
 }
 
-fn stated(section: Option<Vec<u8>>) -> Result<Written, Error> {
-    let stated =
-        section.map_or_else(|| Ok(Stated::default()), |section| requires::read(&section))?;
-    Ok(Written {
+fn stated(section: Option<Vec<u8>>) -> Result<Stated, Error> {
+    section.map_or_else(|| Ok(Stated::default()), |section| requires::read(&section))
+}
+
+fn as_written(stated: Stated) -> Written {
+    Written {
         id: stated.id,
         programs: stated.programs,
         roles: stated.roles,
-    })
+    }
 }
 
 pub(crate) fn carried(

@@ -26,7 +26,7 @@ use crate::*;
 
 mod acks;
 mod again;
-mod announced;
+mod by_trait;
 mod called;
 mod cards;
 mod carriage;
@@ -145,7 +145,7 @@ impl Program for Board {
                 format!("delivered {} {}", delivery.seq, delivery.result.is_ok())
             }
             Note::Welcomed(link) => format!("welcomed {link}"),
-            Note::Carried(carried) => format!("carried {}", carried.request),
+            Note::Carried(carried) => format!("carried {}", carried.request.number()),
             Note::Linked(link) => format!("linked {link:?}"),
             Note::Later(text) => {
                 let ::program::Cause::Message(id) = &ctx.env().cause else {
@@ -171,7 +171,7 @@ impl Program for Board {
                 return ctx.end(&text, over);
             }
             Note::Delegate => {
-                let link = delegated_from(ctx, PUSH)?;
+                let link = crosspond_trait::sent_from(ctx, PUSH)?;
                 let ::program::Cause::Message(id) = &ctx.env().cause else {
                     panic!("delegated without a message");
                 };

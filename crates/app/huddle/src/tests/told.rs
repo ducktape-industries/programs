@@ -2,7 +2,9 @@
 //! attribution, seated at the role, holds for each account, and against a role that stops taking
 //! reports while a call stands.
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, invalid};
-use notifications_contract::{Notice, Object, Reason, Strength};
+use attribution::Notice;
+use notifications_trait::Strength;
+use notifier_trait::{Object, Reason};
 
 use super::{ADA, BO, CALL, CY, DEE};
 use crate::told::{KNOCK, LET_IN, RING};
@@ -11,7 +13,7 @@ use crate::{Call, Huddle, Op, PROGRAM, Query, RING_MS, Reply};
 const SEAT: &str = "notices";
 
 fn seating<M: Program>() -> MockChain {
-    let roles = MockHost::roles_with(notifications_contract::ROLE, SEAT);
+    let roles = MockHost::roles_with(notifications_trait::NAME, SEAT);
     let mut chain = MockChain::founded(roles);
     chain.seat::<M>(SEAT);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
@@ -62,11 +64,11 @@ fn end() -> Op {
 }
 
 fn notices(chain: &MockChain, account: u64) -> Vec<Notice> {
-    let asked = notifications_contract::Query::LiveNotices {
+    let asked = attribution::Query::LiveNotices {
         recipient: account,
-        page: notifications_contract::PageRequest::first(8),
+        page: attribution::PageRequest::first(8),
     };
-    let notifications_contract::Reply::Notices(page) = chain.query(SEAT, &asked).unwrap() else {
+    let attribution::Reply::Notices(page) = chain.query(SEAT, &asked).unwrap() else {
         panic!("LiveNotices answers Notices");
     };
     page.items
@@ -135,7 +137,7 @@ fn a_knock_is_told_to_everyone_in_the_call_and_the_letting_in_to_the_one_let_in(
     assert!(told(&chain, CY).is_empty(), "joined");
 }
 
-fn named(chain: &MockChain, object: &Object) -> Option<conversations::Label> {
+fn named(chain: &MockChain, object: &Object) -> Option<messaging_trait::Label> {
     let asked = Query::Label {
         kind: object.kind().into(),
         id: object.id().into(),
@@ -162,28 +164,39 @@ fn the_object_of_a_notice_is_named_for_conversations_while_its_ask_stands() {
 }
 
 const REFUSES_REPORTS: u64 = 2;
-const ANSWERS_NOTHING: u64 = 3;
 
 struct StopsTaking;
 
 impl Program for StopsTaking {
     const NAME: &'static str = SEAT;
-    type Op = notifications_contract::Op;
-    type Query = notifications_contract::Query;
-    type Reply = notifications_contract::Reply;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(StopsTaking: notifications_trait));
 
-    fn execute(ctx: &ExecCtx, _: Self::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl notifications_trait::Notifications for StopsTaking {
+    fn report(ctx: &ExecCtx, _: Vec<notifications_trait::Report>) -> Result<(), Error> {
         match ctx.env().height < REFUSES_REPORTS {
             true => Ok(()),
             false => Err(invalid("takes no more reports")),
         }
     }
 
-    fn query(ctx: &QueryCtx, _: Self::Query) -> Result<Self::Reply, Error> {
-        match ctx.env().height < ANSWERS_NOTHING {
-            true => Ok(notifications_contract::Reply::Relations(None)),
-            false => Err(invalid("answers no more")),
-        }
+    fn concerned(
+        _: &QueryCtx,
+        _: notifier_trait::Object,
+    ) -> Result<Vec<notifications_trait::Relation>, Error> {
+        Ok(Vec::new())
     }
 }
 
@@ -197,20 +210,18 @@ fn call(chain: &MockChain) -> Call {
 
 #[test]
 fn a_role_that_refuses_keeps_an_ask_from_being_asked_and_no_one_in_a_call() {
-    for height in [REFUSES_REPORTS, ANSWERS_NOTHING] {
-        let chain = seating::<StopsTaking>();
-        send(&chain, ADA, start(CALL, &[BO, CY])).unwrap();
-        send(&chain, DEE, knock()).unwrap();
-        chain.at(height, 0);
-        assert!(send(&chain, ADA, start("call-2", &[BO])).is_err());
-        send(&chain, CY, decline()).unwrap();
-        send(&chain, BO, join()).unwrap();
-        assert_eq!(call(&chain).joined, [ADA, BO]);
-        send(&chain, BO, leave()).unwrap();
-        assert_eq!(call(&chain).joined, [ADA]);
-        send(&chain, ADA, end()).unwrap();
-        assert!(call(&chain).ended.is_some());
-    }
+    let chain = seating::<StopsTaking>();
+    send(&chain, ADA, start(CALL, &[BO, CY])).unwrap();
+    send(&chain, DEE, knock()).unwrap();
+    chain.at(REFUSES_REPORTS, 0);
+    assert!(send(&chain, ADA, start("call-2", &[BO])).is_err());
+    send(&chain, CY, decline()).unwrap();
+    send(&chain, BO, join()).unwrap();
+    assert_eq!(call(&chain).joined, [ADA, BO]);
+    send(&chain, BO, leave()).unwrap();
+    assert_eq!(call(&chain).joined, [ADA]);
+    send(&chain, ADA, end()).unwrap();
+    assert!(call(&chain).ended.is_some());
 }
 
 #[test]
@@ -237,32 +248,11 @@ fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
     assert!(told.iter().all(|message| message.target != SEAT));
 }
 
-#[test]
-fn huddle_registers_the_name_hook_as_its_code_lands() {
-    let host = MockHost::default();
-    let before = ::program::BlobId::Sha256([0; 32]);
-    Huddle::upgraded(::program::Upgrade::new(
-        host.exec(MockHost::env(PROGRAM)),
-        before,
-    ))
-    .unwrap();
-    let mut sent = host
-        .take_emissions()
-        .into_iter()
-        .filter(|message| message.target == conversations::PROGRAM);
-    let message = sent.next().expect("huddle registers with conversations");
-    let Ok(conversations::Op::Register { hooks }) = abi::decode(&message.payload) else {
-        panic!("huddle sends Register");
-    };
-    assert!(hooks.label.is_some());
-    assert!(sent.next().is_none());
-}
-
-fn worded(chain: &MockChain, account: u64) -> notifications_contract::Words {
+fn worded(chain: &MockChain, account: u64) -> notifier_trait::Words {
     let seq = notices(chain, account)[0].change.seq;
-    let asked = notifications_contract::Query::Worded { seq };
+    let asked = attribution::Query::Worded { seq };
     let read = chain.query(SEAT, &asked).unwrap();
-    let notifications_contract::Reply::Worded(Some(worded)) = read else {
+    let attribution::Reply::Worded(Some(worded)) = read else {
         panic!("Worded answers the notice");
     };
     worded.words.expect("huddle words what it asks")

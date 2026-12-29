@@ -1,7 +1,9 @@
 //! Approvals on a `MockChain` beside attribution: asking, each signer's answer, what each answer
 //! tells the asker, and what a link shows and offers.
 use ::program::preview::PreviewBody;
-use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Program, QueryCtx, Work, code};
+use ::program::within::Sealed;
+use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Program, QueryCtx, code};
+use approvals_trait::Settled;
 use attribution::{Actor, Attribution, Object, Reason, Source};
 
 use crate::{
@@ -59,17 +61,19 @@ impl Program for Validators {
 fn roles() -> ::program::Roles {
     MockHost::roles_and(
         MockHost::roles_with(abi::role::APPROVALS, PROGRAM),
-        notifications_contract::ROLE,
+        notifications_trait::NAME,
         attribution::PROGRAM,
     )
 }
 
 fn chain() -> MockChain {
-    chain_with(roles())
+    chain_of(roles())
 }
 
-fn chain_with(roles: ::program::Roles) -> MockChain {
+fn chain_of(roles: ::program::Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
+    chain.register(subscriptions::PROGRAM, 906);
     chain.seat::<Approvals>(PROGRAM);
     chain.seat::<Attribution>(attribution::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -653,4 +657,35 @@ fn a_signers_notice_says_who_asks_and_the_askers_says_who_answered() {
     );
     assert_eq!(told.link, asks.link);
     assert!(!told.waits);
+}
+
+#[test]
+fn a_choice_asked_by_the_trait_is_the_askers_own_and_ends_as_it_says() {
+    let chain = chain();
+    let by_trait = |op: &approvals_trait::Op| {
+        let asked = Sealed::of::<approvals_trait::Op>(op);
+        chain.submit(Origin::Program("probe".into()), PROGRAM, &asked)
+    };
+    let asked = approvals_trait::Op::Ask(approvals_trait::Choice {
+        key: "7".into(),
+        approve: vec![1],
+        decline: vec![2],
+        why: "a phone asks for github".into(),
+        signers: vec![ORTHORY],
+        from: Some(TASK.into()),
+    });
+    let n = abi::decode::<u64>(&by_trait(&asked).unwrap()).unwrap();
+    assert_eq!(approval(&chain, n).target, choice("7"));
+    let outsider = Sealed::of::<approvals_trait::Op>(&asked);
+    let refused = chain.submit(signed(ASKER), PROGRAM, &outsider).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let settled = |settled| approvals_trait::Op::Settle {
+        key: "7".into(),
+        settled,
+    };
+    by_trait(&settled(Settled::Approved { by: ORTHORY })).unwrap();
+    assert_eq!(answered(&chain, n), [(ORTHORY, Answered::Approved)]);
+    let again = abi::decode::<u64>(&by_trait(&asked).unwrap()).unwrap();
+    by_trait(&settled(Settled::TakenBack)).unwrap();
+    assert_eq!(approval(&chain, again).state, State::Withdrawn);
 }

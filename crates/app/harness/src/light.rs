@@ -3,7 +3,7 @@
 //! it, as a call of its own, where the newest message that waits was said.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::Address;
+use messaging_trait::Address;
 use serde_json::json;
 use store::Map;
 
@@ -150,7 +150,7 @@ fn goes(ctx: &QueryCtx, record: &Record) -> Result<Goes, Error> {
     Ok(Goes {
         at: Address::of(at.resource),
         reply_to: None,
-        link: crate::buried::link_to(ctx, record.agent, &its_thread)?,
+        link: crate::buried::link_to(ctx, &its_thread)?,
     })
 }
 

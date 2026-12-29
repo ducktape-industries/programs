@@ -3,16 +3,15 @@
 //! a vote or a seat books the telling as a run of its own, so what refuses there never costs the vote.
 use std::collections::BTreeMap;
 
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use abi::kernel::validators::PREPARATION_BYTES;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::CallsAccount as _;
-use notifications_contract::{
-    Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
-};
+use notifications_trait::{Relation, Report, Strength};
+use notifier_trait::{Actor, Change, Object, Reason, Words};
 use programs_contract::{Does, Doing, Op as Programs};
 use scheduler_contract::run_apart;
-use store::{Item, Map};
+use store::Map;
 
 use crate::asked::is_asked;
 use crate::candidates::LOSES_TWO_AND_SPARES_ONE;
@@ -29,7 +28,6 @@ use crate::{
 };
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
-pub(crate) const REPORTS: Item<u64> = Item::new("reports");
 
 const YOUR_VOTE: &str = "Your vote is needed.";
 
@@ -81,7 +79,7 @@ impl VotersOf {
 }
 
 pub(crate) fn tell_apart(ctx: &ExecCtx) {
-    if notifications_contract::seated(ctx.env()).is_some() {
+    if notifications_trait::seated(ctx).is_some() {
         run_apart(ctx, ctx.env().program.clone(), abi::encode(&Op::Tell));
     }
     crate::asked::tell_from_the_first(ctx);
@@ -144,11 +142,6 @@ pub(crate) fn report(
     (reason, strength): (Reason, Strength),
     to: &[AccountNumber],
 ) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env().clone()) else {
-        return Ok(());
-    };
-    let revision = REPORTS.get(ctx)?.unwrap_or_default() + 1;
-    REPORTS.put(ctx, &revision);
     let relations = to.iter().map(|recipient| Relation {
         recipient: *recipient,
         reason: reason.clone(),
@@ -156,24 +149,16 @@ pub(crate) fn report(
     });
     let report = Report {
         object: Object::new(kind, abi::hex(id))?,
-        revision,
         actor,
         relations: relations
             .map(|related| related.noted(Some(strength)))
             .collect(),
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
-    )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    ctx.emit(&seat, &op, Reply::Wanted);
+    notifications_trait::try_report(ctx, vec![report]);
     Ok(())
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     let Some(id) = abi::unhex(object.id()) else {
         return Ok(None);

@@ -9,7 +9,7 @@ forge-sync-contract = { path = "contract" }
 abi = { workspace = true }
 awaits-contract = { path = "../../system/awaits/contract" }
 borsh = { workspace = true }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 forge-contract = { path = "../forge/contract" }
@@ -23,6 +23,8 @@ programs-contract = { path = "../../system/programs/contract" }
 protocol = { path = "../../sdk/protocol" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }

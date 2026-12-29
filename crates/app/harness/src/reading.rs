@@ -104,53 +104,6 @@ pub(crate) fn mark(blob: &BlobId) -> String {
     escaped(&placeholder(blob))
 }
 
-pub(crate) fn chat_for(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    query: &chat_contract::Query,
-) -> Result<chat_contract::Reply, Error> {
-    let asked = chat_contract::Query::As {
-        reader: chat_contract::Principal::Account(agent),
-        query: abi::encode(query),
-    };
-    crate::readers::read(ctx, agent, chat_contract::PROGRAM, |ctx| {
-        ctx.query(chat_contract::PROGRAM, &asked)
-    })
-}
-
-pub(crate) fn said_for(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    query: &conversations_contract::Query,
-) -> Result<conversations_contract::Reply, Error> {
-    let asked = conversations_contract::Query::As {
-        reader: conversations_contract::Principal::Account(agent),
-        query: abi::encode(query),
-    };
-    let reply = crate::readers::read(ctx, agent, conversations_contract::PROGRAM, |ctx| {
-        ctx.query(conversations_contract::PROGRAM, &asked)
-    })?;
-    crate::place_names::reply(ctx, reply)
-}
-
-pub(crate) fn message_for(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    resource: conversations_contract::Resource,
-    seq: u64,
-) -> Option<conversations_contract::MsgRow> {
-    let asked = conversations_contract::Query::Quotes {
-        sources: vec![(resource, seq)],
-        page: store::PageRequest::first(1),
-    };
-    match said_for(ctx, agent, &asked) {
-        Ok(conversations_contract::Reply::Quoted(found)) => {
-            found.items.into_iter().find_map(|(_, row)| row)
-        }
-        _ => None,
-    }
-}
-
 pub(crate) fn raw_for(
     ctx: &QueryCtx,
     agent: AccountNumber,

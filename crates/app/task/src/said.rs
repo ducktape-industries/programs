@@ -1,9 +1,9 @@
 //! The messages a task's links name, kept by the conversation and the thread each was said in, so it
-//! shows the tasks that link its messages though none there writes theirs. conversations asks for them
-//! as it answers `Linking`, so what answers it asks conversations nothing back.
+//! shows the tasks that link its messages though none there writes theirs. They are asked for while
+//! a conversation is being read, so what answers it asks whoever keeps the conversation nothing.
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::Open;
-use conversations_contract::{Address, Between, Linking};
+use resource_trait::{Address, Between, Linking};
 
 use crate::heard::{named_at, own_address};
 use crate::state::{KEEPERS, LINKING, LINKS, MESSAGES_LINKED, NAMES};
@@ -73,7 +73,7 @@ pub(crate) fn linking(
     between: &[Between],
     page: &PageRequest,
 ) -> Result<PageRows<Open<Linking>>, Error> {
-    let here = conversations_contract::this_chain(ctx).map(|chain| chain.authority());
+    let here = messaging_trait::this_chain(ctx).map(|chain| chain.authority());
     let told = |((_, root), seq, task, _): (Place, u64, TaskId, String)| {
         let link = ducklink::on_chain(here.as_deref()?, &own_address(ctx, task)?)?;
         Some(Open::from(Linking { root, seq, link }))

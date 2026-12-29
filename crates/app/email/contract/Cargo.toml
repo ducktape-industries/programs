@@ -10,7 +10,7 @@ borsh = { workspace = true }
 # a mailbox's conversation, whose sealed group its key travels in
 conversations-contract = { path = "../../conversations/contract" }
 # the words of a new mail's notice
-notifications-contract = { path = "../../attribution/contract" }
+notifier-trait = { path = "../../../traits/notifier" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 

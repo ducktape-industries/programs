@@ -1424,7 +1424,7 @@ fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
 const COMPUTE_NODE: [u8; 32] = [6; 32];
 
 pub(super) const ACCEPTED: &str = r#"harness call tool=build call=c1 about="compute run" notes
-{"accepted":{"run":1},"line":"compute accepted run 1 (/shared/runs/1)"}"#;
+{"accepted":{"at":"@ducktape-industries/compute/run/1","run":1},"line":"compute accepted run 1 (/shared/runs/1)"}"#;
 
 pub(super) fn computed(mut world: World) -> World {
     world
@@ -1665,7 +1665,7 @@ fn a_compute_step_whose_labels_name_no_input_is_left_out_naming_the_step_and_the
     let Reply::AgentTools(listed) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("AgentTools answers AgentTools")
     };
-    let why = "tool stray: step 1 (compute ducktape-industries/compute): labels: $label names no input and no earlier step's `as`";
+    let why = "tool stray: step 1 (compute runner): labels: $label names no input and no earlier step's `as`";
     assert!(
         listed.problems.iter().any(|problem| problem == why),
         "{:?}",

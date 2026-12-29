@@ -190,7 +190,7 @@ fn readers(ctx: &QueryCtx, root_key: &str) -> Result<Vec<AccountNumber>, Error> 
     let resource_key = crate::address::resource_key(root_key).to_owned();
     let followers = FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))?;
     let followers = followers.into_iter().map(|(_, account)| account).collect();
-    crate::members::of(ctx, root_key, followers)
+    crate::asked::members(ctx, root_key, followers)
 }
 
 fn reader_account(ctx: &QueryCtx, principal: &Principal) -> Result<AccountNumber, Error> {

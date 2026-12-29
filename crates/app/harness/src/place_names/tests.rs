@@ -1,5 +1,5 @@
 use ::program::{MockHost, Program};
-use conversations::{Address, Part, Resource};
+use messaging_trait::Part;
 
 use super::*;
 
@@ -13,6 +13,7 @@ fn renamed() -> MockHost {
     <conversations::Conversations as Program>::renamed(&ctx, KEPT, NOW).unwrap();
     host.sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
     host.renamed(KEPT, NOW);
+    taken(&host.exec(MockHost::env("harness"))).unwrap();
     host
 }
 
@@ -58,20 +59,16 @@ fn a_place_named_by_its_programs_name_now_is_keyed_by_the_name_its_conversations
 }
 
 #[test]
-fn a_notice_forge_posts_under_the_name_it_runs_under_now_is_still_forges() {
+fn an_address_goes_out_by_the_name_its_program_has_now_and_harness_follows_the_next_one() {
     let host = renamed();
     let ctx = host.query(MockHost::env("harness"));
-    let id = |program: &str| conversations::namespace::id(program, "notice-1");
-    let posted_by = |program: &str| crate::conversations::posted_by(&ctx, &id(program), KEPT);
-    assert!(posted_by(NOW).unwrap());
-    assert!(posted_by(KEPT).unwrap());
-    assert!(!posted_by(chat::PROGRAM).unwrap());
-    let by_its_name_now = |program: &str| crate::conversations::posted_by(&ctx, &id(program), NOW);
-    assert!(
-        by_its_name_now(KEPT).unwrap(),
-        "minted under the name it is kept under"
-    );
-    assert!(by_its_name_now(NOW).unwrap());
+    let at = |program: &str| Address::of(change(program));
+    assert_eq!(now_at(&ctx, &at(KEPT)).unwrap(), at(NOW));
+    let ctx = host.exec(MockHost::env("harness"));
+    super::renamed(&ctx, NOW, "forgers/forge").unwrap();
+    host.renamed(NOW, "forgers/forge");
+    assert_eq!(program(&ctx, "forgers/forge").unwrap(), KEPT);
+    assert_eq!(now_at(&ctx, &at(KEPT)).unwrap(), at("forgers/forge"));
 }
 
 #[test]
@@ -98,6 +95,7 @@ fn chat_is_named_by_its_contract_and_its_rooms_keep_their_harness_keys_across_it
     <conversations::Conversations as Program>::renamed(&ctx, "chat", chat::PROGRAM).unwrap();
     host.sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
     host.renamed("chat", chat::PROGRAM);
+    taken(&host.exec(MockHost::env("harness"))).unwrap();
     let ctx = host.query(MockHost::env("harness"));
     assert_eq!(program(&ctx, "chat").unwrap(), chat::PROGRAM);
     assert_eq!(program(&ctx, chat::PROGRAM).unwrap(), chat::PROGRAM);

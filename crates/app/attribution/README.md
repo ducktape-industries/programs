@@ -78,24 +78,30 @@ wait on them with.
 ## Tell people what your program does
 
 A program you write reports each of its objects as whom it concerns changes, and never keeps a list of
-notifications of its own. Calls go to the role `notifications`, by the `notifications-contract` crate, so they
-work wherever another program fills it.
+notifications of its own. It reports by the trait of the role `notifications` (the `notifications-trait` crate) and
+answers by the `notifier` trait (the `notifier-trait` crate), so it works wherever another program fills the role.
 
-1. In the op that changes the object, send `ReportWorded` with the object, a revision that grows, who acted, and
-   everyone it concerns now with a reason. Name the whole set each time: whoever is left out is withdrawn, and
-   their notice goes away.
+1. In the op that changes the object, call `notifications_trait::report` with the object, who acted, and everyone
+   it concerns now with a reason. Name the whole set each time: whoever is left out is withdrawn, and their
+   notice goes away. A set that stands already changes nothing, so report as often as you like. Where what you
+   say depends on what stands, `notifications_trait::concerned` answers it.
 2. Give each the strength `Strength::of_act_by(actor, addressed)` answers, `addressed` being true only where the
    act is meant for that person and they would want to be interrupted. Use `Ring` for nothing but somebody waiting
    this minute, and report the withdrawal the moment nobody is.
-3. Answer the query whose tag you gave with the title, the body and the link the notice opens. It is asked each
-   time a notice is read, so better words reach old notices too. Answer none where nothing is left to say.
-4. Where something in your program waits on a person's own answer, register that list (`RegisterAsks`): it then
+3. Answer `Notifier::words` with the title, the body and the link the notice opens. It is asked each time a
+   notice is read, so better words reach old notices too. Answer none where nothing is left to say.
+4. Where something in your program waits on a person's own answer, answer `Notifier::asks` with that list: it then
    stands over their Desk with the rest of what waits on them, with one press to answer it where you can give one.
-   `RegisterPanels` is the same for what they may want on a phone's home screen.
+   `Notifier::panels` is the same for what they may want on a phone's home screen.
+5. As your code is upgraded, say that you are there (`notifications_trait::introduce`), or what you hold already
+   stays unseen until you next report something.
 
 You see it worked as the person it was for: `ToldSince` answers the notice in your words, with your link.
-A notice that reads as the program's name and a reason came of a plain `Report`, or of a query that did not
-answer.
+A notice that reads as the program's name and a reason came of a program that leaves `Notifier::words` as it
+stands, or that did not answer.
+
+A program built before the traits reports by this program's own ops (`Report` and its kin), each of which says in
+its description what it takes.
 
 ## Links
 
@@ -104,16 +110,25 @@ phone, and each opens what it is about.
 
 # Inside attribution
 
-What only somebody who changes this program, or writes another reader of it, needs. Its interface is the
-`notifications` role's, the `notifications-contract` crate (`crates/app/attribution/contract`), and whoever
-reports or reads names the role and never attribution.
+What only somebody who changes this program, or writes another reader of it, needs. A program that reports speaks
+the trait of the `notifications` role, whatever program the role names, and names attribution nowhere. A reader
+that follows an account's notices speaks this program's own interface, the `notifications-contract` crate
+(`crates/app/attribution/contract`), which also holds the ops a program built before the trait reports by.
 
 An object's kind and id hold no `/`: the contract's `Object::new` refuses such a one, so a program that names its
 objects badly fails its own tests, and attribution holds what it decodes to the same `well_named`. What a report
-adds, withdraws and transfers is recorded as changes, numbered in one order and indexed by recipient and by
-object. A change is handed to one program at most: where its recipient is an active program account whose script
-names a program (identity's `SetScript`) that registered. It is handed over as it is recorded, and a refusal there
-changes nothing.
+adds and withdraws is recorded as changes, numbered in one order and indexed by recipient and by object. A report
+by `Report` and its kin carries a revision, one no later than the last being refused, and may match a withdrawal
+and an addition as a transfer.
+
+What concerns an account a program acts for is announced to that program: where the recipient is an active program
+account whose script names one (identity's `SetScript`), attribution announces the change through the subscriptions
+role at `<its own address>/account/<number>` (`notifications_trait::heard_at`), for that account alone to read, and
+the program hears every account it acts for by subscribing at `hears_at`. A program that registered before it
+subscribed (`Register`) is handed the change by the op it named until it hears by its subscription, and its
+registration then goes. Work given or taken back by the trait meanwhile (`Reason::Assignment`, `untaken/`) is
+announced to it then, where that still stands: a program built before the trait took work by an op of its own and
+none from a change.
 
 ## Which changes are notices
 
@@ -168,7 +183,8 @@ key.
 
 ## A notice's words
 
-`Told` asks the program that reported, under the name it runs by now, each time: title and body, the `duck://` path
+`Told` asks the program that reported, under the name it runs by now, each time, by the `notifier` trait
+(`Notifier::words`), or, where it does not report by the traits yet, by the tags it named (`ReportWorded`): title and body, the `duck://` path
 it opens without the network, for a ring the path that leaves what was answered, whether someone waits for what the
 recipient alone can do (`waits`), and the program and item it is filed under, what that item is called and, for a
 message, the conversation it was said in. `filed` is null for a notice about nothing a program shows, and a reader
@@ -177,7 +193,7 @@ then keeps it under no item. A change that took a notice back answers the number
 message the thread hangs from, where the program says one (`Drawn`). `at` is when the notice's change was recorded (`time/<height>`, one row for each block that recorded any), so that a device that was away says how old a notice is and not when it heard of it. It is null for a change recorded before the role kept that, and a reader then has only the time it heard of it. The words are answered to the role alone
 (`for_the_seat`), which answers whoever may read the notice.
 
-A `ReportDrawn` reply answers `Option<Open<Drawn>>`: the words, and beside them what the notice is made of
+A program whose notices tell what someone said answers, beside the words, what the notice is made of
 (`Said`), for a reader that draws it rather than prints it: who said it, the room, left out where it was said to
 the recipient alone, the text by itself, its picture as the blobs that hold it in order, and `answer`, an op of
 that program whole but for its last field, a text. Where what was said is sealed to its readers, `text` says why
@@ -200,10 +216,10 @@ nothing. So no reader composes words of its own, and none lists the programs it 
 ## At a glance
 
 Panels are what a device shows of a network where none of its views is open, such as a phone's home screen, each
-made by the program whose facts they are, when it is read. A program sends `RegisterPanels` as its code is upgraded,
-or what it holds already stays unseen until its next work, and again along with that work, so one just added or
-updated needs no op by hand. `Panels { of }` asks each registered program, and one that does not answer is left out,
-so none keeps the others off the screen.
+made by the program whose facts they are, when it is read. `Panels { of }` asks each program that reports by the
+traits (`Notifier::panels`), and each that named a query of its own for it (`RegisterPanels`). One that does not
+answer is left out, so none keeps the others off the screen. A program that has panels says so as its code is
+upgraded (`notifications_trait::introduce`), or what it holds already stays unseen until it next reports something.
 
 A panel is a name its program keeps for it, a title, how it is laid out (`Wide`, a line a row with
 the one it is about beside it, or `Square`, a short list under its count), how many there are in all,
@@ -231,15 +247,16 @@ too: a device older than the drawing has nothing else. A program says its own wo
 beside it in what other languages it has them (`PanelTongue::each`, out of its `pack/`), as it does a panel's title
 (`titles`), since a panel is asked for no language; a time is always a `Time`, since only the device knows its
 reader's zone. There is no scrolling and no typing: what doesn't fit is cut, and `Fits` gives the
-device several to choose from as the reader's text grows. A program answers panels to the role alone
-(`for_the_seat`). A panel, each row, each piece and the marks may grow, and an older reader keeps what it knows of
+device several to choose from as the reader's text grows. A program is asked for its panels by the role
+alone. A panel, each row, each piece and the marks may grow, and an older reader keeps what it knows of
 them.
 
 ## What waits on you
 
 What waits on an account's own answer is kept by the program it waits in: task its questions, approvals its
-requests. Each answers its list to the role alone, and `Asks { of }` asks each. The sidebar shows them on one line
-over Desk, so a program that registers its list is there, and no list of programs is kept anywhere. It stands apart
+requests. Each answers its list to the role alone, as it does its panels (`Notifier::asks`, or the query it named
+with `RegisterAsks`), and `Asks { of }` asks each. The sidebar shows them on one line over Desk, so a program that
+answers its list is there, and no list of programs is kept anywhere. It stands apart
 from `Panels` because a reader follows it all day: it moves only when something begins or ends to wait on the
 account. A row holds the question whole: `text` its title, `line` its words uncut, `who` asks, `at` since when, and
 `press` where one press can answer it. What an account ought to do some day, such as a task it owns, waits on it in

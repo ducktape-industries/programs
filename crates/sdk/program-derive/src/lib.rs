@@ -1,6 +1,7 @@
 //! `#[derive(Ask)]` on a program's `Query`: one type per variant, asked alone, each knowing the
 //! reply that answers it (`program::Ask`); `#[derive(Described)]` on its `Op` and `Query`: each
-//! variant as it tells an agent; and `calls!()`: the programs a crate's manifest links.
+//! variant as it tells an agent; `calls!()`: the programs a crate's manifest links; and
+//! `asks!()`: the traits it asks other programs by.
 mod calls;
 
 use proc_macro::TokenStream;
@@ -19,10 +20,17 @@ pub fn calls(input: TokenStream) -> TokenStream {
         .into()
 }
 
+#[proc_macro]
+pub fn asks(input: TokenStream) -> TokenStream {
+    calls::asked(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 #[proc_macro_derive(Ask, attributes(ask, answers))]
 pub fn derive_ask(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    asks(&input)
+    askable(&input)
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }
@@ -102,7 +110,7 @@ fn docs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
     attrs.iter().filter(|attr| attr.path().is_ident("doc"))
 }
 
-fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
+fn askable(input: &DeriveInput) -> syn::Result<Tokens> {
     let query = &input.ident;
     let Data::Enum(data) = &input.data else {
         return Err(Error::new_spanned(

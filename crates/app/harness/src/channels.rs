@@ -3,6 +3,7 @@
 use ::program::{Error, ExecCtx, QueryCtx, corrupt};
 pub(crate) use harness_contract::{BoundConversation, ThreadPlace};
 
+use messaging_trait::Address;
 use store::{Item, KeyCodec as _, PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{ALSO, MODEL_KEPT, THREADS};
@@ -19,7 +20,7 @@ pub(crate) const OPEN_FILL_DONE: Item<bool> = Item::new("open-at-done");
 
 pub(crate) fn bound_here(
     ctx: &QueryCtx,
-    at: ::conversations_contract::Address,
+    at: Address,
     page: &PageRequest,
 ) -> Result<PageResponse<BoundConversation>, Error> {
     let room = crate::rooms::of(&crate::place_names::address(ctx, at)?);
@@ -96,31 +97,19 @@ pub(crate) fn links_of(
 }
 
 fn works_on(ctx: &QueryCtx, network: &str, place: &Place) -> Option<String> {
-    use ::conversations_contract::{Query, Reply};
     let resource = match place {
         Place::Resource { .. } | Place::Part { .. } => place.resource(),
         Place::Channel { .. } | Place::Thread { .. } => return None,
     };
     let program = resource.program.clone();
-    let asked = Query::Label { resource };
-    let Ok(Reply::Label(Some(label))) = crate::place_names::ask(ctx, &asked) else {
-        return None;
-    };
+    let label = crate::messages::described(ctx, &Address::of(resource))
+        .ok()??
+        .label?;
     crate::buried::link_on(network, &program, &label.path)
 }
 
 fn worked_at(ctx: &QueryCtx, link: &str) -> Result<Option<String>, Error> {
-    let asked = ::conversations_contract::Query::LinkedAt {
-        link: link.to_owned(),
-    };
-    let named = match crate::place_names::ask(ctx, &asked)? {
-        ::conversations_contract::Reply::LinkedAt(named) => named,
-        other => {
-            let program = ::conversations_contract::PROGRAM;
-            return Err(::program::unexpected_reply(program, "LinkedAt", &other));
-        }
-    };
-    let Some((at, None)) = named else {
+    let Some((at, None)) = crate::messages::named(ctx, link)? else {
         return Ok(None);
     };
     let room = crate::rooms::of(&at);

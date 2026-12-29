@@ -18,6 +18,7 @@
 //! - `heard.rs`: what huddle hears of a room a call is held in
 //! - `queries.rs`: one function per question
 //! - `tests.rs`: the program natively over `::program::MockHost`
+mod by_trait;
 mod heard;
 mod program;
 mod queries;
@@ -44,10 +45,6 @@ pub const MAX_PEOPLE: usize = 16;
 
 /// The longest call id, in bytes.
 pub const MAX_CALL_ID: usize = 64;
-
-pub fn announced_as() -> Vec<u8> {
-    vec![16]
-}
 
 pub fn seat() -> Grant {
     Grant {

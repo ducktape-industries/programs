@@ -2,9 +2,10 @@
 //! each delivery's reply kept by `rules::replied`.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use subscriptions_trait::Hears;
 
 use crate::rules::{
-    Hears, announce, newest, replied, seed, subscribe, subscribers, undelivered, unsubscribe,
+    announce, newest, replied, seed, subscribe, subscribers, undelivered, unsubscribe,
 };
 use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, Reply};
@@ -13,7 +14,9 @@ pub struct Subscriptions;
 
 impl Program for Subscriptions {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[subscriptions_contract::ROLE];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Subscriptions: subscriptions_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     type Op = Op;
     type Query = Query;

@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, ProcessAsk, RunOutcome};
-use compute::{Body, Call, Offer, Op, Outcome};
+use compute::{Call, Job, Offer, Op, Outcome};
 use program::awaiting::{Step, resume, start};
 use program::{BlobId, Called, Error, MockHost, code};
 use serde_json::json;
@@ -178,7 +178,7 @@ fn offer() -> Offer {
 }
 
 fn read(body: serde_json::Value) -> Result<Workload, String> {
-    let body = Body::read(body.to_string().as_bytes())?;
+    let body = Job::read(body.to_string().as_bytes())?;
     Workload::read(body)
 }
 

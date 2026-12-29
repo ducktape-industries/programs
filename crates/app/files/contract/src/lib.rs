@@ -12,6 +12,7 @@ pub mod tables;
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use files_trait::{EntryInfo, Node, PUT_FOR};
 use std::collections::BTreeMap;
 pub use store::contents::Span;
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -34,8 +35,6 @@ pub use blob::parts::{KIND as CHUNK, Object as FileObj};
 pub const CHUNK_SIZE: u64 = blob::parts::SIZE;
 
 pub const FILE: &str = "file";
-
-pub const PUT_FOR: &str = "source.message";
 
 /// In a file's meta, the program its uploader lets take it out again: where a program's root keeps
 /// the file to whoever put it, that program may write it too.
@@ -295,30 +294,6 @@ pub enum Content {
     /// network holds, each [`CHUNK_SIZE`] but the last. Their bytes go up
     /// through the node's blob upload, apart from any transaction.
     Chunks { size: u64, chunks: Vec<BlobId> } = 1,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Node {
-    File { file: BlobId, size: u64, exec: bool },
-    Dir { tree: BlobId, entries: u64 },
-    Symlink { target: String },
-}
-
-impl Node {
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Node::File { .. } => "file",
-            Node::Dir { .. } => "dir",
-            Node::Symlink { .. } => "symlink",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct EntryInfo {
-    pub path: String,
-    pub node: Node,
-    pub meta: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

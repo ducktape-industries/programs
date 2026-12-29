@@ -1,7 +1,10 @@
 //! What a vault of an earlier version still keeps: its node seals it to the readers and deletes the
 //! file, its slot goes with the last, and its owner hears to change it.
+use ::program::implements::Called;
+use ::program::within::Sealed;
 use awaits_contract::{Op as Awaits, WorkEnd};
 use moves::walked;
+use notifier_trait::Reason;
 
 use super::*;
 use crate::state::{
@@ -94,19 +97,19 @@ fn has_a_slot(node: [u8; 32]) -> bool {
 }
 
 fn titles(world: &World) -> Vec<String> {
-    let query = notifications_contract::Query::LiveNotices {
+    let query = attribution::Query::LiveNotices {
         recipient: ALICE,
-        page: notifications_contract::PageRequest::first(8),
+        page: attribution::PageRequest::first(8),
     };
     let read = world.chain.query(NOTICES, &query).unwrap();
-    let notifications_contract::Reply::Notices(told) = read else {
+    let attribution::Reply::Notices(told) = read else {
         panic!("LiveNotices answers notices");
     };
-    let title = |notice: &notifications_contract::Notice| {
+    let title = |notice: &attribution::Notice| {
         let seq = notice.change.seq;
-        let worded = notifications_contract::Query::Worded { seq };
+        let worded = attribution::Query::Worded { seq };
         let read = world.chain.query(NOTICES, &worded).unwrap();
-        let notifications_contract::Reply::Worded(Some(worded)) = read else {
+        let attribution::Reply::Worded(Some(worded)) = read else {
             panic!("Worded answers the notice");
         };
         worded.words.unwrap().title
@@ -329,16 +332,26 @@ fn an_upgrade_tells_each_owner_whose_value_a_vault_keeps_and_takes_every_ask_awa
         let sent = sent.iter().filter(move |sent| sent.target == program);
         sent.map(|sent| sent.payload.clone()).collect::<Vec<_>>()
     };
-    let withdrawn = approvals_contract::Op::WithdrawChoice { key: "3".into() };
-    assert_eq!(to(APPROVALS), [abi::encode(&withdrawn)]);
-    let reports = to(NOTICES);
-    let told: notifications_contract::Op = abi::decode(&reports[0]).unwrap();
-    let notifications_contract::Op::ReportWorded { report, .. } = told else {
+    let taken_back = approvals_trait::Op::Settle {
+        key: "3".into(),
+        settled: approvals_trait::Settled::TakenBack,
+    };
+    let sealed = Sealed::of::<approvals_trait::Op>(&taken_back);
+    assert_eq!(to(APPROVALS), [sealed.bytes()]);
+    let told = to(NOTICES).into_iter().flat_map(|payload| {
+        let told = Called::opened::<notifications_trait::Op, _>(&payload);
+        let Some(notifications_trait::Op::Report { reports }) = told else {
+            panic!("{told:?}");
+        };
+        reports
+    });
+    let mut told: Vec<_> = told.flat_map(|report| report.relations).collect();
+    told.dedup();
+    let [told] = told.as_slice() else {
         panic!("{told:?}");
     };
-    assert_eq!(report.relations[0].recipient, ALICE);
-    let in_a_vault = notifications_contract::Reason::Defined(IN_VAULT.into());
-    assert_eq!(report.relations[0].reason, in_a_vault);
+    assert_eq!(told.recipient, ALICE);
+    assert_eq!(told.reason, Reason::Defined(IN_VAULT.into()));
     let left = |prefix: &str| {
         let kept = world.read().scan(::program::Range::prefix(prefix));
         kept.len()

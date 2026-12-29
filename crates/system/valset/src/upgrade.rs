@@ -12,6 +12,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["asked-newest/"], after, 200))
     })
     .out_of(&["asked-newest/"]),
+    Move::new("number of the last report let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["reports"], after, 1))
+    })
+    .out_of(&["reports"]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

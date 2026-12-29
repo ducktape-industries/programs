@@ -1,7 +1,7 @@
 //! A thread five newer posts were started since a person last wrote in it takes no post of an agent:
 //! its answer lands at the top level with the thread's link, which settles what it owed there and
 //! hands the turn back to where the thread is heard; a page's block goes by the same rule.
-use super::places::{channel, opened_at};
+use super::covers::{job, opened_for, seat_work, takes_in};
 use super::schedule::{answered, refused, schemed, succeeded, turn};
 use super::*;
 use crate::buried::NEWER_POSTS;
@@ -270,32 +270,24 @@ fn one_answer_above_several_buried_threads_reaches_each_conversation_that_asked(
     }
 }
 
-fn task_covers_the_thread(world: &World) {
-    channel(world, "task");
+fn task_covers_the_thread(world: &mut World) {
+    seat_work(world);
     world.post_owing(ADA, "general", "m1", "the build is red");
-    let covers = Op::Covers {
-        resource: chat::room("task"),
-        place: Place::Thread {
-            channel: "general".into(),
-            root: 1,
-        },
-        covered: true,
-    };
-    let its_own = Origin::Program(chat::PROGRAM.into());
-    world.chain.submit(its_own, PROGRAM, &covers).unwrap();
+    takes_in(world, "task", "general", Some(1));
 }
 
 #[test]
 fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
-    let world = linked();
-    let chain = &world.chain;
+    let mut world = linked();
     let chief = another_agent(&world, "Chief");
-    task_covers_the_thread(&world);
+    task_covers_the_thread(&mut world);
+    let chain = &world.chain;
     let asking = opened(
         &world,
         chief,
-        Place::Channel {
-            channel: "task".into(),
+        Place::Resource {
+            resource: job("task"),
+            root: None,
         },
     );
     let ask = format!("<@{}> is it fixed?", world.agent);
@@ -316,10 +308,10 @@ fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
 
 #[test]
 fn a_conversation_bound_elsewhere_answers_above_the_thread_it_heard_and_nowhere_else() {
-    let world = linked();
+    let mut world = linked();
+    task_covers_the_thread(&mut world);
     let chain = &world.chain;
-    task_covers_the_thread(&world);
-    let work = opened_at(&world, "task");
+    let work = opened_for(&world, "task");
     in_thread(&world, ADA, "m2", &format!("<@{}> fix it", world.agent));
     assert!(heard(chain, work, "fix it"));
     chain.at(2, 0);

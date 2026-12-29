@@ -8,12 +8,12 @@ fn beside_a_workspace() -> Env {
     let env = ada();
     let roles = (env.roles.iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
-        .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+        .chain([(hierarchy_trait::NAME.to_owned(), WORKSPACE.to_owned())])
         .collect();
     Env { roles, ..env }
 }
 
-fn told_the_workspace(host: &MockHost) -> Vec<hierarchy::Op> {
+fn told_the_workspace(host: &MockHost) -> Vec<hierarchy_trait::Op> {
     (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == WORKSPACE)
         .map(|emitted| {
@@ -21,7 +21,7 @@ fn told_the_workspace(host: &MockHost) -> Vec<hierarchy::Op> {
                 emitted.as_its_emitter(),
                 "files tells the workspace as itself"
             );
-            abi::decode(&emitted.message.payload).unwrap()
+            hierarchy_trait::mock::told(&emitted.message.payload)
         })
         .collect()
 }
@@ -36,7 +36,7 @@ fn a_removed_path_is_ended_and_a_moved_one_carried_to_its_new_path_with_the_work
     let host = host();
     let made = vec![put(&host, "/shared/a", "a"), put(&host, "/shared/b", "b")];
     let base = commit(&host, beside_a_workspace(), None, made).unwrap();
-    assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
+    assert_eq!(told_the_workspace(&host), Vec::<hierarchy_trait::Op>::new());
     let gone = vec![
         Change::Remove {
             path: "/shared/a".into(),
@@ -52,8 +52,8 @@ fn a_removed_path_is_ended_and_a_moved_one_carried_to_its_new_path_with_the_work
     assert_eq!(
         told_the_workspace(&host),
         [
-            hierarchy::Op::End { addresses },
-            hierarchy::Op::Moved { moves }
+            hierarchy_trait::Op::Ended(addresses),
+            hierarchy_trait::Op::Moved(moves)
         ]
     );
 }
@@ -67,7 +67,7 @@ fn a_commit_tells_the_workspace_its_removals_and_moves_in_step_order() {
         put(&host, "/shared/b", "b"),
     ];
     let base = commit(&host, beside_a_workspace(), None, made).unwrap();
-    assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
+    assert_eq!(told_the_workspace(&host), Vec::<hierarchy_trait::Op>::new());
     let steps = vec![
         Change::Remove {
             path: "/shared/a/f".into(),
@@ -87,15 +87,9 @@ fn a_commit_tells_the_workspace_its_removals_and_moves_in_step_order() {
     assert_eq!(
         told_the_workspace(&host),
         [
-            hierarchy::Op::End {
-                addresses: vec![address("shared/a/f"), address("shared/b")]
-            },
-            hierarchy::Op::Moved {
-                moves: vec![(address("shared/a"), address("shared/c"))]
-            },
-            hierarchy::Op::End {
-                addresses: vec![address("shared/c/g")]
-            },
+            hierarchy_trait::Op::Ended(vec![address("shared/a/f"), address("shared/b")]),
+            hierarchy_trait::Op::Moved(vec![(address("shared/a"), address("shared/c"))]),
+            hierarchy_trait::Op::Ended(vec![address("shared/c/g")]),
         ]
     );
 }

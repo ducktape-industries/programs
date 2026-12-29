@@ -1,5 +1,7 @@
 //! The `quickchat` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+#![allow(deprecated)]
+
 mod discussed;
 pub mod examples;
 pub mod view;
@@ -34,7 +36,7 @@ pub struct Title {
 impl Title {
     /// What a quickchat asked with `blocks` is called until a peer names it: their first line. Whoever
     /// shows one it just asked, before reading it, titles it by this too.
-    pub fn of_a_question(blocks: &[conversations_contract::Block]) -> Option<Self> {
+    pub fn of_a_question(blocks: &[messaging_trait::Block]) -> Option<Self> {
         let text = blocks.iter().find_map(first_line_of)?;
         Some(Title {
             text,
@@ -43,8 +45,8 @@ impl Title {
     }
 }
 
-fn first_line_of(block: &conversations_contract::Block) -> Option<String> {
-    let said = conversations_contract::plain_text(std::slice::from_ref(block));
+fn first_line_of(block: &messaging_trait::Block) -> Option<String> {
+    let said = messaging_trait::plain_text(std::slice::from_ref(block));
     let line = said.lines().map(str::trim).find(|line| !line.is_empty());
     line.map(str::to_owned)
 }
@@ -82,7 +84,7 @@ impl QuickchatRow {
     "One light conversation between a person and an agent, opened at once with nothing to set up. Reach for it to put a question to an agent (ask) where a room would be too much; a talk others join or find later belongs in a room (chat). Nobody joins one later and only its two are shown it, though its words are public on the chain like every plain message, so no secret goes in it. Answering in one, name it with retitle after your first answer, and again only when what it is about has clearly changed: its person finds it by that title. Once they name it themselves, the name is theirs."
 )]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and say nothing yet, for a sender who writes the first message afterwards; to ask something send ask, which does both. Any account, in its own name alone. It is called New quickchat until one of its two names it. A person's first message there wakes the agent, an agent's only by tagging it. Refused for an account that is no agent harness runs; an agent that does not answer you is not refused, and stays silent. Returns the quickchat's number.", returns = u64, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and say nothing yet, for a sender who writes the first message afterwards; to ask something send ask, which does both. Any account, in its own name alone. It is called New quickchat until one of its two names it. A person's first message there wakes the agent, an agent's only by tagging it. Refused for an account that is no agent; one that does not answer you is not refused, and stays silent. Returns the quickchat's number.", returns = u64, example = crate::examples::open)]
     Open { agent: AccountNumber },
     #[tool_op(ends = at_once, description = "Name a quickchat, by its opener or its agent: a few words of what it is about, in its person's language, since that is how they find it in their list. Refused when blank, and from the agent once the opener has named it. The name it has already changes nothing.", example = crate::examples::retitle)]
     Retitle {
@@ -93,15 +95,16 @@ pub enum Op {
     Ask {
         agent: AccountNumber,
         message_id: String,
-        blocks: Vec<conversations_contract::Block>,
+        blocks: Vec<messaging_trait::Block>,
     },
-    #[tool_op(ends = at_once, description = "Nobody has to send this: quickchat tells conversations of its hooks itself, as it first runs and at each new code. It tells them once more, which changes nothing that stands. Any account.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Nobody has to send this: it does nothing. Whoever keeps the conversations asks quickchat about each one as it needs to, so nothing is told ahead; an older sender is not refused. Any account.")]
+    #[deprecated(note = "whoever keeps the conversations asks quickchat about each one")]
     Register,
     #[tool_op(ends = at_once, description = "Ask as ask does, where a screen or a program puts the question for somebody and shows them the answer itself, as Tidy up in the sidebar does: the quickchat stands on the agent's list and stays off the asker's own (mine), which holds what they asked themselves. Everything else is as ask has it, the number returned at once and what is refused included. Any account, in its own name alone.", returns = u64, example = crate::examples::ask_aside)]
     AskAside {
         agent: AccountNumber,
         message_id: String,
-        blocks: Vec<conversations_contract::Block>,
+        blocks: Vec<messaging_trait::Block>,
     },
 }
 
@@ -130,7 +133,7 @@ pub enum Query {
     #[ask(Reply::Titles(Vec<(QuickchatId, Option<String>)>))]
     #[tool_query(description = "The titles of several quickchats at once, in the order asked: null for one that has none yet. One that does not exist, or that you neither opened nor are the agent of, is left out.", example = crate::examples::titles)]
     Titles { quickchats: Vec<QuickchatId> },
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: who reads and who posts in a quickchat, its opener and its agent alone. Null where there is no such quickchat, and to an asker that is neither of them.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::MayPost(bool))]
@@ -140,10 +143,10 @@ pub enum Query {
         id: String,
         sender: Principal,
     },
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: a quickchat's title, New quickchat until it has one, and its link path, [n]. Null to an asker that is neither of its two.", example = crate::examples::label)]
     Label { kind: String, id: String },
-    #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
+    #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
     #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so what the person who opened it writes there gives the agent the turn without a tag. Null where there is no such quickchat, and to an asker that is neither of its two.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
     #[ask(Reply::Listed(Vec<QuickchatRow>))]
@@ -162,10 +165,10 @@ pub enum Reply {
     Quickchat(Option<QuickchatRow>),
     Quickchats(PageResponse<QuickchatRow>),
     Titles(Vec<(QuickchatId, Option<String>)>),
-    Discussable(Option<conversations_contract::Access>),
+    Discussable(Option<resource_trait::before::Access>),
     MayPost(bool),
-    Label(Option<conversations_contract::Label>),
-    Hearing(Option<conversations_contract::Hearing>),
+    Label(Option<resource_trait::Label>),
+    Hearing(Option<resource_trait::Hearing>),
     Listed(Vec<QuickchatRow>),
     LinkPreviews(::store::labels::Labels),
 }

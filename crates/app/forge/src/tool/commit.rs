@@ -8,10 +8,10 @@ use crate::made_from::ThroughSquashes;
 use crate::objects::ObjectStore;
 use crate::{Bounds, EntryKind, Query, Reply, Repo};
 use ::program::{
-    BlobId, Ctx, Error, ExecCtx, HashKind, all, capacity, code, invalid, not_found, stale,
-    unauthorized, wrong_state,
+    Ctx, Error, ExecCtx, HashKind, all, capacity, code, invalid, not_found, stale, unauthorized,
+    wrong_state,
 };
-use files_contract::{EntryInfo, Node};
+use files_trait::{EntryInfo, Node, Snapshot, Which, listed, read_all, resolved, stat};
 use forge_ci_contract::WORKFLOWS;
 use gitcore::merge::{Base, Clash, Conflict};
 use gitcore::walk::merge_bases;
@@ -22,7 +22,6 @@ use serde_json::{Value, json};
 
 use super::{ask, commit_of, every, named, revision};
 use ::program::unexpected_reply;
-use files_contract::client::{beneath, read_all, resolved, snapshot, stat};
 use text_reads::edits::{applied, steps};
 
 type Objects = BTreeMap<Oid, Object>;
@@ -362,7 +361,7 @@ async fn put_of(
     ctx: &Ctx,
     path: String,
     entry: EntryInfo,
-    at: Option<BlobId>,
+    at: Option<Snapshot>,
 ) -> Result<Option<Put>, Error> {
     let (mode, bytes) = match entry.node {
         Node::File { exec, .. } => {
@@ -383,15 +382,15 @@ async fn sourced(
     ctx: &Ctx,
     path: &str,
     source: &str,
-    at: Option<BlobId>,
+    at: Option<Snapshot>,
 ) -> Result<Vec<Put>, Error> {
     let source = match source.trim_end_matches('/') {
         "" => "/",
         trimmed => trimmed,
     };
-    let Some(entry) = stat(ctx, source, at.as_ref())? else {
+    let Some(entry) = stat(ctx, source, at)? else {
         let read = at.map_or("files holds nothing yet".to_owned(), |id| {
-            format!("at snapshot {}", abi::hex(id.digest()))
+            format!("at snapshot {}", abi::hex(id.id().digest()))
         });
         return Err(not_found(format!(
             "there is no file or directory at {source} in files ({read})"
@@ -406,13 +405,9 @@ async fn sourced(
         dir => format!("{dir}/"),
     };
     let mut puts = Vec::new();
-    for entry in beneath(ctx, &prefix, at.as_ref())? {
+    for entry in listed(ctx, Which::Beneath(prefix.clone()), at)? {
         let Some(inside) = entry.path.strip_prefix(&prefix) else {
-            return Err(unexpected_reply(
-                files_contract::PROGRAM,
-                "Find",
-                &entry.path,
-            ));
+            return Err(unexpected_reply(files_trait::NAME, "List", &entry.path));
         };
         let path = under(path, inside);
         puts.push(put_of(ctx, path, entry, at));
@@ -447,7 +442,7 @@ async fn gathered(
     files: Vec<FileArg>,
     snapshot_arg: &Option<String>,
 ) -> Result<Gathered, Error> {
-    let named = snapshot(snapshot_arg)?;
+    let named = snapshot_arg.as_deref().map(str::parse).transpose()?;
     let at = match files.iter().any(|file| file.source.is_some()) {
         true => resolved(ctx, named)?,
         false => named,

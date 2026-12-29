@@ -1,21 +1,106 @@
+//! A resource whose program takes a place in for it: whoever is bound to the resource whole hears and
+//! speaks there, after one bound to the place itself, and hears a message there once.
 use super::places::{channel, opened_at};
-use super::schedule::{refused, schemed, succeeded, turn};
+use super::schedule::{refused, schemed_and_linked, succeeded, turn};
 use super::*;
+use ::program::{Program, QueryCtx};
+use resource_trait::{Access, Address, Described, Hearing, Level, Resource, Resources, What};
+use store::Item;
 
-fn room(channel: &str) -> Place {
-    Place::Channel {
-        channel: channel.into(),
+pub(super) const WORK: &str = "work";
+/// Kinds of a thing whose id begins with the number of the agent it is with.
+const TALK: &str = "talk";
+const DIRECT: &str = "direct";
+const TAKES: Item<Vec<(Address, Resource)>> = Item::new("takes");
+
+pub(super) struct Work;
+
+impl Program for Work {
+    const NAME: &'static str = WORK;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Work: resource_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
     }
 }
 
-fn covers(world: &World, by: &str, place: Place, covered: bool) -> Result<Vec<u8>, Error> {
-    let op = Op::Covers {
-        resource: chat::room(by),
-        place,
-        covered,
+impl Resources for Work {
+    fn access(_: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+        let with = id.split('-').next().and_then(|with| with.parse().ok());
+        let hearing = with.map(|agent| Hearing {
+            owner: Some(agent),
+            level: Level::All,
+        });
+        Ok(Some(match kind {
+            TALK | DIRECT => Access {
+                hearing,
+                apart: kind == TALK,
+                ..Access::OPEN
+            },
+            _ => Access::OPEN,
+        }))
+    }
+
+    fn describe(_: &QueryCtx, _: What) -> Result<Option<Described>, Error> {
+        Ok(None)
+    }
+
+    fn taken_in(ctx: &QueryCtx, at: &[Address]) -> Result<Vec<(Address, Resource)>, Error> {
+        let mut takes = TAKES.get(ctx)?.unwrap_or_default();
+        takes.retain(|(address, _)| at.contains(address));
+        Ok(takes)
+    }
+}
+
+pub(super) fn job(id: &str) -> Resource {
+    Resource::new(WORK, "job", id)
+}
+
+fn worked() -> World {
+    let mut world = schemed_and_linked();
+    seat_work(&mut world);
+    greeted(&world);
+    world
+}
+
+pub(super) fn seat_work(world: &mut World) {
+    world.chain.seat::<Work>(WORK);
+    let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    crate::covers::GIVERS.insert(&ctx, &WORK.to_owned());
+}
+
+pub(super) fn takes_in(world: &World, by: &str, channel: &str, root: Option<u64>) {
+    let ctx = world.chain.host(WORK).exec(world.chain.env(WORK));
+    let mut takes = TAKES.get(&ctx).unwrap().unwrap_or_default();
+    takes.push((Address::in_thread(chat::room(channel), root), job(by)));
+    TAKES.put(&ctx, &takes);
+}
+
+pub(super) fn opened_for(world: &World, by: &str) -> u64 {
+    let open = Op::OpenThread {
+        agent: world.agent,
+        place: Place::Resource {
+            resource: job(by),
+            root: None,
+        },
     };
-    let its_own = ::program::Origin::Program(chat::PROGRAM.into());
-    world.chain.submit(its_own, PROGRAM, &op)
+    abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
+}
+
+fn asks_at(world: &World, by: &str, id: &str, text: &str) {
+    let op = ::conversations::Op::PostText {
+        at: Address::of(job(by)),
+        message_id: id.into(),
+        text: text.into(),
+    };
+    let chain = &world.chain;
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &op)
+        .unwrap();
 }
 
 fn heard(chain: &MockChain, thread: u64, words: &str) -> bool {
@@ -46,7 +131,7 @@ fn reply(world: &World, channel: &str, id: &str, root: u64, text: &str) {
 
 fn notice_of(world: &World, at: &str, id: &str, link: Option<String>, detail: &str) {
     let op = ::conversations::Op::Notify {
-        at: ::conversations::Address::of(chat::room(at)),
+        at: Address::of(job(at)),
         message_id: id.into(),
         notice: ::conversations::Notice {
             kind: "task".into(),
@@ -67,55 +152,92 @@ fn notice_of(world: &World, at: &str, id: &str, link: Option<String>, detail: &s
 }
 
 fn message_link(channel: &str, seq: u64) -> String {
-    let chain = ducklink::ChainId::of("testnet", &[7; 32]).unwrap();
+    let chain = ducklink::ChainId::of("net", &[0x11; 32]).unwrap();
     let at = ::conversations::Address::of(chat::room(channel));
     let tail = ::conversations::link::path(&at, Some(seq));
     let link = ducklink::Link::new(chain, ::conversations::PROGRAM, tail).unwrap();
     link.to_string()
 }
 
+fn says_to_the_agent(world: &World, kind: &str, which: &str, text: &str) {
+    let with = Resource::new(WORK, kind, &format!("{}-{which}", world.agent));
+    let op = ::conversations::Op::PostText {
+        at: Address::of(with),
+        message_id: text.replace(' ', "-"),
+        text: text.into(),
+    };
+    let to = ::conversations::PROGRAM;
+    world.chain.submit(signed(ADA), to, &op).unwrap();
+}
+
 #[test]
-fn only_a_resources_own_program_says_what_it_covers_and_saying_it_again_changes_nothing() {
-    let world = schemed();
+fn each_talk_with_the_agent_alone_has_a_conversation_of_its_own_from_its_first_words() {
+    let world = worked();
     let chain = &world.chain;
-    let op = Op::Covers {
-        resource: chat::room("task"),
-        place: room("eng"),
-        covered: true,
+    let [canonical] = world.threads().try_into().unwrap();
+    says_to_the_agent(&world, DIRECT, "a", "in a direct room");
+    assert_eq!(
+        world.threads().len(),
+        1,
+        "a direct room has none of its own"
+    );
+    assert!(heard(chain, canonical.id, "in a direct room"));
+
+    says_to_the_agent(&world, TALK, "a", "the first question");
+    says_to_the_agent(&world, TALK, "b", "another question");
+    says_to_the_agent(&world, TALK, "a", "and then");
+    let hears = |words: &str| -> Vec<u64> {
+        let threads = world.threads().into_iter().map(|row| row.id);
+        threads.filter(|id| heard(chain, *id, words)).collect()
     };
-    let refused = chain.submit(signed(ADA), PROGRAM, &op).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
-    let rows = || {
-        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-        let by = room("task").key();
-        let covers = crate::covers::COVERS;
-        let covered = crate::covers::COVERED;
-        let at = covered
-            .scan(&ctx, covered.prefix_of(&room("eng").key()))
-            .unwrap();
-        (
-            covers.scan(&ctx, covers.prefix_of(&by)).unwrap().len(),
-            at.len(),
-        )
+    let first = hears("the first question");
+    let other = hears("another question");
+    assert_eq!((first.len(), other.len()), (1, 1));
+    assert_ne!(first, other);
+    assert!(!first.contains(&canonical.id) && !other.contains(&canonical.id));
+    assert_eq!(hears("and then"), first);
+    assert_eq!(world.threads().len(), 3);
+}
+
+#[test]
+fn a_quickchat_is_answered_out_of_a_conversation_of_its_own_that_its_two_people_alone_read() {
+    let mut world = worked();
+    world.chain.seat::<quickchat::Quickchat>(quickchat::PROGRAM);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: quickchat::PROGRAM.into(),
     };
-    assert_eq!(rows(), (0, 0));
-    covers(&world, "task", room("eng"), true).unwrap();
-    covers(&world, "task", room("eng"), true).unwrap();
-    assert_eq!(rows(), (1, 1));
-    covers(&world, "task", room("eng"), false).unwrap();
-    covers(&world, "task", room("eng"), false).unwrap();
-    assert_eq!(rows(), (0, 0));
+    let registered = abi::kernel::Ask::Identity(register);
+    world.chain.kernel(identity::PROGRAM, registered).unwrap();
+    let chain = &world.chain;
+    let [canonical] = world.threads().try_into().unwrap();
+    let asks = |id: &str, words: &str| -> u64 {
+        let op = quickchat::Op::Ask {
+            agent: world.agent,
+            message_id: id.into(),
+            blocks: ::conversations::parse_message(words),
+        };
+        chain.submit(signed(ADA), quickchat::PROGRAM, &op).unwrap();
+        let threads = world.threads().into_iter().map(|row| row.id);
+        let hears: Vec<u64> = threads.filter(|id| heard(chain, *id, words)).collect();
+        let [thread] = hears.try_into().unwrap();
+        thread
+    };
+    let pay = asks("q1", "do I earn too little");
+    let harbor = asks("q2", "is the harbor open");
+    assert!(pay != harbor && ![pay, harbor].contains(&canonical.id));
+    let reads =
+        |reader: &[u8]| super::sight::read_by(&world, reader, pay).contains("do I earn too little");
+    assert!(reads(ADA));
+    assert!(!reads(BO));
 }
 
 #[test]
 fn a_covered_place_is_heard_by_the_conversation_bound_to_its_resource_after_a_closer_binding() {
-    let world = schemed();
+    let world = worked();
     let chain = &world.chain;
-    greeted(&world);
-    channel(&world, "task");
     channel(&world, "eng");
-    let task = opened_at(&world, "task");
-    covers(&world, "task", room("eng"), true).unwrap();
+    let task = opened_for(&world, "task");
+    takes_in(&world, "task", "eng", None);
     let said = format!("<@{}> a review in eng", world.agent);
     world.post(ADA, "eng", "e1", &said);
     assert!(heard(chain, task, "a review in eng"));
@@ -127,11 +249,7 @@ fn a_covered_place_is_heard_by_the_conversation_bound_to_its_resource_after_a_cl
         "a binding of the place wins a tie"
     );
     assert!(!heard(chain, task, "eng has its own"));
-    let thread = Place::Thread {
-        channel: "eng".into(),
-        root: 1,
-    };
-    covers(&world, "task", thread, true).unwrap();
+    takes_in(&world, "task", "eng", Some(1));
     reply(&world, "eng", "e3", 1, "in the review's thread");
     assert!(
         heard(chain, task, "in the review's thread"),
@@ -141,18 +259,17 @@ fn a_covered_place_is_heard_by_the_conversation_bound_to_its_resource_after_a_cl
 }
 
 #[test]
-fn a_conversation_posts_where_its_resource_covers_even_where_another_is_bound_and_nowhere_else() {
-    let world = schemed();
+fn a_conversation_posts_where_its_resource_takes_a_place_in_even_where_another_is_bound_and_nowhere_else()
+ {
+    let world = worked();
     let chain = &world.chain;
-    greeted(&world);
-    channel(&world, "task");
     channel(&world, "eng");
     channel(&world, "ops");
     opened_at(&world, "eng");
-    let task = opened_at(&world, "task");
-    covers(&world, "task", room("eng"), true).unwrap();
+    let task = opened_for(&world, "task");
+    takes_in(&world, "task", "eng", None);
     let ask = format!("<@{}> answer in eng", world.agent);
-    world.post(ADA, "task", "t1", &ask);
+    asks_at(&world, "task", "t1", &ask);
     let post = |id: &str, channel: &str| {
         let at = json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": channel }, "anchor": [] });
         let op = json!({ "post_text": { "at": at, "message_id": id, "text": "done" } });
@@ -167,14 +284,12 @@ fn a_conversation_posts_where_its_resource_covers_even_where_another_is_bound_an
 
 #[test]
 fn a_message_heard_through_coverage_and_the_notice_naming_it_reach_the_conversation_once() {
-    let world = schemed();
+    let world = worked();
     let chain = &world.chain;
-    greeted(&world);
-    channel(&world, "task");
     channel(&world, "eng");
     channel(&world, "ops");
-    let task = opened_at(&world, "task");
-    covers(&world, "task", room("eng"), true).unwrap();
+    let task = opened_for(&world, "task");
+    takes_in(&world, "task", "eng", None);
     world.post(ADA, "eng", "e1", &format!("<@{}> a review", world.agent));
     assert!(heard(chain, task, "a review"));
     let told = Some(message_link("eng", 1));
@@ -196,12 +311,10 @@ fn a_message_heard_through_coverage_and_the_notice_naming_it_reach_the_conversat
 
 #[test]
 fn a_notice_naming_a_message_the_agent_reads_brings_that_message_with_it() {
-    let world = schemed();
+    let world = worked();
     let chain = &world.chain;
-    greeted(&world);
-    channel(&world, "task");
     channel(&world, "ops");
-    let task = opened_at(&world, "task");
+    let task = opened_for(&world, "task");
     let said = format!("<@{}> the release is out", world.agent);
     world.post(ADA, "ops", "o1", &said);
     assert!(!heard(chain, task, "the release is out"));
@@ -245,13 +358,11 @@ fn edit(world: &World, channel: &str, seq: u64, text: &str) {
 
 #[test]
 fn a_covered_message_edited_wakes_no_one_and_only_its_notice_pairs_with_it() {
-    let world = schemed();
+    let world = worked();
     let chain = &world.chain;
-    greeted(&world);
-    channel(&world, "task");
     channel(&world, "eng");
-    let task = opened_at(&world, "task");
-    covers(&world, "task", room("eng"), true).unwrap();
+    let task = opened_for(&world, "task");
+    takes_in(&world, "task", "eng", None);
     world.post(ADA, "eng", "e1", &format!("<@{}> a review", world.agent));
     assert!(heard(chain, task, "a review"));
     edit(&world, "eng", 1, "a review, for no one yet");
@@ -268,13 +379,11 @@ fn a_covered_message_edited_wakes_no_one_and_only_its_notice_pairs_with_it() {
 
 #[test]
 fn a_turn_heard_through_coverage_works_where_it_was_heard() {
-    let world = schemed();
+    let world = worked();
     let chain = &world.chain;
-    greeted(&world);
-    channel(&world, "task");
     channel(&world, "eng");
-    let task = opened_at(&world, "task");
-    covers(&world, "task", room("eng"), true).unwrap();
+    let task = opened_for(&world, "task");
+    takes_in(&world, "task", "eng", None);
     let said = format!("<@{}> a review in eng", world.agent);
     world.post(ADA, "eng", "e1", &said);
     assert!(heard(chain, task, "a review in eng"));

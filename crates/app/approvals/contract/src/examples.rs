@@ -164,7 +164,7 @@ pub(crate) fn link_standings() -> Query {
 }
 
 pub(crate) fn words() -> Query {
-    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    use notifier_trait::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
     Query::Words {
         change: Box::new(Reported(Change {
             seq: 12,
@@ -217,14 +217,14 @@ pub(crate) fn choice() -> Query {
 }
 
 pub(crate) fn asks() -> Query {
-    Query::Asks(notifications_contract::PanelsFor {
+    Query::Asks(notifier_trait::PanelsFor {
         account: 18,
         rows: 20,
     })
 }
 
 pub(crate) fn panels() -> Query {
-    Query::Panels(notifications_contract::PanelsFor {
+    Query::Panels(notifier_trait::PanelsFor {
         account: 18,
         rows: 3,
     })

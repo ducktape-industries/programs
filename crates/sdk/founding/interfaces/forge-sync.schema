@@ -330,6 +330,11 @@
               15,
               "Unstage",
               "Op__Unstage"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1525,6 +1530,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ]
+          ]
         }
       }
     ],

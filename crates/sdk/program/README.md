@@ -126,11 +126,14 @@ writes a view reads as soon as its node predicts them; the writes of any other o
 against (its own contract is held to say what it answers, and to link no contract the program
 leaves out), packed as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
-`Callee::Program` by name. What of that a code cannot run without is its `Program::REQUIRES`, packed
+`Callee::Program` by name. Each role whose trait it links and does not implement itself is there too, with an
+interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits"). What of that a code cannot run without is its `Program::REQUIRES`, packed
 as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
 what it reaches through a role, whichever program fills it, and by id only a program it calls by
 that id. The same section states the roles the program itself fills (`Stated::fills`): those of
-`Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks, and those of them it takes from
+`Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks and each role whose trait
+`Program::IMPLEMENTS` names, the traits it asks others by with the versions it knows (`Stated::asks`, from
+`Program::ASKS`; [docs/roles.md](../../../docs/roles.md), "Traits"), and those protocol roles it takes from
 every linked network (`Stated::every_link`, from the entry's `every_link`), which crosspond opens with
 no port. A protocol role is stated there alone, and a `FILLS` that names one does not compile. A reader built before a kind of statement
 passes over it. `schema::judge` lets code go live beside an absent callee it does not need

@@ -1,61 +1,45 @@
-//! conversations as forge meets it: it keeps every op forge sends, so a test reads what was told.
-use conversations::{Address, Notice};
-use program::{Error, ExecCtx, QueryCtx};
-use store::Item;
+//! What a change's conversation was told, as the program in the messaging role took it.
+use messaging_trait::{Address, Notice, Op, Resource, Said};
+use other_messaging::Board;
 
 use super::*;
 
-const HEARD: Item<Vec<conversations::Op>> = Item::new("heard");
+pub const TALK: &str = "ducktape-industries/conversations";
 
-pub struct Talk;
-
-impl Program for Talk {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = ();
-    type Reply = Vec<conversations::Op>;
-
-    fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
-        ctx.sent_by(forge::PROGRAM)?;
-        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-        heard.push(op);
-        HEARD.put(ctx, &heard);
-        Ok(())
-    }
-
-    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<conversations::Op>, Error> {
-        Ok(HEARD.get(ctx)?.unwrap_or_default())
-    }
+pub fn seat(sandbox: &mut MemorySandbox) {
+    sandbox.chain.seat::<Board>(TALK);
+    sandbox.chain.register(TALK, 904);
 }
 
-pub fn heard(sandbox: &MemorySandbox) -> Vec<conversations::Op> {
-    sandbox.chain.query(conversations::PROGRAM, &()).unwrap()
+pub fn heard(sandbox: &MemorySandbox) -> Vec<Op> {
+    other_messaging::took(&sandbox.chain, TALK)
 }
 
 pub struct Told {
     pub at: Address,
     pub message_id: String,
     pub notice: Notice,
-    pub by: Option<Principal>,
+    pub by: Option<u64>,
     pub text: Option<String>,
 }
 
-pub fn told(ops: &[conversations::Op]) -> Vec<Told> {
-    let notified = ops.iter().filter_map(|op| match op {
-        conversations::Op::Notify {
-            at,
-            message_id,
-            notice,
-            by,
-            text,
-        } => Some(Told {
-            at: at.clone(),
-            message_id: message_id.clone(),
-            notice: notice.clone(),
-            by: by.clone(),
-            text: text.clone(),
-        }),
+pub fn told(ops: &[Op]) -> Vec<Told> {
+    let notices = ops.iter().filter_map(|op| match op {
+        Op::Post(post) => match &post.said {
+            Said::Notice { notice, text, by } => Some(Told {
+                at: post.at.clone(),
+                message_id: post.message_id.clone(),
+                notice: notice.clone(),
+                by: *by,
+                text: text.clone(),
+            }),
+            Said::Blocks(_) => None,
+        },
         _ => None,
     });
-    notified.collect()
+    notices.collect()
+}
+
+pub fn change_one(repo: &str) -> Resource {
+    forge::change_conversation(forge::PROGRAM, repo, 1)
 }

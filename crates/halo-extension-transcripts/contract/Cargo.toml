@@ -11,3 +11,4 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # `#[derive(Described)]`: each op and query told to agents with an example
 program = { path = "../../sdk/program" }
+transcripts-trait = { path = "../../traits/transcripts" }

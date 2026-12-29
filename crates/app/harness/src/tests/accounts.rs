@@ -1,5 +1,7 @@
 //! What harness keeps of the accounts model answers a service from: the account a conversation
 //! names first, the route and answerers each answer moves, and a wait for a reset.
+use model_trait::Answering;
+
 use super::*;
 use model_wire::{Block, Class, Event, Lane, Stop};
 
@@ -417,14 +419,11 @@ fn an_account_being_checked_allows_submission_without_counting_as_a_destination(
     chain.submit(signed(ADA), model::PROGRAM, &pending).unwrap();
     let state = || {
         let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-        let ready = crate::turns::ready(&ctx, SERVICE).unwrap();
-        let served = crate::turns::served(&ctx, SERVICE).unwrap();
-        let submits = matches!(served, crate::turns::Served::Asked);
-        (ready, submits)
+        model_trait::answering(&ctx, SERVICE, None).unwrap()
     };
-    assert_eq!(state(), (0, true));
+    assert_eq!(state(), Answering::Later);
     holds_account(chain, SERVICE, ACCOUNT, true);
-    assert_eq!(state(), (0, false));
+    assert_eq!(state(), Answering::Never);
     holds_account(chain, SERVICE, ACCOUNT, false);
-    assert_eq!(state(), (1, true));
+    assert_eq!(state(), Answering::Now(1));
 }

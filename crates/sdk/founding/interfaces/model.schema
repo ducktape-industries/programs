@@ -2643,6 +2643,11 @@
               44,
               "OpenLanes",
               "Op__OpenLanes"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -7871,10 +7876,6 @@
                 "()"
               ],
               [
-                "reports",
-                "u64"
-              ],
-              [
                 "queue/request/",
                 "Stored"
               ],
@@ -7936,6 +7937,31 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              5688787166654052381,
+              "model",
+              "()"
+            ],
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ],
+            [
+              2985693500464071710,
+              "pending",
+              "()"
+            ]
+          ]
         }
       }
     ],
@@ -8658,6 +8684,10 @@
               ],
               [
                 "sign-ins that went by ops",
+                "()"
+              ],
+              [
+                "number of the last report let go",
                 "()"
               ]
             ]

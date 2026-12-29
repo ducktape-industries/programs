@@ -9,7 +9,7 @@ pub use ::program::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use dealt::Dealt;
-pub use discussed::{TASK, resource, task_talked_in};
+pub use discussed::{TASK, linked, resource};
 pub use recommended::{AnswerPart, Recommendation, Recommended};
 pub use store::progress::StageMark;
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -101,7 +101,7 @@ pub enum Happened {
         asks: bool,
         event: Vec<u8>,
     },
-    /// harness told the owner nothing of what woke it, with its refusal.
+    /// Its owner was told nothing of what woke it, and why.
     Untold { refusal: String },
 }
 
@@ -208,9 +208,9 @@ pub struct Wait {
 pub enum WaitState {
     /// Nothing at its link ended it yet.
     Waiting,
-    /// It ended, and harness is being asked to tell the owner.
+    /// It ended, and its owner was being told, as builds before this one kept it.
     Telling,
-    /// It ended and harness told no one: it stays for a person to see.
+    /// It ended and nobody was told: it stays for a person to see.
     Unwoken,
 }
 
@@ -233,9 +233,9 @@ pub struct Candidate {
 pub enum Op {
     #[tool_op(ends = at_once, description = "Set a task's NOW, the line its requester reads to know how it stands: one or two plain sentences in their language, on what is being handled and what they will see next, with no ids, run numbers or heights in it (guide: Say where it stands). It is written as a message is: [words](duck://…) is a link, <@18> a name. Each change is a step; unchanged writes nothing. Any account.", example = crate::examples::set_now)]
     SetNow { task: TaskId, now: String } = 1,
-    #[tool_op(ends = at_once, description = "Set a task's status: todo, active, waiting, done or cancelled. done and cancelled finish it: its conversation takes no more posts and harness closes every conversation bound there, so nothing you call after it runs. Tell whoever asked for it first (guide: Finish). They are refused while something keeps it open (kept_open). waiting set here names nothing that would end it: use await. Reopening one starts an agent owner on it again in a conversation of its own, whoever reopens it. Each change is a step; unchanged writes nothing. Any account.", example = crate::examples::set_status)]
+    #[tool_op(ends = at_once, description = "Set a task's status: todo, active, waiting, done or cancelled. done and cancelled finish it: its conversation takes no more posts and every agent conversation bound there closes, so nothing you call after it runs. Tell whoever asked for it first (guide: Finish). They are refused while something keeps it open (kept_open). waiting set here names nothing that would end it: use await. Reopening one starts an agent owner on it again in a conversation of its own, whoever reopens it. Each change is a step; unchanged writes nothing. Any account.", example = crate::examples::set_status)]
     SetStatus { task: TaskId, status: Status },
-    #[tool_op(ends = at_once, description = "Set a task's owner, or none. An agent made owner, by anyone or by itself, starts on it in a conversation of its own, with no tag, and knows only what the task holds: finish the brief first. To go on with it in a conversation that is open already, use hand. A person made owner finds it in their list, and no phone rings. A step; unchanged writes nothing. Any account.", example = crate::examples::assign)]
+    #[tool_op(ends = at_once, description = "Set a task's owner, or none. An agent made owner, by anyone or by itself, starts on it in a conversation of its own, with no tag, and knows only what the task holds: finish the brief first. To go on with it in a conversation that is open already, bind that conversation to the task first (harness bind), and it is given no second one. A person made owner finds it in their list, and no phone rings. A step; unchanged writes nothing. Any account.", example = crate::examples::assign)]
     Assign {
         task: TaskId,
         owner: Option<AccountNumber>,
@@ -267,7 +267,7 @@ pub enum Op {
     } = 14,
     #[tool_op(ends = at_once, description = "Only the validators' vote or an account holding task's name (programs' owner): turn thread replies in every task's conversation on or off. Off, as task starts, a reply in a thread there is refused and the app offers none; threads already there stay readable.", example = crate::examples::set_threads)]
     SetThreads { on: bool } = 16,
-    #[tool_op(ends = at_once, description = "Give a task to an agent's conversation that is open already, so it goes on there with all it knows and gets no second one: yours, for work you are talking about now, or one of an agent you manage. conversation is harness's number for it. It then hears and posts at the task too, and closes when the task finishes, as every conversation bound there does; only an agent's first one, bound to no place, stays open. You are judged as harness's bind judges you: the conversation's agent, or whom its lists admit, such as its manager. Refused while another conversation of that agent is open at the task, one that open_under or assign gave it (close that one first), and for a finished task. The owner is set as assign sets it.", example = crate::examples::hand)]
+    #[tool_op(ends = at_once, description = "Always refused: a task says who does it, and not in which of their conversations. An agent that goes on with a task in the conversation it is in binds that conversation to the task first (harness bind) and then has it assigned to itself, so it is given no second one there. Kept so that a sender built when it did both is told what does it now.", example = crate::examples::hand)]
     Hand {
         task: TaskId,
         owner: AccountNumber,
@@ -285,7 +285,7 @@ pub enum Op {
     } = 19,
     #[tool_op(ends = at_once, description = "Only the program filling the hierarchy role sends it: a task went into a Personal Workspace, or came out of one.", example = crate::examples::kept)]
     Kept { rest: String } = 21,
-    #[tool_op(ends = at_once, description = "Make a task wait on a link, in place of all it waited on (await_also adds one), linking it first. The task becomes waiting; as the wait ends its owner is told, an agent in its conversation on the task, and once nothing is left to wait for the task is active again by itself. So send it, set NOW and end your turn. A wait ends when what one waits for at that link came, whoever brought it: a change merged or closed, a check or a run over, a task done or cancelled, a request in approvals settled, a branch or a file moved. awaited, when given, is the account whose own act there ends it too: a reply, a review, which ends no wait that does not name the reviewer. To ask a person something, wait on the message that asks, with them as awaited (guide: Ask a person to decide): it stands on their list of what waits on them until they answer or clear it. Where they only told you to hold on, nothing is asked of them, so send hold instead. Refused for a finished task, another network's address, and a wait nothing would end, saying which: it came already (go on from what the refusal says came), only somebody's act ends one there and awaited names nobody, nothing is announced at that address (guide: Wait for something, for the links), or awaited cleared that very question before, and a new one goes in a message of its own. Moving the task out of waiting, or unlinking the link, drops the wait. Where harness could not tell the owner, the wait stays, marked unwoken, for a person to see. A step. Answers, where awaited is a person, that they are asked now, else null. Any account.", returns = Option<String>, example = crate::examples::await_on)]
+    #[tool_op(ends = at_once, description = "Make a task wait on a link, in place of all it waited on (await_also adds one), linking it first. The task becomes waiting; as the wait ends its owner is told, an agent in its conversation on the task, and once nothing is left to wait for the task is active again by itself. So send it, set NOW and end your turn. A wait ends when what one waits for at that link came, whoever brought it: a change merged or closed, a check or a run over, a task done or cancelled, a request in approvals settled, a branch or a file moved. awaited, when given, is the account whose own act there ends it too: a reply, a review, which ends no wait that does not name the reviewer. To ask a person something, wait on the message that asks, with them as awaited (guide: Ask a person to decide): it stands on their list of what waits on them until they answer or clear it. Where they only told you to hold on, nothing is asked of them, so send hold instead. Refused for a finished task, another network's address, and a wait nothing would end, saying which: it came already (go on from what the refusal says came), only somebody's act ends one there and awaited names nobody, nothing is announced at that address (guide: Wait for something, for the links), or awaited cleared that very question before, and a new one goes in a message of its own. Moving the task out of waiting, or unlinking the link, drops the wait. Where the owner is an agent that is not at work, the wait stays, marked unwoken, for a person to see. A step. Answers, where awaited is a person, that they are asked now, else null. Any account.", returns = Option<String>, example = crate::examples::await_on)]
     Await {
         task: TaskId,
         link: String,
@@ -295,7 +295,7 @@ pub enum Op {
         ends = at_once,
         description = "Only the subscriptions role sends it: something happened at an address an open task links, or in a task's own conversation."
     )]
-    Announced(subscriptions_contract::Announcement),
+    Announced(subscriber_trait::Announcement),
     #[tool_op(ends = at_once, description = "Set the stages a task goes through whatever stands there now, so what someone else set since you read them is gone: write_stages tells you of that instead. at is the one under way, counted from 0; an empty list clears them. Any account.", example = crate::examples::set_stages)]
     SetStages {
         task: TaskId,
@@ -392,10 +392,10 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "What task links read as, a page at a time: [n] as task n's title, and [n, seq] as message seq of its conversation, with that title, its author and its words. null for what does not exist or is not the reader's to read. An omitted limit answers one.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 6,
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: who reads and posts in a task's conversation, anyone while it is open and nobody once it is finished; for a task in a Personal Workspace, its keeper alone.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: a task's title and its link path, [n].", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
@@ -416,7 +416,7 @@ pub enum Query {
     #[ask(Reply::Accounts(PageResponse<AccountNumber>))]
     #[tool_query(description = "The accounts in a task, by number, a page at a time: its owner, its requester and everyone who changed it.", example = crate::examples::participants)]
     Participants { task: TaskId, page: PageRequest },
-    #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
+    #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
     #[tool_query(description = "For conversations: who hears a task's conversation by default, which is its owner, all of it.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 15,
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
@@ -457,7 +457,7 @@ pub enum Query {
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
     #[tool_query(description = "How the tasks that links [n] name stand, a page at a time: not started, under way (held by what its wait names, or by its owner when a person owns it), done or cancelled, each with when it got there; null for a task that does not exist. An omitted limit answers one.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
-    #[ask(Reply::Link(Option<conversations_contract::Linked>))]
+    #[ask(Reply::Link(Option<resource_trait::before::Linked>))]
     #[tool_query(description = "For conversations: the task a task link's tail names, [n], or [n, seq] for message seq of its conversation.", example = crate::examples::linked)]
     Link { tail: Vec<String> },
     #[ask(Reply::Waits(PageResponse<(TaskId, Wait)>))]
@@ -478,9 +478,9 @@ pub enum Query {
         skip: Option<Vec<Status>>,
         page: PageRequest,
     },
-    #[ask(Reply::Panels(Vec<Open<notifications_contract::Panel>>))]
+    #[ask(Reply::Panels(Vec<Open<notifier_trait::Panel>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: what a phone's home screen shows of its tasks, those agents have from it (agents), those it has to do itself (own) and what was done for it in the last day (finished).", example = crate::examples::panels)]
-    Panels(notifications_contract::PanelsFor),
+    Panels(notifier_trait::PanelsFor),
     #[ask(Reply::Stages(Option<Open<Stages>>))]
     #[tool_query(description = "The stages a task goes through, each with its name, icon and colour, and the one under way, counted from 0; null for a task with none. Whole, it is what write_stages takes as over.", example = crate::examples::stages)]
     Stages { task: TaskId },
@@ -501,11 +501,11 @@ pub enum Query {
         each: u32,
         page: PageRequest,
     },
-    #[ask(Reply::Linking(PageRows<Open<conversations_contract::Linking>>))]
+    #[ask(Reply::Linking(PageRows<Open<resource_trait::Linking>>))]
     #[tool_query(description = "For conversations: the tasks that link messages of the conversation at names, between the seqs given. Ask conversations' own linking instead, which has every program's.", example = crate::examples::linking)]
     Linking {
-        at: conversations_contract::Address,
-        between: Vec<conversations_contract::Between>,
+        at: resource_trait::Address,
+        between: Vec<resource_trait::Between>,
         page: PageRequest,
     },
     #[ask(Reply::LinkSaid(::store::said::Said))]
@@ -536,9 +536,9 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "For a search over every program: the tasks whose number and title hold every word of a text, the last maybe only begun, each as its link, its number and title, and its status. search reads NOW as well. A page may hold few or none and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound),
-    #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
+    #[ask(Reply::Asks(Vec<Open<notifier_trait::PanelRow>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the questions tasks wait on the account to answer, the newest first, with who asks, the answer one press gives and the press that clears it. awaited_by lists the same tasks for anyone.", example = crate::examples::asks)]
-    Asks(notifications_contract::PanelsFor),
+    Asks(notifier_trait::PanelsFor),
     #[ask(Reply::KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>))]
     #[tool_query(description = "What keeps the tasks given from being finished, in their order, a page of tasks at a time: the link that has to be over first, and who said so when. A task somebody may finish now is left out.", example = crate::examples::kept_open)]
     KeptOpen {
@@ -561,32 +561,32 @@ pub enum Reply {
     Tasks(PageResponse<TaskRow>),
     Steps(PageResponse<Step>) = 3,
     LinkPreviews(::store::labels::Labels) = 5,
-    Discussable(Option<conversations_contract::Access>),
-    Label(Option<conversations_contract::Label>),
+    Discussable(Option<resource_trait::before::Access>),
+    Label(Option<resource_trait::Label>),
     Brief(Option<BriefRow>),
     LinkStamps(PageResponse<(String, Option<Stamp>)>),
     Accounts(PageResponse<AccountNumber>),
-    Hearing(Option<conversations_contract::Hearing>) = 12,
+    Hearing(Option<resource_trait::Hearing>) = 12,
     Counts(Vec<(Status, u64)>),
     KindedLinks(PageResponse<(String, Option<String>)>),
     Alone(bool),
     MayPost(bool),
     LinkStandings(::store::standings::Standings),
-    Link(Option<conversations_contract::Linked>),
+    Link(Option<resource_trait::before::Linked>),
     Waits(PageResponse<(TaskId, Wait)>),
     Candidates(PageResponse<Open<Candidate>>),
-    Panels(Vec<Open<notifications_contract::Panel>>),
+    Panels(Vec<Open<notifier_trait::Panel>>),
     Stages(Option<Open<Stages>>),
     LinkProgress(::store::progress::Progresses),
     AccountsOf(PageResponse<(TaskId, Vec<AccountNumber>)>),
-    Linking(PageRows<Open<conversations_contract::Linking>>),
+    Linking(PageRows<Open<resource_trait::Linking>>),
     LinkSaid(::store::said::Said),
     LinkGlances(::store::glance::Glances),
     FinishedAt(PageResponse<(TaskId, Status, u64)>),
     LinkEnds(::store::ends::Endings),
     Recommendations(PageResponse<(TaskId, Open<Recommendation>)>),
     LinksFound(::store::found::Found),
-    Asks(Vec<Open<notifications_contract::PanelRow>>),
+    Asks(Vec<Open<notifier_trait::PanelRow>>),
     KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>),
     Holds(PageResponse<(TaskId, Open<Held>)>),
 }

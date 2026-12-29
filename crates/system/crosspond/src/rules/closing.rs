@@ -1,6 +1,7 @@
 //! Closing a link ends all it holds, a page a block by itself: each packet owed and each blob asked
-//! for is ended and its sender told, a program that watched the link is told, and the offers, cards
-//! and hearing waits go. The closed row is proven to the other end, which closes its own end by it.
+//! for is ended and its sender told, and the offers, cards and hearing waits go. That it closed is
+//! announced at the link's address, and told each program an earlier build let watch it. The closed
+//! row is proven to the other end, which closes its own end by it.
 //! `CloseAll` does so to every open link, one a block, booking itself until none is open.
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
@@ -86,6 +87,7 @@ fn shut(ctx: &ExecCtx, id: LinkId, mut row: LinkRow) -> Result<(), Error> {
     STOOD.remove(ctx, &id);
     REPEATED.remove(ctx, &id);
     forget_letters(ctx, id)?;
+    crate::announced::closed(ctx, id, &row.name);
     end(ctx, id)
 }
 

@@ -12,7 +12,7 @@ borsh = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
 describe = { path = "../../sdk/describe" }
 # where a carrier is told that a letter waits
-egress-contract = { path = "../egress/contract" }
+egress-trait = { path = "../../traits/egress" }
 email-contract = { path = "contract" }
 halo-contract = { path = "../../system/halo/contract" }
 # how many devices of a key's holders have gone
@@ -20,8 +20,10 @@ identity-contract = { path = "../../system/identity/contract" }
 # which group and epoch a sealed message was posted to
 mls-check = { path = "../../lib/mls-check" }
 moves = { path = "../../sdk/moves" }
-notifications-contract = { path = "../attribution/contract" }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
 ownership-contract = { path = "../../system/ownership/contract" }
+pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }

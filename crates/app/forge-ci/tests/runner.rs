@@ -1,5 +1,4 @@
-//! forge-ci and the program that runs its checks, by the runner's contract alone: what an offer
-//! holds, and each way one ends: reported, refused, let go of without a word, withdrawn, or nobody
+//! forge-ci and the program that runs its checks, by the `runner` trait alone: what a run is made of, and each way one ends: reported, refused, let go of without a word, withdrawn, or nobody
 //! to offer it.
 use crate::common;
 use common::*;
@@ -104,22 +103,30 @@ fn a_job_that_names_no_account_is_offered_whole_to_the_program_ci_names() {
 }
 
 #[test]
-fn a_runner_whose_code_has_no_op_for_a_check_is_said_to_be_too_old() {
-    let before_checks = Runner {
-        deliver: vec![200],
-        ..common::runner()
-    };
-    let mut world = World::with(Params {
-        runner: Some(before_checks),
-    });
-    world.enroll().unwrap();
-    let commit = world.main_with(NIGHTLY_ON_MACHINE);
+fn a_check_is_run_as_one_script_of_its_steps_whose_outputs_ci_holds() {
+    let mut world = World::new();
+    let commit = world.main_with(ON_MACHINE).to_hex();
+    let build = world.offer("build");
+    let runs = world.handed();
+    let run = runs.iter().find(|run| run.keep == build.keep);
+    let run = run.expect("the build's run");
+    assert_eq!(run.labels, ["fast"]);
 
-    let check = world.check(&commit.to_hex(), "build");
-    assert_eq!(check.state, State::Errored);
-    let said = "This network's machine is too old for CI. Update machine, then run this check \
-                again. It said: ";
-    assert!(check.summary.starts_with(said), "{}", check.summary);
+    let job: serde_json::Value = serde_json::from_slice(&run.job).unwrap();
+    let script = "set -e\nexport NEEDS=\"$WORK/needs\"\ncd \"$WORK\"/'project'\n\
+                  printf '%s\\n' '$ make'\nmake\nprintf '%s\\n' '$ make check'\nmake check\n";
+    let expected = serde_json::json!({
+        "label": format!("check {} {REPO}/ci/build", build.check),
+        "toolchain": "rust-1.96.1",
+        "command": ["sh", "-c", script],
+        "env": {"LEVEL": "2"},
+        "inputs": [
+            {"path": REPO, "forge": {"repo": REPO, "commit": commit, "depth": 1}},
+        ],
+        "keep": {"outputs": "handed", "kind": "program"},
+        "cache": {"line": format!("{REPO}/ci/build refs/heads/main"), "writes": true},
+    });
+    assert_eq!(job, expected);
 }
 
 #[test]
@@ -228,14 +235,14 @@ fn a_claim_and_a_report_keep_the_bytes_a_runner_outside_the_network_writes() {
 
 #[test]
 fn with_no_program_named_a_job_that_names_no_account_errs_saying_so() {
-    let mut world = World::with(Params { runner: None });
+    let mut world = World::with(None);
     world.enroll().unwrap();
     let commit = world.main_with(ON_MACHINE).to_hex();
     for job in ["build", "lint"] {
         let check = world.check(&commit, job);
         assert_eq!(check.state, State::Errored);
         assert!(
-            check.summary.contains("names no program that runs checks"),
+            check.summary.contains("has no program at the runner role"),
             "{}",
             check.summary
         );
@@ -244,11 +251,7 @@ fn with_no_program_named_a_job_that_names_no_account_errs_saying_so() {
 
 #[test]
 fn a_program_named_that_does_not_run_here_errs_the_check_it_would_take() {
-    let gone = Runner {
-        program: "gone".into(),
-        deliver: Vec::new(),
-    };
-    let mut world = World::with(Params { runner: Some(gone) });
+    let mut world = World::with(Some("gone"));
     world.chain.register("gone", 906);
     world.enroll().unwrap();
     let commit = world.main_with(NIGHTLY_ON_MACHINE).to_hex();
@@ -265,10 +268,7 @@ fn a_check_a_newer_run_ends_is_withdrawn_from_its_runner_whose_late_word_is_refu
     let old = world.check(&first.to_hex(), "build").id;
     let second = world.next_main(first, &latest);
 
-    let withdrawn = Asked::Withdrawn {
-        check: old,
-        at: at_machine(old),
-    };
+    let withdrawn = Asked::Withdrawn { check: old };
     assert!(world.asked().contains(&withdrawn));
     let late = ToldMachine::Say(passed(old));
     let refused = world.by(OWNER.0, MACHINE, &late).unwrap_err();
@@ -293,10 +293,7 @@ fn a_check_no_machine_has_yet_gives_way_to_the_next_push() {
     let second = world.next_main(first, &busy);
 
     assert_eq!(world.check_by_id(old.id).state, State::Superseded);
-    let withdrawn = Asked::Withdrawn {
-        check: old.id,
-        at: None,
-    };
+    let withdrawn = Asked::Withdrawn { check: old.id };
     assert!(world.asked().contains(&withdrawn));
     assert_eq!(world.check(&second.to_hex(), "build").state, State::Queued);
 }

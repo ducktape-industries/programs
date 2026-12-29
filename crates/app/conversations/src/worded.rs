@@ -5,9 +5,7 @@
 use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
 use identity_contract as role;
-use notifications_contract::{
-    Change, Drawn, Filed, Picture, Reason, Said, Sealed, Words, for_the_seat,
-};
+use notifier_trait::{Change, Drawn, Filed, Picture, Reason, Said, Sealed, Words};
 
 use crate::address::{MESSAGE as MESSAGE_PART, Part};
 use crate::attributed::{CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, REPORT, THREAD, WATCH};
@@ -23,19 +21,17 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     Ok(made(ctx, change)?.map(|(words, ..)| words))
 }
 
-pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Open<Drawn>>, Error> {
-    let made = made(ctx, change)?.map(|(words, said, thread)| Drawn {
+pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
+    Ok(made(ctx, change)?.map(|(words, said, thread)| Drawn {
         words: Open::from(words),
         said: said.map(Open::from),
         thread: Later(thread),
-    });
-    Ok(made.map(Open::from))
+    }))
 }
 
 type Made = (Words, Option<Said>, Option<u64>);
 
 fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<Made>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     match object.kind() {
         MESSAGE => {}
@@ -112,20 +108,13 @@ pub(crate) fn picture(ctx: &QueryCtx, blocks: &[Block]) -> Result<Option<Picture
     let Some(object) = crate::attached::held(ctx, file.path.clone(), file.snapshot)? else {
         return Ok(None);
     };
-    let asked = files_contract::Query::Spans {
-        file: object,
-        offset: 0,
-        len: u64::MAX,
-    };
-    let answer =
-        ctx.query::<files_contract::Query, files_contract::Reply>(files_contract::PROGRAM, &asked);
-    let Ok(files_contract::Reply::Spans(Some(held))) = answer else {
+    let Ok(Some(held)) = files_trait::held(ctx, object) else {
         return Ok(None);
     };
     Ok(Some(Picture {
         content_type: file.content_type.clone(),
         size: held.size,
-        chunks: held.spans.into_iter().map(|span| span.blob).collect(),
+        chunks: held.blobs(),
     }))
 }
 

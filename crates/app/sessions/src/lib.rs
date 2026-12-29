@@ -1,5 +1,6 @@
 //! sessions: the role that records a room's session, which a member node runs off chain from the
 //! room program's own code, period by period, and settles a tick whose root the node forged.
+mod by_trait;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -15,7 +16,9 @@ pub struct Sessions;
 
 impl Program for Sessions {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[::program::abi::role::SESSIONS];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Sessions: sessions_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

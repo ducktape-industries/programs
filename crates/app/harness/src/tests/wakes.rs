@@ -212,7 +212,8 @@ fn an_unnamed_booking_wakes_the_current_conversation_and_never_a_closed_one() {
 
 #[test]
 fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
-    let world = schemed();
+    let mut world = schemed();
+    super::covers::seat_work(&mut world);
     let chain = &world.chain;
     let current = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
@@ -246,13 +247,14 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
         thread: of_two,
         place: room("yard"),
     });
-    let covered = Op::Covers {
-        resource: chat::room("side"),
-        place: room("annex"),
-        covered: true,
-    };
-    let its_own = Origin::Program(chat::PROGRAM.into());
-    chain.submit(its_own, PROGRAM, &covered).unwrap();
+    by_ada(Op::Bind {
+        thread: of_two,
+        place: Place::Resource {
+            resource: super::covers::job("side"),
+            root: None,
+        },
+    });
+    super::covers::takes_in(&world, "side", "annex", None);
     let gone = bound_to(room("gone"));
     closed(gone);
     let taken_over = bound_to(room("kept"));

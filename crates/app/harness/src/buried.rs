@@ -1,51 +1,14 @@
 //! Where an agent's late word goes. A thread is buried once `NEWER_POSTS` posts were started at its
 //! place's top level after a person last wrote in it: an agent's post there is refused, and its post
 //! at the top level that links the thread carries it on, counted as its answer there.
-use ::program::{AccountNumber, Error, Principal, QueryCtx, unexpected_reply, wrong_state};
-use conversations_contract::{
-    Address, Block, Op, PROGRAM, Query, Reply, duck_links, parse_message,
-};
+use ::program::{AccountNumber, Error, QueryCtx, wrong_state};
+use messaging_trait::{Address, Block, Message, duck_links};
 use store::PageRequest;
 
 use crate::Place;
-use crate::tools::Write;
+use crate::tools::saying::{Saying, saying};
 
 pub(crate) const NEWER_POSTS: u64 = 5;
-
-pub(crate) struct Saying {
-    pub(crate) at: Address,
-    pub(crate) blocks: Vec<Block>,
-}
-
-pub(crate) fn saying(
-    ctx: &QueryCtx,
-    target: &str,
-    payload: &[u8],
-) -> Result<Option<Saying>, Error> {
-    if !ctx.same_program(target, PROGRAM)? {
-        return Ok(None);
-    }
-    let Ok(op) = abi::decode::<Op>(payload) else {
-        return Ok(None);
-    };
-    let (at, blocks) = match op {
-        Op::Post { at, blocks, .. } => (at, blocks),
-        Op::PostText { at, text, .. } => (at, parse_message(&text)),
-        Op::Notify { at, text, .. } => (at, parse_message(&text.unwrap_or_default())),
-        _ => return Ok(None),
-    };
-    let at = crate::place_names::address(ctx, at)?;
-    Ok(Some(Saying { at, blocks }))
-}
-
-pub(crate) fn said_first(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Saying>, Error> {
-    for write in writes {
-        if let Some(said) = saying(ctx, &write.target, &write.payload)? {
-            return Ok(Some(said));
-        }
-    }
-    Ok(None)
-}
 
 pub(crate) fn refused(
     ctx: &QueryCtx,
@@ -59,19 +22,15 @@ pub(crate) fn refused(
     match is_buried(ctx, agent, &at, None)? {
         true => Err(wrong_state(format!(
             "nothing was sent: {}",
-            instead(ctx, agent, &at)?
+            instead(ctx, &at)?
         ))),
         false => Ok(()),
     }
 }
 
-pub(crate) fn instead(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    thread: &Address,
-) -> Result<String, Error> {
+pub(crate) fn instead(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
     let top = serde_json::to_string(&Address::of(thread.resource.clone())).unwrap_or_default();
-    let link = match link_to(ctx, agent, thread)? {
+    let link = match link_to(ctx, thread)? {
         Some(link) => format!("the link {link}"),
         None => "a duck:// link to that thread".to_owned(),
     };
@@ -93,53 +52,69 @@ pub(crate) fn is_buried(
     if at.anchor.is_empty() {
         return Ok(false);
     }
-    let Some(after) = last_word_of_a_person(ctx, agent, at)? else {
+    let Some(newer) = started_since(ctx, agent, at, before)? else {
         return Ok(false);
     };
-    let started = Query::Started {
-        at: Address::of(at.resource.clone()),
-        after,
-        before,
-        limit: NEWER_POSTS,
-    };
-    match asked_as(ctx, agent, &started)? {
-        Reply::Started(started) => Ok(started.len() as u64 >= NEWER_POSTS),
-        other => Err(unexpected_reply(PROGRAM, "Started", &other)),
+    match at.thread() {
+        Some(root) if root >= newer => return Ok(false),
+        Some(_) | None => {}
     }
-}
-
-fn last_word_of_a_person(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    at: &Address,
-) -> Result<Option<u64>, Error> {
     let mut page = PageRequest::default();
     loop {
-        let speakers = Query::Speakers {
-            at: at.clone(),
-            page,
-        };
-        let read = match asked_as(ctx, agent, &speakers)? {
-            Reply::Speakers(speakers) => speakers.read(),
-            other => return Err(unexpected_reply(PROGRAM, "Speakers", &other)),
-        };
-        let Some(said) = read else {
-            return Ok(None);
-        };
-        for speaker in &said.speakers.items {
-            if let Some(account) = speaker.account
-                && crate::posted::is_person(ctx, account)?
-            {
-                return Ok(Some(speaker.seq));
+        let said = crate::messages::newest_first(ctx, agent, at, page)?;
+        for message in said.items {
+            if message.seq < newer {
+                return Ok(true);
+            }
+            if is_a_persons_word(ctx, &message)? {
+                return Ok(false);
             }
         }
-        let Some(next) = said.speakers.next else {
-            return Ok(said.opened);
+        let Some(next) = said.next else {
+            return Ok(at.thread().is_some());
         };
         page = PageRequest {
             after: Some(next),
             limit: None,
         };
+    }
+}
+
+/// The oldest of the `NEWER_POSTS` newest posts at its top level: whatever no person wrote in since
+/// is buried.
+fn started_since(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Address,
+    before: Option<u64>,
+) -> Result<Option<u64>, Error> {
+    let top = Address::of(at.resource.clone());
+    let mut left = NEWER_POSTS;
+    let mut page = PageRequest::first(NEWER_POSTS);
+    loop {
+        let posts = crate::messages::newest_first(ctx, agent, &top, page)?;
+        for post in posts.items {
+            let is_older = before.is_none_or(|before| post.seq < before);
+            let counts = is_older && !post.deleted && post.notice().is_none();
+            left -= u64::from(counts);
+            if left == 0 {
+                return Ok(Some(post.seq));
+            }
+        }
+        let Some(next) = posts.next else {
+            return Ok(None);
+        };
+        page = PageRequest {
+            after: Some(next),
+            limit: Some(NEWER_POSTS),
+        };
+    }
+}
+
+fn is_a_persons_word(ctx: &QueryCtx, message: &Message) -> Result<bool, Error> {
+    match message.author.account().filter(|_| !message.deleted) {
+        Some(account) => crate::posted::is_person(ctx, account),
+        None => Ok(false),
     }
 }
 
@@ -150,8 +125,7 @@ pub(crate) fn linked(ctx: &QueryCtx, at: &Address, blocks: &[Block]) -> Vec<Addr
         return threads;
     }
     for link in duck_links(blocks) {
-        let linked = Query::LinkedAt { link: link.into() };
-        let Ok(Reply::LinkedAt(Some((thread, _)))) = crate::place_names::ask(ctx, &linked) else {
+        let Ok(Some((thread, _))) = crate::messages::named(ctx, link) else {
             continue;
         };
         let new_here = thread.resource == at.resource && !threads.contains(&thread);
@@ -179,12 +153,11 @@ pub(crate) fn link_on(network: &str, program: &str, tail: &[String]) -> Option<S
     ducklink::path(program, &tail).map(|path| format!("duck://{network}/{path}"))
 }
 
-pub(crate) fn link_to(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    thread: &Address,
-) -> Result<Option<String>, Error> {
+pub(crate) fn link_to(ctx: &QueryCtx, thread: &Address) -> Result<Option<String>, Error> {
     let Ok(network) = crate::agents::network(ctx) else {
+        return Ok(None);
+    };
+    let Some(seat) = messaging_trait::seated(ctx) else {
         return Ok(None);
     };
     let link = |program: &str, tail: &[String]| link_on(&network, program, tail);
@@ -195,24 +168,10 @@ pub(crate) fn link_to(
     }
     let labelled = match thread.thread() {
         Some(_) => None,
-        None => {
-            let label = Query::PlaceLabel { at: thread.clone() };
-            match asked_as(ctx, agent, &label)? {
-                Reply::Label(label) => label,
-                other => return Err(unexpected_reply(PROGRAM, "PlaceLabel", &other)),
-            }
-        }
+        None => crate::messages::described(ctx, thread)?.and_then(|described| described.label),
     };
     Ok(match labelled {
         Some(label) => link(&thread.resource.program, &label.path),
-        None => link(PROGRAM, &conversations_contract::link::path(thread, None)),
+        None => link(&seat, &messaging_trait::link::path(thread, None)),
     })
-}
-
-fn asked_as(ctx: &QueryCtx, agent: AccountNumber, query: &Query) -> Result<Reply, Error> {
-    let asked = Query::As {
-        reader: Principal::Account(agent),
-        query: abi::encode(query),
-    };
-    crate::place_names::ask(ctx, &asked)
 }

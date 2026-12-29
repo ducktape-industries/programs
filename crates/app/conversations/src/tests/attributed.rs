@@ -12,7 +12,7 @@ use attribution::{
 };
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Kind, Profile};
-use notifications_contract::Strength;
+use notifications_trait::Strength;
 
 use crate::attributed::{
     AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH,
@@ -28,7 +28,7 @@ fn chain() -> MockChain {
 }
 
 fn seating(notifications: &'static str) -> MockChain {
-    let roles = MockHost::roles_with(notifications_contract::ROLE, notifications);
+    let roles = MockHost::roles_with(notifications_trait::NAME, notifications);
     let mut chain = MockChain::founded(roles);
     chain.seat::<Attribution>(notifications);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
@@ -503,28 +503,28 @@ fn a_mention_is_reported_to_whichever_program_fills_the_notifications_role() {
     let chain = seating(SEATED);
     open_general(&chain);
     post(&chain, ADA, "general", "m1", "hi <@2>");
-    let asked = notifications_contract::Query::LiveNotices {
+    let asked = attribution::Query::LiveNotices {
         recipient: 2,
         page: PageRequest::every(),
     };
     let answer = chain.query(SEATED, &asked).unwrap();
-    let notifications_contract::Reply::Notices(page) = answer else {
+    let attribution::Reply::Notices(page) = answer else {
         panic!()
     };
     let told: Vec<_> = (page.items.into_iter())
         .map(|notice| (notice.change.source.object.id().to_owned(), notice.strength))
         .collect();
-    let alert = notifications_contract::Strength::Alert;
+    let alert = notifications_trait::Strength::Alert;
     assert_eq!(told, [("m1".to_owned(), alert)]);
 }
 
 fn told_at(chain: &MockChain, recipient: u64) -> Vec<(String, Strength)> {
-    let asked = notifications_contract::Query::LiveNotices {
+    let asked = attribution::Query::LiveNotices {
         recipient,
         page: PageRequest::every(),
     };
     let answer = chain.query(attribution::PROGRAM, &asked).unwrap();
-    let notifications_contract::Reply::Notices(page) = answer else {
+    let attribution::Reply::Notices(page) = answer else {
         panic!()
     };
     (page.items.into_iter())
@@ -1440,19 +1440,30 @@ struct Broken;
 
 impl ::program::Program for Broken {
     const NAME: &'static str = attribution::PROGRAM;
-    type Op = attribution::Op;
-    type Query = attribution::Query;
-    type Reply = attribution::Reply;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Broken: notifications_trait));
 
-    fn execute(_: &::program::ExecCtx, _: attribution::Op) -> Result<(), ::program::Error> {
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), ::program::Error> {
+        Ok(())
+    }
+}
+
+impl notifications_trait::Notifications for Broken {
+    fn report(
+        _: &::program::ExecCtx,
+        _: Vec<notifications_trait::Report>,
+    ) -> Result<(), ::program::Error> {
         Err(::program::wrong_state("no notice is taken today"))
     }
 
-    fn query(
+    fn concerned(
         _: &::program::QueryCtx,
-        _: attribution::Query,
-    ) -> Result<attribution::Reply, ::program::Error> {
-        Err(::program::wrong_state("no notice is read today"))
+        _: notifier_trait::Object,
+    ) -> Result<Vec<notifications_trait::Relation>, ::program::Error> {
+        Ok(Vec::new())
     }
 }
 
@@ -1528,7 +1539,7 @@ fn a_mentions_notice_reads_as_the_message_it_is_told_for() {
     assert_eq!(worded(&chain, 1), None);
 }
 
-fn told_of(chain: &MockChain, seq: u64) -> notifications_contract::Told {
+fn told_of(chain: &MockChain, seq: u64) -> attribution::Told {
     let asked = attribution::Query::Told { seq };
     let attribution::Reply::Told(Some(told)) = chain.query(attribution::PROGRAM, &asked).unwrap()
     else {
@@ -1537,14 +1548,14 @@ fn told_of(chain: &MockChain, seq: u64) -> notifications_contract::Told {
     told.read().unwrap()
 }
 
-fn said(chain: &MockChain, seq: u64) -> notifications_contract::Said {
+fn said(chain: &MockChain, seq: u64) -> notifier_trait::Said {
     let (program, said) = told_of(chain, seq).said.0.unwrap();
     assert_eq!(program, crate::PROGRAM);
     said.read().unwrap()
 }
 
 /// The newest notice the account holds.
-fn newest_told(chain: &MockChain, recipient: u64) -> notifications_contract::Told {
+fn newest_told(chain: &MockChain, recipient: u64) -> attribution::Told {
     let asked = attribution::Query::LiveNotices {
         recipient,
         page: attribution::PageRequest::default(),
@@ -1661,7 +1672,7 @@ fn a_messages_words_are_told_to_the_notifications_role_alone() {
     };
     assert!(worded(&chain, 1).unwrap().body.contains("between us"));
     let asked = Query::Words {
-        change: Box::new(notifications_contract::Reported(notice.change)),
+        change: Box::new(notifier_trait::Reported(notice.change)),
     };
     let refused = chain.query_as::<_, crate::Reply>(signed(CY), crate::PROGRAM, &asked);
     assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);

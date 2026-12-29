@@ -75,7 +75,7 @@ fn resource(channel: &str) -> Resource {
 
 fn brought(said: &Unsealed) -> impl Iterator<Item = &Attachment> {
     every_block(&said.blocks).filter_map(|block| match block {
-        Block::Attachment(file) => file.sealed().map(|_| file),
+        Block::Attachment(file) => SealedFile::named_by(file).map(|_| file),
         _ => None,
     })
 }
@@ -329,7 +329,8 @@ impl<N: Net> Person<N> {
         };
         chat_sealed::send_archives(&self.hand, &self.rooms, self.account).await?;
         let file = opened.get(&seq).and_then(|said| {
-            let named = brought(said).nth(number.checked_sub(1)? as usize)?.sealed();
+            let named = brought(said).nth(number.checked_sub(1)? as usize)?;
+            let named = SealedFile::named_by(named);
             said.files.iter().find(|file| named == Some(file.id()))
         });
         let no_file = Stop::NoFile {

@@ -386,7 +386,7 @@ fn a_notice_carries_the_newest_mail_as_its_readers_open_it_and_no_body() {
 fn the_words_of_a_notice_reported_before_it_carried_its_mail_are_answered_still() {
     let world = World::keyed();
     world.comes(1, Place::default()).unwrap();
-    let change = Box::new(notifications_contract::Reported(world.its_change(EDDY)));
+    let change = Box::new(notifier_trait::Reported(world.its_change(EDDY)));
     let Reply::Words(words) = world.ask(Query::Words { change }) else {
         panic!("a notice's words")
     };

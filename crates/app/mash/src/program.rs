@@ -2,9 +2,8 @@
 use ::program::requires::Requires;
 use ::program::schema::{Calls, Table};
 use ::program::tools::Tools;
-use ::program::{Awaiting, BlobId, Ctx, Error, ExecCtx, HashKind, Program, QueryCtx};
-use files_contract::client::{read_here, resolved};
-use files_contract::{CHUNK, CHUNK_SIZE, Change, Content};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
+use files_trait::{Change, Commit, put_blobs, read_here, resolved};
 
 use crate::{EXPOSURE_AS_IT_IS, Op, PROGRAM, Printed, Printing, Query, Reply, Sheet};
 use crate::{kinds, picture, print};
@@ -25,10 +24,12 @@ impl Program for Mash {
     const TABLES: &'static [Table] = &[];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const REQUIRES: Requires = Requires {
-        programs: &[files_contract::PROGRAM],
-        roles: &[],
+        programs: &[],
+        roles: &[files_trait::NAME],
         halo: None,
     };
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<Calls> {
         ::program::calls!()
@@ -90,17 +91,6 @@ fn kept_at(ctx: &ExecCtx, sheet: &Sheet) -> String {
     format!("{KEPT_BENEATH}/{named}.{ending}")
 }
 
-fn held_until_files_keeps_it(ctx: &ExecCtx, bytes: &[u8]) -> Result<Vec<BlobId>, Error> {
-    ctx.blob_unread(CHUNK);
-    let chunks = bytes.chunks(CHUNK_SIZE as usize).zip(0u64..);
-    chunks
-        .map(|(chunk, at)| {
-            let line = [DRAWN, &at.to_be_bytes()].concat();
-            ctx.blob_put_on(HashKind::Sha256, CHUNK, chunk, line)
-        })
-        .collect()
-}
-
 async fn keep(ctx: &Ctx, printing: Printing) -> Result<(), Error> {
     let account = ctx.sender_account()?;
     let message = format!("{} printed for account {account}", printing.picture);
@@ -112,17 +102,15 @@ async fn keep(ctx: &Ctx, printing: Printing) -> Result<(), Error> {
         path: path.clone(),
         exec: false,
         meta: Default::default(),
-        content: Content::Chunks {
-            size,
-            chunks: held_until_files_keeps_it(ctx, &sheet.bytes)?,
-        },
+        size,
+        blobs: put_blobs(ctx, DRAWN, &sheet.bytes)?,
     };
-    let commit = files_contract::Op::Commit {
+    let commit = Commit {
         base: resolved(ctx, None)?,
         message,
         changes: vec![put],
     };
-    let snapshot: BlobId = ctx.call(files_contract::PROGRAM, &commit).await?;
+    let snapshot = files_trait::commit(ctx, commit).await?.id();
     ctx.blob_release_lines(DRAWN);
     ctx.set_return_data(abi::encode(&Printed {
         path,

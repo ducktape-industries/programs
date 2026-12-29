@@ -1,7 +1,9 @@
 //! What another program refused of what a message asked of it (to tell whom it concerns, to remove
 //! the files it no longer names): the message stands either way, and the refusal is kept beside it.
-use ::program::{Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply};
+use ::program::within::filler;
+use ::program::{Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx};
 use conversations_contract::Refused;
+use files_trait::Commit;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -17,19 +19,39 @@ pub(crate) struct Asked {
 pub(crate) const REFUSED: Map<String, Vec<Refused>> = Map::new("refused/");
 pub(crate) const ASKED: Map<u64, Asked> = Map::new("asked/");
 
-pub(crate) fn ask<T: BorshSerialize>(
+fn of_files(ctx: &QueryCtx, message_id: &str, files: Vec<String>) -> Result<Asked, Error> {
+    let program = filler::<files_trait::Op>(ctx)?;
+    Ok(Asked {
+        message_id: message_id.to_owned(),
+        program: crate::names::stored(ctx, &program)?,
+        files,
+    })
+}
+
+/// Has the files a message no longer names taken away.
+pub(crate) fn ask(
     ctx: &ExecCtx,
     message_id: &str,
-    program: &str,
     files: Vec<String>,
-    op: &T,
+    commit: Commit,
+) -> Result<(), Error> {
+    let sent = files_trait::try_commit(ctx, commit)?;
+    let seat = filler::<files_trait::Op>(ctx)?;
+    sent_of(ctx, message_id, (&seat, files), &sent)
+}
+
+/// Keeps what a program refuses of what it was asked, or told, of a message and its files.
+pub(crate) fn sent_of(
+    ctx: &ExecCtx,
+    message_id: &str,
+    (program, files): (&ProgramId, Vec<String>),
+    sent: &MessageId,
 ) -> Result<(), Error> {
     let asked = Asked {
         message_id: message_id.to_owned(),
         program: crate::names::stored(ctx, program)?,
         files,
     };
-    let sent = ctx.emit(program, op, Reply::Wanted);
     ASKED.put(ctx, &sent.seq, &asked);
     Ok(())
 }
@@ -48,15 +70,10 @@ pub(crate) fn answered(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resu
 pub(crate) fn unread(
     ctx: &ExecCtx,
     message_id: &str,
-    program: &str,
     files: Vec<String>,
     refusal: &Error,
 ) -> Result<(), Error> {
-    let asked = Asked {
-        message_id: message_id.to_owned(),
-        program: crate::names::stored(ctx, program)?,
-        files,
-    };
+    let asked = of_files(ctx, message_id, files)?;
     keep(ctx, asked, Some(refusal))
 }
 

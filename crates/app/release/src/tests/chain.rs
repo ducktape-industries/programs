@@ -1,8 +1,9 @@
 //! release on a `MockChain`, where each message, its reply and all they emit run before the next:
-//! beside stand-ins for attribution, which takes only a later revision and leaves a relation that
-//! stands as it was told, programs and crosspond that refuse what those refuse.
-use ::program::{ExecCtx, MockChain, Origin, QueryCtx, Reply as Wanted, wrong_state};
-use notifications_contract::{Noted, Report};
+//! beside stand-ins for attribution, which leaves a relation that stands as it was told, programs and
+//! crosspond that refuse what those refuse, every way an arrival ends is kept and told.
+use ::program::{ExecCtx, MockChain, Origin, ProgramId, QueryCtx, Reply as Answer, wrong_state};
+use crosspond_trait::Wanted;
+use notifications_trait::{Noted, Report};
 use store::{Item, Map};
 
 use super::*;
@@ -26,46 +27,51 @@ struct Attribution;
 
 impl Program for Attribution {
     const NAME: &'static str = ATTRIBUTION;
-    type Op = notifications_contract::Op;
+    type Op = ();
     type Query = ();
     type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Attribution: notifications_trait));
 
-    fn execute(ctx: &ExecCtx, op: notifications_contract::Op) -> Result<(), Error> {
-        let notifications_contract::Op::ReportWorded { mut report, .. } = op else {
-            return Err(Error::new(
-                code::UNSUPPORTED,
-                "release reports its arrivals worded",
-            ));
-        };
-        if TAKES_NO_REPORT.get(ctx)?.is_some() {
-            return Err(wrong_state("this program takes no report now"));
-        }
-        let object = (
-            report.object.kind().to_owned(),
-            report.object.id().to_owned(),
-        );
-        let last = REPORTS.get(ctx, &object)?;
-        let reported = last
-            .as_ref()
-            .is_some_and(|last| report.revision <= last.revision);
-        if reported {
-            return Err(wrong_state("a later revision was reported"));
-        }
-        let stood = last.map(|last| last.relations).unwrap_or_default();
-        for relation in &mut report.relations {
-            let concerns = |noted: &&Noted| {
-                (noted.recipient, &noted.reason) == (relation.recipient, &relation.reason)
-            };
-            if let Some(told) = stood.iter().find(concerns) {
-                *relation = told.clone();
-            }
-        }
-        REPORTS.put(ctx, &object, &report);
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
+    }
+}
+
+impl notifications_trait::Notifications for Attribution {
+    fn report(ctx: &ExecCtx, reports: Vec<notifications_trait::Report>) -> Result<(), Error> {
+        if TAKES_NO_REPORT.get(ctx)?.is_some() {
+            return Err(wrong_state("this program takes no report now"));
+        }
+        for mut report in reports {
+            let object = (
+                report.object.kind().to_owned(),
+                report.object.id().to_owned(),
+            );
+            let stood = REPORTS.get(ctx, &object)?;
+            let stood = stood.map(|last| last.relations).unwrap_or_default();
+            for relation in &mut report.relations {
+                let concerns = |noted: &&Noted| {
+                    (noted.recipient, &noted.reason) == (relation.recipient, &relation.reason)
+                };
+                if let Some(told) = stood.iter().find(concerns) {
+                    *relation = told.clone();
+                }
+            }
+            REPORTS.put(ctx, &object, &report);
+        }
+        Ok(())
+    }
+
+    fn concerned(
+        _: &QueryCtx,
+        _: notifier_trait::Object,
+    ) -> Result<Vec<notifications_trait::Relation>, Error> {
+        Ok(Vec::new())
     }
 }
 
@@ -102,15 +108,14 @@ struct Subscriptions;
 
 impl Program for Subscriptions {
     const NAME: &'static str = SUBSCRIPTIONS;
-    type Op = subscriptions_contract::Op;
+    type Op = ();
     type Query = ();
     type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Subscriptions: subscriptions_trait));
 
-    fn execute(ctx: &ExecCtx, _: subscriptions_contract::Op) -> Result<(), Error> {
-        match TAKES_NO_SUBSCRIPTION.get(ctx)? {
-            Some(_) => Err(wrong_state("this program takes no subscription now")),
-            None => Ok(()),
-        }
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
     }
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
@@ -118,36 +123,56 @@ impl Program for Subscriptions {
     }
 }
 
+impl subscriptions_trait::Subscriptions for Subscriptions {
+    fn announce(
+        _: &ExecCtx,
+        _: subscriptions_trait::Announced,
+        _: Option<Vec<u64>>,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn subscribe(
+        ctx: &ExecCtx,
+        _: subscriptions_trait::Place,
+        _: subscriptions_trait::Hears,
+    ) -> Result<(), Error> {
+        match TAKES_NO_SUBSCRIPTION.get(ctx)? {
+            Some(_) => Err(wrong_state("this program takes no subscription now")),
+            None => Ok(()),
+        }
+    }
+
+    fn unsubscribe(_: &ExecCtx, _: subscriptions_trait::Place) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
+        Ok(false)
+    }
+}
+
 struct Crosspond;
+
+/// How a test ends a blob's request.
+#[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+enum Comes {
+    Whole { request: u64 },
+    Not { request: u64, why: String },
+}
 
 impl Program for Crosspond {
     const NAME: &'static str = CROSSPOND;
-    type Op = crosspond_contract::Op;
+    type Op = Comes;
     type Query = ();
     type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Crosspond: crosspond_trait));
 
-    fn execute(ctx: &ExecCtx, op: crosspond_contract::Op) -> Result<(), Error> {
-        use crosspond_contract::Op;
+    fn execute(ctx: &ExecCtx, op: Comes) -> Result<(), Error> {
         match op {
-            Op::Request { blob, told, .. } => {
-                if LINK_CLOSED.get(ctx)?.is_some() {
-                    return Err(wrong_state("the link is closed"));
-                }
-                let request = LAST_REQUEST.get(ctx)?.unwrap_or(0) + 1;
-                LAST_REQUEST.put(ctx, &request);
-                let asked = Asked {
-                    told: told.expect("where to tell what became of it"),
-                    blob,
-                    ended: false,
-                };
-                REQUESTS.put(ctx, &request, &asked);
-                ctx.set_return_data(abi::encode(&request));
-                Ok(())
-            }
-            Op::Received { request } => ended(ctx, request, Carrying::Received),
-            Op::Failed { request, why } => ended(ctx, request, Carrying::Failed { why }),
-            Op::Cancel { request } => ended(ctx, request, Carrying::Cancelled),
-            other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+            Comes::Whole { request } => ended(ctx, request, Carrying::Received),
+            Comes::Not { request, why } => ended(ctx, request, Carrying::Failed { why }),
         }
     }
 
@@ -160,6 +185,32 @@ impl Program for Crosspond {
     }
 }
 
+impl mock::StandIn for Crosspond {
+    fn takes(ctx: &ExecCtx, op: Crosses) -> Result<u64, Error> {
+        match op {
+            Crosses::Request(Wanted { blob, told, .. }) => {
+                if LINK_CLOSED.get(ctx)?.is_some() {
+                    return Err(wrong_state("the link is closed"));
+                }
+                let request = LAST_REQUEST.get(ctx)?.unwrap_or(0) + 1;
+                LAST_REQUEST.put(ctx, &request);
+                let asked = Asked {
+                    told: told.expect("where to tell what became of it"),
+                    blob,
+                    ended: false,
+                };
+                REQUESTS.put(ctx, &request, &asked);
+                Ok(request)
+            }
+            Crosses::Withdraw(Withdrawn::Asked(request)) => {
+                let request = request.number();
+                ended(ctx, request, Carrying::Cancelled).map(|()| request)
+            }
+            other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+        }
+    }
+}
+
 fn ended(ctx: &ExecCtx, request: u64, state: Carrying) -> Result<(), Error> {
     let asked = REQUESTS.get(ctx, &request)?.expect("a request asked");
     if asked.ended {
@@ -167,7 +218,7 @@ fn ended(ctx: &ExecCtx, request: u64, state: Carrying) -> Result<(), Error> {
     }
     let Asked { told, blob, .. } = asked;
     let carried = Carried {
-        request,
+        request: crosspond_trait::mock::numbered(request),
         blob,
         state,
     };
@@ -178,7 +229,7 @@ fn ended(ctx: &ExecCtx, request: u64, state: Carrying) -> Result<(), Error> {
         ended: true,
     };
     REQUESTS.put(ctx, &request, &over);
-    ctx.emit_raw(PROGRAM, op, Wanted::Wanted);
+    ctx.emit_raw(PROGRAM, op, Answer::Wanted);
     Ok(())
 }
 
@@ -217,12 +268,12 @@ fn go(chain: &MockChain) {
     by_the_ring_account(chain, Op::Go { arrival: 1 });
 }
 
-fn crosspond(chain: &MockChain, op: crosspond_contract::Op) {
+fn crosspond(chain: &MockChain, op: Comes) {
     chain.submit(Origin::Root, CROSSPOND, &op).unwrap();
 }
 
 fn received(chain: &MockChain, request: u64) {
-    crosspond(chain, crosspond_contract::Op::Received { request });
+    crosspond(chain, Comes::Whole { request });
     what_was_booked_runs(chain);
 }
 
@@ -331,7 +382,7 @@ fn a_release_held_for_its_callee_that_cannot_be_judged_again_ends_with_the_reaso
 fn a_release_replaced_before_it_is_judged_is_never_set() {
     let chain = withdrawn(NEW);
     go(&chain);
-    crosspond(&chain, crosspond_contract::Op::Received { request: 1 });
+    crosspond(&chain, Comes::Whole { request: 1 });
     assert_eq!(state(&chain), State::Held);
     let newer = released(STABLE, chat(OTHER, Params::Kept));
     let host = chain.host(PROGRAM);
@@ -434,7 +485,7 @@ fn a_failed_fetch_fails_the_arrival_and_a_go_fetches_it_again() {
     let chain = withdrawn(NEW);
     go(&chain);
     let why = "the other network holds it no more".to_owned();
-    let failed = crosspond_contract::Op::Failed {
+    let failed = Comes::Not {
         request: 1,
         why: why.clone(),
     };

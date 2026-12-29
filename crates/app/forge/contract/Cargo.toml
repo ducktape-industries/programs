@@ -5,7 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-notifications-contract = { path = "../../attribution/contract" }
+resource-trait = { path = "../../../traits/resource" }
+notifier-trait = { path = "../../../traits/notifier" }
 ownership-contract = { path = "../../../system/ownership/contract" }
 scheduler-contract = { path = "../../../system/scheduler/contract" }
 abi = { workspace = true }
@@ -15,7 +16,6 @@ gitcore = { workspace = true }
 ducklink = { workspace = true }
 store = { path = "../../../sdk/store" }
 text-reads = { path = "../../../lib/text-reads" }
-conversations-contract = { path = "../../conversations/contract" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

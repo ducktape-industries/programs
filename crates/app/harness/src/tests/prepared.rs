@@ -2,7 +2,8 @@
 //! Each of them is moved here in turn, once where harness keeps what it made and once where it makes
 //! all of it anew at every call, and a model is sent the same of both; and what an answer was asked
 //! with reads back after it.
-use crosspond_contract as role;
+use crosspond_trait::Here;
+use crosspond_trait::mock::{self, StandIn};
 
 use super::conversations::{bind, in_room, renewed, room};
 use super::file_tools::{CHANNEL, CHANNEL_FILE};
@@ -128,24 +129,25 @@ const MOVES: &[Moved] = &[
     },
 ];
 
-/// The network's links as `Heard` answers them, with another id for the network itself.
+/// The keeper of links of a network with another id than `Heard`'s.
 struct Elsewhere;
 
 impl ::program::Program for Elsewhere {
     const NAME: &'static str = <Heard as ::program::Program>::NAME;
-    type Op = role::Op;
-    type Query = role::Query;
-    type Reply = role::Reply;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Elsewhere: crosspond_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = ();
 
-    fn execute(ctx: &::program::ExecCtx, op: role::Op) -> Result<(), Error> {
-        <Heard as ::program::Program>::execute(ctx, op)
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
     }
+}
 
-    fn query(ctx: &::program::QueryCtx, query: role::Query) -> Result<role::Reply, Error> {
-        match query {
-            role::Query::Home => Ok(role::Reply::Home([0x33; 32])),
-            other => <Heard as ::program::Program>::query(ctx, other),
-        }
+impl StandIn for Elsewhere {
+    fn here(_: &::program::QueryCtx) -> Result<Here, Error> {
+        Ok(mock::home([0x33; 32]))
     }
 }
 
@@ -333,9 +335,8 @@ fn what_opens_a_call_is_not_kept_while_the_copy_of_the_settings_is_of_another_ve
     configured(chain, "Keep notes in /shared/kept.", Vec::new());
     let mut row = thread_row(chain, thread);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let (_, file) = files_contract::client::file_at(&ctx, CONFIG, None)
-        .unwrap()
-        .unwrap();
+    let files_trait::Found { file, .. } =
+        files_trait::file_at(&ctx, CONFIG, None).unwrap().unwrap();
     let path = CONFIG.to_owned();
     assert!(!crate::copies::has(&ctx, &path, file).unwrap());
     let tried = [crate::copies::Unread { path, file }].into();

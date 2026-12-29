@@ -2887,6 +2887,11 @@
               92,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -7007,6 +7012,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ],
+            [
+              6537223359004507802,
+              "resource",
+              "()"
+            ]
+          ]
         }
       }
     ],

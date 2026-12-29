@@ -70,9 +70,6 @@ fn found(host: &MockHost, text: &str) -> Vec<TaskId> {
 }
 
 fn walk_again(host: &MockHost) {
-    let answers = Box::new(attribution_answers);
-    let seat = attribution::PROGRAM.into();
-    host.borrow_mut().siblings.insert(seat, answers);
     moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
 }
 

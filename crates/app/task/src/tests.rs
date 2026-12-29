@@ -1,13 +1,16 @@
-//! task over a MockHost, beside fakes of conversations, forge, crosspond and the subscriptions role: numbering from params,
-//! a step per change, links kept as addresses and heard as their owners name them, and a finished
-//! task closed to posts with harness told to close what is bound there.
+//! task over a MockHost, beside fakes of the messaging role, forge, crosspond and the subscriptions
+//! role: numbering from params, a step per change, links kept as addresses and heard as their owners
+//! name them, and a finished task closed to posts.
+use ::program::implements::Called;
 use ::program::{
-    Blob, BlobId, Env, Error, HashKind, MessageId, MockHost, Outcome, Program, ProgramId, blob_id,
-    interface_code,
+    Blob, BlobId, Env, Error, HashKind, MockHost, Program, ProgramId, blob_id, interface_code,
 };
 use std::sync::LazyLock;
 use store::ends::{LinkEnds, WaitEnd};
-use subscriptions_contract::{Announcement, Op as Subscribing};
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Op as Subscribing, Place};
+
+use messaging_trait::{Address, News, Notice, Post, Resource, Said};
 
 use crate::*;
 
@@ -36,6 +39,8 @@ const OTHER_TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/1105";
 const WORKSPACE: &str = "workspace-tree";
 const ASKED_IN: &str = "chat/general";
 const SUBSCRIPTIONS: &str = "subscriptions";
+/// The program that keeps the conversations, in `MockHost`'s roles.
+pub(crate) const TALKS: &str = "ducktape-industries/conversations";
 
 fn roles_filling_no_workspace() -> abi::Roles {
     MockHost::roles_with(abi::role::CROSSPOND, "crosspond")
@@ -45,7 +50,7 @@ fn roles_filling_the_workspace() -> abi::Roles {
     roles_filling_no_workspace()
         .iter()
         .map(|(role, program)| (role.to_owned(), program.clone()))
-        .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+        .chain([(hierarchy_trait::NAME.to_owned(), WORKSPACE.to_owned())])
         .collect()
 }
 
@@ -56,58 +61,51 @@ fn env() -> Env {
         roles: MockHost::roles_and(
             MockHost::roles_and(
                 roles_filling_the_workspace(),
-                notifications_contract::ROLE,
+                notifications_trait::NAME,
                 attribution::PROGRAM,
             ),
-            subscriptions_contract::ROLE,
+            subscriptions_trait::NAME,
             SUBSCRIPTIONS,
         ),
         ..MockHost::env(PROGRAM)
     }
 }
 
-fn general() -> conversations::Resource {
-    conversations::Resource::new("ducktape-industries/chat", "room", "general")
+fn general() -> messaging_trait::Resource {
+    messaging_trait::Resource::new("ducktape-industries/chat", "room", "general")
 }
 
-fn general_renamed() -> conversations::Resource {
-    conversations::Resource::new(CHAT_RENAMED, "room", "general")
+fn general_renamed() -> messaging_trait::Resource {
+    messaging_trait::Resource::new(CHAT_RENAMED, "room", "general")
 }
 
-fn direct() -> conversations::Resource {
-    conversations::Resource::new("ducktape-industries/chat", "room", "dm-15-21")
+fn at_block(id: &str) -> messaging_trait::Address {
+    let block = messaging_trait::Part::new("block", id);
+    messaging_trait::Address::at(the_page(), vec![block])
 }
 
-fn at_block(id: &str) -> conversations::Address {
-    let block = conversations::Part::new("block", id);
-    conversations::Address::at(the_page(), vec![block])
-}
-
-fn named(link: &str) -> Option<(conversations::Address, Option<u64>)> {
-    match link {
-        PAGE_TALK => Some((conversations::Address::of(the_page()), None)),
-        BLOCK_TALK | BLOCK => Some((at_block("5"), None)),
-        MESSAGE => Some((
-            conversations::Address::in_thread(general(), Some(3)),
-            Some(3),
-        )),
-        RENAMED_MESSAGE => Some((
-            conversations::Address::in_thread(general_renamed(), Some(3)),
-            Some(3),
-        )),
-        REPLY => Some((
-            conversations::Address::in_thread(general(), Some(3)),
-            Some(6),
-        )),
-        NEXT_MESSAGE => Some((
-            conversations::Address::in_thread(general(), Some(5)),
-            Some(5),
-        )),
-        DIRECT_MESSAGE => Some((
-            conversations::Address::in_thread(direct(), Some(4)),
-            Some(4),
-        )),
-        OTHER_TASK => Some((conversations::Address::of(resource(1105)), None)),
+/// The place a link's words after its program name, and the message there: what whoever keeps the
+/// conversations, a room or a page answers of its own.
+fn named(program: &str, tail: &[&str]) -> Option<(Address, Option<u64>)> {
+    if program == TALKS {
+        let (at, seq) = messaging_trait::link::of(tail)?;
+        let Some(seq) = seq else {
+            return Some((at, None));
+        };
+        let its_reply = 6;
+        let thread = if seq == its_reply { 3 } else { seq };
+        return Some((Address::in_thread(at.resource, Some(thread)), Some(seq)));
+    }
+    match tail {
+        [page, block, "comments"] => {
+            let block = vec![messaging_trait::Part::new("block", block)];
+            let page = Resource::new(program, "page", page);
+            Some((Address::at(page, block), None))
+        }
+        [room, seq] => {
+            let room = Resource::new(program, "room", room);
+            Some((Address::of(room), seq.parse().ok()))
+        }
         _ => None,
     }
 }
@@ -116,50 +114,84 @@ fn head() -> String {
     "ab".repeat(20)
 }
 
-fn notice_once_sent(message_id: &str) -> Option<conversations::MsgRow> {
+fn notice_once_sent(message_id: &str) -> Option<messaging_trait::Message> {
     let step: u64 = message_id.strip_prefix("task-1104-step-")?.parse().ok()?;
-    let notice = conversations::Notice {
+    let notice = Notice {
         kind: TASK.into(),
         group: "task-1104".into(),
         subject: "task view".into(),
         link: None,
-        status: conversations::message::Status::Note,
+        status: messaging_trait::Status::Note,
         detail: "new message".into(),
         concerns: vec![TECH],
     };
-    Some(conversations::MsgRow {
-        root_key: resource(1104).key(),
-        seq: 100 + step,
+    Some(messaging_trait::Message {
         message_id: message_id.to_owned(),
-        blocks: vec![conversations::Block::Notice(notice)],
-        ..conversations::MsgRow::by(::program::Principal::Account(165))
+        at: Address::of(resource(1104)),
+        seq: 100 + step,
+        author: ::program::Principal::Account(165),
+        time: 0,
+        blocks: vec![messaging_trait::Block::Notice(notice)],
+        deleted: false,
+        edited: false,
+        replies: 0,
+        client: None,
+        place: Some(messaging_trait::Place {
+            label: None,
+            threads: false,
+            closed: false,
+            sealed: false,
+        }),
     })
 }
 
-pub(crate) fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
-    match abi::decode(asked) {
-        Ok(conversations::Query::PlaceLabel { at }) => {
-            let label = (at.resource == general()).then(|| conversations::Label {
-                title: "General".into(),
-                path: vec!["general".into()],
-            });
-            Ok(abi::encode(&conversations::Reply::Label(label)))
+/// What `program` answers when it is asked by the `resource` trait what a link of its own names, or
+/// by its own name in the workspace.
+pub(crate) fn described(program: &str, asked: &[u8]) -> Result<Vec<u8>, Error> {
+    use resource_trait::{Described, Query, Reply, What};
+    let asked = Called::opened::<resource_trait::Op, Query>(asked);
+    let Some(Query::Describe { what }) = asked else {
+        return Err(::program::invalid(format!("this {program} only describes")));
+    };
+    let described = match what {
+        What::Link { tail } => {
+            let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+            named(program, &tail).map(|(at, seq)| Described {
+                at,
+                seq,
+                label: None,
+            })
         }
-        Ok(conversations::Query::LinkedAt { link }) => {
-            Ok(abi::encode(&conversations::Reply::LinkedAt(named(&link))))
+        What::Object { kind, id, .. } => {
+            let at = Resource::new(program, &kind, &id);
+            let is_a_room_of_the_workspace = at == general();
+            is_a_room_of_the_workspace.then(|| Described {
+                at: Address::of(at),
+                seq: None,
+                label: Some(messaging_trait::Label {
+                    title: "General".into(),
+                    path: vec!["general".into()],
+                }),
+            })
         }
-        Ok(conversations::Query::MessageById { message_id }) => {
-            let row = notice_once_sent(&message_id);
-            Ok(abi::encode(&conversations::Reply::Message(row)))
-        }
-        Ok(conversations::Query::LinkEnds(ask)) => {
-            let by_an_act = ending(ask, Some(WaitEnd::AnAct));
-            Ok(abi::encode(&conversations::Reply::LinkEnds(by_an_act)))
-        }
-        _ => Err(::program::invalid(
-            "this conversations answers LinkedAt, PlaceLabel, MessageById and LinkEnds alone",
-        )),
+    };
+    Ok(abi::encode(&Reply::Described(described)))
+}
+
+pub(crate) fn talks_answer(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
+    use messaging_trait::{Query, Reply};
+    if let Some(asked) = Called::opened::<messaging_trait::Op, Query>(asked) {
+        let Query::Message { message_id, .. } = asked else {
+            panic!("task reads a message by its id: {asked:?}");
+        };
+        let message = notice_once_sent(&message_id);
+        return Ok(abi::encode(&Reply::Message(message)));
     }
+    if let Ok(conversations::Query::LinkEnds(ask)) = abi::decode(asked) {
+        let by_an_act = ending(ask, Some(WaitEnd::AnAct));
+        return Ok(abi::encode(&conversations::Reply::LinkEnds(by_an_act)));
+    }
+    described(TALKS, asked)
 }
 
 fn ending(ask: LinkEnds, end: Option<WaitEnd>) -> store::ends::Endings {
@@ -235,19 +267,20 @@ fn forge_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&reply))
 }
 
+pub(crate) const CROSSPOND: &str = "crosspond";
+
 pub(crate) fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
     let mut genesis = [0u8; 32];
     genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
-    Ok(abi::encode(&crosspond_contract::Reply::Home(genesis)))
+    Ok(abi::encode(&crosspond_trait::Reply::Here(
+        crosspond_trait::mock::home(genesis),
+    )))
 }
 
 static CODES: LazyLock<Vec<(&str, BlobId, Blob)>> = LazyLock::new(|| {
     let codes = [
         (forge::PROGRAM, interface_code::<forge::Forge>()),
-        (
-            conversations::PROGRAM,
-            interface_code::<conversations::Conversations>(),
-        ),
+        (TALKS, interface_code::<conversations::Conversations>()),
         (ends::CHECKS, interface_code::<ends::Checks>()),
         (ends::OLDER, interface_code::<ends::Older>()),
     ];
@@ -330,11 +363,7 @@ fn identity_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn nothing_kept(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
-        panic!("task asks the workspace only whom it keeps a task for");
-    };
-    let kept = children.into_iter().map(|child| (child, None)).collect();
-    Ok(abi::encode(&hierarchy::Reply::Kept(kept)))
+    Ok(hierarchy_trait::mock::kept(request, |_| None))
 }
 
 fn hosted() -> MockHost {
@@ -343,15 +372,17 @@ fn hosted() -> MockHost {
         let mut held = host.borrow_mut();
         let siblings = &mut held.siblings;
         siblings.insert(WORKSPACE.into(), Box::new(nothing_kept));
-        siblings.insert(
-            conversations::PROGRAM.into(),
-            Box::new(conversations_answers),
-        );
+        siblings.insert(TALKS.into(), Box::new(talks_answer));
+        for described_by_itself in [
+            "ducktape-industries/chat",
+            CHAT_RENAMED,
+            "ducktape-industries/pages",
+        ] {
+            let answers = move |_: Env, asked: &[u8]| described(described_by_itself, asked);
+            siblings.insert(described_by_itself.into(), Box::new(answers));
+        }
         siblings.insert(forge::PROGRAM.into(), Box::new(forge_answers));
-        siblings.insert(
-            crosspond_contract::PROGRAM.into(),
-            Box::new(crosspond_answers),
-        );
+        siblings.insert(CROSSPOND.into(), Box::new(crosspond_answers));
         siblings.insert(
             identity_contract::PROGRAM.into(),
             Box::new(identity_answers),
@@ -446,7 +477,22 @@ fn sent_to(host: &MockHost, program: &str) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn posting(host: &MockHost, id: TaskId) -> conversations::Posting {
+/// What task told whoever keeps the conversations.
+fn told_the_talks(host: &MockHost) -> Vec<messaging_trait::Op> {
+    let opened = |payload: Vec<u8>| Called::opened::<messaging_trait::Op, _>(&payload);
+    let told = sent_to(host, TALKS).into_iter();
+    told.map(|payload| opened(payload).expect("task tells it by its trait"))
+        .collect()
+}
+
+fn retells(id: TaskId) -> messaging_trait::Op {
+    messaging_trait::Op::Changed {
+        resource: resource(id),
+        news: News::Access,
+    }
+}
+
+fn posting(host: &MockHost, id: TaskId) -> resource_trait::Posting {
     let asked = Query::Discussable {
         kind: TASK.into(),
         id: id.to_string(),
@@ -466,77 +512,46 @@ fn a_network_numbers_its_tasks_from_one() {
 }
 
 #[test]
-fn init_registers_discussable_label_and_may_post() {
-    let host = MockHost::default();
+fn init_says_that_task_keeps_links_and_hears_every_tasks_own_conversation() {
+    let host = hosted();
     host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
-    let registered: Vec<conversations::Hooks> = sent_to(&host, conversations::PROGRAM)
-        .iter()
-        .filter_map(|payload| match abi::decode(payload) {
-            Ok(conversations::Op::Register { hooks }) => Some(hooks),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(registered.len(), 1);
-    assert!(registered[0].label.is_some());
-    assert!(registered[0].may_post.is_some());
+    let mut told = Vec::new();
+    let mut heard = Vec::new();
+    for emitted in host.take_emitted() {
+        let payload = &emitted.message.payload;
+        told.extend(Called::opened::<messaging_trait::Op, messaging_trait::Op>(
+            payload,
+        ));
+        if let Some(Subscribing::Subscribe { at, .. }) = subscribing(payload) {
+            heard.push(at);
+        }
+    }
+    assert_eq!(told, [messaging_trait::Op::KeepsLinks { keeps: true }]);
+    let own = messaging_trait::link::path(&Address::of(resource(0)), None);
+    let above = own[..own.len() - 1].to_vec();
+    assert_eq!(heard, [Place::at_role::<messaging_trait::Op>(above)]);
+}
+
+fn threads(host: &MockHost, id: TaskId) -> bool {
+    let access = crate::discussed::access(&host.query(env()), TASK, &id.to_string());
+    access.unwrap().expect("anyone may talk about it").threads
 }
 
 #[test]
-fn init_turns_threads_off_in_its_conversations() {
-    let host = MockHost::default();
-    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
-    let switched: Vec<(conversations::Switch, bool)> = sent_to(&host, conversations::PROGRAM)
-        .iter()
-        .filter_map(|payload| match abi::decode(payload) {
-            Ok(conversations::Op::Switch { switch, on }) => Some((switch, on)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(switched, [(conversations::Switch::Threads, false)]);
-}
-
-#[test]
-fn only_the_holder_of_tasks_name_turns_threads_in_its_conversations() {
-    let host = host_numbered_from(1);
-    assert!(send(&host, ORTHORY, Op::SetThreads { on: false }).is_err());
-    assert!(sent_to(&host, conversations::PROGRAM).is_empty());
-    send(&host, TECH, Op::SetThreads { on: false }).unwrap();
-    let switched: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
-        .iter()
-        .map(|payload| abi::decode(payload).unwrap())
-        .collect();
-    assert!(matches!(
-        switched.as_slice(),
-        [conversations::Op::Switch {
-            switch: conversations::Switch::Threads,
-            on: false
-        }]
-    ));
-}
-
-fn upgraded(host: &MockHost) {
-    let before = ::program::BlobId::Sha256([0; 32]);
-    host.attempt(|| Task::upgraded(::program::Upgrade::new(host.exec(env()), before)))
-        .unwrap();
-}
-
-fn hearing_registered(host: &MockHost) -> usize {
-    sent_to(host, conversations::PROGRAM)
-        .iter()
-        .filter_map(|payload| abi::decode::<conversations::Op>(payload).ok())
-        .filter(|op| matches!(op, conversations::Op::RegisterHearing { .. }))
-        .count()
-}
-
-#[test]
-fn init_and_an_upgrade_register_hearing_and_the_owner_hears_all_of_its_conversation() {
-    let host = MockHost::default();
-    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
-    assert_eq!(hearing_registered(&host), 1);
+fn a_tasks_conversation_has_no_threads_until_the_holder_of_tasks_name_turns_them_on() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
-    upgraded(&host);
-    assert_eq!(hearing_registered(&host), 1);
+    assert!(!threads(&host, id));
+    assert!(send(&host, ORTHORY, Op::SetThreads { on: true }).is_err());
+    assert!(!threads(&host, id));
+    send(&host, TECH, Op::SetThreads { on: true }).unwrap();
+    assert!(threads(&host, id));
+}
+
+#[test]
+fn the_owner_hears_all_of_its_conversation() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, PAGE);
     let asked = |id: &str| Query::Hearing {
         kind: TASK.into(),
         id: id.into(),
@@ -544,7 +559,7 @@ fn init_and_an_upgrade_register_hearing_and_the_owner_hears_all_of_its_conversat
     match ask(&host, asked(&id.to_string())) {
         Reply::Hearing(Some(hearing)) => {
             assert_eq!(hearing.owner, Some(TECH));
-            assert_eq!(hearing.level, conversations::Level::All);
+            assert_eq!(hearing.level, resource_trait::Level::All);
         }
         other => panic!("{other:?}"),
     }
@@ -568,12 +583,12 @@ fn opening_writes_its_steps_and_owner_and_requester_follow() {
             What::Linked(PAGE.into())
         ]
     );
-    let followers: Vec<u64> = sent_to(&host, conversations::PROGRAM)
-        .iter()
-        .filter_map(|payload| match abi::decode(payload) {
-            Ok(conversations::Op::Follow {
-                resource, account, ..
-            }) if resource == crate::resource(1104) => Some(account),
+    let followers: Vec<u64> = (told_the_talks(&host).into_iter())
+        .filter_map(|told| match told {
+            messaging_trait::Op::Changed {
+                resource,
+                news: News::Joined(account),
+            } if resource == crate::resource(1104) => Some(account),
             _ => None,
         })
         .collect();
@@ -647,73 +662,21 @@ fn a_link_that_opens_nothing_is_refused_with_how_one_is_written_here() {
 }
 
 #[test]
-fn hand_sets_the_owner_and_has_harness_bind_the_conversation_for_its_sender() {
+fn a_hand_over_is_refused_saying_what_moves_a_conversation_and_who_owns_the_task() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();
     host.take_emitted();
-    let hand = |owner, task| Op::Hand {
-        task,
-        owner,
+    let before = task(&host, 1104);
+    let hand = Op::Hand {
+        task: 1104,
+        owner: TECH,
         conversation: 4666,
     };
-    let bound_for = |account| harness::Op::BindFor {
-        account,
-        thread: 4666,
-        place: harness::Place::Resource {
-            resource: crate::resource(1104),
-            root: None,
-        },
-    };
-    let to_harness = |host: &MockHost| -> Vec<harness::Op> {
-        sent_to(host, harness::PROGRAM)
-            .iter()
-            .map(|payload| abi::decode(payload).unwrap())
-            .collect()
-    };
-
-    let written = steps(&host, 1104);
-    send(&host, TECH, hand(TECH, 1104)).unwrap();
-    assert_eq!(to_harness(&host), [bound_for(TECH)]);
-    assert_eq!(
-        steps(&host, 1104),
-        written,
-        "an unchanged owner writes no step"
-    );
-
-    send(&host, ORTHORY, hand(ORTHORY, 1104)).unwrap();
-    let taken_back = harness::Op::TakeBack {
-        resource: crate::resource(1104),
-        agent: TECH,
-        by: ORTHORY,
-    };
-    assert_eq!(to_harness(&host), [bound_for(ORTHORY), taken_back]);
-    assert_eq!(task(&host, 1104).owner, Some(ORTHORY));
-    assert!(steps(&host, 1104).contains(&What::Owner(Some(ORTHORY))));
-
-    let missing = send(&host, TECH, hand(TECH, 1105)).unwrap_err();
-    assert_eq!(
-        missing.code,
-        ::program::code::NOT_FOUND,
-        "{}",
-        missing.message
-    );
-    send(
-        &host,
-        TECH,
-        Op::SetStatus {
-            task: 1104,
-            status: Status::Done,
-        },
-    )
-    .unwrap();
-    host.take_emitted();
-    let finished = send(&host, TECH, hand(TECH, 1104)).unwrap_err();
-    assert!(
-        finished.message.contains("finished"),
-        "{}",
-        finished.message
-    );
-    assert!(sent_to(&host, harness::PROGRAM).is_empty());
+    let refused = send(&host, TECH, hand).unwrap_err();
+    for named in ["harness bind", "assign", "task 1104"] {
+        assert!(refused.message.contains(named), "{}", refused.message);
+    }
+    assert_eq!(task(&host, 1104), before);
 }
 
 #[test]
@@ -761,44 +724,27 @@ fn a_step_asks_identity_once_whom_it_wakes_however_many_take_part() {
 }
 
 #[test]
-fn finishing_closes_posting_and_tells_harness_once_and_reopening_opens_it() {
+fn finishing_closes_posting_and_reopening_opens_it() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();
     host.take_emitted();
     let status = |status| Op::SetStatus { task: 1104, status };
     send(&host, TECH, status(Status::Active)).unwrap();
-    assert!(sent_to(&host, harness::PROGRAM).is_empty());
-    assert_eq!(posting(&host, 1104), conversations::Posting::Anyone);
+    assert!(!told_the_talks(&host).contains(&retells(1104)));
+    assert_eq!(posting(&host, 1104), resource_trait::Posting::Anyone);
 
     send(&host, TECH, status(Status::Done)).unwrap();
-    let emitted = host.take_emitted();
-    let to_harness: Vec<harness::Op> = emitted
-        .iter()
-        .filter(|emitted| emitted.message.target == harness::PROGRAM)
-        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
-        .collect();
-    assert_eq!(
-        to_harness,
-        [harness::Op::CloseBound {
-            resource: crate::resource(1104)
-        }]
-    );
-    let retold = emitted.iter().any(|emitted| {
-        matches!(
-            abi::decode(&emitted.message.payload),
-            Ok(conversations::Op::Retell { .. })
-        )
-    });
-    assert!(retold);
-    assert_eq!(posting(&host, 1104), conversations::Posting::Closed);
+    assert!(told_the_talks(&host).contains(&retells(1104)));
+    assert_eq!(posting(&host, 1104), resource_trait::Posting::Closed);
     let finished = task(&host, 1104).finished.unwrap();
 
     send(&host, TECH, status(Status::Cancelled)).unwrap();
-    assert!(sent_to(&host, harness::PROGRAM).is_empty());
+    assert!(!told_the_talks(&host).contains(&retells(1104)));
     assert_eq!(task(&host, 1104).finished, Some(finished));
 
     send(&host, TECH, status(Status::Active)).unwrap();
-    assert_eq!(posting(&host, 1104), conversations::Posting::Anyone);
+    assert!(told_the_talks(&host).contains(&retells(1104)));
+    assert_eq!(posting(&host, 1104), resource_trait::Posting::Anyone);
     assert_eq!(task(&host, 1104).finished, None);
 }
 
@@ -813,20 +759,12 @@ fn a_status_change_is_told_while_its_conversation_takes_posts() {
     send(&host, 17, routed).unwrap();
     host.take_emitted();
     let status = |status| Op::SetStatus { task: id, status };
-    let told = || -> Vec<conversations::Op> {
-        host.take_emitted()
-            .iter()
-            .filter(|emitted| emitted.message.target == conversations::PROGRAM)
-            .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
-            .collect()
-    };
-    let notice_and_retell = |told: &[conversations::Op]| {
+    let told = || told_the_talks(&host);
+    let notice_and_retell = |told: &[messaging_trait::Op]| {
         let notified = told
             .iter()
-            .position(|op| matches!(op, conversations::Op::Notify { .. }));
-        let retold = told
-            .iter()
-            .position(|op| matches!(op, conversations::Op::Retell { .. }));
+            .position(|op| matches!(op, messaging_trait::Op::Post(_)));
+        let retold = told.iter().position(|op| *op == retells(id));
         (notified, retold)
     };
 
@@ -839,10 +777,8 @@ fn a_status_change_is_told_while_its_conversation_takes_posts() {
         notified < retold,
         "the notice lands while its conversation still takes posts"
     );
-    match &finishing[notified] {
-        conversations::Op::Notify { notice, .. } => assert_eq!(notice.concerns, [17]),
-        other => panic!("{other:?}"),
-    }
+    let told_of_it = noticed(finishing[notified].clone()).expect("a notice");
+    assert_eq!(told_of_it.0.concerns, [17]);
 
     send(&host, TECH, status(Status::Cancelled)).unwrap();
     assert!(
@@ -1350,14 +1286,21 @@ fn from_program(host: &MockHost, program: &str, op: Op) -> Result<(), Error> {
     host.attempt(|| Task::execute(&host.exec(env), op))
 }
 
-fn told_owner(host: &MockHost) -> Vec<conversations::Notice> {
-    sent_to(host, conversations::PROGRAM)
-        .into_iter()
-        .filter_map(|payload| match abi::decode::<conversations::Op>(&payload) {
-            Ok(conversations::Op::Notify { notice, .. }) => Some(notice),
-            _ => None,
-        })
-        .collect()
+/// The notice a post is, and the words under it.
+fn noticed(told: messaging_trait::Op) -> Option<(Notice, Option<String>)> {
+    match told {
+        messaging_trait::Op::Post(Post {
+            at,
+            said: Said::Notice { notice, text, .. },
+            ..
+        }) if at.resource.kind == TASK => Some((notice, text)),
+        _ => None,
+    }
+}
+
+fn told_owner(host: &MockHost) -> Vec<Notice> {
+    let told = told_the_talks(host).into_iter();
+    told.filter_map(noticed).map(|(notice, _)| notice).collect()
 }
 
 fn open_linking(host: &MockHost, link: &str) -> TaskId {
@@ -1408,14 +1351,21 @@ fn address_of(link: &str) -> String {
     ducklink::path(program, &tail).unwrap()
 }
 
-fn spoken(at: conversations::Resource, thread: Option<u64>) -> String {
-    spoken_in(&conversations::Address::of(at), thread)
+fn spoken(at: messaging_trait::Resource, thread: Option<u64>) -> String {
+    spoken_in(&messaging_trait::Address::of(at), thread)
 }
 
-fn spoken_in(at: &conversations::Address, thread: Option<u64>) -> String {
-    let tail = conversations::link::path(at, thread);
+fn spoken_in(at: &messaging_trait::Address, thread: Option<u64>) -> String {
+    let tail = messaging_trait::link::path(at, thread);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(conversations::PROGRAM, &tail).unwrap()
+    ducklink::path(TALKS, &tail).unwrap()
+}
+
+/// The key LISTENED keeps what is said there under, whichever program keeps the conversations.
+fn talk_key(at: &messaging_trait::Address) -> String {
+    let tail = messaging_trait::link::path(at, None);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    format!(":{}", ducklink::path(messaging_trait::NAME, &tail).unwrap())
 }
 
 fn reviewed(by: u64) -> Announcement {
@@ -1433,12 +1383,12 @@ fn merged(by: u64) -> Announcement {
     }
 }
 
-fn posted(at: conversations::Resource, thread: Option<u64>, by: u64) -> Announcement {
-    activity(&spoken(at, thread), conversations::POSTED_KIND, Some(by))
+fn posted(at: messaging_trait::Resource, thread: Option<u64>, by: u64) -> Announcement {
+    activity(&spoken(at, thread), messaging_trait::POSTED_KIND, Some(by))
 }
 
-fn posted_in(at: &conversations::Address, by: u64) -> Announcement {
-    activity(&spoken_in(at, None), conversations::POSTED_KIND, Some(by))
+fn posted_in(at: &messaging_trait::Address, by: u64) -> Announcement {
+    activity(&spoken_in(at, None), messaging_trait::POSTED_KIND, Some(by))
 }
 
 fn announced(activity: &Announcement, link: Option<&str>) -> What {
@@ -1455,28 +1405,20 @@ fn announced(activity: &Announcement, link: Option<&str>) -> What {
     }
 }
 
-fn woke(host: &MockHost) -> (Vec<u64>, Vec<conversations::Notice>) {
-    let mut told = Vec::new();
+/// Who was given the turn, and the notices that gave nobody one.
+fn woke(host: &MockHost) -> (Vec<u64>, Vec<Notice>) {
+    let mut given = Vec::new();
     let mut notices = Vec::new();
-    for emitted in host.take_emitted() {
-        let to = |program: &str| emitted.message.target == program;
-        let payload = &emitted.message.payload;
-        let tell = match to(harness::PROGRAM) {
-            true => abi::decode::<harness::Op>(payload).ok(),
-            false => None,
-        };
-        if let Some(harness::Op::Tell { agent, .. }) = tell {
-            told.push(agent);
-        }
-        let notify = match to(conversations::PROGRAM) {
-            true => abi::decode::<conversations::Op>(payload).ok(),
-            false => None,
-        };
-        if let Some(conversations::Op::Notify { notice, .. }) = notify {
+    for (notice, text) in told_the_talks(host).into_iter().filter_map(noticed) {
+        let words = text.map(|text| messaging_trait::parse_message(&text));
+        let words = words.unwrap_or_default();
+        let before = given.len();
+        given.extend(messaging_trait::mentioned(&words));
+        if given.len() == before {
             notices.push(notice);
         }
     }
-    (told, notices)
+    (given, notices)
 }
 
 fn quiet(host: &MockHost) -> bool {
@@ -1525,37 +1467,31 @@ fn wait_state(host: &MockHost, id: TaskId) -> Option<WaitState> {
     }
 }
 
-fn telling(host: &MockHost) -> Vec<(u64, (TaskId, bool))> {
-    crate::state::TELLING.all(&host.query(env())).unwrap()
-}
-
-fn answer_tell(host: &MockHost, outcome: Outcome) {
-    let waiting = telling(host);
-    assert_eq!(waiting.len(), 1, "one Tell waits on its answer");
-    let told = MessageId {
-        program: harness::PROGRAM.into(),
-        seq: waiting[0].0,
-    };
-    host.attempt(|| Task::reply(&host.exec(env()), &told, &outcome))
-        .unwrap();
-}
-
 fn subscriptions_sent(host: &MockHost) -> Vec<(bool, String)> {
     let mut sent = Vec::new();
     for payload in sent_to(host, SUBSCRIPTIONS) {
-        match abi::decode::<Subscribing>(&payload) {
-            Ok(Subscribing::Subscribe { address, .. }) => sent.push((true, address)),
-            Ok(Subscribing::Unsubscribe { address }) => sent.push((false, address)),
+        match subscribing(&payload) {
+            Some(Subscribing::Subscribe {
+                at: Place::Address(address),
+                ..
+            }) => sent.push((true, address)),
+            Some(Subscribing::Unsubscribe {
+                at: Place::Address(address),
+            }) => sent.push((false, address)),
             _ => {}
         }
     }
     sent
 }
 
-fn announced_at(host: &MockHost) -> Vec<subscriptions_contract::Announced> {
+fn subscribing(payload: &[u8]) -> Option<Subscribing> {
+    Called::opened::<Subscribing, _>(payload)
+}
+
+fn announced_at(host: &MockHost) -> Vec<subscriptions_trait::Announced> {
     let mut said = Vec::new();
     for payload in sent_to(host, SUBSCRIPTIONS) {
-        if let Ok(Subscribing::Announce(announced)) = abi::decode(&payload) {
+        if let Some(Subscribing::Announce { announced, .. }) = subscribing(&payload) {
             said.push(announced);
         }
     }
@@ -1791,44 +1727,15 @@ fn a_status_change_of_a_task_only_people_are_involved_in_sends_no_notice() {
     assert!(told_owner(&host).is_empty());
 }
 
-fn given_and_told(host: &MockHost) -> Vec<String> {
-    host.take_emitted()
-        .into_iter()
-        .filter_map(|emitted| {
-            let payload = &emitted.message.payload;
-            if emitted.message.target == harness::PROGRAM {
-                return match abi::decode::<harness::Op>(payload) {
-                    Ok(harness::Op::Give {
-                        resource,
-                        agent,
-                        by,
-                    }) if resource == crate::resource(1104) => {
-                        Some(format!("give {agent} by {by}"))
-                    }
-                    Ok(harness::Op::BindFor {
-                        account, thread, ..
-                    }) => Some(format!("bind {thread} for {account}")),
-                    Ok(harness::Op::TakeBack { agent, by, .. }) => {
-                        Some(format!("take from {agent} by {by}"))
-                    }
-                    _ => None,
-                };
-            }
-            if emitted.message.target != conversations::PROGRAM {
-                return None;
-            }
-            match abi::decode::<conversations::Op>(payload) {
-                Ok(conversations::Op::Notify { notice, .. }) => {
-                    Some(format!("tell {:?}", notice.concerns))
-                }
-                _ => None,
-            }
-        })
-        .collect()
+fn told_agents(host: &MockHost) -> Vec<Vec<u64>> {
+    let notices = told_owner(host).into_iter();
+    notices.map(|notice| notice.concerns).collect()
 }
 
+/// The work comes to its owner as an assignment the notifications role is told of, which must stand
+/// before the notice that says so: whoever runs the agent binds its conversation by it.
 #[test]
-fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_is_told() {
+fn an_agent_is_reported_as_the_tasks_owner_before_it_is_told() {
     let host = host_numbered_from(1104);
     let opened = Op::Open {
         title: "t".into(),
@@ -1838,68 +1745,29 @@ fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_
         links: Vec::new(),
         brief: String::new(),
     };
-    send(&host, ORTHORY, opened).unwrap();
-    assert_eq!(given_and_told(&host), ["give 21 by 15", "tell [21]"]);
-
     let assign = |owner| Op::Assign { task: 1104, owner };
-    send(&host, ORTHORY, assign(Some(17))).unwrap();
-    assert_eq!(
-        given_and_told(&host),
-        ["take from 21 by 15", "give 17 by 15", "tell [17, 21]"],
-        "the work leaves the agent that had it before it is given to the next"
-    );
-
-    let note = |text: &str| Op::Note {
-        task: 1104,
-        text: text.into(),
-    };
-    send(&host, 17, note("on it")).unwrap();
-    assert_eq!(
-        given_and_told(&host),
-        ["tell [21]"],
-        "the owner's own step gives it nothing"
-    );
-    send(&host, TECH, note("a hint")).unwrap();
-    assert_eq!(given_and_told(&host), ["give 17 by 21", "tell [17]"]);
-
-    send(&host, TECH, assign(Some(ORTHORY))).unwrap();
-    assert_eq!(
-        given_and_told(&host),
-        ["take from 17 by 21", "tell [17]"],
-        "a person who owns a task is given nothing"
-    );
-
-    let hand = Op::Hand {
-        task: 1104,
-        owner: TECH,
-        conversation: 4666,
-    };
-    send(&host, 17, hand).unwrap();
-    assert_eq!(
-        given_and_told(&host),
-        [
-            "bind 4666 for 17",
-            "take from 15 by 17",
-            "give 21 by 17",
-            "tell [21]"
-        ],
-        "the handed conversation is bound before the owner is given one"
-    );
-
-    let done = Op::SetStatus {
-        task: 1104,
-        status: Status::Done,
-    };
-    send(&host, ORTHORY, done).unwrap();
-    let finishing = given_and_told(&host);
-    assert!(
-        finishing.iter().all(|said| !said.starts_with("give")),
-        "{finishing:?}"
-    );
+    let changes = [
+        (ORTHORY, opened, vec![TECH]),
+        (ORTHORY, assign(Some(17)), vec![17, TECH]),
+        (TECH, assign(Some(TECH)), vec![TECH, 17]),
+    ];
+    for (by, op, concerns) in changes {
+        let said = format!("{op:?}");
+        send(&host, by, op).unwrap();
+        let emitted = host.borrow().emissions.clone();
+        let told = emitted.iter().position(|sent| {
+            let told = Called::opened::<messaging_trait::Op, _>(&sent.payload);
+            told.and_then(noticed).is_some()
+        });
+        let mut reported = emitted.iter();
+        let reported = reported.position(|sent| sent.target == attribution::PROGRAM);
+        assert!(reported.is_some() && reported < told, "{said}");
+        assert_eq!(told_agents(&host), [concerns], "{said}");
+    }
 }
 
 #[test]
-fn an_agent_that_gives_itself_a_task_is_given_its_conversation_and_told() {
+fn an_agent_that_gives_itself_a_task_is_told() {
     let host = host_numbered_from(1104);
     let opened = Op::Open {
         title: "t".into(),
@@ -1910,14 +1778,14 @@ fn an_agent_that_gives_itself_a_task_is_given_its_conversation_and_told() {
         brief: String::new(),
     };
     send(&host, TECH, opened).unwrap();
-    assert_eq!(given_and_told(&host), ["give 21 by 21", "tell [21]"]);
+    assert_eq!(told_agents(&host), [[TECH]]);
 
     let note = Op::Note {
         task: 1104,
         text: "on it".into(),
     };
     send(&host, TECH, note).unwrap();
-    let noted = given_and_told(&host);
+    let noted = told_agents(&host);
     assert!(
         noted.is_empty(),
         "its other own steps tell it nothing: {noted:?}"
@@ -1925,25 +1793,21 @@ fn an_agent_that_gives_itself_a_task_is_given_its_conversation_and_told() {
 
     let assign = |owner| Op::Assign { task: 1104, owner };
     send(&host, TECH, assign(None)).unwrap();
-    given_and_told(&host);
+    told_agents(&host);
     send(&host, TECH, assign(Some(TECH))).unwrap();
-    assert_eq!(given_and_told(&host), ["give 21 by 21", "tell [21]"]);
+    assert_eq!(told_agents(&host), [[TECH]]);
 
     let status = |status| Op::SetStatus { task: 1104, status };
     send(&host, TECH, status(Status::Done)).unwrap();
-    let finished = given_and_told(&host);
+    let finished = told_agents(&host);
     assert!(
         finished.is_empty(),
         "a person hears no status change: {finished:?}"
     );
     send(&host, TECH, status(Status::Active)).unwrap();
-    assert_eq!(
-        given_and_told(&host),
-        ["give 21 by 21", "tell [21]"],
-        "reopening gives it back"
-    );
+    assert_eq!(told_agents(&host), [[TECH]], "reopening gives it back");
     send(&host, TECH, status(Status::Waiting)).unwrap();
-    let waiting = given_and_told(&host);
+    let waiting = told_agents(&host);
     assert!(
         waiting.is_empty(),
         "a person hears no status change: {waiting:?}"
@@ -1966,7 +1830,7 @@ fn opening_a_task_for_someone_wakes_them() {
 }
 
 #[test]
-fn an_ask_at_a_linked_change_is_a_step_that_tells_the_agent_owner_through_harness() {
+fn an_ask_at_a_linked_change_is_a_step_that_gives_the_agent_owner_the_turn() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     let review = reviewed(REVIEWER);
@@ -2082,49 +1946,59 @@ fn a_wait_on_a_change_ends_once_it_merges_whoever_merges_it_and_not_on_a_review_
     assert!(woke(&host).0.is_empty(), "his own review tells him nothing");
     announce(&host, reviewed(REVIEWER)).unwrap();
     assert_eq!(woke(&host).0, [TECH]);
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
     assert_eq!(task(&host, id).status, Status::Waiting);
     announce(&host, merged(TECH)).unwrap();
     assert_eq!(woke(&host).0, [TECH]);
-    assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
-    let applied = Outcome::Applied { output: vec![] };
-    answer_tell(&host, applied);
     assert_eq!(wait_state(&host, id), None);
-    assert!(telling(&host).is_empty());
     assert_eq!(task(&host, id).status, Status::Active);
     assert_eq!(last(&host, id), What::Status(Status::Active));
 }
 
+/// Its owner is an agent nobody runs any more.
+fn suspends_the_owner(host: &MockHost) {
+    let mut roster = roster();
+    let owner = roster
+        .profiles
+        .get_mut(&TECH)
+        .expect("the owner has a face");
+    let identity_contract::Kind::Program { standing, .. } = &mut owner.kind else {
+        panic!("the owner is an agent");
+    };
+    *standing = identity_contract::Standing::Suspended;
+    let answers =
+        move |_: Env, asked: &[u8]| identity_contract::mock::identity_role(&roster, asked);
+    let identity = identity_contract::PROGRAM.into();
+    (host.borrow_mut().siblings).insert(identity, Box::new(answers));
+}
+
 #[test]
-fn a_tell_harness_refuses_leaves_the_wait_unwoken_with_a_step_saying_why() {
+fn a_wait_whose_owner_is_not_at_work_stays_unwoken_with_a_step_saying_why() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     await_on(&host, id, CHANGE, None).unwrap();
+    suspends_the_owner(&host);
     announce(&host, merged(REVIEWER)).unwrap();
-    let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
-    let refusal = refused.message.clone();
-    answer_tell(&host, Outcome::Rejected(refused));
+    assert!(woke(&host).0.is_empty());
     assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
     assert_eq!(task(&host, id).status, Status::Waiting);
+    let refusal = format!("account {TECH} is no agent at work: it is Suspended");
     let said = What::Happened {
         link: None,
         happened: Happened::Untold { refusal },
     };
     assert_eq!(last(&host, id), said);
-    host.take_emitted();
     announce(&host, merged(REVIEWER)).unwrap();
-    assert!(woke(&host).0.is_empty(), "an unwoken wait is told once");
+    assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
 }
 
 fn told_in_words(host: &MockHost) -> String {
-    let told = host.take_emitted().into_iter().find_map(|emitted| {
-        match abi::decode(&emitted.message.payload) {
-            Ok(harness::Op::Tell { text, .. }) => Some(text),
-            _ => None,
-        }
-    });
-    told.expect("the owner is told")
+    let told = told_the_talks(host).into_iter().filter_map(noticed);
+    let words: Vec<String> = told.filter_map(|(_, text)| text).collect();
+    match <[String; 1]>::try_from(words) {
+        Ok([words]) => words,
+        Err(other) => panic!("the owner is told once: {other:?}"),
+    }
 }
 
 #[test]
@@ -2157,7 +2031,6 @@ fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
     let told = told_in_words(&host);
     let left = format!("which ended its wait there; it still waits on {MESSAGE}");
     assert!(told.ends_with(&left), "{told}");
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(waited_on(&host, id), [standing(MESSAGE)]);
     assert_eq!(task(&host, id).status, Status::Waiting);
     assert_eq!(last(&host, id), What::Unawaited(CHANGE.into()));
@@ -2186,9 +2059,8 @@ fn a_wait_nobody_could_be_told_of_stands_last_and_goes_as_another_is_made() {
     let id = open_linking(&host, CHANGE);
     await_on(&host, id, CHANGE, None).unwrap();
     await_also(&host, id, MESSAGE, Some(ORTHORY));
+    suspends_the_owner(&host);
     announce(&host, merged(REVIEWER)).unwrap();
-    let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
-    answer_tell(&host, Outcome::Rejected(refused));
     let unwoken = (CHANGE.to_owned(), WaitState::Unwoken);
     let standing = (MESSAGE.to_owned(), WaitState::Waiting);
     assert_eq!(waited_on(&host, id), [standing.clone(), unwoken]);
@@ -2213,8 +2085,6 @@ fn a_wait_on_a_persons_reply_is_listed_for_them_and_their_own_post_there_tells_t
     assert!(quiet(&host), "someone else's post ends no wait");
     announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
     assert_eq!(woke(&host).0, [TECH]);
-    assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(wait_state(&host, id), None);
     assert_eq!(task(&host, id).status, Status::Active);
     host.take_emitted();
@@ -2256,7 +2126,6 @@ fn a_question_asked_inside_a_task_is_answered_by_a_post_anywhere_in_its_conversa
         host.take_emitted();
         announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
         assert_eq!(woke(&host).0, [TECH], "{link}");
-        answer_tell(&host, Outcome::Applied { output: vec![] });
         assert_eq!(wait_state(&host, id), None, "{link}");
         assert_eq!(task(&host, id).status, Status::Active);
     }
@@ -2277,7 +2146,7 @@ fn a_wait_on_a_block_ends_on_a_post_at_that_block_and_on_none_at_another_of_its_
         assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
         announce(&host, posted_in(&at_block("5"), ORTHORY)).unwrap();
         assert_eq!(woke(&host).0, [TECH]);
-        assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
+        assert_eq!(wait_state(&host, id), None);
     }
 }
 
@@ -2292,12 +2161,34 @@ fn a_wait_on_a_whole_page_ends_on_a_post_at_any_of_its_blocks() {
 }
 
 #[test]
+fn a_wait_ends_on_a_post_at_whichever_program_keeps_the_conversations_by_then() {
+    const LATER: &str = "acme/talks";
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, BLOCK_TALK);
+    await_on(&host, id, BLOCK_TALK, Some(ORTHORY)).unwrap();
+    let tail = messaging_trait::link::path(&at_block("5"), None);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let answer = Announcement {
+        addresses: vec![ducklink::path(LATER, &tail).unwrap()],
+        ..posted_in(&at_block("5"), ORTHORY)
+    };
+    announce(&host, answer.clone()).unwrap();
+    assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+    let roles = MockHost::roles_and(env().roles, messaging_trait::NAME, LATER);
+    let given = Env { roles, ..env() }.from_program(SUBSCRIPTIONS, Some(9));
+    let heard = Op::Announced(answer);
+    host.attempt(|| Task::execute(&host.exec(given), heard))
+        .unwrap();
+    assert_eq!(wait_state(&host, id), None);
+}
+
+#[test]
 fn the_walk_leaves_what_a_links_place_no_longer_names_and_a_standing_wait_goes_on() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, BLOCK_TALK);
     await_on(&host, id, BLOCK_TALK, Some(ORTHORY)).unwrap();
     let whole_page = spoken(the_page(), None);
-    let block = spoken_in(&at_block("5"), None);
+    let block = talk_key(&at_block("5"));
     host.attempt(|| {
         let ctx = host.exec(env());
         let by_the_link = |path: &str| (path.to_owned(), id, BLOCK_TALK.to_owned());
@@ -2307,50 +2198,36 @@ fn the_walk_leaves_what_a_links_place_no_longer_names_and_a_standing_wait_goes_o
     })
     .unwrap();
     host.take_emitted();
-    let (mut subscribed, mut uncovered) = (Vec::new(), Vec::new());
     let mut after = hear(&host, None);
     while after.is_some() {
         after = hear(&host, after);
     }
     crate::heard::leave_a_page_no_link_names(&host.exec(env()), &page()).unwrap();
-    for emitted in host.take_emitted() {
-        let payload = &emitted.message.payload;
-        if emitted.message.target == SUBSCRIPTIONS {
-            subscribed.push(abi::decode::<Subscribing>(payload).unwrap());
-        }
-        if let Ok(harness::Op::Covers { place, covered, .. }) = abi::decode(payload) {
-            uncovered.extend((!covered).then_some(place));
-        }
-    }
+    let sent = sent_to(&host, SUBSCRIPTIONS).into_iter();
+    let subscribed: Vec<_> = sent.map(|sent| subscribing(&sent).unwrap()).collect();
+    let tail = messaging_trait::link::path(&at_block("5"), None);
+    let block = Place::at_role::<messaging_trait::Op>(tail);
     let heard = subscribed
         .iter()
-        .any(|op| matches!(op, Subscribing::Subscribe { address, .. } if *address == block));
+        .any(|op| matches!(op, Subscribing::Subscribe { at, .. } if *at == block));
     assert!(heard, "the block is listened at");
     let left = Subscribing::Unsubscribe {
-        address: whole_page,
+        at: whole_page.into(),
     };
     assert_eq!(subscribed.last(), Some(&left));
-    let page = harness::Place::Resource {
-        resource: the_page(),
-        root: None,
-    };
-    assert_eq!(uncovered, [page]);
     announce(&host, posted_in(&at_block("6"), ORTHORY)).unwrap();
     assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
     announce(&host, posted_in(&at_block("5"), ORTHORY)).unwrap();
-    assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
+    assert_eq!(wait_state(&host, id), None);
 }
 
 #[test]
 fn an_upgrade_leaves_what_a_links_place_no_longer_names() {
     let host = host_numbered_from(1104);
-    let answers = Box::new(attribution_answers);
-    let seat = attribution::PROGRAM.into();
-    host.borrow_mut().siblings.insert(seat, answers);
     let id = open_linking(&host, BLOCK_TALK);
     let by_the_link = |path: String| (path, id, BLOCK_TALK.to_owned());
     let whole_page = by_the_link(spoken(the_page(), None));
-    let block = by_the_link(spoken_in(&at_block("5"), None));
+    let block = by_the_link(talk_key(&at_block("5")));
     let ctx = host.exec(env());
     crate::state::LISTENED.remove(&ctx, &block);
     crate::state::LISTENED.insert(&ctx, &whole_page);
@@ -2360,32 +2237,8 @@ fn an_upgrade_leaves_what_a_links_place_no_longer_names() {
     assert!(!listened.contains(&whole_page), "the whole page is let go");
 }
 
-#[allow(deprecated)]
 #[test]
-fn an_upgrade_drops_the_watches_an_earlier_build_kept_once_every_link_is_heard() {
-    let host = host_numbered_from(1104);
-    let answers = Box::new(attribution_answers);
-    let seat = attribution::PROGRAM.into();
-    host.borrow_mut().siblings.insert(seat, answers);
-    open_linking(&host, BLOCK_TALK);
-    host.take_emitted();
-    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
-    let sent = host.take_emitted().into_iter();
-    let sent: Vec<(ProgramId, Vec<u8>)> = sent
-        .map(|emitted| (emitted.message.target, emitted.message.payload))
-        .collect();
-    let posts = abi::encode(&conversations::Op::DropWatches);
-    let dropped = [
-        (forge::PROGRAM, abi::encode(&forge::Op::DropWatch)),
-        (conversations::PROGRAM, posts),
-    ];
-    for (program, op) in dropped {
-        assert!(sent.contains(&(program.into(), op)), "{program}");
-    }
-}
-
-#[test]
-fn a_place_two_links_of_a_task_name_stays_covered_until_the_last_of_them_goes() {
+fn a_place_two_links_of_a_task_name_stays_taken_in_until_the_last_of_them_goes() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, BLOCK_TALK);
     let link = Op::Link {
@@ -2393,21 +2246,18 @@ fn a_place_two_links_of_a_task_name_stays_covered_until_the_last_of_them_goes() 
         link: BLOCK.into(),
     };
     send(&host, TECH, link).unwrap();
-    let block = harness::Place::Part {
-        at: at_block("5"),
-        root: None,
-    };
-    assert_eq!(covered(&host, id), [(block.clone(), true)]);
+    let block = at_block("5");
+    assert_eq!(taking_in(&host, &block), [id]);
     let unlink = |link: &str| {
         let op = Op::Unlink {
             task: id,
             link: link.into(),
         };
         send(&host, TECH, op).unwrap();
-        covered(&host, id)
+        taking_in(&host, &block)
     };
-    assert_eq!(unlink(BLOCK_TALK), []);
-    assert_eq!(unlink(BLOCK), [(block, false)]);
+    assert_eq!(unlink(BLOCK_TALK), [id]);
+    assert!(unlink(BLOCK).is_empty());
 }
 
 #[test]
@@ -2420,10 +2270,8 @@ fn a_wait_that_ended_and_woke_no_one_waits_on_its_account_no_more() {
         page: page(),
     };
     assert_eq!(ids(ask(&host, awaiting())), [id]);
+    suspends_the_owner(&host);
     announce(&host, merged(REVIEWER)).unwrap();
-    assert!(ids(ask(&host, awaiting())).is_empty(), "nothing is asked");
-    let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
-    answer_tell(&host, Outcome::Rejected(refused));
     assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
     assert!(ids(ask(&host, awaiting())).is_empty());
 }
@@ -2497,7 +2345,7 @@ fn a_post_on_a_page_linked_in_conversations_form_is_a_step_and_one_elsewhere_is_
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE_TALK);
     let page_of =
-        |page: &str| conversations::Resource::new("ducktape-industries/pages", "page", page);
+        |page: &str| messaging_trait::Resource::new("ducktape-industries/pages", "page", page);
     let linked = posted(page_of("1795920001"), Some(2), REVIEWER);
     announce(&host, linked.clone()).unwrap();
     assert_eq!(last(&host, id), announced(&linked, Some(PAGE_TALK)));
@@ -2552,7 +2400,7 @@ fn hear(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn an_upgrade_subscribes_links_kept_before_and_lets_the_bridges_go() {
+fn an_upgrade_subscribes_links_kept_before() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
     host.attempt(|| {
@@ -2570,15 +2418,7 @@ fn an_upgrade_subscribes_links_kept_before_and_lets_the_bridges_go() {
     let heard = hear(&host, None);
     assert!(sent_to(&host, forge::PROGRAM).is_empty());
     assert!(hear(&host, heard).is_none());
-    let bridged = |root: &str| (false, ducklink::path(root, &[]).unwrap());
-    let sent = vec![
-        (true, address_of(CHANGE)),
-        bridged(forge::PROGRAM),
-        bridged(conversations::PROGRAM),
-        bridged(compute::PROGRAM),
-        bridged(PROGRAM),
-    ];
-    assert_eq!(subscriptions_sent(&host), sent);
+    assert_eq!(subscriptions_sent(&host), [(true, address_of(CHANGE))]);
     let left = crate::heard::leave_a_page_no_link_names(&host.exec(env()), &page()).unwrap();
     assert!(left.is_none());
     assert!(
@@ -2716,17 +2556,15 @@ fn a_task_begun_or_over_is_announced_as_what_was_done_and_any_other_move_as_its_
     }
 }
 
-fn attributed(host: &MockHost) -> Vec<notifications_contract::Report> {
+fn attributed(host: &MockHost) -> Vec<notifications_trait::Report> {
     sent_to(host, attribution::PROGRAM)
         .iter()
-        .filter_map(|payload| match abi::decode(payload) {
-            Ok(notifications_contract::Op::Report(update)) => Some(update),
-            _ => None,
-        })
+        .filter_map(|payload| Called::opened::<notifications_trait::Op, _>(payload))
+        .flat_map(|notifications_trait::Op::Report { reports }| reports)
         .collect()
 }
 
-fn held(update: &notifications_contract::Report) -> Vec<(u64, attribution::Reason)> {
+fn held(update: &notifications_trait::Report) -> Vec<(u64, attribution::Reason)> {
     let held = update.relations.iter();
     held.map(|relation| (relation.recipient, relation.reason.clone()))
         .collect()
@@ -2767,7 +2605,6 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
             (ORTHORY, requester.clone())
         ]
     );
-    assert!(reassigned[0].revision > opened[0].revision);
 
     send(
         &host,
@@ -2796,7 +2633,7 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
     send(&host, 17, reopened).unwrap();
     let related_again = attributed(&host);
     assert_eq!(held(&related_again[0]).len(), 2);
-    let quiet = Some(notifications_contract::Strength::Quiet);
+    let quiet = Some(notifications_trait::Strength::Quiet);
     let quietly = related_again[0].relations.iter();
     assert!(
         quietly.map(|told| told.strength).all(|told| told == quiet),
@@ -2811,27 +2648,9 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
     );
 }
 
-fn attribution_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
-    let Ok(attribution::Query::Relations { source }) = abi::decode(asked) else {
-        return Err(::program::invalid(
-            "this attribution answers Relations alone",
-        ));
-    };
-    let held = (source.object.id() == "2").then(|| attribution::Relations {
-        source,
-        revision: 9,
-        relations: Vec::new(),
-    });
-    Ok(abi::encode(&attribution::Reply::Relations(held)))
-}
-
 #[test]
-fn the_walk_reports_each_open_task_attribution_holds_nothing_for_once_as_the_program() {
+fn the_walk_reports_each_open_task_once_as_the_program() {
     let host = host_numbered_from(1);
-    let answers = Box::new(attribution_answers);
-    host.borrow_mut()
-        .siblings
-        .insert(attribution::PROGRAM.into(), answers);
     for title in ["kept before", "assigned after", "finished", "waiting"] {
         open(&host, title).unwrap();
     }
@@ -2866,23 +2685,19 @@ fn the_walk_reports_each_open_task_attribution_holds_nothing_for_once_as_the_pro
         emitted.iter().all(|sent| sent.message.target == to),
         "no notice, no wake"
     );
-    let reported: Vec<notifications_contract::Report> = emitted
+    let reported: Vec<notifications_trait::Report> = emitted
         .iter()
-        .flat_map(|sent| match abi::decode(&sent.message.payload) {
-            Ok(notifications_contract::Op::ReportBatch { reports }) => reports,
-            other => panic!("{other:?}"),
-        })
+        .filter_map(|sent| Called::opened::<notifications_trait::Op, _>(&sent.message.payload))
+        .flat_map(|notifications_trait::Op::Report { reports }| reports)
         .collect();
     let ids: Vec<&str> = reported.iter().map(|update| update.object.id()).collect();
-    assert_eq!(ids, ["1", "4"], "held and finished tasks are not reported");
+    assert_eq!(ids, ["2", "1", "4"], "finished tasks are not reported");
     let requester = attribution::Reason::Defined(REQUESTER.into());
     for update in &reported {
         assert_eq!(
             update.actor,
             attribution::Actor::Program(ProgramId::from(PROGRAM))
         );
-        let id: TaskId = update.object.id().parse().unwrap();
-        assert_eq!(update.revision, u64::from(task(&host, id).steps));
         assert_eq!(
             held(update),
             [
@@ -2895,26 +2710,23 @@ fn the_walk_reports_each_open_task_attribution_holds_nothing_for_once_as_the_pro
     assert_eq!(after, before, "Index writes no step");
 }
 
-fn covered(host: &MockHost, id: TaskId) -> Vec<(harness::Place, bool)> {
-    sent_to(host, harness::PROGRAM)
-        .into_iter()
-        .filter_map(|payload| match abi::decode::<harness::Op>(&payload) {
-            Ok(harness::Op::Covers {
-                resource,
-                place,
-                covered,
-            }) if resource == crate::resource(id) => Some((place, covered)),
-            _ => None,
-        })
-        .collect()
+/// The tasks that take what is said at a place for said to them.
+fn taking_in(host: &MockHost, at: &Address) -> Vec<TaskId> {
+    let asked = std::slice::from_ref(at);
+    let taken = crate::heard::taken_in(&host.query(env()), asked).unwrap();
+    let by = taken.into_iter().map(|(place, by)| {
+        assert_eq!(place, *at);
+        by.id.parse().expect("a task by its number")
+    });
+    by.collect()
 }
 
-fn the_page() -> conversations::Resource {
-    conversations::Resource::new("ducktape-industries/pages", "page", "1795920001")
+fn the_page() -> messaging_trait::Resource {
+    messaging_trait::Resource::new("ducktape-industries/pages", "page", "1795920001")
 }
 
 #[test]
-fn a_link_naming_a_place_covers_it_in_harness_until_it_is_unlinked_or_the_task_finishes() {
+fn a_task_takes_in_the_places_it_links_until_it_unlinks_them_or_finishes() {
     let host = host_numbered_from(1104);
     let op = Op::Open {
         title: "spec".into(),
@@ -2931,40 +2743,26 @@ fn a_link_naming_a_place_covers_it_in_harness_until_it_is_unlinked_or_the_task_f
         brief: String::new(),
     };
     send(&host, ORTHORY, op).unwrap();
-    let page = harness::Place::Resource {
-        resource: the_page(),
-        root: None,
-    };
-    let thread = harness::Place::Thread {
-        channel: "general".into(),
-        root: 3,
-    };
-    let opened = covered(&host, 1104);
-    assert_eq!(
-        opened.len(),
-        2,
-        "a change, another task, and a link no program names, cover nothing"
-    );
-    assert!(opened.contains(&(page.clone(), true)));
-    assert!(opened.contains(&(thread.clone(), true)));
+    let page = Address::of(the_page());
+    let thread = Address::in_thread(general(), Some(3));
+    let taking_in = |at: &Address| taking_in(&host, at);
+    assert_eq!(taking_in(&page), [1104]);
+    assert_eq!(taking_in(&thread), [1104]);
+    let elsewhere = [Address::of(general()), Address::of(resource(1105))];
+    for at in &elsewhere {
+        assert!(taking_in(at).is_empty(), "{at:?}");
+    }
     let unlink = Op::Unlink {
         task: 1104,
         link: MESSAGE.into(),
     };
     send(&host, TECH, unlink).unwrap();
-    assert_eq!(covered(&host, 1104), [(thread.clone(), false)]);
-    let done = Op::SetStatus {
-        task: 1104,
-        status: Status::Done,
-    };
-    send(&host, TECH, done).unwrap();
-    assert_eq!(covered(&host, 1104), [(page.clone(), false)]);
-    let reopened = Op::SetStatus {
-        task: 1104,
-        status: Status::Active,
-    };
-    send(&host, TECH, reopened).unwrap();
-    assert_eq!(covered(&host, 1104), [(page, true)]);
+    assert!(taking_in(&thread).is_empty());
+    let status = |status| Op::SetStatus { task: 1104, status };
+    send(&host, TECH, status(Status::Done)).unwrap();
+    assert!(taking_in(&page).is_empty());
+    send(&host, TECH, status(Status::Active)).unwrap();
+    assert_eq!(taking_in(&page), [1104]);
 }
 
 #[test]
@@ -2981,17 +2779,17 @@ fn the_walk_deletes_the_notice_once_sent_for_each_post_and_for_no_other_step() {
     loop {
         let page = PageRequest::resume(after, 2);
         after = crate::discussed::withdraw_a_page(&host.exec(env()), &page).unwrap();
-        for payload in sent_to(&host, conversations::PROGRAM) {
-            match abi::decode::<conversations::Op>(&payload) {
-                Ok(conversations::Op::Delete { resource: at, seq }) => deleted.push((at, seq)),
-                _ => panic!("a withdrawing walk sends Delete alone"),
+        for told in told_the_talks(&host) {
+            match told {
+                messaging_trait::Op::Delete { message_id } => deleted.push(message_id),
+                other => panic!("a withdrawing walk sends Delete alone: {other:?}"),
             }
         }
         if after.is_none() {
             break;
         }
     }
-    let notice_of = |step: u64| (resource(id), 100 + step);
+    let notice_of = |step: u64| format!("task-{id}-step-{step}");
     assert_eq!(deleted, [notice_of(first_post), notice_of(first_post + 1)]);
 }
 
@@ -3124,13 +2922,12 @@ fn a_task_opened_under_a_parent_is_registered_as_task_with_that_parent_to_file_i
         told.iter().all(|told| told.as_its_emitter()),
         "task registers as itself, never as its opener"
     );
-    let ops: Vec<hierarchy::Op> = (told.iter())
-        .map(|told| abi::decode(&told.message.payload).unwrap())
+    let ops: Vec<hierarchy_trait::Op> = (told.iter())
+        .map(|told| hierarchy_trait::mock::told(&told.message.payload))
         .collect();
-    let under = hierarchy::Parent::Entry(ASKED_IN.into());
     assert_eq!(
         ops,
-        [registered_under(1590, under)],
+        [registered_under(1590, ASKED_IN)],
         "where it sits is the workspace's to decide, so the open never waits on it"
     );
     assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
@@ -3162,19 +2959,19 @@ fn kinded(host: &MockHost, id: TaskId) -> Vec<(String, Option<String>)> {
     links.items
 }
 
-const EVERY: conversations::Between = conversations::Between {
+const EVERY: resource_trait::Between = resource_trait::Between {
     from: 0,
     before: None,
 };
 
 fn linking_page(
     host: &MockHost,
-    room: conversations::Resource,
-    between: &[conversations::Between],
+    room: messaging_trait::Resource,
+    between: &[resource_trait::Between],
     page: PageRequest,
-) -> crate::PageRows<abi::open::Open<conversations::Linking>> {
+) -> crate::PageRows<abi::open::Open<resource_trait::Linking>> {
     let asked = Query::Linking {
-        at: conversations::Address::of(room),
+        at: messaging_trait::Address::of(room),
         between: between.to_vec(),
         page,
     };
@@ -3184,15 +2981,15 @@ fn linking_page(
     told
 }
 
-fn read_open(one: abi::open::Open<conversations::Linking>) -> (u64, u64, String) {
+fn read_open(one: abi::open::Open<resource_trait::Linking>) -> (u64, u64, String) {
     let one = one.read().unwrap();
     (one.root, one.seq, one.link)
 }
 
 fn told_between(
     host: &MockHost,
-    room: conversations::Resource,
-    between: &[conversations::Between],
+    room: messaging_trait::Resource,
+    between: &[resource_trait::Between],
 ) -> Vec<(u64, u64, String)> {
     let told = linking_page(host, room, between, page());
     told.items.into_iter().map(read_open).collect()
@@ -3211,8 +3008,10 @@ fn shown(id: TaskId) -> (u64, u64, String) {
 fn a_task_opened_under_a_message_links_it_and_sits_under_what_it_was_said_in() {
     let host = host_numbered_from(1590);
     send(&host, ORTHORY, open_under(MESSAGE_PATH)).unwrap();
-    let under = hierarchy::Parent::Entry(ITS_ROOM.into());
-    assert_eq!(told_the_workspace(&host), [registered_under(1590, under)]);
+    assert_eq!(
+        told_the_workspace(&host),
+        [registered_under(1590, ITS_ROOM)]
+    );
     assert_eq!(linked(&host, 1590), [MESSAGE]);
     assert!(steps(&host, 1590).contains(&What::Linked(MESSAGE.into())));
     assert_eq!(linking(&host), [shown(1590)]);
@@ -3301,8 +3100,8 @@ fn a_reply_is_found_with_the_message_its_thread_opened_on_a_page_at_a_time() {
     let row = |root: u64, seq: u64, id: TaskId| (root, seq, shown(id).2);
     let thread = [row(3, 3, of_its_root), row(3, 6, of_the_reply)];
     let next = row(5, 5, of_the_next);
-    let one = conversations::Between::one;
-    let before = |before: u64| conversations::Between {
+    let one = resource_trait::Between::one;
+    let before = |before: u64| resource_trait::Between {
         from: 0,
         before: Some(before),
     };
@@ -3332,9 +3131,6 @@ fn a_reply_is_found_with_the_message_its_thread_opened_on_a_page_at_a_time() {
 #[test]
 fn an_upgrade_notes_the_messages_linked_before_they_were_noted() {
     let host = host_numbered_from(1104);
-    let answers = Box::new(attribution_answers);
-    let seat = attribution::PROGRAM.into();
-    host.borrow_mut().siblings.insert(seat, answers);
     let id = open_linking(&host, MESSAGE);
     open(&host, "one that stays open").unwrap();
     let done = Op::SetStatus {
@@ -3352,14 +3148,11 @@ fn an_upgrade_notes_the_messages_linked_before_they_were_noted() {
 #[test]
 fn an_upgrade_finds_the_messages_kept_under_the_name_conversations_keeps_their_program_under() {
     let host = host_numbered_from(1104);
-    let answers = Box::new(attribution_answers);
-    let seat = attribution::PROGRAM.into();
-    host.borrow_mut().siblings.insert(seat, answers);
     let id = open_linking(&host, MESSAGE);
     let ctx = host.exec(env());
     crate::said::forget(&ctx, id, MESSAGE).unwrap();
-    let room = conversations::Resource::new("chat", "room", "general");
-    let place = (conversations::Address::of(room).root_key(), 3);
+    let room = messaging_trait::Resource::new("chat", "room", "general");
+    let place = (messaging_trait::Address::of(room).root_key(), 3);
     let link = MESSAGE.to_owned();
     let row = (place.clone(), 3, id, link.clone());
     crate::state::LINKING.insert(&ctx, &row);
@@ -3370,64 +3163,14 @@ fn an_upgrade_finds_the_messages_kept_under_the_name_conversations_keeps_their_p
     assert!(!crate::state::LINKING.has(&host.query(env()), &row));
 }
 
-#[test]
-fn conversations_is_told_whom_to_ask_for_the_tasks_of_a_message() {
-    let host = hosted();
-    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
-    let told: Vec<_> = sent_to(&host, conversations::PROGRAM)
-        .iter()
-        .filter_map(|payload| match abi::decode(payload) {
-            Ok(conversations::Op::RegisterLinking { linking }) => Some(linking),
-            _ => None,
-        })
-        .collect();
-    let [tags] = told.as_slice() else {
-        panic!("one registration: {told:?}");
-    };
-    let asked = [
-        vec![tags.query],
-        abi::encode(&(
-            conversations::Address::of(general()),
-            vec![EVERY],
-            PageRequest::every(),
-        )),
-    ];
-    let query: Query = abi::decode(&asked.concat()).unwrap();
-    let answer = abi::encode(&ask(&host, query));
-    assert_eq!(answer[0], tags.reply);
-}
-
-#[test]
-fn an_upgrade_tells_conversations_all_it_may_ask_as_a_founding_does() {
-    let registered = |host: &MockHost| -> Vec<conversations::Op> {
-        let sent = sent_to(host, conversations::PROGRAM).into_iter();
-        let ops = sent.map(|payload| abi::decode(&payload).unwrap());
-        let registers = |op: &conversations::Op| {
-            matches!(
-                op,
-                conversations::Op::Register { .. }
-                    | conversations::Op::RegisterHearing { .. }
-                    | conversations::Op::RegisterLinking { .. }
-            )
-        };
-        ops.filter(registers).collect()
-    };
-    let host = hosted();
-    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
-    let founding = registered(&host);
-    assert_eq!(founding.len(), 3);
-    let old = ::program::blob_id(abi::HashKind::Sha256, "program", b"old").unwrap();
-    <Task as Program>::upgraded(::program::Upgrade::new(host.exec(env()), old)).unwrap();
-    assert_eq!(registered(&host), founding);
-}
-
-fn registered_under(task: u32, under: hierarchy::Parent) -> hierarchy::Op {
-    let resources = vec![hierarchy::Registration {
+fn registered_under(task: u32, under: &str) -> hierarchy_trait::Op {
+    let made = vec![hierarchy_trait::Made {
         address: format!("@ducktape-industries/task/{task}"),
         members: Vec::new(),
-        under: Some(under),
+        under: Some(under.into()),
+        by: None,
     }];
-    hierarchy::Op::Register { resources }
+    hierarchy_trait::Op::Made(made)
 }
 
 #[test]
@@ -3437,21 +3180,22 @@ fn a_task_opened_with_no_parent_is_registered_and_filed_nowhere() {
     assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
 }
 
-fn registered(tasks: &[u32]) -> hierarchy::Op {
-    let resources = (tasks.iter())
-        .map(|task| hierarchy::Registration {
+fn registered(tasks: &[u32]) -> hierarchy_trait::Op {
+    let made = (tasks.iter())
+        .map(|task| hierarchy_trait::Made {
             address: format!("@ducktape-industries/task/{task}"),
             members: Vec::new(),
             under: None,
+            by: None,
         })
         .collect();
-    hierarchy::Op::Register { resources }
+    hierarchy_trait::Op::Made(made)
 }
 
-fn told_the_workspace(host: &MockHost) -> Vec<hierarchy::Op> {
+fn told_the_workspace(host: &MockHost) -> Vec<hierarchy_trait::Op> {
     (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == WORKSPACE)
-        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+        .map(|emitted| hierarchy_trait::mock::told(&emitted.message.payload))
         .collect()
 }
 
@@ -3464,7 +3208,7 @@ fn register_existing(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>>
 }
 
 #[test]
-fn the_tasks_opened_before_are_registered_a_page_at_a_time_then_task_registers_all() {
+fn the_tasks_opened_before_are_registered_a_page_at_a_time() {
     let host = host_numbered_from(1590);
     for title in ["one", "two", "three"] {
         open(&host, title).unwrap();
@@ -3474,10 +3218,7 @@ fn the_tasks_opened_before_are_registered_a_page_at_a_time_then_task_registers_a
     assert!(next.is_some());
     assert_eq!(told_the_workspace(&host), [registered(&[1590, 1591])]);
     assert_eq!(register_existing(&host, next), None);
-    assert_eq!(
-        told_the_workspace(&host),
-        [registered(&[1592]), hierarchy::Op::RegistersAll]
-    );
+    assert_eq!(told_the_workspace(&host), [registered(&[1592])]);
 }
 
 #[test]
@@ -3490,7 +3231,7 @@ fn a_network_filling_no_hierarchy_role_opens_a_task_under_a_parent_and_tells_no_
     .signed(b"key-15".to_vec(), Some(ORTHORY));
     host.attempt(|| Task::execute(&host.exec(env), open_under(ASKED_IN)))
         .unwrap();
-    assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
+    assert_eq!(told_the_workspace(&host), Vec::<hierarchy_trait::Op>::new());
     assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
 }
 
@@ -3605,10 +3346,8 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
     };
     assert_eq!(stands(), Some(on_no_answer), "a hold asks nobody");
     await_on(&host, id, CHANGE, None).unwrap();
-    host.take_emitted();
+    suspends_the_owner(&host);
     announce(&host, merged(REVIEWER)).unwrap();
-    let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
-    answer_tell(&host, Outcome::Rejected(refused));
     assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
     assert_eq!(stands(), Some(Stage::UnderWay), "nothing holds it any more");
 }
@@ -3658,7 +3397,8 @@ fn task_landing_in_the_block_that_fills_the_roles_it_asks_tells_them_from_the_bl
     assert_eq!((sent_to(WORKSPACE), sent_to(SUBSCRIPTIONS)), (0, 0));
     assert_eq!(sent_to("scheduler"), 1);
     let mut told = Vec::new();
-    for _ in crate::upgrade::MOVES {
+    let is_walked = || moves::are_done(&host.exec(env()), crate::upgrade::MOVES).unwrap();
+    while !is_walked() {
         send(&host, ORTHORY, Op::CarryOn).unwrap();
         told.extend(host.take_emitted());
     }
@@ -3666,17 +3406,14 @@ fn task_landing_in_the_block_that_fills_the_roles_it_asks_tells_them_from_the_bl
         let to_it = told.iter().filter(|sent| sent.message.target == to);
         to_it.map(|sent| sent.message.payload.clone()).collect()
     };
-    let subscribes = payloads(SUBSCRIPTIONS).iter().any(|payload| {
-        let op = abi::decode::<subscriptions_contract::Op>(payload).unwrap();
-        matches!(op, subscriptions_contract::Op::Subscribe { .. })
-    });
+    let subscribes = payloads(SUBSCRIPTIONS)
+        .iter()
+        .any(|payload| matches!(subscribing(payload), Some(Subscribing::Subscribe { .. })));
     assert!(subscribes);
-    let filed: Vec<hierarchy::Op> = (payloads(WORKSPACE).iter())
-        .map(|payload| abi::decode(payload).unwrap())
+    let filed: Vec<hierarchy_trait::Op> = (payloads(WORKSPACE).iter())
+        .map(|payload| hierarchy_trait::mock::told(payload))
         .collect();
-    let keeps = |op: &hierarchy::Op| matches!(op, hierarchy::Op::Keep { .. });
-    assert!(filed.iter().any(keeps));
-    assert!(filed.contains(&hierarchy::Op::RegistersAll));
+    assert!(filed.contains(&hierarchy_trait::Op::ToldAll));
 }
 
 fn send_in(host: &MockHost, height: u64, account: u64, op: Op) {
@@ -3705,19 +3442,19 @@ fn moved(host: &MockHost, height: u64, task: TaskId, status: Status) {
     send_in(host, height, TECH, Op::SetStatus { task, status });
 }
 
-type Line = (Option<u64>, String, notifications_contract::PanelMark);
+type Line = (Option<u64>, String, notifier_trait::PanelMark);
 
 pub(crate) fn asked_by_the_seat(env: Env) -> Env {
     let seat = attribution::PROGRAM;
     Env {
-        roles: MockHost::roles_and(env.roles, notifications_contract::ROLE, seat),
+        roles: MockHost::roles_and(env.roles, notifications_trait::NAME, seat),
         origin: ::program::Origin::Program(seat.into()),
         ..env
     }
 }
 
-fn panels_of(host: &MockHost, account: u64) -> Vec<notifications_contract::Panel> {
-    let of = notifications_contract::PanelsFor { account, rows: 3 };
+fn panels_of(host: &MockHost, account: u64) -> Vec<notifier_trait::Panel> {
+    let of = notifier_trait::PanelsFor { account, rows: 3 };
     let env = asked_by_the_seat(env());
     let Reply::Panels(made) = Task::query(&host.query(env), Query::Panels(of)).unwrap() else {
         panic!("Panels answers panels");
@@ -3725,12 +3462,12 @@ fn panels_of(host: &MockHost, account: u64) -> Vec<notifications_contract::Panel
     made.iter().map(|panel| panel.read().unwrap()).collect()
 }
 
-fn made(host: &MockHost, account: u64, name: &str) -> notifications_contract::Panel {
+fn made(host: &MockHost, account: u64, name: &str) -> notifier_trait::Panel {
     let mut made = panels_of(host, account).into_iter();
     made.find(|panel| panel.name == name).unwrap()
 }
 
-fn rows(host: &MockHost, account: u64, name: &str) -> Vec<notifications_contract::PanelRow> {
+fn rows(host: &MockHost, account: u64, name: &str) -> Vec<notifier_trait::PanelRow> {
     let panel = made(host, account, name);
     (panel.rows.iter()).map(|row| row.read().unwrap()).collect()
 }
@@ -3744,7 +3481,7 @@ fn panel(host: &MockHost, account: u64, name: &str) -> (Option<String>, Vec<Line
 #[test]
 fn what_agents_do_for_an_account_leads_with_what_is_at_work_and_ends_with_what_is_done() {
     use crate::state::SHELVES;
-    use notifications_contract::PanelMark;
+    use notifier_trait::PanelMark;
     let host = host_numbered_from(1);
     let notes = asked_of(&host, 80, "write the release notes", TECH);
     let review = asked_of(&host, 81, "read change 1089", REVIEWER);
@@ -3782,7 +3519,7 @@ fn what_agents_do_for_an_account_leads_with_what_is_at_work_and_ends_with_what_i
 
 #[test]
 fn an_accounts_own_panel_counts_what_it_has_to_do_and_ends_with_what_it_finished() {
-    use notifications_contract::PanelMark;
+    use notifier_trait::PanelMark;
     let host = host_numbered_from(1);
     let drafts = asked_of(&host, 80, "look at the drafts", 18);
     let invitation = asked_of(&host, 81, "write the invitation", 18);
@@ -3843,7 +3580,7 @@ fn an_agent_at_many_tasks_takes_one_row_before_another_agent_is_shown() {
 
 #[test]
 fn what_was_done_in_the_last_day_is_drawn_by_the_hour_and_nothing_is_shown_without_any() {
-    use notifications_contract::{PanelFrame, PanelPiece};
+    use notifier_trait::{PanelFrame, PanelPiece};
     const HOUR: u64 = 60 * 60 * 1000;
     let host = host_numbered_from(1);
     let ends = |title: &str, hours: u64, status: Status| {
@@ -3902,54 +3639,21 @@ fn an_upgrade_shelves_a_finished_task_apart_from_the_open_ones_of_its_agent() {
     assert_eq!(kept.collect::<Vec<_>>(), as_now);
 }
 
-/// The numbers of the messages that register its panels and what waits.
-fn panels_registered(host: &MockHost) -> Vec<u64> {
-    let of = notifications_contract::PanelsFor {
-        account: ORTHORY,
-        rows: 1,
-    };
-    let registering = |payload: &[u8]| match abi::decode(payload) {
-        Ok(notifications_contract::Op::RegisterPanels { ask }) => {
-            assert_eq!(abi::encode(&Query::Panels(of))[0], ask.query);
-            assert_eq!(abi::encode(&Reply::Panels(Vec::new()))[0], ask.reply);
-            true
-        }
-        Ok(notifications_contract::Op::RegisterAsks { ask }) => {
-            assert_eq!(abi::encode(&Query::Asks(of))[0], ask.query);
-            assert_eq!(abi::encode(&Reply::Asks(Vec::new()))[0], ask.reply);
-            true
-        }
-        _ => false,
-    };
-    (host.take_emitted().iter().enumerate())
-        .filter(|(_, sent)| registering(&sent.message.payload))
-        .map(|(nth, _)| nth as u64)
-        .collect()
-}
-
 #[test]
-fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task() {
-    let host = host_numbered_from(1);
-    open(&host, "first").unwrap();
-    let registered = panels_registered(&host);
-    assert_eq!(registered.len(), 2, "its panels and what waits");
-    for seq in registered {
-        let unknown = Outcome::Rejected(::program::invalid("no such op"));
-        let id = MessageId {
-            program: PROGRAM.into(),
-            seq,
-        };
-        Task::reply(&host.exec(env()), &id, &unknown).unwrap();
-    }
-}
-
-#[test]
-fn an_upgrade_registers_what_waits_before_another_task_is_opened() {
+fn an_upgrade_says_that_task_has_panels_before_another_task_is_opened() {
     let host = host_numbered_from(1);
     open(&host, "first").unwrap();
     host.take_emitted();
-    upgraded(&host);
-    assert_eq!(panels_registered(&host).len(), 2);
+    let before = ::program::BlobId::Sha256([0; 32]);
+    let upgrade = ::program::Upgrade::new(host.exec(env()), before);
+    Task::upgraded(upgrade).unwrap();
+    let introduced = |sent: &::program::Emitted| {
+        Called::opened::<notifications_trait::Op, _>(&sent.message.payload)
+            == Some(notifications_trait::Op::Report {
+                reports: Vec::new(),
+            })
+    };
+    assert!(host.take_emitted().iter().any(introduced));
 }
 
 fn stage(name: &str) -> store::progress::StageMark {

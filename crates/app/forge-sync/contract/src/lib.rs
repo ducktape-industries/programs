@@ -5,7 +5,7 @@ mod examples;
 pub use ::program::AccountNumber;
 pub use abi::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use crosspond_contract::{Carried, Delivery, LinkId};
+pub use crosspond_trait::{Carried, Delivery, LinkId, Request};
 pub use forge_sync_protocol::{Code, Ref};
 pub use store::{PageRequest, PageResponse};
 
@@ -54,7 +54,7 @@ pub enum Syncing {
         ask: u64,
         parts: Vec<Code>,
         at: u32,
-        request: Option<u64>,
+        request: Option<Request>,
         ahead: Ahead,
     } = 6,
     Staging {

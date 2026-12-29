@@ -21,6 +21,8 @@ pub struct Valset;
 
 impl Program for Valset {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Valset: notifier_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::VALIDATORS];
     type Op = Op;
     type Query = Query;
@@ -37,6 +39,8 @@ impl Program for Valset {
             rows: Vec::new(),
         }
     }
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -224,6 +228,7 @@ impl Program for Valset {
             }
             Query::Candidates => Reply::Candidates(Open::of(&crate::seating::candidates(ctx)?)),
             Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }
             Query::LinkEnds(ask) => Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {

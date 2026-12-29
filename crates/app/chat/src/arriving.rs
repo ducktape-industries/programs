@@ -10,7 +10,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::access::Writing;
 use conversations_contract::message::{Attachment, every_block};
 use conversations_contract::{Block, Carried};
-use crosspond_contract as role;
+use crosspond_trait::{Carrying, Wanted};
 use messaging_protocol::File;
 use protocol::Protocol as _;
 use store::{Map, Set};
@@ -172,8 +172,7 @@ pub(crate) fn arrive(
     ARRIVING.put(ctx, &at, &arriving);
     if let Some(message) = packet_run_here(ctx) {
         ANSWERS.put(ctx, &at, &message);
-        let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-        ctx.emit(crosspond, &role::Op::Later { message }, Answer::None);
+        crosspond_trait::answer_later(ctx, message)?;
     }
     LAST.put(ctx, &(room.clone(), message_id), &next);
     LINES.put(ctx, &key, &(first, next + 1));
@@ -189,39 +188,30 @@ fn packet_run_here(ctx: &QueryCtx) -> Option<u64> {
 }
 
 fn request(ctx: &ExecCtx, link: LinkId, sha256: [u8; 32], len: u64) -> Result<(), Error> {
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let asked = role::Op::Request {
+    let wanted = Wanted {
         link,
-        port: messaging_protocol::Op::ROLE.to_owned(),
+        role: messaging_protocol::Op::ROLE.to_owned(),
         blob: BlobId::Sha256(sha256),
         len,
         told: Some(fetched_told(link)),
     };
-    ctx.emit(crosspond, &asked, Answer::None);
-    Ok(())
+    crosspond_trait::request(ctx, wanted)
 }
 
 fn fetched_told(link: LinkId) -> Vec<u8> {
-    let unknown = role::Carried {
-        request: 0,
-        blob: BlobId::Sha256([0; 32]),
-        state: role::Carrying::Open,
-    };
-    let whole = abi::encode(&Op::Fetched {
+    crosspond_trait::told(|carried| Op::Fetched {
         link,
-        request: unknown.request,
-        blob: unknown.blob,
-        state: unknown.state.clone(),
-    });
-    let tail = abi::encode(&unknown).len();
-    whole[..whole.len() - tail].to_vec()
+        request: carried.request.number(),
+        blob: carried.blob,
+        state: carried.state,
+    })
 }
 
 pub(crate) fn fetched(
     ctx: &ExecCtx,
     link: LinkId,
     blob: BlobId,
-    state: role::Carrying,
+    state: Carrying,
 ) -> Result<(), Error> {
     if crate::linked::by_crosspond(ctx).is_none() {
         return Err(unauthorized(
@@ -231,7 +221,7 @@ pub(crate) fn fetched(
     let BlobId::Sha256(sha256) = blob else {
         return Ok(());
     };
-    let received = state == role::Carrying::Received;
+    let received = state == Carrying::Received;
     let mut lines: Vec<(Room, Line)> = Vec::new();
     let waiters = WAITING.scan(ctx, WAITING.prefix_of(&(link, sha256)))?;
     for (asked, room, line, seq) in waiters {
@@ -258,7 +248,7 @@ pub(crate) fn fetched(
 }
 
 fn hold(ctx: &ExecCtx, at: &Place, chunk: [u8; 32]) -> Result<(), Error> {
-    ctx.blob_unread(files_contract::CHUNK);
+    ctx.blob_unread(files_trait::BLOB_KIND);
     let line = [ARRIVING.key(at), chunk.to_vec()].concat();
     ctx.blob_hold_on(BlobId::Sha256(chunk), line)
 }
@@ -283,7 +273,7 @@ fn advance(ctx: &ExecCtx, room: &str, line: &str) -> Result<(), Error> {
             Stage::Fetching => {
                 let puts = puttable(ctx, &head);
                 if !puts.is_empty() {
-                    let put = put(ctx, room, &head, &puts);
+                    let put = put(ctx, room, &head, &puts)?;
                     PUTTING.put(ctx, &put.seq, &at);
                     head.stage = Stage::Putting;
                     ARRIVING.put(ctx, &at, &head);
@@ -342,27 +332,25 @@ fn own_path(ctx: &QueryCtx, room: &str, message_id: &str, link: LinkId, file: &F
     format!("/{}/{room}/{message_id}/{folder}/{name}", crate::FILES_ROOT)
 }
 
-fn put(ctx: &ExecCtx, room: &str, head: &Arriving, puts: &[File]) -> MessageId {
+fn put(ctx: &ExecCtx, room: &str, head: &Arriving, puts: &[File]) -> Result<MessageId, Error> {
     let message_id = message_of(&head.write);
     let changes = (puts.iter())
-        .map(|file| files_contract::Change::Put {
+        .map(|file| files_trait::Change::Put {
             path: own_path(ctx, room, message_id, head.link, file),
             exec: false,
             meta: BTreeMap::new(),
-            content: files_contract::Content::Chunks {
-                size: file.size,
-                chunks: (file.chunks.iter())
-                    .map(|chunk| BlobId::Sha256(chunk.sha256))
-                    .collect(),
-            },
+            size: file.size,
+            blobs: (file.chunks.iter())
+                .map(|chunk| BlobId::Sha256(chunk.sha256))
+                .collect(),
         })
         .collect();
-    let commit = files_contract::Op::Commit {
+    let commit = files_trait::Commit {
         base: None,
         message: format!("the files {message_id} attaches, from link {}", head.link),
         changes,
     };
-    ctx.emit(files_contract::PROGRAM, &commit, Answer::Wanted)
+    files_trait::try_commit(ctx, commit)
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -467,13 +455,13 @@ fn take_out_unnamed(ctx: &ExecCtx, room: &str, message_id: &str) -> Result<(), E
             continue;
         }
         COPIES.remove(ctx, &key);
-        let as_chat_put_it = Some(BlobId::Sha256(copy.snapshot));
-        let commit = files_contract::Op::Commit {
+        let as_chat_put_it = Some(files_trait::Snapshot::named(BlobId::Sha256(copy.snapshot)));
+        let commit = files_trait::Commit {
             base: as_chat_put_it,
             message: format!("{message_id} attaches this file no more"),
-            changes: vec![files_contract::Change::Remove { path: copy.path }],
+            changes: vec![files_trait::Change::Remove { path: copy.path }],
         };
-        ctx.emit(files_contract::PROGRAM, &commit, Answer::Wanted);
+        files_trait::try_commit(ctx, commit)?;
     }
     Ok(())
 }
@@ -534,10 +522,7 @@ fn settled(ctx: &ExecCtx, message: u64, outcome: &Outcome) -> Result<(), Error> 
         Outcome::Applied { .. } => Ok(abi::encode(&messaging_protocol::Answer::Taken)),
         Outcome::Rejected(error) => Err(::program::kernel::refusal_from(error.clone())),
     };
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let settle = role::Op::Settle { message, result };
-    ctx.emit(crosspond, &settle, Answer::Wanted);
-    Ok(())
+    crosspond_trait::answer_now(ctx, message, result)
 }
 
 fn relocated(ctx: &QueryCtx, link: LinkId, write: Carried) -> Result<Carried, Error> {

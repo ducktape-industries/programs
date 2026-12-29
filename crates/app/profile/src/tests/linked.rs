@@ -3,7 +3,7 @@
 use ::program::{ExecCtx, MockChain, Origin, Program, QueryCtx};
 use abi::Roles;
 use crosspond::Crosspond;
-use crosspond_contract::{CertificateKind, Delivery, LinkId, Packet, Relay};
+use crosspond::{CertificateKind, Delivery, LinkId, Packet, Relay};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Kind as AccountKind, Profile as Account};
 use profile_protocol::{Answer, Blob as Picture, Entry as Shown, Value as Told};
@@ -15,7 +15,7 @@ const CROSSPOND: &str = "crosspond";
 const PORT: &str = <profile_protocol::Op as Protocol>::ROLE;
 const LINK: LinkId = 1;
 const UNCONFIRMED: LinkId = 2;
-const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
+const PAGE: u64 = crosspond::MAX_PAGE as u64;
 const HALO: &[u8] = &[0x0f; 32];
 const OWNER_KEY: &[u8] = b"owner-key";
 const OWN: u64 = 900;
@@ -95,7 +95,7 @@ fn founded() -> Network {
         key: HALO.to_vec(),
         at: String::new(),
     };
-    network.vote(&crosspond_contract::Op::Halos { halos: vec![halo] });
+    network.vote(&crosspond::Op::Halos { halos: vec![halo] });
     network
 }
 
@@ -108,7 +108,7 @@ fn linked() -> Network {
 }
 
 impl Network {
-    fn vote(&self, op: &crosspond_contract::Op) {
+    fn vote(&self, op: &crosspond::Op) {
         let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
         self.0.submit(validators, CROSSPOND, op).unwrap();
     }
@@ -120,7 +120,7 @@ impl Network {
     fn opening(&self, link: LinkId, peer: Option<LinkId>) {
         let mut network = [0x22; 32];
         network[..8].copy_from_slice(&link.to_le_bytes());
-        self.vote(&crosspond_contract::Op::Open {
+        self.vote(&crosspond::Op::Open {
             network,
             name: format!("network-{link}"),
             epoch_length: 4,
@@ -133,7 +133,7 @@ impl Network {
 
     fn port(&self, from: Vec<LinkId>) {
         let role = PORT.to_owned();
-        self.vote(&crosspond_contract::Op::Port { role, from });
+        self.vote(&crosspond::Op::Port { role, from });
     }
 
     fn hears(&self, link: LinkId) {
@@ -152,7 +152,7 @@ impl Network {
 
     fn taken_from_every_link(&self) {
         let key = store::Map::<String, ()>::new("every-link/").key(&PORT.to_owned());
-        let open = crosspond_contract::EveryLink {
+        let open = crosspond::EveryLink {
             program: PROGRAM.into(),
             told: crate::linked::told_of_links(),
         };
@@ -181,26 +181,26 @@ impl Network {
     }
 
     fn sent(&self, to: LinkId) -> Vec<Packet> {
-        let asked = crosspond_contract::Query::Outbound {
+        let asked = crosspond::Query::Outbound {
             to,
             after: 0,
             limit: None,
         };
         match self.0.query(CROSSPOND, &asked).unwrap() {
-            crosspond_contract::Reply::Outbound { packets, .. } => packets,
+            crosspond::Reply::Outbound { packets, .. } => packets,
             other => panic!("{other:?}"),
         }
     }
 
     fn offered(&self) -> Vec<BlobId> {
-        let asked = crosspond_contract::Query::Offers {
+        let asked = crosspond::Query::Offers {
             link: LINK,
             port: PORT.into(),
             after: None,
             limit: None,
         };
         match self.0.query(CROSSPOND, &asked).unwrap() {
-            crosspond_contract::Reply::Offers { offers, .. } => {
+            crosspond::Reply::Offers { offers, .. } => {
                 offers.into_iter().map(|(blob, _)| blob).collect()
             }
             other => panic!("{other:?}"),
@@ -237,21 +237,21 @@ impl Network {
         self.0.submit(crosspond, PROGRAM, &op).unwrap();
     }
 
-    fn by_halo(&self, op: &crosspond_contract::Op) {
+    fn by_halo(&self, op: &crosspond::Op) {
         let halo = Origin::Signed(HALO.to_vec());
         self.0.submit(halo, CROSSPOND, op).unwrap();
     }
 
     fn fetches(&self, request: u64, bytes: &[u8]) {
-        self.by_halo(&crosspond_contract::Op::Claim { request });
+        self.by_halo(&crosspond::Op::Claim { request });
         self.picture(bytes);
-        self.by_halo(&crosspond_contract::Op::Received { request });
+        self.by_halo(&crosspond::Op::Received { request });
     }
 
     fn fails(&self, request: u64) {
-        self.by_halo(&crosspond_contract::Op::Claim { request });
+        self.by_halo(&crosspond::Op::Claim { request });
         let why = "the other end does not serve it".into();
-        self.by_halo(&crosspond_contract::Op::Failed { request, why });
+        self.by_halo(&crosspond::Op::Failed { request, why });
     }
 
     fn theirs(&self) -> Option<LinkedLogo> {
@@ -513,7 +513,7 @@ fn a_link_that_closes_ends_the_fetch_and_keeps_the_logo_drawn_before() {
     here.told(logo(1, b"tee")).unwrap();
     here.fetches(1, b"tee");
     here.told(logo(2, b"tea")).unwrap();
-    here.vote(&crosspond_contract::Op::Close { link: LINK });
+    here.vote(&crosspond::Op::Close { link: LINK });
     let kept = here.theirs().unwrap();
     assert!(matches!(kept.bytes, Bytes::Failed { .. }), "{kept:?}");
     assert_eq!(here.shown(), Some(elsewhere(b"tee").blob));
@@ -636,11 +636,7 @@ fn only_crosspond_says_who_is_linked_and_what_came_of_a_telling_or_a_fetch() {
         Op::Carried {
             link: LINK,
             revision: 1,
-            carried: Carried {
-                request: 1,
-                blob: super::LOGO_BLOB,
-                state: crosspond_contract::Carrying::Received,
-            },
+            carried: Carried::example(),
         },
         Op::Linked { link: None },
     ] {

@@ -118,11 +118,7 @@ pub(crate) fn answered() -> Op {
 pub(crate) fn carried() -> Op {
     Op::Carried {
         arrival: 1,
-        carried: Carried {
-            request: 1,
-            blob: code().blob,
-            state: crosspond_contract::Carrying::Received,
-        },
+        carried: Carried::example(),
     }
 }
 
@@ -286,7 +282,7 @@ pub(crate) fn answers() -> Query {
 }
 
 pub fn words() -> Query {
-    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    use notifier_trait::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
     Query::Words {
         change: Box::new(Reported(Change {
             seq: 12,

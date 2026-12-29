@@ -27,7 +27,7 @@ fn word(note: &str) -> Heard {
 
 fn packets(emitted: &[Emitted]) -> Vec<Packet> {
     let packet = |(_, payload): (u64, Vec<u8>)| {
-        let crosspond_contract::Op::SendAbout { to, op, told, .. } = decoded(&payload).unwrap()
+        let Crosses::Send(crosspond_trait::Packet { to, op, told, .. }) = mock::told(&payload)?
         else {
             return None;
         };
@@ -156,9 +156,9 @@ fn one_that_answers_again_hears_what_stands_by_then_and_nothing_that_was_replace
     assert_eq!(heard(&told), stands.map(|heard| (LINK, heard)));
     let (mut offered, mut withdrawn) = (Vec::new(), Vec::new());
     for (_, payload) in sent_to(&emitted, CROSSPOND) {
-        match decoded(&payload).unwrap() {
-            crosspond_contract::Op::Offer { blobs, .. } => offered.extend(blobs),
-            crosspond_contract::Op::Withdraw { blobs, .. } => withdrawn.extend(blobs),
+        match mock::told(&payload).unwrap() {
+            Crosses::Offer { blobs, .. } => offered.extend(blobs),
+            Crosses::Withdraw(Withdrawn::Offered { blobs, .. }) => withdrawn.extend(blobs),
             _ => {}
         }
     }

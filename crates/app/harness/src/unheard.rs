@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::Resource;
 use identity_contract::AccountNumber;
-use notifications_contract::Change;
+use messaging_trait::Resource;
+use notifier_trait::Change;
 use store::Map;
 
 use crate::posted::Passed;

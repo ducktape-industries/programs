@@ -9,7 +9,7 @@ publish = false
 ab_glyph = "0.2"
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 mash-contract = { path = "contract" }
 png = "0.18"

@@ -61,6 +61,7 @@ mod node_activity;
 mod notices;
 mod only_posted;
 mod opens_with;
+mod other_messaging;
 mod outside;
 mod oversize;
 mod owed;
@@ -520,16 +521,18 @@ fn world_without_access() -> World {
 
 fn world_founded(id: &str, roles: ::program::Roles) -> World {
     let notices = attribution::PROGRAM;
-    let roles = ::program::MockHost::roles_and(roles, notifications_contract::ROLE, notices);
+    let roles = ::program::MockHost::roles_and(roles, notifications_trait::NAME, notices);
     world_seating(id, roles)
 }
 
 fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let seats = ::subscriptions::PROGRAM;
-    let roles = ::program::MockHost::roles_and(roles, ::subscriptions_contract::ROLE, seats);
+    let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
+    let roles = ::program::MockHost::roles_and(roles, model_trait::NAME, model::PROGRAM);
+    let roles = ::program::MockHost::roles_and(roles, runner_trait::NAME, compute::PROGRAM);
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
-    let notices = roles.get(notifications_contract::ROLE).cloned();
+    let notices = roles.get(notifications_trait::NAME).cloned();
     let lists_decide = roles.get(abi::role::ACCESS).is_some();
     let mut chain = MockChain::founded(roles);
     chain.list_a_storage();
@@ -633,6 +636,59 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         bo,
         agent,
     }
+}
+
+/// A message as whoever keeps the conversations tells of it, from conversations' own row.
+fn message_of(row: &::conversations::MsgRow) -> messaging_trait::Message {
+    let mut at = messaging_trait::Address::of_root_key(&row.root_key).unwrap();
+    if let Some(thread) = row.thread {
+        let under = messaging_trait::Address::in_thread(at.resource.clone(), Some(thread));
+        at.anchor.extend(under.anchor);
+    }
+    messaging_trait::Message {
+        message_id: row.message_id.clone(),
+        at,
+        seq: row.seq,
+        author: row.author.clone(),
+        time: row.time,
+        blocks: row.blocks.clone(),
+        deleted: row.deleted,
+        edited: row.edited,
+        replies: row.reply_count,
+        client: None,
+        place: Some(messaging_trait::Place {
+            label: None,
+            threads: true,
+            closed: false,
+            sealed: false,
+        }),
+    }
+}
+
+/// The program of a resource says who works at it now, as one that gives and takes work back does.
+fn has_work(world: &World, at: &messaging_trait::Resource, by: AccountNumber, whose: &[u64]) {
+    let noted = |recipient: &u64| notifications_trait::Noted {
+        recipient: *recipient,
+        reason: notifier_trait::Reason::Assignment,
+        detail: Vec::new(),
+        strength: None,
+    };
+    let report = notifications_trait::Report {
+        object: notifier_trait::Object::new(&at.kind, at.id.clone()).unwrap(),
+        actor: notifier_trait::Actor::Account(by),
+        relations: whose.iter().map(noted).collect(),
+    };
+    let reports = notifications_trait::Op::Report {
+        reports: vec![report],
+    };
+    let told = ::program::within::Sealed::of::<notifications_trait::Op>(&reports);
+    let its_own = ::program::Origin::Program(at.program.as_str().into());
+    let seat = attribution::PROGRAM;
+    world.chain.submit(its_own, seat, &told).unwrap();
+}
+
+fn given_work(world: &World, channel: &str, by: AccountNumber) {
+    has_work(world, &chat::room(channel), by, &[world.agent]);
 }
 
 impl World {
@@ -1283,54 +1339,6 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     assert!(
         text.starts_with(&format!(
             "heard owed=1 from=\"Ada (account {})\" client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
-            world.ada
-        )),
-        "{text}"
-    );
-}
-
-#[test]
-fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
-    let world = world();
-    let chain = &world.chain;
-    let host = chain.host(PROGRAM);
-    let said_id = ::program::ProgramId::from(::conversations::PROGRAM);
-    let current = host.borrow_mut().siblings.remove(&said_id).unwrap();
-    let older: ::program::Sibling = Box::new(move |env, request| {
-        let inner = match abi::decode::<::conversations::Query>(request) {
-            Ok(::conversations::Query::As { query, .. }) => {
-                abi::decode::<::conversations::Query>(&query)
-            }
-            asked => asked,
-        };
-        match inner {
-            Ok(::conversations::Query::Clients { .. }) => current(env, &[u8::MAX]),
-            _ => current(env, request),
-        }
-    });
-    host.borrow_mut().siblings.insert(said_id, older);
-    let op = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room("general"), None),
-        message_id: "m1".into(),
-        blocks: ::conversations::parse_message(&format!("<@{}> from the app", world.agent)),
-        in_timeline: false,
-    };
-    chain
-        .submit_from(
-            "ducktape-app/1 (linux; cef)",
-            signed(ADA),
-            ::conversations::PROGRAM,
-            &op,
-        )
-        .unwrap();
-    chain.at(2, 0);
-    learn(chain, Some(WINDOW));
-    let (request, _) = open_request(chain);
-    let sent = provider_body(chain, &request);
-    let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
-    assert!(
-        text.starts_with(&format!(
-            "heard owed=1 from=\"Ada (account {})\" why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"
@@ -3076,7 +3084,7 @@ fn a_summary_refused_as_too_long_covers_less_and_never_ends_on_the_models_turn()
 
 #[test]
 fn a_change_is_taken_only_from_the_program_at_the_notifications_role() {
-    let roles = ::program::MockHost::roles_with(notifications_contract::ROLE, "notices");
+    let roles = ::program::MockHost::roles_with(notifications_trait::NAME, "notices");
     let world = world_seating(PROGRAM, roles);
     let chain = &world.chain;
     let change = attribution::Change {

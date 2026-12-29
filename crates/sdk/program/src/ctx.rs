@@ -90,6 +90,17 @@ pub enum Reply {
     Wanted,
 }
 
+impl ExecCtx {
+    pub(crate) fn again(&self) -> ExecCtx {
+        ExecCtx {
+            reads: QueryCtx {
+                frame: self.reads.frame.clone(),
+                as_of: self.reads.as_of,
+            },
+        }
+    }
+}
+
 impl Deref for ExecCtx {
     type Target = QueryCtx;
 

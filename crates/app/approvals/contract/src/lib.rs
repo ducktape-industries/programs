@@ -243,7 +243,7 @@ pub enum Op {
     } = 6,
     #[tool_op(ends = at_once, description = "From the program that asked choice key: take it back while it is open, as Withdraw does for an asker. A key with no open choice is taken back already and changes nothing.", example = crate::examples::withdraw_choice)]
     WithdrawChoice { key: String },
-    #[tool_op(ends = at_once, description = "From the program that fills the validators role, once a vote passed and its op was answered: every open request for that vote closes as decided, and its asker hears whether the op applied or why it was refused. It closes a page of requests and books itself for the rest in the next block.", example = crate::examples::decided)]
+    #[tool_op(ends = at_once, description = "From an earlier build of the program that fills the validators role, which announces it now, once a vote passed and its op was answered: every open request for that vote closes as decided, and its asker hears whether the op applied or why it was refused. It closes a page of requests and books itself for the rest in the next block.", example = crate::examples::decided)]
     Decided {
         role: String,
         op: Vec<u8>,
@@ -261,7 +261,7 @@ pub enum Op {
         signers: Vec<AccountNumber>,
         from: String,
     },
-    #[tool_op(ends = at_once, description = "From the program that fills the validators role, of a vote that did not end as Decided says. goes_on: its op applied and its work goes on, so every open request for that vote closes as decided and its asker's call ends as that work does. dropped, with why: the vote can no longer pass, so each request every signer had answered ends there. It takes a page of requests and books itself for the rest in the next block.", example = crate::examples::voted)]
+    #[tool_op(ends = at_once, description = "From an earlier build of the program that fills the validators role, which announces it now, of a vote that did not end as Decided says. goes_on: its op applied and its work goes on, so every open request for that vote closes as decided and its asker's call ends as that work does. dropped, with why: the vote can no longer pass, so each request every signer had answered ends there. It takes a page of requests and books itself for the rest in the next block.", example = crate::examples::voted)]
     Voted {
         role: String,
         op: Vec<u8>,
@@ -334,10 +334,10 @@ pub enum Query {
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
     #[tool_query(description = "How the requests links name (each path [n]) stand now, a page at a time: waiting on the signers still to answer, or over in LinkStatus's word, and the time (ms) it was asked, last answered or withdrawn, whichever came last; null for a path that names none, or a request that has not moved since approvals keeps that time.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a request to answer, or its answer to who asked: whose it is, why, and its link); null where it words none.", example = crate::examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Requests(PageRows<OpenRequest>))]
     #[tool_query(description = "What waits for somebody's signature: the open requests they have not answered, oldest first a page at a time, each one's number, asker, why and block. Its op is in Approval.", example = crate::examples::waiting_for)]
@@ -360,12 +360,12 @@ pub enum Query {
     #[ask(Reply::Choice(Option<u64>))]
     #[tool_query(description = "The number of the open request in which program asks its choice key, the key it gave the choice as it asked: what links a reader from the thing being decided to the request itself. Null for a key it asked nothing under, and once that request is settled or withdrawn.", example = crate::examples::choice)]
     Choice { program: ProgramId, key: String },
-    #[ask(Reply::Panels(Vec<Open<notifications_contract::Panel>>))]
+    #[ask(Reply::Panels(Vec<Open<notifier_trait::Panel>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the open requests the account has not answered, newest first, as a phone's home screen shows them, each linking the request, whose op a signer reads before they send it. No panel while there are none.", example = crate::examples::panels)]
-    Panels(notifications_contract::PanelsFor),
-    #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
+    Panels(notifier_trait::PanelsFor),
+    #[ask(Reply::Asks(Vec<Open<notifier_trait::PanelRow>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the open requests the account has not answered, newest first, each with who asks and since when, the first line of why it is asked as its title and the rest of it under that, linking the request, whose op a signer reads before they send it, and with the press that declines it, but for a choice. Waiting lists the same requests.", example = crate::examples::asks)]
-    Asks(notifications_contract::PanelsFor),
+    Asks(notifier_trait::PanelsFor),
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each request of paths (each path [n]), a page at a time: comes while the request is open, came with how it stands once nobody is waited on for it any more, and null for a path that names no request. It is what a task's wait on a request asks.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
@@ -381,14 +381,14 @@ pub enum Reply {
     LinkStatus(Option<LinkStatus>),
     History(PageResponse<AnsweredRequest>),
     LinkStandings(::store::standings::Standings),
-    Words(Option<Box<notifications_contract::Words>>),
+    Words(Option<Box<notifier_trait::Words>>),
     Requests(PageRows<OpenRequest>),
     LinkOrigins(::store::labels::Labels),
     Suggestions(PageRows<Open<Suggestion>>),
     LinkGlances(::store::glance::Glances),
     Choice(Option<u64>),
-    Panels(Vec<Open<notifications_contract::Panel>>),
-    Asks(Vec<Open<notifications_contract::PanelRow>>),
+    Panels(Vec<Open<notifier_trait::Panel>>),
+    Asks(Vec<Open<notifier_trait::PanelRow>>),
     LinkEnds(::store::ends::Endings),
 }
 

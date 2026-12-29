@@ -969,7 +969,7 @@ pub(crate) fn show_web_page() -> Op {
 }
 
 pub(crate) fn transcribed() -> Op {
-    let said = transcripts_contract::Said::Words("Shall we meet at three?".into());
+    let said = transcripts_trait::Said::Words("Shall we meet at three?".into());
     Op::Transcribed {
         message_id: "menu-3".into(),
         said: said.into(),
@@ -1310,13 +1310,13 @@ pub(crate) fn archived() -> Query {
     }
 }
 
-fn reported() -> Box<notifications_contract::Reported> {
-    use notifications_contract::{Actor, Cause, Change, Kind, Reason, Reported, Source};
+fn reported() -> Box<notifier_trait::Reported> {
+    use notifier_trait::{Actor, Cause, Change, Kind, Reason, Reported, Source};
     Box::new(Reported(Change {
         seq: 12,
         source: Source {
             program: crate::PROGRAM.into(),
-            object: notifications_contract::Object::new(crate::attributed::MESSAGE, "design-1")
+            object: notifier_trait::Object::new(crate::attributed::MESSAGE, "design-1")
                 .expect("a message has a kind and an id"),
         },
         revision: 0,

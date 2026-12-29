@@ -1,6 +1,7 @@
 // Every change ends in Landed or in Unlanded: the kernel tells what it refused, a cancel and the
 // vote's overruling end a change too, whoever scheduled it with told hears which. A program's
 // changes land in turn, each over what it was made over, and the schedule holds no other.
+use ::program::implements::Called;
 use ::program::requires::{self, Stated};
 use ::program::{
     AccountNumber, BlobId, Env, Error, MessageId, MockHost, Origin, Outcome, Program, code,
@@ -542,7 +543,7 @@ const LISTENER: &str = "acme/subscriptions";
 
 fn with_a_listener(env: Env) -> Env {
     Env {
-        roles: MockHost::roles_with(subscriptions_contract::ROLE, LISTENER),
+        roles: MockHost::roles_with(subscriptions_trait::NAME, LISTENER),
         ..env
     }
 }
@@ -648,11 +649,12 @@ fn a_program_that_scheduled_a_change_hears_how_it_ended() {
     heard(Some(Why::Cancelled { by: None }), 30);
 }
 
-fn announced(store: &MockHost) -> Vec<subscriptions_contract::Announced> {
+fn announced(store: &MockHost) -> Vec<subscriptions_trait::Announced> {
     let told = told_apart(store).into_iter();
     let announced = told.filter(|(target, _)| target == LISTENER);
-    let read = announced.map(|(_, payload)| match abi::decode(&payload).unwrap() {
-        subscriptions_contract::Op::Announce(announced) => announced,
+    let opened = |payload: &[u8]| Called::opened::<subscriptions_trait::Op, _>(payload);
+    let read = announced.map(|(_, payload)| match opened(&payload) {
+        Some(subscriptions_trait::Op::Announce { announced, .. }) => announced,
         other => panic!("{other:?}"),
     });
     read.collect()
@@ -663,11 +665,11 @@ fn ending(
     ended: ChangeEnded,
     how: &str,
     by: Option<AccountNumber>,
-) -> subscriptions_contract::Announced {
+) -> subscriptions_trait::Announced {
     let ChangeEnded {
         height, program, ..
     } = &ended;
-    subscriptions_contract::Announced {
+    subscriptions_trait::Announced {
         addresses: addresses.iter().map(|at| (*at).to_owned()).collect(),
         kind: ENDED_KIND.into(),
         by,
@@ -680,9 +682,9 @@ fn ending(
     }
 }
 
-fn scheduling(addresses: &[&str], pending: &Pending) -> subscriptions_contract::Announced {
+fn scheduling(addresses: &[&str], pending: &Pending) -> subscriptions_trait::Announced {
     let program = pending.change.program();
-    subscriptions_contract::Announced {
+    subscriptions_trait::Announced {
         addresses: addresses.iter().map(|at| (*at).to_owned()).collect(),
         kind: SCHEDULED_KIND.into(),
         by: pending.by,

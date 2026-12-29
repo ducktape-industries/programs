@@ -1,6 +1,5 @@
 //! A working value of each profile op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crosspond_contract::Carrying;
 
 use crate::{BlobId, Carried, Delivery, Op, PageRequest, Query, Value, Wording};
 
@@ -40,11 +39,7 @@ pub(crate) fn carried() -> Op {
     Op::Carried {
         link: 1,
         revision: 1,
-        carried: Carried {
-            request: 1,
-            blob: BlobId::Sha256([7; 32]),
-            state: Carrying::Received,
-        },
+        carried: Carried::example(),
     }
 }
 

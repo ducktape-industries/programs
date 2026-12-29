@@ -1,13 +1,15 @@
-//! What a reader sees of an agent's work. Who may read a place is its own program's to say
-//! (conversations' `Access`), and work asked there is read by the same people (`private_work.rs`):
-//! everyone else is told that it went on, when and with which tools, and one line stands where its
-//! words are. The chain holds them unsealed, so this hides them from a screen and keeps no secret.
+//! What a reader sees of an agent's work. Who may read a place is its own program's to say (the
+//! `resource` trait's `Access`), and work asked there is read by the same people
+//! (`private_work.rs`): everyone else is told that it went on, when and with which tools, and one
+//! line stands where its words are. The chain holds them unsealed, so this hides them from a screen
+//! and keeps no secret.
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
-use ::program::{AccountNumber, Error, Principal, QueryCtx, unexpected_reply};
-use conversations_contract::{Query, Readers, Reply, Resource};
+use ::program::{AccountNumber, Error, Principal, QueryCtx};
 use identity_contract::{Reading, ReadingAccount as _};
+use messaging_trait::Resource;
+use resource_trait::Readers;
 use serde_json::{Value, json};
 
 use crate::gathered::{GATHER, calls_of};
@@ -20,18 +22,10 @@ use crate::{
     SAID_PRIVATELY, Said, Waiter, Wire,
 };
 
-pub(crate) fn readers(ctx: &QueryCtx, at: &Resource) -> Result<Readers, Error> {
-    let asked = Query::Access {
-        resource: at.clone(),
-    };
-    match crate::place_names::ask(ctx, &asked)? {
-        Reply::Access(access) => Ok(access.map_or(Readers::Anyone, |access| access.readers)),
-        other => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "Access",
-            &other,
-        )),
-    }
+/// None where the place's program cannot say, which is no word that anyone may.
+pub(crate) fn readers(ctx: &QueryCtx, at: &Resource) -> Result<Option<Readers>, Error> {
+    let said = crate::messages::access(ctx, at)?;
+    Ok(said.map(|access| access.map_or(Readers::Anyone, |access| access.readers)))
 }
 
 /// Whom one query is read for, and each place they were found to read or not.
@@ -69,10 +63,11 @@ impl<'a> Sight<'a> {
         if let Some(known) = self.places.borrow().get(at) {
             return *known;
         }
-        let may = readers(self.ctx, at).is_ok_and(|readers| match reader {
+        let admits = |readers: Readers| match reader {
             Some(account) => readers.admit(account),
             None => readers == Readers::Anyone,
-        });
+        };
+        let may = readers(self.ctx, at).is_ok_and(|readers| readers.is_some_and(admits));
         self.places.borrow_mut().insert(at.clone(), may);
         may
     }

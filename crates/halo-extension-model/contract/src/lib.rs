@@ -50,26 +50,7 @@ pub enum Kind {
     Grant,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    ::program::Described,
-)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Capability {
-    Image,
-}
-
-impl Capability {
-    pub const ALL: &[Self] = &[Self::Image];
-}
+pub use model_trait::Capability;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum State {
@@ -468,16 +449,16 @@ pub enum Query {
         description = "Refused: the account holder adds a key, and signs a login in or in again, on the app's Models screen, which hands it to its computer without the chain. Send them the link in the guide's ## Adding an account."
     )]
     Login { provider: String, name: String },
-    #[ask(Reply::Panels(Vec<abi::open::Open<notifications_contract::Panel>>))]
+    #[ask(Reply::Panels(Vec<abi::open::Open<notifier_trait::Panel>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to whoever may read the account it is for: how much is left of the network's accounts, as a phone's home screen shows it. Those that answer calls now come first, in the order calls take them, then the limited ones by when each is full again, then those that must be signed in again; the count is how many answer now, of how many. What is left is the window an account runs out of first. No panel where the network has no account.", example = crate::asks::panels)]
-    Panels(notifications_contract::PanelsFor),
+    Panels(notifier_trait::PanelsFor),
     #[ask(Reply::Standstill(Option<Open<crate::Standstill>>))]
     #[tool_query(description = "Why no account of a provider answers a call now, and what ends it: ask it first when agents fall silent together. null while one answers or soon may (it is being checked, or its login renewed). limited is there where some account works and each that does is full: until is when the first may be asked again, in Unix milliseconds, null where its provider didn't say. out is the accounts out of use until somebody acts, each with who added it (owner), its label, its kind and why: a login that lapsed is signed out, a key that lapsed was refused, and one that failed never worked or runs on no computer. With neither, the network has no account of that provider. Whoever added an account puts it back in use, and anybody may add another, by the links in the guide's ## Adding an account. Calls that wait go on by themselves once an account can take them; which conversations wait is harness's WaitsOnProvider.", example = crate::asks::standstill)]
     Standstill { provider: String },
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as model reported it (to who added an account, while that account is out of use: which, why, and what ends it); null once it is in use again.", example = crate::asks::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::LiveFeed(Option<crate::feed::LiveFeed>))]
     #[tool_query(description = "Where the answer to a program's open call is heard as it forms: the lane, the node that answers, and what to ask it there, as a view's lane.follow takes them. The call is named by its streaming delivery, as DeliveringCalls names it. Null while none is named to a node, or where the one that is lets nobody hear it (its ask's header x-harness-forming says who may). Ask it of the program whose answer it is: harness's LiveFeeds.", example = crate::asks::live_feed)]
@@ -531,9 +512,9 @@ pub enum Reply {
     WaysHanded(PageResponse<crate::sign_in::Offered>),
     SignIns(Vec<crate::on_chain::SignIn>),
     Login(Option<crate::on_chain::Login>),
-    Panels(Vec<abi::open::Open<notifications_contract::Panel>>),
+    Panels(Vec<abi::open::Open<notifier_trait::Panel>>),
     Standstill(Option<Open<crate::Standstill>>),
-    Words(Option<Box<notifications_contract::Words>>),
+    Words(Option<Box<notifier_trait::Words>>),
     LiveFeed(Option<crate::feed::LiveFeed>),
     MayHear(Option<abi::Scheme>),
     SignIn(Option<crate::sign_in::Opening>),

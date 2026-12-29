@@ -119,6 +119,30 @@ fn text(chain: &MockChain, path: &str) -> String {
 }
 
 #[test]
+fn a_commit_by_the_files_trait_answers_to_the_list_too() {
+    let chain = chain();
+    write(&chain, ADA, "/docs/a").unwrap();
+    list(&chain, ADA, "/docs/a", Some(Ownership::Owner)).unwrap();
+    let Reply::Head(Some(head)) = chain.query(PROGRAM, &Query::Head).unwrap() else {
+        panic!("a head");
+    };
+    let commit = |key: &[u8]| {
+        let change = files_trait::Change::Remove {
+            path: "/docs/a".into(),
+        };
+        let commit = files_trait::Op::Commit(files_trait::Commit {
+            base: Some(files_trait::Snapshot::named(head.id)),
+            message: "gone".into(),
+            changes: vec![change],
+        });
+        let sent = ::program::within::Sealed::of::<files_trait::Op>(&commit);
+        chain.submit(signed(key), PROGRAM, &sent).map(drop)
+    };
+    assert_eq!(code_of(commit(BO)), code::UNAUTHORIZED);
+    commit(ADA).unwrap();
+}
+
+#[test]
 fn a_path_no_list_covers_is_anyones_and_its_maker_owns_it_and_the_folders_it_made() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();

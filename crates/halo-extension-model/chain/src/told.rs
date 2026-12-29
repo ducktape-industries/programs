@@ -1,12 +1,10 @@
 //! What model tells the notifications role: who added an account, while that account is out of use until
 //! that person acts, and the words of that notice, which opens the account on Models.
 use super::*;
-use notifications_contract::{
-    Actor, Change, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
-};
+use notifications_trait::{Noted, Report, Strength};
+use notifier_trait::{Actor, Change, Object, Reason, Words};
 
 pub(super) const TOLD: Set<Key> = Set::new("told/");
-pub(super) const REPORTS: Item<u64> = Item::new("reports");
 
 pub(super) fn out_of_use(ctx: &ExecCtx, key: &Key, owner: u64) -> Result<(), Error> {
     if TOLD.has(ctx, key) {
@@ -31,21 +29,14 @@ pub(super) fn ended(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
 }
 
 fn report(ctx: &ExecCtx, key: &Key, relations: Vec<Noted>) -> Result<(), Error> {
-    let Some(notifications) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
-    let revision = REPORTS.get(ctx)?.unwrap_or_default() + 1;
-    REPORTS.put(ctx, &revision);
     let report = Report {
         object: Object::new(OUT_OF_USE, abi::hex(&abi::encode(key)))?,
-        revision,
         actor: Actor::Program(ctx.env().program.clone()),
         relations,
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(|change| Query::Words { change }, &Reply::Words(None))?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    run_apart(ctx, notifications, abi::encode(&op));
+    if let Some((notifications, told)) = notifications_trait::reporting(ctx, vec![report]) {
+        run_apart(ctx, notifications, told);
+    }
     Ok(())
 }
 
@@ -55,7 +46,6 @@ fn account_told_of(object: &Object) -> Option<Key> {
 }
 
 pub(super) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let Some(key) = account_told_of(&change.source.object).filter(|key| TOLD.has(ctx, key)) else {
         return Ok(None);
     };

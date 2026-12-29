@@ -3,11 +3,11 @@
 //! manager renews the canonical one, its manager forks it, and it closes once idle and no longer current.
 use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    wrong_state,
 };
-use conversations_contract::Resource;
 use identity_contract::AccountNumber;
-use store::PageRequest;
+use messaging_trait::message::Status;
+use messaging_trait::{Message, Notice, Resource};
 
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
@@ -94,11 +94,16 @@ pub(crate) fn heard_at(
     agent: AccountNumber,
     places: &[String],
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
+    let mut taken = None;
     for key in places {
         if let Some((row, key)) = bound_at(ctx, agent, std::slice::from_ref(key))? {
             return Ok(Some((row, key, false)));
         }
-        if let Some(row) = crate::covers::covering(ctx, agent, key)? {
+        if taken.is_none() {
+            taken = Some(crate::covers::taken_in(ctx, places)?);
+        }
+        let taken = taken.as_ref().into_iter().flatten();
+        if let Some(row) = crate::covers::covering(ctx, agent, taken, key)? {
             return Ok(Some((row, key.clone(), true)));
         }
     }
@@ -119,62 +124,59 @@ pub(crate) fn carrying_at(
     Ok(carries.map(|row| (row, place, false)))
 }
 
-pub(crate) fn review_requested(
+/// The conversation of the agent bound at a resource, opened where there is none, for a notice there
+/// in which the resource's own program tags the agent over something still running: how a program
+/// asks an agent to take a part in its resource, as a change asks its reviewers.
+pub(crate) fn asked_there(
     ctx: &ExecCtx,
     agent: &Agent,
-    row: &conversations_contract::MsgRow,
+    said: &Message,
     actor: &Principal,
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
-    let Some(notice) = row.notice() else {
-        return Ok(None);
-    };
-    let told_to_the_agent = posted_by(ctx, &row.message_id, forge_contract::PROGRAM)?
-        && notice.kind == forge_contract::NOTICE
-        && notice.concerns.contains(&agent.number);
-    if !told_to_the_agent {
-        return Ok(None);
-    }
-    let Some(at) = ::conversations_contract::Address::of_root_key(&row.root_key) else {
-        return Ok(None);
-    };
-    let in_a_change_of_forge = ctx.same_program(&at.resource.program, forge_contract::PROGRAM)?;
-    let change = forge_contract::change_named(&at.resource.kind, &at.resource.id);
-    let Some((repo, n)) = change.filter(|_| in_a_change_of_forge) else {
-        return Ok(None);
-    };
-    let requested = notice.group == format!("opened {repo} {n}")
-        || notice.group == format!("requested {repo} {n}");
-    if !requested {
-        return Ok(None);
-    }
-    let asked = forge_contract::Query::Change {
-        repo: repo.to_owned(),
-        n,
-        page: PageRequest::default(),
-    };
-    let change = match ctx.query(forge_contract::PROGRAM, &asked)? {
-        forge_contract::Reply::Change { change, .. } => change,
-        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
-    };
-    if !change.reviewers.contains(&Principal::Account(agent.number)) {
+    let is_running = |notice: &Notice| notice.status == Status::Running;
+    let asks = said.at.anchor.is_empty()
+        && said.notice().is_some_and(is_running)
+        && crate::hearing::tags(said, agent.number);
+    if !asks || !by_its_program(ctx, said)? {
         return Ok(None);
     }
     let place = Place::Resource {
-        resource: at.resource,
+        resource: said.at.resource.clone(),
         root: None,
     };
     given_at(ctx, agent, place, actor)
 }
 
-pub(crate) fn posted_by(ctx: &QueryCtx, message_id: &str, program: &str) -> Result<bool, Error> {
-    let named = |id: &str| ::conversations_contract::namespace::is_of(message_id, id);
-    if named(program) {
-        return Ok(true);
+/// The conversation of the agent bound at a resource that is a talk with it alone, opened with the
+/// first words said there: what one person says to the agent there is mixed with no other talk.
+pub(crate) fn kept_apart(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    said: &Message,
+    actor: &Principal,
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
+    let resource = &said.at.resource;
+    let access = crate::messages::access(ctx, resource)?.flatten();
+    let is_its_talk = access.is_some_and(|access| {
+        let owner = access.hearing.and_then(|hearing| hearing.owner);
+        access.apart && owner == Some(agent.number)
+    });
+    if !is_its_talk {
+        return Ok(None);
     }
-    if named(&ctx.runs_as(program)?) {
-        return Ok(true);
-    }
-    Ok(named(&crate::place_names::kept_as(ctx, program)?))
+    let place = Place::Resource {
+        resource: resource.clone(),
+        root: None,
+    };
+    given_at(ctx, agent, place, actor)
+}
+
+fn by_its_program(ctx: &QueryCtx, said: &Message) -> Result<bool, Error> {
+    let kept = &said.at.resource.program;
+    let now = crate::place_names::now_named(ctx, &said.at.resource)?.program;
+    Ok([kept, &now]
+        .into_iter()
+        .any(|program| messaging_trait::is_named_by(&said.message_id, program)))
 }
 
 pub(crate) fn bound_at(
@@ -422,23 +424,9 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
     Ok(())
 }
 
-pub(crate) fn may_give(
-    ctx: &QueryCtx,
-    resource: &::conversations_contract::Resource,
-) -> Result<(), Error> {
-    match crate::gate::from_its_program(ctx, resource)? {
-        true => Ok(()),
-        false => Err(unauthorized(format!(
-            "only {} gives an agent the conversation of {}",
-            resource.program,
-            resource.key()
-        ))),
-    }
-}
-
 pub(crate) fn given(
     ctx: &ExecCtx,
-    resource: ::conversations_contract::Resource,
+    resource: Resource,
     agent: AccountNumber,
     by: AccountNumber,
 ) -> Result<Option<u64>, Error> {
@@ -466,7 +454,7 @@ pub(crate) fn given(
 
 pub(crate) fn told(
     ctx: &ExecCtx,
-    resource: ::conversations_contract::Resource,
+    resource: Resource,
     agent: AccountNumber,
     by: AccountNumber,
     text: String,
@@ -788,14 +776,21 @@ pub(crate) fn also(ctx: &QueryCtx, id: u64) -> Result<Vec<Place>, Error> {
 }
 
 /// The resources in whose places it hears what is said there: those of the places it is bound to,
-/// and of the places these cover.
-pub(crate) fn hears_in(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<Resource>, Error> {
-    let mut resources = Vec::new();
-    for bound in binding(ctx, row)?.into_iter().chain(also(ctx, row.id)?) {
-        let covered = crate::covers::covered(ctx, &bound)?;
-        resources.extend(covered.iter().map(Place::resource));
-        resources.push(bound.resource());
-    }
+/// and of those among `places` that a resource it is bound to takes in.
+pub(crate) fn hears_in(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    places: &[String],
+) -> Result<Vec<Resource>, Error> {
+    let bound: Vec<Place> = binding(ctx, row)?
+        .into_iter()
+        .chain(also(ctx, row.id)?)
+        .collect();
+    let wholes: Vec<String> = bound.iter().map(Place::key).collect();
+    let mut resources: Vec<Resource> = bound.iter().map(Place::resource).collect();
+    let taken = crate::covers::taken_in(ctx, places)?.into_iter();
+    let here = taken.filter(|(_, by)| wholes.contains(by));
+    resources.extend(here.filter_map(|(at, _)| Some(Place::of_key(&at)?.resource())));
     Ok(resources)
 }
 
@@ -848,7 +843,7 @@ pub(crate) fn in_place(
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
     for write in writes {
-        let Some(at) = written_in(ctx, row.agent, write)? else {
+        let Some(at) = crate::tools::saying::written_in(ctx, row.agent, write)? else {
             continue;
         };
         let Err(elsewhere) = written_at(ctx, row, &places, &mut also, &at) else {
@@ -918,7 +913,7 @@ fn handing(from: u64, to: u64) -> String {
 }
 
 fn in_words_of_an_op(place: &Place) -> serde_json::Value {
-    let resource = |resource: &conversations_contract::Resource| serde_json::json!({ "program": resource.program, "kind": resource.kind, "id": resource.id });
+    let resource = |resource: &Resource| serde_json::json!({ "program": resource.program, "kind": resource.kind, "id": resource.id });
     match place {
         Place::Channel { channel } => serde_json::json!({ "channel": { "channel": channel } }),
         Place::Thread { channel, root } => {
@@ -976,7 +971,7 @@ fn carries_on_in_place(
         .as_ref()
         .and_then(crate::Op::books)
         .unwrap_or((&write.target, &write.payload));
-    let Some(said) = crate::buried::saying(ctx, target, payload)? else {
+    let Some(said) = crate::tools::saying::saying(ctx, target, payload)? else {
         return Ok(false);
     };
     for thread in crate::buried::carried_on(ctx, row.agent, &said.at, &said.blocks, None)? {
@@ -1059,21 +1054,13 @@ fn covers_post(
         .map(Place::key)
         .collect();
     let within = wholes.iter().any(|whole| keys.contains(&whole.key()));
-    Ok((crate::covers::covered_by(ctx, &wholes, &keys), within))
+    Ok((crate::covers::covered_by(ctx, &wholes, &keys)?, within))
 }
 
 fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> Result<u64, Error> {
-    let asked = conversations_contract::Query::Thread {
-        resource: crate::rooms::address_of(channel)?.resource,
-        root_seq: seq,
-        viewer: vec![Principal::Account(agent)],
-        page: PageRequest::first(1),
-    };
-    let opened = match crate::reading::said_for(ctx, agent, &asked) {
-        Ok(conversations_contract::Reply::Thread { root, .. }) => root,
-        _ => None,
-    };
-    Ok(opened.and_then(|row| row.thread).unwrap_or(seq))
+    let resource = crate::rooms::address_of(channel)?.resource;
+    let said = crate::messages::said_at(ctx, agent, &resource, seq);
+    Ok(said.and_then(|said| said.thread()).unwrap_or(seq))
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
@@ -1087,79 +1074,6 @@ fn whole_of(places: &[Place], room: &str) -> Result<bool, Error> {
     let at = crate::rooms::address_of(room)?;
     let names_a_whole_resource = at.anchor.is_empty();
     Ok(names_a_whole_resource && places.iter().any(|place| place.resource() == at.resource))
-}
-
-fn written_in(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    write: &crate::tools::Write,
-) -> Result<Option<(String, Option<u64>, bool)>, Error> {
-    if ctx.same_program(&write.target, conversations_contract::PROGRAM)? {
-        return room_written(ctx, agent, &write.payload);
-    }
-    if !ctx.same_program(&write.target, &ctx.env().program)? {
-        return Ok(None);
-    }
-    let Ok(op) = abi::decode::<crate::Op>(&write.payload) else {
-        return Ok(None);
-    };
-    match op.books() {
-        Some((target, payload)) if ctx.same_program(target, conversations_contract::PROGRAM)? => {
-            room_written(ctx, agent, payload)
-        }
-        Some(_) | None => Ok(None),
-    }
-}
-
-fn said_at(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    resource: conversations_contract::Resource,
-    seq: u64,
-) -> Option<conversations_contract::Address> {
-    match crate::reading::message_for(ctx, agent, resource.clone(), seq) {
-        Some(row) => crate::rooms::address(&row).ok(),
-        None => Some(conversations_contract::Address::of(resource)),
-    }
-}
-
-fn room_written(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    payload: &[u8],
-) -> Result<Option<(String, Option<u64>, bool)>, Error> {
-    let Ok(op) = abi::decode::<conversations_contract::Op>(payload) else {
-        return Ok(None);
-    };
-    let written = match op {
-        conversations_contract::Op::Post { at, .. }
-        | conversations_contract::Op::PostText { at, .. }
-        | conversations_contract::Op::PostMls { at, .. } => {
-            let thread = at.thread();
-            Some((at, thread, true))
-        }
-        conversations_contract::Op::Edit { resource, seq, .. }
-        | conversations_contract::Op::EditOver { resource, seq, .. }
-        | conversations_contract::Op::Delete { resource, seq } => {
-            said_at(ctx, agent, resource, seq).map(|at| (at, Some(seq), true))
-        }
-        conversations_contract::Op::Notify { at, .. } => Some((at, None, false)),
-        conversations_contract::Op::React { resource, seq, .. } => {
-            said_at(ctx, agent, resource, seq).map(|at| (at, None, false))
-        }
-        conversations_contract::Op::Listen { resource, .. }
-        | conversations_contract::Op::SetNotices { resource, .. }
-        | conversations_contract::Op::ChooseForMany { resource, .. }
-        | conversations_contract::Op::Watch { resource, .. } => {
-            Some((conversations_contract::Address::of(resource), None, false))
-        }
-        _ => None,
-    };
-    let Some((at, thread, posts)) = written else {
-        return Ok(None);
-    };
-    let at = crate::place_names::address(ctx, at)?;
-    Ok(Some((crate::rooms::of(&at), thread, posts)))
 }
 
 fn single(ctx: &QueryCtx, agent: &Agent, what: &str) -> Result<(), Error> {
@@ -1178,62 +1092,22 @@ fn single(ctx: &QueryCtx, agent: &Agent, what: &str) -> Result<(), Error> {
 
 fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
     let resource = place.resource();
-    match place {
-        Place::Channel { channel } | Place::Thread { channel, .. } => {
-            let asked = chat_contract::Query::Channel {
-                channel_id: channel.clone(),
-            };
-            let found = match ctx.query(chat_contract::PROGRAM, &asked)? {
-                chat_contract::Reply::Channel(found) => found,
-                other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
-            };
-            if found.is_none() {
-                return Err(not_found(format!("there is no chat channel {channel}")));
+    if !crate::messages::is_there(ctx, &resource)? {
+        return Err(not_found(match place {
+            Place::Channel { channel } | Place::Thread { channel, .. } => {
+                format!("there is no chat channel {channel}")
             }
-        }
-        Place::Resource { .. } | Place::Part { .. } => {
-            let asked = conversations_contract::Query::Access {
-                resource: resource.clone(),
-            };
-            match crate::place_names::ask(ctx, &asked)? {
-                conversations_contract::Reply::Access(Some(_)) => {}
-                conversations_contract::Reply::Access(None) => {
-                    return Err(not_found(format!(
-                        "{} has no conversation: its program never opened one",
-                        place.words()
-                    )));
-                }
-                other => {
-                    return Err(unexpected_reply(
-                        conversations_contract::PROGRAM,
-                        "Access",
-                        &other,
-                    ));
-                }
+            Place::Resource { .. } | Place::Part { .. } => {
+                format!("there is nothing to talk about at {}", place.words())
             }
-        }
+        }));
     }
     let Some(root) = place.root() else {
         return Ok(());
     };
     let channel = place.words();
-    let asked = conversations_contract::Query::Thread {
-        resource,
-        root_seq: root,
-        viewer: vec![Principal::Account(agent.number)],
-        page: PageRequest::every(),
-    };
-    let opened = match crate::reading::said_for(ctx, agent.number, &asked)? {
-        conversations_contract::Reply::Thread { root, .. } => root,
-        other => {
-            return Err(unexpected_reply(
-                conversations_contract::PROGRAM,
-                "Thread",
-                &other,
-            ));
-        }
-    };
-    let is_root = opened.is_some_and(|row| row.thread.is_none());
+    let opened = crate::messages::said_at(ctx, agent.number, &resource, root);
+    let is_root = opened.is_some_and(|said| said.thread().is_none());
     if !is_root {
         return Err(not_found(format!(
             "message {root} is no thread's first message in {channel}: read the thread and use its root message"

@@ -43,10 +43,6 @@ pub(crate) fn let_go_of_removed(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn removed(ctx: &QueryCtx, folder: &str) -> bool {
-    let asked = files_contract::Query::Entries {
-        paths: vec![folder.to_owned()],
-    };
-    let answer = ctx.query_raw(files_contract::PROGRAM, abi::encode(&asked));
-    let stands = answer.ok().and_then(|answer| abi::decode(&answer).ok());
-    matches!(stands, Some(files_contract::Reply::Entries(entries)) if entries == [None])
+    let stands = files_trait::stat(ctx, folder, None);
+    matches!(stands, Ok(None))
 }

@@ -141,7 +141,7 @@ pub(crate) fn deleting() -> Query {
 const SHOWN: &str = "12000000000000000c0000006465706c6f792d746f6b656e4200000000000000";
 
 pub(crate) fn words() -> Query {
-    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    use notifier_trait::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
     Query::Words {
         change: Box::new(Reported(Change {
             seq: 12,

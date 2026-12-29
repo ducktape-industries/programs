@@ -2,27 +2,21 @@ use crate::TaskId;
 
 pub const TASK: &str = "task";
 
-pub fn resource(task: TaskId) -> conversations_contract::Resource {
-    conversations_contract::Resource::new(crate::PROGRAM, TASK, &task.to_string())
+pub fn resource(task: TaskId) -> resource_trait::Resource {
+    resource_trait::Resource::new(crate::PROGRAM, TASK, &task.to_string())
 }
 
-pub fn task_talked_in<E>(
-    program: &str,
-    tail: &[&str],
-    is_same: impl Fn(&str, &str) -> Result<bool, E>,
-) -> Result<Option<(TaskId, Option<u64>)>, E> {
-    if is_same(program, crate::PROGRAM)? {
-        let numbered = |at: usize| tail.get(at).and_then(|number| number.parse().ok());
-        let task = tail.first().and_then(|task| task.parse().ok());
-        return Ok(task.map(|task| (task, numbered(1))));
-    }
-    if !is_same(program, conversations_contract::PROGRAM)? {
-        return Ok(None);
-    }
-    let Some((at, message)) = conversations_contract::link::of(tail) else {
-        return Ok(None);
+/// The task a link's tail names, and the message of its conversation where it names one.
+pub fn linked(tail: &[String]) -> Option<resource_trait::before::Linked> {
+    let (task, seq) = match tail {
+        [task] => (task, None),
+        [task, seq] => (task, Some(seq.parse().ok()?)),
+        _ => return None,
     };
-    let is_a_tasks = at.resource.kind == TASK && is_same(&at.resource.program, crate::PROGRAM)?;
-    let task = at.resource.id.parse().ok().filter(|_| is_a_tasks);
-    Ok(task.map(|task| (task, message)))
+    let task: TaskId = task.parse().ok()?;
+    Some(resource_trait::before::Linked {
+        kind: TASK.to_owned(),
+        id: task.to_string(),
+        seq,
+    })
 }

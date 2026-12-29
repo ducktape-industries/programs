@@ -133,7 +133,13 @@ pub(super) fn read(
     let files: Vec<ToolFile> = listed(ctx.query_ctx(), folder, snapshot)?
         .into_iter()
         .map(|(stem, path)| {
-            let read = checked(ctx, &stem, &path, Some(snapshot), &mut schemas);
+            let read = checked(
+                ctx,
+                &stem,
+                &path,
+                Some(files_trait::Snapshot::named(snapshot)),
+                &mut schemas,
+            );
             let read = ToolRead::of(read);
             ToolFile { stem, path, read }
         })

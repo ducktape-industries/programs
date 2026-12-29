@@ -47,14 +47,18 @@ fn an_agents_untagged_word_hands_the_turn_to_no_one_and_its_tag_to_the_agent_it_
     assert!(!taken.closed);
 }
 
+fn no_posts() -> ::program::within::Sealed {
+    let at = subscriptions_trait::Place::at_role::<messaging_trait::Op>(Vec::new());
+    let op = subscriptions_trait::Op::Unsubscribe { at };
+    ::program::within::Sealed::of::<subscriptions_trait::Op>(&op)
+}
+
 #[test]
 fn a_harness_subscribed_to_no_post_hears_a_tag_only_once_it_registers_again() {
     let world = world();
     let chain = &world.chain;
     let id = harness();
-    let unsubscribe = ::subscriptions_contract::Op::Unsubscribe {
-        address: ducklink::path(::conversations::PROGRAM, &[]).unwrap(),
-    };
+    let unsubscribe = no_posts();
     let as_harness = ::program::Origin::Program(id.clone());
     chain
         .submit(as_harness, ::subscriptions::PROGRAM, &unsubscribe)
@@ -81,7 +85,7 @@ fn a_harness_drops_the_post_watch_it_kept_from_before_as_it_subscribes() {
     let id = harness();
     let host = world.chain.host(&id);
     host.take_emissions();
-    crate::program::registrations(&host.exec(world.chain.env(id)));
+    crate::program::registrations(&host.exec(world.chain.env(id))).unwrap();
     let sent = host.take_emissions();
     let at = |program: &str| sent.iter().position(|message| message.target == program);
     let subscribed = at(::subscriptions::PROGRAM).expect("it subscribes");
@@ -97,16 +101,14 @@ fn a_harness_landing_in_the_block_that_fills_subscriptions_hears_from_the_block_
     let chain = &world.chain;
     let id = harness();
     let as_harness = ::program::Origin::Program(id.clone());
-    let unsubscribe = ::subscriptions_contract::Op::Unsubscribe {
-        address: ducklink::path(::conversations::PROGRAM, &[]).unwrap(),
-    };
+    let unsubscribe = no_posts();
     chain
         .submit(as_harness.clone(), ::subscriptions::PROGRAM, &unsubscribe)
         .unwrap();
     let now = chain.env(id.clone());
     let height = now.height;
     let roles = (now.roles.iter())
-        .filter(|(role, _)| *role != ::subscriptions_contract::ROLE)
+        .filter(|(role, _)| *role != subscriptions_trait::NAME)
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .collect();
     let landing = chain.host(&id).exec(::program::Env { roles, ..now });
@@ -126,23 +128,4 @@ fn a_harness_landing_in_the_block_that_fills_subscriptions_hears_from_the_block_
     let tagged = format!("<@{}> are you there", world.agent);
     world.post_owing(ADA, "general", "m1", &tagged);
     assert_eq!(world.threads().len(), before + 1);
-}
-
-#[test]
-fn what_the_subscriptions_role_hands_harness_is_announced() {
-    let activity = subscriptions_contract::Announcement {
-        n: 1,
-        addresses: Vec::new(),
-        kind: String::new(),
-        by: None,
-        height: 0,
-        text: String::new(),
-        settles: false,
-        asks: false,
-        closed: false,
-        related: Vec::new(),
-        event: Vec::new(),
-    };
-    let handed = abi::encode(&Op::Announced(activity));
-    assert_eq!(handed[..1], crate::announced_as());
 }

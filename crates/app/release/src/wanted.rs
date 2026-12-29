@@ -1,9 +1,9 @@
 //! A channel followed by the network that publishes it, not by a link to it: at once over a link that
-//! carries packets, else kept as a wish, carried out as crosspond announces such a link. Dropped, it is
+//! carries packets, else kept as a wish, carried out as such a link is announced. Dropped, it is
 //! followed over none of that network's links any more.
 use ::program::{Error, ExecCtx, QueryCtx};
 use awaits_contract::{Ending, Ends as _, Unhindered};
-use crosspond_contract::Linked;
+use crosspond_trait::Known;
 
 use crate::rules::{self, Subscribing};
 use crate::state::{WANTED, WANTED_AUTO};
@@ -34,14 +34,14 @@ pub(crate) fn follow(ctx: &ExecCtx, wanted: Wanted) -> Result<(), Error> {
 pub(crate) fn unfollow(ctx: &ExecCtx, key: &(NetworkId, String)) -> Result<(), Error> {
     rules::release_holder(ctx, "stops following a channel")?;
     forget(ctx, key)?;
-    for link in rules::links_to(ctx, key.0)? {
+    for link in crosspond_trait::links_to(ctx, key.0)? {
         rules::unfollow(ctx, link, key.1.clone())?;
     }
     Ok(())
 }
 
 /// Follows each channel wanted of a network, as its link's other end is known.
-pub(crate) fn linked(ctx: &ExecCtx, Linked { link, network }: Linked) -> Result<(), Error> {
+pub(crate) fn linked(ctx: &ExecCtx, Known { link, network }: Known) -> Result<(), Error> {
     for (key, wanted) in WANTED.scan(ctx, WANTED.prefix_of(&network).limit(rules::PAGE))? {
         rules::begin_to_follow(ctx, over(link, wanted))?;
         forget(ctx, &key)?;

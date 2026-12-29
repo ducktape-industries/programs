@@ -20,9 +20,9 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 const VAULTS_LANE: &str = "ducktape-industries/secrets/vault";
 
 pub(crate) const ASKS: &[&str] = &[
-    abi::role::APPROVALS,
-    notifications_contract::ROLE,
-    subscriptions_contract::ROLE,
+    approvals_trait::NAME,
+    notifications_trait::NAME,
+    subscriptions_trait::NAME,
 ];
 
 pub(crate) const MOVES: &[Move] = &[

@@ -14,7 +14,7 @@ use crate::state::{
 };
 use crate::told::tell_reviews_page;
 
-pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
+pub(crate) const ASKS: &[&str] = &[notifications_trait::NAME];
 
 const OLD_COLLECTION: [&str; 3] = ["collection", "collect-again", "collect-swept"];
 const NAMED_WHILE_COLLECTED: [&str; 2] = ["unreached-named/", "unreached-newest"];
@@ -111,7 +111,6 @@ fn counting_begins(ctx: &ExecCtx) {
 }
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::conversation::discuss(ctx);
     let is_told_only_from_now = has_hand_overs_told(ctx)?;
     if is_told_only_from_now {
         moves::begin_again(ctx, MOVES, REPOSITORIES_LISTED);

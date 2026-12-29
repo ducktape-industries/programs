@@ -10,11 +10,14 @@
 #                   `view`, `design`, `policy-view`, `trust-view`, `proof-view`, `markdown`,
 #                   `json-render`, `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
 #                   role suite a program proves it fills a role with), `rig` (the fake node a
-#                   view's tests run against), and `protocol` (what
-#                   crosses a link to a `crosspond/<name>` role: its versions, records and the
-#                   `entry!` a program takes other networks' ops by)
+#                   view's tests run against), `records` (the committed records a protocol's or a
+#                   trait's versions are read from) and `protocol` (what crosses a link to a
+#                   `crosspond/<name>` role: its versions and the `entry!` a program takes other
+#                   networks' ops by)
 #   crates/protocols/ each protocol a `crosspond/<name>` role speaks: its wire op and answer
 #                   and its committed version records (`release-protocol`)
+#   crates/traits/  each trait programs of one network reach each other by, whichever program
+#                   does it: its op, query and reply and their version records (`files-trait`)
 #   crates/system/  the boot set: programs, valset, identity and blobs, one
 #                   crate each in the same shape as the app programs
 #   crates/app/     the app programs (each a library, what others speak to it
@@ -59,7 +62,7 @@ members = [
     "crates/app/email/cloudflare",
     "crates/protocols/*",
     "crates/lib/*",
-    "crates/protocols/*",
+    "crates/traits/*",
     "crates/halo-extension-*/*",
     "crates/halo-extension-*/chain/program",
     "crates/halo-extension-*/chain/describe",

@@ -1062,6 +1062,11 @@
               22,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -2674,6 +2679,26 @@
       }
     ],
     [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7133582212851151437,
+              "runner",
+              "()"
+            ],
+            [
+              2985693500464071710,
+              "pending",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Vec<(String, String)>",
       {
         "sequence": {
@@ -2980,6 +3005,10 @@
               ],
               [
                 "cancelled runs that waited for their node",
+                "()"
+              ],
+              [
+                "checks told of as runs",
                 "()"
               ],
               [

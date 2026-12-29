@@ -3,6 +3,7 @@
 
 pub mod catalog;
 mod found;
+pub mod records;
 
 use std::borrow::Cow;
 use std::fs;

@@ -581,6 +581,11 @@
               16,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1603,6 +1608,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              2985693500464071710,
+              "pending",
+              "()"
+            ]
+          ]
         }
       }
     ],

@@ -14,11 +14,7 @@ use crate::tests_kept::{
 use crate::*;
 
 fn no_page_is_kept(request: &[u8]) -> Vec<u8> {
-    let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
-        panic!("pages asks the workspace only whom it keeps a page for");
-    };
-    let kept = children.into_iter().map(|child| (child, None)).collect();
-    abi::encode(&hierarchy::Reply::Kept(kept))
+    hierarchy_trait::mock::kept(request, |_| None)
 }
 
 struct Seat {

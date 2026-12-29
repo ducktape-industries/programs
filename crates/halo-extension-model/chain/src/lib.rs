@@ -5,6 +5,7 @@
 extern crate design as _;
 
 mod attempts;
+mod by_trait;
 mod feeds;
 mod lapses;
 mod panels;
@@ -35,6 +36,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
+use model_trait::Answering;
 use model_wire::adapt::Provider;
 use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
@@ -217,7 +219,6 @@ const OWN: &[Table] = &[
     UNSENT.table(),
     UNREACHED.table(),
     told::TOLD.table(),
-    told::REPORTS.table(),
 ];
 
 impl Program for Model {
@@ -239,6 +240,10 @@ impl Program for Model {
             optional: &[],
         }),
     };
+
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Model: model_trait, notifier_trait, pending_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Models",
@@ -279,7 +284,7 @@ impl Program for Model {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         open_lanes(ctx)?;
-        panels::register(ctx);
+        notifications_trait::introduce(ctx);
         crate::upgrade::carry_on(ctx)
     }
 }
@@ -341,12 +346,19 @@ impl Program for Model {
     },
     SignIns(_ctx, _) => Err(invalid(contract::on_chain::GONE)),
     Login(_ctx, _) => Err(invalid(contract::on_chain::GONE)),
-    Panels(ctx, ask::Panels(of)) => panels::panels(ctx, of),
+    Panels(ctx, ask::Panels(of)) => {
+        notifier_trait::for_the_seat(ctx)?;
+        let panels = panels::panels(ctx, of)?.into_iter();
+        Ok(panels.map(Open::from).collect::<Vec<_>>())
+    },
     Standstill(ctx, request) => {
         let standstill = standstill::of(ctx, &request.provider)?;
         Ok(standstill.as_ref().map(Open::of))
     },
-    Words(ctx, request) => told::words(ctx, &request.change.0).map(|words| words.map(Box::new)),
+    Words(ctx, request) => {
+        notifier_trait::for_the_seat(ctx)?;
+        told::words(ctx, &request.change.0).map(|words| words.map(Box::new))
+    },
 }
 
 impl Awaiting for Model {
@@ -589,7 +601,7 @@ fn register(
         )));
     }
     let sender = ctx.sender_account()?;
-    panels::register(ctx);
+    notifications_trait::introduce(ctx);
     let mut orders = BTreeMap::new();
     let mut results = Vec::new();
     let mut added = Vec::new();
@@ -1038,6 +1050,16 @@ impl Destinations {
 
     fn takes_calls(&self) -> bool {
         self.registered
+    }
+
+    fn answering(self) -> Answering {
+        if self.count != 0 {
+            return Answering::Now(self.count);
+        }
+        if self.waiting || self.soonest.is_some() {
+            return Answering::Later;
+        }
+        self.unavailable.map_or(Answering::Never, Answering::Held)
     }
 
     fn availability(self, after: u64) -> Availability {

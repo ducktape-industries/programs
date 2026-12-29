@@ -8,6 +8,7 @@ use std::fmt::Debug;
 use abi::hook::Record;
 use borsh::{BorshDeserialize, BorshSerialize};
 
+use crate::implements::{Called, Implements, Traits};
 use crate::{
     Cause, Error, ExecCtx, MessageId, Need, Outcome, QueryCtx, Resource, Upgrade, code, decoded,
 };
@@ -40,6 +41,10 @@ pub trait Program {
         None
     }
 
+    // The traits it asks other programs by, `program::asks!()`: each its manifest links the crate
+    // of, with the versions it knows. `calls!()` does not compile where one is linked and none said.
+    const ASKS: Traits = &[];
+
     const ENDS: &'static str = "";
 
     const FLUSHES: &'static [&'static str] = &[];
@@ -49,6 +54,9 @@ pub trait Program {
     }
 
     const CROSSPOND: Option<crate::crosspond::Entry> = None;
+
+    // The traits it implements for the programs of its own network, `program::implements!(..)`.
+    const IMPLEMENTS: Option<Implements> = None;
 
     const ON_A_COMPUTER: Option<crate::requires::OnAComputer> = None;
 
@@ -84,6 +92,11 @@ pub trait Program {
     fn query(ctx: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error>;
 
     fn access(_ctx: &QueryCtx, _op: &Self::Op) -> Result<Vec<Need>, Error> {
+        Ok(Vec::new())
+    }
+
+    // What a call by a trait it implements needs, as `access` says it of the op that does the same.
+    fn access_by_trait(_ctx: &QueryCtx, _called: &Called) -> Result<Vec<Need>, Error> {
         Ok(Vec::new())
     }
 
@@ -212,6 +225,9 @@ pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
     if let (Some(entry), Some(from)) = (M::CROSSPOND, env.delivery()) {
         return (entry.run)(ctx, from, payload);
     }
+    if let Some(called) = Called::read(payload) {
+        return crate::awaiting::at_once::<M>(ctx, &called);
+    }
     match decoded::<M::Op>(&env.program, "Op", payload) {
         Ok(op) => run::<M>(ctx, op),
         Err(error) => match crate::system::ask(&env, payload)? {
@@ -246,13 +262,16 @@ pub fn hooks<M: Program>(ctx: &ExecCtx, records: Vec<Record>) -> Result<(), Erro
 
 pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
     let env = ctx.env();
-    let query = match crate::reading::opened(&env, request)? {
-        Some((account, asked)) => {
-            ctx.frame().read_for(account);
-            decoded::<M::Query>(&env.program, "Query", &asked)?
-        }
-        None => decoded::<M::Query>(&env.program, "Query", request)?,
-    };
+    let asked_for = crate::reading::opened(&env, request)?;
+    if let Some((account, _)) = &asked_for {
+        ctx.frame().read_for(*account);
+    }
+    let asked = asked_for.as_ref().map_or(request, |(_, asked)| asked);
+    if let Some(answered) = crate::implements::answered::<M>(ctx, asked) {
+        ctx.respond(answered?);
+        return Ok(());
+    }
+    let query = decoded::<M::Query>(&env.program, "Query", asked)?;
     let said = M::ANSWERS.and_then(|answers| (answers.said)(&query));
     let bytes = match said {
         Some(said) => abi::encode(&said.hold(M::query(ctx, query)?)?),
@@ -266,6 +285,10 @@ pub fn access<M: Program>(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
     let judged_by_its_entry = M::CROSSPOND.is_some() && ctx.env().delivery().is_some();
     if judged_by_its_entry {
         ctx.respond(abi::encode(&Vec::<Need>::new()));
+        return Ok(());
+    }
+    if let Some(called) = Called::read(payload) {
+        ctx.respond(abi::encode(&M::access_by_trait(ctx, &called)?));
         return Ok(());
     }
     let op = decoded::<M::Op>(&ctx.env().program, "Op", payload)?;

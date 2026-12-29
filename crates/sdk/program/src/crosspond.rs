@@ -68,7 +68,7 @@ pub fn delivered<P: Program>() -> Option<BorshSchemaContainer> {
 
 pub type Spoken = Vec<(String, Vec<Version>)>;
 
-/// Each protocol role a program speaks with the record of each version, oldest first.
+/// Each protocol and trait a program implements with the record of each version, oldest first.
 pub type Records = Vec<(String, Vec<Vec<u8>>)>;
 
 pub fn versions_in(spoken: Spoken, role: &str) -> Vec<Version> {
@@ -79,21 +79,21 @@ pub fn versions_in(spoken: Spoken, role: &str) -> Vec<Version> {
         .unwrap_or_default()
 }
 
+/// Every protocol and trait a program implements, with the versions of each.
 pub fn spoken<P: Program>() -> Spoken {
-    let Some(entry) = P::CROSSPOND else {
-        return Spoken::new();
-    };
-    entry
-        .speaks
+    let between = P::CROSSPOND.map_or(&[][..], |entry| entry.speaks);
+    let within = P::IMPLEMENTS.map_or(&[][..], |implements| implements.traits);
+    between
         .iter()
+        .chain(within)
         .map(|(role, versions)| ((*role).to_owned(), versions.to_vec()))
         .collect()
 }
 
 pub fn records<P: Program>() -> Records {
-    P::CROSSPOND
-        .map(|entry| (entry.records)())
-        .unwrap_or_default()
+    let between = P::CROSSPOND.map(|entry| (entry.records)());
+    let within = P::IMPLEMENTS.map(|implements| (implements.records)());
+    between.into_iter().chain(within).flatten().collect()
 }
 
 pub fn records_in(records: Records, role: &str) -> Vec<Vec<u8>> {

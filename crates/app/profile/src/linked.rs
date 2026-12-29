@@ -2,10 +2,9 @@
 //! over the `crosspond/profile` role, which this program takes from every link, each picture's bytes
 //! asked for once and held here.
 use ::program::{
-    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, invalid, not_found,
-    unexpected_reply,
+    AccountNumber, Error, ExecCtx, QueryCtx, Reply as Wanted, invalid, not_found, unexpected_reply,
 };
-use crosspond_contract::Carrying;
+use crosspond_trait::{Carrying, Which};
 use profile_protocol::{Answer, Entry as Shown, Value as Told};
 use protocol::{Peer, Protocol};
 
@@ -81,7 +80,7 @@ fn exchange_with(ctx: &ExecCtx, link: LinkId) -> Result<bool, Error> {
 }
 
 pub(crate) fn linked(ctx: &ExecCtx, link: Option<LinkId>) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    crosspond_trait::by_the_links_keeper(ctx)?;
     match link {
         Some(link) => exchange_with(ctx, link).map(drop),
         None => exchange(ctx, None).map(drop),
@@ -105,7 +104,7 @@ pub(crate) fn answered(
     revision: u64,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    crosspond_trait::by_the_links_keeper(ctx)?;
     let Some(told) = TOLD
         .get(ctx, &link)?
         .filter(|told| told.revision == revision)
@@ -135,7 +134,7 @@ pub(crate) fn carried(
     revision: u64,
     carried: Carried,
 ) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    crosspond_trait::by_the_links_keeper(ctx)?;
     let Some(mut logo) = LINKED.get(ctx, &link)? else {
         return Ok(());
     };
@@ -189,34 +188,13 @@ pub(crate) fn picture_line(link: LinkId) -> Vec<u8> {
 }
 
 fn links(ctx: &QueryCtx, after: Option<LinkId>) -> Result<(Vec<LinkId>, Option<LinkId>), Error> {
-    use crosspond_contract::{Query, Reply};
-    let roles = &ctx.env().roles;
-    let speaks_here = roles.get(PORT) == Some(&ctx.env().program);
-    let Some(crosspond) = roles.get(abi::role::CROSSPOND).filter(|_| speaks_here) else {
+    let speaks_here = ctx.env().roles.get(PORT) == Some(&ctx.env().program);
+    if !speaks_here || crosspond_trait::seated(ctx).is_none() {
         return Ok((Vec::new(), None));
-    };
-    let takes = Query::Takes {
-        role: PORT.to_owned(),
-        after,
-        limit: None,
-    };
-    match ctx.query::<Query, Reply>(crosspond, &takes)? {
-        Reply::Linked { links, next } => Ok((links, next)),
-        other => Err(unexpected_reply(crosspond, "Takes", &other)),
     }
-}
-
-fn link_of(ctx: &QueryCtx, link: LinkId) -> Result<Option<crosspond_contract::Link>, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = crosspond(ctx)?;
-    match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
-        Reply::Link(row) => Ok(row),
-        other => Err(unexpected_reply(&crosspond, "Link", &other)),
-    }
-}
-
-fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
-    Ok(link_of(ctx, link)?.is_some_and(|row| !row.closed))
+    let role = PORT.to_owned();
+    let heard = crosspond_trait::links(ctx, Which::Heard { role }, after, None)?;
+    Ok((heard.links, heard.next))
 }
 
 fn shown_here(ctx: &QueryCtx) -> Result<Logo, Error> {
@@ -259,7 +237,7 @@ fn tell(ctx: &ExecCtx, link: LinkId) -> Result<bool, Error> {
     if has_it {
         return Ok(true);
     }
-    let confirmed = link_of(ctx, link)?.is_some_and(|row| row.peer.is_some());
+    let confirmed = crosspond_trait::link(ctx, link)?.is_some_and(|row| row.peer.is_some());
     if !confirmed {
         return Ok(false);
     }
@@ -278,12 +256,7 @@ fn offer(ctx: &ExecCtx, link: LinkId, ours: &Logo, taken: bool) -> Result<(), Er
         withdraw(ctx, link, before)?;
     }
     if let Some(picture) = &ours.picture {
-        let offer = crosspond_contract::Op::Offer {
-            link,
-            port: PORT.to_owned(),
-            blobs: vec![(picture.blob, picture.len)],
-        };
-        ctx.emit(crosspond(ctx)?, &offer, Wanted::None);
+        crosspond_trait::offer(ctx, link, PORT, vec![(picture.blob, picture.len)])?;
     }
     let told = crate::state::Told {
         revision: ours.revision,
@@ -298,13 +271,7 @@ fn withdraw(ctx: &ExecCtx, link: LinkId, offered: Option<BlobId>) -> Result<(), 
     let Some(blob) = offered else {
         return Ok(());
     };
-    let withdraw = crosspond_contract::Op::Withdraw {
-        link,
-        port: PORT.to_owned(),
-        blobs: vec![blob],
-    };
-    ctx.emit(crosspond(ctx)?, &withdraw, Wanted::None);
-    Ok(())
+    crosspond_trait::withdraw_offers(ctx, link, PORT, vec![blob])
 }
 
 fn learn_answer(ctx: &ExecCtx, link: LinkId, delivery: Delivery) -> Result<(), Error> {
@@ -354,21 +321,25 @@ fn bring(ctx: &ExecCtx, link: LinkId, mut logo: LinkedLogo) -> Result<(), Error>
     let held_here = ctx
         .blob_stat(picture.blob)
         .is_some_and(|held| held.len == picture.len);
-    logo.bytes = match (held_here, open(ctx, link)?) {
+    logo.bytes = match (held_here, crosspond_trait::is_open(ctx, link)?) {
         (true, _) => {
             ctx.blob_hold_on(picture.blob, picture_line(link))?;
             logo.shown = Some(picture);
             Bytes::Here
         }
         (false, true) => {
-            let request = crosspond_contract::Op::Request {
+            let wanted = crosspond_trait::Wanted {
                 link,
-                port: PORT.to_owned(),
+                role: PORT.to_owned(),
                 blob: picture.blob,
                 len: picture.len,
-                told: Some(carried_told(link, logo.revision)),
+                told: Some(crosspond_trait::told(|carried| Op::Carried {
+                    link,
+                    revision: logo.revision,
+                    carried,
+                })),
             };
-            ctx.emit(crosspond(ctx)?, &request, Wanted::None);
+            crosspond_trait::request(ctx, wanted)?;
             Bytes::Asked
         }
         (false, false) => Bytes::Failed {
@@ -377,15 +348,6 @@ fn bring(ctx: &ExecCtx, link: LinkId, mut logo: LinkedLogo) -> Result<(), Error>
     };
     LINKED.put(ctx, &link, &logo);
     Ok(())
-}
-
-fn crosspond(ctx: &QueryCtx) -> Result<ProgramId, Error> {
-    Ok(ctx.env().role(abi::role::CROSSPOND)?.clone())
-}
-
-fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
-    let crosspond = crosspond(ctx)?;
-    ctx.sent_by(&crosspond)
 }
 
 fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
@@ -435,19 +397,4 @@ fn answered_told(link: LinkId, revision: u64) -> Vec<u8> {
 pub(crate) fn told_of_links() -> Vec<u8> {
     let link: Option<LinkId> = None;
     prefix(&Op::Linked { link }, abi::encode(&link).len())
-}
-
-fn carried_told(link: LinkId, revision: u64) -> Vec<u8> {
-    let carried = Carried {
-        request: 0,
-        blob: BlobId::Sha256([0; 32]),
-        state: Carrying::Open,
-    };
-    let tail = abi::encode(&carried).len();
-    let whole = Op::Carried {
-        link,
-        revision,
-        carried,
-    };
-    prefix(&whole, tail)
 }

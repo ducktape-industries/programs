@@ -33,6 +33,7 @@ impl Program for Profile {
         roles: &[::program::abi::role::OWNERSHIP, ::program::abi::role::BLOBS],
         halo: None,
     };
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     const CROSSPOND: Option<::program::crosspond::Entry> = Some(protocol::Entry {

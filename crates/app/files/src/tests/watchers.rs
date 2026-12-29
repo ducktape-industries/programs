@@ -1,9 +1,10 @@
 //! Announcements: each commit is announced at the subscriptions role once, at the duck:// path of
 //! every path it names, with the commit's row, to those who read it; a watch kept from before is told
 //! until it is dropped.
+use ::program::implements::Called;
 use ::program::{MessageId, Outcome, invalid};
 use store::ends::{LinkEnds, WaitEnd};
-use subscriptions_contract::{Announced, Op as Subscribing};
+use subscriptions_trait::{Announced, Op as Subscribing};
 
 use super::*;
 
@@ -23,7 +24,7 @@ fn at(path: &[&str]) -> String {
 
 pub(super) fn announcing_as(env: Env) -> Env {
     Env {
-        roles: MockHost::roles_with(subscriptions_contract::ROLE, SUBSCRIPTIONS),
+        roles: MockHost::roles_with(subscriptions_trait::NAME, SUBSCRIPTIONS),
         ..env
     }
 }
@@ -37,11 +38,12 @@ pub(super) fn announced_to(host: &MockHost) -> Vec<(Announced, Option<Vec<u64>>)
     host.take_emissions()
         .into_iter()
         .filter(|told| told.target == SUBSCRIPTIONS)
-        .map(|told| match abi::decode(&told.payload).unwrap() {
-            Subscribing::Announce(announced) => (announced, None),
-            Subscribing::AnnounceTo { announced, readers } => (announced, Some(readers)),
-            other => panic!("files only announces: {other:?}"),
-        })
+        .map(
+            |told| match Called::opened::<Subscribing, _>(&told.payload) {
+                Some(Subscribing::Announce { announced, readers }) => (announced, readers),
+                other => panic!("files only announces: {other:?}"),
+            },
+        )
         .collect()
 }
 

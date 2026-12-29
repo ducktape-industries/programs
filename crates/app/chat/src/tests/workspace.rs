@@ -13,12 +13,12 @@ impl Chat {
         let env = self.env(signer(who), Some(who.clone()));
         let roles = (env.roles.iter())
             .map(|(role, program)| (role.to_owned(), program.clone()))
-            .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+            .chain([(hierarchy_trait::NAME.to_owned(), WORKSPACE.to_owned())])
             .collect();
         self.store.exec(Env { roles, ..env })
     }
 
-    fn told_the_workspace(&self) -> Vec<hierarchy::Op> {
+    fn told_the_workspace(&self) -> Vec<hierarchy_trait::Op> {
         (self.store.take_emitted().into_iter())
             .filter(|emitted| emitted.message.target == WORKSPACE)
             .map(|emitted| {
@@ -26,21 +26,22 @@ impl Chat {
                     emitted.as_its_emitter(),
                     "chat tells the workspace as itself"
                 );
-                abi::decode(&emitted.message.payload).unwrap()
+                hierarchy_trait::mock::told(&emitted.message.payload)
             })
             .collect()
     }
 }
 
-fn registered(rooms: &[(&str, &[u64])]) -> hierarchy::Op {
-    let resources = (rooms.iter())
-        .map(|(room, members)| hierarchy::Registration {
+fn registered(rooms: &[(&str, &[u64])]) -> hierarchy_trait::Op {
+    let made = (rooms.iter())
+        .map(|(room, members)| hierarchy_trait::Made {
             address: ducklink::path(crate::PROGRAM, &[*room]).unwrap(),
             members: members.to_vec(),
             under: None,
+            by: None,
         })
         .collect();
-    hierarchy::Op::Register { resources }
+    hierarchy_trait::Op::Made(made)
 }
 
 fn dm_with_bo() -> Op {
@@ -92,7 +93,10 @@ fn the_rooms_made_before_are_registered_a_page_at_a_time_then_chat_registers_all
     assert_eq!(walk(&mut chat, next), None);
     assert_eq!(
         chat.told_the_workspace(),
-        [registered(&[("general", &[])]), hierarchy::Op::RegistersAll]
+        [
+            registered(&[("general", &[])]),
+            hierarchy_trait::Op::ToldAll
+        ]
     );
 }
 
@@ -106,7 +110,7 @@ fn chat_landing_in_the_block_that_fills_the_hierarchy_role_tells_it_from_the_blo
     assert_eq!((sent_to(WORKSPACE), sent_to("scheduler")), (0, 1));
     let ctx = chat.beside_a_workspace(&CY);
     crate::Chat::execute(&ctx, Op::CarryOn).unwrap();
-    assert_eq!(chat.told_the_workspace(), [hierarchy::Op::RegistersAll]);
+    assert_eq!(chat.told_the_workspace(), [hierarchy_trait::Op::ToldAll]);
 }
 
 #[test]
@@ -132,7 +136,7 @@ fn a_room_linked_to_another_network_is_registered_for_everyone_like_any_room() {
         chat.told_the_workspace(),
         [
             registered(&[("design", &[]), (dm.as_str(), &[1, 2])]),
-            hierarchy::Op::RegistersAll
+            hierarchy_trait::Op::ToldAll
         ]
     );
 }
@@ -143,7 +147,7 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     chat.ok(&ADA, create("design", PostPolicy::Open));
     chat.store.take_emitted();
     moves::walked(|| chat.beside_a_workspace(&CY), crate::upgrade::MOVES);
-    let told_a_walk = [registered(&[("design", &[])]), hierarchy::Op::RegistersAll];
+    let told_a_walk = [registered(&[("design", &[])]), hierarchy_trait::Op::ToldAll];
     let told_by_both = [told_a_walk.clone(), told_a_walk].concat();
     assert_eq!(chat.told_the_workspace(), told_by_both);
 }

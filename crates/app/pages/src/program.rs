@@ -5,7 +5,9 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 
-use crate::discussed::{discussable, follow, hearing, label, link, may_post, part_label, retell};
+use conversations_contract::Linked;
+
+use crate::discussed::{access, discussable, follow, label, may_post, part_label, retell};
 use crate::held::{handed, held, holds};
 use crate::history::{
     authors, block_runs, changed_since, editing, editing_of, freeze, frozen, run_blocks, run_heads,
@@ -24,6 +26,9 @@ pub struct Pages;
 
 impl Program for Pages {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Pages: notifier_trait, personal_trait, resource_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -31,8 +36,12 @@ impl Program for Pages {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
-        roles: &[::program::abi::role::OWNERSHIP, hierarchy_contract::ROLE],
+        programs: &[],
+        roles: &[
+            ::program::abi::role::OWNERSHIP,
+            hierarchy_trait::NAME,
+            messaging_trait::NAME,
+        ],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -49,11 +58,9 @@ impl Program for Pages {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::state::KEEPERS.founded(ctx);
-        crate::discussed::register(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
             moves::founded(ctx, crate::upgrade::MOVES);
-            crate::kept::keep(ctx);
-            crate::workspace::registers_all(ctx);
+            hierarchy_trait::told_all(ctx);
             Ok(())
         })
     }
@@ -116,12 +123,23 @@ impl Program for Pages {
             }
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
                 Reply::Words(crate::discussed::words(ctx, &change.0)?.map(Box::new))
             }
             Query::Held { limit } => Reply::Held(held(ctx, limit)?),
             Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
-            Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
-            Query::Link { tail } => Reply::Link(link(&tail)),
+            Query::Hearing { kind, id } => {
+                let access = access(ctx, &kind, &id)?;
+                Reply::Hearing(access.and_then(|access| access.hearing))
+            }
+            Query::Link { tail } => {
+                let at = crate::discussed::link_place(&tail);
+                Reply::Link(at.filter(|at| at.anchor.is_empty()).map(|at| Linked {
+                    kind: at.resource.kind,
+                    id: at.resource.id,
+                    seq: None,
+                }))
+            }
             Query::LinkPlace { tail } => Reply::Place(crate::discussed::link_place(&tail)),
             Query::PartLabel { kind, id, anchor } => {
                 Reply::Label(part_label(ctx, &kind, &id, &anchor)?)

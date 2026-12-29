@@ -1,0 +1,17 @@
+[package]
+name = "sessions-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+identity-contract = { path = "../../system/identity/contract" }
+program = { path = "../../sdk/program" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

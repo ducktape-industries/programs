@@ -3,7 +3,7 @@
 //! its custody ended; stopped, keeping nothing, as compute's row asks once its call ended.
 use abi::role::halo::{self, FollowAsk, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
 use compute::{
-    Body, Call, End, Event, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Refused, Run,
+    Call, End, Event, Job, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Refused, Run,
     Told, stream,
 };
 use halo_queue::Come;
@@ -191,7 +191,7 @@ async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
             return said.refused(ctx, why).await;
         }
     };
-    let read = match Body::read(&run.body) {
+    let read = match Job::read(&run.body) {
         Ok(body) => steps::Workload::read(body),
         Err(why) => Err(why),
     };

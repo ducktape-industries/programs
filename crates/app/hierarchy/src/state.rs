@@ -2,7 +2,8 @@
 //! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name and by
 //! the words of it, what programs register (by address, Ungrouped, per member, which register every
 //! resource), each kept folder's owner, whom what ended in one is kept for, which End each ended
-//! address went with, the places Ends took each entry from, and keep hooks.
+//! address went with, the places Ends took each entry from, the keep hooks of programs that tell by
+//! them, and which programs tell by trait.
 use ::program::schema::{Table, joined};
 use ::program::{AccountNumber, Range};
 
@@ -30,6 +31,8 @@ pub const TAKEN: Map<(String, String), Vec<Entry>> = Map::new("c/");
 pub const TAKEN_FROM: Set<(Holder, Vec<u8>, Child)> = Set::new("b/");
 pub const ENDED_KEPT: Map<(String, String), AccountNumber> = Map::new("x/");
 pub const KEEPING: Map<String, Hooks> = Map::new("h/");
+/// The programs that tell by the `hierarchy` trait, so are asked and told by the `personal` one.
+pub const TELL_BY_TRAIT: Set<String> = Set::new("t/");
 
 const TOP: u8 = 0;
 const FOLDER: u8 = 1;
@@ -51,6 +54,7 @@ const OWN: &[Table] = &[
     REGISTERS.table(),
     KEPT_FOLDERS.table(),
     KEEPING.table(),
+    TELL_BY_TRAIT.table(),
     ENDED_KEPT.table(),
     KEPT_BY.table(),
     ENDED.table(),

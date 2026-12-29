@@ -4,29 +4,22 @@
 
 pub mod access;
 mod across;
-pub mod address;
 mod attached;
 pub mod attributed;
-pub mod citations;
 #[cfg(feature = "document")]
 pub mod document;
 mod drafts;
 mod examples;
-pub mod foreign;
 pub mod frame;
 pub mod hearing;
 mod index;
 mod legacy;
 pub mod link;
-mod linking;
 mod live;
-pub mod message;
 mod moved;
 mod names;
 mod parent;
-mod previews;
 mod queries;
-mod quoted;
 pub mod read;
 mod refused;
 mod reports;
@@ -36,7 +29,6 @@ mod saved;
 mod sealed_post;
 mod speakers;
 mod state;
-pub mod text;
 pub mod view;
 mod voices;
 mod web_pages;
@@ -46,25 +38,28 @@ pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
 use abi::open::Open;
 pub use access::{
-    Access, AccessChanged, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers,
-    Switch, Tags, Told, Writing, Written,
+    Access, Carried, Event, Hand, Hooks, Linked, Switch, Tags, Told, Writing, Written,
 };
 pub use across::{Across, KeysAsked, News, NewsTold, Undone};
-pub use address::{Address, Part, Resource};
 pub use attached::AttachedIn;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use crosspond_contract::LinkId;
+pub use crosspond_trait::LinkId;
 pub use drafts::{DraftWrite, KeptDraft};
-pub use foreign::{foreign_of, is_foreign};
 pub use hearing::{Hearer, Hearing, Hears, Level};
 pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use index::{Place, SearchAt};
 pub use legacy::AccountKey;
-pub use linking::{Between, Linking};
 pub use live::{typing_part, typing_room};
-pub use message::{
+pub use messaging_trait::foreign::{foreign_of, is_foreign};
+pub use messaging_trait::message::in_words;
+pub use messaging_trait::message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
     bare_links, duck_links, every_block, list_depths, list_item, parse_message, typed_text,
+};
+pub use messaging_trait::{
+    ACCESS_KIND, AccessChanged, CLEARED_KIND, POSTED_KIND, Posted, author_name, citations,
+    first_line, foreign, message, message_label, message_preview, named_author, naming_mentions,
+    said_by, text, this_chain, with_names,
 };
 pub use mls_groups::{
     AccountPool, Group, Leaf, PoolUpload, account_device, credential, generation_of, place_at,
@@ -73,16 +68,14 @@ pub use mls_groups::{
 pub use moved::{Held, Moved};
 pub use names::Name;
 pub use parent::{ACTIVITY, activity_id, parent_activity};
-pub use previews::{
-    author_name, first_line, linked_message_label, message_at, message_label, message_preview,
-    named_author, naming_mentions, said_by, with_names,
-};
 pub use queries::text_search_after;
-pub use quoted::this_chain;
 pub use read::ReadPosition;
 pub use refused::Refused;
 pub use reports::{ReportRow, Settled};
 pub use reread::{RowHeld, RowNow, Rows};
+pub use resource_trait::{
+    Address, Between, Label, Linking, Part, Posting, Readers, Resource, address,
+};
 pub use restarts::Restart;
 pub use saved::SavedMessage;
 pub use sealed_post::{KeptFile, PostedFile, SealedFile, SealedPost, Unsealed};
@@ -94,16 +87,10 @@ pub use text::{
     around_matches, notice_beside, notice_text, plain_text, search_terms, sentences_holding,
     tag_ranges,
 };
-pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice, in_words};
+pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice};
 pub use web_pages::{LinkedPage, PagePicture, WEB_PICTURE, WebPage, web_links};
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
-
-pub const POSTED_KIND: &str = "posted";
-
-pub const CLEARED_KIND: &str = "cleared";
-
-pub const ACCESS_KIND: &str = "access";
 
 pub fn owned_key(message_id: &str) -> Vec<u8> {
     state::MESSAGE_IDS.key(&message_id.to_owned())
@@ -317,7 +304,7 @@ pub enum Op {
     #[tool_op(ends = at_once, description = "From the program seated at transcripts alone: what became of a voice the message carries. conversations asks it for the words of each voice as its message is posted, and reads them from it; told here that they are written, it lets search find the message by them.", example = examples::transcribed)]
     Transcribed {
         message_id: String,
-        said: Open<transcripts_contract::Said>,
+        said: Open<transcripts_trait::Said>,
     } = 64,
     #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it. Refused where no computer of this network writes voices down: the program in the transcripts role says how one comes to.", example = examples::write_down)]
     WriteDown { resource: Resource, seq: u64 } = 65,
@@ -791,10 +778,10 @@ pub enum Query {
         before: Option<u64>,
         limit: u64,
     } = 84,
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a message: its conversation's name, who said it and its first line, and its link); null where it words none.", example = examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     } = 85,
     #[ask(Reply::Refused(Vec<Refused>))]
     #[tool_query(description = "What another program refused of what a message asked of it, the message standing all the same: a refusal with no files is the notifications program's, so the people the message concerns were not told; one naming files is the files program's, so those files the message no longer names are still there. Each says why. Empty where nothing was refused, and once the same ask is taken.", example = examples::refused)]
@@ -836,10 +823,10 @@ pub enum Query {
     #[ask(Reply::LinkedAt(Option<(Address, Option<u64>)>))]
     #[tool_query(description = "The conversation place a duck:// link of this network names, and the seq of the message it names where it names one: what turns a link into an address to read or post at. A link to a resource or a part of one is that place; a link to a message is the discussion it was said in, where an answer to it is said: its thread, as the place's last part (message:<seq of the thread's first message>), or the place alone where the program uses no threads. Null where the link names no place, or a message that was never said. A post in the place is announced at the place's own duck:// path, so whoever waits for an answer to a link listens there.", example = examples::linked_at)]
     LinkedAt { link: String } = 92,
-    #[ask(Reply::Drawn(Option<Open<notifications_contract::Drawn>>))]
+    #[ask(Reply::Drawn(Option<Open<notifier_trait::Drawn>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the notice change names, in words as Words gives them and as what it is made of, for a reader that draws it: whose face, the room unless it was said to the recipient alone, the text alone, the first picture's blobs, and the post a typed answer goes out as, whole but for its text; no answer where they may not post there or answered already. Null where the message words none.", example = examples::drawn)]
     Drawn {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     } = 93,
     #[ask(Reply::Reports(PageResponse<ReportRow>))]
     #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network (identity's Operators lists who does): they read them and settle each on the screen duck://<network>/@ducktape-industries/conversations/reports, so a refused reader gives one of them that link.", example = examples::reports)]
@@ -1064,11 +1051,11 @@ pub enum Reply {
         rows: PageResponse<RowNow>,
     } = 74,
     SpokenAt(Vec<(Resource, u64)>) = 75,
-    Words(Option<Box<notifications_contract::Words>>) = 76,
+    Words(Option<Box<notifier_trait::Words>>) = 76,
     Refused(Vec<Refused>) = 77,
     Restarts(Vec<Open<Restart>>) = 78,
     LinkedAt(Option<(Address, Option<u64>)>) = 79,
-    Drawn(Option<Open<notifications_contract::Drawn>>) = 80,
+    Drawn(Option<Open<notifier_trait::Drawn>>) = 80,
     Reports(PageResponse<ReportRow>) = 81,
     NewReports(u64) = 82,
     Speakers(Open<Speakers>) = 83,
@@ -1454,10 +1441,7 @@ pub struct SealedRow {
 }
 
 pub mod namespace {
-
-    pub fn id(program: &str, name: &str) -> String {
-        format!("{}:{name}", ::program::slug(program))
-    }
+    pub use messaging_trait::message_id as id;
 
     pub fn program(id: &str) -> Option<&str> {
         id.split_once(':').map(|(program, _)| program)

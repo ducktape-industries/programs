@@ -8,18 +8,21 @@ license.workspace = true
 chat-contract = { path = "contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 programs-contract = { path = "../../system/programs/contract" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 # identity's news of each person's account, for the room newcomers are seated in
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriber-trait = { path = "../../traits/subscriber" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
-hierarchy-contract = { path = "../hierarchy/contract" }
+hierarchy-trait = { path = "../../traits/hierarchy" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 describe = { path = "../../sdk/describe" }
 mls-groups = { path = "../../lib/mls-groups" }
 # a room text two people write at once, put into one
@@ -34,9 +37,9 @@ program = { path = "../../sdk/program", features = ["serde"] }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+notifications-trait = { path = "../../traits/notifications" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
-hierarchy = { path = "../hierarchy" }
 attribution = { path = "../attribution" }
 conversations = { path = "../conversations" }
 files = { path = "../files" }
@@ -46,8 +49,6 @@ conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
-# the role the tests seat attribution at, so conversations reports there
-notifications-contract = { path = "../attribution/contract" }
 crosspond = { path = "../../system/crosspond" }
 # another network's log, for the packets a linked room's peer proves
 crosspond-rig = { path = "../../lib/crosspond-rig" }

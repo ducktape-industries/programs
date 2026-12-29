@@ -1,8 +1,10 @@
 //! A report reaches whoever operates the network with the words it is about, and only they read
 //! and settle it; an operator deletes any message.
+use ::program::implements::Called;
 use ::program::{Origin, Program as _, code};
 use identity_contract::mock::{HostIdentity as _, Roster};
-use notifications_contract::{Reason, Report};
+use notifications_trait::Report;
+use notifier_trait::Reason;
 
 use super::{ADA, BO, CY, GENERAL, Talk, delete, post, room, roster, signer};
 use crate::attributed::REPORT;
@@ -22,10 +24,8 @@ fn told(talk: &Talk) -> Vec<Report> {
     talk.store
         .take_emissions()
         .into_iter()
-        .filter_map(|message| match abi::decode(&message.payload) {
-            Ok(notifications_contract::Op::ReportDrawn { report, .. }) => Some(report),
-            _ => None,
-        })
+        .filter_map(|message| Called::opened::<notifications_trait::Op, _>(&message.payload))
+        .flat_map(|notifications_trait::Op::Report { reports }| reports)
         .filter(|report| report.object.kind() == REPORT)
         .collect()
 }

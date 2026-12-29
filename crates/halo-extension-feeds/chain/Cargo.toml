@@ -18,7 +18,7 @@ halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
-subscriptions-contract = { path = "../../app/subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 access = { path = "../../system/access" }

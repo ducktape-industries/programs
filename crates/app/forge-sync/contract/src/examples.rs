@@ -94,11 +94,7 @@ pub(crate) fn answered() -> Op {
 pub(crate) fn carried() -> Op {
     Op::Carried {
         local: "harbor-menu-tools".into(),
-        carried: Carried {
-            request: 2,
-            blob: code().blob,
-            state: crosspond_contract::Carrying::Received,
-        },
+        carried: Carried::example(),
     }
 }
 

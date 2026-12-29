@@ -3,9 +3,9 @@
 //! runner ends the check.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, decoded};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::{Op, PROGRAM, Params, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply};
 use crate::{checks, enrolment, events, offers, queries, runs, state};
 
 pub struct ForgeCi;
@@ -22,10 +22,17 @@ impl Program for ForgeCi {
     const TABLES: &'static [::program::schema::Table] = state::TABLES;
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
-        roles: &[forge_contract::ROLE, ::program::abi::role::SCHEDULER],
+        programs: &[],
+        roles: &[
+            forge_contract::ROLE,
+            ::program::abi::role::SCHEDULER,
+            messaging_trait::NAME,
+            runner_trait::NAME,
+        ],
         halo: None,
     };
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -35,8 +42,7 @@ impl Program for ForgeCi {
         Tools::of::<Op, Query>()
     }
 
-    fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        decoded::<Params>(PROGRAM, "Params", params)?;
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         enrolment::arrived(ctx)
     }
 
@@ -66,6 +72,7 @@ impl Awaiting for ForgeCi {
                 outputs,
             } => offers::report(&ctx, check, ended, summary, log, outputs),
             Op::Untaken { check, why } => offers::untaken(&ctx, check, why),
+            Op::Told { check, event } => offers::told(&ctx, check, &event),
             Op::Heard(event) => events::happened(&ctx, vec![event]).await,
             Op::Happened { events } => events::happened(&ctx, events).await,
             Op::Act { event } => events::act(&ctx, None, event).await,

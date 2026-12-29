@@ -61,7 +61,7 @@ fn chain() -> MockChain {
 
 /// A chain with no roster names one code for every program on it, so each is asked by its interface.
 fn chain_answering(interface: Vec<u8>) -> MockChain {
-    let roles = MockHost::roles_with(subscriptions_contract::ROLE, subscriptions::PROGRAM);
+    let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
     identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
@@ -316,7 +316,7 @@ fn a_newcomer_is_told_of_in_a_room_that_hears_identity() {
     let chain = chain_answering(interface_code::<subscriptions::Subscriptions>());
     let identity = MockHost::role(abi::role::IDENTITY);
     run(&chain, ADA, &hear("makers", &identity, true)).unwrap();
-    let activity = subscriptions_contract::Announcement {
+    let activity = subscriptions::Announcement {
         n: 1,
         addresses: vec![format!("{identity}/account/2")],
         kind: USER_CREATED_KIND.into(),

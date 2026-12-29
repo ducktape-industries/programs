@@ -154,7 +154,7 @@ impl Called {
             blocks: with_names(&row.blocks, &called),
             ..row.clone()
         };
-        match first_line(&named) {
+        match first_line(&named.blocks) {
             line if line.is_empty() => say!(message_by_author, author),
             line if self.is_the_owners(row) => line,
             line => format!("{author}: {line}"),

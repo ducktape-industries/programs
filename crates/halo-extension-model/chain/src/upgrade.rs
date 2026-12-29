@@ -36,6 +36,10 @@ pub(crate) const MOVES: &[Move] = &[
         crate::unanswering_gone(ctx, after, PAGE)
     }),
     Move::new("sign-ins that went by ops", signed_in_by_ops_gone).out_of(BY_OPS),
+    Move::new("number of the last report let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["reports"], after, 1))
+    })
+    .out_of(&["reports"]),
 ];
 
 const SIGN_INS: &str = "sign-in/";

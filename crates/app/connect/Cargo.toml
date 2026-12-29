@@ -13,7 +13,7 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-approvals-contract = { path = "../approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 # the answer, and the end, of a call that outlasts the run that sent it
 awaits-contract = { path = "../../system/awaits/contract" }
 # the agent account a connection acts as, and who manages it

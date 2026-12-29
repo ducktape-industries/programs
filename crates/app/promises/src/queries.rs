@@ -35,10 +35,13 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             Reply::LinkEnds(store::ends::answer(ctx, ask, |path| end(ctx, path))?)
         }
         Query::Discussable { kind, id } => {
-            Reply::Discussable(discussed::discussable(ctx, &kind, &id)?)
+            Reply::Discussable(discussed::access(ctx, &kind, &id)?.map(Into::into))
         }
         Query::Label { kind, id } => Reply::Label(discussed::label(ctx, &kind, &id)?),
-        Query::Hearing { kind, id } => Reply::Hearing(discussed::hearing(ctx, &kind, &id)?),
+        Query::Hearing { kind, id } => {
+            let access = discussed::access(ctx, &kind, &id)?;
+            Reply::Hearing(access.and_then(|access| access.hearing))
+        }
     })
 }
 

@@ -2,7 +2,7 @@
 //! profiles them, what an account did as the activity program keeps it, and why an op of it did not
 //! apply, which the nodes alone know.
 use ::program::{AccountNumber, Error, ExecCtx, HashKind, Principal, QueryCtx, code, invalid};
-use egress_contract::{self as egress, http};
+use abi::role::halo::http;
 use identity_contract::{self as role, Category, Kind, Profile, Standing, name_and_number};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,6 +12,7 @@ use store::PageRequest;
 use super::service::whole;
 use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, principal, unexpected};
 use crate::PART;
+use crate::state::Requested;
 
 const NODE: &str = "node";
 const ACTIVITY: &str = "/activity";
@@ -284,19 +285,6 @@ fn did(
     Ok(answer)
 }
 
-fn answered_by_a_node(ctx: &ExecCtx) -> Result<(), Error> {
-    let egress_program = ctx.env().role(abi::role::EGRESS)?.clone();
-    let asked = egress::Query::Service { name: NODE.into() };
-    match ctx.query(egress_program.clone(), &asked)? {
-        egress::Reply::Service(Some(_)) => Ok(()),
-        egress::Reply::Service(None) => Err(Error::new(
-            code::NOT_FOUND,
-            "why an op did not apply is known to the nodes alone, and none here answers for it: whoever runs one opens it as egress's service node (egress Register, Assign, Endpoint). Whoever sent the op was told the reason as it was refused, so ask them; that it did not apply stands in the list this tool answers without height and position",
-        )),
-        other => Err(unexpected(&egress_program, "Service", &other)),
-    }
-}
-
 fn refusal_of(output: &[u8]) -> Result<Value, Error> {
     let body = node_answer(output)?;
     let unread = || Error::new(code::UNEXPECTED_REPLY, "the node answered no refusal");
@@ -347,11 +335,10 @@ impl Tool for Activity {
                 ));
             }
         };
-        answered_by_a_node(ctx)?;
         let body = [vec![REFUSAL], abi::encode(&(height, position))].concat();
         let held = super::held_for(seat.thread, seat.call);
         let part = ctx.blob_put_on(HashKind::Sha256, PART, body, held)?;
-        let request = egress::Request::Http {
+        let request = Requested {
             service: NODE.into(),
             head: http::Head {
                 method: http::Method::Post,

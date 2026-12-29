@@ -14,7 +14,7 @@ const LINE: BlockId = 11;
 fn send(host: &MockHost, account: u64, height: u64, op: Op) -> Result<(), Error> {
     let env = Env {
         height,
-        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+        roles: MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM),
         ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
     };
     Pages::execute(&host.exec(env), op)

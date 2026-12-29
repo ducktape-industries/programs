@@ -1,60 +1,12 @@
-//! What promises answers conversations about a promise's conversation: everyone reads it and posts
-//! there, and whoever proposed it hears what is said.
-use ::program::{Error, ExecCtx, QueryCtx};
-use borsh::BorshSerialize;
-use conversations_contract::{
-    Access, Hearing, Hooks, Label, Level, Op as Conversations, Posting, Readers, Switch, Tags,
+//! A promise's conversation: everyone reads it and posts there, it keeps no threads, and whoever
+//! proposed the promise hears what is said.
+use ::program::{Error, QueryCtx};
+use resource_trait::{
+    Access, Address, Described, Hearing, Label, Level, Posting, Readers, Resource, What,
 };
 
 use crate::state::PROMISES;
-use crate::{PROMISE, Promise, Query, Reply};
-
-fn tag(value: &impl BorshSerialize) -> u8 {
-    abi::encode(value)[0]
-}
-
-fn tags(query: &Query, reply: &Reply) -> Tags {
-    Tags {
-        query: tag(query),
-        reply: tag(reply),
-    }
-}
-
-fn hooks() -> Hooks {
-    let (kind, id) = (String::new(), String::new());
-    let discussable = Query::Discussable {
-        kind: kind.clone(),
-        id: id.clone(),
-    };
-    Hooks {
-        discussable: tags(&discussable, &Reply::Discussable(None)),
-        may_post: None,
-        told: None,
-        link: None,
-        hand: None,
-        label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
-    }
-}
-
-pub(crate) fn register(ctx: &ExecCtx) {
-    let hearing = Query::Hearing {
-        kind: String::new(),
-        id: String::new(),
-    };
-    let ops = [
-        Conversations::Register { hooks: hooks() },
-        Conversations::RegisterHearing {
-            hearing: tags(&hearing, &Reply::Hearing(None)),
-        },
-        Conversations::Switch {
-            switch: Switch::Threads,
-            on: false,
-        },
-    ];
-    for op in ops {
-        ctx.emit(conversations_contract::PROGRAM, &op, ::program::Reply::None);
-    }
-}
+use crate::{PROMISE, Promise};
 
 fn discussed(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Promise>, Error> {
     let id = id.parse().ok().filter(|_| kind == PROMISE);
@@ -64,14 +16,19 @@ fn discussed(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Promise>, Er
     }
 }
 
-pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
     let promise = discussed(ctx, kind, id)?;
-    Ok(promise.map(|_| Access {
+    Ok(promise.map(|promise| Access {
         readers: Readers::Anyone,
-        group: None,
         posting: Posting::Anyone,
-        hears_posts: false,
-        moving: false,
+        hearing: Some(Hearing {
+            owner: Some(promise.proposed.by),
+            level: Level::All,
+        }),
+        apart: false,
+        threads: false,
+        tells_around: false,
+        rules: None,
     }))
 }
 
@@ -83,10 +40,19 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
     }))
 }
 
-pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hearing>, Error> {
-    let promise = discussed(ctx, kind, id)?;
-    Ok(promise.map(|promise| Hearing {
-        owner: Some(promise.proposed.by),
-        level: Level::All,
+pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
+    let (kind, id) = match what {
+        What::Object { kind, id, part } if part.is_empty() => (kind, id),
+        What::Object { .. } => return Ok(None),
+        What::Link { tail } => match tail.as_slice() {
+            [id] => (PROMISE.to_owned(), id.clone()),
+            _ => return Ok(None),
+        },
+    };
+    let label = label(ctx, &kind, &id)?;
+    Ok(label.map(|label| Described {
+        at: Address::of(Resource::new(ctx.env().program.as_str(), &kind, &id)),
+        seq: None,
+        label: Some(label),
     }))
 }

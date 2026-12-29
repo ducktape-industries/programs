@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Step, Steps};
-use compute::{Body, Cache, Forge, Id, Offer, Outputs, Source};
+use compute::{Cache, Forge, Id, Job, Offer, Outputs, Source};
 
 use crate::{sources, times};
 
@@ -75,7 +75,7 @@ pub struct Input {
 }
 
 impl Workload {
-    pub fn read(asked: Body) -> Result<Workload, String> {
+    pub fn read(asked: Job) -> Result<Workload, String> {
         let env = (asked.env.into_iter().map(env_pair)).collect::<Result<Vec<_>, String>>()?;
         let inputs = (asked.inputs.into_iter().map(input)).collect::<Result<Vec<_>, String>>()?;
         apart(&inputs)?;
@@ -312,8 +312,8 @@ fn outputs(keep: compute::Keep) -> Result<KeptAs, String> {
     }
     match (keep.outputs, keep.kind) {
         (None | Some(Outputs::Files), None) => Ok(KeptAs::Files),
-        (None | Some(Outputs::Blobs), Some(kind)) => Ok(KeptAs::Blobs { kind }),
-        (Some(Outputs::Blobs), None) => Ok(KeptAs::Blobs {
+        (None | Some(Outputs::Blobs | Outputs::Handed), Some(kind)) => Ok(KeptAs::Blobs { kind }),
+        (Some(Outputs::Blobs | Outputs::Handed), None) => Ok(KeptAs::Blobs {
             kind: OUTPUT.to_owned(),
         }),
         (Some(Outputs::Files), Some(_)) => Err(

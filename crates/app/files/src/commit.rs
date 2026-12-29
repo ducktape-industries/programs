@@ -96,7 +96,7 @@ pub(crate) fn commit(
     message: String,
     changes: Vec<Change>,
     read_by: ReadBy,
-) -> Result<(), Error> {
+) -> Result<BlobId, Error> {
     if changes.is_empty() {
         return Err(invalid("a commit carries at least one change"));
     }
@@ -190,7 +190,7 @@ pub(crate) fn commit(
     crate::watchers::announce(ctx, &row, &named, &left_to_open, read_by)?;
     crate::workspace::tell(ctx, &told);
     ctx.set_return_data(abi::encode(&id));
-    Ok(())
+    Ok(id)
 }
 
 fn plan(ctx: &QueryCtx, changes: Vec<Change>) -> Result<Vec<Step>, Error> {

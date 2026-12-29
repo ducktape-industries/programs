@@ -17,6 +17,7 @@ use crate::*;
 
 mod availability;
 mod by_ops;
+mod by_trait;
 mod feeds;
 mod lapses;
 mod panels;
@@ -36,6 +37,7 @@ const HARNESS: &str = "harness";
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Fake {
     Call(Op),
+    Raw(Vec<u8>),
 }
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
@@ -56,8 +58,12 @@ impl Program for Caller {
 }
 
 impl Awaiting for Caller {
-    async fn execute(ctx: Ctx, Fake::Call(op): Fake) -> Result<(), Error> {
-        let answer = ctx.call_raw(PROGRAM, abi::encode(&op)).await;
+    async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
+        let op = match fake {
+            Fake::Call(op) => abi::encode(&op),
+            Fake::Raw(op) => op,
+        };
+        let answer = ctx.call_raw(PROGRAM, op).await;
         let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
         answers.push(answer);
         ANSWERS.put(&ctx, &answers);

@@ -3,13 +3,13 @@
 //! something newer asks; a conversation asked over a voice is told its words once they are there.
 use std::collections::BTreeSet;
 
-use ::program::{
-    AccountNumber, BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Range, all, unexpected_reply,
-};
+use ::program::within::{Sealed, filled_by};
+use ::program::{BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Range, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::message::Attachment;
-use conversations_contract::{MsgRow, Voice};
-use transcripts_contract::Said;
+use files_trait::Snapshot;
+use messaging_trait::Block;
+use messaging_trait::message::{Attachment, every_block, in_words};
+use transcripts_trait::{SOUND_MS, Said};
 
 use crate::heard_text::heard_text;
 use crate::pictures::{Picture, PictureSource};
@@ -29,40 +29,38 @@ pub(crate) struct Unwritten {
     sounds: Vec<(ProgramId, Vec<BlobId>)>,
 }
 
-pub(crate) fn of(ctx: &QueryCtx, reader: AccountNumber, row: &MsgRow) -> Result<Vec<Voice>, Error> {
-    let attaches = conversations_contract::every_block(&row.blocks)
-        .any(|block| matches!(block, conversations_contract::Block::Attachment(_)));
-    if !attaches {
-        return Ok(Vec::new());
-    }
-    let asked = conversations_contract::Query::Voices {
-        resource: crate::rooms::address(row)?.resource,
-        seqs: vec![row.seq],
-    };
-    match crate::reading::said_for(ctx, reader, &asked) {
-        Ok(conversations_contract::Reply::Voices(voices)) => {
-            Ok(voices.iter().filter_map(|voice| voice.read()).collect())
-        }
-        Ok(other) => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "Voices",
-            &other,
-        )),
-        Err(_) => Ok(Vec::new()),
-    }
+/// A voice a message attaches, and the blobs its bytes are in, as transcripts names a sound.
+pub(crate) struct Voice {
+    pub file: Attachment,
+    pub sound: Vec<BlobId>,
 }
 
-pub(crate) fn text(ctx: &QueryCtx, reader: AccountNumber, row: &MsgRow) -> Result<String, Error> {
-    let voices = of(ctx, reader, row)?;
+pub(crate) fn of(ctx: &QueryCtx, blocks: &[Block]) -> Vec<Voice> {
+    let files = every_block(blocks).filter_map(|block| match block {
+        Block::Attachment(file) => Some(file),
+        _ => None,
+    });
+    files.filter_map(|file| voice(ctx, file)).collect()
+}
+
+fn voice(ctx: &QueryCtx, file: &Attachment) -> Option<Voice> {
+    let at = Snapshot::named(BlobId::Sha256(file.snapshot));
+    // a file its path no longer holds is read as any attachment is, by its name
+    let found = files_trait::file_at(ctx, &file.path, Some(at)).ok()??;
+    let held = files_trait::held(ctx, found.file).ok()??;
+    held.meta.contains_key(SOUND_MS).then(|| Voice {
+        file: file.clone(),
+        sound: held.blobs(),
+    })
+}
+
+pub(crate) fn text(ctx: &QueryCtx, blocks: &[Block]) -> String {
+    let voices = of(ctx, blocks);
     let words = |file: &Attachment| {
         let voice = voices.iter().find(|voice| voice.file == *file)?;
-        let said = voice.said.as_ref().and_then(|said| said.read());
-        Some(format!("[{}]", told(&file.name, said)))
+        Some(format!("[{}]", told(&file.name, said(ctx, &voice.sound))))
     };
-    Ok(heard_text(&conversations_contract::in_words(
-        &row.blocks,
-        &words,
-    )))
+    heard_text(&in_words(blocks, &words))
 }
 
 pub(crate) fn told(name: &str, said: Option<Said>) -> String {
@@ -84,7 +82,7 @@ pub(crate) fn told(name: &str, said: Option<Said>) -> String {
 }
 
 fn asked(ctx: &QueryCtx, sound: &[BlobId]) -> Result<Option<Said>, Error> {
-    let said = transcripts_contract::says(ctx, vec![sound.to_vec()])?;
+    let said = transcripts_trait::said(ctx, vec![sound.to_vec()])?;
     Ok(said.into_iter().flatten().find_map(|said| said.read()))
 }
 
@@ -94,7 +92,7 @@ pub(crate) fn said(ctx: &QueryCtx, sound: &[BlobId]) -> Option<Said> {
 
 fn writer(ctx: &QueryCtx, sound: &[BlobId]) -> Option<ProgramId> {
     match asked(ctx, sound).ok()? {
-        None | Some(Said::Writing) => transcripts_contract::seated(ctx.env()),
+        None | Some(Said::Writing) => filled_by::<transcripts_trait::Op>(ctx),
         Some(Said::Words(_) | Said::Nothing | Said::Unwritten(_) | Said::Off) => None,
     }
 }
@@ -170,10 +168,10 @@ pub(crate) async fn hear(ctx: &Ctx, id: u64, unwritten: Vec<Unwritten>) -> Resul
             .map_or(newest, |before| before.newest);
         HEARING.put(ctx, &key, &Hearing { since, newest });
         for (program, sound) in &message.sounds {
-            let write = transcripts_contract::Op::Write {
+            let write = Sealed::of::<transcripts_trait::Op>(&transcripts_trait::Op::Write {
                 sound: sound.clone(),
                 tell: None,
-            };
+            });
             calls.push(ctx.call_raw(program.clone(), abi::encode(&write)));
         }
     }

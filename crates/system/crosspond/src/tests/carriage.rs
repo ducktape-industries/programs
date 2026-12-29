@@ -409,7 +409,7 @@ fn telling(chain: &MockChain) -> usize {
 fn a_request_whose_asker_took_the_news_of_its_end_keeps_no_row() {
     let chain = linked();
     let takes = Note::Carried(Carried {
-        request: 0,
+        request: crosspond_trait::mock::numbered(0),
         blob: unheld(),
         state: Carrying::Received,
     });

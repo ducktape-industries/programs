@@ -2,7 +2,9 @@
 //! posts, search finds it by a file's name, and mentions and tags read nothing in it.
 use std::collections::BTreeMap;
 
+use ::program::implements::Called;
 use ::program::{BlobId, HashKind, ProgramId};
+use files_trait::{Change, Commit, Held, Piece, Snapshot, Stood, Which};
 
 use super::*;
 use crate::Block;
@@ -78,24 +80,33 @@ struct FilesAtSnapshots;
 
 impl Program for FilesAtSnapshots {
     const NAME: &'static str = files::PROGRAM;
-    type Op = files::Op;
-    type Query = files::Query;
-    type Reply = files::Reply;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(FilesAtSnapshots: files_trait));
 
-    fn execute(_: &ExecCtx, _: files::Op) -> Result<(), ::program::Error> {
-        Err(::program::invalid("the files stand-in takes no op"))
+    fn query(_: &QueryCtx, _: ()) -> Result<(), ::program::Error> {
+        Ok(())
+    }
+}
+
+fn not_asked<T>() -> Result<T, ::program::Error> {
+    Err(::program::invalid("the files stand-in was not asked this"))
+}
+
+impl files_trait::Files for FilesAtSnapshots {
+    fn commit(_: &ExecCtx, _: Commit) -> Result<BlobId, ::program::Error> {
+        not_asked()
     }
 
-    fn query(ctx: &QueryCtx, query: files::Query) -> Result<files::Reply, ::program::Error> {
-        let (path, at) = match query {
-            files::Query::Stat { path, at } => (path, at),
-            files::Query::Spans { file, .. } => return Ok(spans(ctx, file)),
-            _ => return Err(::program::invalid("the files stand-in was not asked this")),
-        };
-        if at.is_none() {
+    fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, ::program::Error> {
+        let path = path.to_owned();
+        let Some(snapshot) = at else {
             return at_the_head(ctx, path);
-        }
-        let Some(file) = ctx.get(abi::encode(&(path.clone(), at))) else {
+        };
+        let kept_at = Some(snapshot.id());
+        let Some(file) = ctx.get(abi::encode(&(path.clone(), kept_at))) else {
             return Err(::program::not_found(format!(
                 "{path} is pruned on this node"
             )));
@@ -110,16 +121,52 @@ impl Program for FilesAtSnapshots {
             node,
             meta: BTreeMap::new(),
         };
-        Ok(files::Reply::Stat {
+        Ok(Stood {
             snapshot: at,
             entry: Some(entry),
         })
+    }
+
+    fn list(
+        _: &QueryCtx,
+        _: Which,
+        _: Option<Snapshot>,
+        _: store::PageRequest,
+    ) -> Result<store::PageResponse<files::EntryInfo>, ::program::Error> {
+        not_asked()
+    }
+
+    fn read(
+        _: &QueryCtx,
+        _: &str,
+        _: Option<Snapshot>,
+        _: u64,
+    ) -> Result<files_trait::Contents, ::program::Error> {
+        not_asked()
+    }
+
+    fn held(ctx: &QueryCtx, file: BlobId) -> Result<Option<Held>, ::program::Error> {
+        let length = ctx.get(length_of(&file));
+        let meta = length.map(|length| (crate::SOUND_MS.to_owned(), abi::decode(&length).unwrap()));
+        Ok(ctx.get(abi::encode(&file)).map(|chunk| Held {
+            size: 2,
+            meta: meta.into_iter().collect(),
+            pieces: vec![Piece {
+                blob: abi::decode(&chunk).unwrap(),
+                len: 2,
+            }],
+            sealed: ctx.get(sealing_of(&file)).is_some(),
+        }))
+    }
+
+    fn changed(_: &QueryCtx, _: &str) -> Result<Option<BlobId>, ::program::Error> {
+        not_asked()
     }
 }
 
 const HEAD: BlobId = BlobId::Sha256([9; 32]);
 
-fn at_the_head(ctx: &QueryCtx, path: String) -> Result<files::Reply, ::program::Error> {
+fn at_the_head(ctx: &QueryCtx, path: String) -> Result<Stood, ::program::Error> {
     let nowhere: Option<BlobId> = None;
     let entry = ctx.get(abi::encode(&(path.clone(), nowhere))).map(|kept| {
         let (file, put_for): (BlobId, String) = abi::decode(&kept).unwrap();
@@ -130,11 +177,11 @@ fn at_the_head(ctx: &QueryCtx, path: String) -> Result<files::Reply, ::program::
                 size: 2,
                 exec: false,
             },
-            meta: BTreeMap::from([(files_contract::PUT_FOR.to_owned(), put_for)]),
+            meta: BTreeMap::from([(files_trait::PUT_FOR.to_owned(), put_for)]),
         }
     });
-    Ok(files::Reply::Stat {
-        snapshot: Some(HEAD),
+    Ok(Stood {
+        snapshot: Some(Snapshot::named(HEAD)),
         entry,
     })
 }
@@ -147,18 +194,19 @@ fn still_there(named: &MockHost, path: &str, object: BlobId, put_for: &str) {
     );
 }
 
-fn commits(chat: &Talk) -> Vec<(u64, files::Op)> {
+fn commits(chat: &Talk) -> Vec<(u64, Commit)> {
     (chat.store.take_emissions().into_iter().enumerate())
         .filter(|(_, sent)| sent.target == files::PROGRAM)
-        .map(|(nth, sent)| (nth as u64, abi::decode(&sent.payload).unwrap()))
+        .map(|(nth, sent)| {
+            let files_trait::Op::Commit(commit) =
+                Called::opened::<files_trait::Op, _>(&sent.payload).unwrap();
+            (nth as u64, commit)
+        })
         .collect()
 }
 
-fn removed(op: &files::Op) -> (Option<BlobId>, Vec<files::Change>) {
-    let files::Op::Commit { base, changes, .. } = op else {
-        panic!("a message's files leave in a commit: {op:?}");
-    };
-    (*base, changes.clone())
+fn removed(commit: &Commit) -> (Option<BlobId>, Vec<Change>) {
+    (commit.base.map(Snapshot::id), commit.changes.clone())
 }
 
 fn answered(chat: &mut Talk, seq: u64, outcome: ::program::Outcome) {
@@ -179,13 +227,13 @@ fn refusals(chat: &Talk, message_id: &str) -> Vec<crate::Refused> {
     refused
 }
 
-fn wrap_of(file: &BlobId) -> Vec<u8> {
-    abi::encode(&(files_contract::sealed::WRAP.to_owned(), *file))
+fn sealing_of(file: &BlobId) -> Vec<u8> {
+    abi::encode(&("sealed".to_owned(), *file))
 }
 
 pub(super) fn sealed(named: &MockHost, file: &BlobId) {
     let key = abi::encode(&"its key".to_owned());
-    named.borrow_mut().state.insert(wrap_of(file), key);
+    named.borrow_mut().state.insert(sealing_of(file), key);
 }
 
 fn length_of(file: &BlobId) -> Vec<u8> {
@@ -195,30 +243,6 @@ fn length_of(file: &BlobId) -> Vec<u8> {
 pub(super) fn recorded(named: &MockHost, file: &BlobId) {
     let length = abi::encode(&"2780".to_owned());
     named.borrow_mut().state.insert(length_of(file), length);
-}
-
-fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
-    let chunk = ctx.get(abi::encode(&file)).map(|chunk| files::Spans {
-        size: 2,
-        meta: (ctx.get(wrap_of(&file)).into_iter())
-            .map(|key| {
-                (
-                    files_contract::sealed::WRAP.to_owned(),
-                    abi::decode(&key).unwrap(),
-                )
-            })
-            .chain(
-                (ctx.get(length_of(&file)).into_iter())
-                    .map(|length| (crate::SOUND_MS.to_owned(), abi::decode(&length).unwrap())),
-            )
-            .collect(),
-        spans: vec![files::Span {
-            blob: abi::decode(&chunk).unwrap(),
-            from: 0,
-            len: 2,
-        }],
-    });
-    files::Reply::Spans(chunk)
 }
 
 pub(super) fn with_files() -> (Talk, MockHost) {
@@ -389,7 +413,7 @@ fn conversations_says_no_block_reads_an_attachments_chunks() {
     let (mut chat, named) = with_files();
     filed(&chat, &named, "/chat/general/m1/plan.txt", b"hi");
     posted(&mut chat, vec![attachment("plan.txt")]);
-    let said = (crate::PROGRAM.into(), files_contract::CHUNK.to_owned());
+    let said = (crate::PROGRAM.into(), files_trait::BLOB_KIND.to_owned());
     assert!(chat.store.borrow().unread.contains(&said));
 }
 
@@ -413,7 +437,7 @@ fn a_deleted_message_takes_its_own_files_out_of_files_and_no_other() {
     let [(_, commit)] = sent.as_slice() else {
         panic!("one commit: {sent:?}");
     };
-    let gone = files::Change::Remove { path: own.into() };
+    let gone = Change::Remove { path: own.into() };
     assert_eq!(
         removed(commit),
         (Some(HEAD), vec![gone]),

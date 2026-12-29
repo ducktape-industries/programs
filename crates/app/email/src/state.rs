@@ -39,7 +39,7 @@ pub struct ThreadRow {
     pub newest: MailId,
     pub newest_in: Option<MailId>,
     pub newest_out: Option<MailId>,
-    /// How many times its notices were reported.
+    /// How many times its notices were reported while this program numbered them.
     pub reported: u64,
 }
 

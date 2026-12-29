@@ -215,7 +215,7 @@ pub(crate) fn delivered() -> Op {
     Op::Delivered {
         channel_id: room(),
         message_id: "hello-1".into(),
-        delivery: ::crosspond_contract::Delivery {
+        delivery: ::crosspond_trait::Delivery {
             to: 1,
             seq: 1,
             result: Ok(Vec::new()),
@@ -228,7 +228,7 @@ pub(crate) fn seats_delivered() -> Op {
         channel_id: room(),
         account: 18,
         after: 15,
-        delivery: ::crosspond_contract::Delivery {
+        delivery: ::crosspond_trait::Delivery {
             to: 1,
             seq: 2,
             result: Ok(Vec::new()),
@@ -244,7 +244,7 @@ pub(crate) fn write_delivered() -> Op {
             account: 18,
             emoji: "👍".into(),
         },
-        delivery: ::crosspond_contract::Delivery {
+        delivery: ::crosspond_trait::Delivery {
             to: 1,
             seq: 3,
             result: Ok(Vec::new()),
@@ -267,7 +267,7 @@ pub(crate) fn news_delivered() -> Op {
     Op::NewsDelivered {
         channel_id: direct_across(),
         undone: conversations_contract::Undone::Ask,
-        delivery: ::crosspond_contract::Delivery {
+        delivery: ::crosspond_trait::Delivery {
             to: 1,
             seq: 4,
             result: Ok(Vec::new()),
@@ -447,7 +447,7 @@ pub(crate) fn fetched() -> Op {
         link: 1,
         request: 1,
         blob: crate::BlobId::Sha256([4; 32]),
-        state: ::crosspond_contract::Carrying::Received,
+        state: ::crosspond_trait::Carrying::Received,
     }
 }
 

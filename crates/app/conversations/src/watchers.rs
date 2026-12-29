@@ -5,7 +5,7 @@ use store::Map;
 use store::ends::WaitEnd;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply};
-use subscriptions_contract::{Announced, Op};
+use subscriptions_trait::Announced;
 
 use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
 use crate::{Address, Posting};
@@ -45,9 +45,6 @@ pub(crate) fn announce(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
 }
 
 pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let peers = crate::opened::peers(ctx, crate::address::resource_key(&said.root_key))?;
     let mut root_key = said.root_key;
     crate::names::Names::current(ctx).key(&mut root_key)?;
@@ -70,11 +67,7 @@ pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Er
         related: Vec::new(),
         event: said.event,
     };
-    let announce = match peers {
-        Some(readers) => Op::AnnounceTo { announced, readers },
-        None => Op::Announce(announced),
-    };
-    ctx.emit(subscriptions, &announce, Reply::Wanted);
+    subscriptions_trait::announce(ctx, announced, peers);
     Ok(())
 }
 

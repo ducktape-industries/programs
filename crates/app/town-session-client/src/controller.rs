@@ -58,7 +58,7 @@ pub struct Controller {
     activated: bool,
     reassert_when_joined: bool,
     /// The highest number of an own input run since the last Reset. No lower
-    /// one does anything after it (sessions_contract::turns).
+    /// one does anything after it (sessions_trait::turns).
     ran: Option<u64>,
 }
 impl Controller {

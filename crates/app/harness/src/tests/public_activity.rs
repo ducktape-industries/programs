@@ -267,33 +267,6 @@ fn a_canonical_turn_heard_in_a_direct_room_works_there_and_not_where_it_sidepost
 
 pub(super) const BOARDS: &str = "boards";
 
-#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub(super) enum BoardsOp {
-    Discuss = 0,
-}
-
-#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub(super) enum BoardsQuery {
-    PlaceOf { kind: String, id: String } = 0,
-    Link { tail: Vec<String> } = 1,
-    Discussable { kind: String, id: String } = 2,
-    Label { kind: String, id: String } = 3,
-}
-
-#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub(super) enum BoardsReply {
-    Place(Option<::conversations::Address>) = 0,
-    Link(Option<::conversations::Linked>) = 1,
-    Discussable(Option<::conversations::Access>) = 2,
-    Label(Option<::conversations::Label>) = 3,
-}
-
 pub(super) struct Boards;
 
 fn card(id: &str) -> ::conversations::Address {
@@ -303,52 +276,56 @@ fn card(id: &str) -> ::conversations::Address {
 
 impl ::program::Program for Boards {
     const NAME: &'static str = BOARDS;
-    type Op = BoardsOp;
-    type Query = BoardsQuery;
-    type Reply = BoardsReply;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Boards: resource_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = ();
 
-    fn execute(ctx: &::program::ExecCtx, op: BoardsOp) -> Result<(), Error> {
-        let BoardsOp::Discuss = op;
-        let hook = ::conversations::Op::RegisterPlaceOf {
-            place_of: ::conversations::Tags { query: 0, reply: 0 },
-        };
-        ctx.emit(::conversations::PROGRAM, &hook, ::program::Reply::None);
-        let hooks = ::conversations::Op::Register {
-            hooks: ::conversations::Hooks {
-                discussable: ::conversations::Tags { query: 2, reply: 2 },
-                may_post: None,
-                told: None,
-                link: Some(::conversations::Tags { query: 1, reply: 1 }),
-                hand: None,
-                label: Some(::conversations::Tags { query: 3, reply: 3 }),
-            },
-        };
-        ctx.emit(::conversations::PROGRAM, &hooks, ::program::Reply::None);
+    fn execute(_: &::program::ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(_: &::program::QueryCtx, query: BoardsQuery) -> Result<BoardsReply, Error> {
-        Ok(match query {
-            BoardsQuery::PlaceOf { kind, id } => {
-                BoardsReply::Place((kind == "card").then(|| card(&id)))
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl resource_trait::Resources for Boards {
+    fn access(
+        _: &::program::QueryCtx,
+        kind: &str,
+        _: &str,
+    ) -> Result<Option<resource_trait::Access>, Error> {
+        Ok((kind == "board").then_some(resource_trait::Access::OPEN))
+    }
+
+    fn describe(
+        _: &::program::QueryCtx,
+        what: resource_trait::What,
+    ) -> Result<Option<resource_trait::Described>, Error> {
+        let at = match what {
+            resource_trait::What::Object { kind, id, .. } if kind == "card" => card(&id),
+            resource_trait::What::Object { kind, id, part } => ::conversations::Address::at(
+                ::conversations::Resource::new(BOARDS, &kind, &id),
+                part,
+            ),
+            resource_trait::What::Link { tail } => {
+                let [id] = &tail[..] else {
+                    return Ok(None);
+                };
+                ::conversations::Address::of(::conversations::Resource::new(BOARDS, "board", id))
             }
-            BoardsQuery::Link { tail } => {
-                BoardsReply::Link(tail.first().map(|id| ::conversations::Linked {
-                    kind: "board".into(),
-                    id: id.clone(),
-                    seq: None,
-                }))
-            }
-            BoardsQuery::Discussable { .. } => {
-                BoardsReply::Discussable(Some(::conversations::Access::OPEN))
-            }
-            BoardsQuery::Label { kind, id } => {
-                BoardsReply::Label((kind == "board").then(|| ::conversations::Label {
-                    title: format!("Board {id}"),
-                    path: vec![id],
-                }))
-            }
-        })
+        };
+        let id = at.resource.id.clone();
+        Ok(Some(resource_trait::Described {
+            at,
+            seq: None,
+            label: Some(::conversations::Label {
+                title: format!("Board {id}"),
+                path: vec![id],
+            }),
+        }))
     }
 }
 
@@ -362,9 +339,6 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
     };
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
-    chain
-        .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
         .unwrap();
     let mention = attribution::Op::Report(attribution::Report {
         object: attribution::Object::new("card", "5").unwrap(),

@@ -55,7 +55,7 @@ No query answers a credential: `Sealed` answers an account as it was sealed.
 
 `LinkGlances` is the contract by which a program says what stands in it now, in the few words beside its name (`store::glance`): for the empty path, how many accounts are signed out, marked due, since the one who added each signs it in again. An account whose access lapsed while its renewal is under way is not counted. Nothing for any other path or while none is out.
 
-`Panels { account, rows }` is what of it stands on a phone's home screen (attribution's "At a glance", `panels.rs`), asked by the notifications role alone: how many accounts answer calls now, a row for each with how much it has left, by the window it runs out of first, and when that one is full again, and its own drawing of them. An account whose provider states no window says nothing of what is left. It is registered as accounts are added and as this code is Set (`RegisterPanels`).
+`Panels { account, rows }` is what of it stands on a phone's home screen (attribution's "At a glance", `panels.rs`), asked by the notifications role alone: how many accounts answer calls now, a row for each with how much it has left, by the window it runs out of first, and when that one is full again, and its own drawing of them. An account whose provider states no window says nothing of what is left. Model tells the notifications role that it has them (`notifications_trait::introduce`) as accounts are added and as this code is Set.
 
 ## Add an account from a client of your own
 
@@ -93,7 +93,7 @@ The account that added one asks its node which login it is, over the halo lane `
 
 ## How an account stands
 
-`Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says. Harness's `WaitsOnProvider` says which conversations wait for one.
+`Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
 
 Whoever added an account is told as it goes out of use after it worked (`told.rs`, at the network's notifications role): once, until it works again, is added again or is removed, which takes the notice back. One whose access is being renewed is told of only if the renewal brings none. One that fails as it is added is not told, since its adder is there. The notice opens Models at that account. The report goes in a run of its own, so a network that runs no such role, or a report it refuses, changes nothing of the account.
 
@@ -105,7 +105,7 @@ A key is shown to its provider before it is said ready: the node asks for the pr
 
 ## An answer heard as it forms
 
-A call's ask says who may hear its answer before it lands (`x-harness-forming`, `docs/harness-wire.md`), and the node it is named to says the words on model's own lane, `<model>/live-model-feed`. `LiveFeed` answers where: the lane, the node and what to ask it there, which names the call, the attempt and the height from which the chain holds that attempt, so a node a block behind waits for it instead of refusing. It answers nothing while no node has the call or when nobody may hear it. A call given again is another attempt, at another node or the same, and so another feed.
+A call's ask says who may hear its answer before it lands (`x-harness-forming`, `docs/harness-wire.md`), and the node it is named to says the words on model's own lane, `<model>/live-model-feed`. The program that asked learns where by the `model` trait's `Feed`, and anyone who names that program by `LiveFeed`: the lane, the node and what to ask it there, which names the call, the attempt and the height from which the chain holds that attempt, so a node a block behind waits for it instead of refusing. It answers nothing while no node has the call or when nobody may hear it. A call given again is another attempt, at another node or the same, and so another feed.
 
 A listener signs what it asks, with a key of its account and for that node alone (`program::lane_follow`), and the node asks `MayHear` before it says a word: whether the call is open there at that attempt, whether an account holds the key, and whether the ask lets that account hear. One who may not is told nothing, only that the feed is over. Nothing of this is on chain, and a call is answered the same whether anyone hears it or not.
 

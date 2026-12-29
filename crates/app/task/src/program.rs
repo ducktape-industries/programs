@@ -1,16 +1,16 @@
 //! The program: one match over every op and one over every query, each handed to its rule; at
-//! init it registers its hooks with conversations, subscribes to every task's own conversation and
-//! keeps the numbering it has; a Tell's answer is the only reply it reads (`waits.rs`).
+//! init it says that it keeps links to messages, subscribes to every task's own conversation and
+//! keeps the numbering it has.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Error, ExecCtx, Program, QueryCtx, wrong_state};
 use abi::open::Open;
 
 use crate::brief::{brief, set_brief, write_brief};
-use crate::discussed::{discussable, hearing, label, may_post, register, set_threads};
+use crate::discussed::{access, label, may_post, set_threads};
 use crate::heard::{announced, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, candidates, counts, finished, finished_between, hand, involved,
+    Opening, assign, await_on, candidates, counts, finished, finished_between, involved,
     kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps, note,
     numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
     set_status, steps, task, unlink, wait,
@@ -23,6 +23,10 @@ pub struct Task;
 
 impl Program for Task {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Task: notifier_trait, personal_trait, resource_trait, subscriber_trait
+    ));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -30,8 +34,13 @@ impl Program for Task {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM, harness_contract::PROGRAM],
-        roles: &[hierarchy_contract::ROLE, subscriptions_contract::ROLE],
+        programs: &[],
+        roles: &[
+            hierarchy_trait::NAME,
+            messaging_trait::NAME,
+            notifications_trait::NAME,
+            subscriptions_trait::NAME,
+        ],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -47,12 +56,11 @@ impl Program for Task {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        register(ctx);
         crate::state::KEEPERS.founded(ctx);
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
-            subscribe(ctx);
-            crate::kept::keep(ctx);
-            crate::filed::registers_all(ctx);
+            subscribe(ctx)?;
+            messaging_trait::keeps_links(ctx);
+            hierarchy_trait::told_all(ctx);
             moves::founded(ctx, crate::upgrade::MOVES);
             Ok(())
         })
@@ -66,10 +74,6 @@ impl Program for Task {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         crate::upgrade::upgraded(ctx)
-    }
-
-    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-        crate::waits::replied(ctx, id, outcome)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -102,7 +106,9 @@ impl Program for Task {
                 })?)
             }
             Query::Link { tail } => Reply::Link(crate::discussed::link(&tail)),
-            Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
+            Query::Discussable { kind, id } => {
+                Reply::Discussable(access(ctx, &kind, &id)?.map(Into::into))
+            }
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Involved { account, page } => Reply::Tasks(involved(ctx, account, &page)?),
             Query::Finished {
@@ -114,7 +120,10 @@ impl Program for Task {
             Query::Brief { task } => Reply::Brief(brief(ctx, task)?),
             Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
             Query::Participants { task, page } => Reply::Accounts(participants(ctx, task, &page)?),
-            Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
+            Query::Hearing { kind, id } => {
+                let access = access(ctx, &kind, &id)?;
+                Reply::Hearing(access.and_then(|access| access.hearing))
+            }
             Query::NewestInStatus { status, page } => {
                 Reply::Tasks(newest_in_status(ctx, status, &page)?)
             }
@@ -143,8 +152,16 @@ impl Program for Task {
             Query::AwaitedBy { account, page } => {
                 Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
             }
-            Query::Panels(of) => Reply::Panels(crate::panels::panels(ctx, of)?),
-            Query::Asks(of) => Reply::Asks(crate::panels::asks(ctx, of)?),
+            Query::Panels(of) => {
+                notifier_trait::for_the_seat(ctx)?;
+                let panels = crate::panels::panels(ctx, of)?.into_iter();
+                Reply::Panels(panels.map(Open::from).collect())
+            }
+            Query::Asks(of) => {
+                notifier_trait::for_the_seat(ctx)?;
+                let asks = crate::panels::asks(ctx, of)?.into_iter();
+                Reply::Asks(asks.map(Open::from).collect())
+            }
             Query::Stages { task } => Reply::Stages(way(ctx, task)?.map(Open::from)),
             Query::LinkProgress(ask) => Reply::LinkProgress(::store::progress::answer(
                 ctx,
@@ -231,11 +248,9 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::WriteBrief { task, brief, over } => write_brief(ctx, task, brief, over),
         Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
         Op::SetThreads { on } => set_threads(ctx, on),
-        Op::Hand {
-            task,
-            owner,
-            conversation,
-        } => hand(ctx, task, owner, conversation),
+        Op::Hand { task, .. } => Err(wrong_state(format!(
+            "a task says who does it and not in which of their conversations: whoever runs the agent binds the conversation to task {task} first (harness bind), then assign sets its owner, who goes on with it there"
+        ))),
         Op::Kept { rest } => crate::kept::kept(ctx, &rest),
         Op::Await {
             task,
@@ -267,7 +282,10 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             takes,
         } => crate::recommended::answer(ctx, task, link, &recommended, &takes),
         Op::KeepOpen { task, until } => crate::kept_open::keep_open(ctx, task, until),
-        Op::Announced(activity) => announced(ctx, activity),
+        Op::Announced(activity) => {
+            subscriber_trait::handed(ctx)?;
+            announced(ctx, activity)
+        }
         Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
         Op::ReachStage { task, at } => reach_stage(ctx, task, at),
         Op::WriteStages {

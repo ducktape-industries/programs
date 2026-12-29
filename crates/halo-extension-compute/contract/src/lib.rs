@@ -1,29 +1,29 @@
 //! The compute extension's ops: a node owner's offer of confined runs and how many its slot runs at
 //! once, a run compute hands to a node with room, and the kept ends its placements send back.
-//! `body` is what a run runs and `told` what it tells its caller: each has its one type there.
+//! What a run does and what it tells its caller are the `runner` trait's words, by which it is asked.
+// describe's derive names every variant, those marked deprecated too
+#![allow(deprecated)]
 mod asks;
-mod body;
+mod check;
 mod examples;
 #[cfg(test)]
 mod tests;
-mod told;
 
 pub use abi::role::halo::http::Response;
 use abi::{BlobId, ProgramId};
-pub use body::{
-    Body, Cache, File, Forge, Id, Input, Keep, Outputs, Source, Target, Turn, label_of,
-    toolchain_of, turn_of,
-};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use check::Asked;
 pub use halo_queue::{Call, Delivery, End, Event, Queued, Terms, stream};
 use identity_contract::AccountNumber;
-use serde::{Deserialize, Serialize};
+pub use runner_trait::{
+    Accepted, Alive, Cache, Ended, File, Forge, Id, Input, Job, Keep, KeptAt, Logged, Note,
+    Outcome, Outputs, Put, Refused, Requeued, Source, Target, Told, Turn, label_of, toolchain_of,
+    turn_of,
+};
 pub use store::{PageRequest, PageResponse};
-pub use told::{Accepted, Alive, Ended, KeptAt, Logged, Note, Put, Refused, Requeued, Told, named};
 
 pub const PROGRAM: &str = "ducktape-industries/compute";
 pub const AT_ONCE: u32 = 8;
-pub const TAKES_CHECKS: [u8; 1] = [21];
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Offer {
@@ -56,24 +56,9 @@ pub struct Run {
     pub keep: String,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-)]
-#[serde(rename_all = "lowercase")]
-pub enum Outcome {
-    Passed,
-    Failed,
-    Errored,
-    Cancelled,
+pub fn named(id: u64, run: &Run) -> String {
+    let called = label_of(&run.body).unwrap_or_else(|| run.keep.clone());
+    format!("run {id} ({called})")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -154,8 +139,9 @@ pub enum Op {
     Hear = 19,
     #[tool_op(ends = at_once, description = "A computer's node alone: a cancelled run it was handed is stopped or never started there, so the row that asks the node to stop it goes. assigned is the block the run was handed to it at.", example = crate::examples::stopped)]
     Stopped { id: u64, assigned: u64 } = 20,
-    #[tool_op(ends = at_once, description = "For a CI program alone, by its own contract for a runner: run one of its checks as one run of that program's. compute claims the check naming the run's duck:// address once a computer has the run, says how it ended, whatever ended it, with its log and outputs, and answers the call when the run ends; it cancels the run of a check withdrawn, claimed or not. Any other caller asks Run.", example = crate::examples::check)]
-    Check(forge_ci_contract::runner::Asked) = 21,
+    #[tool_op(ends = at_once, description = "Refused: a CI program asks for the run of a check by the runner trait, as any program asks for a run. It was how CI programs asked before that.")]
+    #[deprecated(note = "asked for by the runner trait")]
+    Check(Asked) = 21,
     #[tool_op(
         ends = at_once,
         description = "The next page of what compute's rows from earlier builds need. An upgrade starts it and compute books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed."

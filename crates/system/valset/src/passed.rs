@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx};
 use awaits_contract::WorkEnd;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use notifications_contract::{Actor, Reason, Strength, Words};
+use notifications_trait::Strength;
+use notifier_trait::{Actor, Reason, Words};
 use scheduler_contract::run_apart;
 use store::{Map, PageRequest, PageResponse, Set};
 
@@ -175,7 +176,7 @@ fn tell_apart(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
     let vote = named(ctx, motion);
     let all_done = passed(ctx, &vote)?.is_none_or(|passed| passed.done() == Done::Whole);
     let is_told = PASSED.get(ctx, &vote)?.is_some_and(|kept| kept.is_told);
-    let nobody_hears = notifications_contract::seated(ctx.env()).is_none();
+    let nobody_hears = notifications_trait::seated(ctx).is_none();
     if (is_told || !all_done) && !nobody_hears {
         let itself = ctx.env().program.clone();
         run_apart(ctx, itself, abi::encode(&Op::TellPassed { vote }));

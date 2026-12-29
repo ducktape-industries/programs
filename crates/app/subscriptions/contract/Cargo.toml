@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 ducklink = { workspace = true }
+subscriber-trait = { path = "../../../traits/subscriber" }
+subscriptions-trait = { path = "../../../traits/subscriptions" }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }

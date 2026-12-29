@@ -1,5 +1,10 @@
 //! What ends a request that nobody's answer ends: the vote it asks for passing, and the program
 //! that asked a choice being renamed or removed.
+use ::program::Work;
+use ::program::within::Sealed;
+use subscriber_trait::Announcement;
+use valset_contract::{VoteCame, VoteEnd};
+
 use super::*;
 
 const VALSET: AccountNumber = 904;
@@ -52,6 +57,68 @@ fn a_vote_that_passes_closes_its_request_for_who_has_not_answered_and_tells_its_
     assert_eq!(approval(&chain, n).state, State::Decided { refused: None });
     let late = answer(&chain, STRANGER, Op::Decline { n }).unwrap_err();
     assert_eq!(late.code, code::WRONG_STATE);
+}
+
+fn announced(program: &str, came: VoteCame) -> subscriber_trait::Op {
+    let end = VoteEnd {
+        role: "egress".into(),
+        op: vec![7],
+        came,
+    };
+    subscriber_trait::Op::Heard(Announcement {
+        n: 1,
+        addresses: vec![format!("{program}/vote/07")],
+        kind: "voted".into(),
+        by: None,
+        height: 1,
+        text: String::new(),
+        settles: true,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(&end),
+    })
+}
+
+#[test]
+fn what_the_validators_program_announces_of_a_vote_ends_its_requests_and_nobody_elses_word_does() {
+    let roles = roles();
+    let chain = chain_of(MockHost::roles_and(
+        roles,
+        subscriptions_trait::NAME,
+        subscriptions::PROGRAM,
+    ));
+    let validators = MockHost::role(abi::role::VALIDATORS);
+    chain.register(&validators, VALSET);
+    let n = ask(&chain, vote(7), vec![ORTHORY]);
+    let heard_at = subscriptions::Query::Subscribers {
+        address: format!("{validators}/vote"),
+        page: PageRequest::default(),
+    };
+    let subscribers = chain.query(subscriptions::PROGRAM, &heard_at).unwrap();
+    let subscriptions::Reply::Subscribers(subscribers) = subscribers else {
+        panic!("{subscribers:?}");
+    };
+    assert_eq!(subscribers.items, [PROGRAM]);
+
+    let hands = |op: &subscriber_trait::Op| {
+        let seat = Origin::Program(subscriptions::PROGRAM.into());
+        let sealed = Sealed::of::<subscriber_trait::Op>(op);
+        chain.submit(seat, PROGRAM, &sealed).unwrap();
+        approval(&chain, n).state
+    };
+    let why = || "no such change".to_owned();
+    let refused = VoteCame::Refused { why: why() };
+    assert_eq!(hands(&announced("probe", refused.clone())), State::Open);
+    let dropped = VoteCame::Dropped { why: why() };
+    assert_eq!(hands(&announced(&validators, dropped)), State::Open);
+    let refused = announced(&validators, refused);
+    let decided = State::Decided {
+        refused: Some(why()),
+    };
+    assert_eq!(hands(&refused), decided);
+    let last = told(&chain, ASKER).pop().map(|(_, _, actor)| actor);
+    assert_eq!(last, Some(Actor::Account(VALSET)));
 }
 
 #[test]

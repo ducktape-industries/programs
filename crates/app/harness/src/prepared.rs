@@ -4,7 +4,7 @@
 //! is to read goes in there first, or a change of it would reach no model.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, unexpected_reply};
+use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
@@ -89,19 +89,11 @@ impl Opening {
 }
 
 fn stood(ctx: &QueryCtx, path: &str) -> Result<Option<BlobId>, Error> {
-    use files_contract::{Node, PROGRAM, Query, Reply};
-    let asked = Query::Stat {
-        path: path.to_owned(),
-        at: None,
-    };
-    let entry = match ctx.query(PROGRAM, &asked)? {
-        Reply::Stat { entry, .. } => entry,
-        other => return Err(unexpected_reply(PROGRAM, "Stat", &other)),
-    };
+    let entry = files_trait::stat(ctx, path, None)?;
     Ok(entry.and_then(|entry| match entry.node {
-        Node::File { file, .. } => Some(file),
-        Node::Dir { tree, .. } => Some(tree),
-        Node::Symlink { .. } => None,
+        files_trait::Node::File { file, .. } => Some(file),
+        files_trait::Node::Dir { tree, .. } => Some(tree),
+        files_trait::Node::Symlink { .. } => None,
     }))
 }
 

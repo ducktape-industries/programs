@@ -365,7 +365,7 @@ fn a_stranger_lets_go_of_no_agents_stream_call_or_booked_run() {
 fn run_that_waits(chain: &MockChain) -> u64 {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let asks = crate::let_go::RUN_ASKS.all(&ctx).unwrap();
-    let [(entry, _)]: [(u64, crate::let_go::Holder); 1] = asks.try_into().unwrap();
+    let [(entry, _)]: [(u64, ::program::ProgramId); 1] = asks.try_into().unwrap();
     entry
 }
 
@@ -397,7 +397,7 @@ fn a_stream_its_computer_will_never_end_is_let_go() {
 }
 
 #[test]
-fn a_compute_stream_is_let_go_and_its_run_goes_on_unheard() {
+fn a_build_let_go_is_stopped_and_what_it_says_after_is_not_heard() {
     let world = super::service_tools::computed(listed_world());
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
@@ -407,10 +407,30 @@ fn a_compute_stream_is_let_go_and_its_run_goes_on_unheard() {
     chain.at(7, 3000);
     let_go(chain, stream_of(chain, thread, "c1")).unwrap();
     let [_accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
-    assert!(woke.contains("until compute's Cancel ends it"), "{woke}");
-    super::service_tools::filled(chain);
+    assert!(woke.contains("ended it by LetGo"), "{woke}");
+    let asked = compute::Query::Run { id: 1 };
+    let run: compute::Reply = chain.query(compute::PROGRAM, &asked).unwrap();
+    assert_eq!(run, compute::Reply::Run(None), "no node goes on with it");
     chain.at(8, 4000);
     assert_eq!(told(chain, thread).len(), 2, "what it says is not heard");
+}
+
+#[test]
+fn an_ask_harness_waited_for_before_it_kept_whose_it_was_is_let_go_by_its_program() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (call, _) = waiting_whole(&world);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let own = (thread_of(&call), "x1".to_owned(), crate::let_go::OWN);
+    let program = crate::let_go::CALL_ASKS.get(&ctx, &own).unwrap();
+    crate::let_go::CALL_ASKS.remove(&ctx, &own);
+    crate::let_go::CALLS_HELD.put(&ctx, &own, &crate::let_go::Holder::Egress);
+    let next = crate::let_go::asked_of_page(&ctx, None, 64).unwrap();
+    assert_eq!(next, None);
+    assert_eq!(crate::let_go::CALL_ASKS.get(&ctx, &own).unwrap(), program);
+    assert!(!crate::let_go::CALLS_HELD.has(&ctx, &own));
+    let_go(chain, call).unwrap();
+    assert!(assigned(chain, PODS).is_empty(), "egress lets it go");
 }
 
 fn waiting_whole(world: &World) -> (Waited, RequestRow) {
@@ -1072,13 +1092,10 @@ fn a_compute_watch_kept_while_its_want_named_owners_reads_as_its_labels_and_reco
         crate::state::WATCHES.0.key(&watch),
         borsh::to_vec(&old).unwrap(),
     );
-    let today = crate::state::Streamed::Compute {
-        body: vec![1, 2, 3],
-        want: compute::Want {
-            labels: vec!["pods".into()],
-        },
+    let today = crate::state::Streamed::Run {
+        job: vec![1, 2, 3],
+        labels: vec!["pods".into()],
         keep: "/shared/jobs/kept".into(),
-        every: Some(4),
     };
     let read = crate::state::WATCHES.get(&ctx, &watch).unwrap().unwrap();
     assert_eq!(read.request, today, "the kept row reads as today's want");

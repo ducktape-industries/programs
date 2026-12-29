@@ -1,11 +1,11 @@
 //! The loop consensus runs for a thread: read the agent's configuration and its model, pick the
 //! account to ask (`routes.rs`), learn the window, summarize when the next answer would not fit,
 //! ask for a streamed reply, acknowledge its calls, and keep asking while tools run independently.
-use ::program::{
-    BlobId, Ctx, Error, ExecCtx, HashKind, ProgramId, QueryCtx, Range, not_found, unexpected_reply,
-    wrong_state,
-};
-use egress_contract::{self as egress, http};
+use ::program::within::wait;
+use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, not_found, wrong_state};
+use abi::role::halo::http;
+use model_trait::Answering;
+use pending_trait::Delivery;
 use std::collections::BTreeSet;
 use std::future::{Future, poll_fn};
 use std::task::Poll;
@@ -21,8 +21,8 @@ use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
     ANSWERED, ASKED, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
-    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, SEALED, SEALED_PARTS, SHOWN, SPLICES_CHECKED,
-    THREADS, WITHHELD,
+    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, Requested, SEALED, SEALED_PARTS, SHOWN,
+    SPLICES_CHECKED, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::voices::{self, Unwritten};
@@ -312,83 +312,15 @@ fn unpause(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn bound(ctx: &QueryCtx) -> Result<ProgramId, Error> {
-    let Some(program) = ctx.env().roles.get(abi::role::EGRESS).cloned() else {
-        return Err(wrong_state(
-            "this network binds no program to the egress role",
-        ));
-    };
-    Ok(program)
-}
-
-pub(crate) enum Served {
-    Asked,
-    Held(String),
-    Unserved,
-}
-
-pub(crate) fn served(ctx: &QueryCtx, service: &str) -> Result<Served, Error> {
-    if ready(ctx, service)? > 0 {
-        return Ok(Served::Asked);
-    }
-    let asked = model_contract::Query::Availability {
-        provider: service.into(),
-        usage: model_contract::UsageCheck::Known,
-    };
-    match ctx.query(model_contract::PROGRAM, &asked)? {
-        model_contract::Reply::Availability(model_contract::Availability::Missing) => {
-            Ok(Served::Unserved)
-        }
-        model_contract::Reply::Availability(model_contract::Availability::Unavailable(why)) => {
-            Ok(Served::Held(why))
-        }
-        model_contract::Reply::Availability(_) => Ok(Served::Asked),
-        other => Err(unexpected_reply(
-            model_contract::PROGRAM,
-            "Availability",
-            &other,
-        )),
-    }
-}
-
 pub(crate) fn answerable(ctx: &QueryCtx, provider: &str) -> Result<(), Error> {
-    let why = match served(ctx, provider)? {
-        Served::Asked => return Ok(()),
-        Served::Held(why) => why,
-        Served::Unserved => "none is registered".to_owned(),
+    let why = match model_trait::answering(ctx, provider, None)? {
+        Answering::Now(_) | Answering::Later => return Ok(()),
+        Answering::Held(why) => why,
+        Answering::Never => "none is registered".to_owned(),
     };
     Err(not_found(format!(
         "no {provider} account can answer now: {why}"
     )))
-}
-
-pub(crate) fn ready(ctx: &QueryCtx, service: &str) -> Result<u64, Error> {
-    let asked = model_contract::Query::Ready {
-        provider: service.into(),
-    };
-    match ctx.query(model_contract::PROGRAM, &asked)? {
-        model_contract::Reply::Ready(ready) => Ok(ready),
-        other => Err(unexpected_reply(model_contract::PROGRAM, "Ready", &other)),
-    }
-}
-
-async fn request(
-    ctx: &Ctx,
-    asked: &Asked,
-    head: http::Head,
-    body: Vec<BlobId>,
-    delivery: model_contract::Delivery,
-) -> Result<Vec<u8>, Error> {
-    let op = model_contract::Op::Request {
-        provider: asked.service.clone(),
-        prefer: None,
-        head,
-        body,
-        delivery,
-        wait: None,
-    };
-    ctx.call_raw(model_contract::PROGRAM, abi::encode(&op))
-        .await
 }
 
 async fn call_model(
@@ -396,17 +328,24 @@ async fn call_model(
     asked: &Asked,
     head: http::Head,
     parts: Vec<BlobId>,
-    delivery: model_contract::Delivery,
+    delivery: Delivery,
     purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
     let prompted = !parts.is_empty();
-    let request_ = egress::Request::Http {
+    let requested = Requested {
         service: asked.service.clone(),
         head: head.clone(),
         body: parts.clone(),
     };
+    let request = model_trait::Request {
+        provider: asked.service.clone(),
+        needs: None,
+        head,
+        body: parts,
+        delivery,
+    };
     let started = ctx.env().time;
-    let answer = request(ctx, asked, head, parts, delivery).await;
+    let answer = wait(ctx, &model_trait::Op::Request(request)).await;
     if let Some(purpose) = purpose {
         let clock = crate::threads::clock(ctx, asked.thread, purpose)
             .map_err(|error| Failure::unreached(&error))?;
@@ -415,7 +354,7 @@ async fn call_model(
                 ctx,
                 asked.thread,
                 &execution,
-                &request_,
+                &requested,
                 started,
                 answer.as_deref(),
             )
@@ -1683,7 +1622,7 @@ async fn compact(
 ) -> Result<(), Error> {
     crate::threads::model_called(ctx, id, "summary");
     let head = wire::summary_head(asked.wire);
-    let delivery = model_contract::Delivery::Events {
+    let delivery = Delivery::Events {
         deliver: streamed_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
@@ -1785,8 +1724,8 @@ pub(crate) fn goes_on_from(
     Ok(())
 }
 
-pub(crate) fn delivered(id: u64) -> model_contract::Delivery {
-    model_contract::Delivery::Batches {
+pub(crate) fn delivered(id: u64) -> Delivery {
+    Delivery::Batches {
         deliver: crate::streamed_batch_as(id),
     }
 }

@@ -1,5 +1,5 @@
 //! How a passed op's own end reaches whoever asked the validators for it: valset beside approvals,
-//! awaits, a program that asks and one the vote sends to.
+//! subscriptions, awaits, a program that asks and one the vote sends to.
 use ::program::{Awaiting, Cause, Ctx, ExecCtx, MockChain, Program, ProgramId, QueryCtx};
 use awaits::{AwaitedCall, CallBrought, CallCame, Ending, Ends as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -94,9 +94,11 @@ fn network() -> MockChain {
         abi::role::APPROVALS,
         approvals::PROGRAM,
     );
+    let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat_awaiting::<Valset>(crate::PROGRAM);
     chain.seat::<approvals::Approvals>(approvals::PROGRAM);
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
@@ -104,6 +106,7 @@ fn network() -> MockChain {
     for (program, account) in [
         (crate::PROGRAM, 900),
         (approvals::PROGRAM, 901),
+        (subscriptions::PROGRAM, 903),
         (ASKER, 902),
     ] {
         chain.register(program, account);

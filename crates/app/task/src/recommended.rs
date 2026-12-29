@@ -169,8 +169,7 @@ pub(crate) fn answer(
         ));
     }
     let lines = read.answered(|part| takes.contains(&part.name));
-    crate::discussed::answer(ctx, id, account, asked.at.height, lines);
-    Ok(())
+    crate::discussed::answer(ctx, id, account, asked.at.height, lines)
 }
 
 /// A wait made anew asks another question, so what was recommended for the one before goes with it.

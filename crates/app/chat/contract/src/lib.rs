@@ -15,7 +15,7 @@ pub use arrivals::{JOINED, joined_by};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Block, NewsTold, Undone};
 pub use conversations_contract::{foreign_of, is_foreign};
-pub use crosspond_contract::LinkId;
+pub use crosspond_trait::LinkId;
 pub use discussed::{
     ROOM, address_of_place, address_of_root_key, place, resource, resource as room, room_of,
 };
@@ -125,7 +125,7 @@ pub enum Op {
     Delivered {
         channel_id: String,
         message_id: String,
-        delivery: crosspond_contract::Delivery,
+        delivery: crosspond_trait::Delivery,
     } = 63,
     #[tool_op(ends = at_once, description = "From crosspond only: a network joined this one's door, so its pond room opens and greeting is posted there.", example = examples::pond)]
     Pond { greeting: Vec<Block>, link: LinkId } = 64,
@@ -142,20 +142,20 @@ pub enum Op {
         channel_id: String,
         account: AccountNumber,
         after: AccountNumber,
-        delivery: crosspond_contract::Delivery,
+        delivery: crosspond_trait::Delivery,
     } = 78,
     #[tool_op(ends = at_once, description = "From crosspond only: what became of a part of a file that a message from another network attaches.", example = examples::fetched)]
     Fetched {
         link: LinkId,
         request: u64,
         blob: BlobId,
-        state: crosspond_contract::Carrying,
+        state: crosspond_trait::Carrying,
     } = 80,
     #[tool_op(ends = at_once, description = "From crosspond only: what became of an edit, delete, reaction or seat sent to a linked room's other side. Untaken reads what was refused.", example = examples::write_delivered)]
     WriteDelivered {
         channel_id: String,
         write: SentWrite,
-        delivery: crosspond_contract::Delivery,
+        delivery: crosspond_trait::Delivery,
     } = 82,
     #[tool_op(ends = at_once, description = "From conversations only: something was written in a room. Chat seats who posted there, where the room is open to every poster, and sends it on over the room's link.", example = examples::written)]
     Written(conversations_contract::Written) = 83,
@@ -175,7 +175,7 @@ pub enum Op {
         ends = at_once,
         description = "From the program at the subscriptions role only: something happened at an address a room hears, or identity made an account."
     )]
-    Announced(subscriptions_contract::Announcement) = 87,
+    Announced(subscriber_trait::Announcement) = 87,
     #[tool_op(ends = at_once, description = "Write one of a room's texts over the one you read: over is that text as Channel answered it, null where there was none, and value null takes it away. Where someone changed it since, both changes are kept, and where both changed the same words both stand, the earlier first, so read the room again to see what stands. Its owner, or whom the owner lets write it; never a direct room.", example = examples::set_meta_over)]
     SetChannelMetaOver {
         channel_id: String,
@@ -191,7 +191,7 @@ pub enum Op {
     NewsDelivered {
         channel_id: String,
         undone: Undone,
-        delivery: ::crosspond_contract::Delivery,
+        delivery: ::crosspond_trait::Delivery,
     } = 91,
     #[tool_op(ends = at_once, description = "Have a room told what happens at another program's address, or no more (on: false). address is a duck:// path without the network: one thing (@ducktape-industries/forge/programs/change/12), or what stands above it, to hear all below (@ducktape-industries/feeds/3 is everything at feed 3). Each thing its program announces there that anyone may read becomes one line in the room: what it is called, linked, and what happened. The line rings nobody and gives no agent a turn. A busy address fills a room, so name the narrowest that says what the room wants. Hears lists what a room hears. Its owner, or whom the owner lets write it; refused for a direct, encrypted or archived room, for an address no program runs at, and for conversations' own addresses, where the room would hear itself.", example = examples::hear)]
     Hear {

@@ -6,8 +6,8 @@ use std::cell::Cell;
 
 pub use abi::open::{Later, Open};
 pub use forge::{CheckState, PageRequest, Revision};
-pub use forge_ci::runner::{self, Asked, CheckOffer, CheckOutput, Ended, From, Keep, Runner};
-pub use forge_ci::{Check, Event, ForgeCi, Need, Op, Params, Query, Reply, Run, State, Unstarted};
+pub use forge_ci::runner::{self, CheckOffer, CheckOutput, Ended, From, Keep};
+pub use forge_ci::{Check, Event, ForgeCi, Need, Op, Query, Reply, Run, State, Unstarted};
 pub use program::{BlobId, Error, HashKind, MockChain, Origin, Principal, code};
 
 use gitcore::wire::pktline;
@@ -26,8 +26,8 @@ mod rooms;
 pub use asker::{ASKER, Ask, Asker, Sent};
 pub use awaits_contract::{WorkEnd, WorkWent};
 pub use listener::Listener;
-pub use machine::{MACHINE, MACHINE_ACCOUNT, Told as ToldMachine, runner};
-pub use rooms::{Red, Rooms};
+pub use machine::{Asked, MACHINE, MACHINE_ACCOUNT, ToldMachine};
+pub use rooms::{ROOMS, Red};
 
 pub const REPO: &str = "project";
 pub const MAIN: &[u8] = b"refs/heads/main";
@@ -113,37 +113,30 @@ runners = [4]
 steps = ["lint"]
 "#;
 
-/// The programs role as far as ci asks it: the params it runs with, and the code its runner runs.
+/// The programs role as far as anyone here asks it: each program runs as it is named, none renamed.
 struct Roster;
-
-const ENTRIES: store::Map<String, programs_contract::Entry> = store::Map::new("entries/");
 
 impl Program for Roster {
     const NAME: &'static str = "programs";
-    type Op = programs_contract::Entry;
+    type Op = ();
     type Query = programs_contract::Query;
     type Reply = programs_contract::Reply;
 
-    fn execute(ctx: &ExecCtx, entry: programs_contract::Entry) -> Result<(), Error> {
-        ENTRIES.put(ctx, &entry.program, &entry);
-        Ok(())
-    }
-
     fn query(
-        ctx: &QueryCtx,
+        _: &QueryCtx,
         query: programs_contract::Query,
     ) -> Result<programs_contract::Reply, Error> {
         match query {
-            programs_contract::Query::Program(program) => Ok(programs_contract::Reply::Program {
-                height: ctx.env().height,
-                entry: ENTRIES.get(ctx, &program)?,
-            }),
             programs_contract::Query::Renames(_) => {
                 Ok(programs_contract::Reply::Renames(Vec::new()))
             }
+            programs_contract::Query::Program(_) => Ok(programs_contract::Reply::Program {
+                height: 0,
+                entry: None,
+            }),
             other => Err(Error::new(
                 code::UNSUPPORTED,
-                format!("the test's roster answers what a program runs, not {other:?}"),
+                format!("the test's roster answers what was renamed, not {other:?}"),
             )),
         }
     }
@@ -208,21 +201,20 @@ impl World {
     }
 
     pub fn off() -> World {
-        World::with(Params {
-            runner: Some(runner()),
-        })
+        World::with(Some(MACHINE))
     }
 
-    pub fn with(params: Params) -> World {
-        let mut world = World::before_ci(&params);
-        world.ci_arrives(&params);
+    /// A network whose `runner` role this program fills, if any does.
+    pub fn with(runner: Option<&str>) -> World {
+        let mut world = World::before_ci(runner);
+        world.ci_arrives();
         world.settle();
         world
     }
 
-    pub fn ci_arrives(&mut self, params: &Params) {
+    pub fn ci_arrives(&mut self) {
         self.chain.seat_awaiting::<ForgeCi>(forge_ci::PROGRAM);
-        self.chain.init(forge_ci::PROGRAM, params).unwrap();
+        self.chain.init(forge_ci::PROGRAM, &()).unwrap();
     }
 
     pub fn with_a_broken_scheduler() -> World {
@@ -237,11 +229,15 @@ impl World {
         scheduler.borrow_mut().state.insert(next, vec![0xff]);
     }
 
-    pub fn before_ci(params: &Params) -> World {
+    pub fn before_ci(runner: Option<&str>) -> World {
         let with_forge = MockHost::roles_with(forge_contract::ROLE, forge::PROGRAM);
         let with_ci = MockHost::roles_and(with_forge, forge_ci::ROLE, forge_ci::PROGRAM);
-        let listener = subscriptions_contract::PROGRAM;
-        let roles = MockHost::roles_and(with_ci, subscriptions_contract::ROLE, listener);
+        let listener = subscriptions_trait::NAME;
+        let with_listener = MockHost::roles_and(with_ci, listener, listener);
+        let roles = match runner {
+            Some(runner) => MockHost::roles_and(with_listener, runner_trait::NAME, runner),
+            None => with_listener,
+        };
         let mut chain = MockChain::founded(roles);
         chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
         chain.seat::<NoCiYet>(forge_ci::PROGRAM);
@@ -250,7 +246,7 @@ impl World {
         chain.seat::<ownership::Ownership>(ownership::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         chain.seat::<Roster>("programs");
-        chain.seat::<Rooms>(conversations_contract::PROGRAM);
+        chain.seat::<other_messaging::Board>(ROOMS);
         chain.seat::<Listener>(listener);
         chain.seat_awaiting::<machine::Machine>(MACHINE);
         chain.seat_awaiting::<Asker>(ASKER);
@@ -262,32 +258,13 @@ impl World {
             ("access", 902),
             (forge_ci::PROGRAM, CI_ACCOUNT),
             (MACHINE, MACHINE_ACCOUNT),
-            (conversations_contract::PROGRAM, 905),
+            (ROOMS, 905),
         ];
         for (program, account) in programs {
             chain.register(program, account);
         }
         identity_contract::mock::answer_identity(&chain);
         chain.init(forge::PROGRAM, &bounds()).unwrap();
-        let machine_code = chain
-            .put_blob("program", machine::module_that_declares_its_interface())
-            .unwrap();
-        let runs = [
-            (
-                forge_ci::PROGRAM,
-                BlobId::Sha256([0; 32]),
-                abi::encode(params),
-            ),
-            (MACHINE, machine_code, Vec::new()),
-        ];
-        for (program, code, params) in runs {
-            let entry = programs_contract::Entry {
-                program: program.into(),
-                code,
-                params,
-            };
-            chain.submit(Origin::Root, "programs", &entry).unwrap();
-        }
         let world = World {
             chain,
             store: MemoryObjects::new(Hash::Sha1),

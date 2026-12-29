@@ -17,6 +17,7 @@ halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 store = { path = "../../sdk/store" }
+transcripts-trait = { path = "../../traits/transcripts" }
 
 [dev-dependencies]
 blob = { workspace = true }

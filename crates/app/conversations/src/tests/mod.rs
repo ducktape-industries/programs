@@ -1,6 +1,7 @@
 //! Every op, once as meant and once as an attack: each refusal leaves the store as it was. The
 //! harness is the Conversations program over a MockHost, beside the rooms program of
 //! `rooms.rs` as the resource program it asks.
+use ::program::implements::Called;
 use ::program::{Env, Origin, code};
 use ::program::{ExecCtx, MockHost, Program, QueryCtx};
 use identity_contract::mock::HostIdentity as _;
@@ -17,6 +18,7 @@ mod attached_in;
 mod attachments;
 mod attributed;
 mod blocked;
+mod by_trait;
 mod confined;
 mod details;
 mod drafts;
@@ -81,7 +83,8 @@ fn program_of(who: &Principal) -> Option<&'static str> {
         Principal::Account(902) => Some("bot"),
         Principal::Account(903) => Some("ducktape-industries/voice"),
         Principal::Account(904) => Some(ROOMS),
-        Principal::Account(905) => Some(transcripts_contract::PROGRAM),
+        Principal::Account(905) => Some(voices::SCRIBE),
+        Principal::Account(906) => Some("garden"),
         _ => None,
     }
 }
@@ -133,7 +136,7 @@ fn told_program(store: &MockHost, program: &str) -> Vec<Vec<u8>> {
     to_it.map(|told| told.payload).collect()
 }
 
-fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_contract::Announced> {
+fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_trait::Announced> {
     let said = announced_to(store, kind).into_iter();
     said.map(|(announced, _)| announced).collect()
 }
@@ -141,8 +144,8 @@ fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_contract::Announ
 fn announced_to(
     store: &MockHost,
     kind: &str,
-) -> Vec<(subscriptions_contract::Announced, Option<Vec<u64>>)> {
-    use subscriptions_contract::Op as Subscribing;
+) -> Vec<(subscriptions_trait::Announced, Option<Vec<u64>>)> {
+    use subscriptions_trait::Op as Subscribing;
     let mut said = Vec::new();
     for emitted in store.take_emissions() {
         if emitted.target != SUBSCRIPTIONS {
@@ -152,9 +155,8 @@ fn announced_to(
             emitted.reply,
             "the role's answer comes back to conversations"
         );
-        let (announced, readers) = match borsh::from_slice(&emitted.payload) {
-            Ok(Subscribing::Announce(announced)) => (announced, None),
-            Ok(Subscribing::AnnounceTo { announced, readers }) => (announced, Some(readers)),
+        let (announced, readers) = match Called::opened::<Subscribing, _>(&emitted.payload) {
+            Some(Subscribing::Announce { announced, readers }) => (announced, readers),
             other => panic!("conversations only announces: {other:?}"),
         };
         said.extend((announced.kind == kind).then_some((announced, readers)));
@@ -183,7 +185,7 @@ fn roster() -> Vec<crate::Profile> {
         profile(number, kind)
     };
     let people = (1..=7).map(|number| profile(number, Kind::User));
-    let programs = [900, 901, 902, 903, 904, 905].map(|number| {
+    let programs = [900, 901, 902, 903, 904, 905, 906].map(|number| {
         let program = program_of(&Principal::Account(number)).unwrap();
         profile(number, Kind::System(program.into()))
     });
@@ -328,17 +330,13 @@ impl Talk {
     }
 
     fn env(&self, origin: Origin, sender: Option<Principal>) -> Env {
-        let notified = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
+        let notified = MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM);
         let announced = match self.announcing {
-            true => MockHost::roles_and(notified, subscriptions_contract::ROLE, SUBSCRIPTIONS),
+            true => MockHost::roles_and(notified, subscriptions_trait::NAME, SUBSCRIPTIONS),
             false => notified,
         };
         let roles = match self.transcribing {
-            true => MockHost::roles_and(
-                announced,
-                transcripts_contract::ROLE,
-                transcripts_contract::PROGRAM,
-            ),
+            true => MockHost::roles_and(announced, transcripts_trait::NAME, voices::SCRIBE),
             false => announced,
         };
         Env {

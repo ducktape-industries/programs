@@ -5,12 +5,12 @@ mod examples;
 
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use program::{BlobId, Env, ProgramId};
-use program::{Error, QueryCtx};
+pub use program::{BlobId, ProgramId};
+pub use transcripts_trait::Said;
 
 pub const PROGRAM: &str = "ducktape-industries/transcripts";
 
-pub const ROLE: &str = "transcripts";
+pub const ROLE: &str = transcripts_trait::NAME;
 
 const ENGINES: &str = "https://github.com/ggml-org/llama.cpp/releases/download/b13708";
 const ENGINE: &str = "llama-b13708/llama-mtmd-cli";
@@ -18,38 +18,6 @@ const X86_64_LINUX_FOLDERS: &[&str] = &["/usr", "/bin", "/lib", "/lib64", "/etc"
 const AARCH64_LINUX_FOLDERS: &[&str] = &["/usr", "/bin", "/lib", "/etc"];
 const OPEN_WITHOUT_ASKING: &[&str] = &[];
 const MODEL: &str = "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d";
-
-pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
-    env.role(ROLE).ok().cloned()
-}
-
-/// What the program seated at transcripts says of each of these sounds; a network that seats none
-/// writes none down, as one with no computer for it does.
-pub fn says(ctx: &QueryCtx, sounds: Vec<Vec<BlobId>>) -> Result<Vec<Option<Open<Said>>>, Error> {
-    let Some(program) = seated(ctx.env()) else {
-        return Ok(vec![Some(Said::Off.into()); sounds.len()]);
-    };
-    let Reply::Said(said) = ctx.query::<Query, Reply>(program, &Query::Said { sounds })?;
-    Ok(said)
-}
-
-/// What became of writing a sound down.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Said {
-    /// A computer hears it, or will once it is done with the ones before.
-    Writing = 0,
-    /// The words a computer heard, which may be wrong: the sound is what was said.
-    Words(String) = 1,
-    /// Nobody speaks in it.
-    Nothing = 2,
-    /// Why it has no words, until someone asks for it again.
-    Unwritten(String) = 3,
-    /// It has no words, and no computer of this network writes sounds down: nobody waits for them,
-    /// and asking again brings none until a computer does.
-    Off = 4,
-}
 
 /// A file every computer fetches once, known by its hash.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -1,6 +1,7 @@
 use super::*;
 use crate::{Place, Placed};
-use chat::{ChannelInfo, ChannelRow, PostPolicy, Principal};
+use ::program::Principal;
+use resource_trait::{Access, Described, Posting, Resources, To, What};
 use std::cell::RefCell;
 
 pub(super) const TEAM: &str = "team";
@@ -14,63 +15,62 @@ thread_local! {
 pub(super) struct Rooms;
 
 impl Program for Rooms {
-    const NAME: &'static str = chat::PROGRAM;
+    const NAME: &'static str = "rooms";
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Rooms: resource_trait));
     type Op = ();
-    type Query = chat::Query;
-    type Reply = chat::Reply;
+    type Query = ();
+    type Reply = ();
 
-    fn query(_ctx: &QueryCtx, query: chat::Query) -> Result<chat::Reply, Error> {
-        match query {
-            chat::Query::Channel { channel_id } => Ok(chat::Reply::Channel(room(&channel_id))),
-            chat::Query::Seated {
-                principal,
-                channel_ids,
-            } => Ok(chat::Reply::Seated(
-                channel_ids
-                    .into_iter()
-                    .filter(|channel| seated(channel, &principal))
-                    .collect(),
-            )),
-            other => panic!("huddle asked chat {other:?}"),
-        }
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
     }
 }
 
-fn room(id: &str) -> Option<ChannelInfo> {
-    let (post_policy, archived) = match id {
-        TEAM => (PostPolicy::MembersOnly, false),
-        LOBBY => (PostPolicy::Open, false),
-        SHUT => (PostPolicy::Open, true),
-        _ => return None,
-    };
-    Some(ChannelInfo {
-        channel: ChannelRow {
-            id: id.into(),
-            name: id.into(),
-            created_at: 0,
-            post_policy,
-            owner: Principal::Account(ADA),
-            archived,
-        },
-        meta: Default::default(),
-    })
-}
+impl Resources for Rooms {
+    fn access(_: &QueryCtx, _: &str, id: &str) -> Result<Option<Access>, Error> {
+        let posting = match id {
+            TEAM => Posting::Asked,
+            LOBBY => Posting::Anyone,
+            SHUT => Posting::Closed,
+            _ => return Ok(None),
+        };
+        Ok(Some(Access {
+            posting,
+            ..Access::OPEN
+        }))
+    }
 
-fn seated(channel: &str, principal: &Principal) -> bool {
-    let in_team = channel == TEAM;
-    in_team
-        && SEATED.with_borrow(|seated| {
-            seated
-                .iter()
-                .any(|account| *principal == Principal::Account(*account))
-        })
+    fn admits(
+        ctx: &QueryCtx,
+        kind: &str,
+        id: &str,
+        _: To,
+        mut who: Vec<Principal>,
+    ) -> Result<Vec<Principal>, Error> {
+        let posting = <Rooms as Resources>::access(ctx, kind, id)?.map(|access| access.posting);
+        who.retain(|one| match posting {
+            Some(Posting::Anyone) => true,
+            Some(Posting::Asked) => {
+                let owns = *one == Principal::Account(ADA);
+                let seated = |seat: &u64| *one == Principal::Account(*seat);
+                owns || SEATED.with_borrow(|seated_there| seated_there.iter().any(seated))
+            }
+            Some(Posting::Closed) | None => false,
+        });
+        Ok(who)
+    }
+
+    fn describe(_: &QueryCtx, _: What) -> Result<Option<Described>, Error> {
+        Ok(None)
+    }
 }
 
 fn line() -> Line {
     SEATED.set(vec![BO]);
     let line = Line::default();
     line.store
-        .sibling::<Rooms>(chat::PROGRAM, &MockHost::default());
+        .sibling::<Rooms>(chat_contract::PROGRAM, &MockHost::default());
     line
 }
 

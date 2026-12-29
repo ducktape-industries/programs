@@ -18,7 +18,7 @@ mail = { path = "../../lib/mail", default-features = false }
 mls-check = { path = "../../lib/mls-check" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
-notifications-contract = { path = "../../app/attribution/contract" }
+notifier-trait = { path = "../../traits/notifier" }
 
 [dev-dependencies]
 borsh.workspace = true

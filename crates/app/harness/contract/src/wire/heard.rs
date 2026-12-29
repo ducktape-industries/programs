@@ -3,8 +3,8 @@
 use crate::UnansweredCall;
 use crate::envelope::{Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 use ::program::Principal;
-use conversations_contract::Resource;
 use identity_contract::name_and_number;
+use resource_trait::Resource;
 
 pub fn heard_words(items: &[HeardInput]) -> String {
     let told: Vec<String> = items.iter().map(told_words).collect();
@@ -160,7 +160,7 @@ fn resource_words(resource: &Resource) -> String {
     format!("{}:{}:{}", resource.program, resource.kind, resource.id)
 }
 
-pub(super) fn address_words(address: &::conversations_contract::Address) -> String {
+pub(super) fn address_words(address: &::resource_trait::Address) -> String {
     let parts = address
         .anchor
         .iter()

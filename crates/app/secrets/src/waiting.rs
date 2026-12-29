@@ -1,9 +1,10 @@
 //! Which owners hear how an account they let read a secret stands to it: as the account sets a
 //! sealing key, that it waits for a copy; as identity says a key left it, that the value should be
 //! changed. What each is told is read off the rows, a page of the account's secrets a block.
-use ::program::{AccountNumber, Cause, Error, ExecCtx, Reply, unauthorized};
+use ::program::{AccountNumber, Cause, Error, ExecCtx};
 use identity_contract::{OPENERS_LEFT_KIND, OpenersLeft};
-use subscriptions_contract::{Announcement, Op as Subscriptions, seated};
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Hears, Place, seated};
 
 use crate::copies::row;
 use crate::following::PAGE;
@@ -12,33 +13,19 @@ use crate::readers::reads_of;
 use crate::state::{Name, VALUES};
 use crate::{Op, PageRequest, keys, standing, vault};
 
-/// The tag of `Op::Announced`, which the subscriptions role puts before each activity it hands over.
-pub fn announced_as() -> Vec<u8> {
-    vec![30]
-}
-
 /// Has the subscriptions role hand over what identity announces.
 pub(crate) fn hear_identity(ctx: &ExecCtx) -> Result<(), Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let heard = seated(ctx.env()).zip(ducklink::path(&identity, &[]));
-    if let Some((subscriptions, address)) = heard {
-        let deliver = announced_as();
-        let subscribe = Subscriptions::SubscribeToPublic { address, deliver };
-        ctx.emit(subscriptions, &subscribe, Reply::None);
+    if seated(ctx).is_none() {
+        return Ok(());
     }
-    Ok(())
+    let identity = Place::Role {
+        role: abi::role::IDENTITY.to_owned(),
+        tail: Vec::new(),
+    };
+    subscriptions_trait::subscribe(ctx, identity, Hears::WhatAnyoneMayRead).map(drop)
 }
 
 pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
-    let from_the_role = match seated(ctx.env()) {
-        Some(subscriptions) => ctx.sent_by_program(&subscriptions)?,
-        None => false,
-    };
-    if !from_the_role {
-        return Err(unauthorized(
-            "only the subscriptions role hands secrets an activity",
-        ));
-    }
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let is_identitys = match activity.program() {
         Some(program) => ctx.same_program(&program, &identity)?,

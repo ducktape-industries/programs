@@ -6,13 +6,14 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+resource-trait = { path = "../../../traits/resource" }
+messaging-trait = { path = "../../../traits/messaging" }
 borsh = { workspace = true }
 serde = { workspace = true }
 program = { path = "../../../sdk/program" }
-notifications-contract = { path = "../../attribution/contract" }
-conversations-contract = { path = "../../conversations/contract" }
+notifier-trait = { path = "../../../traits/notifier" }
 store = { path = "../../../sdk/store" }
-subscriptions-contract = { path = "../../subscriptions/contract" }
+subscriber-trait = { path = "../../../traits/subscriber" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

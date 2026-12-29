@@ -2,9 +2,12 @@
 use crate::{PageRequest, PageResponse};
 pub(crate) use harness_contract::UsageEgress;
 
+use program::implements::Called;
 use program::{Error, ExecCtx, QueryCtx};
 
 use store::Map;
+
+use crate::state::Requested;
 
 pub(crate) const REQUESTS: Map<(u64, String, u64), super::UsageKey> =
     Map::packed("usage-egress/", "usage-requests/").brought_by("usage by request in packs");
@@ -72,19 +75,17 @@ pub(crate) fn read(
 }
 
 pub(crate) fn http(
-    request: &egress_contract::Request,
+    request: &Requested,
     started: u64,
     finished: u64,
     answer: Result<&[u8], &Error>,
-) -> Option<UsageEgress> {
-    let egress_contract::Request::Http { service, head, .. } = request else {
-        return None;
-    };
+) -> UsageEgress {
+    let Requested { service, head, .. } = request;
     let status = answer
         .ok()
         .and_then(|bytes| abi::decode::<abi::role::halo::http::Response>(bytes).ok())
         .map(|response| response.status);
-    Some(UsageEgress {
+    UsageEgress {
         service: service.clone(),
         method: format!("{:?}", head.method),
         target: head.target.clone(),
@@ -96,38 +97,26 @@ pub(crate) fn http(
             status.map(|status| status >= 400)
         },
         status,
-    })
+    }
 }
 
 pub(crate) fn called(
     ctx: &ExecCtx,
     thread: u64,
     call: &str,
-    request: &egress_contract::Request,
+    request: &Requested,
     started: u64,
     answer: Result<&[u8], &Error>,
 ) -> Result<(), Error> {
-    if let Some(record) = http(request, started, ctx.env().time, answer) {
-        keep(ctx, thread, call, record)?;
-    }
-    Ok(())
+    let record = http(request, started, ctx.env().time, answer);
+    keep(ctx, thread, call, record)
 }
 
-pub(crate) fn request(
-    ctx: &QueryCtx,
-    target: &str,
-    payload: &[u8],
-) -> Option<egress_contract::Request> {
-    let is_egress = ctx
-        .env()
-        .roles
-        .get(abi::role::EGRESS)
-        .is_some_and(|program| program == target);
-    if !is_egress {
-        return None;
-    }
-    match abi::decode::<::egress_contract::Op>(payload).ok()? {
-        ::egress_contract::Op::Request { request, .. } => Some(request),
-        _ => None,
-    }
+pub(crate) fn request(payload: &[u8]) -> Option<Requested> {
+    let egress_trait::Op::Request(asked) = Called::opened::<egress_trait::Op, _>(payload)?;
+    Some(Requested {
+        service: asked.service,
+        head: asked.head,
+        body: asked.body,
+    })
 }

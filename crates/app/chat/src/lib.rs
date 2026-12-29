@@ -4,6 +4,7 @@
 mod adopt;
 mod arrivals;
 mod arriving;
+mod by_trait;
 mod delivery;
 mod description;
 mod discussed;
@@ -36,10 +37,6 @@ pub use description::describe;
 pub use program::Chat;
 
 pub const OWNED: [&str; 1] = [<ChannelRow as store::Kind>::KIND];
-
-pub fn announced_as() -> Vec<u8> {
-    vec![87]
-}
 
 pub fn embedded_path(at: &conversations_contract::Address, seq: u64) -> Vec<String> {
     conversations_contract::link::chat_path(conversations_contract::link::CHAT_EMBEDDED, at, seq)

@@ -119,10 +119,7 @@ fn network_activity_lists_what_an_account_did_with_no_node_to_ask() {
     let note = none["note"].as_str().unwrap();
     assert!(note.contains("an agent signs none"), "{none}");
     let (why, failed) = result_of(&world.chain, thread, "why");
-    assert!(
-        failed && why.contains("egress's service node") && why.contains("ask them"),
-        "{why}"
-    );
+    assert!(failed && why.contains("no service named node"), "{why}");
 }
 
 #[test]

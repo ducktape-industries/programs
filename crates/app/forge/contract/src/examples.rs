@@ -688,7 +688,7 @@ pub(crate) fn file_limit() -> Query {
 }
 
 pub(crate) fn words() -> Query {
-    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    use notifier_trait::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
     Query::Words {
         change: Box::new(Reported(Change {
             seq: 12,

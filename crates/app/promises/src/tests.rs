@@ -10,7 +10,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use ownership_contract::{Op as Owning, Party};
 use store::ends::{LinkEnds, WaitEnd};
 use store::standings::{LinkStandings, Stage};
-use subscriptions_contract::{Announced, Op as Subscribing};
+use subscriptions_trait::Announced;
 use task_contract::{Op as Tasks, Status, TaskRow};
 
 use crate::state::PROMISES;
@@ -57,8 +57,7 @@ impl Program for Shop {
             related: Vec::new(),
             event: Vec::new(),
         };
-        let announce = Subscribing::Announce(announced);
-        ctx.emit(subscriptions::PROGRAM, &announce, ::program::Reply::None);
+        subscriptions_trait::announce(ctx, announced, None);
         Ok(())
     }
 
@@ -98,63 +97,24 @@ impl Program for Programs {
     }
 }
 
-struct Conversations;
-
-impl Program for Conversations {
-    const NAME: &'static str = conversations_contract::PROGRAM;
-    type Op = conversations_contract::Op;
-    type Query = conversations_contract::Query;
-    type Reply = conversations_contract::Reply;
-
-    fn execute(_: &ExecCtx, _: conversations_contract::Op) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn query(
-        _: &QueryCtx,
-        asked: conversations_contract::Query,
-    ) -> Result<conversations_contract::Reply, Error> {
-        use conversations_contract::{Query, Reply};
-        Ok(match asked {
-            Query::LinkedAt { .. } => Reply::LinkedAt(None),
-            Query::PlaceLabel { .. } => Reply::Label(None),
-            Query::MessageById { .. } => Reply::Message(None),
-            _ => return Err(::program::invalid("this conversations holds no message")),
-        })
-    }
-}
-
-/// Takes every turn task gives an agent.
-struct Harness;
-
-impl Program for Harness {
-    const NAME: &'static str = harness_contract::PROGRAM;
-    type Op = harness_contract::Op;
-    type Query = ();
-    type Reply = ();
-
-    fn execute(_: &ExecCtx, _: harness_contract::Op) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
 struct Crosspond;
+
+impl crosspond_trait::mock::StandIn for Crosspond {
+    fn here(_: &QueryCtx) -> Result<crosspond_trait::Here, Error> {
+        Ok(crosspond_trait::mock::home([7; 32]))
+    }
+}
 
 impl Program for Crosspond {
     const NAME: &'static str = CROSSPOND;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Crosspond: crosspond_trait));
     type Op = ();
-    type Query = crosspond_contract::Query;
-    type Reply = crosspond_contract::Reply;
+    type Query = ();
+    type Reply = ();
 
-    fn query(
-        _: &QueryCtx,
-        _: crosspond_contract::Query,
-    ) -> Result<crosspond_contract::Reply, Error> {
-        Ok(crosspond_contract::Reply::Home([7; 32]))
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -180,11 +140,12 @@ fn made(output: Result<Vec<u8>, Error>) -> u64 {
     abi::decode(&output.unwrap()).unwrap()
 }
 
-/// The roles a founded network fills: no program lists who may write.
+/// The roles a founded network fills: no program lists who may write, and nothing here is said.
 fn roles() -> Roles {
-    let roles = MockHost::roles_with(subscriptions_contract::ROLE, subscriptions::PROGRAM);
+    let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let roles = MockHost::roles_and(roles, abi::role::CROSSPOND, CROSSPOND);
-    let filled = roles.iter().filter(|(role, _)| *role != abi::role::ACCESS);
+    let left_out = [abi::role::ACCESS, "messaging"];
+    let filled = roles.iter().filter(|(role, _)| !left_out.contains(role));
     filled
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .collect()
@@ -199,8 +160,6 @@ fn world() -> World {
     chain.seat::<Programs>("programs");
     chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<Crosspond>(CROSSPOND);
-    chain.seat::<Conversations>(conversations_contract::PROGRAM);
-    chain.seat::<Harness>(harness_contract::PROGRAM);
     chain.seat::<task::Task>(task_contract::PROGRAM);
     chain.seat::<Shop>(SHOP);
     chain.seat_awaiting::<Promises>(PROGRAM);

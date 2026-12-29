@@ -47,15 +47,15 @@ pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
 pub use live_reply::{LiveFeed, LivePost, LiveReply};
 pub use meter::MeterRow;
-pub use model_contract::Event;
 pub use network_context::ContextPiece;
 pub use notice::{
     CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, ToolOffer, UnansweredCall,
 };
-pub use notifications_contract::Change;
+pub use notifier_trait::Change;
 pub use op::Op;
 pub use owed::Owed;
 pub use own_runs::OwnRun;
+pub use pending_trait::Event;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use price::{Cost, ModelPrice, Price};
 pub use public_activity::{
@@ -247,17 +247,20 @@ pub mod op {
             place: Place,
             handoff: String,
         } = 68,
-        #[tool_op(ends = at_once, description = "Close every open conversation bound to a resource's conversation or to a thread in it. Sent by the program the resource names, as it finishes the resource (task, as a task is done), it closes them whatever the bound agents' lists say, but a conversation with other work of that program stays open for it: work given it (Give), or another resource it is bound to that the program's standings do not say is over; from anyone else, each under Close's own check. A refusal of any refuses them all; none bound changes nothing.", example = examples::close_bound)]
+        #[tool_op(ends = at_once, description = "Close every open conversation bound to a resource's conversation or to a thread in it. Sent by the program the resource names, as it finishes the resource (task, as a task is done), it closes them whatever the bound agents' lists say, but a conversation with other work of that program stays open for it: work given it, or another resource it is bound to that the program's standings do not say is over; from anyone else, each under Close's own check. A refusal of any refuses them all; none bound changes nothing.", example = examples::close_bound)]
         CloseBound {
-            resource: ::conversations_contract::Resource,
+            resource: ::resource_trait::Resource,
         },
-        #[tool_op(ends = at_once, description = "Say whether a resource covers a place (a chat channel or thread, or a resource's conversation, a part of one or a thread in it): a conversation bound to the resource whole then hears what reaches its agent there and posts and reacts there as at its own place. Routing takes a message's places from the most specific (its thread, its place, the whole resource of a part) and, at each, a conversation bound to the place itself before one whose resource covers it. Sent by the program the resource names, as itself (task, for each place a task's links name); covered false lets the place go. It writes the state it is sent, so sending it again changes nothing.", example = examples::covers)]
+        #[tool_op(ends = at_once, description = "Does nothing. Which places a resource takes in, harness asks the program the resource names as it hears a message (the `resource` trait's TakenIn), of each program that gave an agent work: a conversation bound to the resource whole then hears what reaches its agent at such a place and posts there as at its own. It stays for programs that said so before they were asked.")]
+        #[deprecated(
+            note = "say which places a resource takes in as its program is asked (the `resource` trait, TakenIn)"
+        )]
         Covers {
-            resource: ::conversations_contract::Resource,
+            resource: ::resource_trait::Resource,
             place: Place,
             covered: bool,
         } = 74,
-        #[tool_op(ends = at_once, description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its rule admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind, but that an agent's current conversation bound to no place, which stays unbound, carries the place's work from then on as if given it (Give), so the program opens no second one there, and the work's end does not close it.", example = examples::bind_for)]
+        #[tool_op(ends = at_once, description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its rule admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind, but that an agent's current conversation bound to no place, which stays unbound, carries the place's work from then on as if given it, so none is opened there for the work, and the work's end does not close it.", example = examples::bind_for)]
         BindFor {
             account: AccountNumber,
             thread: u64,
@@ -276,12 +279,15 @@ pub mod op {
         } = 84,
         #[tool_op(ends = at_once, description = "As an agent, run by harness or not: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. Nobody hears anything of it, so it is for a message that asks nothing of you: whoever asked you for something is told with a post what came of it. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again. Refused where it would close nothing, naming what you do owe in that conversation: a message said in a thread is owed in that thread, at the address Owed gives it.", example = examples::answered)]
         Answered {
-            at: ::conversations_contract::Address,
+            at: ::resource_trait::Address,
             seq: u64,
         } = 86,
-        #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, and starts its turn there with the handoff itself (heard from by, as a notice at the resource), since a program's untagged notice there passes no turn. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, bound to a resource that covers it, or handed the work there by BindFor), or does not answer by (identity's Hears), the account whose act gave it; an agent always answers its own act, as when it opens a task for itself. Sent by anyone else it is refused.", example = examples::give)]
+        #[tool_op(ends = at_once, description = "Does nothing. A program gives an agent work by telling the notifications role that its own object concerns the agent as an Assignment: harness opens a conversation of the agent's at that object, as OpenThread would, and starts its turn there, where the agent answers whoever's act gave it, keeps more than a single conversation and hears none of its own there yet. It stays for programs that gave work before they told of it so.")]
+        #[deprecated(
+            note = "tell the notifications role that the work's object concerns the agent as an Assignment"
+        )]
         Give {
-            resource: ::conversations_contract::Resource,
+            resource: ::resource_trait::Resource,
             agent: AccountNumber,
             by: AccountNumber,
         } = 89,
@@ -296,23 +302,26 @@ pub mod op {
             before: u64,
             limit: u64,
         } = 93,
-        #[tool_op(ends = at_once, description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits); or a booked run that has started, by its entry. The program that holds it (egress, model, rank or workspace) withdraws it, workspace's machine stops the command it still runs, what that command sent is withdrawn too, and the conversation hears that it broke off. A compute run goes on unheard until compute's Cancel ends it. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
+        #[tool_op(ends = at_once, description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits); or a booked run that has started, by its entry. The program that holds it ends it: a command or a build it still runs is stopped, what that command sent is ended too, and the conversation hears that it broke off. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
         LetGo { of: Waited } = 97,
         #[tool_op(
             ends = at_once,
-            description = "From the subscriptions role only: an activity announced at an address harness subscribed to. Harness subscribes to conversations' own address as it is founded and upgraded, so every post on the network reaches harness here: an activity of kind posted from conversations carries its borsh Posted as event, and harness decides from it whose move the post passes, delivers it and ends the message waits it matches. Any other activity changes nothing."
+            description = "From the subscriptions role only: an activity announced at an address harness subscribed to. Harness subscribes to the address of the program at the messaging role as it is founded and upgraded, so every post on the network reaches harness here: an activity of kind posted from that program carries the `messaging` trait's borsh Posted as event, and harness decides from it whose move the post passes and delivers it. It subscribes to what concerns the accounts harness acts for at the notifications role's address too. Any other activity changes nothing."
         )]
-        Announced(::subscriptions_contract::Announcement),
-        #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as something linked to a task ends what its owner waits on or asks its owner to look): tell agent what happened there. text is heard from by as a notice at the resource, in agent's conversation that hears the resource's conversation, or in one opened there as Give opens one, which then carries the place as given work, and that conversation wakes. Refused when agent is no active agent harness runs, when it neither hears the place nor gets a conversation there as Give would open one (it keeps a single conversation, or does not answer by), when that conversation is kept outside harness, when text is empty, and from anyone else, so the sender hears that no one was told.", example = examples::tell)]
+        Announced(::subscriber_trait::Announcement),
+        #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as something linked to a task ends what its owner waits on or asks its owner to look): tell agent what happened there. text is heard from by as a notice at the resource, in agent's conversation that hears the resource's conversation, or in one opened there as for work it is given, which then carries the place as given work, and that conversation wakes. Refused when agent is no active agent harness runs, when it neither hears the place nor gets a conversation there as given work would (it keeps a single conversation, or does not answer by), when that conversation is kept outside harness, when text is empty, and from anyone else, so the sender hears that no one was told.", example = examples::tell)]
         Tell {
-            resource: ::conversations_contract::Resource,
+            resource: ::resource_trait::Resource,
             agent: AccountNumber,
             by: AccountNumber,
             text: String,
         },
-        #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as a task's owner changes): take back the work it gave agent at that resource (Give). The conversation of agent's that carries it there carries it no longer, and hears once that it is no longer its own, unless agent itself gave it up (by, the account whose act took it back); it stays open and bound there. Nothing changes when no conversation of agent's carries it. Sent by anyone else it is refused.", example = examples::take_back)]
+        #[tool_op(ends = at_once, description = "Does nothing. Work an agent was given is taken back as the program that gave it tells the notifications role that it concerns the agent as an Assignment no longer: the conversation that carried it hears so once, unless the agent gave it up itself, and where nobody posts at the work's place any more, it closes. It stays for programs that took work back before they told of it so.")]
+        #[deprecated(
+            note = "tell the notifications role that the work's object concerns the agent as an Assignment no longer"
+        )]
         TakeBack {
-            resource: ::conversations_contract::Resource,
+            resource: ::resource_trait::Resource,
             agent: AccountNumber,
             by: AccountNumber,
         },
@@ -399,11 +408,11 @@ pub enum Place {
         root: u64,
     },
     Resource {
-        resource: ::conversations_contract::Resource,
+        resource: ::resource_trait::Resource,
         root: Option<u64>,
     },
     Part {
-        at: ::conversations_contract::Address,
+        at: ::resource_trait::Address,
         root: Option<u64>,
     },
 }
@@ -418,7 +427,7 @@ const THREAD_ROOT: char = '\u{1f}';
 const CHAT_PLACES: &str = "chat";
 
 impl Place {
-    pub fn of(at: ::conversations_contract::Address, root: Option<u64>) -> Place {
+    pub fn of(at: ::resource_trait::Address, root: Option<u64>) -> Place {
         let anchor = at.timeline().to_vec();
         let channel = (anchor.is_empty())
             .then(|| chat_contract::room_of(&at.resource.key()))
@@ -431,7 +440,7 @@ impl Place {
                 root,
             },
             (None, root) => Place::Part {
-                at: ::conversations_contract::Address::at(at.resource, anchor),
+                at: ::resource_trait::Address::at(at.resource, anchor),
                 root,
             },
         }
@@ -463,10 +472,7 @@ impl Place {
             Some((at, root)) if root.parse::<u64>().is_ok() => (at, root.parse().ok()),
             _ => (key, None),
         };
-        Some(Place::of(
-            ::conversations_contract::Address::of_root_key(at)?,
-            root,
-        ))
+        Some(Place::of(::resource_trait::Address::of_root_key(at)?, root))
     }
 
     pub fn key(&self) -> String {
@@ -493,7 +499,7 @@ impl Place {
         match self {
             Place::Channel { channel } | Place::Thread { channel, .. } => channel.clone(),
             Place::Resource { resource, .. } => {
-                crate::rooms::of(&::conversations_contract::Address::of(resource.clone()))
+                crate::rooms::of(&::resource_trait::Address::of(resource.clone()))
             }
             Place::Part { at, .. } => crate::rooms::of(at),
         }
@@ -502,10 +508,9 @@ impl Place {
     pub fn settled(&self) -> Place {
         let (at, root) = match self {
             Place::Channel { .. } | Place::Thread { .. } => return self.clone(),
-            Place::Resource { resource, root } => (
-                ::conversations_contract::Address::of(resource.clone()),
-                *root,
-            ),
+            Place::Resource { resource, root } => {
+                (::resource_trait::Address::of(resource.clone()), *root)
+            }
             Place::Part { at, root } => (at.clone(), *root),
         };
         match Place::of(at, root) {
@@ -539,7 +544,7 @@ impl Place {
         }
     }
 
-    pub fn resource(&self) -> ::conversations_contract::Resource {
+    pub fn resource(&self) -> ::resource_trait::Resource {
         match self {
             Place::Channel { channel } | Place::Thread { channel, .. } => {
                 chat_contract::room(channel)
@@ -549,14 +554,14 @@ impl Place {
         }
     }
 
-    pub fn address(&self) -> ::conversations_contract::Address {
+    pub fn address(&self) -> ::resource_trait::Address {
         match self {
             Place::Part { at, .. } => at.clone(),
-            _ => ::conversations_contract::Address::of(self.resource()),
+            _ => ::resource_trait::Address::of(self.resource()),
         }
     }
 
-    pub fn thread_address(&self, thread: Option<u64>) -> ::conversations_contract::Address {
+    pub fn thread_address(&self, thread: Option<u64>) -> ::resource_trait::Address {
         crate::rooms::thread_at(self.address(), thread)
     }
 
@@ -1817,13 +1822,13 @@ pub enum Query {
     #[ask(Reply::Marks(PageResponse<Mark>))]
     #[tool_query(description = "Working's rows without the post's text: who is in the middle of a turn at one conversation, in it or in any thread under it, each such conversation's agent, the place it answers and whether it is preparing, asking its model again after an ask that failed, running a tool or writing a post. A block that only grows a post's text moves none of them.", example = examples::marks)]
     Marks {
-        at: ::conversations_contract::Address,
+        at: ::resource_trait::Address,
         page: PageRequest,
     } = 85,
     #[ask(Reply::Marks(PageResponse<Mark>))]
     #[tool_query(description = "Marks's rows for the parts of one resource: who is in the middle of a turn at each part, every part at once, in part order.", example = examples::marks_in_parts)]
     MarksInParts {
-        resource: ::conversations_contract::Resource,
+        resource: ::resource_trait::Resource,
         page: PageRequest,
     } = 87,
     #[ask(Reply::PartialSince(Option<PartialDelta>))]
@@ -1866,7 +1871,7 @@ pub enum Query {
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
     #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and what it waits for (the newest work of its calls that goes on, else its model where that is asked again later, or null): what works there and what rests, a page at a time. asking is idle only where the conversation is not at work, as AtWork says it: one whose model is asked nothing while its calls run, or while a command or build of a turn that is over still streams, answers running. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
     BoundHere {
-        at: ::conversations_contract::Address,
+        at: ::resource_trait::Address,
         page: PageRequest,
     },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
@@ -2183,8 +2188,8 @@ pub fn streamed_as(thread: u64) -> Vec<u8> {
     deliver
 }
 
-pub fn deliveries(thread: u64) -> [model_contract::Delivery; 2] {
-    use model_contract::Delivery;
+pub fn deliveries(thread: u64) -> [pending_trait::Delivery; 2] {
+    use pending_trait::Delivery;
     [
         Delivery::Events {
             deliver: streamed_as(thread),
@@ -2195,9 +2200,9 @@ pub fn deliveries(thread: u64) -> [model_contract::Delivery; 2] {
     ]
 }
 
-pub fn metadata_as(thread: u64) -> model_contract::Delivery {
+pub fn metadata_as(thread: u64) -> pending_trait::Delivery {
     let name = abi::encode(&("metadata", thread));
-    model_contract::Delivery::Named { name }
+    pending_trait::Delivery::Named { name }
 }
 
 #[test]

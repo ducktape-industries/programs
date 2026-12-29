@@ -299,7 +299,7 @@ query that an older client may still send is refused in the words that say what 
 
 ## Who is told
 
-`src/noticed.rs` is the one place secrets reports to the notifications role, and answers `Words` for what it reported. No notice
+`src/noticed.rs` is the one place secrets reports to the notifications role, and words what it reported (`Notifier::words`). No notice
 holds a value.
 
 - An account that is let read a secret (object `reader`, reason `let in`), until it no longer is.

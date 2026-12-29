@@ -1,0 +1,19 @@
+[package]
+name = "files-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+ducklink = { workspace = true }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

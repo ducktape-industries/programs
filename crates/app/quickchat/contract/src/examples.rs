@@ -17,8 +17,8 @@ pub(crate) fn ask() -> Op {
     Op::Ask {
         agent: 7,
         message_id: "ask-menus-1".into(),
-        blocks: vec![conversations_contract::Block::Paragraph(vec![
-            conversations_contract::Span {
+        blocks: vec![messaging_trait::Block::Paragraph(vec![
+            messaging_trait::Span {
                 marks: vec![],
                 text: "What did the menus for the spring opening cost us?".into(),
             },
@@ -30,17 +30,13 @@ pub(crate) fn ask_aside() -> Op {
     Op::AskAside {
         agent: 7,
         message_id: "tidy-menus-1".into(),
-        blocks: vec![conversations_contract::Block::Paragraph(vec![
-            conversations_contract::Span {
+        blocks: vec![messaging_trait::Block::Paragraph(vec![
+            messaging_trait::Span {
                 marks: vec![],
                 text: "Put these rooms and pages in folders.".into(),
             },
         ])],
     }
-}
-
-pub(crate) fn register() -> Op {
-    Op::Register
 }
 
 pub(crate) fn quickchat() -> Query {

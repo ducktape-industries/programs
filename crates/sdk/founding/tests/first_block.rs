@@ -131,7 +131,6 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
         }),
         "forge.params" => abi::encode(&founding::forge_bounds()),
         "files.params" => abi::encode(&founding::files_roots()),
-        "forge-ci.params" => abi::encode(&founding::ci_runner()),
         "chat.params" | "conversations.params" => abi::encode(&founding::reader_proxies()),
         "crosspond.params" => {
             abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())
@@ -297,7 +296,6 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
             .submit_raw(Origin::Signed(FOUNDER.to_vec()), program, op)
             .unwrap_or_else(|refusal| panic!("{program}: {refusal:?}"));
     };
-    again(quickchat::PROGRAM, abi::encode(&quickchat::Op::Register));
     again(files::PROGRAM, abi::encode(&files::Op::OpenLanes));
     again(connect::PROGRAM, abi::encode(&connect::Op::OpenLanes));
     again(model::PROGRAM, abi::encode(&model::Op::OpenLanes));
@@ -308,10 +306,11 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
 
 type Rows = BTreeMap<Vec<u8>, Vec<u8>>;
 
-const SAID_ONCE_BY_A_FOUNDING: [(&str, &str); 3] = [
+const SAID_ONCE_BY_A_FOUNDING: [(&str, &str); 4] = [
     (scheduler::PROGRAM, ""),
     (conversations::PROGRAM, "switches/"),
     (hierarchy::PROGRAM, "s/"),
+    (hierarchy::PROGRAM, "t/"),
 ];
 
 fn rows_of(chain: &MockChain, programs: &[String]) -> Vec<Rows> {
@@ -372,7 +371,7 @@ fn an_upgrade_tells_the_other_programs_all_that_its_founding_told_them() {
         }
         others.push(offer.id.clone());
     });
-    assert!(upgraded.contains(speech::PROGRAM), "{upgraded:?}");
+    assert!(upgraded.contains(harness::PROGRAM), "{upgraded:?}");
     assert!(
         left_out.is_empty(),
         "told as the program is founded, and not as it is upgraded: {left_out:#?}"

@@ -15,14 +15,7 @@ pub(super) fn room(world: &World, id: &str) {
 fn given(world: &World, channel: &str) -> u64 {
     room(world, channel);
     manager_only(world);
-    let resource = crate::rooms::address_of(channel).unwrap().resource;
-    let give = Op::Give {
-        resource: resource.clone(),
-        agent: world.agent,
-        by: world.ada,
-    };
-    let its_own = ::program::Origin::Program(resource.program.as_str().into());
-    world.chain.submit(its_own, PROGRAM, &give).unwrap();
+    given_work(world, channel, world.ada);
     let asked = Query::Bound {
         agent: world.agent,
         page: PageRequest::every(),
@@ -192,13 +185,8 @@ fn a_given_conversation_that_hands_the_turn_on_by_a_tag_is_told_nothing() {
     );
 }
 
-fn takes_back(world: &World, sender: ::program::Origin, by: AccountNumber) -> Result<(), Error> {
-    let take = Op::TakeBack {
-        resource: crate::rooms::address_of("j-a").unwrap().resource,
-        agent: world.agent,
-        by,
-    };
-    world.chain.submit(sender, PROGRAM, &take).map(|_| ())
+fn takes_back(world: &World) {
+    has_work(world, &chat::room("j-a"), world.ada, &[]);
 }
 
 fn told_taken_back(chain: &MockChain, thread: u64) -> usize {
@@ -221,11 +209,8 @@ fn work_its_program_takes_back_is_told_once_and_then_rests_untold() {
     let world = world();
     let chain = &world.chain;
     let thread = given(&world, "j-a");
-    let its_own = ::program::Origin::Program(chat::PROGRAM.into());
-    let refused = takes_back(&world, signed(ADA), world.ada).unwrap_err();
-    assert_eq!(refused.code, ::program::code::UNAUTHORIZED, "{refused:?}");
-    takes_back(&world, its_own.clone(), world.ada).unwrap();
-    takes_back(&world, its_own, world.ada).unwrap();
+    takes_back(&world);
+    takes_back(&world);
     assert_eq!(told_taken_back(chain, thread), 1);
     chain.at(3, 0);
     ends(chain, "On it.");
@@ -240,8 +225,7 @@ fn work_an_agent_gives_up_itself_is_taken_back_untold() {
     let world = world();
     let chain = &world.chain;
     let thread = given(&world, "j-a");
-    let its_own = ::program::Origin::Program(chat::PROGRAM.into());
-    takes_back(&world, its_own, world.agent).unwrap();
+    has_work(&world, &chat::room("j-a"), world.agent, &[]);
     assert_eq!(told_taken_back(chain, thread), 0);
     chain.at(3, 0);
     ends(chain, "Handed over.");
@@ -276,11 +260,12 @@ fn a_canonical_conversation_handed_work_is_told_it_rests_as_a_bound_one_is() {
             root: None,
         },
     };
-    chain.submit(its_own.clone(), PROGRAM, &hand).unwrap();
+    chain.submit(its_own, PROGRAM, &hand).unwrap();
+    given_work(&world, "j-a", world.ada);
     chain.at(3, 0);
     ends(chain, "Noted.");
     assert_eq!(told_resting(chain, thread), 1);
-    takes_back(&world, its_own, world.ada).unwrap();
+    takes_back(&world);
     assert_eq!(told_taken_back(chain, thread), 1);
 }
 
@@ -323,6 +308,42 @@ fn a_conversation_with_two_works_stays_open_until_neither_is_left() {
         chain.submit(its_own.clone(), PROGRAM, &close).unwrap();
         assert_eq!(thread_row(chain, thread).closed, closes, "{id}");
     }
+}
+
+#[test]
+fn work_that_is_over_ends_the_conversations_bound_at_its_place_though_no_agent_was_given_it() {
+    use super::under_way::{YARD, discussed_yard, shut};
+    let world = discussed_yard();
+    let chain = &world.chain;
+    let ship = |id: &str| ::conversations::Resource::new(YARD, "ship", id);
+    let opened = |id: &str| -> u64 {
+        let open = Op::OpenThread {
+            agent: world.agent,
+            place: Place::Resource {
+                resource: ship(id),
+                root: None,
+            },
+        };
+        let opened = chain.submit(signed(ADA), PROGRAM, &open).unwrap();
+        abi::decode(&opened).unwrap()
+    };
+    let (ark, dove) = (opened("ark"), opened("dove"));
+    shut(&world, "ark");
+    assert!(thread_row(chain, ark).closed);
+    assert!(!thread_row(chain, dove).closed, "its ship is still built");
+}
+
+#[test]
+fn a_room_that_closes_ends_no_conversation_since_nothing_says_its_work_is_over() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = given(&world, "j-a");
+    let archive = chat::Op::SetChannelArchived {
+        channel_id: "j-a".into(),
+        archived: true,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &archive).unwrap();
+    assert!(!thread_row(chain, thread).closed);
 }
 
 #[test]

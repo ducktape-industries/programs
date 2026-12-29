@@ -1,7 +1,7 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx, QueryCtx, decoded};
-use crosspond_contract::LinkId;
+use crosspond_trait::LinkId;
 use moves::Move;
 use store::{MoveReached, REACHED};
 

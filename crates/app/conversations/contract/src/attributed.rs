@@ -1,11 +1,11 @@
 //! The reasons conversations reports a message's relations under in the notifications record, as
 //! every reader of that record names them.
 
-use crate::{AccountNumber, Block, Mark, MsgRow, Principal, RoomMention};
+use crate::{MsgRow, RoomMention};
 use borsh::{BorshDeserialize, BorshSerialize};
-use notifications_contract::Reason;
+pub use messaging_trait::{MESSAGE, mentioned, room_mentions};
+use notifier_trait::Reason;
 
-pub const MESSAGE: &str = "message";
 pub const DIRECT: &str = "direct";
 pub const THREAD: &str = "thread";
 pub const LISTEN: &str = "listen";
@@ -29,26 +29,6 @@ pub fn addressed(reason: &Reason) -> bool {
 pub struct Reacted {
     pub message_id: String,
     pub emoji: String,
-}
-
-pub fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber> + '_ {
-    crate::every_block(blocks)
-        .flat_map(Block::spans)
-        .flat_map(|span| &span.marks)
-        .filter_map(|mark| match mark {
-            Mark::Mention(Principal::Account(number)) => Some(*number),
-            _ => None,
-        })
-}
-
-pub fn room_mentions(blocks: &[Block]) -> impl Iterator<Item = RoomMention> + '_ {
-    crate::every_block(blocks)
-        .flat_map(Block::spans)
-        .flat_map(|span| &span.marks)
-        .filter_map(|mark| match mark {
-            Mark::RoomMention(mention) => Some(*mention),
-            _ => None,
-        })
 }
 
 pub fn calls_agents(row: &MsgRow) -> bool {

@@ -30,6 +30,8 @@ impl Program for Programs {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }

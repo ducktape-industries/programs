@@ -2,13 +2,14 @@
 //! rewrites one as the agent that sends it.
 use std::collections::BTreeMap;
 
+use ::program::within::wait;
 use ::program::{
-    BlobId, Ctx, Error, HashKind, Principal, QueryCtx, code, invalid, not_found, unauthorized,
-    unexpected_reply,
+    Ctx, Error, HashKind, Principal, QueryCtx, code, invalid, not_found, unauthorized,
 };
 use abi::role::halo::http;
-use files_contract::client::read_all;
+use files_trait::{Change, Commit, Snapshot, read_all};
 use identity_contract::AccountNumber;
+use pending_trait::Delivery;
 
 use crate::agents::{Agent, harnessed_agent};
 use crate::config::PromptConfig;
@@ -37,30 +38,10 @@ fn source_message(
     ctx: &QueryCtx,
     by: AccountNumber,
     source: &PromptSource,
-) -> Result<conversations_contract::MsgRow, Error> {
-    let asked = conversations_contract::Query::MessagesAroundAt {
-        at: crate::rooms::address_of(&source.channel)?,
-        seq: source.seq,
-        page: store::PageRequest {
-            after: None,
-            limit: Some(0),
-        },
-        viewer: vec![Principal::Account(by)],
-    };
-    let rows = match crate::place_names::ask(ctx, &asked)? {
-        conversations_contract::Reply::Messages(rows) => rows,
-        other => {
-            return Err(unexpected_reply(
-                conversations_contract::PROGRAM,
-                "MessagesAround",
-                &other,
-            ));
-        }
-    };
-    let found = rows
-        .into_iter()
-        .find(|row| row.seq == source.seq)
-        .filter(|row| !row.deleted);
+) -> Result<messaging_trait::Message, Error> {
+    let at = crate::rooms::address_of(&source.channel)?;
+    let found = crate::messages::said_at(ctx, by, &at.resource, source.seq)
+        .filter(|said| !said.deleted && crate::rooms::address(said) == at);
     found.ok_or_else(|| {
         not_found(format!(
             "source: no message {} in {} that {by} reads",
@@ -189,19 +170,15 @@ async fn repass(
             let held = [line, &(index as u64).to_be_bytes()].concat();
             parts.push(ctx.blob_put_on(HashKind::Sha256, crate::PART, text.into_bytes(), held)?);
         }
-        let request = model_contract::Op::Request {
+        let request = model_trait::Request {
             provider: provider.clone(),
-            prefer: None,
+            needs: None,
             head: crate::wire::turn_head(wire),
             body: parts,
-            delivery: model_contract::Delivery::Whole,
-            wait: None,
+            delivery: Delivery::Whole,
         };
         let answer = match crate::turns::answerable(ctx, &provider) {
-            Ok(()) => {
-                ctx.call_raw(model_contract::PROGRAM, abi::encode(&request))
-                    .await
-            }
+            Ok(()) => wait(ctx, &model_trait::Op::Request(request)).await,
             Err(error) => Err(error),
         };
         ctx.blob_release_lines(line.to_vec());
@@ -246,29 +223,27 @@ pub(crate) fn read_answer(text: &str) -> Result<(String, String), Error> {
 async fn put_as(
     ctx: &Ctx,
     agent: AccountNumber,
-    base: BlobId,
+    base: Snapshot,
     message: String,
     path: String,
     bytes: Vec<u8>,
     line: &[u8],
-) -> Result<BlobId, Error> {
+) -> Result<Snapshot, Error> {
     let held = [line, b"/file"].concat();
-    let content = crate::tools::files::chunked(ctx, &held, &bytes)?;
-    let commit = files_contract::Op::Commit {
+    let commit = Commit {
         base: Some(base),
         message,
-        changes: vec![files_contract::Change::Put {
+        changes: vec![Change::Put {
             path,
             exec: false,
             meta: BTreeMap::new(),
-            content,
+            size: bytes.len() as u64,
+            blobs: files_trait::put_blobs(ctx, &held, &bytes)?,
         }],
     };
-    let answer = ctx
-        .call_raw_as(agent, files_contract::PROGRAM, abi::encode(&commit))
-        .await;
+    let made = files_trait::commit_as(ctx, agent, commit).await;
     ctx.blob_release_lines(line.to_vec());
-    abi::decode(&answer?).map_err(::program::kernel::error_from)
+    made
 }
 
 fn beside(path: &str, name: &str) -> String {
@@ -314,7 +289,7 @@ fn instruction_in(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
     }
 }
 
-async fn before_revise(ctx: &Ctx, path: &str) -> Result<(BlobId, Option<Vec<u8>>), Error> {
+async fn before_revise(ctx: &Ctx, path: &str) -> Result<(Snapshot, Option<Vec<u8>>), Error> {
     match read_all(ctx, path, None).await {
         Ok((snapshot, bytes)) => Ok((snapshot, Some(bytes))),
         Err(error) if error.code == code::NOT_FOUND => Ok((files_head(ctx)?, None)),
@@ -322,12 +297,9 @@ async fn before_revise(ctx: &Ctx, path: &str) -> Result<(BlobId, Option<Vec<u8>>
     }
 }
 
-fn files_head(ctx: &QueryCtx) -> Result<BlobId, Error> {
-    match ctx.query(files_contract::PROGRAM, &files_contract::Query::Head)? {
-        files_contract::Reply::Head(Some(head)) => Ok(head.id),
-        files_contract::Reply::Head(None) => Err(not_found("files holds no snapshot to write on")),
-        other => Err(unexpected_reply(files_contract::PROGRAM, "Head", &other)),
-    }
+fn files_head(ctx: &QueryCtx) -> Result<Snapshot, Error> {
+    files_trait::resolved(ctx, None)?
+        .ok_or_else(|| not_found("files holds no snapshot to write on"))
 }
 
 pub(crate) async fn revise(
@@ -346,7 +318,7 @@ pub(crate) async fn revise(
     let text = String::from_utf8(before.unwrap_or_default())
         .map_err(|_| invalid(format!("{path} is not text")))?;
     let (front, body) = split(&text);
-    let said = crate::voices::text(ctx, by, &message)?;
+    let said = crate::voices::text(ctx, &message.blocks);
     let asked = brief(&path, body, &source, &message.author, &said, &reason);
     let line = format!("revise/{}/{}", ctx.env().height, by).into_bytes();
     let (new_body, note) = repass(ctx, &agent, rule, asked, &line).await?;
@@ -373,8 +345,8 @@ pub(crate) async fn revise(
     )
     .await?;
     let answer = Revised {
-        snapshot: at,
-        replaced: snapshot,
+        snapshot: at.id(),
+        replaced: snapshot.id(),
         before: body.len() as u64,
         after: new_body.len() as u64,
         note,

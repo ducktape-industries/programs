@@ -8,8 +8,10 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
+use ::program::Principal;
 use abi::open::Open;
 use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
+use resource_trait::To;
 
 use crate::heard::announce_progress;
 use awaits_contract::WorkEnd;
@@ -369,7 +371,7 @@ pub(crate) fn take_out(
 
 pub(crate) fn access_changed(
     ctx: &ExecCtx,
-    changed: conversations_contract::AccessChanged,
+    changed: messaging_trait::AccessChanged,
     now: u64,
 ) -> Result<(), Error> {
     let resource = changed.resource;
@@ -670,45 +672,12 @@ fn go(ctx: &ExecCtx, id: &str, call: &mut Call, leaving: &[u64], now: u64) -> Re
     tell_door(ctx, id, call)
 }
 
-/// Whether `account` may post at `place`: its channel is there, not
-/// archived, and lets them post ([`chat_contract::ChannelRow::admits`]).
+/// Whether `account` may post at `place`, which is its room's to say.
 fn admitted_at(ctx: &QueryCtx, place: &Place, account: u64) -> Result<bool, Error> {
-    let asked = chat_contract::Query::Channel {
-        channel_id: place.channel.clone(),
-    };
-    let found = match ctx
-        .query::<chat_contract::Query, chat_contract::Reply>(chat_contract::PROGRAM, &asked)?
-    {
-        chat_contract::Reply::Channel(found) => found,
-        other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
-    };
-    let Some(info) = found else {
-        return Ok(false);
-    };
-    if info.channel.archived {
-        return Ok(false);
-    }
-    let principal = chat_contract::Principal::Account(account);
-    let seated = match info.channel.members_only() {
-        true => seated_in(ctx, &place.channel, &principal)?,
-        false => false,
-    };
-    Ok(info.channel.admits(&principal, seated))
-}
-
-fn seated_in(
-    ctx: &QueryCtx,
-    channel: &str,
-    principal: &chat_contract::Principal,
-) -> Result<bool, Error> {
-    let asked = chat_contract::Query::Seated {
-        principal: principal.clone(),
-        channel_ids: vec![channel.to_owned()],
-    };
-    match ctx.query::<chat_contract::Query, chat_contract::Reply>(chat_contract::PROGRAM, &asked)? {
-        chat_contract::Reply::Seated(seated) => Ok(!seated.is_empty()),
-        other => Err(unexpected_reply(chat_contract::PROGRAM, "Seated", &other)),
-    }
+    let room = crate::heard::room(ctx, &place.channel)?;
+    let who = vec![Principal::Account(account)];
+    let admitted = resource_trait::admits(ctx, &room, To::Post, who)?;
+    Ok(admitted.is_some_and(|admitted| !admitted.is_empty()))
 }
 
 /// Every knock at `id`'s door.

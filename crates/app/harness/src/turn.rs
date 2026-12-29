@@ -2,7 +2,7 @@
 //! person's word calls the room by; from an agent's untagged word back to each agent whose tag gave
 //! it a turn the word answers, and no further; from a person's untagged word to the one agent
 //! answering its place.
-use ::conversations_contract::Hears;
+use ::messaging_trait::Hears;
 use ::program::Error;
 use identity_contract::{AccountNumber, Standing};
 

@@ -7,7 +7,7 @@ pub fn opened(output: &[u8]) -> Option<QuickchatId> {
 }
 
 pub fn of_conversation(runs_as: &str, root_key: &str) -> Option<QuickchatId> {
-    let resource = conversations_contract::Resource::of_key(root_key)?;
+    let resource = resource_trait::Resource::of_key(root_key)?;
     let ours = (resource.program == runs_as) & (resource.kind == QUICKCHAT);
     ours.then(|| resource.id.parse().ok()).flatten()
 }

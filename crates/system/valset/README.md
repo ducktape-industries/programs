@@ -307,9 +307,10 @@ since it passed and every vote was taken back (`dropped/`), it changes nothing.
 
 Every motion that passes leaves its decision (`Decision { motion }`, one row per motion, the last time
 it passed): one valset carries out itself as applied. A `Role` motion's op is sent to the program that
-fills the role, and what it answers is kept in that row and told to the program that
-fills the `approvals` role as `approvals_contract::Op::Decided`. A refused op does not undo the vote,
-and nobody who is told of one can: approvals, and whoever hears what valset announces, are told in the
+fills the role, and what it answers is kept in that row and announced at the
+vote's link, `valset/vote/<the hex of the motion's sha256>`, as `valset_contract::VoteEnd`, as is a motion
+that is gone with no vote passed. A refused op does not undo the vote,
+and nobody who is told of one can: whoever hears what valset announces, as approvals does, is told in the
 next block in a run and with fuel of its own (`scheduler_contract::run_apart`). A reader asks
 `Decision`; nothing reads it off the order of the receipts under the vote, so valset may send more
 messages.
@@ -347,7 +348,7 @@ says what became of it (`src/passed.rs`):
   in and that last answer;
 - how much of it was done has one answer, `valset_contract::Passed::done`: all, part or nothing, by the
   decision and the programs left out together, since an op counts as applied where the programs role left out
-  every change in it. The notice, the vote's link, the end of the vote's work, what approvals is told and the
+  every change in it. The notice, the vote's link, the end of the vote's work, what is announced of it and the
   page all ask it. A page that learns of a change that never landed adds it to `left_out` first;
 - once every program its ops went to has answered, and something was left out, it tells who had people asked
   and everyone who votes for a validator, whoever of them voted: one notice, of an object of its own
@@ -594,10 +595,10 @@ to vote ("Links to a vote" says which). An op that moves a vote or a seat books 
 block, as an op of this program's own (`Tell`), and that run reads the accounts anew. So a notice goes back as
 its recipient votes, as the motion passes or is taken back, and a new validator hears what waits already. A
 motion that can pass no more, since the block it names has come, is worded no longer from that block on
-(`Words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The notice
+(`Notifier::words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The notice
 names who voted first as the one who proposes it. A validator whose node key sits on nobody's account has
 nobody to tell. A motion people were asked to vote for ("Asking for a vote") has no notice here beside its
-request. The words are read from here when a notice is shown (`Words`), and its link opens the vote in this
+request. The words are read from here when a notice is shown (`Notifier::words`), and its link opens the vote in this
 program's own view. The network votes the same where nothing fills the notifications role, where what fills it
 refuses a report, and where the identity program refuses to say whose a validator is: the telling is a run of its
 own, so a notice never costs a vote.

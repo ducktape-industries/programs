@@ -290,7 +290,7 @@ pub(crate) fn in_room(ctx: &QueryCtx, row: &MsgRow) -> Result<InRoom, Error> {
         Principal::Root => false,
     };
     if by_a_person {
-        room.agents = crate::members::of(ctx, &row.root_key, agents)?;
+        room.agents = crate::asked::members(ctx, &row.root_key, agents)?;
     }
     Ok(room)
 }

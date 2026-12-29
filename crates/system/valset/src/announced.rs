@@ -1,13 +1,14 @@
 //! What valset announces at the subscriptions role: the web app and the core the validators' vote took
-//! up, and newer rules as they begin, so whoever waits for one hears of it and need not ask, and that
-//! a wait there ends so.
+//! up, newer rules as they begin, and what came of a vote on an op for a role's program, so whoever
+//! waits for one hears of it and need not ask.
 use ::program::{Error, ExecCtx};
 use scheduler_contract::run_apart;
 use store::ends::WaitEnd;
-use subscriptions_contract::{Announced, Op};
-use valset_contract::Adopted;
+use subscriptions_trait::{Announced, announcement, seated};
+use valset_contract::{Adopted, VoteCame, VoteEnd};
 
-use crate::schedule;
+use crate::rules::named;
+use crate::{Motion, OBJECT, schedule};
 
 const WEB: &str = "web";
 const CORE: &str = "core";
@@ -24,7 +25,7 @@ pub(crate) fn end(path: &[String]) -> Option<WaitEnd> {
 
 /// Has newer rules announced at the block they begin at.
 pub(crate) fn once_they_begin(ctx: &ExecCtx, from: u64) -> Result<(), Error> {
-    if subscriptions_contract::seated(ctx.env()).is_none() {
+    if seated(ctx).is_none() {
         return Ok(());
     }
     schedule::book(ctx, from, &crate::Op::Begun)
@@ -38,25 +39,47 @@ pub(crate) fn begun(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 pub(crate) fn announce(ctx: &ExecCtx, adopted: &Adopted) {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return;
-    };
     let (below, text) = match adopted {
         Adopted::Web(_) => (WEB, "the validators' vote put up a web app"),
         Adopted::Core(_) => (CORE, "the validators' vote chose what the nodes run"),
         Adopted::Rules(_) => (RULES, "newer rules began"),
     };
-    let address = ducklink::path(&ctx.env().program, &[below]);
+    let event = abi::encode(adopted);
+    say(ctx, &[below], "adopted", text.to_owned(), event);
+}
+
+pub(crate) fn vote_end(ctx: &ExecCtx, motion: &Motion, came: VoteCame) {
+    let Motion::Role { role, op } = motion else {
+        return;
+    };
+    let text = match &came {
+        VoteCame::Applied | VoteCame::GoesOn(_) => "the vote passed and its op applied".to_owned(),
+        VoteCame::Refused { why } => format!("the vote passed and its op was refused: {why}"),
+        VoteCame::Dropped { why } => why.clone(),
+    };
+    let id = abi::hex(&named(ctx, motion));
+    let end = VoteEnd {
+        role: role.clone(),
+        op: op.clone(),
+        came,
+    };
+    say(ctx, &[OBJECT, &id], "voted", text, abi::encode(&end));
+}
+
+fn say(ctx: &ExecCtx, below: &[&str], kind: &str, text: String, event: Vec<u8>) {
+    let address = ducklink::path(&ctx.env().program, below);
     let announced = Announced {
         addresses: address.into_iter().collect(),
-        kind: "adopted".to_owned(),
+        kind: kind.to_owned(),
         by: None,
-        text: text.to_owned(),
+        text,
         settles: true,
         asks: false,
         closed: false,
         related: Vec::new(),
-        event: abi::encode(adopted),
+        event,
     };
-    run_apart(ctx, subscriptions, abi::encode(&Op::Announce(announced)));
+    if let Some((subscriptions, announce)) = announcement(ctx, announced) {
+        run_apart(ctx, subscriptions, announce);
+    }
 }

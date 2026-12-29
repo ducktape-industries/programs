@@ -4,6 +4,7 @@
 use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
+use abi::open::Open;
 use abi::role::halo::Capability;
 use halo_contract::Class;
 
@@ -19,6 +20,8 @@ fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
 
 impl Program for Email {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Email: notifier_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -28,9 +31,9 @@ impl Program for Email {
     const REQUIRES: Requires = Requires {
         programs: &[conversations_contract::PROGRAM],
         roles: &[
-            ::program::abi::role::EGRESS,
+            egress_trait::NAME,
             ::program::abi::role::SCHEDULER,
-            notifications_contract::ROLE,
+            notifications_trait::NAME,
         ],
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Submit],
@@ -45,6 +48,8 @@ impl Program for Email {
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] = &moves::names::<{ MOVES.len() }>(MOVES);
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -100,9 +105,15 @@ impl Program for Email {
                 Reply::Members(discussed::members(ctx, &kind, &id, accounts)?)
             }
             Query::Label { kind, id } => Reply::Label(discussed::label(ctx, &kind, &id)?),
-            Query::Words { change } => Reply::Words(notices::words(ctx, &change.0)?),
+            Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
+                Reply::Words(notices::words(ctx, &change.0)?)
+            }
             Query::Names { mailbox, page } => Reply::Names(names::listed(ctx, mailbox, &page)?),
-            Query::Drawn { change } => Reply::Drawn(notices::drawn(ctx, &change.0)?),
+            Query::Drawn { change } => {
+                notifier_trait::for_the_seat(ctx)?;
+                Reply::Drawn(notices::drawn(ctx, &change.0)?.map(Open::from))
+            }
             Query::AllThreads {
                 archived,
                 reader,

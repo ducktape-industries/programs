@@ -1,7 +1,7 @@
 //! Everything pages keeps, keyed by page first: pages, blocks, the log and feed, a place's pages and
 //! tree, runs and versions, writers, cursors, comment threads, followers, removed pages, the words
 //! search reads and who keeps their place on a page to themselves.
-use hierarchy_contract::keeping::Keepers;
+use personal_trait::keeping::Keepers;
 use store::{Indexed, Item, Map, Set};
 
 use crate::{

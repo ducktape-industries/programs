@@ -2,7 +2,6 @@
 //! task the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; and whether a task is one account's alone.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
-use hierarchy_contract::keeping;
 use store::progress::Progress;
 use store::said::{LinkSaid, Said};
 use store::standings::Standing;
@@ -23,10 +22,15 @@ pub(crate) fn those_shown(ctx: &QueryCtx, tasks: Vec<TaskId>) -> Result<Vec<Task
 }
 
 pub(crate) fn asked_by_its_conversation(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
-    match ctx.sent_by_program(conversations_contract::PROGRAM)? {
+    match messaging_trait::asks(ctx)? {
         true => Ok(true),
         false => shown(ctx, task),
     }
+}
+
+/// Who reads and writes at a task's conversation is told to any program, which keeps to it.
+pub(crate) fn tells_its_readers(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
+    Ok(resource_trait::asked_by_a_program(ctx) || shown(ctx, task)?)
 }
 
 pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
@@ -115,7 +119,7 @@ pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<Strin
         return Ok(None);
     };
     let talk = task_contract::resource(task.id);
-    conversations_contract::linked_message_label(ctx, &task.title, talk, seq)
+    messaging_trait::linked_message_label(ctx, &task.title, talk, seq)
 }
 
 pub(crate) fn link_standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
@@ -188,19 +192,17 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
     KEEPERS.changes(ctx, task.into())
 }
 
-pub(crate) fn keep(ctx: &ExecCtx) {
-    let alone = Query::Alone {
-        rest: String::new(),
-        account: 0,
-    };
-    let kept = Op::Kept {
-        rest: String::new(),
-    };
-    keeping::keep(ctx, &alone, &Reply::Alone(false), &kept);
+pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
+    let owner = KEEPERS.owner_there(ctx, rest)?;
+    kept_for(ctx, rest, owner)
 }
 
-pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
-    let told = KEEPERS.told(ctx, rest)?;
+pub(crate) fn kept_for(
+    ctx: &ExecCtx,
+    rest: &str,
+    owner: Option<AccountNumber>,
+) -> Result<(), Error> {
+    let told = KEEPERS.told(ctx, rest, owner);
     if let Some(task) = told.and_then(|task| TaskId::try_from(task).ok()) {
         crate::discussed::retell(ctx, task);
         if let Some(row) = TASKS.get(ctx, &task)? {
@@ -215,13 +217,20 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
     let Ok(task) = rest.parse::<TaskId>() else {
         return Ok(false);
     };
+    let is_answered = personal_trait::is_by_the_hierarchy(ctx)? || shown(ctx, task)?;
+    match is_answered {
+        true => is_alone(ctx, rest, account),
+        false => Ok(false),
+    }
+}
+
+pub(crate) fn is_alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Result<bool, Error> {
+    let Ok(task) = rest.parse::<TaskId>() else {
+        return Ok(false);
+    };
     let Some(row) = TASKS.get(ctx, &task)? else {
         return Ok(false);
     };
-    let is_answered = keeping::asked_by_the_workspace(ctx)? || shown(ctx, task)?;
-    if !is_answered {
-        return Ok(false);
-    }
     let owns_it = row.owner == Some(account);
     let asked_for_it = row.requester == Some(account);
     if !(owns_it & asked_for_it) {

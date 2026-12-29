@@ -1,6 +1,7 @@
 //! The workspace extension's chain side: harness's tool call for an agent goes to the node it names or the
 //! one whose halo terms take it, or waits for the first of several to claim it, and is answered with its
 //! node's name; it ends as the node, harness, the node's leaving or its owner says.
+mod by_trait;
 mod reach;
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,10 @@ impl Program for Workspace {
         }),
     };
 
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Workspace: pending_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Commands and files",
         says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open other files on it.",
@@ -107,45 +112,9 @@ impl Program for Workspace {
 impl Awaiting for Workspace {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         halo_queue::signed_by_an_account_or_node(&ctx)?;
-        let expiring = |id| Op::Expire { id };
         match op {
-            Op::RouteTo {
-                node,
-                want,
-                call,
-                delivery,
-                wait,
-                carry,
-            } => {
-                let routing = Routing {
-                    node,
-                    want,
-                    call,
-                    delivery,
-                    wait,
-                    carry,
-                    reads: None,
-                };
-                routed(&ctx, routing, expiring).await
-            }
-            Op::RouteAsking {
-                node,
-                want,
-                call,
-                delivery,
-                wait,
-                carry,
-                reads,
-            } => {
-                let routing = Routing {
-                    node,
-                    want,
-                    call,
-                    delivery,
-                    wait,
-                    carry,
-                    reads,
-                };
+            asked @ (Op::RouteTo { .. } | Op::RouteAsking { .. }) => {
+                let routing = Routing::of(asked).expect("each of the two is one");
                 routed(&ctx, routing, expiring).await
             }
             Op::Act {
@@ -198,15 +167,7 @@ impl Awaiting for Workspace {
             }
             Op::CarryOn => upgrade::carry_on(&ctx),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
-            Op::Withdraw { delivery } => {
-                let requester = ctx.env().sending_program()?;
-                let first = PageRequest::first(2);
-                let named =
-                    halo_queue::delivering_calls(&ctx, &requester, &delivery, &first)?.items;
-                let held = held(&ctx, named)?;
-                halo_queue::withdraw_delivering(&ctx, &delivery).await?;
-                stopping(&ctx, held)
-            }
+            Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
             Op::Lost { node, limit } => {
                 let (ids, left) = halo_queue::left_by(&ctx, &node, limit)?;
                 for id in ids {
@@ -249,6 +210,10 @@ impl Awaiting for Workspace {
     }
 }
 
+fn expiring(id: u64) -> Op {
+    Op::Expire { id }
+}
+
 struct Routing {
     node: Option<Vec<u8>>,
     want: Want,
@@ -257,6 +222,41 @@ struct Routing {
     wait: Option<u64>,
     carry: Option<Vec<u8>>,
     reads: Option<Vec<u8>>,
+}
+
+impl Routing {
+    fn of(op: Op) -> Option<Routing> {
+        let (routing, reads) = match op {
+            Op::RouteTo {
+                node,
+                want,
+                call,
+                delivery,
+                wait,
+                carry,
+            } => ((node, want, call, delivery, wait, carry), None),
+            Op::RouteAsking {
+                node,
+                want,
+                call,
+                delivery,
+                wait,
+                carry,
+                reads,
+            } => ((node, want, call, delivery, wait, carry), reads),
+            _ => return None,
+        };
+        let (node, want, call, delivery, wait, carry) = routing;
+        Some(Routing {
+            node,
+            want,
+            call,
+            delivery,
+            wait,
+            carry,
+            reads,
+        })
+    }
 }
 
 /// The want of a call that names `node`, which names that node's own label where its slot has one.
@@ -286,6 +286,15 @@ fn running_on(ctx: &QueryCtx, command: u64, agent: AccountNumber) -> Result<Vec<
 
 fn runs_a_command(tool: &Tool) -> bool {
     matches!(tool, Tool::Bash { .. })
+}
+
+async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
+    let requester = ctx.env().sending_program()?;
+    let first = PageRequest::first(2);
+    let named = halo_queue::delivering_calls(ctx, &requester, &delivery, &first)?.items;
+    let held = held(ctx, named)?;
+    halo_queue::withdraw_delivering(ctx, &delivery).await?;
+    stopping(ctx, held)
 }
 
 async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Result<(), Error> {

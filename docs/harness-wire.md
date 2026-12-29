@@ -56,7 +56,7 @@ an ask without the header has every event land as it comes and lets nobody hear 
 
 Where they are heard is the answerer's to say. Model says each attempt at a call on its lane
 `<the name model runs as>/live-model-feed`, on the node it gave the call to, and answers the lane, that node and
-what to ask it there (`LiveFeed`), for a view to follow as it is (`lane.follow`). The listener opens the stream to
+what to ask it there (the `model` trait's `Feed`), for a view to follow as it is (`lane.follow`). The listener opens the stream to
 that node, so nothing on chain says who listens, and words nobody listens to never leave the computer that asks the
 model.
 

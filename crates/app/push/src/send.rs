@@ -1,8 +1,10 @@
 //! A sender's batch leaves through egress to the route's relay, and the relay's receipt names the
 //! wakes whose provider called the device gone, which retire their registrations. A batch the relay
 //! will never take ends here with no receipt.
+use abi::role::halo::http;
 use abi::{BlobId, HashKind};
-use egress_contract::{Delivery, HTTP, Op as Egress, Request, http};
+use egress_trait::{Request, WEB};
+use pending_trait::Delivery;
 use program::{Ctx, Error, ExecCtx, unauthorized, wrong_state};
 use push_contract::{
     BATCH_HEADER, BATCH_TARGET, Receipt, Routed, Signed, header_value, never_taken,
@@ -28,25 +30,22 @@ pub(crate) fn sending(ctx: &ExecCtx) -> Result<Routed, Error> {
 fn asked_of(at: &str) -> (String, String) {
     let is_a_url = at.contains("://");
     match is_a_url {
-        true => (HTTP.into(), format!("{at}{BATCH_TARGET}")),
+        true => (WEB.into(), format!("{at}{BATCH_TARGET}")),
         false => (at.into(), BATCH_TARGET.into()),
     }
 }
 
-pub(crate) fn request(route: &Routed, signed: &Signed, body: BlobId) -> Egress {
+pub(crate) fn request(route: &Routed, signed: &Signed, body: BlobId) -> Request {
     let (service, target) = asked_of(&route.relay.at);
-    Egress::Request {
-        request: Request::Http {
-            service,
-            head: http::Head {
-                method: http::Method::Post,
-                target,
-                headers: vec![(BATCH_HEADER.into(), header_value(signed))],
-            },
-            body: vec![body],
+    Request {
+        service,
+        head: http::Head {
+            method: http::Method::Post,
+            target,
+            headers: vec![(BATCH_HEADER.into(), header_value(signed))],
         },
+        body: vec![body],
         delivery: Delivery::Whole,
-        wait: None,
     }
 }
 
@@ -57,16 +56,7 @@ pub(crate) async fn send(
     wakes: Vec<Retired>,
 ) -> Result<(), Error> {
     let route = sending(ctx)?;
-    let egress = ctx.env().role(abi::role::EGRESS)?.clone();
-    let answer = ctx
-        .call_raw(egress, abi::encode(&request(&route, signed, body)))
-        .await?;
-    let response: http::Response = abi::decode(&answer).map_err(|fault| {
-        wrong_state(format!(
-            "egress answered the push relay with no HTTP answer: {}",
-            fault.sentence
-        ))
-    })?;
+    let response = egress_trait::request(ctx, request(&route, signed, body)).await?;
     if never_taken(response.status) {
         return Ok(());
     }

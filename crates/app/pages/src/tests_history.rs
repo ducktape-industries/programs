@@ -1,5 +1,6 @@
 //! pages' history natively over `program::MockHost`: runs open and close by block and author before
 //! each edit lands, versions keep every block, cursors read back what changed, comments tell mentions.
+use ::program::implements::Called;
 use ::program::{Env, Error, MockHost, Program, QueryCtx};
 
 use crate::state::{AUTHORS, BLOCK_RUNS, BLOCKS, SHAPES};
@@ -12,7 +13,7 @@ const PAGE: PageId = 7;
 fn env(account: u64, height: u64) -> Env {
     Env {
         height,
-        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+        roles: MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM),
         ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
     }
 }
@@ -528,11 +529,12 @@ fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
     host.take_emissions()
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
-        .map(|message| {
-            let sent = abi::decode(&message.payload).unwrap();
-            let notifications_contract::Op::ReportWorded { report: update, .. } = sent else {
-                panic!()
-            };
+        .flat_map(|message| {
+            let sent = Called::opened::<notifications_trait::Op, _>(&message.payload).unwrap();
+            let notifications_trait::Op::Report { reports } = sent;
+            reports
+        })
+        .map(|update| {
             let recipients = update.relations.iter().map(|r| r.recipient).collect();
             (
                 format!("{}/{}", update.object.kind(), update.object.id()),
@@ -912,19 +914,19 @@ fn a_blocks_runs_come_with_its_latest_change_first_so_a_reader_stops_at_its_curs
 }
 
 fn edits_told(host: &MockHost) -> Vec<(u64, Option<String>)> {
-    let relayed = host.take_emissions().into_iter().filter_map(|message| {
-        let to_conversations = message.target == conversations::PROGRAM;
-        let op = to_conversations.then(|| abi::decode::<conversations::Op>(&message.payload));
-        match op?.unwrap() {
-            conversations::Op::Relay {
-                author: ::program::Principal::Account(by),
-                write: conversations::Carried::Notify { notice, .. },
-                ..
-            } => Some((by, notice.link)),
-            _ => None,
-        }
+    use messaging_trait::{Op, Post, Said};
+    let told = host.take_emissions().into_iter().filter_map(|message| {
+        let Op::Post(Post {
+            author: Some(::program::Principal::Account(by)),
+            said: Said::Notice { notice, .. },
+            ..
+        }) = ::program::implements::Called::opened::<Op, Op>(&message.payload)?
+        else {
+            return None;
+        };
+        Some((by, notice.link))
     });
-    relayed.collect()
+    told.collect()
 }
 
 fn run_link(run: u64) -> Option<String> {

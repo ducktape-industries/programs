@@ -1772,6 +1772,11 @@
               68,
               "CloseAll",
               "Op__CloseAll"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -6913,6 +6918,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              9026353442425237700,
+              "crosspond",
+              "()"
+            ]
+          ]
         }
       }
     ],

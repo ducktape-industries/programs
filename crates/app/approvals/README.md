@@ -140,17 +140,17 @@ request and the signer's Approve is refused: ask such an op alone.
 
 ## Choices and answers
 
-A program that needs a person's yes or no on something of its own sends `Ask` with
-`Target::Choice { program, key, approve, decline }` itself, as a message it emits: `key` is its
+A program that needs a person's yes or no on something of its own asks by the `approvals` trait
+(`approvals_trait::ask`, kept as `Target::Choice { program, key, approve, decline }`): `key` is its
 own name for the thing (connect uses its request's number), and `approve` and `decline` are two of its
 own ops. One choice per program and key is open at a time. A signer answers by sending one of the
-two ops to `program` from their own app, and `program`, in the frame where that op applies, sends
-`Settle { key, by, approved }`, which records `by`'s answer as `Approved` or `Declined` and closes
+two ops to `program` from their own app, and `program`, in the frame where that op applies, settles it
+(`approvals_trait::settle`), which records `by`'s answer as `Approved` or `Declined` and closes
 the request. So the program that acts on the decision is the one place that says what was
 decided: the signer sending the op without the card settles it the same way, and an op the
 program refuses leaves the request open. `Ran` and `Decline` are refused on a choice.
-`WithdrawChoice { key }` is the program's take-back when the thing goes, as `Withdraw` is an
-asker's. Both are total for a key with no open choice: it is already settled or taken back, so
+`Settled::TakenBack` is the program's take-back when the thing goes, as `Withdraw` is an
+asker's. An earlier build of a program says the same with `Ask`, `Settle` and `WithdrawChoice`. All are total for a key with no open choice: it is already settled or taken back, so
 they write nothing and answer Ok. The asking program's own state then never waits on a row of
 approvals, even after the role is filled by another program or a choice closed by a path the
 program did not take. When that program is renamed its choices follow it, two rows written
@@ -160,8 +160,9 @@ and when it no longer runs a signer may `Decline`, since nobody is left to settl
 A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by its asker. A
 request for an op or several closes on its first answer, ran or declined; a vote closes once every signer
 answered, each signer casting their own vote, or as soon as the vote passes, whoever carried it.
-The validators role owns that fact: valset sends `Decided { role, op, refused }` once the role's
-program answered the op, and every request for that very vote becomes `Decided`, with the reason
+The validators role owns that fact: valset announces it at the vote's link once the role's
+program answered the op (`valset_contract::VoteEnd`), approvals hears every vote there from the first
+request for one on, and every request for that very vote becomes `Decided`, with the reason
 where the op was refused, even one that had closed on its answers. A request that has not heard it
 is found by its target's sha256, never by a walk. A signer whose own vote carried it still records
 `Ran` on the decided request, since the two go as one bulk. Every answer is kept on the request as
@@ -201,7 +202,7 @@ a relation that stands is told once. Each change names as its actor the account 
 asker for `Ask`, `AskFrom` and `Withdraw`, the signer for `Ran`, `Decline` and `PassOn`, the `by` a `Settle`
 names), so the signers hear an ask and the asker hears the outcome from the account that gave it; an
 agent harness runs is woken by both.
-`Words { change }` words each notice for the role: `<asker> asks you to approve` to a signer,
+`Notifier::words` words each notice for the role: `<asker> asks you to approve` to a signer,
 `<signer> <answer> what you asked` to the asker, with the request's why, opening the request. Once
 the validators' vote is `Decided` the asker's says that the vote passed, or that it passed and its op
 was refused, with the refusal.

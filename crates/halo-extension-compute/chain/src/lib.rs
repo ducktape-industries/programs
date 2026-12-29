@@ -1,7 +1,7 @@
 //! The compute extension's chain side: a node's owner offers confined runs; compute hands each run to
 //! the node with most places free whose offer and slot's terms take it, else queues it by kind till
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
-mod checks;
+mod by_trait;
 mod inputs;
 mod migrate;
 mod outputs;
@@ -19,15 +19,15 @@ use ::program::{
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use checks::{CHECK_OF, RUN_OF, UNCLAIMED};
 pub use contract::*;
-use forge_ci_contract::runner::Asked;
+use files_trait::{Change, Commit};
 use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::future::Future;
 use store::{Indexed, Item, Map, Set, ends};
-use subscriptions_contract::{Announced, Went};
+use subscriptions_trait::{Announced, Went};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -76,9 +76,9 @@ const OWN: &[Table] = &[
     AHEAD.table(),
     FIRST.table(),
     LAST.table(),
-    CHECK_OF.table(),
-    RUN_OF.table(),
-    UNCLAIMED.table(),
+    migrate::CHECK_OF.table(),
+    migrate::RUN_OF.table(),
+    migrate::UNCLAIMED.table(),
     SAID_ENDED.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
@@ -95,14 +95,18 @@ impl Program for Compute {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[files_contract::PROGRAM],
-        roles: &[::program::abi::role::OWNERSHIP],
+        programs: &[],
+        roles: &[files_trait::NAME],
         halo: Some(Halo {
             grants: &[Capability::Process, Capability::Submit],
             targets: &["blobs"],
             optional: &[],
         }),
     };
+
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Compute: runner_trait, pending_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Compute",
@@ -179,109 +183,110 @@ impl Program for Compute {
 impl Awaiting for Compute {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         halo_queue::signed_by_an_account_or_node(&ctx)?;
-        let named = runs_named(&ctx, &op)?;
-        let mut held = Vec::new();
-        for id in &named {
-            halo_queue::untimed(&ctx, *id).await?;
-            if let Some(call) = halo_queue::call_of(&ctx, *id)? {
-                held.push((*id, call.node));
+        let named = runs_named(&op);
+        acting(&ctx, named, executed(&ctx, op)).await
+    }
+}
+
+/// Does `work`, which may end the runs `named`, and hands the places they left to those that wait.
+async fn acting(
+    ctx: &Ctx,
+    named: Vec<u64>,
+    work: impl Future<Output = Result<(), Error>>,
+) -> Result<(), Error> {
+    let mut held = Vec::new();
+    for id in named {
+        halo_queue::untimed(ctx, id).await?;
+        if let Some(call) = halo_queue::call_of(ctx, id)? {
+            held.push((id, call.node));
+        }
+    }
+    work.await?;
+    freed(ctx, held).await
+}
+
+const ASKED_AS_BEFORE: &str = "a check's run is asked for by the runner trait: the program that asks here is from before that, and has to be updated";
+
+async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
+    let expiring = |id| Op::Expire { id };
+    match op {
+        Op::Offer { node, offer } => {
+            let offering = offer.is_some();
+            offered(ctx, node.clone(), offer).await?;
+            match offering {
+                true => fill(ctx, &node).await,
+                false => seat(ctx, &node),
             }
         }
-        let expiring = |id| Op::Expire { id };
-        let acted = match op {
-            Op::Offer { node, offer } => {
-                let offering = offer.is_some();
-                offered(&ctx, node.clone(), offer).await?;
-                match offering {
-                    true => fill(&ctx, &node).await,
-                    false => seat(&ctx, &node),
-                }
-            }
-            Op::Run {
+        Op::Run {
+            body,
+            want,
+            every,
+            keep,
+            deliver,
+            wait,
+            unclaimed,
+        } => {
+            asked_by_a_program(ctx)?;
+            let run = Run {
+                account: asker(ctx)?,
                 body,
                 want,
                 every,
                 keep,
-                deliver,
-                wait,
-                unclaimed,
-            } => {
-                asked_by_a_program(&ctx)?;
-                let run = Run {
-                    account: asker(&ctx)?,
-                    body,
-                    want,
-                    every,
-                    keep,
-                };
-                let delivery = Delivery::Events { deliver };
-                let accepted = |id, untaken: Option<String>| {
-                    let run = called(&ctx, id);
-                    let line = match untaken {
-                        Some(why) => format!("compute accepted {run}, which waits: {why}"),
-                        None => format!("compute accepted {run}"),
-                    };
-                    let note = Note {
-                        line,
-                        accepted: Some(Accepted { run: id }),
-                        ..Note::default()
-                    };
-                    halo_queue::tell_queued(&ctx, id, Told::Note(note).event())
-                };
-                run_it(&ctx, run, delivery, wait, unclaimed, accepted).await
+            };
+            let delivery = Delivery::Events { deliver };
+            asked(ctx, run, delivery, wait, unclaimed).await
+        }
+        #[allow(deprecated)]
+        Op::Check(_) => Err(invalid(ASKED_AS_BEFORE)),
+        Op::Cancel { id } => cancel(ctx, id).await,
+        Op::Events(events) => {
+            for event in &events {
+                refused(ctx, event)?;
             }
-            Op::Check(asked) => checks::asked(&ctx, asked).await,
-            Op::Cancel { id } => cancel(&ctx, id).await,
-            Op::Events(events) => {
-                for event in &events {
-                    refused(&ctx, event)?;
-                }
-                halo_queue::events_saying(&ctx, events, expiring, last_word).await
-            }
-            Op::KeptFiles { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
-            Op::End { id, events, end } => {
-                halo_queue::end_saying(&ctx, id, events, end, last_word).await
-            }
-            Op::Expire { id } => expired(&ctx, id),
-            Op::Requeue { id, why } => requeue(&ctx, id, why).await,
-            Op::Lost { node, limit } => {
-                let lost = lost(&ctx, node.clone(), limit).await?;
-                let left = lost == LostRuns::Back { left: true };
-                halo_queue::lost_on(&ctx, left, &Op::Lost { node, limit }).await?;
-                ctx.set_return_data(abi::encode(&lost));
-                Ok(())
-            }
-            Op::Hear => {
-                let lost = Op::Lost {
-                    node: Vec::new(),
-                    limit: 0,
-                };
-                halo_queue::hear_lost(&ctx, &lost)
-            }
-            Op::CarryOn => crate::upgrade::carried_on(&ctx).await,
-            Op::AtOnce { node, runs } => {
-                said_at_once(&ctx, &node, runs)?;
-                fill(&ctx, &node).await
-            }
-            Op::Fill { node } => fill(&ctx, &node).await,
-            Op::Stopped { id, assigned } => {
-                let node = ctx.env().signer()?;
-                STOPS.remove(&ctx, &(node, id, assigned));
-                Ok(())
-            }
-        };
-        acted?;
-        freed(&ctx, held).await
+            halo_queue::events_saying(ctx, events, expiring, last_word).await
+        }
+        Op::KeptFiles { id, events, kept } => keep(ctx, id, events, kept, expiring).await,
+        Op::End { id, events, end } => {
+            halo_queue::end_saying(ctx, id, events, end, last_word).await
+        }
+        Op::Expire { id } => expired(ctx, id),
+        Op::Requeue { id, why } => requeue(ctx, id, why).await,
+        Op::Lost { node, limit } => {
+            let lost = lost(ctx, node.clone(), limit).await?;
+            let left = lost == LostRuns::Back { left: true };
+            halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
+            ctx.set_return_data(abi::encode(&lost));
+            Ok(())
+        }
+        Op::Hear => {
+            let lost = Op::Lost {
+                node: Vec::new(),
+                limit: 0,
+            };
+            halo_queue::hear_lost(ctx, &lost)
+        }
+        Op::CarryOn => crate::upgrade::carried_on(ctx).await,
+        Op::AtOnce { node, runs } => {
+            said_at_once(ctx, &node, runs)?;
+            fill(ctx, &node).await
+        }
+        Op::Fill { node } => fill(ctx, &node).await,
+        Op::Stopped { id, assigned } => {
+            let node = ctx.env().signer()?;
+            STOPS.remove(ctx, &(node, id, assigned));
+            Ok(())
+        }
     }
 }
 
-async fn run_it(
+async fn asked(
     ctx: &Ctx,
     mut run: Run,
     delivery: Delivery,
     wait: Option<u64>,
     unclaimed: Option<u64>,
-    accepted: impl FnOnce(u64, Option<String>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     if segments(&run.keep).is_none() {
         return Err(invalid(format!(
@@ -289,7 +294,7 @@ async fn run_it(
             run.keep
         )));
     }
-    let read = inputs::read(ctx, Body::read(&run.body).map_err(invalid)?)?;
+    let read = inputs::read(ctx, Job::read(&run.body).map_err(invalid)?)?;
     run.body = read.written();
     let inputs = read.blobs();
     let unheld = match read.toolchain {
@@ -315,11 +320,26 @@ async fn run_it(
     };
     let id = halo_queue::queue(ctx, queue, |id| Op::Expire { id }).await?;
     halo_queue::hold(ctx, id, &inputs)?;
-    accepted(id, untaken)?;
+    accepted(ctx, id, untaken)?;
     announce(ctx, id, |address| {
         Went::Asked.at(address, format!("{} was asked for", named(id, &run)))
     });
     handed_to(ctx, id, &run, node).await
+}
+
+fn accepted(ctx: &ExecCtx, id: u64, waits: Option<String>) -> Result<(), Error> {
+    let run = called(ctx, id);
+    let line = match &waits {
+        Some(why) => format!("compute accepted {run}, which waits: {why}"),
+        None => format!("compute accepted {run}"),
+    };
+    let at = ducklink::path(&ctx.env().program, &[RUN, &id.to_string()]);
+    let note = Note {
+        line,
+        accepted: Some(Accepted { run: id, at, waits }),
+        ..Note::default()
+    };
+    halo_queue::tell_queued(ctx, id, Told::Note(note).event())
 }
 
 async fn freed(ctx: &Ctx, held: Vec<(u64, Vec<u8>)>) -> Result<(), Error> {
@@ -336,12 +356,8 @@ async fn freed(ctx: &Ctx, held: Vec<(u64, Vec<u8>)>) -> Result<(), Error> {
     Ok(())
 }
 
-fn runs_named(ctx: &ExecCtx, op: &Op) -> Result<Vec<u64>, Error> {
-    Ok(match op {
-        Op::Check(Asked::Withdrawn { check, at }) => {
-            let run = checks::run_of(ctx, *check, at.as_deref())?;
-            run.into_iter().collect()
-        }
+fn runs_named(op: &Op) -> Vec<u64> {
+    match op {
         Op::Cancel { id }
         | Op::KeptFiles { id, .. }
         | Op::End { id, .. }
@@ -349,7 +365,7 @@ fn runs_named(ctx: &ExecCtx, op: &Op) -> Result<Vec<u64>, Error> {
         | Op::Requeue { id, .. } => vec![*id],
         Op::Events(events) => events.iter().map(|event| event.id).collect(),
         _ => Vec::new(),
-    })
+    }
 }
 
 fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -694,10 +710,10 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
 }
 
 async fn assign(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<(), Error> {
-    let call = halo_queue::assign_untimed(ctx, id, node).await?;
+    halo_queue::assign_untimed(ctx, id, node).await?;
     let started = format!("{} was handed to a computer", called(ctx, id));
     announce(ctx, id, |address| Went::Started.at(address, started));
-    checks::taken(ctx, &call)
+    Ok(())
 }
 
 async fn hand_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -999,62 +1015,6 @@ pub fn within(keep: &str, path: &str) -> bool {
     }
 }
 
-pub fn kept_by_compute(policy: &ownership_contract::Policy, program: &str) -> bool {
-    match &policy.write {
-        ownership_contract::Writers::Listed(parties) => {
-            parties.contains(&ownership_contract::Party::Program(program.to_owned()))
-        }
-        _ => false,
-    }
-}
-
-fn writable(ctx: &QueryCtx, account: AccountNumber, files_kept: &[KeptFile]) -> Result<(), Error> {
-    let program = ctx.env().program.clone();
-    let ownership_program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let mut admitted: Vec<String> = Vec::new();
-    for file in files_kept {
-        let asked = files_contract::Query::Guarded {
-            path: file.path.clone(),
-        };
-        let answer = ctx.query_raw(files_contract::PROGRAM, abi::encode(&asked))?;
-        let guard = match abi::decode(&answer).map_err(error_from)? {
-            files_contract::Reply::Guarded(guard) => guard,
-            _ => return Err(wrong_state("files answered Guarded with another reply")),
-        };
-        let Some(guard) = guard.filter(|guard| !admitted.contains(guard)) else {
-            continue;
-        };
-        let asked = ownership_contract::Query::Effective {
-            program: files_contract::PROGRAM.into(),
-            key: files_contract::guard_key(&guard),
-        };
-        let answer = ctx.query_raw(ownership_program.clone(), abi::encode(&asked))?;
-        let policy = match abi::decode(&answer).map_err(error_from)? {
-            ownership_contract::Reply::Policy(policy) => policy,
-            _ => {
-                return Err(wrong_state(
-                    "ownership answered Effective with another reply",
-                ));
-            }
-        };
-        let admits = match policy {
-            Some(policy) => {
-                let names_compute = kept_by_compute(&policy, &program);
-                names_compute || halo_queue::admits(ctx, policy.id, account)?
-            }
-            None => true,
-        };
-        if !admits {
-            return Err(unauthorized(format!(
-                "account {account} may not write {}: the write list at {guard} leaves it out, so keep to a folder it may write or one whose write list names compute",
-                file.path
-            )));
-        }
-        admitted.push(guard);
-    }
-    Ok(())
-}
-
 async fn committed(
     ctx: &Ctx,
     id: u64,
@@ -1071,35 +1031,22 @@ async fn committed(
             file.path, run.keep
         )));
     }
-    writable(ctx, run.account, &kept.files)?;
-    let head = ctx.query_raw(
-        files_contract::PROGRAM,
-        abi::encode(&files_contract::Query::Head),
-    )?;
-    let base = match abi::decode(&head).map_err(error_from)? {
-        files_contract::Reply::Head(row) => row.map(|row| row.id),
-        _ => return Err(wrong_state("files answered Head with another reply")),
-    };
-    let commit = files_contract::Op::Commit {
-        base,
+    let commit = Commit {
+        base: files_trait::resolved(ctx, None)?,
         message: format!("compute run {id}: {}", kept.line),
         changes: puts(&kept.files),
     };
-    let answer = ctx
-        .call_raw(files_contract::PROGRAM, abi::encode(&commit))
-        .await?;
-    abi::decode(&answer).map(Some).map_err(error_from)
+    let made = files_trait::commit(ctx, commit).await?;
+    Ok(Some(made.id()))
 }
 
-fn puts(files_kept: &[KeptFile]) -> Vec<files_contract::Change> {
-    let put = |file: &KeptFile| files_contract::Change::Put {
+fn puts(files_kept: &[KeptFile]) -> Vec<Change> {
+    let put = |file: &KeptFile| Change::Put {
         path: file.path.clone(),
         exec: file.exec,
         meta: Default::default(),
-        content: files_contract::Content::Chunks {
-            size: file.size,
-            chunks: file.chunks.clone(),
-        },
+        size: file.size,
+        blobs: file.chunks.clone(),
     };
     files_kept.iter().map(put).collect()
 }
@@ -1184,7 +1131,9 @@ async fn keep(
     }
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
-    let held_by_its_folder: &[Output] = match CHECK_OF.has(ctx, &id) {
+    let asker_holds =
+        Job::read(&run.body).is_ok_and(|job| job.keep.outputs == Some(Outputs::Handed));
+    let held_by_its_folder: &[Output] = match asker_holds {
         true => &[],
         false => kept.outputs.as_slice(),
     };
@@ -1198,7 +1147,6 @@ async fn keep(
     );
     outputs::let_go_of_removed(ctx)?;
     outputs::hold(ctx, &run.keep, held_by_its_folder)?;
-    checks::report(ctx, &row.requester, &run, &ended, &kept.outputs)?;
     SAID_ENDED.put(ctx, &id, &(ended.outcome, ended.line.clone()));
     let answer = match told_nothing(&row.delivery) {
         true => told_whole(&ended),
@@ -1227,7 +1175,7 @@ fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
         &wrong_state(refused.error),
     );
     SAID_ENDED.put(ctx, &event.id, &(ended.outcome, ended.line.clone()));
-    checks::report(ctx, &asked.program, &asked.run, &ended, &[])
+    Ok(())
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
@@ -1235,17 +1183,11 @@ fn last_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -> Opt
     let why = answer.as_ref().err().unwrap_or(&untold);
     let asked = asked_by(ctx, id);
     let ended = unanswered(id, node_of(&asked), Outcome::Errored, why);
-    if let Some(asked) = &asked {
-        checks::report(ctx, &asked.program, &asked.run, &ended, &[]).ok()?;
-    }
     closes(ctx, asked, ended, answer)
 }
 
 fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     let asked = asked_by(ctx, id);
-    if let Some(asked) = &asked {
-        checks::let_go(ctx, id, asked.run.account).ok()?;
-    }
     let ended = unanswered(
         id,
         node_of(&asked),
@@ -1282,9 +1224,8 @@ fn closes(
     answer.is_err().then(|| Told::Ended(ended).event())
 }
 
-/// An open run by its number: who asked it, what it is and the node it was handed to.
+/// An open run by its number: what it is and the node it was handed to.
 struct Asking {
-    program: ProgramId,
     run: Run,
     node: Option<Vec<u8>>,
     untold: bool,
@@ -1303,13 +1244,12 @@ fn told_whole(ended: &Ended) -> Vec<u8> {
 }
 
 fn asked_by(ctx: &QueryCtx, id: u64) -> Option<Asking> {
-    let (program, ask, delivery, node) = match state(ctx, id).ok()?? {
-        State::Queued(queued) => (queued.requester, queued.ask, queued.delivery, None),
-        State::Handed { call, .. } => (call.requester, call.ask, call.delivery, Some(call.node)),
+    let (ask, delivery, node) = match state(ctx, id).ok()?? {
+        State::Queued(queued) => (queued.ask, queued.delivery, None),
+        State::Handed { call, .. } => (call.ask, call.delivery, Some(call.node)),
     };
     let run = run_of(&ask).ok()?;
     Some(Asking {
-        program,
         run,
         node,
         untold: told_nothing(&delivery),
@@ -1398,15 +1338,11 @@ fn announce_end(
 }
 
 fn announce(ctx: &ExecCtx, id: u64, said: impl FnOnce(String) -> Announced) {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return;
-    };
     let run = id.to_string();
     let Some(address) = ducklink::path(&ctx.env().program, &[RUN, &run]) else {
         return;
     };
-    let announce = subscriptions_contract::Op::Announce(said(address));
-    ctx.emit(subscriptions, &announce, ::program::Reply::Wanted);
+    subscriptions_trait::announce(ctx, said(address), None);
 }
 
 pub fn unanswered(id: u64, node: Option<&[u8]>, outcome: Outcome, why: &Error) -> Ended {
@@ -1440,22 +1376,11 @@ pub fn describe(op: &Op) -> describe::Description {
             "Ask for a confined run".to_owned(),
             vec![field("body", Value::count(body.len() as u64))],
         ),
-        Op::Check(asked) => match asked {
-            Asked::Offered(offer) => match offer.read() {
-                Some(offer) => (
-                    format!(
-                        "Run check {}, {}'s {} at {}",
-                        offer.check, offer.repo, offer.job, offer.commit
-                    ),
-                    vec![field("check", Value::count(offer.check))],
-                ),
-                None => ("Run a check that does not read".to_owned(), Vec::new()),
-            },
-            Asked::Withdrawn { check, .. } => (
-                format!("Stop check {check}"),
-                vec![field("check", Value::count(*check))],
-            ),
-        },
+        #[allow(deprecated)]
+        Op::Check(_) => (
+            "Ask for a check's run as before the runner trait".to_owned(),
+            Vec::new(),
+        ),
         Op::Cancel { id } => run(format!("Cancel run {id}"), *id),
         Op::Events(events) => (
             format!("Send {} events of runs", events.len()),

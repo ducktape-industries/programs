@@ -132,7 +132,9 @@ fn a_quote_reads_as_its_sources_author_and_text_for_a_reader_of_its_room() {
         "crosspond".into(),
         Box::new(
             move |_: Env, _: &[u8]| -> Result<Vec<u8>, ::program::Error> {
-                Ok(abi::encode(&crosspond_contract::Reply::Home(genesis)))
+                Ok(abi::encode(&crosspond_trait::Reply::Here(
+                    crosspond_trait::mock::home(genesis),
+                )))
             },
         ),
     );

@@ -9,7 +9,10 @@ use ::program::{
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{AccountNumber, Category, Face, Kind, Profile, Standing, name_and_number};
-use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
+use messaging_trait::foreign::is_foreign;
+use messaging_trait::message::Status;
+use messaging_trait::{Address, Message, Notice, Post, Resource};
+use notifier_trait::{Actor, Change, Kind as Changed, Reason, Source};
 use store::PageRequest;
 
 use crate::config::Pin;
@@ -186,7 +189,7 @@ pub(crate) fn configured_file(
     path: &str,
 ) -> Result<(Configured, Pin, crate::config::ToolContinuation), Error> {
     let (snapshot, said) = match crate::settings::read(ctx, path) {
-        Ok(read) => read,
+        Ok((snapshot, said)) => (snapshot.id(), said),
         Err(error) => {
             let reason = format!("{}: {}", error.code, error.message);
             return Ok((
@@ -341,19 +344,8 @@ fn as_it_stands(
         | Configured::Unprovided { snapshot, .. }
         | Configured::Provided { snapshot, .. } => snapshot,
     };
-    let asked = files_contract::Query::LastChange {
-        path: path.to_owned(),
-    };
-    match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::LastChange(Some(commit)) => *read_at = commit.id,
-        files_contract::Reply::LastChange(None) => {}
-        other => {
-            return Err(unexpected_reply(
-                files_contract::PROGRAM,
-                "LastChange",
-                &other,
-            ));
-        }
+    if let Some(changed) = files_trait::changed(ctx, path)? {
+        *read_at = changed.id();
     }
     Ok(configured)
 }
@@ -433,23 +425,26 @@ pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
         .ok_or_else(|| not_found(format!("no thread {id}")))
 }
 
-pub(crate) async fn close_bound(
-    ctx: &Ctx,
-    resource: ::conversations_contract::Resource,
-) -> Result<(), Error> {
-    let its_own = crate::gate::from_its_program(ctx, &resource)?;
-    if its_own {
-        let place = crate::Place::Resource {
-            resource: resource.clone(),
-            root: None,
-        };
-        crate::given::ended(ctx, &place.key())?;
+/// What the resource's own program says is over is over for everyone at work on it.
+pub(crate) async fn close_bound(ctx: &Ctx, resource: Resource) -> Result<(), Error> {
+    if crate::gate::from_its_program(ctx, &resource)? {
+        return over(ctx, resource).await;
     }
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
-        match its_own {
-            true if crate::given::goes_on_after(ctx, id, &resource)? => {}
-            true => shut(ctx, id).await?,
-            false => close(ctx, id).await?,
+        close(ctx, id).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn over(ctx: &Ctx, resource: Resource) -> Result<(), Error> {
+    let place = Place::Resource {
+        resource: resource.clone(),
+        root: None,
+    };
+    crate::given::ended(ctx, &place.key())?;
+    for id in crate::conversations::bound_in_resource(ctx, &resource)? {
+        if !crate::given::goes_on_after(ctx, id, &resource)? {
+            shut(ctx, id).await?;
         }
     }
     Ok(())
@@ -600,12 +595,7 @@ pub(crate) fn link_to(network: &str, program: &str, tail: &str) -> String {
 }
 
 pub(crate) fn network(ctx: &QueryCtx) -> Result<String, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = &ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let home = match ctx.query::<Query, Reply>(crosspond, &Query::Home)? {
-        Reply::Home(home) => home,
-        other => return Err(unexpected_reply(crosspond, "Home", &other)),
-    };
+    let home = crosspond_trait::here(ctx)?.network;
     let name = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     match ducklink::ChainId::of(&name, &home) {
         Some(chain) => Ok(chain.authority()),
@@ -641,7 +631,7 @@ fn links(network: &Result<String, String>) -> String {
     }
 }
 
-fn post_text_at(place: &conversations_contract::Address, root: Option<u64>) -> String {
+fn post_text_at(place: &Address, root: Option<u64>) -> String {
     let at = serde_json::to_string(place).unwrap_or_default();
     match root {
         Some(root) => format!("post at {at}, with reply_to {root}"),
@@ -774,8 +764,8 @@ pub(crate) fn manual(
          should not. A person's direct message always reaches you; between two agents a direct room is \
          as any other, so tag the agent you write to there. A reaction never reaches you. An answer in \
          a thread reaches the conversation of yours that spoke there last, while it is open.\n\
-         - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \
-         hear from it, and again when they change; follow them there.\n\
+         - Rules: the rules of a place that has some (a chat room's rules meta) reach you ahead of \
+         the first message you hear from it, and again when they change; follow them there.\n\
          - Programs: network_schema lists the programs that run, a program's ops and queries, \
          and one of them with an example to edit; network_query asks a program a query and \
          network_call sends it an op as account {number}. Before a kind of work you have not done \
@@ -804,7 +794,7 @@ struct Designation {
 }
 
 pub(crate) fn account_words(ctx: &QueryCtx, number: AccountNumber) -> String {
-    match conversations_contract::is_foreign(number) {
+    match is_foreign(number) {
         true => name_of(ctx, &Principal::Account(number)),
         false => format!("account {number}"),
     }
@@ -844,15 +834,17 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
     }
 }
 
-// a post reaches an agent from conversations' watch on every post (posted.rs), or before harness
-// watches them from the post's relations standing in for it; what attribution still brings is a
-// program's mention of the agent or the result it tells the agent
+// a post reaches an agent as posted.rs hears it; what the notifications role brings is a program's
+// mention of the agent or the result it tells the agent
 pub(crate) fn heard_as(
     ctx: &QueryCtx,
     program: &str,
     reason: &Reason,
 ) -> Result<Option<Heard>, Error> {
-    let from_conversations = ctx.same_program(program, conversations_contract::PROGRAM)?;
+    let from_conversations = match messaging_trait::seated(ctx) {
+        Some(seat) => ctx.same_program(program, &seat)?,
+        None => false,
+    };
     Ok(match reason {
         Reason::Mention if !from_conversations => Some(Heard::Mention),
         Reason::Result if !from_conversations => Some(Heard::Notice),
@@ -873,149 +865,62 @@ pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Result<Vec<String>, 
     Ok(places)
 }
 
-fn designation(
-    ctx: &QueryCtx,
-    change: &Change,
-    actor: &Principal,
-    heard: Heard,
-) -> Result<Designation, Error> {
-    let from_chat = ctx.same_program(&change.source.program, conversations_contract::PROGRAM)?
-        && change.source.object.kind() == conversations_contract::attributed::MESSAGE;
-    let message = match from_chat {
-        true => {
-            let asked = conversations_contract::Query::MessageById {
-                message_id: change.source.object.id().to_owned(),
-            };
-            match crate::reading::said_for(ctx, change.recipient, &asked)? {
-                conversations_contract::Reply::Message(row) => row,
-                other => {
-                    return Err(unexpected_reply(
-                        conversations_contract::PROGRAM,
-                        "MessageById",
-                        &other,
-                    ));
-                }
-            }
-        }
-        false => None,
-    };
-    let Some(row) = message else {
-        let Source { program, object } = &change.source;
-        let place = format!("{program}/{}/{}", object.kind(), object.id());
-        let resource = conversations_contract::Resource::new(program, object.kind(), object.id());
-        let asked = conversations_contract::Query::PlaceOf {
-            object: resource.clone(),
-        };
-        let post = match crate::reading::said_for(ctx, change.recipient, &asked) {
-            Ok(conversations_contract::Reply::Place(at)) => at,
-            _ => None,
-        };
-        let heard_at = post.clone().map(|at| Place::of(at, None).key());
-        let posted_in = post
-            .as_ref()
-            .map_or(program.as_str(), |at| at.resource.program.as_str());
-        let threads = takes_threads(ctx, posted_in)?;
-        let envelope = Envelope {
-            author: actor.clone(),
-            name: bare_name(ctx, actor),
-            client: None,
-            why: why_of(heard),
-            place: spot(ctx, change.recipient, resource, post),
-            seq: None,
-            thread: None,
-            threads,
-            text: String::new(),
-            names: None,
-        };
-        return Ok(Designation {
-            place,
-            heard_at,
-            envelope,
-            pictures: Vec::new(),
-            room: None,
-        });
-    };
-    said_in(ctx, row, change.recipient, actor, heard)
-}
-
-fn envelope_at(
-    ctx: &QueryCtx,
-    row: &conversations_contract::MsgRow,
-    actor: &Principal,
-    reader: AccountNumber,
-    why: HeardWhy,
-) -> Result<Envelope, Error> {
-    let address = crate::rooms::address(row)?;
-    Ok(Envelope {
+fn designation(ctx: &QueryCtx, change: &Change, actor: &Principal, heard: Heard) -> Designation {
+    let Source { program, object } = &change.source;
+    let resource = Resource::new(program, object.kind(), object.id());
+    let named = Address::of(resource.clone());
+    let described = crate::messages::described(ctx, &named).ok().flatten();
+    let (post, label) = described.map_or((None, None), |it| (Some(it.at), it.label));
+    let envelope = Envelope {
         author: actor.clone(),
         name: bare_name(ctx, actor),
         client: None,
-        why,
-        threads: takes_threads(ctx, &address.resource.program)?,
-        place: spot(ctx, reader, address.resource.clone(), Some(address)),
-        seq: Some(row.seq),
-        thread: row.thread,
-        text: heard_text(&row.blocks),
+        why: why_of(heard),
+        threads: post
+            .as_ref()
+            .is_some_and(|at| takes_threads(ctx, &at.resource)),
+        seq: None,
+        thread: None,
+        text: String::new(),
         names: None,
-    })
-}
-
-fn client_of(
-    ctx: &QueryCtx,
-    row: &conversations_contract::MsgRow,
-    reader: AccountNumber,
-) -> Result<Option<String>, Error> {
-    let asked = conversations_contract::Query::Clients {
-        resource: crate::rooms::address(row)?.resource,
-        seqs: vec![row.seq],
+        place: Spot {
+            resource,
+            post: post.clone(),
+            label,
+        },
     };
-    match crate::reading::said_for(ctx, reader, &asked) {
-        Ok(conversations_contract::Reply::Clients(clients)) => {
-            Ok(clients.into_iter().find_map(|(_, client)| client))
-        }
-        Ok(other) => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "Clients",
-            &other,
-        )),
-        Err(_) => Ok(None),
+    Designation {
+        place: format!("{program}/{}/{}", object.kind(), object.id()),
+        heard_at: post.map(|at| Place::of(at, None).key()),
+        envelope,
+        pictures: Vec::new(),
+        room: None,
     }
 }
 
-pub(crate) fn spot(
-    ctx: &QueryCtx,
-    reader: AccountNumber,
-    resource: conversations_contract::Resource,
-    post: Option<conversations_contract::Address>,
-) -> Spot {
-    let asked = conversations_contract::Query::Label {
-        resource: resource.clone(),
-    };
-    let label = match crate::reading::said_for(ctx, reader, &asked) {
-        Ok(conversations_contract::Reply::Label(label)) => label,
-        _ => None,
-    };
+pub(crate) fn spot(ctx: &QueryCtx, resource: Resource, post: Option<Address>) -> Spot {
+    let whole = Address::of(resource.clone());
+    let described = crate::messages::described(ctx, &whole).ok().flatten();
     Spot {
         resource,
         post,
-        label,
+        label: described.and_then(|described| described.label),
     }
 }
 
-pub(crate) fn takes_threads(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
-    let asked = conversations_contract::Query::Switches {
-        program: program.to_owned(),
-    };
-    match crate::place_names::ask(ctx, &asked)? {
-        conversations_contract::Reply::Switches(switches) => Ok(switches
-            .into_iter()
-            .any(|(switch, on)| matches!(switch, conversations_contract::Switch::Threads) && on)),
-        other => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "Switches",
-            &other,
-        )),
+fn spot_of(said: &Message) -> Spot {
+    let address = crate::rooms::address(said);
+    Spot {
+        resource: address.resource.clone(),
+        post: Some(address),
+        label: said.place.as_ref().and_then(|place| place.label.clone()),
     }
+}
+
+/// So too where its program answers nothing of it: a message posted there says it itself.
+fn takes_threads(ctx: &QueryCtx, resource: &Resource) -> bool {
+    let access = crate::messages::access(ctx, resource).ok().flatten();
+    access.flatten().is_none_or(|access| access.threads)
 }
 
 fn why_of(heard: Heard) -> HeardWhy {
@@ -1031,69 +936,82 @@ fn why_of(heard: Heard) -> HeardWhy {
 
 fn envelope_of(
     ctx: &QueryCtx,
-    row: &conversations_contract::MsgRow,
+    said: &Message,
     reader: AccountNumber,
     actor: &Principal,
     heard: Heard,
 ) -> Result<Envelope, Error> {
     Ok(Envelope {
-        client: client_of(ctx, row, reader)?,
-        names: named_by_notice(ctx, row, reader)?,
-        ..envelope_at(ctx, row, actor, reader, why_of(heard))?
+        author: actor.clone(),
+        name: bare_name(ctx, actor),
+        client: said.client.clone(),
+        why: why_of(heard),
+        threads: said.takes_threads(),
+        place: spot_of(said),
+        seq: Some(said.seq),
+        thread: said.thread(),
+        text: heard_text(&said.blocks),
+        names: named_by_notice(ctx, said, reader)?,
     })
 }
 
 fn said_in(
     ctx: &QueryCtx,
-    row: conversations_contract::MsgRow,
+    said: &Message,
     reader: AccountNumber,
     actor: &Principal,
     heard: Heard,
 ) -> Result<Designation, Error> {
-    let envelope = envelope_of(ctx, &row, reader, actor, heard)?;
-    let places = places_of(&crate::rooms::room(&row), row.thread)?;
+    let room = crate::rooms::room(said);
+    let envelope = envelope_of(ctx, said, reader, actor, heard)?;
+    let places = places_of(&room, said.thread())?;
     Ok(Designation {
-        place: Place::at(&crate::rooms::room(&row), None)?.key(),
+        place: Place::at(&room, None)?.key(),
         heard_at: places.first().cloned(),
         envelope,
-        pictures: pictures::of_message(&row.blocks, &crate::voices::of(ctx, reader, &row)?),
-        room: Some(crate::rooms::room(&row)),
+        pictures: pictures::of_message(&said.blocks, &crate::voices::of(ctx, &said.blocks)),
+        room: Some(room),
     })
 }
 
 fn named_by_notice(
     ctx: &QueryCtx,
-    row: &conversations_contract::MsgRow,
+    said: &Message,
     reader: AccountNumber,
 ) -> Result<Option<Named>, Error> {
-    let link = row.notice().and_then(|notice| notice.link.clone());
+    let link = said.notice().and_then(|notice| notice.link.clone());
     let Some(link) = link else {
         return Ok(None);
     };
     let Some((resource, seq)) = crate::covers::message_of(ctx, &link)? else {
         return Ok(None);
     };
-    let Some(named) = crate::reading::message_for(ctx, reader, resource, seq) else {
+    let Some(named) = crate::messages::said_at(ctx, reader, &resource, seq) else {
         return Ok(None);
     };
-    let address = crate::rooms::address(&named)?;
     Ok(Some(Named {
         name: bare_name(ctx, &named.author),
         author: named.author.clone(),
-        place: spot(ctx, reader, address.resource.clone(), Some(address)),
+        place: spot_of(&named),
         seq: named.seq,
-        text: crate::voices::text(ctx, reader, &named)?,
+        text: crate::voices::text(ctx, &named.blocks),
     }))
 }
 
 pub(crate) async fn attributed(ctx: Ctx, change: Box<Change>) -> Result<(), Error> {
-    let seat = notifications_contract::seated(ctx.env());
+    let seat = notifications_trait::seated(&ctx);
     let from_the_role = seat.is_some_and(|seat| ctx.sent_by(&seat).is_ok());
     if !from_the_role {
         return Err(unauthorized(
             "only the program at the notifications role delivers a change",
         ));
     }
+    concerned(ctx, change).await
+}
+
+/// Hears of a change that concerns an account, from the program at the notifications role.
+pub(crate) async fn concerned(ctx: Ctx, change: Box<Change>) -> Result<(), Error> {
+    crate::given::reported(&ctx, &change).await?;
     if heeded(&ctx, &change)?.is_none() {
         return Ok(());
     }
@@ -1128,26 +1046,6 @@ pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn posts_in(
-    ctx: &QueryCtx,
-    writes: &[crate::tools::Write],
-) -> Result<Vec<String>, Error> {
-    let mut posts = Vec::new();
-    for write in writes {
-        if !ctx.same_program(&write.target, conversations_contract::PROGRAM)? {
-            continue;
-        }
-        if let Ok(
-            conversations_contract::Op::Post { message_id, .. }
-            | conversations_contract::Op::PostText { message_id, .. },
-        ) = abi::decode::<conversations_contract::Op>(&write.payload)
-        {
-            posts.push(message_id);
-        }
-    }
-    Ok(posts)
-}
-
 pub(crate) fn own_posts(
     ctx: &ExecCtx,
     agent: AccountNumber,
@@ -1156,22 +1054,17 @@ pub(crate) fn own_posts(
     posts: &[String],
 ) {
     for message_id in posts {
-        let asked = conversations_contract::Query::MessageById {
-            message_id: message_id.clone(),
-        };
-        let Ok(conversations_contract::Reply::Message(Some(row))) =
-            crate::reading::said_for(ctx, agent, &asked)
-        else {
+        let Ok(Some(said)) = crate::messages::said_to(ctx, agent, message_id) else {
             continue;
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
-        let _ = crate::spoke_last::kept(ctx, agent, writer, &row);
-        let _ = crate::public_activity::posted(ctx, writer, &row);
+        let _ = crate::spoke_last::kept(ctx, agent, writer, &said);
+        let _ = crate::public_activity::posted(ctx, writer, &said);
     }
 }
 
 // who a change comes from and how its recipient hears it; none where it hears nothing of it, as of a
-// post, which conversations hands over itself
+// post, which posted.rs hears itself
 fn heeded(ctx: &QueryCtx, change: &Change) -> Result<Option<(Principal, Heard)>, Error> {
     let added = change.kind == Changed::Added;
     let actor = match &change.actor {
@@ -1209,24 +1102,24 @@ pub struct Taker {
 
 pub(crate) fn posted(
     ctx: &ExecCtx,
-    row: &conversations_contract::MsgRow,
+    said: &Message,
     actor: &Principal,
     takers: &[Taker],
 ) -> Result<Vec<Hearing>, Error> {
-    let told = Told::Posted(row);
+    let told = Told::Posted(said);
     let by_a_person = match actor {
         Principal::Account(author) => crate::posted::is_person(ctx, *author)?,
         Principal::Root => false,
     };
     let mut heard = Vec::new();
     for taker in takers {
-        let why = crate::hearing::taken(row, taker.account, by_a_person);
+        let why = crate::hearing::taken(said, taker.account, by_a_person);
         match running(ctx, taker.account)? {
             Some(agent) => {
                 let first_at = &taker.heard_first_at;
                 heard.push(take(ctx, &agent, &told, actor, why, first_at)?);
             }
-            None => take_outside(ctx, taker.account, row, actor, why)?,
+            None => take_outside(ctx, taker.account, said, actor, why)?,
         }
     }
     Ok(heard)
@@ -1236,33 +1129,33 @@ pub(crate) fn posted(
 fn take_outside(
     ctx: &ExecCtx,
     agent: AccountNumber,
-    row: &conversations_contract::MsgRow,
+    said: &Message,
     actor: &Principal,
     why: Heard,
 ) -> Result<(), Error> {
     let Some(keeps) = crate::external::open_one(ctx, agent)? else {
         return Ok(());
     };
-    let is_told = answers(ctx, agent, actor)? && crate::owed::owed_for(ctx, agent, row)?;
+    let is_told = answers(ctx, agent, actor)? && crate::owed::owed_for(ctx, agent, said)?;
     if !is_told {
-        return crate::owed::untold_outside(ctx, agent, row);
+        return crate::owed::untold_outside(ctx, agent, said);
     }
-    let envelope = envelope_of(ctx, row, agent, actor, why)?;
+    let envelope = envelope_of(ctx, said, agent, actor, why)?;
     let owed = crate::owed::next_id(ctx)?;
-    crate::owed::hold(ctx, owed, agent, row, &envelope, keeps)
+    crate::owed::hold(ctx, owed, agent, said, &envelope, keeps)
 }
 
 // what an agent hears, said in a post or by a program's change elsewhere
 enum Told<'a> {
     Attributed(&'a Change),
-    Posted(&'a conversations_contract::MsgRow),
+    Posted(&'a Message),
 }
 
 impl Told<'_> {
-    fn row(&self) -> Option<&conversations_contract::MsgRow> {
+    fn said(&self) -> Option<&Message> {
         match self {
             Told::Attributed(_) => None,
-            Told::Posted(row) => Some(row),
+            Told::Posted(said) => Some(said),
         }
     }
 
@@ -1274,42 +1167,25 @@ impl Told<'_> {
         heard: Heard,
     ) -> Result<Designation, Error> {
         match self {
-            Told::Attributed(change) => designation(ctx, change, actor, heard),
-            Told::Posted(row) => said_in(ctx, (*row).clone(), reader, actor, heard),
+            Told::Attributed(change) => Ok(designation(ctx, change, actor, heard)),
+            Told::Posted(said) => said_in(ctx, said, reader, actor, heard),
         }
     }
 
-    fn source(&self) -> (String, String, String) {
+    fn source(&self) -> String {
         match self {
             Told::Attributed(change) => {
                 let Source { program, object } = &change.source;
-                let (kind, id) = (object.kind().to_owned(), object.id().to_owned());
-                (program.clone(), kind, id)
+                format!("{program} {} {}", object.kind(), object.id())
             }
-            Told::Posted(row) => (
-                conversations_contract::PROGRAM.to_owned(),
-                conversations_contract::attributed::MESSAGE.to_owned(),
-                row.message_id.clone(),
-            ),
-        }
-    }
-
-    fn addressed(&self, ctx: &QueryCtx) -> Result<Option<conversations_contract::MsgRow>, Error> {
-        match self {
-            Told::Attributed(change) => posted_row(ctx, change),
-            Told::Posted(row) => Ok(Some((*row).clone())),
+            Told::Posted(said) => format!("message {}", said.message_id),
         }
     }
 }
 
 /// What `by` tells an agent about a place, heard as a notice there.
-pub(crate) fn notice_at(
-    ctx: &QueryCtx,
-    place: Spot,
-    by: &Principal,
-    text: String,
-) -> Result<Body, Error> {
-    let threads = takes_threads(ctx, &place.resource.program)?;
+pub(crate) fn notice_at(ctx: &QueryCtx, place: Spot, by: &Principal, text: String) -> Body {
+    let threads = takes_threads(ctx, &place.resource);
     let envelope = Envelope {
         author: by.clone(),
         name: bare_name(ctx, by),
@@ -1323,22 +1199,21 @@ pub(crate) fn notice_at(
         names: None,
     };
     let via = Via::Heard;
-    Ok(Body::Heard {
+    Body::Heard {
         items: vec![HeardInput { envelope, via }],
-    })
+    }
 }
 
 pub(crate) fn start_given(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
-    resource: conversations_contract::Resource,
+    resource: Resource,
     by: &Principal,
     heard_at: String,
     text: String,
 ) -> Result<(), Error> {
-    let post = conversations_contract::Address::of(resource.clone());
-    let place = spot(ctx, thread.agent, resource, Some(post));
-    let body = notice_at(ctx, place, by, text)?;
+    let place = spot(ctx, resource.clone(), Some(Address::of(resource)));
+    let body = notice_at(ctx, place, by, text);
     crate::turns::say_from_activity(ctx, thread, body, Vec::new(), Some(heard_at))?;
     THREADS.put(ctx, &thread.id, thread);
     resume::heard(ctx, thread.id)
@@ -1347,7 +1222,7 @@ pub(crate) fn start_given(
 fn heard_there(
     ctx: &ExecCtx,
     agent: &Agent,
-    row: Option<&conversations_contract::MsgRow>,
+    said: Option<&Message>,
     heard_first_at: &[String],
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
     if keeps_one(ctx, &agent.path) {
@@ -1355,10 +1230,10 @@ fn heard_there(
     }
     let mut threads = heard_first_at.to_vec();
     let mut around = Vec::new();
-    if let Some(row) = row {
-        let room = crate::rooms::room(row);
+    if let Some(said) = said {
+        let room = crate::rooms::room(said);
         around = places_of(&room, None)?;
-        if let Some(root) = row.thread {
+        if let Some(root) = said.thread() {
             threads.push(Place::at(&room, Some(root))?.key());
         }
     }
@@ -1387,8 +1262,8 @@ fn take(
             ..Hearing::default()
         });
     }
-    let row = told.row();
-    let at_its_place = heard_there(ctx, agent, row, heard_first_at)?;
+    let said = told.said();
+    let at_its_place = heard_there(ctx, agent, said, heard_first_at)?;
     let Designation {
         place,
         heard_at,
@@ -1396,13 +1271,16 @@ fn take(
         pictures,
         room,
     } = told.designation(ctx, agent.number, actor, why)?;
-    let review = match row {
-        Some(row) => crate::conversations::review_requested(ctx, agent, row, actor)?,
+    let asked = match said {
+        Some(said) => crate::conversations::asked_there(ctx, agent, said, actor)?,
         None => None,
     };
-    let bound = review.or(at_its_place);
-    let owes = match row {
-        Some(row) => crate::owed::owed_for(ctx, agent.number, row)?,
+    let bound = match (asked.or(at_its_place), said) {
+        (None, Some(said)) => crate::conversations::kept_apart(ctx, agent, said, actor)?,
+        (bound, _) => bound,
+    };
+    let owes = match said {
+        Some(said) => crate::owed::owed_for(ctx, agent.number, said)?,
         None => false,
     };
     let owed = match owes {
@@ -1410,15 +1288,15 @@ fn take(
         false => None,
     };
     let (mut thread, reached, covered) = or_canonical(ctx, agent, bound, place)?;
-    if let Some(row) = row
-        && crate::covers::told_already(ctx, &thread, row, covered)?
+    if let Some(said) = said
+        && crate::covers::told_already(ctx, &thread, said, covered)?
     {
         return Ok(Hearing::default());
     }
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
-    let via = match (owed, row) {
-        (Some(owed), Some(row)) => {
-            crate::owed::hold(ctx, owed, agent.number, row, &envelope, thread.id)?;
+    let via = match (owed, said) {
+        (Some(owed), Some(said)) => {
+            crate::owed::hold(ctx, owed, agent.number, said, &envelope, thread.id)?;
             Via::Owed {
                 owed,
                 wait: None,
@@ -1466,29 +1344,7 @@ struct Undelivered {
     agent: AccountNumber,
     conversation: u64,
     message_id: String,
-    notify: conversations_contract::Op,
-}
-
-fn posted_row(
-    ctx: &QueryCtx,
-    change: &Change,
-) -> Result<Option<conversations_contract::MsgRow>, Error> {
-    let from_chat = ctx.same_program(&change.source.program, conversations_contract::PROGRAM)?
-        && change.source.object.kind() == conversations_contract::attributed::MESSAGE;
-    if !from_chat {
-        return Ok(None);
-    }
-    let asked = conversations_contract::Query::MessageById {
-        message_id: change.source.object.id().to_owned(),
-    };
-    match crate::reading::said_for(ctx, change.recipient, &asked)? {
-        conversations_contract::Reply::Message(row) => Ok(row),
-        other => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "MessageById",
-            &other,
-        )),
-    }
+    notify: Post,
 }
 
 // who an agent answers is identity's to say; what it did not answer still leaves a trace
@@ -1507,32 +1363,31 @@ fn dropped(
         // there is left without a notice, or each such message would add one
         Heard::Thread | Heard::Agents | Heard::Turn => return Ok((None, None)),
     };
-    let (program, kind, id) = told.source();
     let from = from_whom(ctx, actor);
     let mut text = format!(
-        "dropped {what} from {from} ({program} {kind} {id}): this agent doesn't answer it (identity: Hears)"
+        "dropped {what} from {from} ({}): this agent doesn't answer it (identity: Hears)",
+        told.source()
     );
     let addressed = match heard {
-        Heard::Mention | Heard::Direct => told.addressed(ctx)?,
+        Heard::Mention | Heard::Direct => told.said(),
         _ => None,
     };
-    let notify = match (&addressed, actor) {
-        (Some(row), Principal::Account(author)) => Some(not_delivered(agent, *author, row, &id)?),
+    let notify = match (addressed, actor) {
+        (Some(said), Principal::Account(author)) => Some(not_delivered(ctx, agent, *author, said)?),
         _ => None,
     };
     let direct = addressed.filter(|_| heard == Heard::Direct);
     let mut reported = None;
-    if let Some(row) = direct {
+    if let Some(said) = direct {
         let line = format!(
             "agent {} dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Hears):\n{}",
             name_and_number(&agent.name, agent.number),
-            crate::rooms::room(&row),
-            row.seq,
-            crate::voices::text(ctx, agent.number, &row)?
+            crate::rooms::room(said),
+            said.seq,
+            crate::voices::text(ctx, &said.blocks)
         );
-        let at = crate::rooms::address(&row)?.resource;
-        resume::dropped(ctx, (agent.manager, agent.number), at, line)?;
         let manager = agent.manager;
+        resume::dropped(ctx, manager, agent.number, said, line)?;
         reported = Some(manager);
         text.push_str(&format!(
             "; its text went to this agent's manager, account {manager}"
@@ -1542,10 +1397,10 @@ fn dropped(
     let mut row = conversation(ctx, agent, &place)?;
     say(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, &row);
-    let undelivered = notify.map(|notify| Undelivered {
+    let undelivered = notify.map(|(message_id, notify)| Undelivered {
         agent: agent.number,
         conversation: row.id,
-        message_id: id,
+        message_id,
         notify,
     });
     Ok((reported, undelivered))
@@ -1558,8 +1413,7 @@ async fn tell_author(ctx: &Ctx, undelivered: Undelivered) -> Result<(), Error> {
         message_id,
         notify,
     } = undelivered;
-    let carried = ctx.carry_raw_as(agent, conversations_contract::PROGRAM, abi::encode(&notify));
-    let refusal = match carried.await {
+    let refusal = match messaging_trait::post_as(ctx, agent, notify).await {
         Ok(_) => return Ok(()),
         Err(refusal) => refusal,
     };
@@ -1578,31 +1432,28 @@ async fn tell_author(ctx: &Ctx, undelivered: Undelivered) -> Result<(), Error> {
 pub(crate) const UNDELIVERED: &str = "delivery";
 
 fn not_delivered(
+    ctx: &QueryCtx,
     agent: &Agent,
     author: AccountNumber,
-    row: &conversations_contract::MsgRow,
-    message_id: &str,
-) -> Result<conversations_contract::Op, Error> {
-    let notice = conversations_contract::Notice {
+    said: &Message,
+) -> Result<(String, Post), Error> {
+    let message_id = said.message_id.clone();
+    let notice = Notice {
         kind: UNDELIVERED.into(),
         group: format!("undelivered {} {message_id}", agent.number),
-        subject: format!("message {} to {}", row.seq, agent.name),
-        link: ducklink::path(
-            chat_contract::PROGRAM,
-            &[&crate::rooms::room(row), &row.seq.to_string()],
-        ),
-        status: conversations_contract::message::Status::Failed,
+        subject: format!("message {} to {}", said.seq, agent.name),
+        link: crate::messages::link(ctx, said),
+        status: Status::Failed,
         detail: format!(
             "{} doesn't take messages from you (identity: Hears), so it never read this one",
             name_and_number(&agent.name, agent.number)
         ),
         concerns: vec![author],
     };
-    Ok(conversations_contract::Op::Notify {
-        at: crate::rooms::thread_at(crate::rooms::address(row)?, Some(crate::hearing::root(row))),
-        message_id: format!("undelivered-{}-{message_id}", agent.number),
-        notice,
-        by: None,
-        text: None,
-    })
+    let at = crate::rooms::thread_at(
+        crate::rooms::address(said),
+        Some(crate::hearing::root(said)),
+    );
+    let id = format!("undelivered-{}-{message_id}", agent.number);
+    Ok((message_id, crate::messages::notice(ctx, &at, id, notice)?))
 }

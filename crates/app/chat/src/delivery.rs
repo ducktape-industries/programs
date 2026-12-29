@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, kernel, unauthorized};
 
 use abi::Refusal;
 use conversations_contract::Undone;
-use crosspond_contract as role;
+use crosspond_trait::Delivery;
 use store::{PageRequest, PageResponse};
 
 use crate::linked::by_crosspond;
@@ -25,7 +25,7 @@ pub(crate) enum Sent {
 }
 
 pub(crate) fn told(channel_id: &str, sent: &Sent) -> Option<Vec<u8>> {
-    let delivery = role::Delivery {
+    let delivery = Delivery {
         to: 0,
         seq: 0,
         result: Ok(Vec::new()),
@@ -70,7 +70,7 @@ pub(crate) fn delivered(
     ctx: &ExecCtx,
     channel_id: String,
     sent: Sent,
-    delivery: role::Delivery,
+    delivery: Delivery,
 ) -> Result<(), Error> {
     if by_crosspond(ctx).is_none() {
         return Err(unauthorized(
@@ -119,12 +119,11 @@ pub(crate) fn became(
         }
         Sent::News(undone) => {
             if let (Some(undone), Err(why)) = (undone, result) {
-                let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
                 let refused = conversations_contract::Op::NewsRefused {
                     resource: crate::discussed::resource(channel_id),
                     undone,
                     why,
-                    told: crate::sealing::has_told(ctx, &crosspond, link)?,
+                    told: crate::sealing::has_told(ctx, link)?,
                 };
                 crate::discussed::send(ctx, &refused);
             }

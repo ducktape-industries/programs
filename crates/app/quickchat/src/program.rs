@@ -1,10 +1,9 @@
-//! The program: one match over every op and one over every query, each handed to its rule; at
-//! init it registers its hooks with conversations and turns threads off there.
+//! The program: one match over every op and one over every query, each handed to its rule.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::discussed::{discussable, hearing, label, may_post, register};
+use crate::discussed::{access, label, may_post};
 use crate::rules::{ask, ask_aside, link_previews, listed, mine, open, quickchat, retitle, titles};
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -19,10 +18,13 @@ impl Program for Quickchat {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM, harness_contract::PROGRAM],
-        roles: &[],
+        programs: &[],
+        roles: &[messaging_trait::NAME],
         halo: None,
     };
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Quickchat: resource_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -33,17 +35,11 @@ impl Program for Quickchat {
         Tools::of::<Op, Query>()
     }
 
-    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        register(ctx);
+    fn init(_ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         Ok(())
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        register(upgrade.ctx());
         Ok(())
     }
 
@@ -62,10 +58,8 @@ impl Program for Quickchat {
                 message_id,
                 blocks,
             } => ask_aside(ctx, agent, message_id, blocks).map(|_| ()),
-            Op::Register => {
-                register(ctx);
-                Ok(())
-            }
+            #[allow(deprecated)]
+            Op::Register => Ok(()),
         }
     }
 
@@ -78,12 +72,17 @@ impl Program for Quickchat {
                 quickchats,
             } => Reply::Listed(listed(ctx, account, &quickchats)?),
             Query::Titles { quickchats } => Reply::Titles(titles(ctx, &quickchats)?),
-            Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
+            Query::Discussable { kind, id } => {
+                Reply::Discussable(access(ctx, &kind, &id)?.map(Into::into))
+            }
             Query::MayPost { kind, id, sender } => {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
             }
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
-            Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
+            Query::Hearing { kind, id } => {
+                let access = access(ctx, &kind, &id)?;
+                Reply::Hearing(access.and_then(|access| access.hearing))
+            }
             Query::LinkPreviews(ask) => Reply::LinkPreviews(link_previews(ctx, ask)?),
         })
     }

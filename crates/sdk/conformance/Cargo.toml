@@ -20,7 +20,7 @@ programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-contract = { path = "../../system/halo/contract" }
-sessions-contract = { path = "../../app/sessions/contract" }
+sessions-trait = { path = "../../traits/sessions" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }

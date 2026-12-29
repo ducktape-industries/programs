@@ -26,7 +26,7 @@ impl Heard {
     /// Each address it happened at, with every path above it that somebody may listen at.
     pub fn places(&self) -> impl Iterator<Item = (&Path, Path)> {
         self.addresses.iter().flat_map(|address| {
-            let above = subscriptions_contract::lineage(address).unwrap_or_default();
+            let above = subscriber_trait::lineage(address).unwrap_or_default();
             above.into_iter().map(move |path| (address, path))
         })
     }

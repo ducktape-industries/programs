@@ -1197,6 +1197,11 @@
               13,
               "Close",
               "Op__Close"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -3358,6 +3363,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ]
+          ]
         }
       }
     ],

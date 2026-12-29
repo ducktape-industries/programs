@@ -4,7 +4,7 @@
 use ::program::{AccountNumber, ExecCtx, is_id};
 use scheduler_contract::run_apart;
 use store::ends::WaitEnd;
-use subscriptions_contract::{Announced, Op, seated};
+use subscriptions_trait::{Announced, announcement};
 
 use crate::{Change, ChangeEnded, ENDED_KIND, Pending, SCHEDULED_KIND, Why, address_of, name_in};
 
@@ -57,9 +57,6 @@ pub(crate) fn end(path: &[String]) -> Option<WaitEnd> {
 }
 
 fn announce(ctx: &ExecCtx, change: &Change, said: Announced) {
-    let Some(subscriptions) = seated(ctx.env()) else {
-        return;
-    };
     let programs = &ctx.env().program;
     let names = change.names().into_iter();
     let addresses: Vec<String> = names
@@ -69,7 +66,9 @@ fn announce(ctx: &ExecCtx, change: &Change, said: Announced) {
         return;
     }
     let announced = Announced { addresses, ..said };
-    run_apart(ctx, subscriptions, abi::encode(&Op::Announce(announced)));
+    if let Some((subscriptions, announce)) = announcement(ctx, announced) {
+        run_apart(ctx, subscriptions, announce);
+    }
 }
 
 fn words(ended: &ChangeEnded) -> String {

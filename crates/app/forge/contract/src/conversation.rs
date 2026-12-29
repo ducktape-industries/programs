@@ -1,6 +1,6 @@
 use crate::CHANGE_KIND;
 use crate::valid_repo_name;
-use conversations_contract::Resource;
+use resource_trait::Resource;
 
 pub const NOTICE: &str = "change";
 

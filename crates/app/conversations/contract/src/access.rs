@@ -1,5 +1,6 @@
-//! What a resource's program tells conversations about a resource (whether it exists, who reads
-//! and posts in its conversation, the group it is sealed to), the hooks it registered (each a variant
+//! What a program that shares a conversation's keeping with this one tells it of a resource (the
+//! group it is sealed to, whether it hears each post, whether its older history still moves here),
+//! and what one built before the `resource` trait does: the hooks it registered (each a variant
 //! tag of its own Op or Query read raw as `[tag] ++ borsh(fields)`), its switches, and what it is told.
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -8,77 +9,7 @@ use serde::{Deserialize, Serialize};
 use ::program::{AccountNumber, Principal};
 
 use crate::{Block, Notice};
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub enum Readers {
-    Anyone,
-    Peers(Vec<AccountNumber>),
-}
-
-impl Readers {
-    pub fn admit(&self, account: AccountNumber) -> bool {
-        match self {
-            Readers::Anyone => true,
-            Readers::Peers(peers) => peers.contains(&account),
-        }
-    }
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub enum Posting {
-    Anyone,
-    Asked,
-    Closed,
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Access {
-    pub readers: Readers,
-    pub group: Option<Vec<u8>>,
-    pub posting: Posting,
-    pub hears_posts: bool,
-    pub moving: bool,
-}
-
-impl Access {
-    pub const OPEN: Access = Access {
-        readers: Readers::Anyone,
-        group: None,
-        posting: Posting::Anyone,
-        hears_posts: false,
-        moving: false,
-    };
-}
+pub use resource_trait::before::{Access, Linked};
 
 #[derive(
     BorshSerialize,
@@ -124,23 +55,6 @@ pub struct Hooks {
     Deserialize,
     Debug,
     Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Linked {
-    pub kind: String,
-    pub id: String,
-    pub seq: Option<u64>,
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
     Copy,
     PartialEq,
     Eq,
@@ -163,22 +77,6 @@ impl Switch {
             Switch::Threads => true,
         }
     }
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Label {
-    pub title: String,
-    pub path: Vec<String>,
 }
 
 #[derive(
@@ -342,48 +240,6 @@ impl Written {
             event,
         })
     }
-}
-
-/// A post at any resource as a program watching every post is told it: where, which message, who
-/// wrote it, the seq of its thread's first message, whom it mentions, and whether it is a notice.
-/// Its blocks stay in conversations.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Posted {
-    pub resource: crate::Resource,
-    pub seq: u64,
-    pub message_id: String,
-    pub author: Principal,
-    pub thread: Option<u64>,
-    pub mentions: Vec<AccountNumber>,
-    pub notice: bool,
-}
-
-/// Who may post at `resource` may have changed: whether `account` still may, or, with none,
-/// whether anyone there still may.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct AccessChanged {
-    pub resource: crate::Resource,
-    pub account: Option<AccountNumber>,
 }
 
 #[derive(

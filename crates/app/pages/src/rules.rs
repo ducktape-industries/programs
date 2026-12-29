@@ -498,7 +498,7 @@ fn land<T>(
     for (block, stood) in touched.each() {
         let stands = BLOCKS.get(ctx, &(page, block))?;
         let (before, after) = (mentions_in(stood), mentions_in(stands.as_ref()));
-        notes::tell_block_mentions(ctx, sender, (page, block), row.seq, &before, &after)?;
+        notes::tell_block_mentions(ctx, sender, (page, block), &before, &after)?;
     }
     let event = Event {
         seq: row.seq,

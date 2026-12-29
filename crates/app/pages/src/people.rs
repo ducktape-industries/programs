@@ -2,10 +2,10 @@
 //! their block in, which only a page everyone reads has, and who keeps their own place to themselves.
 use ::program::live;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, WHOEVER_ASKED, invalid, wrong_state};
-use hierarchy_contract::keeping::Keeper;
 use identity_contract::AsksAccount as _;
 use pages_contract::PageId;
 use pages_contract::presence::{Presence, grant};
+use personal_trait::keeping::Keeper;
 
 use crate::rules;
 use crate::state::{HIDDEN, KEEPERS, PAGES};

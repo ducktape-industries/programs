@@ -3,7 +3,7 @@
 //! what whoever hears of it spends never undoes what was counted.
 use ::program::{AccountNumber, ExecCtx, QueryCtx};
 use scheduler_contract::run_apart;
-use subscriptions_contract::{Announced, Op, seated};
+use subscriptions_trait::{Announced, announcement};
 
 use crate::{
     AGREED, BACK, BREAK, BROKEN, Break, ENDED, Over, PROPOSED, Promise, PromiseId, Stamp, Tally,
@@ -15,7 +15,7 @@ pub(crate) fn address(ctx: &QueryCtx, path: &[&str]) -> Option<String> {
 
 /// The whole link of an address here, its network's name and salt included.
 pub(crate) fn link(ctx: &QueryCtx, address: &str) -> Option<String> {
-    let chain = conversations_contract::this_chain(ctx)?;
+    let chain = crosspond_trait::this_chain(ctx)?;
     ducklink::on_chain(&chain.authority(), address)
 }
 
@@ -28,14 +28,16 @@ pub(crate) fn of_a_break(ctx: &QueryCtx, promise: PromiseId, n: u64) -> Option<S
 }
 
 fn announce(ctx: &ExecCtx, address: Option<String>, said: Announced) {
-    let Some((subscriptions, address)) = seated(ctx.env()).zip(address) else {
+    let Some(address) = address else {
         return;
     };
     let said = Announced {
         addresses: vec![address],
         ..said
     };
-    run_apart(ctx, subscriptions, abi::encode(&Op::Announce(said)));
+    if let Some((subscriptions, announce)) = announcement(ctx, said) {
+        run_apart(ctx, subscriptions, announce);
+    }
 }
 
 fn of(kind: &str, by: Option<AccountNumber>, text: String) -> Announced {

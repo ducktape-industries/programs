@@ -51,7 +51,7 @@ where
     P::Reply: borsh::BorshSchema,
 {
     ends::<P>()?;
-    let (schema, tools) = tools::sections_of(&schema::interface::<P>(), &P::tools())?;
+    let (schema, tools) = tools::sections_of(&schema::interface::<P>(), &schema::tools::<P>())?;
     let written = PARTS.map(|part| {
         let bytes = match part {
             SCHEMA => schema.clone(),

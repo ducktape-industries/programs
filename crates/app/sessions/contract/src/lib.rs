@@ -1,11 +1,9 @@
 //! The sessions program's interface: its ops and queries over the sessions abi::session describes.
 mod rules;
-pub mod turns;
 
 use abi::BlobId;
 pub use abi::session::*;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::live::{self, Grant};
 pub use rules::PROGRAM;
 
 /// The sessions role's ops.
@@ -98,48 +96,6 @@ pub enum Reply {
     /// The last node's failure to run the code the session's program runs now, while no node
     /// leads it.
     Failure(Option<Failure>),
-}
-
-/// What the node leading a room's session does there, acting as the room's program: publish the
-/// session's state and hear every player's inputs.
-pub fn leading() -> Grant {
-    Grant {
-        publish: vec![STATE_TRACK.into()],
-        subscribe: vec![format!("{INPUT_TRACKS}/*")],
-    }
-}
-
-/// Declares `room`'s session to the sessions role, or ends it with `None`, and grants the
-/// program's own account, which the leading node acts as, what [`leading`] names in the room.
-pub fn declare(
-    ctx: &program::ExecCtx,
-    room: impl Into<String>,
-    declared: Option<Declared>,
-) -> Result<(), program::Error> {
-    let room = room.into();
-    let role = ctx.env().role(abi::role::SESSIONS)?.clone();
-    let own = own_account(ctx)?;
-    match declared {
-        Some(_) => live::grant(ctx, &room, Some(own), leading()),
-        None => live::revoke(ctx, &room, Some(own)),
-    }
-    ctx.emit(role, &Op::Declare { room, declared }, program::Reply::None);
-    Ok(())
-}
-
-pub fn own_account(ctx: &program::ExecCtx) -> Result<u64, program::Error> {
-    use identity_contract::{Query, Reply};
-    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Query::OfProgram {
-        program: ctx.env().program.clone(),
-    };
-    match ctx.query::<Query, Reply>(role.clone(), &asked)? {
-        Reply::Number(Some(account)) => Ok(account),
-        Reply::Number(None) => Err(program::not_found(
-            "this program holds no account to lead its sessions as",
-        )),
-        other => Err(program::unexpected_reply(&role, "Account", &other)),
-    }
 }
 
 #[test]

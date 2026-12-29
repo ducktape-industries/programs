@@ -10,6 +10,7 @@ use conversations_contract::{
     Written,
 };
 use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
+use resource_trait::{Address, Described, To, What};
 
 use crate::state::{CHANNELS, MEMBERS};
 use identity_contract as role;
@@ -348,6 +349,74 @@ pub(crate) fn may_post(
         .into_iter()
         .filter(|peer| *peer != author);
     Ok(ctx.those_who_block(author, peers)?.is_empty())
+}
+
+/// As `resource` asks of a room; conversations, which chat shares the keeping of a room with, asks
+/// `discussable` instead, for the room's group and whether it is still moving over.
+pub(crate) fn access(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+) -> Result<Option<resource_trait::Access>, Error> {
+    let Some(shared) = discussable(ctx, kind, id)? else {
+        return Ok(None);
+    };
+    let meta = crate::queries::channel(ctx, &id.to_owned())?.map(|room| room.meta);
+    let rules = meta.and_then(|meta| meta.get(chat_contract::RULES).cloned());
+    Ok(Some(resource_trait::Access {
+        readers: shared.readers,
+        posting: shared.posting,
+        hearing: hearing(ctx, kind, id)?,
+        rules,
+        ..resource_trait::Access::OPEN
+    }))
+}
+
+pub(crate) fn admits(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    to: To,
+    who: Vec<Principal>,
+) -> Result<Vec<Principal>, Error> {
+    let shared = discussable(ctx, kind, id)?;
+    let is_closed = shared.is_none_or(|room| room.posting == Posting::Closed);
+    if to == To::Post && is_closed {
+        return Ok(Vec::new());
+    }
+    let mut admitted = Vec::new();
+    for one in who {
+        let accounts = one.account().into_iter().collect();
+        let is_let = match to {
+            To::Post => may_post(ctx, kind, id, &one)?,
+            To::TakePart => !in_room(ctx, kind, id, accounts).is_empty(),
+            To::BeNamed => !nameable(ctx, kind, id, accounts)?.is_empty(),
+            To::Answer => true,
+        };
+        if is_let {
+            admitted.push(one);
+        }
+    }
+    Ok(admitted)
+}
+
+pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
+    let (kind, id, seq) = match what {
+        What::Object { kind, id, part } if part.is_empty() => (kind, id, None),
+        What::Object { .. } => return Ok(None),
+        What::Link { tail } => match link(&tail) {
+            Some(linked) => (linked.kind, linked.id, linked.seq),
+            None => return Ok(None),
+        },
+    };
+    let label = label(ctx, &kind, &id)?;
+    let env = ctx.env();
+    let program = env.program.as_str();
+    Ok(label.map(|label| Described {
+        at: Address::of(resource_trait::Resource::new(program, &kind, &id)),
+        seq,
+        label: Some(label),
+    }))
 }
 
 pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {

@@ -53,7 +53,7 @@ fills it states it.
 A program states the roles it fills in its own code, beside what it needs (`ducktape.requires`), so
 whoever holds the code knows them: a founding, an update from another network, a person adding it. A
 protocol role (`crosspond/<name>`) is stated once, by the versions the program speaks there
-(`Program::CROSSPOND`), and any other in `Program::FILLS`, which does not compile naming a protocol
+(`Program::CROSSPOND`), a trait's by the program implementing it (`Program::IMPLEMENTS`, below), and any other in `Program::FILLS`, which does not compile naming a protocol
 role. A protocol role starts closed to every linked network and is opened link by link (crosspond's
 `Port`), unless the program's code states in the same section that it takes the role from every link
 (crosspond README, "Protocol roles and carrying blobs"). Each `[[programs]]` entry of the founding file
@@ -71,6 +71,50 @@ roles = ["validators"]
 id = "activity"
 code = "activity.wasm"
 ```
+
+## Traits: what programs of one network ask each other
+
+A program that needs something done (a file committed, a notice sent, a model asked) asks a **trait**
+for it, never the program that does it today. Each trait is a crate under `crates/traits`
+(`files-trait`): its `Op`, `Query` and `Reply`, a Rust trait a program implements to take them, and
+every version of the three as a committed record. A trait has the name of the role whose program is
+asked (`files`). One whose `Within::IS_ROLE` is false is asked instead of whichever program an address
+names, as `resource` is of the program that keeps the page or the room.
+
+- **To implement one**, a program links the crate, writes its Rust trait and names it in
+  `Program::IMPLEMENTS` (`program::implements!`). A role's trait is a role it fills from then on, so
+  `FILLS` need not repeat it. The program's own `Op` and `Query` stay what its view and the app
+  speak: a call by a trait is told from them by its first bytes and never reaches them. A trait whose
+  work takes more than a block hands its `Ctx` over to be awaited with, and only an `Awaiting` program
+  may wait there. A call by a trait does not pass the first line of the program's `execute`, so the
+  SDK refuses one signed by a key on no account for every program (`implements::take`).
+- **To ask one**, a program links the crate, says so once (`const ASKS = program::asks!()`, without
+  which `calls!()` does not compile) and calls the crate's functions. It links no `-contract` of the
+  program that answers.
+- **A trait only grows**, at its end, as a protocol does. What a program was built before it answers
+  with `UNSUPPORTED`, and so does one that has no such thing to offer: whoever asks handles that.
+- **Who hears what a role's program announces** subscribes at the role
+  (`subscriptions_trait::Place::Role`), not at the address of the program that fills it today, so it
+  goes on hearing whichever program the vote gives the role to. An address names one thing of one
+  program, and stays that program's.
+- **`programs` holds the two together** as a change is scheduled. An asker is taken where the program
+  that fills the role speaks one of the versions it knows, whatever later one it was built with, so
+  nothing is refused over an op it may never send. An empty role refuses nobody, and is then filled
+  only by a program those already running can ask. The program that fills a role goes back to code
+  without the trait while nobody asks it by that, and no longer once somebody does.
+- **Code says it where updates are judged**, so a network installs an asker only once the program it
+  asks answers by that trait, in whatever order updates reach it and with nobody minding it. A
+  program's interface names the traits it implements under one more op, `ByTrait`, whose tag is the
+  byte a call by a trait opens with, and `calls!()` names the role of each trait the program asks,
+  with an interface of that op alone. To whoever compares the two (release, the Software page,
+  `deploy_check`), a trait that is not implemented is an op nobody reads. A role the asker cannot do
+  without stands in its `REQUIRES` too, or a network where nothing fills it installs the asker.
+
+A `<program>-contract` is therefore what a program's own view and the app speak. A program links
+another's only where the two are one thing in two parts, as forge and forge-ci are, or for as long
+as it still ends work that an earlier code of its own began by the other's name, as compute does with
+forge-ci's checks. The pairs that do, each with its reason, stand in
+`crates/sdk/founding/tests/calls.rs`, which fails on any other, and on one that is there no longer.
 
 The roles are a table, not a fixed set of fields: `abi::Roles` maps a role's
 name to its program, and the names core knows are constants in `abi::role`. A new
@@ -145,11 +189,10 @@ avatar, bio); the `Control` is who acts as it:
   the account's actions and hands it `config`, text only that program gives
   a meaning: harness reads it as the path of the agent's configuration file
   in `files`. While the account is active, the program at the `notifications`
-  role (`attribution`; the role's name and interface are
-  `crates/app/attribution/contract`'s) hands every change
-  about it to the program `calls` names, once that program registered with
-  it (`Register { deliver }`); a change about any other account reaches no
-  program. Its `category` says what it is for: `Agent`, `Computer` for the
+  role announces every change about it, for that account alone to read, and
+  the program `calls` names hears it by a subscription
+  (`crates/traits/notifications`, `hears_at`); a change about any other
+  account is announced to no one. Its `category` says what it is for: `Agent`, `Computer` for the
   account a computer of this network alone acts as, with its own key, or
   `Resource` for the account of a resource a program keeps
   (`ResourceAccount`), such as a collective. Identity itself tells a computer's
@@ -253,8 +296,9 @@ the access program asks the program `ProgramCall::Resource(key)` (through
 the host op `HostOp::Resource { program, key }`, `ctx.resource(program,
 key)` in `program`), and the program answers `Resource { owner, default }`
 (`owner: Option<Party>`, `default: Option<Ownership>`) from facts it
-already stores. A program writes these in `Program::access` and
-`Program::resource`.
+already stores. A program writes these in `Program::access`,
+`Program::access_by_trait` for a call made through a trait it implements (the needs of its own op
+that does the same), and `Program::resource`.
 
 A list is an `Ownership`: `Owner` (the key's owner alone), `Listed(parties)`
 (the owner and the parties listed, each a `Party::Account(number)` or a
@@ -652,7 +696,8 @@ or who manages the active program account it sits on.
   accepted the operation: valset keeps what became of it, and `Decision { motion }` answers it
   (sent, applied, or refused with its code and why) with the block of the last vote that passed
   it. The voting views, founding and `ducktape vote` read that, never the order of the receipts
-  under the vote. valset also tells the program that fills the `approvals` role, which closes the
+  under the vote. valset announces it at the vote's link
+  (`VoteEnd`), and the program that fills the `approvals` role, hearing it, closes the
   requests that asked for that vote.
   Removing a member clears the open motions that name it,
   and the last validator is neither demoted nor removed.

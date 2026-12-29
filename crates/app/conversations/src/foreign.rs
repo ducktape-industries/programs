@@ -4,7 +4,7 @@ use ::program::{Error, QueryCtx, unexpected_reply};
 pub use conversations_contract::foreign::*;
 
 use crate::{AccountNumber, LinkId};
-use crosspond_contract as role;
+use crosspond_trait::Which;
 
 fn only<T: Copy>(held: &[T]) -> Option<T> {
     match held {
@@ -14,18 +14,12 @@ fn only<T: Copy>(held: &[T]) -> Option<T> {
 }
 
 pub(crate) fn link_called(ctx: &QueryCtx, called: &str) -> Result<Option<LinkId>, Error> {
-    let Some(crosspond) = crosspond(ctx) else {
+    if crosspond_trait::seated(ctx).is_none() {
         return Ok(None);
-    };
-    let asked = role::Query::LinkedAs {
-        called: called.into(),
-        after: None,
-        limit: Some(2),
-    };
-    match ask(ctx, &crosspond, &asked)? {
-        role::Reply::Linked { links, .. } => Ok(only(&links)),
-        other => Err(unexpected_reply(&crosspond, "LinkedAs", &other)),
     }
+    let called = Which::Called(called.into());
+    let held = crosspond_trait::links(ctx, called, None, Some(2))?;
+    Ok(only(&held.links))
 }
 
 pub(crate) fn account_named(

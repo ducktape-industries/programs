@@ -1,26 +1,9 @@
-//! What forge-ci asks of whoever runs its checks and what a runner answers, one contract for all:
-//! an account a job names reads its offers with `Offered`, the program its params name is called
-//! with `deliver ++ borsh(Asked)`, and both answer with the ops `Claim` and `Report`.
-use ::program::{BlobId, ProgramId};
-use abi::open::{Later, Open};
+//! What forge-ci offers whoever runs its checks and what they answer: an account a job names reads its
+//! offers with `Offered` and answers with the ops `Claim` and `Report`. A check whose job names none
+//! goes to the network's `runner` as a run made of the same offer.
+use ::program::BlobId;
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-
-/// The program that runs a check whose job names no account, and the bytes put before each `Asked`.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Runner {
-    pub program: ProgramId,
-    pub deliver: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Asked {
-    Offered(Open<CheckOffer>),
-    /// Stop the check: whatever it reports now is refused. `at` is what its claim said, if any.
-    Withdrawn {
-        check: u64,
-        at: Option<String>,
-    },
-}
 
 /// A check whole: all a runner needs to run it, with nothing left to ask ci.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -97,6 +80,15 @@ pub enum Ended {
     /// The runner or what it runs on broke, not the code.
     Errored,
     Superseded,
+}
+
+/// One event of a check's run, the bytes the `pending` trait's `Event` is: this contract has an `Event`
+/// of its own, and its schema names each type once.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RunEvent {
+    pub id: u64,
+    pub seq: u64,
+    pub data: Vec<u8>,
 }
 
 /// A file a check produced, at `path` under its outputs, by the blob that holds it.

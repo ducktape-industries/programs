@@ -10,10 +10,11 @@ identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
-# what a CI program asks of whoever runs its checks
+# the shape `Check` keeps, by which earlier CI programs asked
 forge-ci-contract = { path = "../../app/forge-ci/contract" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
-serde = { workspace = true }
+# what a run does and what it tells its asker
+runner-trait = { path = "../../traits/runner" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

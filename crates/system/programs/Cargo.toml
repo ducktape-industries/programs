@@ -17,7 +17,7 @@ access-contract = { path = "../access/contract" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-subscriptions-contract = { path = "../../app/subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 # `conformance::labels`: link_previews read as a view reads it

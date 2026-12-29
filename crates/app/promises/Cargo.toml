@@ -8,7 +8,7 @@ license.workspace = true
 promises-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-conversations-contract = { path = "../conversations/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 # whether a taker acts, is suspended or is revoked
@@ -16,20 +16,20 @@ identity-contract = { path = "../../system/identity/contract" }
 # the network's owners, who agree
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
+resource-trait = { path = "../../traits/resource" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 # the work a broken promise opens
 task-contract = { path = "../task/contract" }
 
 [dev-dependencies]
 awaits = { path = "../../system/awaits" }
-# a stand-in says which network the tests' links are on
-crosspond-contract = { path = "../../system/crosspond/contract" }
-# a stand-in takes the turns task gives an agent
-harness-contract = { path = "../harness/contract" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 subscriptions = { path = "../subscriptions" }
+# who still listens at an address
+subscriptions-contract = { path = "../subscriptions/contract" }
 task = { path = "../task" }

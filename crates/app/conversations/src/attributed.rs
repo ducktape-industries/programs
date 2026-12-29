@@ -1,13 +1,12 @@
 //! What conversations tells the notifications role as a message is posted, edited or deleted: who
 //! it is for (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's
 //! concerns), none where they turned it off (a direct room's agent aside), and who watches.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx};
 pub use conversations_contract::attributed::*;
 use std::collections::BTreeSet;
 
-use notifications_contract::{
-    Actor, Noted, Object, Reason, Relation, Report, Source, Strength, WordsAsk,
-};
+use notifications_trait::{Noted, Relation, Report, Strength};
+use notifier_trait::{Actor, Object, Reason};
 
 use store::{PageRequest, PageResponse};
 
@@ -112,21 +111,14 @@ pub(crate) fn relations(
         .collect()
 }
 
-pub fn revision(row: &MsgRow) -> u64 {
-    2 * u64::from(row.rev) + u64::from(row.deleted)
-}
-
 pub(crate) fn report(
     ctx: &ExecCtx,
     sender: &Principal,
     old: Option<&MsgRow>,
     row: &MsgRow,
 ) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let after = reached(ctx, old, row)?;
-    let unrelated = after.is_empty() && (old.is_none() || !held(ctx, &seat, row)?);
+    let unrelated = after.is_empty() && old.is_none();
     if unrelated {
         return Ok(());
     }
@@ -137,22 +129,16 @@ pub(crate) fn report(
     let relations = told_once(after, &actor);
     let report = Report {
         object: Object::new(MESSAGE, row.message_id.clone())?,
-        revision: revision(row),
         actor,
         relations,
-        transfers: Vec::new(),
     };
-    let op = worded_here(report)?;
-    crate::refused::ask(ctx, &row.message_id, &seat, Vec::new(), &op)
-}
-
-/// A report whose notices this program words (`worded.rs`).
-pub(crate) fn worded_here(report: Report) -> Result<notifications_contract::Op, Error> {
-    let ask = WordsAsk::of(
-        |change| crate::Query::Drawn { change },
-        &crate::Reply::Drawn(None),
-    )?;
-    Ok(notifications_contract::Op::ReportDrawn { report, ask })
+    match notifications_trait::try_report(ctx, vec![report]) {
+        Some(told) => {
+            let seat = ::program::within::filler::<notifications_trait::Op>(ctx)?;
+            crate::refused::sent_of(ctx, &row.message_id, (&seat, Vec::new()), &told)
+        }
+        None => Ok(()),
+    }
 }
 
 fn told_once(after: Vec<Relation>, actor: &Actor) -> Vec<Noted> {
@@ -223,7 +209,10 @@ pub(crate) fn reached_by(
     ))
 }
 
-fn reached_accounts(ctx: &QueryCtx, message_id: &str) -> Result<BTreeSet<AccountNumber>, Error> {
+pub(crate) fn reached_accounts(
+    ctx: &QueryCtx,
+    message_id: &str,
+) -> Result<BTreeSet<AccountNumber>, Error> {
     let mut accounts = BTreeSet::new();
     let Some((root_key, seq)) = MESSAGE_IDS.get(ctx, &message_id.to_owned())? else {
         return Ok(accounts);
@@ -254,21 +243,6 @@ fn peer_agents(ctx: &QueryCtx, peers: &[AccountNumber]) -> Result<Vec<AccountNum
     Ok(agents)
 }
 
-fn held(ctx: &QueryCtx, seat: &ProgramId, row: &MsgRow) -> Result<bool, Error> {
-    let source = Source {
-        program: ctx.env().program.clone(),
-        object: Object::new(MESSAGE, row.message_id.clone())?,
-    };
-    let asked = notifications_contract::Query::Relations { source };
-    match ctx.query(seat, &asked) {
-        Ok(notifications_contract::Reply::Relations(held)) => {
-            Ok(held.is_some_and(|held| !held.relations.is_empty()))
-        }
-        Ok(other) => Err(unexpected_reply(seat, "Relations", &other)),
-        Err(_) => Ok(true),
-    }
-}
-
 pub fn reaction_id(root_key: &str, seq: u64, reactor: AccountNumber, emoji: &str) -> String {
     let hex = |text: &str| -> String { text.bytes().map(|byte| format!("{byte:02x}")).collect() };
     let place = match root_key.contains('/') {
@@ -291,30 +265,13 @@ pub(crate) fn reaction(
     if reactor == author {
         return Ok(None);
     }
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(None);
-    };
     let object = Object::new(
         REACTION,
         reaction_id(&row.root_key, row.seq, *reactor, emoji),
     )?;
-    let source = Source {
-        program: ctx.env().program.clone(),
-        object: object.clone(),
-    };
-    let asked = notifications_contract::Query::Relations { source };
-    let held = match ctx.query(&seat, &asked) {
-        Ok(notifications_contract::Reply::Relations(held)) => held,
-        Ok(other) => return Err(unexpected_reply(&seat, "Relations", &other)),
-        Err(_) => return Ok(None),
-    };
-    let related = held.as_ref().is_some_and(|held| !held.relations.is_empty());
     let author_hears =
         !crate::hearing::muted(ctx, &row.root_key, &BTreeSet::from([*author]))?.contains(author);
     let relates = on && author_hears;
-    if related == relates {
-        return Ok(None);
-    }
     let reacted = Reacted {
         message_id: row.message_id.clone(),
         emoji: emoji.to_owned(),
@@ -330,20 +287,13 @@ pub(crate) fn reaction(
     };
     Ok(Some(Report {
         object,
-        revision: held.map_or(0, |held| held.revision) + 1,
         actor: Actor::Account(*reactor),
         relations,
-        transfers: Vec::new(),
     }))
 }
 
 pub(crate) fn reacted(ctx: &ExecCtx, reports: Vec<Report>) {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
-    };
-    if reports.is_empty() {
-        return;
+    if !reports.is_empty() {
+        notifications_trait::try_report(ctx, reports);
     }
-    let told = notifications_contract::Op::ReportBatch { reports };
-    ctx.emit(&seat, &told, Reply::Wanted);
 }

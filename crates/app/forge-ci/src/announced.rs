@@ -1,9 +1,9 @@
 //! What forge-ci announces at the subscriptions role: how each check goes, from asked to over, at the
 //! check's own duck:// path, and what ends a wait there.
-use ::program::{Error, ExecCtx, QueryCtx, Reply};
+use ::program::{Error, ExecCtx, QueryCtx};
 use forge_ci_contract::State;
 use store::ends::WaitEnd;
-use subscriptions_contract::{Announced, Went};
+use subscriptions_trait::{Announced, Went};
 
 use crate::state::{CHECKS, CheckRow, RunRow, load_run};
 
@@ -31,9 +31,6 @@ fn went(state: State) -> Went {
 }
 
 pub(crate) fn moved(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return;
-    };
     let id = check.id.to_string();
     let Some(address) = ducklink::path(&ctx.env().program, &[CHECK, &id]) else {
         return;
@@ -42,8 +39,7 @@ pub(crate) fn moved(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
         event: abi::encode(&check.state),
         ..went(check.state).at(address, text(run, check))
     };
-    let announce = subscriptions_contract::Op::Announce(announced);
-    ctx.emit(subscriptions, &announce, Reply::Wanted);
+    subscriptions_trait::announce(ctx, announced, None);
 }
 
 pub(crate) fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {

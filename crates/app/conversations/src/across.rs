@@ -11,7 +11,7 @@ use mls_groups::{Ends, Followed, person};
 use scheduler_contract::again_next_block;
 use store::Map;
 
-use crate::foreign::{crosspond, foreign_of, is_foreign, link_of};
+use crate::foreign::{foreign_of, is_foreign, network_named};
 use crate::legacy::Legacy;
 use crate::state::RootKey;
 use crate::{Across, Block, KeysAsked, LinkId, News, NewsTold, Op, Readers, Resource, Undone};
@@ -50,12 +50,7 @@ pub(crate) fn ends(
 }
 
 fn network_of(ctx: &QueryCtx, link: LinkId) -> Result<String, Error> {
-    let row = match crosspond(ctx) {
-        Some(crosspond) => link_of(ctx, &crosspond, link)?,
-        None => None,
-    };
-    row.map(|row| row.name)
-        .ok_or_else(|| not_found(format!("crosspond holds no link {link}")))
+    network_named(ctx, link)?.ok_or_else(|| not_found(format!("crosspond holds no link {link}")))
 }
 
 fn home_of(ctx: &QueryCtx, theirs: AccountNumber) -> Result<(LinkId, AccountNumber), Error> {

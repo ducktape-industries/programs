@@ -3,7 +3,7 @@
 //! where its channel is automatic, else by a person, and moved by what programs and valset announce.
 use ::program::schema::judge;
 use ::program::{
-    AccountNumber, Error, ExecCtx, Interface, MessageId, Outcome, ProgramId, QueryCtx,
+    AccountNumber, Error, ExecCtx, Interface, MessageId, NetworkId, Outcome, ProgramId, QueryCtx,
     Reply as Wanted, code, instead, invalid, is_name, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
@@ -11,12 +11,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
-use crosspond_contract::{Carried, Carrying, Delivery, LINKED_KIND, Link, LinkId, NetworkId};
-use identity_contract::RequireAccount as _;
-use notifications_contract::{
-    Actor, Change as Told, Filed, Noted, Object, Reason, Report, Strength, Words, WordsAsk,
-    for_the_seat,
+use crosspond_trait::{
+    Carried, Carrying, Delivery, LINKED_KIND, LinkId, Which, by_the_links_keeper, is_open,
 };
+use identity_contract::RequireAccount as _;
+use notifications_trait::{Noted, Report, Strength};
+use notifier_trait::{Actor, Change as Told, Filed, Object, Reason, Words};
 use programs_contract::{
     Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, NOTICE, Pending as Due, SCHEDULED_KIND,
     Scheduled, Standing, Step, View, Why, name_at,
@@ -25,12 +25,13 @@ use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Issued, Params, Released, What};
 use scheduler_contract::{RunRefused, When, again_next_block, run_apart};
 use store::{KeyCodec, PageRequest, PageResponse, Set};
-use subscriptions_contract::Announcement;
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Hears, Place};
 use valset_contract::protocol::{Activation, Core};
 use valset_contract::{Adopted, Motion, web};
 
 use crate::checksum;
-use crate::codes::Codes;
+use crate::codes::{Call, Codes};
 use crate::composing::Met;
 use crate::newer_rules::waits_for_rules;
 use crate::state::{
@@ -44,9 +45,7 @@ use crate::{
     STABLE, Source, State, UPDATES, coming, composing, newer_rules, telling, wanted,
 };
 
-pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
-
-pub(crate) const TAG_OF_ANNOUNCED: &[u8] = &[15];
+pub(crate) const PAGE: u64 = crosspond_trait::MAX_PAGE as u64;
 
 const TO_BE_LET: &str = "Updates from a network this one follows then go in by themselves, with nobody here looking at each one first. Until this passes they come and wait, though they were set to go in by themselves.";
 
@@ -77,46 +76,7 @@ pub(crate) fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
     }
 }
 
-pub(crate) fn crosspond(ctx: &QueryCtx) -> Result<ProgramId, Error> {
-    Ok(ctx.env().role(abi::role::CROSSPOND)?.clone())
-}
-
-fn link_row(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = crosspond(ctx)?;
-    match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
-        Reply::Link(row) => Ok(row),
-        other => Err(unexpected_reply(&crosspond, "Link", &other)),
-    }
-}
-
-pub(crate) fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
-    Ok(link_row(ctx, link)?.is_some_and(|row| !row.closed))
-}
-
-/// Every link to `network`, open or closed.
-pub(crate) fn links_to(ctx: &QueryCtx, network: NetworkId) -> Result<Vec<LinkId>, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = crosspond(ctx)?;
-    let mut to_it = Vec::new();
-    let mut after = None;
-    loop {
-        let to = Query::To {
-            network,
-            after,
-            limit: None,
-        };
-        let (links, next) = match ctx.query::<Query, Reply>(&crosspond, &to)? {
-            Reply::Linked { links, next } => (links, next),
-            other => return Err(unexpected_reply(&crosspond, "To", &other)),
-        };
-        to_it.extend(links);
-        if next.is_none() {
-            return Ok(to_it);
-        }
-        after = next;
-    }
-}
+pub(crate) const PORT: &str = <release_protocol::Op as protocol::Protocol>::ROLE;
 
 /// The open link to follow `network` over: the one its channel is followed over already, else one
 /// whose other end is known, over which packets go.
@@ -126,8 +86,8 @@ pub(crate) fn link_to_follow_over(
     channel: &str,
 ) -> Result<Option<LinkId>, Error> {
     let mut known = None;
-    for link in links_to(ctx, network)? {
-        let Some(row) = link_row(ctx, link)?.filter(|row| !row.closed) else {
+    for link in crosspond_trait::links_to(ctx, network)? {
+        let Some(row) = crosspond_trait::link(ctx, link)?.filter(|row| !row.closed) else {
             continue;
         };
         if FOLLOWS.has(ctx, &(link, channel.to_owned())) {
@@ -141,12 +101,7 @@ pub(crate) fn link_to_follow_over(
 }
 
 fn still_sends(ctx: &QueryCtx, source: &(LinkId, String)) -> Result<bool, Error> {
-    Ok(FOLLOWS.has(ctx, source) && open(ctx, source.0)?)
-}
-
-pub(crate) fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
-    let crosspond = crosspond(ctx)?;
-    ctx.sent_by(&crosspond)
+    Ok(FOLLOWS.has(ctx, source) && is_open(ctx, source.0)?)
 }
 
 fn told_prefix(whole: &Op, tail: usize) -> Vec<u8> {
@@ -159,14 +114,6 @@ fn unknown_delivery() -> Delivery {
         to: 0,
         seq: 0,
         result: Ok(Vec::new()),
-    }
-}
-
-fn unknown_carried() -> Carried {
-    Carried {
-        request: 0,
-        blob: crate::BlobId::Sha256([0; 32]),
-        state: Carrying::Open,
     }
 }
 
@@ -190,18 +137,6 @@ fn origin_told_as(arrival: u64, code: crate::BlobId) -> Vec<u8> {
         code,
         delivery,
     })
-}
-
-fn carried_told(arrival: u64) -> Vec<u8> {
-    let unknown = unknown_carried();
-    let tail = abi::encode(&unknown).len();
-    told_prefix(
-        &Op::Carried {
-            arrival,
-            carried: unknown,
-        },
-        tail,
-    )
 }
 
 fn published_line(channel: &str, n: u64) -> String {
@@ -569,7 +504,7 @@ pub(crate) fn answered(
     channel: String,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    by_the_links_keeper(ctx)?;
     let key = (link, channel);
     let Some(mut follow) = follow_at(ctx, &key)? else {
         return Ok(());
@@ -622,7 +557,7 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
     follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
     keep_automatic(ctx, &AUTO, &key, false)?;
     coming::unfollowed(ctx, &key)?;
-    if !open(ctx, link)? {
+    if !crosspond_trait::is_open(ctx, link)? {
         return Ok(());
     }
     let account = own_account(ctx)?;
@@ -959,7 +894,7 @@ pub(crate) fn origin_told(
     code: crate::BlobId,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    by_the_links_keeper(ctx)?;
     ASKING.remove(ctx, &n);
     let arrived = arrival(ctx, n)?;
     let known = origin_of(ctx, arrived.link, code)?;
@@ -1103,20 +1038,22 @@ fn is_automatic(ctx: &QueryCtx, arrived: &Arrival) -> bool {
 }
 
 fn request_bytes(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
-    let crosspond = crosspond(ctx)?;
     for fetch in arrived.fetches.iter_mut().filter(|fetch| !fetch.held) {
         fetch.request = None;
     }
     move_to(ctx, arrived, State::Requesting)?;
     for fetch in arrived.fetches.iter().filter(|fetch| !fetch.held) {
-        let request = crosspond_contract::Op::Request {
+        let wanted = crosspond_trait::Wanted {
             link: arrived.link,
-            port: <release_protocol::Op as protocol::Protocol>::ROLE.to_owned(),
+            role: PORT.to_owned(),
             blob: fetch.code.blob,
             len: fetch.code.len,
-            told: Some(carried_told(arrived.n)),
+            told: Some(crosspond_trait::told(|carried| Op::Carried {
+                arrival: arrived.n,
+                carried,
+            })),
         };
-        let id = ctx.emit(crosspond.clone(), &request, Wanted::Wanted);
+        let id = crosspond_trait::try_request(ctx, wanted)?;
         let pending = Pending::Request {
             arrival: arrived.n,
             blob: fetch.code.blob,
@@ -1129,18 +1066,9 @@ fn request_bytes(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
 fn end_fetches(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     for fetch in arrived.fetches.iter_mut().filter(|fetch| !fetch.held) {
         if let Some(request) = fetch.request.take() {
-            cancel_unless_ended(ctx, request)?;
+            crosspond_trait::withdraw_request(ctx, request)?;
         }
     }
-    Ok(())
-}
-
-fn cancel_unless_ended(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
-    ctx.emit(
-        crosspond(ctx)?,
-        &crosspond_contract::Op::Cancel { request },
-        Wanted::Wanted,
-    );
     Ok(())
 }
 
@@ -1151,7 +1079,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     PENDING.remove(ctx, &id.seq);
     match (pending, outcome) {
         (Pending::Request { arrival: n, blob }, Outcome::Applied { output }) => {
-            let request: u64 = abi::decode(output).map_err(::program::kernel::error_from)?;
+            let request = crosspond_trait::asked(output)?;
             let mut arrived = arrival(ctx, n)?;
             let open = arrived.state == State::Requesting;
             let Some(fetch) = arrived
@@ -1162,7 +1090,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
                 return Ok(());
             };
             if !open {
-                return cancel_unless_ended(ctx, request);
+                return crosspond_trait::withdraw_request(ctx, request);
             }
             fetch.request = Some(request);
             ARRIVALS.put(ctx, &n, &arrived);
@@ -1262,7 +1190,7 @@ fn is_newest(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
 
 fn yet_to_hear(ctx: &QueryCtx) -> Result<Option<[ProgramId; 3]>, Error> {
     let env = ctx.env();
-    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
+    let Some(seat) = subscriptions_trait::seated(ctx) else {
         return Ok(None);
     };
     let programs = env.role(abi::role::PROGRAMS)?.clone();
@@ -1280,24 +1208,15 @@ pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-fn hear_of(ctx: &ExecCtx, seat: &ProgramId, announces: &ProgramId) -> Result<(), Error> {
-    let address = ducklink::path(announces, &[])
-        .ok_or_else(|| invalid(format!("{announces} has no duck:// address")))?;
-    let subscribe = subscriptions_contract::Op::Subscribe {
-        address,
-        deliver: TAG_OF_ANNOUNCED.to_vec(),
-    };
-    ctx.emit(seat.clone(), &subscribe, Wanted::None);
-    Ok(())
-}
-
+/// Hears whichever program keeps the links say that one's other end is known.
 pub(crate) fn hear_of_links(ctx: &ExecCtx) -> Result<(), Error> {
-    let seat = subscriptions_contract::seated(ctx.env()).ok_or_else(|| {
-        wrong_state(
+    if subscriptions_trait::seated(ctx).is_none() {
+        return Err(wrong_state(
             "nothing fills the subscriptions role here, so release would never hear that the network is linked: Follow its channel over the link once there is one",
-        )
-    })?;
-    hear_of(ctx, &seat, &crosspond(ctx)?)
+        ));
+    }
+    let links = Place::at_role::<crosspond_trait::Op>(vec![crosspond_trait::LINK.to_owned()]);
+    subscriptions_trait::subscribe(ctx, links, Hears::All).map(drop)
 }
 
 pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
@@ -1305,13 +1224,15 @@ pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), 
     let Some(hears) = yet_to_hear(ctx)? else {
         return Ok(());
     };
-    let [seat, programs, valset] = &hears;
+    let [_, programs, valset] = &hears;
     for announces in [programs, valset] {
-        hear_of(ctx, seat, announces)?;
+        let address = ducklink::path(announces, &[])
+            .ok_or_else(|| invalid(format!("{announces} has no duck:// address")))?;
+        subscriptions_trait::subscribe(ctx, address, Hears::All)?;
     }
     let waits_for_a_link = !WANTED.scan(ctx, WANTED.prefix_of(&()).limit(1))?.is_empty();
     if waits_for_a_link {
-        hear_of(ctx, seat, &crosspond(ctx)?)?;
+        hear_of_links(ctx)?;
     }
     let (newest, more) = newest_after(ctx, after)?;
     for unheard in newest {
@@ -1327,15 +1248,6 @@ pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), 
 }
 
 pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
-    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
-        Some(seat) => ctx.sent_by(&seat).is_ok(),
-        None => false,
-    };
-    if !from_the_role {
-        return Err(unauthorized(
-            "only the subscriptions role hands release an activity",
-        ));
-    }
     let announcer = activity.program();
     let fills = |role: &str| ctx.env().roles.get(role) == announcer.as_ref();
     if fills(abi::role::PROGRAMS) {
@@ -1345,7 +1257,7 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
         return vote_adopted(ctx, &event_of(activity)?);
     }
     if fills(abi::role::CROSSPOND) && activity.kind == LINKED_KIND {
-        return wanted::linked(ctx, event_of(activity)?);
+        return wanted::linked(ctx, crosspond_trait::known(&activity.event)?);
     }
     Ok(())
 }
@@ -1573,7 +1485,7 @@ fn fail(ctx: &ExecCtx, mut arrived: Arrival, why: String) -> Result<(), Error> {
 }
 
 pub(crate) fn carried(ctx: &ExecCtx, n: u64, carried: Carried) -> Result<(), Error> {
-    from_crosspond(ctx)?;
+    by_the_links_keeper(ctx)?;
     let mut arrived = arrival(ctx, n)?;
     if arrived.state != State::Requesting {
         return Ok(());
@@ -1920,11 +1832,11 @@ pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<
         return Ok(Vec::new());
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
-    let mut called = BTreeMap::new();
+    let mut called: BTreeMap<ProgramId, Vec<(bool, &Call)>> = BTreeMap::new();
     for call in calls {
         if let Ok(callee) = judge::callee(&call.named, filled_by) {
             let stops = judge::stops(&call.named, needs.as_ref(), false);
-            called.insert(callee, (stops, call));
+            called.entry(callee).or_default().push((stops, call));
         }
     }
     let names = called.keys().cloned().collect();
@@ -1932,11 +1844,13 @@ pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<
     let waiting = called.into_iter().zip(standing);
     let waiting = waiting.filter(|(_, standing)| !standing.waits.is_empty());
     let mut after = Vec::new();
-    for ((callee, (stops, call)), standing) in waiting {
+    for ((callee, calls), standing) in waiting {
         let runs = standing.program.as_ref();
-        let judged = stops | runs.is_some();
         let code = runs.map(|entry| entry.code);
-        let fits_only_later = judged && codes.meets(call, &callee, code).is_some();
+        let fits_only_later = calls.into_iter().any(|(stops, call)| {
+            let judged = stops | runs.is_some();
+            judged && codes.meets(call, &callee, code).is_some()
+        });
         if fits_only_later {
             after.push(runs.map_or(callee, |entry| entry.program.clone()));
         }
@@ -2392,7 +2306,6 @@ fn moves(
     let ring = follow.and_then(|follow| follow.ring);
     let told = Telling {
         object: Object::new(OBJECT, arrived.n.to_string())?,
-        revision: arrived.revision,
         recipient: ring,
         reads: reads(arrived).filter(|_| strength.is_some()),
         strength,
@@ -2406,7 +2319,6 @@ fn ends_its_notice(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     arrived.revision += 1;
     let told = Telling {
         object: Object::new(OBJECT, arrived.n.to_string())?,
-        revision: arrived.revision,
         recipient: None,
         reads: None,
         strength: None,
@@ -2416,19 +2328,14 @@ fn ends_its_notice(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
 
 struct Telling {
     object: Object,
-    revision: u64,
     recipient: Option<AccountNumber>,
     reads: Option<(String, String)>,
     strength: Option<Strength>,
 }
 
 fn tell(ctx: &ExecCtx, told: Telling) -> Result<(), Error> {
-    let Some(notifications) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let Telling {
         object,
-        revision,
         recipient,
         reads,
         strength,
@@ -2445,17 +2352,12 @@ fn tell(ctx: &ExecCtx, told: Telling) -> Result<(), Error> {
         .collect();
     let report = Report {
         object,
-        revision,
         actor: Actor::Program(ctx.env().program.clone()),
         relations,
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
-    )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    run_apart(ctx, notifications, abi::encode(&op));
+    if let Some((notifications, told)) = notifications_trait::reporting(ctx, vec![report]) {
+        run_apart(ctx, notifications, told);
+    }
     Ok(())
 }
 
@@ -2468,7 +2370,6 @@ pub(crate) fn tell_no_more(ctx: &ExecCtx, waiting: &Waiting) -> Result<(), Error
     let (link, channel) = came_from(&arrival(ctx, *one)?);
     let told = Telling {
         object: Object::new(UPDATES, format!("{link}-{channel}"))?,
-        revision: waiting.revision + 1,
         recipient: None,
         reads: None,
         strength: None,
@@ -2491,7 +2392,6 @@ pub(crate) fn gather_kept(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Ve
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     let arrived = match (object.kind(), object.id().parse::<u64>()) {
         (OBJECT, Ok(n)) => ARRIVALS.get(ctx, &n)?,
@@ -2581,30 +2481,25 @@ pub(crate) fn followable(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<LinkId>, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = crosspond(ctx)?;
     let listing = page.bounded(PAGE).listing(ctx, b"followable".to_vec())?;
     let after = (listing.after())
         .map(|bytes| <[u8; 8]>::try_from(bytes).map(LinkId::from_be_bytes))
         .transpose()
         .map_err(|_| invalid("a cursor of links is a link's number"))?;
-    let asked = Query::Takes {
-        role: crate::ROLE.to_owned(),
-        after,
-        limit: u32::try_from(listing.limit()).ok(),
-    };
-    let (links, next) = match ctx.query::<Query, Reply>(&crosspond, &asked)? {
-        Reply::Linked { links, next } => (links, next),
-        other => return Err(unexpected_reply(&crosspond, "Takes", &other)),
-    };
-    let mut takes_follows = Vec::with_capacity(links.len());
-    for link in links {
+    let role = crate::ROLE.to_owned();
+    let limit = u32::try_from(listing.limit()).ok();
+    let heard = crosspond_trait::links(ctx, Which::Heard { role }, after, limit)?;
+    let mut takes_follows = Vec::with_capacity(heard.links.len());
+    for link in heard.links {
         let speaks = protocol::common::<release_protocol::Op>(ctx, link)?.is_some();
         if speaks {
             takes_follows.push(link);
         }
     }
-    Ok(listing.page(takes_follows, next.map(|link| link.to_be_bytes().to_vec())))
+    Ok(listing.page(
+        takes_follows,
+        heard.next.map(|link| link.to_be_bytes().to_vec()),
+    ))
 }
 
 pub(crate) fn follows(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Follow>, Error> {
@@ -2613,7 +2508,7 @@ pub(crate) fn follows(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse
         .map(|(_, follow)| follow);
     for follow in &mut page.items {
         follow.auto = AUTO.has(ctx, &(follow.link, follow.channel.clone()));
-        if !open(ctx, follow.link)? {
+        if !crosspond_trait::is_open(ctx, follow.link)? {
             follow.state = Following::LinkClosed;
         }
     }

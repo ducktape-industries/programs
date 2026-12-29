@@ -1,11 +1,13 @@
 //! A device's cards over a MockHost: raised only of what its program says is under way, moved by the
 //! subscriptions role alone, and gone with the last device that shows them.
+use ::program::implements::Called;
 use std::cell::RefCell;
 
 use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::progress::{LinkProgress, Over, Progress, ProgressAsk, Progresses, Tone, answer, look};
-use subscriptions_contract::{Announcement, Op as Subscribing};
+use subscriber_trait::Announcement;
+use subscriptions_trait::Op as Subscribing;
 
 use super::*;
 use crate::cards::{Card, MOVED, announced, cards, cards_at, dropped, lower, raise};
@@ -60,7 +62,7 @@ fn going() -> Progress {
 
 fn seated() -> Env {
     let env = env();
-    let roles = MockHost::roles_and(env.roles.clone(), subscriptions_contract::ROLE, SEAT);
+    let roles = MockHost::roles_and(env.roles.clone(), subscriptions_trait::NAME, SEAT);
     Env { roles, ..env }
 }
 
@@ -85,12 +87,14 @@ fn sent(host: &MockHost) -> Vec<(bool, String)> {
     let mut sent = Vec::new();
     for emitted in host.take_emitted() {
         assert_eq!(emitted.message.target, SEAT);
-        match abi::decode(&emitted.message.payload).unwrap() {
-            Subscribing::Subscribe { address, deliver } => {
-                assert_eq!(deliver, crate::announced_as());
-                sent.push((true, address));
-            }
-            Subscribing::Unsubscribe { address } => sent.push((false, address)),
+        match Called::opened::<Subscribing, _>(&emitted.message.payload) {
+            Some(Subscribing::Subscribe {
+                at: subscriptions_trait::Place::Address(address),
+                ..
+            }) => sent.push((true, address)),
+            Some(Subscribing::Unsubscribe {
+                at: subscriptions_trait::Place::Address(address),
+            }) => sent.push((false, address)),
             other => panic!("{other:?}"),
         }
     }
@@ -183,15 +187,14 @@ fn a_card_moves_as_the_subscriptions_role_says_its_thing_did_and_by_no_one_else(
     let host = shown();
     raises(&host, PHONE, TASK, 1).unwrap();
     let raised = moved(&host, TASK).unwrap();
-    assert!(announced(&by(&host, PHONE), activity(TASK)).is_err());
+    assert!(subscriber_trait::handed(&by(&host, PHONE)).is_err());
     assert_eq!(moved(&host, TASK), Some(raised));
     let role = host.exec(seated().from_program(SEAT, None));
+    subscriber_trait::handed(&role).unwrap();
     announced(&role, activity(OTHER)).unwrap();
     assert_eq!(moved(&host, OTHER), None);
     announced(&role, activity(TASK)).unwrap();
     assert!(moved(&host, TASK).unwrap() > raised);
-    let handed = abi::encode(&Op::Announced(activity(TASK)));
-    assert_eq!(handed[..1], crate::announced_as());
 }
 
 #[test]

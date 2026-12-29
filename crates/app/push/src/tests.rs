@@ -3,6 +3,8 @@ mod registration;
 mod says;
 
 use super::*;
+use crosspond_trait::mock::{self, StandIn};
+use crosspond_trait::{Here, Linked};
 use program::{Cause, Env, MockChain, MockHost, Origin};
 use std::cell::Cell;
 
@@ -28,36 +30,32 @@ struct Crosspond;
 
 impl Program for Crosspond {
     const NAME: &'static str = "bridge";
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Crosspond: crosspond_trait));
     type Op = ();
-    type Query = crosspond::Query;
-    type Reply = crosspond::Reply;
+    type Query = ();
+    type Reply = ();
 
-    fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        match query {
-            crosspond::Query::Delegated { message, port } => {
-                let official = message == MESSAGE && port == ROLE;
-                Ok(crosspond::Reply::Delegated(official.then_some(LINK)))
-            }
-            crosspond::Query::Home => Ok(crosspond::Reply::Home([2; 32])),
-            crosspond::Query::Link { link } => {
-                Ok(crosspond::Reply::Link((link == LINK).then(|| {
-                    crosspond::Link {
-                        network: [4; 32],
-                        peer: Some(3),
-                        name: "peer".into(),
-                        epoch_length: 1,
-                        trusted: 0,
-                        header: None,
-                        next_in: 0,
-                        next_out: 0,
-                        refused: None,
-                        closed: CLOSED.get(),
-                        validators: vec![],
-                    }
-                })))
-            }
-            _ => panic!(),
-        }
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl StandIn for Crosspond {
+    fn linked(_: &QueryCtx, link: LinkId, _: Option<String>) -> Result<Option<Linked>, Error> {
+        let row = crosspond_trait::Link {
+            closed: CLOSED.get(),
+            ..mock::confirmed([4; 32], "peer", 3)
+        };
+        Ok((link == LINK).then(|| mock::linked(row, None)))
+    }
+
+    fn here(_: &QueryCtx) -> Result<Here, Error> {
+        Ok(mock::home([2; 32]))
+    }
+
+    fn sent_over(_: &QueryCtx, message: u64, role: &str) -> Result<Option<LinkId>, Error> {
+        Ok((message == MESSAGE && role == ROLE).then_some(LINK))
     }
 }
 
@@ -170,13 +168,11 @@ fn only_the_holder_or_vote_can_delegate_and_local_delivery_needs_no_link() {
     assert!(delegation(&guest, Some(&route)).is_err());
     let owner = host.exec(env().signed(vec![2], Some(OWNER)));
     let vote = host.exec(env().from_program("valset", Some(GUEST)));
-    let check = |request, key| {
-        let crosspond::Op::SendFor { to, port, op, .. } = request else {
-            panic!()
-        };
-        assert_eq!(to, LINK);
-        assert_eq!(port, ROLE);
-        assert_eq!(abi::decode::<Op>(&op).unwrap(), Op::Delegated { key });
+    let check = |packet: Packet, key| {
+        assert_eq!(packet.to, LINK);
+        assert_eq!(packet.role, ROLE);
+        let told = abi::decode::<Op>(&packet.op).unwrap();
+        assert_eq!(told, Op::Delegated { key });
     };
     let change = delegation(&owner, Some(&route)).unwrap();
     assert_eq!(change.grant, Some((LINK, KEY)));

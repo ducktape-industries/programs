@@ -1,19 +1,20 @@
-//! Every post on the network, as conversations tells harness: the facts turn.rs decides whose move
-//! it passes from, read here, with the place's last answerer and the agents that handed each agent
-//! a turn there until that agent's answer there is over, kept here; an agent whose tag no one can
-//! take is told. agents.rs delivers the move.
+//! Every post on the network, as whoever keeps the conversations announces it: the facts turn.rs
+//! decides whose move it passes from, read here, with the place's last answerer and the agents that
+//! handed each agent a turn there until that agent's answer there is over, kept here; an agent whose
+//! tag no one can take is told. agents.rs delivers the move. A place whose access changed is
+//! announced beside them, for given.rs.
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use ::program::{
-    Ctx, Error, ExecCtx, Principal, QueryCtx, all, invalid, unauthorized, unexpected_reply,
-};
+use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, all, invalid, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::attributed::{calls_agents, room_mentions};
-use conversations_contract::{Address, Hears, MsgRow, Posted, Resource, RoomMention};
 use identity_contract::{AccountNumber, Nature, Standing};
+use messaging_trait::message::{RoomMention, Status, room_mentions};
+use messaging_trait::{
+    ACCESS_KIND, AccessChanged, Address, Hears, Message, POSTED_KIND, Posted, Resource, Which,
+};
 use store::{Map, PageRequest, Set};
-use subscriptions_contract::Announcement;
+use subscriber_trait::Announcement;
 
 use crate::agents::Taker;
 use crate::state::{RETRIES, THREADS};
@@ -34,43 +35,40 @@ pub(crate) type Part = (String, Option<u64>);
 type Stopped = (AccountNumber, Standing);
 pub type Handoff = (String, Option<u64>, AccountNumber);
 
+/// And lets go of the watch a harness from before the subscriptions role kept in conversations.
 #[allow(deprecated)]
-pub(crate) fn watch_posts(ctx: &ExecCtx) {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return;
-    };
-    let Some(address) = ducklink::path(::conversations_contract::PROGRAM, &[]) else {
-        return;
-    };
-    let subscribe = subscriptions_contract::Op::Subscribe {
-        address,
-        deliver: crate::announced_as(),
-    };
-    ctx.emit(subscriptions, &subscribe, ::program::Reply::None);
-    let unwatch = ::conversations_contract::Op::DropWatches;
+pub(crate) fn watch_posts(ctx: &ExecCtx) -> Result<(), Error> {
+    let everywhere = subscriptions_trait::Place::at_role::<messaging_trait::Op>(Vec::new());
+    subscriptions_trait::subscribe(ctx, everywhere, subscriptions_trait::Hears::All)?;
     let conversations = ::conversations_contract::PROGRAM;
-    ctx.emit(conversations, &unwatch, ::program::Reply::None);
+    if ctx.code_of(conversations)?.is_some() {
+        let unwatch = ::conversations_contract::Op::DropWatches;
+        ctx.emit(conversations, &unwatch, ::program::Reply::None);
+    }
+    Ok(())
 }
 
 pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Error> {
-    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
-        Some(seat) => ctx.sent_by(&seat).is_ok(),
-        None => false,
-    };
-    if !from_the_role {
-        return Err(unauthorized(
-            "only the subscriptions role hands harness an activity",
-        ));
-    }
     let program = activity.program().unwrap_or_default();
-    let of_conversations = ctx.same_program(&program, ::conversations_contract::PROGRAM)?;
-    let a_post = activity.kind == ::conversations_contract::POSTED_KIND;
-    let hears = of_conversations && a_post;
-    if !hears {
+    if notifications_trait::seated(&ctx).is_some_and(|seat| seat == program) {
+        let concerns = borsh::from_slice(&activity.event)
+            .map_err(|_| invalid("what concerns an account carries the notifier trait's Change"))?;
+        return crate::agents::concerned(ctx, Box::new(concerns)).await;
+    }
+    let of_the_keeper = messaging_trait::seated(&ctx).is_some_and(|seat| seat == program);
+    if !of_the_keeper {
+        return Ok(());
+    }
+    if activity.kind == ACCESS_KIND {
+        let changed: AccessChanged = borsh::from_slice(&activity.event)
+            .map_err(|_| invalid("an access activity carries messaging's borsh AccessChanged"))?;
+        return crate::given::place_changed(&ctx, changed.resource).await;
+    }
+    if activity.kind != POSTED_KIND {
         return Ok(());
     }
     let posted: Posted = borsh::from_slice(&activity.event)
-        .map_err(|_| invalid("a post's activity carries conversations' borsh Posted"))?;
+        .map_err(|_| invalid("a post's activity carries the messaging trait's borsh Posted"))?;
     match passed(&ctx, posted)? {
         Some(passed) => hear(&ctx, Unheard::Post(Box::new(passed))).await,
         None => Ok(()),
@@ -99,8 +97,8 @@ impl Passed {
     }
 
     pub(crate) async fn reach(self, ctx: &Ctx) -> Result<(), Error> {
-        let said = said(ctx, self.author.clone(), &self.message_id)?;
-        let Some(row) = said.filter(|row| !row.deleted) else {
+        let said = crate::messages::said_by(ctx, &self.author, &self.message_id)?;
+        let Some(row) = said.filter(|said| !said.deleted) else {
             return Ok(());
         };
         let mut hearings = crate::agents::posted(ctx, &row, &self.author, &self.takers)?;
@@ -124,11 +122,11 @@ struct NotTaken {
 
 fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let author = posted.author;
-    let Some(row) = said(ctx, author.clone(), &posted.message_id)? else {
+    let Some(row) = crate::messages::said_by(ctx, &author, &posted.message_id)? else {
         return Ok(None);
     };
-    let resource = crate::place_names::resource(ctx, posted.resource.clone())?;
-    let threads = crate::agents::takes_threads(ctx, &resource.program)?;
+    let resource = row.at.resource.clone();
+    let threads = row.takes_threads();
     let place = Gathered {
         ctx,
         row: &row,
@@ -143,7 +141,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         Some(account) => place.who(account)?,
         None => Who::Other,
     };
-    let part = (row.root_key.clone(), discussion(&row, threads));
+    let part = (row.root_key(), discussion(&row, threads));
     let by_agent = match by {
         Who::Agent(_) => account,
         _ => None,
@@ -155,7 +153,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         let is_an_answer = !says_no_answer_comes(&row);
         let names = crate::light::names(ctx, agent, &posted.message_id)?;
         carried = carried_on(ctx, agent, &row)?;
-        let here = crate::rooms::thread_at(crate::rooms::address(&row)?, part.1);
+        let here = crate::rooms::thread_at(crate::rooms::address(&row), part.1);
         for at in carried.iter().chain([&here]) {
             let its_part = part_of(at);
             let answered = names.as_deref().unwrap_or_default();
@@ -175,7 +173,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         match names {
             Some(answered) => crate::owed::mark(ctx, agent, &answered)?,
             None if is_an_answer => {
-                crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)?;
+                crate::owed::answered(ctx, agent, &row.root_key(), row.thread(), row.seq)?;
                 for thread in &carried {
                     let (root_key, root) = part_of(thread);
                     crate::owed::answered(ctx, agent, &root_key, root, row.seq)?;
@@ -194,9 +192,9 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let said = Said {
         author: account,
         by_person: by == Who::Person,
-        in_room: row.thread.is_none() && threads,
+        in_room: row.thread().is_none() && threads,
         tags: &tags,
-        calls_agents: calls_agents(&row),
+        calls_agents: room_mentions(&row.blocks).any(RoomMention::calls_agents),
         calls_people: room_mentions(&row.blocks).any(RoomMention::calls_people),
         handed_the_turn_by: &handers,
     };
@@ -235,13 +233,13 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     }))
 }
 
-fn says_the_work_goes_on(row: &MsgRow) -> bool {
-    let running = conversations_contract::message::Status::Running;
-    row.notice().is_some_and(|notice| notice.status == running)
+fn says_the_work_goes_on(row: &Message) -> bool {
+    row.notice()
+        .is_some_and(|notice| notice.status == Status::Running)
 }
 
 // harness's own words as the agent, about one message there: the agent's other answers there stand
-fn says_no_answer_comes(row: &MsgRow) -> bool {
+fn says_no_answer_comes(row: &Message) -> bool {
     let of_one_message = [crate::agents::UNDELIVERED, crate::owed::ENDED_UNANSWERED];
     row.notice().is_some_and(|notice| {
         of_one_message.contains(&notice.kind.as_str()) || crate::refusals::gave_up(&notice.detail)
@@ -291,8 +289,8 @@ fn part_of(at: &Address) -> Part {
     (at.root_key(), at.thread())
 }
 
-fn carried_on(ctx: &QueryCtx, agent: AccountNumber, row: &MsgRow) -> Result<Vec<Address>, Error> {
-    let at = crate::rooms::thread_at(crate::rooms::address(row)?, row.thread);
+fn carried_on(ctx: &QueryCtx, agent: AccountNumber, row: &Message) -> Result<Vec<Address>, Error> {
+    let at = crate::rooms::thread_at(crate::rooms::address(row), row.thread());
     crate::buried::carried_on(ctx, agent, &at, &row.blocks, Some(row.seq))
 }
 
@@ -308,7 +306,7 @@ fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Err
 
 fn say_not_taken(
     ctx: &ExecCtx,
-    row: &MsgRow,
+    row: &Message,
     told: NotTaken,
 ) -> Result<Option<crate::agents::Hearing>, Error> {
     let NotTaken {
@@ -329,7 +327,7 @@ fn say_not_taken(
                 .map(|who| who.name)
                 .unwrap_or_default(),
             standing,
-            place: Some(crate::Place::at(&crate::rooms::room(row), row.thread)?),
+            place: Some(crate::Place::at(&crate::rooms::room(row), row.thread())?),
             seq: row.seq,
         };
         say(ctx, &mut thread, Body::Harness { notice })?;
@@ -338,44 +336,26 @@ fn say_not_taken(
     Ok(Some(crate::agents::Hearing::waking(thread.id)))
 }
 
-fn said(ctx: &QueryCtx, reader: Principal, message_id: &str) -> Result<Option<MsgRow>, Error> {
-    let by_id = ::conversations_contract::Query::MessageById {
-        message_id: message_id.to_owned(),
-    };
-    let asked = ::conversations_contract::Query::As {
-        reader,
-        query: abi::encode(&by_id),
-    };
-    match crate::place_names::ask(ctx, &asked)? {
-        ::conversations_contract::Reply::Message(row) => Ok(row),
-        other => Err(unexpected_reply(
-            ::conversations_contract::PROGRAM,
-            "MessageById",
-            &other,
-        )),
-    }
-}
-
 fn spoke_last(
     ctx: &ExecCtx,
     agent: AccountNumber,
-    row: &MsgRow,
+    row: &Message,
     threads: bool,
 ) -> Result<(), Error> {
     hold(
         ctx,
-        &(row.root_key.clone(), discussion(row, threads)),
+        &(row.root_key(), discussion(row, threads)),
         row.seq,
         agent,
     )?;
-    if row.thread.is_none() && threads {
-        hold(ctx, &(row.root_key.clone(), None), row.seq, agent)?;
+    if row.thread().is_none() && threads {
+        hold(ctx, &(row.root_key(), None), row.seq, agent)?;
     }
     Ok(())
 }
 
-fn discussion(row: &MsgRow, threads: bool) -> Option<u64> {
-    threads.then(|| row.thread.unwrap_or(row.seq))
+fn discussion(row: &Message, threads: bool) -> Option<u64> {
+    threads.then(|| row.thread().unwrap_or(row.seq))
 }
 
 fn hold(ctx: &ExecCtx, part: &Part, seq: u64, agent: AccountNumber) -> Result<(), Error> {
@@ -487,7 +467,7 @@ pub(crate) fn respell(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8
 
 struct Gathered<'a> {
     ctx: &'a QueryCtx,
-    row: &'a MsgRow,
+    row: &'a Message,
     resource: &'a Resource,
     listening: RefCell<Option<Vec<AccountNumber>>>,
 }
@@ -501,33 +481,25 @@ impl crate::turn::Place for Gathered<'_> {
         if let Some(listening) = self.listening.borrow().as_ref() {
             return Ok(listening.clone());
         }
-        let listening = self.listeners()?;
+        let listening = self.those(Which::Listening)?;
         *self.listening.borrow_mut() = Some(listening.clone());
         Ok(listening)
     }
 
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error> {
-        let part = (self.row.root_key.clone(), self.row.thread);
+        let part = (self.row.root_key(), self.row.thread());
         Ok(LAST_ANSWERED.get(self.ctx, &part)?.map(|(agent, _)| agent))
     }
 
     fn reached(&self) -> Result<Vec<AccountNumber>, Error> {
-        let asked = ::conversations_contract::Query::Reached {
+        let which = Which::Reached {
             message_id: self.row.message_id.clone(),
-            page: PageRequest::every(),
         };
-        match crate::place_names::ask(self.ctx, &asked)? {
-            ::conversations_contract::Reply::Reached(page) => Ok(page.items),
-            other => Err(unexpected_reply(
-                ::conversations_contract::PROGRAM,
-                "Reached",
-                &other,
-            )),
-        }
+        self.those(which)
     }
 
     fn answering(&self) -> Result<Answering, Error> {
-        crate::answering::at(self.ctx, &self.row.root_key, self.row.thread)
+        crate::answering::at(self.ctx, &self.row.root_key(), self.row.thread())
     }
 }
 
@@ -567,51 +539,15 @@ fn nature(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Nature>, Error
 
 impl Gathered<'_> {
     fn hears(&self, account: AccountNumber) -> Result<Hears, Error> {
-        let asked = ::conversations_contract::Query::Hears {
-            resource: self.resource.clone(),
-            accounts: vec![account],
-        };
-        let heard = match crate::place_names::ask(self.ctx, &asked)? {
-            ::conversations_contract::Reply::Hears(heard) => heard,
-            other => {
-                return Err(unexpected_reply(
-                    ::conversations_contract::PROGRAM,
-                    "Hears",
-                    &other,
-                ));
-            }
-        };
+        let which = Which::These(vec![account]);
+        let heard = crate::messages::hearers(self.ctx, self.resource, which)?;
         let hears = heard.into_iter().find(|(asked, _)| *asked == account);
         Ok(hears.map_or(Hears::Unchosen, |(_, hears)| hears))
     }
 
-    fn listeners(&self) -> Result<Vec<AccountNumber>, Error> {
-        let mut listeners = Vec::new();
-        let mut after = None;
-        loop {
-            let read = listeners.len();
-            let asked = ::conversations_contract::Query::Hearers {
-                resource: self.resource.clone(),
-                page: PageRequest { after, limit: None },
-            };
-            let page = match crate::place_names::ask(self.ctx, &asked)? {
-                ::conversations_contract::Reply::Hearers(page) => page,
-                other => {
-                    return Err(unexpected_reply(
-                        ::conversations_contract::PROGRAM,
-                        "Hearers",
-                        &other,
-                    ));
-                }
-            };
-            let asked = page.items.len();
-            let listening = page.items.into_iter().take_while(|hearer| hearer.listening);
-            listeners.extend(listening.map(|hearer| hearer.account));
-            after = page.next;
-            if (listeners.len() < read + asked) | after.is_none() {
-                return Ok(listeners);
-            }
-        }
+    fn those(&self, which: Which) -> Result<Vec<AccountNumber>, Error> {
+        let hearers = crate::messages::hearers(self.ctx, self.resource, which)?;
+        Ok(hearers.into_iter().map(|(account, _)| account).collect())
     }
 }
 

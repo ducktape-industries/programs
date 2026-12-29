@@ -1501,6 +1501,11 @@
               31,
               "DropWatch",
               "Op__DropWatch"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -6002,6 +6007,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              3817926859183182584,
+              "files",
+              "()"
+            ]
+          ]
         }
       }
     ],

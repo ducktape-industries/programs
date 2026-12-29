@@ -12,9 +12,11 @@ fn tags_of(declaration: &str) -> Vec<i64> {
     variants.iter().map(|(tag, _, _)| *tag).collect()
 }
 
+/// Past the last tag of its own: the highest one there is says that a call goes by a trait.
 fn past_the_last(declaration: &str) -> u8 {
-    let last = tags_of(declaration).into_iter().max().expect("a variant");
-    u8::try_from(last + 1).expect("a tag fits a byte")
+    let is_its_own = |tag: &i64| *tag != i64::from(u8::MAX);
+    let last = tags_of(declaration).into_iter().filter(is_its_own).max();
+    u8::try_from(last.expect("a variant") + 1).expect("a tag fits a byte")
 }
 
 #[test]

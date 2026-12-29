@@ -1,7 +1,7 @@
 //! What will wake a conversation again (`Query::Wakes`): each thing harness keeps that will, a tag
 //! that handed the turn to an agent that still acts included, so an empty answer says nothing will,
 //! and the conversation sits until someone writes to it.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{AccountNumber, Error, QueryCtx};
 use store::{PageRequest, PageRows};
@@ -89,9 +89,14 @@ pub(crate) fn handed<'a>(
     ctx: &'a QueryCtx,
     row: &'a ThreadRow,
 ) -> Result<impl Iterator<Item = Result<Wake, Error>> + 'a, Error> {
+    let handed = crate::posted::handed_by(ctx, row.agent)?;
     let bound_to = match is_current(ctx, row)? {
         true => None,
-        false => Some(crate::conversations::hears_in(ctx, row)?),
+        false => {
+            let places: BTreeSet<&String> = handed.iter().map(|(place, _, _)| place).collect();
+            let places: Vec<String> = places.into_iter().cloned().collect();
+            Some(crate::conversations::hears_in(ctx, row, &places)?)
+        }
     };
     let may_be_heard_here = move |place: &str| {
         let Some(bound_to) = &bound_to else {
@@ -109,8 +114,9 @@ pub(crate) fn handed<'a>(
             thread,
         }))
     };
-    let handed = crate::posted::handed_by(ctx, row.agent)?.into_iter();
-    Ok(handed.filter_map(move |handoff| heard_here(handoff).transpose()))
+    Ok(handed
+        .into_iter()
+        .filter_map(move |handoff| heard_here(handoff).transpose()))
 }
 
 fn is_current(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {

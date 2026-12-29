@@ -48,6 +48,8 @@ impl Program for Identity {
         }
     }
 
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }

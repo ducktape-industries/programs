@@ -3,6 +3,7 @@
 //! path is the policy of its nearest guard at or above it (`guards.rs`), else anyone.
 mod adopt;
 mod budget;
+mod by_trait;
 mod commit;
 mod commits;
 mod cursor;

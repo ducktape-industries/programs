@@ -2,6 +2,7 @@
 //! channels, and the networks that follow a channel take each release, fetch its bytes once and
 //! apply it themselves or ring the account they named (README: the release's state machine).
 mod bundles;
+mod by_trait;
 mod checksum;
 mod codes;
 mod coming;

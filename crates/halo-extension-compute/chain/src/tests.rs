@@ -13,7 +13,7 @@ use ::identity;
 use crate::*;
 
 mod announced;
-mod checks;
+mod by_trait;
 mod inputs;
 mod outputs;
 
@@ -859,7 +859,7 @@ fn each_kept_file_is_put_executable_as_the_run_left_it() {
     let modes: Vec<(String, bool)> = puts(&kept)
         .into_iter()
         .map(|change| {
-            let files::Change::Put { path, exec, .. } = change else {
+            let Change::Put { path, exec, .. } = change else {
                 panic!("a kept file is put");
             };
             (path, exec)
@@ -870,27 +870,6 @@ fn each_kept_file_is_put_executable_as_the_run_left_it() {
         ("/shared/x/log".to_owned(), false),
     ];
     assert_eq!(modes, expected);
-}
-
-#[test]
-fn compute_keeps_for_any_run_where_the_folders_list_names_compute() {
-    let policy = |write| ownership::Policy {
-        id: 1,
-        name: "checked".into(),
-        owner: ownership::Party::Account(17),
-        retired: false,
-        switched_to: None,
-        write,
-    };
-    let compute = ownership::Party::Program("compute".into());
-    let listed = policy(ownership::Writers::Listed(vec![compute]));
-    let others = policy(ownership::Writers::Listed(vec![ownership::Party::Account(
-        23,
-    )]));
-    let anyone = policy(ownership::Writers::Anyone);
-    assert!(crate::kept_by_compute(&listed, "compute"));
-    assert!(!crate::kept_by_compute(&others, "compute"));
-    assert!(!crate::kept_by_compute(&anyone, "compute"));
 }
 
 #[test]
@@ -1253,6 +1232,17 @@ fn a_run_naming_a_toolchain_no_offer_holds_is_refused_at_once_and_one_no_slot_ta
         matches!(state(&chain, 1), Some(State::Queued(_))),
         "a run whose toolchain an offer holds waits queued while no slot takes it"
     );
+}
+
+#[test]
+fn a_check_asked_for_as_before_the_runner_trait_is_refused_with_what_to_do() {
+    let World { chain, agent } = world();
+    let asked = Asked::Withdrawn { check: 7, at: None };
+    #[allow(deprecated)]
+    ask(&chain, agent, Op::Check(asked));
+    let (answers, _) = caller(&chain);
+    let refused = answers.last().unwrap().as_ref().unwrap_err();
+    assert!(refused.message.contains("the runner trait"), "{refused:?}");
 }
 
 #[test]
@@ -2099,7 +2089,7 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
 
 fn carried_on_from_the_first_move(chain: &MockChain) {
     (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"moves/"));
-    let pages_until_the_end = 8;
+    let pages_until_the_end = 9;
     for _ in 0..pages_until_the_end {
         let anyone = Origin::Signed(OTHER_KEY.to_vec());
         chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();

@@ -1,31 +1,17 @@
 //! How much is left of the network's AI accounts, as the notifications role asks it for a phone's home
 //! screen: those that answer calls now first, as a call would take them, then the rest by when each is
 //! full again. Its rows say what is left of each, and its own drawing shows it.
-use ::program::{Error, ExecCtx, QueryCtx};
+use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
 use contract::usage::{FULL_IN_MILLIONTHS, account_wide};
-use notifications_contract::{
+use notifier_trait::{
     Panel, PanelAbout, PanelAt, PanelDrawn, PanelFrame, PanelGroup, PanelInk, PanelMark,
-    PanelPiece, PanelRoom, PanelRow, PanelStyle, PanelTone, PanelTongue, PanelWay, PanelsAsk,
-    PanelsFor, for_the_seat,
+    PanelPiece, PanelRoom, PanelRow, PanelStyle, PanelTone, PanelTongue, PanelWay, PanelsFor,
 };
 
 use crate::sentences::PACK;
 use crate::status::AccountStatus;
-use crate::{ACCOUNTS, Query, Reply, State, UsageWindow, ordered, status};
-
-pub(crate) fn register(ctx: &ExecCtx) {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
-    };
-    let anyone = PanelsFor {
-        account: 0,
-        rows: 0,
-    };
-    let ask = PanelsAsk::of(&Query::Panels(anyone), &Reply::Panels(Vec::new()));
-    let op = notifications_contract::Op::RegisterPanels { ask };
-    ctx.emit(&seat, &op, ::program::Reply::Wanted);
-}
+use crate::{ACCOUNTS, State, UsageWindow, ordered, status};
 
 /// How much of an account is left, in millionths, and when it is full again.
 #[derive(Clone, Copy)]
@@ -219,8 +205,7 @@ fn drawn(seen: &[Seen], count: &str) -> Vec<Open<PanelDrawn>> {
     ]
 }
 
-pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, Error> {
-    for_the_seat(ctx)?;
+pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error> {
     let mut providers: Vec<String> = Vec::new();
     for ((provider, _), _) in ACCOUNTS.all(ctx)? {
         if !providers.contains(&provider) {
@@ -256,5 +241,5 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, 
         drawn: Later(drawn(&seen, &count)),
         count: Some(count),
     };
-    Ok(vec![panel.into()])
+    Ok(vec![panel])
 }

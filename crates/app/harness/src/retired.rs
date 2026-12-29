@@ -2,10 +2,9 @@
 //! watch's opening code kept, which that watch sends once.
 use ::program::{Error, ExecCtx, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use egress_contract as egress;
 use store::Map;
 
-use crate::state::{Streamed, Watching};
+use crate::state::{Requested, Streamed, Watching};
 use crate::{PART, tools};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -26,9 +25,7 @@ pub(crate) fn with_kept_body(
     HEARTBEATS.remove(ctx, &watch);
     let text = kept.and_then(|kept| kept.body);
     let held = tools::held_for(row.thread, &row.call);
-    if let (Some(text), Streamed::Egress(egress::Request::Http { body, .. })) =
-        (text, &mut row.request)
-    {
+    if let (Some(text), Streamed::Egress(Requested { body, .. })) = (text, &mut row.request) {
         *body = vec![ctx.blob_put_on(HashKind::Sha256, PART, text.into_bytes(), held)?];
     }
     Ok(row)

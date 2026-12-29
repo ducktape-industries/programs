@@ -674,13 +674,13 @@ pub enum Query {
         into: Vec<u8>,
         page: PageRequest,
     },
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: a change's access, anyone reading and posting; null where kind and id name no change.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 48,
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: a change's title, <repo> #<n>: <title>, and its link path, [<repo>, change, <n>]; null where kind and id name no change.", example = crate::examples::label)]
     Label { kind: String, id: String },
-    #[ask(Reply::Conversation(Option<conversations_contract::Resource>))]
+    #[ask(Reply::Conversation(Option<resource_trait::Resource>))]
     #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
     Conversation { repo: String, n: u64 },
     #[ask(Reply::Reaches { height: u64, children: Vec<Vec<Vec<u8>>> })]
@@ -706,7 +706,7 @@ pub enum Query {
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
     #[tool_query(description = "How the changes a reader's links [repo, change number] or [repo, change, change number] name stand, a page at a time: merged, closed, or open and waiting on the account whose move it is (the first of its reviewers it still asks for a review, as ReviewRequests lists them, else its author) or on its checks while it is in its merge line, each with when it last moved. Null for any other target. An omitted limit returns one reference.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
-    #[ask(Reply::Link(Option<conversations_contract::Linked>))]
+    #[ask(Reply::Link(Option<resource_trait::before::Linked>))]
     #[tool_query(description = "For conversations: the change a change link's tail names, [repo, number] or [repo, change, number], or [repo, change, number, seq] for the message seq of its conversation.", example = crate::examples::link)]
     Link { tail: Vec<String> },
     #[ask(Reply::MergeLeft { height: u64, left: Option<MergeLeft> })]
@@ -724,10 +724,10 @@ pub enum Query {
     #[ask(Reply::FileLimit { height: u64, bytes: Option<u64> })]
     #[tool_query(description = "The most bytes a new file in git holds on this network, which SetFileLimit sets; null while none is set.", example = crate::examples::file_limit)]
     FileLimit,
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a review asked for: who asks, the change and its link); null where it words none.", example = crate::examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Admits { height: u64, admitted: bool })]
     #[tool_query(description = "Whether repo lets account push (which merges too), or change its settings, as forge itself decides it for an op the account sends. A program that acts on a repository for an account asks here first.", example = crate::examples::admits)]
@@ -1116,9 +1116,9 @@ pub enum Reply {
         staged: Option<StagedMerge>,
         page: PageResponse<MergeWaiting>,
     },
-    Discussable(Option<conversations_contract::Access>) = 45,
-    Label(Option<conversations_contract::Label>),
-    Conversation(Option<conversations_contract::Resource>),
+    Discussable(Option<resource_trait::before::Access>) = 45,
+    Label(Option<resource_trait::Label>),
+    Conversation(Option<resource_trait::Resource>),
     Reaches {
         height: u64,
         children: Vec<Vec<Vec<u8>>>,
@@ -1139,7 +1139,7 @@ pub enum Reply {
         more: bool,
     },
     LinkStandings(::store::standings::Standings),
-    Link(Option<conversations_contract::Linked>),
+    Link(Option<resource_trait::before::Linked>),
     MergeLeft {
         height: u64,
         left: Option<MergeLeft>,
@@ -1156,7 +1156,7 @@ pub enum Reply {
         height: u64,
         bytes: Option<u64>,
     },
-    Words(Option<Box<notifications_contract::Words>>),
+    Words(Option<Box<notifier_trait::Words>>),
     Admits {
         height: u64,
         admitted: bool,

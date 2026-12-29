@@ -5,6 +5,7 @@ use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
 };
 use abi::open::Open;
+use approvals_trait::{Choice, Settled};
 use borsh::BorshDeserialize;
 use halo_contract::Placement;
 use identity_contract::Control;
@@ -106,30 +107,33 @@ struct FakeApprovals;
 
 impl Program for FakeApprovals {
     const NAME: &'static str = approvals::PROGRAM;
-    type Op = approvals::Op;
+    type Op = ();
     type Query = ();
     type Reply = Vec<String>;
-
-    fn execute(ctx: &ExecCtx, op: approvals::Op) -> Result<(), Error> {
-        let mut whys = WHYS.get(ctx)?.unwrap_or_default();
-        match op {
-            approvals::Op::Ask { why, .. } => {
-                whys.push(why);
-                ctx.set_return_data(abi::encode(&(whys.len() as u64)));
-            }
-            approvals::Op::Settle { approved, .. } => {
-                if let Some(last) = whys.last_mut() {
-                    *last = format!("settled {approved}");
-                }
-            }
-            _ => return Err(invalid("the fake takes choices alone")),
-        }
-        WHYS.put(ctx, &whys);
-        Ok(())
-    }
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(FakeApprovals: approvals_trait));
 
     fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<String>, Error> {
         Ok(WHYS.get(ctx)?.unwrap_or_default())
+    }
+}
+
+impl approvals_trait::Approvals for FakeApprovals {
+    fn ask(ctx: &ExecCtx, choice: Choice) -> Result<u64, Error> {
+        let mut whys = WHYS.get(ctx)?.unwrap_or_default();
+        whys.push(choice.why);
+        WHYS.put(ctx, &whys);
+        Ok(whys.len() as u64)
+    }
+
+    fn settle(ctx: &ExecCtx, _: String, settled: Settled) -> Result<(), Error> {
+        let mut whys = WHYS.get(ctx)?.unwrap_or_default();
+        if let Some(last) = whys.last_mut() {
+            let approved = matches!(settled, Settled::Approved { .. });
+            *last = format!("settled {approved}");
+        }
+        WHYS.put(ctx, &whys);
+        Ok(())
     }
 }
 

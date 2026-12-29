@@ -173,16 +173,19 @@ fn the_agent_query_resolves_what_harness_runs_an_account_with() {
 }
 
 #[test]
-fn harness_registers_with_attribution_at_its_init() {
+fn harness_hears_what_concerns_its_agents_at_the_notifications_role_from_its_init() {
     let world = world();
-    let attribution::Reply::Registered(registered) = world
-        .chain
-        .query(attribution::PROGRAM, &attribution::Query::Registered)
-        .unwrap()
-    else {
-        panic!()
+    let below = notifications_trait::hears_at(&attribution::PROGRAM.into()).unwrap();
+    let asked = subscriptions_trait::Query::IsHeard {
+        address: below,
+        by: Some(harness()),
     };
-    assert_eq!(registered, [PROGRAM.to_owned()]);
+    let answer = world.chain.query(
+        ::subscriptions::PROGRAM,
+        &::program::within::Sealed::of::<subscriptions_trait::Op>(&asked),
+    );
+    let said: subscriptions_trait::Reply = answer.unwrap();
+    assert_eq!(said, subscriptions_trait::Reply::IsHeard(true));
 }
 
 #[test]

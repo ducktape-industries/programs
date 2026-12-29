@@ -52,10 +52,10 @@ fn is_listed(host: &MockHost) -> bool {
 }
 
 fn dealt(host: &MockHost, id: TaskId) -> Option<Dealt> {
-    match last(host, id) {
-        What::Happened { happened, .. } => Dealt::of(&happened),
+    steps(host, id).iter().rev().find_map(|what| match what {
+        What::Happened { happened, .. } => Dealt::of(happened),
         _ => None,
-    }
+    })
 }
 
 fn asked_in_answer(host: &MockHost) -> Option<String> {
@@ -81,7 +81,6 @@ fn a_hold_stands_on_no_list_and_their_next_word_there_wakes_the_owner() {
     announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
     assert_eq!(woke(&host).0, [TECH]);
     assert_eq!(holds(&host, id), []);
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(task(&host, id).status, Status::Active);
 }
 
@@ -133,9 +132,14 @@ fn a_cleared_question_is_gone_told_once_as_no_yes_and_never_asked_there_again() 
     assert!(!is_listed(&host), "gone before the owner is told");
     assert_eq!(words_told(&host, id), []);
     assert_eq!(dealt(&host, id), Some(Dealt::Cleared(ORTHORY)));
-    let told = told_in_words(&host);
+    let told: Vec<String> = (told_the_talks(&host).into_iter().filter_map(noticed))
+        .filter_map(|(_, words)| words)
+        .collect();
+    let [told] = told.as_slice() else {
+        panic!("its owner is told once: {told:?}");
+    };
+    assert!(told.starts_with(&format!("<@{TECH}>")), "{told}");
     assert!(told.contains("That is no yes"), "{told}");
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(waited_on(&host, id), []);
     assert_eq!(task(&host, id).status, Status::Active);
 
@@ -161,9 +165,8 @@ fn a_cleared_question_is_gone_told_once_as_no_yes_and_never_asked_there_again() 
 #[test]
 fn a_question_stays_off_the_list_when_its_owner_could_not_be_told_it_was_cleared() {
     let (host, id) = asking(MESSAGE);
+    suspends_the_owner(&host);
     clear(&host, ORTHORY, id, ASKED).unwrap();
-    let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
-    answer_tell(&host, Outcome::Rejected(refused));
     assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
     assert!(!is_listed(&host));
 }
@@ -173,7 +176,7 @@ fn an_owner_that_clears_for_someone_goes_on_at_once_and_is_told_nothing() {
     let (host, id) = asking(MESSAGE);
     host.take_emitted();
     clear(&host, TECH, id, ASKED).unwrap();
-    assert_eq!(telling(&host), []);
+    assert!(woke(&host).0.is_empty());
     assert_eq!(waited_on(&host, id), []);
     assert_eq!(task(&host, id).status, Status::Active);
 }
@@ -196,10 +199,7 @@ fn a_question_carries_the_press_that_clears_it_wherever_it_is_listed() {
     let own = rows(&host, ORTHORY, "own").remove(0);
     for row in [waiting_on(&host, ORTHORY).remove(0), own] {
         let clears = row.clears.0.expect("a press that clears it");
-        assert_eq!(
-            clears.leaves_it,
-            notifications_contract::Unanswered::Cleared
-        );
+        assert_eq!(clears.leaves_it, notifier_trait::Unanswered::Cleared);
         let op = Op::Clear {
             task: id,
             link: MESSAGE.into(),

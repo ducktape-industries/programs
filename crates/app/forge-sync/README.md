@@ -115,7 +115,7 @@ A network that crosspond has heard only version 1 from, or that asked in version
 
 ## When a link closes
 
-crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync names crosspond an op with `Watch`, `Closed { link }`, which crosspond sends once as the link closes. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block.
+crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync subscribes to where crosspond announces that the link closed (`crosspond_trait::announced_at`), and once it hears so it ends the subscription. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block.
 
 ## What it keeps
 

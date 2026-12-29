@@ -67,7 +67,7 @@ where
     Interface {
         name: P::NAME,
         schema: program::schema::interface::<P>,
-        tools: P::tools,
+        tools: program::schema::tools::<P>,
         calls: P::calls,
         requires: requires::of::<P>,
         answers: answers::routes::<P>,

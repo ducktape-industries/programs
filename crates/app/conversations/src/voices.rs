@@ -3,11 +3,14 @@
 //! words wherever the message is read as text, and search finds the message by them.
 use std::borrow::Cow;
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
+use ::program::within::{filled_by, wanted_of};
+use ::program::{
+    BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found, unauthorized, wrong_state,
+};
 use abi::open::Open;
-use files_contract::Spans;
+use files_trait::Held;
 use store::Map;
-use transcripts_contract::Said;
+use transcripts_trait::Said;
 
 use crate::message::Attachment;
 use crate::reader::Reader;
@@ -18,22 +21,18 @@ type At = (String, [u8; 32], RootKey, u64);
 
 pub(crate) const VOICES: Map<At, Vec<BlobId>> = Map::new("voices/");
 
-fn is_voice(held: &Spans) -> bool {
+fn is_voice(held: &Held) -> bool {
     held.meta.contains_key(SOUND_MS)
 }
 
-fn sound(held: Spans) -> Vec<BlobId> {
-    held.spans.into_iter().map(|span| span.blob).collect()
-}
-
-pub(crate) fn keep(ctx: &ExecCtx, at: &At, held: &Spans) {
+pub(crate) fn keep(ctx: &ExecCtx, at: &At, held: &Held) {
     if is_voice(held) {
-        VOICES.put(ctx, at, &sound(held.clone()));
+        VOICES.put(ctx, at, &held.blobs());
     }
 }
 
 pub(crate) fn ask(ctx: &ExecCtx, row: &MsgRow, before: &[Block]) -> Result<(), Error> {
-    let Some(program) = transcripts_contract::seated(ctx.env()) else {
+    let Some(program) = filled_by::<transcripts_trait::Op>(ctx) else {
         return Ok(());
     };
     let was: Vec<&Attachment> = crate::attached::files(before).collect();
@@ -61,7 +60,7 @@ pub(crate) fn write_down(ctx: &ExecCtx, root_key: &str, seq: u64) -> Result<(), 
             "no computer of this network writes voices down: the program in the transcripts role says how one comes to",
         )
     };
-    let program = transcripts_contract::seated(ctx.env()).ok_or_else(off)?;
+    let program = filled_by::<transcripts_trait::Op>(ctx).ok_or_else(off)?;
     let row = message(ctx, root_key, seq)?;
     let voices = carried(ctx, &row)?;
     if voices.is_empty() {
@@ -70,7 +69,7 @@ pub(crate) fn write_down(ctx: &ExecCtx, root_key: &str, seq: u64) -> Result<(), 
         )));
     }
     let sounds = voices.iter().map(|(_, sound)| sound.clone()).collect();
-    let said = transcripts_contract::says(ctx, sounds)?;
+    let said = transcripts_trait::said(ctx, sounds)?;
     if (said.iter().flatten()).any(|said| said.read() == Some(Said::Off)) {
         return Err(off());
     }
@@ -83,17 +82,18 @@ pub(crate) fn write_down(ctx: &ExecCtx, root_key: &str, seq: u64) -> Result<(), 
 
 fn write(
     ctx: &ExecCtx,
-    program: &str,
+    program: &ProgramId,
     row: &MsgRow,
     file: &Attachment,
     sound: Vec<BlobId>,
 ) -> Result<(), Error> {
-    let asked = transcripts_contract::Op::Write {
+    let asked = transcripts_trait::Op::Write {
         sound,
         tell: Some(tell(&row.message_id)),
     };
+    let sent = wanted_of(ctx, program.clone(), &asked);
     let files = vec![file.path.clone()];
-    crate::refused::ask(ctx, &row.message_id, program, files, &asked)
+    crate::refused::sent_of(ctx, &row.message_id, (program, files), &sent)
 }
 
 fn tell(message_id: &str) -> Vec<u8> {
@@ -108,7 +108,7 @@ fn tell(message_id: &str) -> Vec<u8> {
 }
 
 pub(crate) fn transcribed(ctx: &ExecCtx, message_id: &String) -> Result<(), Error> {
-    let told_by_it = match transcripts_contract::seated(ctx.env()) {
+    let told_by_it = match filled_by::<transcripts_trait::Op>(ctx) {
         Some(program) => ctx.sent_by_program(&program)?,
         None => false,
     };
@@ -133,7 +133,7 @@ fn carried(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<(Attachment, Vec<BlobId>)
             Some(kept) => Some(kept),
             None => crate::attached::held_file(ctx, row, file)?
                 .filter(is_voice)
-                .map(sound),
+                .map(|file| file.blobs()),
         };
         voices.extend(sound.map(|sound| (file.clone(), sound)));
     }
@@ -157,7 +157,7 @@ pub(crate) fn of(
         if files.is_empty() {
             continue;
         }
-        let said = transcripts_contract::says(ctx, sounds.clone())?;
+        let said = transcripts_trait::said(ctx, sounds.clone())?;
         for ((file, sound), said) in files.into_iter().zip(sounds).zip(said) {
             voices.push(Open::from(Voice {
                 seq,
@@ -188,7 +188,7 @@ pub(crate) fn worded<'a>(
     if files.is_empty() {
         return Ok(Cow::Borrowed(blocks));
     }
-    let said = transcripts_contract::says(ctx, sounds).unwrap_or_default();
+    let said = transcripts_trait::said(ctx, sounds).unwrap_or_default();
     let said: Vec<_> = files.into_iter().zip(said).collect();
     let words = |file: &Attachment| {
         let (_, said) = said.iter().find(|(voice, _)| *voice == file)?;

@@ -8,6 +8,7 @@ mod description;
 mod enrolment;
 mod events;
 mod forge;
+mod jobs;
 mod keeps;
 mod lines;
 mod offers;

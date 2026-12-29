@@ -1,6 +1,7 @@
 //! Who hears a conversation's reply as it is written and where, and that a reply is kept as one
 //! whichever of its events landed before the last, which says them all again.
 use ::program::ExecCtx;
+use ::program::within::Sealed;
 use model_wire::forming::{Forming, Hears, Lands};
 
 use super::sight::{alone, asked_as, heard, unnoted};
@@ -47,12 +48,11 @@ fn everyone_hears_a_reply_in_a_room_everyone_reads_at_the_node_that_writes_it_un
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     assert_eq!(heard_by(&request), Hears::Everyone);
-    let model_says_it = model::Query::LiveFeed {
-        requester: PROGRAM.into(),
-        delivery: crate::turns::delivered(thread),
-    };
-    let model::Reply::LiveFeed(Some(said)) = chain.query(model::PROGRAM, &model_says_it).unwrap()
-    else {
+    let delivery = crate::turns::delivered(thread);
+    let asked = Sealed::of::<model_trait::Op>(&model_trait::Query::Feed { delivery });
+    let by_harness = Origin::Program(PROGRAM.into());
+    let said = chain.query_as(by_harness, model::PROGRAM, &asked).unwrap();
+    let model_trait::Reply::Feed(Some(said)) = said else {
         panic!("model says where its call is heard")
     };
     let feed = LiveFeed {

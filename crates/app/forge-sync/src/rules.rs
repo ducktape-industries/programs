@@ -15,14 +15,13 @@ use ::program::{
     AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, not_found,
     unexpected_reply,
 };
-use crosspond_contract::LinkId;
+use crosspond_trait::LinkId;
 use forge_contract::{RefName, Repo};
 use forge_sync_protocol::PAGE;
 use protocol::Protocol;
+use subscriptions_trait::{Hears, subscribe};
 
-fn port() -> String {
-    <forge_sync_protocol::Op as Protocol>::ROLE.to_owned()
-}
+const PORT: &str = <forge_sync_protocol::Op as Protocol>::ROLE;
 
 fn role(ctx: &QueryCtx, name: &str) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(name)?.clone())
@@ -42,12 +41,7 @@ fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
 }
 
 fn link_is_open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
-    use crosspond_contract::{Query, Reply};
-    let crosspond = role(ctx, abi::role::CROSSPOND)?;
-    match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
-        Reply::Link(row) => Ok(row.is_some_and(|row| !row.closed)),
-        other => Err(unexpected_reply(&crosspond, "Link", &other)),
-    }
+    crosspond_trait::is_open(ctx, link)
 }
 
 fn notice(ctx: &ExecCtx, link: LinkId, op: &forge_sync_protocol::Op) -> Result<(), Error> {
@@ -69,20 +63,12 @@ fn book(ctx: &ExecCtx, op: &crate::Op) -> Result<(), Error> {
     Ok(())
 }
 
-fn watched(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
-    let watch = crosspond_contract::Op::Watch {
-        link,
-        port: port(),
-        told: abi::encode(&crate::Op::Closed { link }),
+fn hears_it_close(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    let crosspond = role(ctx, crosspond_trait::NAME)?;
+    let Some(address) = crosspond_trait::announced_at(&crosspond, link) else {
+        return Ok(());
     };
-    ctx.emit(role(ctx, abi::role::CROSSPOND)?, &watch, Wanted::None);
-    Ok(())
-}
-
-fn tried_at_crosspond(ctx: &ExecCtx, op: &crosspond_contract::Op) -> Result<(), Error> {
-    let crosspond = role(ctx, abi::role::CROSSPOND)?;
-    ctx.emit(crosspond, op, Wanted::Wanted);
-    Ok(())
+    subscribe(ctx, address, Hears::All).map(drop)
 }
 
 fn exhausted(what: &str) -> Error {

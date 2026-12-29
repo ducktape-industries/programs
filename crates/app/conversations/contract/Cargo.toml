@@ -11,21 +11,21 @@ document = ["dep:prose"]
 abi = { workspace = true }
 borsh = { workspace = true }
 ducklink = { workspace = true }
-typed-link = { path = "../../../lib/typed-link" }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }
 store = { path = "../../../sdk/store" }
-crosspond-contract = { path = "../../../system/crosspond/contract" }
+crosspond-trait = { path = "../../../traits/crosspond" }
 identity-contract = { path = "../../../system/identity/contract" }
 design = { path = "../../../sdk/design" }
-notifications-contract = { path = "../../attribution/contract" }
+notifier-trait = { path = "../../../traits/notifier" }
+messaging-trait = { path = "../../../traits/messaging" }
+resource-trait = { path = "../../../traits/resource" }
 mls-groups = { path = "../../../lib/mls-groups" }
 # the document a view draws a message as (`document`)
 prose = { path = "../../../lib/prose", optional = true }
-resource-path = { path = "../../../lib/resource-path" }
 sha2.workspace = true
 # `Said`, what became of a voice's words, as `Voices` answers it
-transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../../halo-extension-transcripts/contract" }
+transcripts-trait = { path = "../../../traits/transcripts" }
 unicode-normalization = { workspace = true }
 words = { path = "../../../lib/words" }
 

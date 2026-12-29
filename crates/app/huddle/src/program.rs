@@ -15,14 +15,17 @@ pub struct Huddle;
 
 impl Program for Huddle {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Huddle: notifier_trait, subscriber_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
-        roles: &[],
+        programs: &[],
+        roles: &[messaging_trait::NAME],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -35,13 +38,7 @@ impl Program for Huddle {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
-    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
-        crate::told::discuss(ctx);
-        Ok(())
-    }
-
-    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        crate::told::discuss(upgrade.ctx());
+    fn init(_ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         Ok(())
     }
 
@@ -79,7 +76,10 @@ impl Program for Huddle {
                 height,
             } => run_out(ctx, call, account, Ask { asking, height }),
             Op::TakeOut { call, account } => take_out(ctx, me()?, call, account, now),
-            Op::Announced(activity) => crate::heard::announced(ctx, activity, now),
+            Op::Announced(activity) => {
+                subscriber_trait::handed(ctx)?;
+                crate::heard::announced(ctx, activity, now)
+            }
             Op::LeaveHere { call } => leave_here(ctx, me()?, call, now),
             Op::JoinFrom { call, node, window } => join_from(ctx, me()?, call, node, window),
             Op::LeaveFrom { call, window } => leave_from(ctx, me()?, call, window, now),
@@ -131,6 +131,7 @@ impl Program for Huddle {
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
             Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
                 Reply::Words(crate::told::words(ctx, &change.0)?.map(Box::new))
             }
         })

@@ -15,4 +15,4 @@ arena-contract = { path = "contract" }
 abi.workspace = true
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
-sessions-contract = { path = "../sessions/contract" }
+sessions-trait = { path = "../../traits/sessions" }

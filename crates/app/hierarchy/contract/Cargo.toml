@@ -7,10 +7,8 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-ducklink = { workspace = true }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
-identity-contract = { path = "../../../system/identity/contract" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

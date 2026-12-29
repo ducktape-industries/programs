@@ -1,0 +1,73 @@
+//! What a program of the network asks through the `approvals` trait: a choice of its own, kept as
+//! the request the `ask` op opens, and how it ended; and what approvals hears of a vote a request waits on.
+use std::future::Future;
+
+use ::program::{Ctx, Error, ExecCtx, Origin, QueryCtx, unauthorized};
+use approvals_trait::{Choice, Settled};
+use notifier_trait::{Change, Drawn, Panel, PanelRow, PanelsFor};
+use subscriber_trait::Announcement;
+
+use crate::program::Approvals;
+use crate::rules;
+use crate::{ProgramId, Target};
+
+impl approvals_trait::Approvals for Approvals {
+    fn ask(ctx: &ExecCtx, choice: Choice) -> Result<u64, Error> {
+        let Choice {
+            key,
+            approve,
+            decline,
+            why,
+            signers,
+            from,
+        } = choice;
+        let target = Target::Choice {
+            program: asking(ctx)?,
+            key,
+            approve,
+            decline,
+        };
+        match from {
+            Some(from) => rules::ask_from(ctx, target, why, signers, from),
+            None => rules::ask(ctx, target, why, signers),
+        }
+    }
+
+    fn settle(ctx: &ExecCtx, key: String, settled: Settled) -> Result<(), Error> {
+        match settled {
+            Settled::Approved { by } => rules::settle(ctx, key, by, true),
+            Settled::Declined { by } => rules::settle(ctx, key, by, false),
+            Settled::TakenBack => rules::withdraw_choice(ctx, key),
+        }
+    }
+}
+
+fn asking(ctx: &ExecCtx) -> Result<ProgramId, Error> {
+    match &ctx.env().origin {
+        Origin::Program(program) => Ok(program.clone()),
+        Origin::Signed(_) | Origin::Root => Err(unauthorized("only a program asks a choice")),
+    }
+}
+
+impl notifier_trait::Notifier for Approvals {
+    fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
+        Ok(crate::rules::words(ctx, change)?.map(Drawn::from))
+    }
+
+    fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error> {
+        crate::panels::panels(ctx, of)
+    }
+
+    fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error> {
+        crate::panels::asks(ctx, of)
+    }
+}
+
+impl subscriber_trait::Subscriber for Approvals {
+    fn heard(
+        ctx: &Ctx,
+        activity: Announcement,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(rules::heard(ctx, &activity))
+    }
+}

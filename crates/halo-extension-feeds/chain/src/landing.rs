@@ -1,13 +1,12 @@
 //! What came of a feed: each thing's newest under the id its service gives it, a step for each move
 //! worth telling, and the telling itself. That runs apart, some moves at a time, so what whoever
 //! hears of them spends never undoes what a computer read.
-use ::program::{Error, ExecCtx, QueryCtx, Range, Reply as Sent, unexpected_reply};
-use subscriptions_contract::{Announced, Query as Hearing, Reply as Heard};
+use ::program::{Error, ExecCtx, QueryCtx, Range};
+use subscriptions_trait::Announced;
 
 use crate::state::{AHEAD, FEEDS, LEAVING, MOVED, NEWS, NUMBERS, THINGS, TOLD};
 use crate::{
-    Clock, DAY, FAILS, Feed, FeedId, Held, LEFT, Move, Op, PageRequest, READS_AGAIN, STOPPED,
-    State, Thing, When,
+    Clock, DAY, FAILS, Feed, FeedId, Held, LEFT, Move, Op, READS_AGAIN, STOPPED, State, Thing, When,
 };
 
 const TOLD_AT_ONCE: u64 = 8;
@@ -199,28 +198,21 @@ pub(crate) fn address(ctx: &QueryCtx, path: &[u64]) -> Option<String> {
 }
 
 fn announce(ctx: &ExecCtx, path: &[u64], announced: Announced) {
-    let role = subscriptions_contract::seated(ctx.env());
-    let (Some(role), Some(address)) = (role, address(ctx, path)) else {
+    let Some(address) = address(ctx, path) else {
         return;
     };
     let announced = Announced {
         addresses: vec![address],
         ..announced
     };
-    let announce = subscriptions_contract::Op::Announce(announced);
-    ctx.emit(role, &announce, Sent::Wanted);
+    subscriptions_trait::announce(ctx, announced, None);
 }
 
 /// Whether anyone hears of exactly this, as a task that waits on it does.
 fn is_heard_of(ctx: &QueryCtx, path: &[u64]) -> Result<bool, Error> {
-    let role = subscriptions_contract::seated(ctx.env());
-    let Some((role, address)) = role.zip(address(ctx, path)) else {
-        return Ok(false);
-    };
-    let page = PageRequest::first(1);
-    match ctx.query(&role, &Hearing::Subscribers { address, page })? {
-        Heard::Subscribers(page) => Ok(!page.items.is_empty()),
-        other => Err(unexpected_reply(&role, "Subscribers", &other)),
+    match address(ctx, path) {
+        Some(address) => subscriptions_trait::is_heard(ctx, address, None),
+        None => Ok(false),
     }
 }
 

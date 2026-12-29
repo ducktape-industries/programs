@@ -5,12 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+notifications-trait = { path = "../../../traits/notifications" }
+notifier-trait = { path = "../../../traits/notifier" }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
-# how a notice's link spells its program and item
-ducklink = { workspace = true }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

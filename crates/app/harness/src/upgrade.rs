@@ -7,18 +7,22 @@ use moves::Move;
 use crate::moments::{MOMENTS, STEPS};
 use crate::private_work::{HANDOFF_FROM, NOTED_AGAIN, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET};
 use crate::respelled::{RESPELLING, Respelling};
-use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
     ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
 };
 use crate::threads::STORED;
 use crate::{Op, apart, channels, usage};
 
-pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE, ::subscriptions_contract::ROLE];
+pub(crate) const ASKS: &[&str] = &[
+    notifications_trait::NAME,
+    subscriptions_trait::NAME,
+    messaging_trait::NAME,
+];
 
 const IN_BLOBS: &[Table] = &[FRAMES.tables()[0], HELD.blob_ids_table(), LIVE.tables()[0]];
 const IN_RUNS: &[Table] = &[FRAMES.tables()[2]];
 const COPIED: &[&str] = &["inherited-tally/", "inherited-tally-at"];
+const RESUMED_LINES: &[&str] = &["resume-lines-after", "resume-lines-done"];
 const PLACES_PASSED: &[&str] = &["relined/next", "taken-over"];
 const NOTED_AS_PRIVATE: &[Table] = &[
     PRIVATE_FROM.table(),
@@ -152,11 +156,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_THE_NOTICE_QUEUE),
-    Move::new("resumed lines withdrawn", |ctx, _| {
-        Ok(moves::more(crate::resumed_lines::withdraw_page(ctx, 64)?))
-    })
-    .whole_at(WITHDRAW_DONE.table(), |ctx| WITHDRAW_DONE.put(ctx, &true))
-    .clearing(&[WITHDRAWN.table()]),
+    Move::new(
+        "where the search for resumed lines stood let go",
+        |ctx, after| Ok(moves::clear(ctx, RESUMED_LINES, after, 64)),
+    )
+    .out_of(RESUMED_LINES),
     Move::new("when each agent last moved", |ctx, after| {
         crate::sessions::moved_page(ctx, after, 64)
     })
@@ -239,6 +243,23 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_SETTINGS_BEFORE_LIGHT),
+    Move::new("what is waited for by its program", |ctx, after| {
+        crate::let_go::asked_of_page(ctx, after, 64)
+    })
+    .into(&[
+        crate::let_go::CALL_ASKS.table(),
+        crate::let_go::RUN_ASKS.table(),
+    ])
+    .out_of(crate::let_go::HELD),
+    Move::new("programs that told of what they cover", |ctx, after| {
+        crate::covers::told_before_page(ctx, after, 64)
+    })
+    .into(&[crate::covers::GIVERS.table()])
+    .out_of(crate::covers::TOLD_BEFORE),
+    Move::new("programs that gave work", |ctx, after| {
+        crate::covers::givers_page(ctx, after, 64)
+    })
+    .into(&[crate::covers::GIVERS.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
@@ -250,6 +271,7 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::program::registrations(ctx);
+    crate::place_names::taken(ctx)?;
+    crate::program::registrations(ctx)?;
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

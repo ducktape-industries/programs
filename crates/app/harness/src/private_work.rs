@@ -1,13 +1,14 @@
 //! Which frames of a conversation are work of a private one, a place only some may read by its own
-//! program's word (conversations' `Readers::Peers`). What wakes an agent at rest says where it was
-//! asked, and all it then says and does until it rests again belongs there. Each frame is noted as it
-//! is kept, a row only where those places change; `sight.rs` asks them what a reader sees.
+//! program's word (the `resource` trait's `Readers::Peers`). What wakes an agent at rest says where
+//! it was asked, and all it then says and does until it rests again belongs there. Each frame is
+//! noted as it is kept, a row only where those places change; `sight.rs` asks them what a reader sees.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::{Readers, Resource};
+use messaging_trait::Resource;
+use resource_trait::Readers;
 use store::Map;
 
 use crate::bookings::NOT_DELIVERED;
@@ -195,8 +196,12 @@ impl PrivateWork {
     }
 }
 
+/// One whose program can't say is noted too, since `sight.rs` asks who reads it each time it is read.
 fn is_private(ctx: &QueryCtx, at: &Resource) -> bool {
-    !crate::sight::readers(ctx, at).is_ok_and(|readers| readers == Readers::Anyone)
+    match crate::messages::access(ctx, at) {
+        Ok(Some(access)) => access.is_some_and(|access| access.readers != Readers::Anyone),
+        Ok(None) | Err(_) => true,
+    }
 }
 
 pub(crate) fn kept(ctx: &ExecCtx, owner: &ThreadRow, frame: &Frame) -> Result<(), Error> {

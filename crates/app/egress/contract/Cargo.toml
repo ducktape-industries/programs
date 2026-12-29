@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 ownership-contract = { path = "../../../system/ownership/contract" }
 store = { path = "../../../sdk/store" }
+pending-trait = { path = "../../../traits/pending" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }

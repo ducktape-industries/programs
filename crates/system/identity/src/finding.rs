@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, unexpected_reply};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::{Later, Open};
 use identity_contract::name;
 use store::found::{FoundBy, FoundLink};
@@ -36,21 +36,9 @@ impl Homes {
         if let Some(home) = self.0.get(link) {
             return Ok(Later(home.clone()));
         }
-        let home = home(ctx, *link)?;
+        let home = crosspond_trait::called(ctx, *link)?;
         self.0.insert(*link, home.clone());
         Ok(Later(home))
-    }
-}
-
-fn home(ctx: &QueryCtx, link: u64) -> Result<Option<String>, Error> {
-    use crosspond_contract::{Query, Reply};
-    let env = ctx.env();
-    let Ok(crosspond) = env.role(abi::role::CROSSPOND) else {
-        return Ok(None);
-    };
-    match ctx.query::<Query, Reply>(crosspond, &Query::Called { link })? {
-        Reply::Called(called) => Ok(called),
-        other => Err(unexpected_reply(crosspond, "Called", &other)),
     }
 }
 

@@ -33,7 +33,7 @@ pub(crate) fn sent_by_agent(ctx: &QueryCtx, agent: AccountNumber) -> bool {
 
 pub(crate) fn from_its_program(
     ctx: &QueryCtx,
-    resource: &::conversations_contract::Resource,
+    resource: &::messaging_trait::Resource,
 ) -> Result<bool, Error> {
     ctx.sent_by_program(&resource.program)
 }
@@ -209,6 +209,7 @@ fn judged(ctx: &QueryCtx, account: AccountNumber, key: String) -> Result<(), Err
     }
 }
 
+#[allow(deprecated)]
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
         Op::Close { thread } => match THREADS.get(ctx, thread)? {

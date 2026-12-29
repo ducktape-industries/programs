@@ -3,10 +3,11 @@
 //! passes or can pass no more (README, "Asking for a vote").
 use std::collections::BTreeSet;
 
+use ::program::within::{Sealed, call, filled_by};
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, wrong_state,
 };
-use approvals_contract::{Op as Approvals, Target};
+use approvals_trait::{Choice, Op as Approvals, Settled};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use identity_contract::{AsksAccount as _, CallsAccount as _};
 use scheduler_contract::run_apart;
@@ -32,18 +33,18 @@ const RESTARTS: &str = "Each computer then restarts into the new version by itse
 const TAKES_ITS_SEAT: &str = "The computer then becomes a validator once it is on and has caught up. Until it is, the network runs as it does now.";
 
 fn seat(ctx: &QueryCtx) -> Option<ProgramId> {
-    ctx.env().role(abi::role::APPROVALS).ok().cloned()
+    filled_by::<Approvals>(ctx)
 }
 
 fn at_once(ctx: &ExecCtx, op: &Approvals) {
     if let Some(seat) = seat(ctx) {
-        ctx.emit(seat, op, Reply::Wanted);
+        ctx.emit(seat, &Sealed::of::<Approvals>(op), Reply::Wanted);
     }
 }
 
 fn apart(ctx: &ExecCtx, op: &Approvals) {
     if let Some(seat) = seat(ctx) {
-        run_apart(ctx, seat, abi::encode(op));
+        run_apart(ctx, seat, Sealed::of::<Approvals>(op).bytes());
     }
 }
 
@@ -223,10 +224,9 @@ fn ask_who_is_left(
         .collect();
     if !unasked.is_empty() {
         let why = words(ctx, motion, &asked)?;
-        let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
         for who in unasked {
             let request = request(ctx, id, motion, &why, who)?;
-            ctx.emit(approvals.clone(), &request, Reply::None);
+            call(ctx, &request)?;
         }
     }
     asked.waits_on.clone_from(&left);
@@ -262,27 +262,14 @@ fn request(
 ) -> Result<Approvals, Error> {
     let since = ctx.env().height.saturating_sub(1);
     let motion = motion.clone();
-    let target = Target::Choice {
-        program: ctx.env().program.clone(),
+    Ok(Approvals::Ask(Choice {
         key: request_key(id, who),
         decline: abi::encode(&Op::Decline(motion.clone())),
         approve: abi::encode(&Op::VoteSince { motion, since }),
-    };
-    let why = why.to_owned();
-    let signers = vec![who];
-    Ok(match link_to(ctx, id)? {
-        Some(from) => Approvals::AskFrom {
-            target,
-            why,
-            signers,
-            from,
-        },
-        None => Approvals::Ask {
-            target,
-            why,
-            signers,
-        },
-    })
+        why: why.to_owned(),
+        signers: vec![who],
+        from: link_to(ctx, id)?,
+    }))
 }
 
 /// The link of a vote, which names its network by its name and its genesis: none where the network keeps
@@ -301,7 +288,8 @@ fn link_to(ctx: &QueryCtx, id: &[u8]) -> Result<Option<String>, Error> {
 
 fn withdrawal(id: &[u8], who: AccountNumber) -> Approvals {
     let key = request_key(id, who);
-    Approvals::WithdrawChoice { key }
+    let settled = Settled::TakenBack;
+    Approvals::Settle { key, settled }
 }
 
 fn files_line(id: &[u8]) -> Vec<u8> {
@@ -597,8 +585,11 @@ fn answered(ctx: &ExecCtx, motion: &Motion, approved: bool) -> Result<(), Error>
     ASKED.put(ctx, &id, &asked);
     if waited {
         let key = request_key(&id, who);
-        let by = who;
-        at_once(ctx, &Approvals::Settle { key, by, approved });
+        let settled = match approved {
+            true => Settled::Approved { by: who },
+            false => Settled::Declined { by: who },
+        };
+        at_once(ctx, &Approvals::Settle { key, settled });
     }
     Ok(())
 }

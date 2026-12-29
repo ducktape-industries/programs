@@ -10,7 +10,7 @@ use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme,
     code,
 };
-use files_contract::paths::Root;
+use files::paths::Root;
 
 use crate::kinds::{BARE, DEEP, EMPTY, FAINT, Kinds, kinds};
 use crate::picture::Light;

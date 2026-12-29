@@ -24,9 +24,17 @@ use abi::carrier;
 
 pub struct Crosspond;
 
+/// Answers an op with the number what it asked for was given.
+fn numbered(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
+    ctx.set_return_data(abi::encode(&number));
+    Ok(())
+}
+
 impl Program for Crosspond {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[::program::abi::role::CROSSPOND];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Crosspond: crosspond_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -270,7 +278,7 @@ impl Awaiting for Crosspond {
                     told: None,
                     about: Vec::new(),
                 };
-                send(&ctx, sending).await
+                numbered(&ctx, send(&ctx, sending).await?)
             }
             Op::SendFor {
                 to,
@@ -288,7 +296,7 @@ impl Awaiting for Crosspond {
                     told,
                     about: Vec::new(),
                 };
-                send_for(&ctx, sending, account).await
+                numbered(&ctx, send_for(&ctx, sending, account).await?)
             }
             Op::SendAbout {
                 to,
@@ -307,7 +315,7 @@ impl Awaiting for Crosspond {
                     told,
                     about,
                 };
-                send_for(&ctx, sending, account).await
+                numbered(&ctx, send_for(&ctx, sending, account).await?)
             }
             Op::Header { link, header } => take_header(&ctx, link, header),
             Op::Rows { link, rows } => crate::rules::proven::rows(&ctx, link, rows),
@@ -365,7 +373,7 @@ impl Awaiting for Crosspond {
                     len,
                     told,
                 };
-                crate::rules::carriage::request(&ctx, requesting)
+                numbered(&ctx, crate::rules::carriage::request(&ctx, requesting)?)
             }
             Op::Claim { request } => crate::rules::carriage::claim(&ctx, request),
             Op::Serve { .. } | Op::ServeRows { .. } => crate::rules::carriage::unkept(

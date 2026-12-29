@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 files-contract = { path = "contract" }
+files-trait = { path = "../../traits/files" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
@@ -18,8 +19,8 @@ describe = { path = "../../sdk/describe" }
 # a path's address as the workspace names it
 ducklink = { workspace = true }
 # the subscriptions role's interface: each path a commit names announced at its own path
-subscriptions-contract = { path = "../subscriptions/contract" }
-hierarchy-contract = { path = "../hierarchy/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+hierarchy-trait = { path = "../../traits/hierarchy" }
 mls-groups = { path = "../../lib/mls-groups" }
 ownership-contract = { path = "../../system/ownership/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
@@ -32,7 +33,6 @@ unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 access = { path = "../../system/access" }
-hierarchy = { path = "../hierarchy" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 access-contract = { path = "../../system/access/contract" }

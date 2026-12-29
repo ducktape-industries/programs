@@ -3,19 +3,17 @@
 //! secret itself and to whom they offer it; its modules hold the keys, the copies and the rest.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::fmt::Debug;
-use std::marker::PhantomData;
 use std::rc::Rc;
 
 use ::program::{
     Book, Env, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin, Program, ProgramId,
     QueryCtx, code,
 };
-use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{
     Account, AccountLeaf, AccountMlsKey, Card, Category, Control, DeviceGroup, Kind, Life, Profile,
 };
+use subscriptions_trait::{Announced, Hears, Place};
 
 use crate::*;
 
@@ -144,8 +142,7 @@ thread_local! {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Sent {
-    Heard(subscriptions_contract::Op),
-    Approvals(approvals_contract::Op),
+    Subscribed(Place, Hears),
     Awaits(awaits_contract::Op),
 }
 
@@ -189,48 +186,61 @@ impl Program for FakeHalo {
     }
 }
 
-/// A program that only listens: what it is sent, the test reads.
-struct Listens<O>(PhantomData<O>);
+/// The awaits role as a program that only listens: what it is sent, the test reads.
+struct Awaits;
 
-trait Listened: BorshSerialize + BorshDeserialize + Debug {
-    const SEAT: &'static str;
-    fn sent(self) -> Sent;
-}
-
-impl Listened for subscriptions_contract::Op {
-    const SEAT: &'static str = HEARS;
-    fn sent(self) -> Sent {
-        Sent::Heard(self)
-    }
-}
-
-impl Listened for approvals_contract::Op {
-    const SEAT: &'static str = APPROVALS;
-    fn sent(self) -> Sent {
-        Sent::Approvals(self)
-    }
-}
-
-impl Listened for awaits_contract::Op {
-    const SEAT: &'static str = "awaits";
-    fn sent(self) -> Sent {
-        Sent::Awaits(self)
-    }
-}
-
-impl<O: Listened> Program for Listens<O> {
-    const NAME: &'static str = O::SEAT;
-    type Op = O;
+impl Program for Awaits {
+    const NAME: &'static str = "awaits";
+    type Op = awaits_contract::Op;
     type Query = ();
     type Reply = ();
 
-    fn execute(_: &ExecCtx, op: O) -> Result<(), Error> {
-        SENT.with_borrow_mut(|sent| sent.push(op.sent()));
+    fn execute(_: &ExecCtx, op: awaits_contract::Op) -> Result<(), Error> {
+        SENT.with_borrow_mut(|sent| sent.push(Sent::Awaits(op)));
         Ok(())
     }
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
+    }
+}
+
+/// The subscriptions role, which notes who asks to hear what.
+struct Heard;
+
+impl Program for Heard {
+    const NAME: &'static str = HEARS;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Heard: subscriptions_trait));
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl subscriptions_trait::Subscriptions for Heard {
+    fn announce(_: &ExecCtx, _: Announced, _: Option<Vec<u64>>) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn subscribe(_: &ExecCtx, at: Place, hears: Hears) -> Result<(), Error> {
+        SENT.with_borrow_mut(|sent| sent.push(Sent::Subscribed(at, hears)));
+        Ok(())
+    }
+
+    fn unsubscribe(_: &ExecCtx, _: Place) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
+        Ok(false)
     }
 }
 
@@ -257,15 +267,14 @@ impl World {
     fn new() -> World {
         SLOTS.with_borrow_mut(BTreeMap::clear);
         sent();
-        let roles = MockHost::roles_with(notifications_contract::ROLE, NOTICES);
-        let roles = MockHost::roles_and(roles, subscriptions_contract::ROLE, HEARS);
+        let roles = MockHost::roles_with(notifications_trait::NAME, NOTICES);
+        let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, HEARS);
         let roles = MockHost::roles_and(roles, abi::role::APPROVALS, APPROVALS);
         let mut chain = MockChain::founded(roles);
         chain.seat::<attribution::Attribution>(NOTICES);
-        chain.seat::<Listens<subscriptions_contract::Op>>(HEARS);
-        chain.seat::<Listens<approvals_contract::Op>>(APPROVALS);
+        chain.seat::<Heard>(HEARS);
         let awaits = MockHost::role(abi::role::AWAITS);
-        chain.seat::<Listens<awaits_contract::Op>>(awaits.clone());
+        chain.seat::<Awaits>(awaits.clone());
         chain.seat::<FakeHalo>(halo_contract::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         chain.seat::<Secrets>(PROGRAM);
@@ -273,7 +282,6 @@ impl World {
             &awaits,
             NOTICES,
             HEARS,
-            APPROVALS,
             halo_contract::PROGRAM,
             scheduler::PROGRAM,
             PROGRAM,

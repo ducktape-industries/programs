@@ -5,10 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-egress-contract = { path = "../../app/egress/contract" }
 halo-contract = { path = "../halo/contract" }
 light = { workspace = true }
 crosspond-contract = { path = "contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 valset-contract = { path = "../valset/contract" }
 identity-contract = { path = "../identity/contract" }
 programs-contract = { path = "../programs/contract" }
@@ -16,13 +16,15 @@ abi = { workspace = true }
 borsh = { workspace = true }
 awaits-contract = { path = "../awaits/contract" }
 ducklink = { workspace = true }
+egress-trait = { path = "../../traits/egress" }
 describe = { path = "../../sdk/describe" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["light"] }
 scheduler-contract = { path = "../scheduler/contract" }
-subscriptions-contract = { path = "../../app/subscriptions/contract" }
 state-proof = { workspace = true }
 store = { path = "../../sdk/store" }
+pending-trait = { path = "../../traits/pending" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 awaits = { path = "../awaits" }

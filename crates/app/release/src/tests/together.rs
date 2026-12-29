@@ -925,9 +925,9 @@ fn words_told(host: &MockHost) -> usize {
 
 fn words_in(emitted: &[Emitted]) -> usize {
     let sent = sent_to(emitted, CROSSPOND).into_iter();
-    let sent = sent.map(|(_, payload)| decoded(&payload).unwrap());
-    let word = |op: &crosspond_contract::Op| match op {
-        crosspond_contract::Op::SendAbout { op, .. } => {
+    let sent = sent.map(|(_, payload)| mock::told(&payload).unwrap());
+    let word = |op: &Crosses| match op {
+        Crosses::Send(Packet { op, .. }) => {
             let envelope: protocol::Envelope = decoded(op).unwrap();
             let told: release_protocol::Op = decoded(&envelope.op).unwrap();
             matches!(told, release_protocol::Op::Bundled(_))

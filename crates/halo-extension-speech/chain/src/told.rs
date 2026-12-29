@@ -1,47 +1,30 @@
 //! What speech tells the notifications role: each ring while it rings, withdrawn as it is
-//! answered, declined or runs out, with its words. And what it answers conversations: a session's
-//! own place, which the person and the agent of a call read and post at, and the names of both.
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply};
+//! answered, declined or runs out, with its words. And what it answers whoever keeps the
+//! conversations: a session's own place, which the person and the agent of a call read and post at,
+//! and the names of both.
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub use speech_contract::told::*;
 
-use borsh::BorshSerialize;
-use conversations_contract::{Access, Hearing, Hooks, Label, Level, Posting, Readers, Tags};
-
-use identity_contract::CallsAccount as _;
-use notifications_contract::{
-    Actor, Change, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
+use resource_trait::{
+    Access, Address, Described, Hearing, Label, Level, Posting, Readers, Resources, To, What,
 };
 
+use identity_contract::CallsAccount as _;
+use notifications_trait::{Noted, Report, Strength};
+use notifier_trait::{Actor, Change, Object, Reason, Words};
+
+use crate::program::Speech;
 use crate::rules::{RINGS, SESSIONS};
-use crate::{Query, Ring, Session};
+use crate::{Ring, Session};
 
-const RINGING: u64 = 1;
-const ENDED: u64 = 2;
-
-fn report(
-    ctx: &ExecCtx,
-    id: &str,
-    revision: u64,
-    actor: Actor,
-    relations: Vec<Noted>,
-) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
+fn report(ctx: &ExecCtx, id: &str, actor: Actor, relations: Vec<Noted>) -> Result<(), Error> {
     let object = Object::new(RING, id)?;
     let report = Report {
         object,
-        revision,
         actor,
         relations,
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
-    )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    ctx.emit(&seat, &op, Reply::None);
+    notifications_trait::report(ctx, vec![report]);
     Ok(())
 }
 
@@ -57,58 +40,12 @@ pub(crate) fn rings(
         detail: Vec::new(),
         strength: Some(Strength::Ring),
     };
-    report(ctx, id, RINGING, Actor::Account(by), vec![rung])
+    report(ctx, id, Actor::Account(by), vec![rung])
 }
 
 pub(crate) fn ended(ctx: &ExecCtx, id: &str) -> Result<(), Error> {
     let own = Actor::Program(ctx.env().program.clone());
-    report(ctx, id, ENDED, own, Vec::new())
-}
-
-fn tag(value: &impl BorshSerialize) -> u8 {
-    abi::encode(value)[0]
-}
-
-fn tags(query: &Query, reply: &crate::Reply) -> Tags {
-    Tags {
-        query: tag(query),
-        reply: tag(reply),
-    }
-}
-
-pub(crate) fn hooks() -> Hooks {
-    let (kind, id) = (String::new(), String::new());
-    let discussable = Query::Discussable {
-        kind: kind.clone(),
-        id: id.clone(),
-    };
-    let may_post = Query::MayPost {
-        kind: kind.clone(),
-        id: id.clone(),
-        sender: Principal::Account(0),
-    };
-    let label = Query::Label { kind, id };
-    Hooks {
-        discussable: tags(&discussable, &crate::Reply::Discussable(None)),
-        may_post: Some(tags(&may_post, &crate::Reply::MayPost(false))),
-        told: None,
-        link: None,
-        hand: None,
-        label: Some(tags(&label, &crate::Reply::Label(None))),
-    }
-}
-
-pub(crate) fn discuss(ctx: &ExecCtx) {
-    let register = conversations_contract::Op::Register { hooks: hooks() };
-    ctx.emit(conversations_contract::PROGRAM, &register, Reply::None);
-    let hearing = Query::Hearing {
-        kind: String::new(),
-        id: String::new(),
-    };
-    let register = conversations_contract::Op::RegisterHearing {
-        hearing: tags(&hearing, &crate::Reply::Hearing(None)),
-    };
-    ctx.emit(conversations_contract::PROGRAM, &register, Reply::None);
+    report(ctx, id, own, Vec::new())
 }
 
 fn session_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Session>, Error> {
@@ -125,14 +62,16 @@ fn peers(session: &Session) -> Vec<AccountNumber> {
     peers
 }
 
-pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
     let session = session_of(ctx, kind, id)?;
     Ok(session.map(|session| Access {
         readers: Readers::Peers(peers(&session)),
-        group: None,
         posting: Posting::Asked,
-        hears_posts: false,
-        moving: false,
+        hearing: Some(Hearing {
+            owner: Some(session.with),
+            level: Level::All,
+        }),
+        ..Access::OPEN
     }))
 }
 
@@ -146,14 +85,6 @@ pub(crate) fn may_post(
         return Ok(false);
     };
     Ok(peers(&session).contains(account))
-}
-
-pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hearing>, Error> {
-    let session = session_of(ctx, kind, id)?;
-    Ok(session.map(|session| Hearing {
-        owner: Some(session.with),
-        level: Level::All,
-    }))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
@@ -188,7 +119,6 @@ pub fn calling(caller: &str) -> String {
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     if object.kind() != RING {
         return Ok(None);
@@ -203,4 +133,59 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
         calling(&ctx.called(ring.by)?),
         ring.reason,
     )))
+}
+
+impl Resources for Speech {
+    fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+        access(ctx, kind, id)
+    }
+
+    fn admits(
+        ctx: &QueryCtx,
+        kind: &str,
+        id: &str,
+        to: To,
+        who: Vec<Principal>,
+    ) -> Result<Vec<Principal>, Error> {
+        let mut admitted = Vec::new();
+        for one in who {
+            let is_let = match to {
+                To::Post => may_post(ctx, kind, id, &one)?,
+                To::TakePart | To::Answer => true,
+                To::BeNamed => resource_trait::is_of_this_network(&one),
+            };
+            if is_let {
+                admitted.push(one);
+            }
+        }
+        Ok(admitted)
+    }
+
+    fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
+        let (kind, id, room) = match what {
+            What::Object { kind, id, part } if part.is_empty() => (kind, id, None),
+            What::Object { .. } => return Ok(None),
+            What::Link { tail } => match tail.as_slice() {
+                [room, id] => {
+                    let kind = match RINGS.get(ctx, id)? {
+                        Some(_) => RING,
+                        None => SESSION,
+                    };
+                    (kind.to_owned(), id.clone(), Some(room.clone()))
+                }
+                _ => return Ok(None),
+            },
+        };
+        let label = label(ctx, &kind, &id)?;
+        let label = label.filter(|label| room.is_none_or(|room| label.path.first() == Some(&room)));
+        Ok(label.map(|label| Described {
+            at: Address::of(resource_trait::Resource::new(
+                ctx.env().program.as_str(),
+                &kind,
+                &id,
+            )),
+            seq: None,
+            label: Some(label),
+        }))
+    }
 }

@@ -17,6 +17,7 @@ pub use abi::role::halo::{Coordinator, Coordinators};
 use abi::{BLOCK_BYTES, BlobId, Refusal};
 use awaits_contract::{CallBrought, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use crosspond_trait::{Carried, Carrying, Delivery, Holder, MAX_PAGE, OpenedBy};
 pub use identity_contract::{AccountNumber, Crossing, HomeCard};
 pub use rows::{BEFORE_ROWS, People, Place, ROW_FIELDS, ROWS_HEAD, Row, Rows, people_key};
 use std::collections::BTreeMap;
@@ -219,13 +220,6 @@ pub enum Status {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Delivery {
-    pub to: LinkId,
-    pub seq: u64,
-    pub result: Result<Vec<u8>, Refusal>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Door {
     pub roles: Vec<String>,
     pub welcome: Option<Welcome>,
@@ -289,30 +283,6 @@ pub struct Carriage {
     pub state: Carrying,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Carrying {
-    /// Asked, and no halo of this network has taken it to fetch yet.
-    Open = 0,
-    /// A halo of this network, by its node key, fetches it.
-    Claimed { key: Vec<u8> } = 1,
-    /// The bytes are held on this network.
-    Received = 2,
-    /// The fetch ended without the bytes; asking again is a new request.
-    Failed { why: String } = 3,
-    /// The program that asked withdrew it.
-    Cancelled = 4,
-}
-
-/// What the program that asked for a blob is told when its request ends, after its told bytes.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Carried {
-    pub request: u64,
-    pub blob: BlobId,
-    pub state: Carrying,
-}
-
 /// A linked network's request, proven under its crosspond root at height, that a halo of this
 /// network serves to the halo that claimed it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -324,36 +294,11 @@ pub struct Asking {
     pub proof: StateProof,
 }
 
-pub const MAX_PAGE: u32 = 64;
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Opened {
     pub network: NetworkId,
     pub peer: Option<LinkId>,
     pub validators: [u8; 32],
-}
-
-/// Who, beside the validators' vote, opens, repins and closes links and sets ports.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Holder {
-    /// The validators' vote alone.
-    Vote = 0,
-    /// One account, beside the vote.
-    Account(AccountNumber) = 1,
-    /// Any of several accounts, beside the vote.
-    Accounts(Vec<AccountNumber>) = 2,
-}
-
-impl Holder {
-    pub fn lists(&self, account: AccountNumber) -> bool {
-        match self {
-            Holder::Vote => false,
-            Holder::Account(held) => *held == account,
-            Holder::Accounts(held) => held.contains(&account),
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -743,18 +688,8 @@ pub enum Tried {
     Failed { why: String } = 1,
 }
 
-/// The kind of what crosspond announces at the subscriptions role once a link's other end is known.
-pub const LINKED_KIND: &str = "linked";
-
 /// Announced at a packet that waits because every computer of the other network is away.
 pub const AWAY_KIND: &str = "away";
-
-/// What that announcement says: the link packets go over from now on, and the network it leads to.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Linked {
-    pub link: LinkId,
-    pub network: NetworkId,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Attempt {
@@ -1006,18 +941,6 @@ pub enum Reply {
     OpenedBy(Option<OpenedBy>) = 43,
 }
 
-abi::words! {
-    /// What opened a role to a link. Of several, the first in this order.
-    pub enum OpenedBy {
-        /// This network named the link for the role: with `Port`, or in the anchor it was linked by.
-        Name = 0,
-        /// The door the other network came in through gives the role to every newcomer.
-        Door = 1,
-        /// The program that fills the role takes it from every link (`EveryLink`).
-        Program = 2,
-    }
-}
-
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code
 /// (`program::crosspond::EveryLink`), and `told`, the op of its own it hears of a link by.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1067,30 +990,6 @@ pub struct TrustPeriod {
 pub const PROGRAM: &str = "crosspond";
 
 pub const RELAY_LANE: &str = "crosspond/relay";
-
-pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, program::Error> {
-    delegated(ctx, port)?
-        .ok_or_else(|| program::unauthorized(format!("not a delivery from the remote {port} role")))
-}
-
-pub fn delegated(ctx: &program::ExecCtx, port: &str) -> Result<Option<LinkId>, program::Error> {
-    let env = ctx.env();
-    let crosspond = env.role(abi::role::CROSSPOND)?;
-    let program::Cause::Message(id) = &env.cause else {
-        return Ok(None);
-    };
-    if &id.program != crosspond {
-        return Ok(None);
-    }
-    let query = Query::Delegated {
-        message: id.seq,
-        port: port.to_owned(),
-    };
-    match ctx.query(crosspond, &query)? {
-        Reply::Delegated(link) => Ok(link),
-        other => Err(program::unexpected_reply(crosspond, "Delegated", &other)),
-    }
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Founding {

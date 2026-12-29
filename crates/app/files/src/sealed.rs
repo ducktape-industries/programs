@@ -487,7 +487,7 @@ pub(crate) fn sealed_commit(
             ReadBy::PersonalFolder(folder.as_str())
         }
     };
-    crate::commit::commit(ctx, writer, base, message, changes, read_by)
+    crate::commit::commit(ctx, writer, base, message, changes, read_by).map(drop)
 }
 
 fn mls_writer(ctx: &ExecCtx, folder: &str, sealed: &SealedFolder, epoch: u64) -> Result<(), Error> {

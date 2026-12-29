@@ -143,13 +143,13 @@ pub struct What {
 
 pub fn what_of(run: compute_contract::Run) -> What {
     let kept = Some(run.keep);
-    match compute_contract::Body::read(&run.body) {
-        Ok(body) => What {
-            label: body.label,
-            toolchain: body.toolchain,
-            command: body.command,
-            inputs: body.inputs.into_iter().map(|input| input.path).collect(),
-            env: body.env.into_keys().collect(),
+    match compute_contract::Job::read(&run.body) {
+        Ok(job) => What {
+            label: job.label,
+            toolchain: job.toolchain,
+            command: job.command,
+            inputs: job.inputs.into_iter().map(|input| input.path).collect(),
+            env: job.env.into_keys().collect(),
             kept,
             unread: None,
         },

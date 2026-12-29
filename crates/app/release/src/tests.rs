@@ -1,6 +1,7 @@
 //! release over a `MockHost` whose programs, crosspond and identity roles answer as scripted:
 //! publishing, the follow handshake, and an arrived release from Announced to its end, its code
 //! judged against the live code's interface.
+use ::program::implements::Called;
 use ::program::{answers, requires};
 use std::cell::{Cell, RefCell};
 
@@ -13,14 +14,16 @@ use abi::Roles;
 use abi::open::Open;
 use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Definition};
-use crosspond_contract::{Carried, Carrying, Delivery, Link};
+use crosspond_trait::mock;
+use crosspond_trait::{Carried, Carrying, Delivery, Here, Op as Crosses, Packet, Which, Withdrawn};
 use identity_contract::mock::{HostIdentity, Roster};
 use identity_contract::{Kind, Profile};
-use notifications_contract::{Object, Strength, Words};
+use notifications_trait::Strength;
+use notifier_trait::{Object, Words};
 use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, Issued};
-use subscriptions_contract::Announcement;
+use subscriber_trait::Announcement;
 use valset_contract::protocol::{Activation, Binary, Core, Platform};
 use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
 
@@ -108,11 +111,8 @@ fn roles() -> Roles {
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain([
             (abi::role::CROSSPOND.to_owned(), CROSSPOND.into()),
-            (notifications_contract::ROLE.to_owned(), ATTRIBUTION.into()),
-            (
-                subscriptions_contract::ROLE.to_owned(),
-                SUBSCRIPTIONS.into(),
-            ),
+            (notifications_trait::NAME.to_owned(), ATTRIBUTION.into()),
+            (subscriptions_trait::NAME.to_owned(), SUBSCRIPTIONS.into()),
             (BOARD_ROLE.to_owned(), BOARD.into()),
             (abi::role::APPROVALS.to_owned(), APPROVALS.into()),
             (release_protocol::Op::ROLE.to_owned(), PROGRAM.into()),
@@ -214,6 +214,10 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
         Query::MayUpdate { account } => {
             Reply::MayUpdate((account == OWN).then(|| MAY_UPDATE.get()))
         }
+        Query::Program(_) => Reply::Program {
+            height: env.height,
+            entry: None,
+        },
         Query::Standing { names, at_height } => {
             let names = names.iter();
             Reply::Standing(names.map(|name| standing_under(name, at_height)).collect())
@@ -240,51 +244,44 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use crosspond_contract::{Query, Reply};
-    match decoded::<Query>(request)? {
-        Query::Heard { link, .. } => {
+    use crosspond_trait::{Links, Query, Reply};
+    let asked = mock::asked(request).expect("the crosspond trait's question");
+    let reply = match asked {
+        Query::Link { link, .. } => {
             let versions = release_protocol::Op::VERSIONS;
             let speaks = match link {
                 OLDER_LINK => &versions[..1],
                 UNHEARD_LINK => &[],
                 _ => versions,
             };
-            Ok(abi::encode(&Reply::Spoken(Some(speaks.to_vec()))))
+            let row = crosspond_trait::Link {
+                closed: CLOSED_LINKS.with_borrow(|closed| closed.contains(&link)),
+                ..mock::confirmed([2; 32], &format!("upstream-{link}"), link)
+            };
+            Reply::Link(Some(mock::linked(row, Some(speaks.to_vec()))))
         }
-        Query::Home => Ok(abi::encode(&Reply::Home([1; 32]))),
-        Query::Genesis => Ok(abi::encode(&Reply::Genesis(IS_NAMED.get().then(|| {
-            crosspond_contract::Genesis {
-                name: "home".to_owned(),
-                time: 0,
-                epoch_length: None,
-            }
-        })))),
-        Query::Takes { role, after, .. } => {
+        Query::Here => Reply::Here(Here {
+            name: IS_NAMED.get().then(|| "home".to_owned()),
+            ..mock::home([1; 32])
+        }),
+        Query::Links { which, after, .. } => {
+            let role = release_protocol::Op::ROLE.to_owned();
+            let heard = which == Which::Heard { role };
             let links = [LINK, OLDER_LINK, RELINKED, UNHEARD_LINK].into_iter();
-            let takes = links
-                .filter(|_| role == release_protocol::Op::ROLE)
+            let heard = links
+                .filter(|_| heard)
                 .filter(|link| after.is_none_or(|after| *link > after))
                 .filter(|link| CLOSED_LINKS.with_borrow(|closed| !closed.contains(link)));
-            Ok(abi::encode(&Reply::Linked {
-                links: takes.collect(),
+            Reply::Links(Links {
+                links: heard.collect(),
                 next: None,
-            }))
+            })
         }
-        Query::Link { link } => Ok(abi::encode(&Reply::Link(Some(Link {
-            network: [2; 32],
-            peer: Some(link),
-            name: format!("upstream-{link}"),
-            epoch_length: 4,
-            trusted: 0,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: CLOSED_LINKS.with_borrow(|closed| closed.contains(&link)),
-            validators: Vec::new(),
-        })))),
-        other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
-    }
+        other @ Query::Sender { .. } => {
+            return Err(Error::new(code::UNSUPPORTED, format!("{other:?}")));
+        }
+    };
+    Ok(abi::encode(&reply))
 }
 
 fn validators_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
@@ -576,6 +573,10 @@ fn takes_the_set(host: &MockHost) -> u64 {
     took(host, seq, &payload)
 }
 
+fn subscribing(payload: &[u8]) -> Option<subscriptions_trait::Op> {
+    Called::opened::<subscriptions_trait::Op, _>(payload)
+}
+
 fn announced(address: String, kind: &str, event: Vec<u8>) -> Op {
     let activity = Announcement {
         n: 1,
@@ -590,11 +591,7 @@ fn announced(address: String, kind: &str, event: Vec<u8>) -> Op {
         related: Vec::new(),
         event,
     };
-    decoded(&Announcement::payload(
-        crate::rules::TAG_OF_ANNOUNCED,
-        &activity,
-    ))
-    .unwrap()
+    Op::Announced(activity)
 }
 
 fn programs_says(name: &str, kind: &str, event: Vec<u8>) -> Op {
@@ -740,7 +737,7 @@ fn comes_back(host: &MockHost, to: u64, told: Vec<u8>, result: Result<Vec<u8>, a
 
 fn each_answers(host: &MockHost, emitted: &[Emitted]) {
     for (_, payload) in sent_to(emitted, CROSSPOND) {
-        let crosspond_contract::Op::SendAbout { to, told, .. } = decoded(&payload).unwrap() else {
+        let Some(Crosses::Send(Packet { to, told, .. })) = mock::told(&payload) else {
             continue;
         };
         let told = told.expect("the answer is asked for");
@@ -820,13 +817,17 @@ fn sent_to(emitted: &[Emitted], target: &str) -> Vec<(u64, Vec<u8>)> {
         .collect()
 }
 
+fn reported(payload: &[u8]) -> notifications_trait::Report {
+    let told = Called::opened::<notifications_trait::Op, _>(payload).unwrap();
+    let notifications_trait::Op::Report { mut reports } = told;
+    assert_eq!(reports.len(), 1);
+    reports.remove(0)
+}
+
 fn told(payloads: &[(u64, Vec<u8>)]) -> Vec<(AccountNumber, Option<Strength>)> {
     payloads
         .iter()
-        .flat_map(|(_, payload)| match decoded(payload).unwrap() {
-            notifications_contract::Op::ReportWorded { report, .. } => report.relations,
-            other => panic!("{other:?}"),
-        })
+        .flat_map(|(_, payload)| reported(payload).relations)
         .map(|noted| (noted.recipient, noted.strength))
         .collect()
 }
@@ -883,12 +884,7 @@ fn last_blob(host: &MockHost, arrival: u64, blob: BlobId) -> Op {
     let requests = sent_to(&host.take_emitted(), CROSSPOND);
     let (seq, _) = requests
         .iter()
-        .find(|(_, payload)| {
-            matches!(
-                decoded(payload).unwrap(),
-                crosspond_contract::Op::Request { .. }
-            )
-        })
+        .find(|(_, payload)| matches!(mock::told(payload).unwrap(), Crosses::Request(_)))
         .cloned()
         .expect("a request for the release's bytes");
     replied(
@@ -899,7 +895,7 @@ fn last_blob(host: &MockHost, arrival: u64, blob: BlobId) -> Op {
         },
     );
     let carried = Carried {
-        request: 77,
+        request: crosspond_trait::mock::numbered(77),
         blob,
         state: Carrying::Received,
     };
@@ -925,9 +921,9 @@ fn each_follower_is_offered_a_release_then_told_it() {
     publish(&host, HOLDER, PUBLISHED).unwrap();
     let sent: Vec<String> = sent_to(&host.take_emitted(), CROSSPOND)
         .iter()
-        .map(|(_, payload)| match decoded(payload).unwrap() {
-            crosspond_contract::Op::Offer { blobs, .. } => format!("offer {blobs:?}"),
-            crosspond_contract::Op::SendAbout { account, .. } => format!("send for {account}"),
+        .map(|(_, payload)| match mock::told(payload).unwrap() {
+            Crosses::Offer { blobs, .. } => format!("offer {blobs:?}"),
+            Crosses::Send(Packet { account, .. }) => format!("send for {account}"),
             other => panic!("{other:?}"),
         })
         .collect();
@@ -963,8 +959,8 @@ fn a_release_carries_the_length_its_code_is_held_at_whatever_its_op_says() {
     run(&host, signed(HOLDER), op).unwrap();
     let offered = sent_to(&host.take_emitted(), CROSSPOND)
         .iter()
-        .find_map(|(_, payload)| match decoded(payload).unwrap() {
-            crosspond_contract::Op::Offer { blobs, .. } => Some(blobs),
+        .find_map(|(_, payload)| match mock::told(payload).unwrap() {
+            Crosses::Offer { blobs, .. } => Some(blobs),
             _ => None,
         });
     assert_eq!(offered, Some(vec![(PUBLISHED, LEN)]));
@@ -1338,12 +1334,9 @@ fn what_an_earlier_build_kept_waiting_is_counted_and_its_notice_ends() {
     assert_eq!(coming.on_the_way, [2].into());
     let reports = sent_to(&host.take_emitted(), ATTRIBUTION);
     let ended = reports.iter().any(|(_, payload)| {
-        let notifications_contract::Op::ReportWorded { report, .. } = decoded(payload).unwrap()
-        else {
-            return false;
-        };
+        let report = reported(payload);
         let is_of_them_all = report.object.kind() == crate::UPDATES;
-        is_of_them_all && report.revision == 5 && report.relations.is_empty()
+        is_of_them_all && report.relations.is_empty()
     });
     assert!(ended, "{reports:?}");
 }
@@ -1406,9 +1399,7 @@ fn a_releases_notice_says_what_waits_and_opens_the_app_it_is_about() {
     );
     let sent = sent_to(&host.take_emitted(), ATTRIBUTION);
     let last = &sent.last().unwrap().1;
-    let notifications_contract::Op::ReportWorded { report, .. } = decoded(last).unwrap() else {
-        panic!("a release is told in words");
-    };
+    let report = reported(last);
     assert_eq!(
         String::from_utf8_lossy(&report.relations[0].detail),
         format!("{}. {}", words.title, words.body)
@@ -1590,9 +1581,9 @@ fn code_that_lands_while_it_is_still_fetched_ends_the_fetch_and_the_arrival() {
     assert_eq!(stands(&host, 1), State::Requesting);
     chat_ends(&host, (at, NEW), None);
     assert_eq!(stands(&host, 1), State::Landed);
-    let cancel = crosspond_contract::Op::Cancel { request: 77 };
+    let cancel = Crosses::Withdraw(Withdrawn::Asked(crosspond_trait::mock::numbered(77)));
     let sent = sent_to(&host.take_emitted(), CROSSPOND);
-    assert_eq!(sent[0].1, abi::encode(&cancel));
+    assert_eq!(mock::told(&sent[0].1), Some(cancel));
 }
 
 #[test]
@@ -1651,15 +1642,18 @@ fn release_subscribes_to_programs_and_valset_once_for_each_program_that_fills_th
     let host = host();
     crate::state::HEARS.remove(&host.exec(base()));
     let subscribes = |to: &str| {
-        let another = MockHost::roles_and(roles(), subscriptions_contract::ROLE, to);
+        let another = MockHost::roles_and(roles(), subscriptions_trait::NAME, to);
         let env = Env {
             roles: another,
             ..signed(HOLDER)
         };
         run(&host, env, Op::GoLatest { after: None }).unwrap();
         let sent = sent_to(&host.take_emitted(), to).into_iter();
-        let addresses = sent.map(|(_, payload)| match decoded(&payload).unwrap() {
-            subscriptions_contract::Op::Subscribe { address, .. } => address,
+        let addresses = sent.map(|(_, payload)| match subscribing(&payload) {
+            Some(subscriptions_trait::Op::Subscribe {
+                at: subscriptions_trait::Place::Address(address),
+                ..
+            }) => address,
             other => panic!("{other:?}"),
         });
         addresses.collect::<Vec<String>>()
@@ -1793,7 +1787,7 @@ fn a_core_comes(host: &MockHost, protocol: u64) {
         assert_eq!(stands(host, 1), State::Requesting);
         let state = Carrying::Received;
         let carried = Carried {
-            request,
+            request: crosspond_trait::mock::numbered(request),
             blob,
             state,
         };
@@ -2105,10 +2099,13 @@ fn a_fetch_that_failed_ends_its_arrival_without_cancelling_the_request_that_alre
     };
     let output = abi::encode(&77u64);
     replied(&host, *seq, Outcome::Applied { output });
-    assert_eq!(arrival(&host, 1).fetches[0].request, Some(77));
+    assert_eq!(
+        arrival(&host, 1).fetches[0].request,
+        Some(crosspond_trait::mock::numbered(77))
+    );
     let why = "the other end holds none of it".to_owned();
     let carried = Carried {
-        request: 77,
+        request: crosspond_trait::mock::numbered(77),
         blob: NEW,
         state: Carrying::Failed { why: why.clone() },
     };
@@ -2550,8 +2547,8 @@ fn arrives_over_code_of_no_known_release(host: &MockHost, auto: bool) {
     let emitted = host.borrow().emissions.clone().into_iter();
     let emitted: Vec<_> = emitted.map(|message| Emitted { message }).collect();
     let sent = sent_to(&emitted, CROSSPOND).into_iter();
-    let sent = sent.map(|(_, payload)| decoded(&payload).unwrap());
-    let asks = sent.filter(|op| matches!(op, crosspond_contract::Op::SendAbout { .. }));
+    let sent = sent.map(|(_, payload)| mock::told(&payload).unwrap());
+    let asks = sent.filter(|op| matches!(op, Crosses::Send(Packet { .. })));
     assert_eq!(asks.count(), 1);
     fetched(host);
     assert_eq!(stands(host, 1), State::Requesting);
@@ -2772,8 +2769,8 @@ fn a_page_can_follow_the_open_links_that_carry_releases_protocol_to_a_network_he
 fn told_in(emitted: &[Emitted]) -> Vec<protocol::Version> {
     sent_to(emitted, CROSSPOND)
         .iter()
-        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
-            crosspond_contract::Op::SendAbout { op, .. } => {
+        .filter_map(|(_, payload)| match mock::told(payload).unwrap() {
+            Crosses::Send(Packet { op, .. }) => {
                 Some(decoded::<protocol::Envelope>(&op).unwrap().version)
             }
             _ => None,
@@ -2784,8 +2781,8 @@ fn told_in(emitted: &[Emitted]) -> Vec<protocol::Version> {
 fn told_links(host: &MockHost) -> Vec<u64> {
     sent_to(&host.take_emitted(), CROSSPOND)
         .iter()
-        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
-            crosspond_contract::Op::SendAbout { to, .. } => Some(to),
+        .filter_map(|(_, payload)| match mock::told(payload).unwrap() {
+            Crosses::Send(Packet { to, .. }) => Some(to),
             _ => None,
         })
         .collect()
@@ -2902,8 +2899,8 @@ fn what_each_follower_made_of_a_release_is_kept_a_refusal_with_its_reason() {
     let sent = sent_to(&host.take_emitted(), CROSSPOND);
     let tolds = sent
         .iter()
-        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
-            crosspond_contract::Op::SendAbout { to, told, .. } => Some((to, told)),
+        .filter_map(|(_, payload)| match mock::told(payload).unwrap() {
+            Crosses::Send(Packet { to, told, .. }) => Some((to, told)),
             _ => None,
         });
     for ((to, told), result) in tolds.zip(results) {
@@ -2971,9 +2968,9 @@ fn a_web_app_is_told_to_each_follower_in_a_version_that_has_a_word_for_it() {
     let told_links = |emitted: &[Emitted]| -> Vec<u64> {
         sent_to(emitted, CROSSPOND)
             .iter()
-            .map(|(_, payload)| match decoded(payload).unwrap() {
-                crosspond_contract::Op::Offer { link, .. } => link,
-                crosspond_contract::Op::SendAbout { to, .. } => to,
+            .map(|(_, payload)| match mock::told(payload).unwrap() {
+                Crosses::Offer { link, .. } => link,
+                Crosses::Send(Packet { to, .. }) => to,
                 other => panic!("{other:?}"),
             })
             .collect()

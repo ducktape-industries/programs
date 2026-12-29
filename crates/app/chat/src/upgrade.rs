@@ -15,7 +15,7 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     }
 }
 
-pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
+pub(crate) const ASKS: &[&str] = &[hierarchy_trait::NAME];
 
 /// How far the walks that seated everyone in the rooms from before seats, and took some back, got.
 const SEATING: &[&str] = &["joined-everyone", "unjoined-revoked", "unjoined-uninvolved"];

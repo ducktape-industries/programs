@@ -23,7 +23,7 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 
 pub(crate) const WORD_ROWS_A_PAGE: usize = 100;
 
-pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
+pub(crate) const ASKS: &[&str] = &[hierarchy_trait::NAME];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("history by block", |ctx, after| {
@@ -61,7 +61,7 @@ pub(crate) const MOVES: &[Move] = &[
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::discussed::discuss(ctx)?;
+    crate::discussed::offer_history(ctx)?;
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
@@ -70,6 +70,9 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::kept::keep(ctx);
-    moves::carry_on(ctx, MOVES, &Op::CarryOn)
+    moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
+    if moves::are_done(ctx, MOVES)? {
+        hierarchy_trait::told_all(ctx);
+    }
+    Ok(())
 }

@@ -1,6 +1,7 @@
 //! The `speech` program, the speech extension's chain side: a person talks to an agent through a
 //! full-duplex voice model. Open hands the app's sealed WebRTC offer to a node its owner names, whose
 //! placement opens the session and seals its answer to the app; Ring calls a person back.
+mod by_trait;
 mod kept;
 mod program;
 mod rules;

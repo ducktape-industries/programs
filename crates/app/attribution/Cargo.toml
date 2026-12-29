@@ -7,6 +7,10 @@ license.workspace = true
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
 notifications-contract = { path = "contract" }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+# what concerns an account a program acts for is announced to that program
+subscriptions-trait = { path = "../../traits/subscriptions" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }

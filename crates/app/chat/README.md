@@ -270,7 +270,7 @@ with a user of another network) for its two seats alone, so it shows in each one
 tree. A room linked to another network, a pond room among them, is a room for everyone like any
 other. No op removes a room, so chat ends nothing; archiving keeps a room registered.
 An upgrade walks the rooms made before in id order, a page a run, registers each the same way and, as it
-reaches the end, sends `RegistersAll`. On a network filling no hierarchy role nothing is sent.
+reaches the end, says it told all (`told_all`). On a network filling no hierarchy role nothing is sent.
 
 ## Users of other networks
 

@@ -4,9 +4,11 @@
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub(crate) use harness_contract::{Waited, Waiter};
 
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, not_found};
-use egress_contract as egress;
+use ::program::implements::Called;
+use ::program::within::Sealed;
+use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, corrupt, not_found};
 use identity_contract::AccountNumber;
+use pending_trait::Delivery;
 use store::Map;
 
 use crate::agents::{sender_words, thread};
@@ -14,118 +16,67 @@ use crate::agents::{sender_words, thread};
 use crate::gate::Act;
 use crate::state::{AWAITED, BOOKINGS, THREADS, WATCHES};
 
-use crate::turns::{bound, converse};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub(crate) enum Holder {
-    Egress,
-    Model,
-    Rank,
-    Workspace,
-}
+use crate::turns::converse;
 
 pub(crate) const OWN: u64 = 0;
 
-pub(crate) const CALL_ASKS: Map<(u64, String, u64), Holder> = Map::new("call-asks/");
-pub(crate) const RUN_ASKS: Map<u64, Holder> = Map::new("run-asks/");
+pub(crate) const CALL_ASKS: Map<(u64, String, u64), ProgramId> = Map::new("call-asked-of/");
+pub(crate) const RUN_ASKS: Map<u64, ProgramId> = Map::new("run-asked-of/");
 
-pub(crate) fn asks(ctx: &ExecCtx, waiter: &Waiter, holder: Holder) {
+pub(crate) fn asks(ctx: &ExecCtx, waiter: &Waiter, program: &ProgramId) {
     match waiter {
         Waiter::Call { thread, call, at } => {
-            CALL_ASKS.put(ctx, &(*thread, call.clone(), *at), &holder);
+            CALL_ASKS.put(ctx, &(*thread, call.clone(), *at), program);
         }
-        Waiter::Run { entry } => RUN_ASKS.put(ctx, entry, &holder),
+        Waiter::Run { entry } => RUN_ASKS.put(ctx, entry, program),
     }
 }
 
 pub(crate) fn asks_no_more(ctx: &ExecCtx, waiter: &Waiter) {
     match waiter {
         Waiter::Call { thread, call, at } => {
-            CALL_ASKS.remove(ctx, &(*thread, call.clone(), *at));
+            let key = (*thread, call.clone(), *at);
+            CALL_ASKS.remove(ctx, &key);
+            CALLS_HELD.remove(ctx, &key);
         }
-        Waiter::Run { entry } => RUN_ASKS.remove(ctx, entry),
+        Waiter::Run { entry } => {
+            RUN_ASKS.remove(ctx, entry);
+            RUNS_HELD.remove(ctx, entry);
+        }
     }
 }
 
-pub(crate) fn drawing(thread: u64, call: &str) -> model_contract::Delivery {
+pub(crate) fn drawing(thread: u64, call: &str) -> Delivery {
     let name = Waiter::call(thread, call, OWN).name();
-    model_contract::Delivery::Named { name }
+    Delivery::Named { name }
 }
 
-pub(crate) fn asked(ctx: &QueryCtx, target: &str) -> Result<Option<Holder>, Error> {
-    let env = ctx.env();
-    let egress = env.roles.get(abi::role::EGRESS);
-    let awaited = [
-        (Some(rank::PROGRAM), Holder::Rank),
-        (Some(workspace::PROGRAM), Holder::Workspace),
-        (egress.map(String::as_str), Holder::Egress),
-    ];
-    let runs_as = ctx.runs_as(target)?;
-    for (program, holder) in awaited {
-        let Some(program) = program else {
-            continue;
-        };
-        if ctx.runs_as(program)? == runs_as {
-            return Ok(Some(holder));
-        }
+/// What to send in place of `payload` so its answer can be let go by `name`, or none where the
+/// program answers it at once.
+pub(crate) fn named(
+    ctx: &QueryCtx,
+    target: &str,
+    payload: &[u8],
+    name: Vec<u8>,
+) -> Result<Option<Sealed>, Error> {
+    if let Some(egress_trait::Op::Request(asked)) = Called::opened::<egress_trait::Op, _>(payload) {
+        let delivery = Delivery::Named { name };
+        let asked = egress_trait::Request { delivery, ..asked };
+        return Ok(Some(Sealed::of::<egress_trait::Op>(
+            &egress_trait::Op::Request(asked),
+        )));
     }
-    Ok(None)
+    Ok(pending_trait::named(
+        ctx,
+        &ctx.runs_as(target)?,
+        name,
+        payload,
+    ))
 }
 
-pub(crate) fn named(holder: Holder, payload: &[u8], name: Vec<u8>) -> Option<Vec<u8>> {
-    if holder == Holder::Rank {
-        let rank::Op::Find { ask, wait, .. } = abi::decode::<rank::Op>(payload).ok()? else {
-            return None;
-        };
-        let name = Some(name);
-        let op = rank::Op::Find { ask, name, wait };
-        return Some(abi::encode(&op));
-    }
-    if holder == Holder::Workspace {
-        let mut op = abi::decode::<workspace::Op>(payload).ok()?;
-        let (workspace::Op::RouteTo { delivery, .. } | workspace::Op::RouteAsking { delivery, .. }) =
-            &mut op
-        else {
-            return None;
-        };
-        *delivery = delivery
-            .whole()
-            .then_some(workspace::Delivery::Named { name })?;
-        return Some(abi::encode(&op));
-    }
-    let mut op = abi::decode::<egress::Op>(payload).ok()?;
-    let egress::Op::Request { delivery, .. } = &mut op else {
-        return None;
-    };
-    *delivery = delivery
-        .whole()
-        .then_some(egress::Delivery::Named { name })?;
-    Some(abi::encode(&op))
-}
-
-async fn withdraw(ctx: &Ctx, holder: Holder, name: Vec<u8>) -> Result<(), Error> {
-    let (target, op) = match holder {
-        Holder::Egress => {
-            let delivery = egress::Delivery::Named { name };
-            let op = egress::Op::Withdraw { delivery };
-            (bound(ctx)?, abi::encode(&op))
-        }
-        Holder::Model => {
-            let delivery = model_contract::Delivery::Named { name };
-            let op = model_contract::Op::Withdraw { delivery };
-            (model_contract::PROGRAM.to_owned(), abi::encode(&op))
-        }
-        Holder::Rank => {
-            let op = rank::Op::Withdraw { name };
-            (rank::PROGRAM.to_owned(), abi::encode(&op))
-        }
-        Holder::Workspace => {
-            let delivery = workspace::Delivery::Named { name };
-            let op = workspace::Op::Withdraw { delivery };
-            (workspace::PROGRAM.to_owned(), abi::encode(&op))
-        }
-    };
-    match ctx.call_raw(target, op).await {
+async fn withdraw(ctx: &Ctx, program: ProgramId, name: Vec<u8>) -> Result<(), Error> {
+    let withdrawal = pending_trait::withdrawal(Delivery::Named { name });
+    match ctx.call_raw(program, withdrawal.bytes()).await {
         Err(error) if error.code != code::NOT_FOUND => Err(error),
         Ok(_) | Err(_) => Ok(()),
     }
@@ -134,9 +85,9 @@ async fn withdraw(ctx: &Ctx, holder: Holder, name: Vec<u8>) -> Result<(), Error>
 pub(crate) async fn asks_of(ctx: &Ctx, thread: u64, call: &str) -> Result<bool, Error> {
     let of_call = CALL_ASKS.prefix_of(&(thread, call.to_owned()));
     let mut its_own = false;
-    for ((_, _, at), holder) in CALL_ASKS.scan(ctx, of_call)? {
+    for ((_, _, at), program) in CALL_ASKS.scan(ctx, of_call)? {
         let waiter = Waiter::call(thread, call, at);
-        withdraw(ctx, holder, waiter.name()).await?;
+        withdraw(ctx, program, waiter.name()).await?;
         asks_no_more(ctx, &waiter);
         its_own |= at == OWN;
     }
@@ -226,13 +177,55 @@ async fn run_let_go(ctx: &Ctx, entry: u64) -> Result<(), Error> {
         .get(ctx, &entry)?
         .ok_or_else(|| not_found(format!("no booked run {entry}")))?;
     may(ctx, booking.agent, booking.thread)?;
-    let Some(holder) = RUN_ASKS.get(ctx, &entry)? else {
+    let Some(program) = RUN_ASKS.get(ctx, &entry)? else {
         return Err(not_found(format!(
             "booked run {entry} waits for no answer that can be withdrawn: Unbook cancels one that has not run yet"
         )));
     };
     let waiter = Waiter::Run { entry };
-    withdraw(ctx, holder, waiter.name()).await?;
+    withdraw(ctx, program, waiter.name()).await?;
     asks_no_more(ctx, &waiter);
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) enum Holder {
+    Egress,
+    Model,
+    Rank,
+    Workspace,
+}
+
+impl Holder {
+    fn program(self, ctx: &QueryCtx) -> Result<ProgramId, Error> {
+        Ok(match self {
+            Holder::Egress => ctx.env().role(abi::role::EGRESS)?.clone(),
+            Holder::Model => "ducktape-industries/model".to_owned(),
+            Holder::Rank => "ducktape-industries/rank".to_owned(),
+            Holder::Workspace => workspace::PROGRAM.to_owned(),
+        })
+    }
+}
+
+pub(crate) const CALLS_HELD: Map<(u64, String, u64), Holder> = Map::new("call-asks/");
+pub(crate) const RUNS_HELD: Map<u64, Holder> = Map::new("run-asks/");
+pub(crate) const HELD: &[&str] = &[CALLS_HELD.prefix(), RUNS_HELD.prefix()];
+
+pub(crate) fn asked_of_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = moves::take(ctx, HELD, after, limit);
+    for (table, row) in &page.rows {
+        let holder: Holder = abi::decode(&row.value)
+            .map_err(|_| corrupt(table, &row.key, "names no program that holds an ask"))?;
+        let program = holder.program(ctx)?;
+        if *table == CALLS_HELD.prefix() {
+            CALL_ASKS.put(ctx, &CALLS_HELD.key_of(&row.key)?, &program);
+        } else {
+            RUN_ASKS.put(ctx, &RUNS_HELD.key_of(&row.key)?, &program);
+        }
+    }
+    Ok(page.next)
 }

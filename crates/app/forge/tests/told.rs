@@ -1,13 +1,15 @@
 //! What forge tells the notifications role: the accounts a change still asks to review it, read
 //! back as the notices attribution, seated at the role, holds for them, by its events and its walk.
 use crate::common;
+use attribution::Notice;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Verdict};
 use gitcore::{Hash, Oid};
 use identity_contract::Profile;
 use identity_contract::mock::Profiles as _;
-use notifications_contract::{Notice, Reason, Strength};
+use notifications_trait::Strength;
+use notifier_trait::Reason;
 use program::{Error, ExecCtx, Program, QueryCtx, invalid};
 
 const SEAT: &str = "notices";
@@ -16,16 +18,31 @@ struct Broken;
 
 impl Program for Broken {
     const NAME: &'static str = SEAT;
-    type Op = notifications_contract::Op;
-    type Query = notifications_contract::Query;
-    type Reply = notifications_contract::Reply;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Broken: notifications_trait));
 
-    fn execute(_: &ExecCtx, _: Self::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl notifications_trait::Notifications for Broken {
+    fn report(_: &ExecCtx, _: Vec<notifications_trait::Report>) -> Result<(), Error> {
         Err(invalid("this program takes no report"))
     }
 
-    fn query(_: &QueryCtx, _: Self::Query) -> Result<Self::Reply, Error> {
-        Err(invalid("this program answers nothing"))
+    fn concerned(
+        _: &QueryCtx,
+        _: notifier_trait::Object,
+    ) -> Result<Vec<notifications_trait::Relation>, Error> {
+        Ok(Vec::new())
     }
 }
 
@@ -34,7 +51,7 @@ fn rig() -> Rig {
 }
 
 fn seating<P: Program>() -> Rig {
-    let roles = MockHost::roles_with(notifications_contract::ROLE, SEAT);
+    let roles = MockHost::roles_with(notifications_trait::NAME, SEAT);
     let mut sandbox = MemorySandbox::with_roles(roles);
     sandbox.chain.seat::<P>(SEAT);
     let reviewer = Profile {
@@ -47,12 +64,12 @@ fn seating<P: Program>() -> Rig {
 }
 
 fn noticed(rig: &Rig, account: u64) -> Vec<(String, Reason, Strength)> {
-    let asked = notifications_contract::Query::LiveNotices {
+    let asked = attribution::Query::LiveNotices {
         recipient: account,
-        page: notifications_contract::PageRequest::first(8),
+        page: attribution::PageRequest::first(8),
     };
     let held = rig.sandbox.chain.query(SEAT, &asked).unwrap();
-    let notifications_contract::Reply::Notices(page) = held else {
+    let attribution::Reply::Notices(page) = held else {
         panic!("LiveNotices answers Notices");
     };
     let told = |notice: Notice| {
@@ -208,9 +225,9 @@ fn a_reviews_notice_says_who_asks_and_opens_the_change() {
     let mut rig = rig();
     let story = Story::pushed(&mut rig);
     let n = opened(&mut rig, &story.open("Feature"));
-    let asked = notifications_contract::Query::Worded { seq: 1 };
+    let asked = attribution::Query::Worded { seq: 1 };
     let read = rig.sandbox.chain.query(SEAT, &asked).unwrap();
-    let notifications_contract::Reply::Worded(Some(worded)) = read else {
+    let attribution::Reply::Worded(Some(worded)) = read else {
         panic!("Worded answers the notice");
     };
     let words = worded.words.unwrap();

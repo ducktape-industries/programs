@@ -1,10 +1,10 @@
-//! What an upgrade does before anyone meets the new code: it makes task's registrations again and
-//! brings the rows earlier builds kept to what this one reads, a page a run.
+//! What an upgrade does before anyone meets the new code: it says again what
+//! task keeps for others and brings the rows earlier builds kept to what this one reads, a page a run.
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::attributed::report_a_page;
-use crate::discussed::{register_answers, withdraw_a_page};
+use crate::discussed::withdraw_a_page;
 use crate::filed::register_a_page;
 use crate::heard::{OLD_LINKS, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::{file_a_page, list_a_page_finished};
@@ -31,9 +31,10 @@ const BY_HAND: &[&str] = &[
 ];
 
 pub(crate) const ASKS: &[&str] = &[
-    hierarchy_contract::ROLE,
-    subscriptions_contract::ROLE,
-    notifications_contract::ROLE,
+    hierarchy_trait::NAME,
+    subscriptions_trait::NAME,
+    notifications_trait::NAME,
+    messaging_trait::NAME,
 ];
 
 pub(crate) const MOVES: &[Move] = &[
@@ -45,8 +46,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, OLD_LINKS, after, 200))
     })
     .out_of(OLD_LINKS),
-    Move::new("links heard", |ctx, after| hear_a_page(ctx, &page(after))).into(&[LISTENED.table()]),
-    Move::new("places no link names left", |ctx, after| {
+    Move::new("links heard, a place's talk by its role", |ctx, after| {
+        hear_a_page(ctx, &page(after))
+    })
+    .into(&[LISTENED.table()]),
+    Move::new("places no link names by its role left", |ctx, after| {
         leave_a_page_no_link_names(ctx, &page(after))
     }),
     Move::new("in the workspace", |ctx, after| {
@@ -95,7 +99,6 @@ pub(crate) const MOVES: &[Move] = &[
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    register_answers(ctx);
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
@@ -104,8 +107,12 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
-    subscribe(ctx);
-    crate::panels::register(ctx);
-    crate::kept::keep(ctx);
-    moves::carry_on(ctx, MOVES, &Op::CarryOn)
+    subscribe(ctx)?;
+    notifications_trait::introduce(ctx);
+    messaging_trait::keeps_links(ctx);
+    moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
+    if moves::are_done(ctx, MOVES)? {
+        hierarchy_trait::told_all(ctx);
+    }
+    Ok(())
 }

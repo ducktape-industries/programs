@@ -38,10 +38,10 @@ enum Text {
 pub(crate) fn posted(
     ctx: &ExecCtx,
     conversation: u64,
-    row: &conversations_contract::MsgRow,
+    said: &messaging_trait::Message,
 ) -> Result<(), Error> {
-    let place = Place::of(crate::rooms::address(row)?, row.thread);
-    crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &row.message_id);
+    let place = Place::of(crate::rooms::address(said), said.thread());
+    crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &said.message_id);
     filed(ctx, conversation, &place)
 }
 
@@ -424,7 +424,7 @@ fn part_of(place: &Place) -> Option<String> {
     let Place::Part { at, .. } = place else {
         return None;
     };
-    Some(crate::rooms::of(&::conversations_contract::Address::of(
+    Some(crate::rooms::of(&::messaging_trait::Address::of(
         at.resource.clone(),
     )))
 }
@@ -611,15 +611,14 @@ fn mark(activity: Activity) -> Mark {
     }
 }
 
-fn working_room(at: &::conversations_contract::Address) -> String {
-    let timeline =
-        ::conversations_contract::Address::at(at.resource.clone(), at.timeline().to_vec());
+fn working_room(at: &::messaging_trait::Address) -> String {
+    let timeline = ::messaging_trait::Address::at(at.resource.clone(), at.timeline().to_vec());
     crate::rooms::of(&timeline)
 }
 
 pub(crate) fn marks(
     ctx: &QueryCtx,
-    at: &::conversations_contract::Address,
+    at: &::messaging_trait::Address,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
     let room = working_room(at);
@@ -647,10 +646,10 @@ pub(crate) fn marks(
 
 pub(crate) fn marks_in_parts(
     ctx: &QueryCtx,
-    resource: &::conversations_contract::Resource,
+    resource: &::messaging_trait::Resource,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
-    let whole = crate::rooms::of(&::conversations_contract::Address::of(resource.clone()));
+    let whole = crate::rooms::of(&::messaging_trait::Address::of(resource.clone()));
     let scope = PageRequest::scope_of(&("working-in-parts", &whole));
     let cursor = asked.open(&scope)?;
     let listing = page(asked).listing(ctx, scope)?;

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use files_contract::client::{self, Newest};
+use files_trait::{Found, Newest, Snapshot, file_at, read_here, read_newest};
 use identity_contract::AccountNumber;
 use store::Map;
 
@@ -48,23 +48,23 @@ pub(crate) fn has(ctx: &QueryCtx, path: &str, file: BlobId) -> Result<bool, Erro
 pub(crate) fn read(
     ctx: &QueryCtx,
     path: &str,
-    at: Option<BlobId>,
-) -> Result<(BlobId, Vec<u8>), Error> {
+    at: Option<Snapshot>,
+) -> Result<(Snapshot, Vec<u8>), Error> {
     let copy = COPIES.get(ctx, &path.to_owned())?;
-    let named = client::file_at(ctx, path, at.as_ref())?;
-    let (Some(copy), Some((snapshot, file))) = (copy, named) else {
-        return client::read_here(ctx, path, at);
+    let named = file_at(ctx, path, at)?;
+    let (Some(copy), Some(Found { snapshot, file })) = (copy, named) else {
+        return read_here(ctx, path, at);
     };
     let is_of_it = copy.file == file;
     match copy.taken {
         Taken::Kept(body) if is_of_it || ctx.in_op() => match ctx.blob_get(body) {
             Some(kept) => Ok((snapshot, kept.body)),
-            None => client::read_here(ctx, path, at),
+            None => read_here(ctx, path, at),
         },
         Taken::Failed { code, why } if is_of_it => {
-            client::read_here(ctx, path, at).map_err(|_| Error::new(code, why))
+            read_here(ctx, path, at).map_err(|_| Error::new(code, why))
         }
-        Taken::Kept(_) | Taken::Failed { .. } => client::read_here(ctx, path, at),
+        Taken::Kept(_) | Taken::Failed { .. } => read_here(ctx, path, at),
     }
 }
 
@@ -75,7 +75,7 @@ pub(crate) fn unread(
 ) -> Result<Vec<Unread>, Error> {
     let mut unread = Vec::new();
     for path in paths {
-        let Ok(Some((_, file))) = client::file_at(ctx, &path, None) else {
+        let Ok(Some(Found { file, .. })) = file_at(ctx, &path, None) else {
             continue;
         };
         if !has(ctx, &path, file)? {
@@ -92,10 +92,10 @@ pub(crate) async fn take(ctx: &Ctx, unread: Vec<Unread>) -> Result<(), Error> {
 }
 
 async fn copied(ctx: &Ctx, path: &str) -> Result<(), Error> {
-    let newest = client::read_newest(ctx, path).await?;
+    let newest = read_newest(ctx, path).await?;
     let path = path.to_owned();
     let line = COPIES.key(&path);
-    let Some(Newest { file, bytes, .. }) = newest else {
+    let Some(Newest { found, bytes }) = newest else {
         ctx.blob_release_lines(line);
         COPIES.remove(ctx, &path);
         return Ok(());
@@ -110,6 +110,7 @@ async fn copied(ctx: &Ctx, path: &str) -> Result<(), Error> {
             }
         }
     };
+    let file = found.file;
     COPIES.put(ctx, &path, &Copy { file, taken });
     Ok(())
 }

@@ -2,8 +2,7 @@
 //! conversation and as their turn; and the place a workflow's `notify` names.
 use crate::common;
 use common::*;
-use conversations_contract::Resource;
-use conversations_contract::message::Status;
+use messaging_trait::{Resource, Status};
 
 const TESTS: &str = r#"
 name = "tests"
@@ -159,7 +158,10 @@ fn a_red_check_and_a_run_that_cannot_start_are_told_where_the_file_says() {
 #[test]
 fn a_green_check_says_nothing_and_a_place_that_refuses_leaves_the_report_standing() {
     let mut world = World::new();
-    let tip = world.main_with(&telling("closed"));
+    let no_such_change = telling("project:99")
+        .replace("ducktape-industries/chat", forge::PROGRAM)
+        .replace("\"room\"", "\"change\"");
+    let tip = world.main_with(&no_such_change);
     let build = world.check(&tip.to_hex(), "build").id;
     world.fail(build);
     assert_eq!(world.check_by_id(build).state, State::Failed);

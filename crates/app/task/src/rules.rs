@@ -7,7 +7,7 @@ use store::ends::{Said, WaitEnd};
 use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
-use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
+use crate::discussed::{follow, retell, tell, wake};
 use crate::filed::{Made, made_in, register_opened};
 use crate::heard::{
     announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
@@ -159,7 +159,7 @@ pub(crate) fn address(ctx: &QueryCtx, link: String) -> Result<String, Error> {
 }
 
 fn links_here(ctx: &QueryCtx) -> String {
-    let network = conversations_contract::this_chain(ctx);
+    let network = messaging_trait::this_chain(ctx);
     let network = network.map_or("<name>-<salt>".to_owned(), |here| here.authority());
     let task = format!("duck://{network}/@{}/1", crate::PROGRAM);
     format!("A link to something on this network starts duck://{network}/, like {task} for task 1.")
@@ -273,9 +273,8 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     for account in opening.owner.into_iter().chain(opening.requester) {
         involve(ctx, id, account);
     }
-    kept(ctx, &task, at, &opened)?;
     report(ctx, &task)?;
-    crate::panels::register(ctx);
+    kept(ctx, &task, at, &opened)?;
     announce_asked(ctx, &task)?;
     register_opened(ctx, id, made.under)?;
     ctx.set_return_data(abi::encode(&id));
@@ -346,7 +345,6 @@ pub(crate) fn set_status_at(
         (false, true) => {
             tell(ctx, &task, at, &what, None)?;
             turn_posting(ctx, &task, false)?;
-            close_bound(ctx, id);
         }
         (true, false) => {
             turn_posting(ctx, &task, true)?;
@@ -392,9 +390,6 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
     if let Some(at) = task.finished {
         list_finished(ctx, &task, at);
     }
-    if let Some(account) = was_owner.filter(|_| !task.status.is_finished()) {
-        take_back(ctx, id, account, at.by);
-    }
     if let Some(account) = owner {
         if !task.status.is_finished() {
             INVOLVED.insert(ctx, &(account, id));
@@ -402,29 +397,11 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         PARTICIPANTS.insert(ctx, &(id, account));
         follow(ctx, id, account);
     }
+    report(ctx, &task)?;
     kept(ctx, &task, at, &what)?;
     if !was_asked {
         announce_asked(ctx, &task)?;
     }
-    report(ctx, &task)
-}
-
-pub(crate) fn hand(
-    ctx: &ExecCtx,
-    id: TaskId,
-    owner: AccountNumber,
-    conversation: u64,
-) -> Result<(), Error> {
-    let task = stored(ctx, id)?;
-    if task.status.is_finished() {
-        return Err(wrong_state(format!(
-            "task {id} is {:?}: a finished task is handed to no one. Set it Active first (SetStatus) if its work goes on, or open a new one that links it",
-            task.status
-        )));
-    }
-    let account = ctx.sender_account()?;
-    bind_for(ctx, id, account, conversation);
-    assign(ctx, id, Some(owner))?;
     Ok(())
 }
 
@@ -517,8 +494,7 @@ pub(crate) fn will_end(
         )));
     }
     let never = ends.iter().find(|(_, said)| *said == Said::Never);
-    let (path, _) = never.unwrap_or(&ends[0]);
-    let program = ducklink::program_of(path).unwrap_or_default();
+    let (program, _) = never.unwrap_or(&ends[0]);
     Err(invalid(match never {
         Some(_) => format!(
             "nothing {program} announces ends a wait on {link}: its LinkEnds query says at which of its addresses one ends"

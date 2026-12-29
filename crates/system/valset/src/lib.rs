@@ -4,6 +4,7 @@
 //! manages the program account it sits on: any of that user's devices votes for it.
 mod announced;
 mod asked;
+mod by_trait;
 mod kept;
 mod links;
 mod notices;

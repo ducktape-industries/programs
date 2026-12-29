@@ -9,7 +9,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item as Cell;
 use store::ends::{LinkEnds, WaitEnd};
 use store::labels::LinkPreviews;
-use subscriptions_contract::{Announcement, Op as Subscriptions};
+use subscriptions::{Announcement, Op as Subscriptions};
 
 use crate::state::{HOLDS, LEAVING, THINGS};
 use crate::*;
@@ -114,7 +114,7 @@ fn has_an_account(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
 }
 
 fn world(placed_on: &[[u8; 32]]) -> World {
-    let roles = MockHost::roles_with(subscriptions_contract::ROLE, subscriptions::PROGRAM);
+    let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");

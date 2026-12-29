@@ -210,28 +210,26 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   its maker's own.
 - **Going in.** An entry goes in only when its program says the owner alone holds it: they made it,
   hold it themselves and nobody else has changed it, so what an agent made for them stays out and
-  the refusal says to make a new one as that account. The program names, as itself, with
-  `keep {hooks}`, a query of its own the workspace asks as `[alone.query] ++ borsh((rest, account))`,
-  answered `[alone.reply] ++ borsh(bool)`, where `rest` is the address after the program's id. A
-  program that names none keeps its resources out.
+  the refusal says to make a new one as that account. The workspace asks the program by the
+  `personal` trait (`crates/traits/personal`, `is_alone`); one that does not implement it keeps its
+  resources out.
 - **Told.** When whom an entry is kept for changes (`file`, `unfile`, or a program's members-only
-  `register` taking it out), the workspace sends its program the op
-  `[kept] ++ borsh(rest)`, so the program reads `kept` for who reads it now, keeps that as a row of
-  its own and tells conversations. An entry its owner takes out is read by
+  `register` taking it out), the workspace tells its program by the same trait whom it is kept for
+  now (`kept`); the program keeps that as a row of its own and tells conversations. An entry its owner takes out is read by
   everyone again.
 - **Ended.** A resource its program ends is gone; no one shared it. **So `kept` goes on answering
   the account it was kept for**, and its program, which may still hold what was written there, shows
   that to no one else. What it held takes its place, in its order and still its owner's alone.
   Deleting a private page therefore shows no one anything, and neither does bringing it back. Only
   its program registering or moving another resource to that address ends this.
-- **One boundary.** `hierarchy::keeping` (`contract/src/keeping.rs`) is the boundary every program
+- **One boundary.** `personal_trait::keeping` (`crates/traits/personal`) is the boundary every program
   whose resources go in uses: it keeps each kept resource's one reader in that program's own table
   (`keeper/`, a `Keepers` the program names in its state and declares in `TABLES`), decides whether
-  a reader sees a resource (identity-contract `Reading::sees`), filters a listing and sends `keep`.
+  a reader sees a resource (identity-contract `Reading::sees`) and filters a listing.
   A program decides who reads its rows from its own state, so a new or an absent program in the
   hierarchy role opens nothing. Rows filed before a program kept them are learned a page an op
   (`learn`, `keepers-learned`); until then the workspace is asked, and where no program fills the
-  role a row not learned is read by the chain alone. Each program keeps its address, its `Alone`
+  role a row not learned is read by the chain alone. Each program keeps its address, its `is_alone`
   answer and which of its ops and queries name which resource.
 
 ## Its role
@@ -240,13 +238,13 @@ The program fills the `hierarchy` role (`hierarchy::ROLE`), as its code states (
 a founding founds it in that role: chat, pages, task and the sidebar read it, so each states it
 among its needs (`Program::REQUIRES`). On a network founded without it, the validators' vote gives it
 the role by publishing it with that role. A program that registers, ends or files resources of its
-own reaches it through `ctx.env().role(hierarchy::ROLE)`, never by its id, and its messages file as
-that program's own account, as any account's ops do. task registers a task opened under a parent
+own reaches it by the `hierarchy` trait (`crates/traits/hierarchy`), never by its id, and what it tells is filed
+as that program's own account, as any account's ops do. task tells of a task opened under a parent
 with `under` this way (`crates/app/task/README.md`).
 
 A program that keeps resources people place registers each one in the same op that makes it and
 ends it in the same op that removes it, then walks what it made before with an op of its own that
-registers a page at a time and sends `registers_all` at the end. pages, task and chat do;
+registers a page at a time and says at the end that it told all (`told_all`). pages, task and chat do;
 files registers nothing, ends the paths a commit removes and sends `moved` for the paths it moves,
 in the commit's step order.
 
@@ -290,7 +288,7 @@ with a level's folders apart from its entries (holder, 0 for a folder or 1 for a
 child), `n/` folders by parent and name, `by-name/` each folder everyone reads by its name from each
 of its words on, `by-name-whole` how far the walk that fills it has come, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
-resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id,
+resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id, `t/` the programs that tell by the `hierarchy` trait,
 `y/` each account's kept folders, `x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path,
 `d/` which end each ended address went with (the rest of the path that end named) and `c/` the places ends took each entry from, first to last, both by program and rest of path, `b/` those places by what held them (holder, position, child),
 and `program-name/` which id each renamed program is kept under and runs as.

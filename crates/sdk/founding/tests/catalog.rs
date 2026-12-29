@@ -78,10 +78,6 @@ fn an_update_of_forge_brings_the_program_that_runs_its_checks_in_its_role() {
         offer(forge_ci::PROGRAM)["roles"][0].as_str(),
         Some(forge_ci::ROLE)
     );
-    assert_eq!(
-        offer(forge_ci::PROGRAM)["params"].as_str(),
-        Some("forge-ci.params")
-    );
 }
 
 #[test]

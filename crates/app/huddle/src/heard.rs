@@ -1,52 +1,39 @@
 //! What huddle hears of a room a call is held in, and what it announces of a call: while one is held
 //! in a room it hears who may post there, and judges again whoever the room let in; who is in a call,
 //! and its end, it announces at the call's own address.
-use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, unauthorized};
-use conversations_contract::{ACCESS_KIND, AccessChanged, Address, Resource};
-use subscriptions_contract::{Announced, Announcement, Op as Subscription};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use messaging_trait::{ACCESS_KIND, AccessChanged, Address, Resource};
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Announced, Hears, Place, seated};
 
-use crate::{Call, announced_as};
+use crate::Call;
 
 const PROGRESS: &str = "progress";
 
-fn room(ctx: &QueryCtx, channel: &str) -> Result<Option<String>, Error> {
+/// The room as the network names it now, for whoever a place's `channel` names it to.
+pub(crate) fn room(ctx: &QueryCtx, channel: &str) -> Result<Resource, Error> {
     let chat = ctx.runs_as(chat_contract::PROGRAM)?;
-    let room = Address::of(Resource::new(&chat, chat_contract::ROOM, channel));
-    let tail = conversations_contract::link::path(&room, None);
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    Ok(ducklink::path(conversations_contract::PROGRAM, &tail))
+    Ok(Resource::new(&chat, chat_contract::ROOM, channel))
+}
+
+fn said_at(ctx: &QueryCtx, channel: &str) -> Result<Place, Error> {
+    let tail = messaging_trait::link::path(&Address::of(room(ctx, channel)?), None);
+    Ok(Place::at_role::<messaging_trait::Op>(tail))
 }
 
 pub(crate) fn hear(ctx: &ExecCtx, channel: &str) -> Result<(), Error> {
-    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
+    if seated(ctx).is_none() {
         return Ok(());
-    };
-    let Some(address) = room(ctx, channel)? else {
-        return Ok(());
-    };
-    let subscribe = Subscription::Subscribe {
-        address,
-        deliver: announced_as(),
-    };
-    ctx.emit(seat, &subscribe, Reply::None);
-    Ok(())
+    }
+    subscriptions_trait::subscribe(ctx, said_at(ctx, channel)?, Hears::All).map(drop)
 }
 
 pub(crate) fn hear_no_more(ctx: &ExecCtx, channel: &str) -> Result<(), Error> {
-    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
-    let Some(address) = room(ctx, channel)? else {
-        return Ok(());
-    };
-    ctx.emit(seat, &Subscription::Unsubscribe { address }, Reply::Wanted);
+    subscriptions_trait::unsubscribe(ctx, said_at(ctx, channel)?);
     Ok(())
 }
 
 pub(crate) fn announce_progress(ctx: &ExecCtx, id: &str, call: &Call) {
-    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
-        return;
-    };
     let Some(address) = ducklink::path(&ctx.env().program, &["call", id]) else {
         return;
     };
@@ -65,26 +52,20 @@ pub(crate) fn announce_progress(ctx: &ExecCtx, id: &str, call: &Call) {
         related: Vec::new(),
         event: Vec::new(),
     };
-    ctx.emit(seat, &Subscription::Announce(moved), Reply::Wanted);
+    subscriptions_trait::announce(ctx, moved, None);
 }
 
 pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement, now: u64) -> Result<(), Error> {
-    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
-        Some(seat) => ctx.sent_by_program(&seat)?,
+    let program = activity.program().unwrap_or_default();
+    let by_messaging = match messaging_trait::seated(ctx) {
+        Some(messaging) => ctx.same_program(&program, &messaging)?,
         None => false,
     };
-    if !from_the_role {
-        return Err(unauthorized(
-            "only the subscriptions role hands huddle an activity",
-        ));
-    }
-    let program = activity.program().unwrap_or_default();
-    let of_conversations = ctx.same_program(&program, conversations_contract::PROGRAM)?;
-    let tells_of_access = of_conversations && activity.kind == ACCESS_KIND;
+    let tells_of_access = by_messaging && activity.kind == ACCESS_KIND;
     if !tells_of_access {
         return Ok(());
     }
     let changed: AccessChanged = abi::decode(&activity.event)
-        .map_err(|_| invalid("an access activity carries conversations' borsh AccessChanged"))?;
+        .map_err(|_| invalid("an access activity carries messaging's borsh AccessChanged"))?;
     crate::rules::access_changed(ctx, changed, now)
 }

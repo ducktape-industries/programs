@@ -12,22 +12,25 @@ identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-compute-contract", path = "../contract" }
-# a CI program's checks, which compute runs by that program's own contract for a runner
-forge-ci-contract = { path = "../../app/forge-ci/contract" }
 describe = { path = "../../sdk/describe" }
-files-contract = { path = "../../app/files/contract" }
+files-trait = { path = "../../traits/files" }
+# a check that an earlier build ran is told of by forge-ci's own op (`migrate::told_as_runs`), so this
+# code comes in only beside a forge-ci that takes it
+forge-ci-contract = { path = "../../app/forge-ci/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
+pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
+runner-trait = { path = "../../traits/runner" }
 # moves asks it for each page of an upgrade's walk
 scheduler-contract = { path = "../../system/scheduler/contract" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 # each run's end announced at its own duck:// path, compute/run/<id>
 ducklink = { workspace = true }
-subscriptions-contract = { path = "../../app/subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 files = { path = "../../app/files" }

@@ -121,6 +121,42 @@
       }
     ],
     [
+      "Hears",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "Hears__All"
+            ],
+            [
+              1,
+              "WhatAnyoneMayRead",
+              "Hears__WhatAnyoneMayRead"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Hears__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__WhatAnyoneMayRead",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -247,6 +283,11 @@
               4,
               "SubscribeToPublic",
               "Op__SubscribeToPublic"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -698,6 +739,10 @@
                 "()"
               ],
               [
+                "at-role/",
+                "Hears"
+              ],
+              [
                 "last",
                 "u64"
               ],
@@ -731,6 +776,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              6476146019307524706,
+              "subscriptions",
+              "()"
+            ]
+          ]
         }
       }
     ],

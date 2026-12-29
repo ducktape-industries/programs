@@ -1,18 +1,15 @@
 //! What secrets tells the notifications role, and the words of each notice: a reader, that a secret
 //! may be opened, until it may not; an owner, that a value should be changed where it is used, until
 //! a new one is put, and that a reader waits for a copy, until one comes.
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, unexpected_reply};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
 use identity_contract::CallsAccount as _;
-use notifications_contract::{
-    Actor, Change, Noted, Object, Reason, Relation, Report, Source, Strength, Words, WordsAsk,
-    for_the_seat,
-};
+use notifications_trait::{Noted, Relation, Report, Strength};
+use notifier_trait::{Actor, Change, Object, Reason, Words};
 
 use crate::state::{Name, Reader, SECRETS};
 use crate::{
-    COPY, IN_VAULT, KEY_LEFT, LET_IN, Query, READER, Reply, SecretRow, VALUE, WAITS, WAS_IN_VAULT,
-    secret_tail,
+    COPY, IN_VAULT, KEY_LEFT, LET_IN, READER, SecretRow, VALUE, WAITS, WAS_IN_VAULT, secret_tail,
 };
 
 const ASK: &str = "ask";
@@ -44,71 +41,16 @@ impl Why {
     }
 }
 
-/// An object of secrets' as the notifications role holds it.
-struct Told {
-    seat: ProgramId,
-    object: Object,
-    revision: u64,
-    relations: Vec<Relation>,
+fn stage(told: &[Relation]) -> Option<usize> {
+    let stages = told.iter().filter_map(|told| match &told.reason {
+        Reason::Defined(reason) => STAGES.iter().position(|stage| stage == reason),
+        _ => None,
+    });
+    stages.max()
 }
 
-impl Told {
-    fn read(ctx: &ExecCtx, object: Object) -> Result<Option<Told>, Error> {
-        let Some(seat) = notifications_contract::seated(ctx.env()) else {
-            return Ok(None);
-        };
-        let source = Source {
-            program: ctx.env().program.clone(),
-            object: object.clone(),
-        };
-        let asked = notifications_contract::Query::Relations { source };
-        let held = match ctx.query(&seat, &asked)? {
-            notifications_contract::Reply::Relations(held) => held,
-            other => return Err(unexpected_reply(&seat, "Relations", &other)),
-        };
-        let revision = held.as_ref().map_or(0, |held| held.revision);
-        let relations = held.map(|held| held.relations).unwrap_or_default();
-        Ok(Some(Told {
-            seat,
-            object,
-            revision,
-            relations,
-        }))
-    }
-
-    fn of(ctx: &ExecCtx, kind: &str, what: &impl BorshSerialize) -> Result<Option<Told>, Error> {
-        let id = abi::hex(&abi::encode(what));
-        Told::read(ctx, Object::new(kind, id)?)
-    }
-
-    fn report(self, ctx: &ExecCtx, actor: Actor, relations: Vec<Noted>) -> Result<(), Error> {
-        let report = Report {
-            object: self.object,
-            revision: self.revision + 1,
-            actor,
-            relations,
-            transfers: Vec::new(),
-        };
-        let ask = WordsAsk::of(|change| Query::Words { change }, &Reply::Words(None))?;
-        let op = notifications_contract::Op::ReportWorded { report, ask };
-        ctx.emit(&self.seat, &op, ::program::Reply::None);
-        Ok(())
-    }
-
-    fn over(self, ctx: &ExecCtx) -> Result<(), Error> {
-        match self.relations.is_empty() {
-            true => Ok(()),
-            false => self.report(ctx, itself(ctx), Vec::new()),
-        }
-    }
-
-    fn stage(&self) -> Option<usize> {
-        let stages = self.relations.iter().filter_map(|told| match &told.reason {
-            Reason::Defined(reason) => STAGES.iter().position(|stage| stage == reason),
-            _ => None,
-        });
-        stages.max()
-    }
+fn about(kind: &str, what: &impl BorshSerialize) -> Result<Object, Error> {
+    Object::new(kind, abi::hex(&abi::encode(what)))
 }
 
 fn itself(ctx: &ExecCtx) -> Actor {
@@ -124,67 +66,68 @@ fn alert(recipient: AccountNumber, reason: &str, detail: Vec<u8>) -> Vec<Noted> 
     }]
 }
 
-pub(crate) fn let_in(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<(), Error> {
-    let Some(told) = Told::of(ctx, READER, &(name, account))? else {
-        return Ok(());
+/// The same said again tells nobody anew (the `notifications` trait's `Report`).
+fn tell(ctx: &ExecCtx, object: Object, actor: Actor, relations: Vec<Noted>) {
+    let report = Report {
+        object,
+        actor,
+        relations,
     };
-    told.report(
-        ctx,
-        Actor::Account(name.0),
-        alert(account, LET_IN, Vec::new()),
-    )
+    notifications_trait::report(ctx, vec![report]);
+}
+
+fn over(ctx: &ExecCtx, object: Object) {
+    tell(ctx, object, itself(ctx), Vec::new());
+}
+
+pub(crate) fn let_in(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<(), Error> {
+    let object = about(READER, &(name, account))?;
+    let relations = alert(account, LET_IN, Vec::new());
+    tell(ctx, object, Actor::Account(name.0), relations);
+    Ok(())
 }
 
 pub(crate) fn let_out(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<(), Error> {
-    match Told::of(ctx, READER, &(name, account))? {
-        Some(told) => told.over(ctx),
-        None => Ok(()),
-    }
+    over(ctx, about(READER, &(name, account))?);
+    Ok(())
 }
 
 /// Tells an owner that a value should be changed, once: a notice that stands is replaced only by a
 /// more pressing one.
 pub(crate) fn to_change(ctx: &ExecCtx, name: &Name, why: Why) -> Result<(), Error> {
-    let told = Told::of(ctx, VALUE, name)?;
-    let is_new = |told: &Told| told.stage().is_none_or(|stands| stands < why.stage());
-    let Some(told) = told.filter(is_new) else {
-        return Ok(());
-    };
-    let relations = alert(name.0, STAGES[why.stage()], why.detail());
-    told.report(ctx, itself(ctx), relations)
+    let object = about(VALUE, name)?;
+    let stands = stage(&notifications_trait::concerned(ctx, object.clone())?);
+    let is_new = stands.is_none_or(|stands| stands < why.stage());
+    if is_new {
+        let relations = alert(name.0, STAGES[why.stage()], why.detail());
+        tell(ctx, object, itself(ctx), relations);
+    }
+    Ok(())
 }
 
 /// Its value was put anew or removed, so nothing of the one before is left to change.
 pub(crate) fn value_settled(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    match Told::of(ctx, VALUE, name)? {
-        Some(told) => told.over(ctx),
-        None => Ok(()),
-    }
+    over(ctx, about(VALUE, name)?);
+    Ok(())
 }
 
 /// Tells an owner that a reader can be sealed a copy and has none, once.
 pub(crate) fn waits(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<(), Error> {
-    let told = Told::of(ctx, COPY, &(name, account))?;
-    let Some(told) = told.filter(|told| told.relations.is_empty()) else {
-        return Ok(());
-    };
+    let object = about(COPY, &(name, account))?;
     let relations = alert(name.0, WAITS, Vec::new());
-    told.report(ctx, Actor::Account(account), relations)
+    tell(ctx, object, Actor::Account(account), relations);
+    Ok(())
 }
 
 pub(crate) fn copy_came(ctx: &ExecCtx, reader: &Reader) -> Result<(), Error> {
-    match Told::of(ctx, COPY, reader)? {
-        Some(told) => told.over(ctx),
-        None => Ok(()),
-    }
+    over(ctx, about(COPY, reader)?);
+    Ok(())
 }
 
 /// Withdraws the notice an owner still has of an ask from before asks were put as choices.
 pub(crate) fn ask_went(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    match Told::read(ctx, Object::new(ASK, id.to_string())?)? {
-        Some(told) => told.over(ctx),
-        None => Ok(()),
-    }
+    over(ctx, Object::new(ASK, id.to_string())?);
+    Ok(())
 }
 
 /// What a notice of secrets' says.
@@ -253,7 +196,6 @@ fn why_change(ctx: &QueryCtx, name: &Name, secret: &SecretRow, why: Why) -> Resu
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let Some((name, says)) = said(change) else {
         return Ok(None);
     };

@@ -1,21 +1,17 @@
-//! An egress service called as the agent: the write that asks it and waits for its whole answer,
-//! and the code a refusal is read as from its status.
+//! An HTTP service called as the agent: the write that asks it and waits for its whole answer, and
+//! the code a refusal is read as from its status.
+use ::program::within::{Sealed, filler};
 use ::program::{Error, ExecCtx, code};
-use egress_contract as egress;
+use pending_trait::Delivery;
 
 use super::Write;
+use crate::state::Requested;
 
-pub(crate) fn whole(ctx: &ExecCtx, request: egress::Request) -> Result<Vec<Write>, Error> {
-    let target = ctx.env().role(abi::role::EGRESS)?.clone();
-    let op = egress::Op::Request {
-        request,
-        delivery: egress::Delivery::Whole,
-        wait: None,
-    };
-    let payload = abi::encode(&op);
+pub(crate) fn whole(ctx: &ExecCtx, request: Requested) -> Result<Vec<Write>, Error> {
+    let asked = egress_trait::Op::Request(request.delivered(Delivery::Whole));
     Ok(vec![Write {
-        target,
-        payload,
+        target: filler::<egress_trait::Op>(ctx)?,
+        payload: Sealed::of::<egress_trait::Op>(&asked).bytes(),
         rollback: false,
     }])
 }

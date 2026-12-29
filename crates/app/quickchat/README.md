@@ -86,8 +86,9 @@ numbers you found, answers those that are on your list, each with its title and 
 
 # Inside quickchat
 
-quickchat keeps one row per quickchat. It never holds a message: conversations keeps them, and quickchat answers the hooks
-conversations asks. It takes no params, and quickchats are numbered from 1.
+quickchat keeps one row per quickchat. It never holds a message: the program filling the `messaging` role keeps them, and
+quickchat answers what is asked of it by the trait `resource` (`crates/traits/resource`) and says things there by the
+trait `messaging`. It takes no params, and quickchats are numbered from 1.
 
 ## Rows
 
@@ -97,11 +98,11 @@ conversations asks. It takes no params, and quickchats are numbered from 1.
 
 ## What the ops send
 
-- `Open` takes the next number, lists the quickchat for both, has the sender follow its conversation (conversations `Follow`) and sends harness `OpenThread { agent, place: quickchat/<n> }`, which binds a conversation of the agent's own to this quickchat alone, or, for an agent whose configuration keeps one conversation, leaves that one to hear it as it hears every place. harness's refusal refuses the open, so no quickchat stands without its agent. harness does not ask there whether the agent answers the sender.
-- `Ask` does what `Open` does, and in the same run relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`). The title is the first non-blank line of that message's plain text (`Title { by: Question }`); a message with no text leaves it untitled. A sender that is no person (identity `Being`) has the message sent with the agent's tag in front, unless it tags the agent already, since harness hands on an agent's message by its tags alone; the title is the sender's own words, without that tag. A refusal of either program refuses the whole, so no quickchat stands without the message it was opened for.
+- `Open` takes the next number, lists the quickchat for both and has the sender follow its conversation (messaging `Changed` with `Joined`). An account that is no agent (identity `Being`) is refused, so no quickchat stands without its agent; whether the agent answers the sender is not asked. Whoever runs the agent is told nothing here: it hears the quickchat's first message, as it hears every message its agent is to.
+- `Ask` does what `Open` does, and in the same run posts the sender's first message there (messaging `Post { author: the sender, message_id, said: blocks }`). The title is the first non-blank line of that message's plain text (`Title { by: Question }`); a message with no text leaves it untitled. A sender that is no person (identity `Being`) has the message sent with the agent's tag in front, unless it tags the agent already, since harness hands on an agent's message by its tags alone; the title is the sender's own words, without that tag. Either refusal (an account that is no agent, a message id already taken) refuses the whole, so no quickchat stands without the message it was opened for.
 - `AskAside` does what `Ask` does, and lists the quickchat for its agent alone.
 - `Retitle` lets a `Question` title give way to either peer's, and refuses the agent's (`wrong_state`) over the opener's. Naming it as it is named writes nothing.
-- `Register` sends conversations the same `Register`, `RegisterHearing` and `Switch` as init. An upgrade sends them itself.
+- `Register` does nothing, for nothing is registered; it is kept so that an older sender is not refused.
 
 An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries.
 
@@ -113,18 +114,19 @@ A quickchat's row, title included, is its two peers' alone: a query is read for 
 
 `LinkPreviews` answers what each quickchat a link names (path `[n]`) is called, its title or `New quickchat` until it has one, so that one of its two peers reads the title wherever they are shown a link to it. To anyone else that quickchat is not there, and the link says its number alone.
 
-## The hooks it answers
+## What it answers of a quickchat
 
-They answer conversations and the two peers; anyone else gets nothing from them. conversations in turn shows a label only to who reads the conversation.
+Who the two are, what `access` and `admits` say, is told to them and to every program that asks for itself, since a program told of no such quickchat would take what it knows of one for anyone's to read: whoever runs the agent keeps to it what the agent does there. The title, what `describe` says, is told to the two and to the program filling the `messaging` role alone, which in turn shows it only to who reads the conversation. Anyone else gets nothing from any of them.
 
-At init quickchat sends conversations `Register` with three hooks for kind `quickchat` and id `<n>`, `RegisterHearing` with its hearing hook, and `Switch { Threads, on: false }`, so its conversations take no thread replies:
+quickchat answers the trait `resource` for kind `quickchat` and id `<n>`:
 
-- `Discussable` answers readers `Peers([opener, agent])` and posting `Asked`, so the conversation is the two's alone, as a direct room is.
-- `MayPost` answers whether the sender is the opener or the agent.
-- `Label` answers the title, `New quickchat` until it has one, and the path `[n]`.
-- `Hearing` answers `Hearing { owner: the agent, level: All }`: the agent hears its quickchat whole, as a chat direct room's agent peer does.
+- `access`: readers `Peers([opener, agent])` and posting `Asked`, so the conversation is the two's alone, as a direct room is; no threads; heard by `Hearing { owner: the agent, level: All }`, so the agent hears its quickchat whole, as a chat direct room's agent peer does; and `apart`, so whoever runs the agent keeps a conversation of the agent's for this quickchat alone, begun by the first message there, and no two quickchats are answered out of one.
+- `admits`: of those asked about, the opener and the agent post.
+- `describe`: the title, `New quickchat` until it has one, and the path `[n]`; a link `quickchat/<n>` names that conversation.
 
-Who a message wakes is harness's turn: a person's untagged message goes to the agent answering its place, else to the agent its program says hears it whole. `OpenThread` makes the agent answer the quickchat only when it binds a conversation there; for an agent that keeps one conversation it binds nothing. The hearing hook is what makes every message a person who opened it writes, the first one included, give the agent the turn whatever its configuration. Without it conversations would leave the quickchat heard by mentions alone. An opener that is an agent gives the turn by tagging alone, as an agent does everywhere: `Ask` puts that tag there, and a message after it tags the agent itself.
+The queries `Discussable`, `MayPost`, `Label` and `Hearing` answer the same to a program built before the trait.
+
+Who a message wakes is the agent runner's to say: a person's untagged message goes to the agent answering its place, else to the agent its program says hears it whole. What `access` says of the hearing is what makes every message a person who opened it writes, the first one included, give the agent the turn whatever its configuration. Without it the quickchat would be heard by mentions alone. An opener that is an agent gives the turn by tagging alone, as an agent does everywhere: `Ask` puts that tag there, and a message after it tags the agent itself.
 
 ## Its view
 

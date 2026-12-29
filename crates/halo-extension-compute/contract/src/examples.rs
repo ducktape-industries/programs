@@ -1,6 +1,6 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use crate::{Alive, Body, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Told, Want, stream};
+use crate::{Alive, End, Event, Job, KeptFile, KeptFiles, Offer, Op, Outcome, Told, Want, stream};
 
 const NODE: [u8; 32] = [0xab; 32];
 const RUN: u64 = 7;
@@ -18,9 +18,9 @@ pub(crate) fn offer() -> Op {
 }
 
 pub(crate) fn run() -> Op {
-    let body = Body {
+    let body = Job {
         command: vec!["true".into()],
-        ..Body::default()
+        ..Job::default()
     };
     Op::Run {
         body: body.written(),
@@ -119,11 +119,4 @@ pub(crate) fn lost() -> Op {
         node: NODE.to_vec(),
         limit: 64,
     }
-}
-
-pub(crate) fn check() -> Op {
-    Op::Check(forge_ci_contract::runner::Asked::Withdrawn {
-        check: 42,
-        at: Some("@ducktape-industries/compute/run/7".into()),
-    })
 }

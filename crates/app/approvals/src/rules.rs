@@ -10,10 +10,12 @@ use ::store::glance::{Glance, GlanceMark};
 use ::store::standings::{On, Stage, Standing};
 use abi::open::Later;
 use awaits_contract::{BringTo, Ending, Ends as _, WorkEnd};
-use identity_contract::{CallsAccount as _, Reading, ReadingAccount as _};
-use notifications_contract::{
-    Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
-};
+use identity_contract::{CallsAccount as _, Reading, ReadingAccount as _, account_of};
+use notifications_trait::{Relation, Report, Strength};
+use notifier_trait::{Actor, Change, Object, Reason, Words};
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Hears, Place};
+use valset_contract::{VoteCame as Came, VoteEnd};
 
 use crate::reads::{each_casts_a_vote, ops_read, somebody_signs};
 use crate::state::{
@@ -31,14 +33,13 @@ pub(crate) fn ask(
     target: Target,
     why: String,
     signers: Vec<AccountNumber>,
-) -> Result<(), Error> {
+) -> Result<u64, Error> {
     if !matches!(target, Target::Choice { .. }) {
         return Err(invalid(
             "ask takes a program's own choice alone: ask this with ask_from, whose from is the duck:// link of the message, task or page it came from",
         ));
     }
-    open(ctx, target, why, signers)?;
-    Ok(())
+    open(ctx, target, why, signers)
 }
 
 pub(crate) fn ask_from(
@@ -47,7 +48,7 @@ pub(crate) fn ask_from(
     why: String,
     signers: Vec<AccountNumber>,
     from: String,
-) -> Result<(), Error> {
+) -> Result<u64, Error> {
     let link = ducklink::Link::parse(&from).map_err(|refused| {
         invalid(format!(
             "from is the duck:// link of the message, task or page a request came from: {refused}"
@@ -63,7 +64,7 @@ pub(crate) fn ask_from(
     somebody_signs(ctx, &target, &signers)?;
     let n = open(ctx, target, why, signers)?;
     FROM.put(ctx, &n, &from);
-    Ok(())
+    Ok(n)
 }
 
 fn open(
@@ -112,8 +113,7 @@ fn open(
     if let Some(held) = choice {
         CHOICES.put(ctx, &held, &n);
     }
-    wait_for_the_vote(ctx, &approval);
-    crate::panels::register(ctx);
+    wait_for_the_vote(ctx, &approval)?;
     keep(ctx, &approval, asker, Told::Itself)?;
     ctx.set_return_data(abi::encode(&n));
     ctx.ending(Ending::later(&n, address(ctx, n)))?;
@@ -278,10 +278,74 @@ fn from_the_vote(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 pub(crate) fn voted(ctx: &ExecCtx, role: String, op: Vec<u8>, came: VoteCame) -> Result<(), Error> {
+    from_the_vote(ctx)?;
     match came {
-        VoteCame::GoesOn(call) => decided(ctx, role, op, None, Some(call)),
+        VoteCame::GoesOn(call) => came_of(
+            ctx,
+            ctx.sender_account()?,
+            Target::Vote { role, op },
+            None,
+            Some(call),
+        ),
         VoteCame::Dropped { why, after } => dropped(ctx, role, op, why, after),
     }
+}
+
+pub(crate) fn decided(
+    ctx: &ExecCtx,
+    role: String,
+    op: Vec<u8>,
+    refused: Option<String>,
+) -> Result<(), Error> {
+    from_the_vote(ctx)?;
+    came_of(
+        ctx,
+        ctx.sender_account()?,
+        Target::Vote { role, op },
+        refused,
+        None,
+    )
+}
+
+/// What came of a vote, as the program at the validators role announces it.
+pub(crate) fn heard(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let from_the_vote = match activity.program() {
+        Some(program) => ctx.same_program(&program, &validators)?,
+        None => false,
+    };
+    if !from_the_vote {
+        return Ok(());
+    }
+    let VoteEnd { role, op, came } =
+        abi::decode(&activity.event).map_err(|unread| invalid(unread.to_string()))?;
+    let target = |role, op| Target::Vote { role, op };
+    let actor = || match account_of(ctx, &validators)? {
+        Some(account) => Ok(account),
+        None => Err(not_found(format!("{validators} has no account"))),
+    };
+    match came {
+        Came::Applied => came_of(ctx, actor()?, target(role, op), None, None),
+        Came::Refused { why } => came_of(ctx, actor()?, target(role, op), Some(why), None),
+        Came::GoesOn(call) => came_of(ctx, actor()?, target(role, op), None, Some(call)),
+        Came::Dropped { why } => dropped(ctx, role, op, why, None),
+    }
+}
+
+/// Has the end of each vote told here, where a request waits on one.
+pub(crate) fn hear_the_votes(ctx: &ExecCtx) -> Result<(), Error> {
+    if subscriptions_trait::seated(ctx).is_none() {
+        return Ok(());
+    }
+    let votes = Place::Role {
+        role: abi::role::VALIDATORS.to_owned(),
+        tail: vec![valset_contract::OBJECT.to_owned()],
+    };
+    subscriptions_trait::subscribe(ctx, votes, Hears::All).map(drop)
+}
+
+pub(crate) fn waits_on_a_vote(ctx: &QueryCtx) -> Result<bool, Error> {
+    Ok(!VOTES.range(ctx, &PageRequest::first(1))?.items.is_empty())
 }
 
 fn dropped(
@@ -291,7 +355,6 @@ fn dropped(
     why: String,
     after: Option<Vec<u8>>,
 ) -> Result<(), Error> {
-    from_the_vote(ctx)?;
     let target = Target::Vote { role, op };
     let page = PageRequest { after, limit: None };
     let asked = VOTES.range_of(ctx, &vote_key(ctx, &target), &page)?;
@@ -311,21 +374,18 @@ fn dropped(
     }
 }
 
-pub(crate) fn decided(
+fn came_of(
     ctx: &ExecCtx,
-    role: String,
-    op: Vec<u8>,
+    actor: AccountNumber,
+    target: Target,
     refused: Option<String>,
     goes_on: Option<awaits_contract::AwaitedCall>,
 ) -> Result<(), Error> {
-    from_the_vote(ctx)?;
     let goes_on = match goes_on {
         Some(call) => ctx.ends_later(call.ticket)?.map(|_| call),
         None => None,
     };
-    let target = Target::Vote { role, op };
     let open = VOTES.range_of(ctx, &vote_key(ctx, &target), &PageRequest::default())?;
-    let actor = ctx.sender_account()?;
     for (_, n) in &open.items {
         let mut approval = found(ctx, *n)?;
         approval.state = State::Decided {
@@ -372,10 +432,12 @@ fn vote_key(ctx: &QueryCtx, target: &Target) -> Vec<u8> {
     ctx.sha256(abi::encode(target)).to_vec()
 }
 
-fn wait_for_the_vote(ctx: &ExecCtx, approval: &Approval) {
+fn wait_for_the_vote(ctx: &ExecCtx, approval: &Approval) -> Result<(), Error> {
     if let Target::Vote { .. } = &approval.target {
         VOTES.insert(ctx, &(vote_key(ctx, &approval.target), approval.n));
+        hear_the_votes(ctx)?;
     }
+    Ok(())
 }
 
 fn forget_the_vote(ctx: &ExecCtx, approval: &Approval) {
@@ -398,7 +460,7 @@ pub(crate) fn index_history_page(
     let walked = APPROVALS.range(ctx, page)?;
     for (n, approval) in &walked.items {
         if approval.state == State::Open {
-            wait_for_the_vote(ctx, approval);
+            wait_for_the_vote(ctx, approval)?;
         }
         for answer in &approval.answers {
             ANSWERED.insert(ctx, &newest_answer_first(answer.by, answer.height, *n));
@@ -947,41 +1009,28 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber, told: Told) ->
     APPROVALS.put(ctx, &approval.n, approval);
     MOVED.put(ctx, &approval.n, &ctx.env().time);
     crate::announced::moved(ctx, before.as_ref(), approval, actor);
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let actor = Actor::Account(actor);
     let made = Strength::of_act_by(&actor, true);
     let object = Object::new(OBJECT, approval.n.to_string())?;
-    let report = |revision: u64, told: Vec<Relation>| Report {
+    let report = |told: Vec<Relation>| Report {
         object: object.clone(),
-        revision,
         actor: actor.clone(),
         relations: (told.into_iter())
             .map(|related| related.noted(Some(made)))
             .collect(),
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
-    )?;
     let mut now = relations(ctx, approval);
     if told == Told::ItsCall {
         now.retain(|related| related.reason != Reason::Result);
     }
-    let latest = revision(ctx, approval)?;
     let mut reports = Vec::new();
     if told_another_outcome(before.as_ref(), approval) {
         let mut without = now.clone();
         without.retain(|related| related.reason != Reason::Result);
-        reports.push(report(latest - 1, without));
+        reports.push(report(without));
     }
-    reports.push(report(latest, now));
-    for report in reports {
-        let op = notifications_contract::Op::ReportWorded { report, ask };
-        ctx.emit(&seat, &op, ::program::Reply::None);
-    }
+    reports.push(report(now));
+    notifications_trait::report(ctx, reports);
     Ok(())
 }
 
@@ -991,16 +1040,6 @@ fn told_another_outcome(before: Option<&Approval>, now: &Approval) -> bool {
         (Some(told), Some(outcome)) => told != outcome,
         _ => false,
     }
-}
-
-fn revision(ctx: &QueryCtx, approval: &Approval) -> Result<u64, Error> {
-    let ended_without_an_answer = match approval.state {
-        State::Withdrawn | State::Decided { .. } => 1,
-        State::Open | State::Closed => 0,
-    };
-    let answers = approval.answers.len() + passes(ctx, approval.n)?.len();
-    let changes = 1 + answers + ended_without_an_answer;
-    Ok(2 * changes as u64)
 }
 
 fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
@@ -1024,7 +1063,6 @@ fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     let named = object.id().parse::<u64>().ok();
     let Some(n) = named.filter(|_| object.kind() == OBJECT) else {

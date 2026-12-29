@@ -1,6 +1,8 @@
 //! `calls!()`: what a program calls, from its own Cargo.toml: each dependency on a contract crate
 //! (its package is named `<program>-contract`) is a program it speaks to. A call the program's own
 //! contract makes is the program's too, so what that contract links the program links as well.
+//! `asks!()` answers the traits it asks by the same way, each a dependency on a `<trait>-trait` crate,
+//! and `calls!()` names the program at each one's role among those it speaks to.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,35 +13,66 @@ use syn::Error;
 use toml::{Table, Value};
 
 const CONTRACT: &str = "-contract";
+const TRAIT: &str = "-trait";
 
 pub fn expand(input: Tokens) -> syn::Result<Tokens> {
+    let asked = of_the_manifest(Tokens::new(), |home| said(home, TRAIT))?;
+    let says_what_it_asks = (!asked.is_empty()).then(|| {
+        quote!(const {
+            ::core::assert!(
+                !<Self as ::program::Program>::ASKS.is_empty(),
+                "its Cargo.toml links a trait: say const ASKS = program::asks!()"
+            )
+        };)
+    });
+    let linked = of_the_manifest(input, |home| said(home, CONTRACT))?;
+    let called = linked
+        .iter()
+        .map(|linked| quote!(::program::schema::called::<::#linked::Contract>()));
+    let asked = asked
+        .iter()
+        .map(|linked| quote!(::program::schema::asked::<::#linked::Op>()));
+    Ok(quote! {{
+        #says_what_it_asks
+        ::program::schema::calls::<Self>(::std::vec![#(#called),*], ::std::vec![#(#asked),*])
+    }})
+}
+
+pub fn asked(input: Tokens) -> syn::Result<Tokens> {
+    let linked = of_the_manifest(input, |home| said(home, TRAIT))?;
+    let asked = linked
+        .iter()
+        .map(|linked| quote!(::program::within::asks::<::#linked::Op>()));
+    Ok(quote!(&[#(#asked),*]))
+}
+
+fn of_the_manifest(
+    input: Tokens,
+    linked: impl Fn(&Path) -> Result<BTreeMap<String, String>, String>,
+) -> syn::Result<Vec<syn::Ident>> {
     if !input.is_empty() {
-        let why = "calls!() takes nothing: it reads the crate's Cargo.toml";
+        let why = "it takes nothing: it reads the crate's Cargo.toml";
         return Err(Error::new_spanned(input, why));
     }
     let home = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
     let linked = home
         .ok_or_else(|| "cargo set no CARGO_MANIFEST_DIR".to_owned())
-        .and_then(|home| said(&home))
+        .and_then(|home| linked(&home))
         .map_err(|why| Error::new(Span::call_site(), why))?;
-    let called = linked.keys().map(|linked| {
-        let linked = format_ident!("{}", linked.replace('-', "_"));
-        quote!(::program::schema::called::<::#linked::Contract>())
-    });
-    Ok(quote! {
-        ::program::schema::calls::<Self>(::std::vec![#(#called),*])
-    })
+    let named = |linked: &String| format_ident!("{}", linked.replace('-', "_"));
+    Ok(linked.keys().map(named).collect())
 }
 
-// The contracts the program in `home` links, each one its own contract links among them. That
-// contract is in the program's folder, or beside it where the program is an extension's chain crate.
-fn said(home: &Path) -> Result<BTreeMap<String, String>, String> {
-    let linked = contracts(home)?;
+// The contracts, or the traits, the program in `home` links, each one its own contract links among
+// them. That contract is in the program's folder, or beside it where the program is an extension's
+// chain crate.
+fn said(home: &Path, kind: &str) -> Result<BTreeMap<String, String>, String> {
+    let linked = crates(home, kind)?;
     for own in [home.join("contract"), home.join("../contract")] {
         if !own.join("Cargo.toml").is_file() {
             continue;
         }
-        let unsaid = contracts(&own)?
+        let unsaid = crates(&own, kind)?
             .into_values()
             .find(|package| !linked.values().any(|linked| linked == package));
         if let Some(package) = unsaid {
@@ -53,8 +86,8 @@ fn said(home: &Path) -> Result<BTreeMap<String, String>, String> {
     Ok(linked)
 }
 
-// The contract crates `home`'s manifest links: the name its code calls each, and its package.
-fn contracts(home: &Path) -> Result<BTreeMap<String, String>, String> {
+// The crates of a kind `home`'s manifest links: the name its code calls each, and its package.
+fn crates(home: &Path, kind: &str) -> Result<BTreeMap<String, String>, String> {
     let manifest = read(&home.join("Cargo.toml"))?;
     let targets = manifest.get("target").and_then(Value::as_table);
     let dependencies = targets
@@ -77,7 +110,7 @@ fn contracts(home: &Path) -> Result<BTreeMap<String, String>, String> {
         .iter()
         .flatten()
         .map(|(name, spec)| (name.clone(), package(name, spec)))
-        .filter(|(_, package)| package.ends_with(CONTRACT))
+        .filter(|(_, package)| package.ends_with(kind))
         .collect())
 }
 
@@ -134,7 +167,7 @@ mod tests {
             task-contract = { path = "../task/contract" }
         "#;
         fs::write(home.join("Cargo.toml"), manifest).unwrap();
-        let linked: Vec<String> = contracts(&home).unwrap().into_keys().collect();
+        let linked: Vec<String> = crates(&home, CONTRACT).unwrap().into_keys().collect();
         let all = [
             "chat-contract",
             "model-contract",
@@ -156,12 +189,12 @@ mod tests {
             fs::write(own.join("Cargo.toml"), asks).unwrap();
             let silent = "[dependencies]\npoll-contract = { path = \"contract\" }\n";
             fs::write(home.join("Cargo.toml"), silent).unwrap();
-            let refused = said(&home).unwrap_err();
+            let refused = said(&home, CONTRACT).unwrap_err();
             assert!(refused.contains("link identity-contract"), "{refused}");
             let spoken =
                 format!("{silent}who = {{ package = \"identity-contract\", path = \"i\" }}\n");
             fs::write(home.join("Cargo.toml"), spoken).unwrap();
-            let linked: Vec<String> = said(&home).unwrap().into_keys().collect();
+            let linked: Vec<String> = said(&home, CONTRACT).unwrap().into_keys().collect();
             assert_eq!(linked, ["poll-contract", "who"], "{program}");
         }
     }

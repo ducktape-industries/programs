@@ -26,6 +26,7 @@ chat: a copy of a linked file for each message
 compute: the block from which no offer is needed
 compute: offers and runs
 compute: cancelled runs that waited for their node
+compute: checks told of as runs
 compute: offers by toolchain
 compute: nodes by places free
 conversations: who takes part
@@ -100,7 +101,7 @@ harness: usage stats
 harness: promises retired
 harness: routes retired
 harness: notice queue retired
-harness: resumed lines withdrawn
+harness: where the search for resumed lines stood let go
 harness: when each agent last moved
 harness: moments and steps noted
 harness: private work told by notices kept as words noted
@@ -124,6 +125,9 @@ harness: notes of what branches copied let go
 harness: places finished passes stopped at let go
 harness: tool lists kept whole let go
 harness: settings read before light let go
+harness: what is waited for by its program
+harness: programs that told of what they cover
+harness: programs that gave work
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner
@@ -145,6 +149,7 @@ model: nodes passed over
 model: google logins
 model: accounts no adapter answers
 model: sign-ins that went by ops
+model: number of the last report let go
 ownership: policies by the one switched to
 ownership: index of programs policies name let go
 ownership: walk of that index let go
@@ -179,8 +184,8 @@ secrets: the lane between vaults closed
 sessions: commits voided one by one
 task: listed by status
 task: old link rows let go
-task: links heard
-task: places no link names left
+task: links heard, a place's talk by its role
+task: places no link names by its role left
 task: in the workspace
 task: open tasks reported, newest first
 task: notices of posts withdrawn
@@ -195,4 +200,5 @@ task: tasks shelved by whether they are done
 task: how far the first shelving came let go
 valset: asks by what they change
 valset: newest ask of a kind let go
+valset: number of the last report let go
 workspace: reaches by who set them

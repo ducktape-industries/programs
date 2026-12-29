@@ -6,6 +6,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
 ducklink = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
@@ -17,20 +19,20 @@ describe = { path = "../../sdk/describe" }
 huddle-contract = { path = "contract" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 program = { path = "../../sdk/program" }
-# the notifications role's interface: each ring, knock and letting in is reported there
-notifications-contract = { path = "../attribution/contract" }
-conversations-contract = { path = "../conversations/contract" }
+# what huddle's own queries of an ask answer in, from before the traits
+# who may post in a room a call is held in, and that it changed
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 # `Schedule`: each ask's run-out booked for the block it runs out at
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 # where conversations announces that who may post in a room may have changed
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 # seated at the notifications role in tests: an ask read back as the notice it is
 attribution = { path = "../attribution" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
 # `mock::Rostered`, the programs role a subscription asks which id a program runs under
 programs-contract = { path = "../../system/programs/contract" }
 scheduler = { path = "../../system/scheduler" }

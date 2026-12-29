@@ -193,14 +193,7 @@ fn work_given_as_an_update_cut_off_its_hearing_still_reaches_its_agent() {
     let thread = rested(&world);
     room(&world, "work");
     settings_move_on(chain);
-    let resource = crate::rooms::address_of("work").unwrap().resource;
-    let its_own = ::program::Origin::Program(resource.program.as_str().into());
-    let give = Op::Give {
-        resource,
-        agent: world.agent,
-        by: world.ada,
-    };
-    chain.submit(its_own, PROGRAM, &give).unwrap();
+    given_work(&world, "work", world.ada);
     assert_eq!(unheard(chain), 1);
     updated(chain, 5);
     chain.cancel_parked(PROGRAM);

@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 borsh = { workspace = true }
-crosspond-contract = { path = "../../../system/crosspond/contract" }
+crosspond-trait = { path = "../../../traits/crosspond" }
 ownership-contract = { path = "../../../system/ownership/contract" }
 profile-protocol = { path = "../../../protocols/profile" }
 program = { path = "../../../sdk/program" }

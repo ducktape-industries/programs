@@ -851,7 +851,7 @@ the mention quietly beside it. It relates only an account that may
 read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
 one. A network that seats no program there is told nothing.
 
-A message's notice reads in the words conversations gives it (`worded.rs`, `Words { change }`, answered
+A message's notice reads in the words conversations gives it (`worded.rs`, the `notifier` trait, answered
 to the role alone and only while its recipient may read the place): the conversation's name, then who
 said it and what it says, on one line, or what it was told for where it has no text. An account it mentions
 reads as `@<name>`, and one of another network as `@<network>/<name>` (`naming_mentions`): the words
@@ -859,7 +859,7 @@ come from whom each mention's mark names, never from the text it was typed or de
 link here, is filed under the resource's program and item, and names the place it was said in as this
 program's links spell it, so a reader that opens the place can take its notices down.
 
-It gives the notice as what it is made of too (`Drawn { change }`, `ReportDrawn` at the role), for a reader that
+It gives the notice as what it is made of too (the trait's `Drawn`), for a reader that
 draws it, such as a phone's: whose face, the text alone, the message's first picture by the blobs that hold it, and
 the post a typed answer goes out as, whole but for its text: beside the message in a direct conversation, in its
 thread anywhere else threads are taken. That post's id is `answer-<the notice's number>`, so an answer sent twice is

@@ -3,8 +3,8 @@
 //! the change's people should look; a check names the changes its commit headed as related. A change's
 //! approval, which no single event decides, is announced as it moves (`approval.rs`), and the ask to
 //! merge it as it enters its target's merge line (`line.rs`).
-use ::program::{Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
-use subscriptions_contract::Announced;
+use ::program::{Error, ExecCtx, Principal, QueryCtx};
+use subscriptions_trait::Announced;
 
 use crate::state::HEADED;
 use crate::{ChangeState, CheckState, Verdict, Watched};
@@ -23,14 +23,11 @@ struct Said {
 
 pub(crate) fn announce(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     keep_heads(ctx, event);
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let Some(said) = said(ctx, event)? else {
         return Ok(());
     };
     let (closed, event) = (closed(ctx, event), abi::encode(event));
-    send(ctx, subscriptions, said, closed, event);
+    send(ctx, said, closed, event);
     Ok(())
 }
 
@@ -52,12 +49,12 @@ pub(crate) fn merge_asked(ctx: &ExecCtx, repo: &str, n: u64, by: &Principal) {
 }
 
 fn by_itself(ctx: &ExecCtx, said: Option<Said>) {
-    if let Some((subscriptions, said)) = subscriptions_contract::seated(ctx.env()).zip(said) {
-        send(ctx, subscriptions, said, false, Vec::new());
+    if let Some(said) = said {
+        send(ctx, said, false, Vec::new());
     }
 }
 
-fn send(ctx: &ExecCtx, subscriptions: ProgramId, said: Said, closed: bool, event: Vec<u8>) {
+fn send(ctx: &ExecCtx, said: Said, closed: bool, event: Vec<u8>) {
     let program = ctx.env().program.clone();
     let path = |tail: &[String]| {
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
@@ -77,8 +74,7 @@ fn send(ctx: &ExecCtx, subscriptions: ProgramId, said: Said, closed: bool, event
         related: said.related.iter().filter_map(|tail| path(tail)).collect(),
         event,
     };
-    let announce = subscriptions_contract::Op::Announce(announced);
-    ctx.emit(subscriptions, &announce, Reply::Wanted);
+    subscriptions_trait::announce(ctx, announced, None);
 }
 
 fn account_of(by: Option<&Principal>) -> Option<u64> {

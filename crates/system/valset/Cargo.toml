@@ -5,12 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
 valset-contract = { path = "contract" }
-approvals-contract = { path = "../../app/approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 awaits-contract = { path = "../awaits/contract" }
 identity-contract = { path = "../identity/contract" }
-# the notifications role's interface: whom a waiting vote is told to
-notifications-contract = { path = "../../app/attribution/contract" }
 # the programs role's interface: which programs an op of the vote's changes, and which it left out
 programs-contract = { path = "../programs/contract" }
 # the halo role's interface: the computer an op of the vote's takes out of the network
@@ -23,12 +23,14 @@ program = { path = "../../sdk/program" }
 moves = { path = "../../sdk/moves" }
 scheduler-contract = { path = "../scheduler/contract" }
 store = { path = "../../sdk/store" }
-subscriptions-contract = { path = "../../app/subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 # the programs a Role motion sends to, run beside it
 approvals = { path = "../../app/approvals" }
 awaits = { path = "../awaits" }
+# hands approvals what came of a vote
+subscriptions = { path = "../../app/subscriptions" }
 scheduler = { path = "../scheduler" }
 programs = { path = "../programs" }
 halo = { path = "../halo" }

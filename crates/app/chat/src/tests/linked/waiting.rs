@@ -1,7 +1,7 @@
 //! A write that waits for its file, come as a packet its network's own log proves: the packet is
 //! answered with what became of the write, once it lands or is refused.
 use abi::prove::{Asked, Found, Prove};
-use crosspond_contract::{Proven, commitment_key};
+use crosspond::{Proven, commitment_key};
 use crosspond_rig::{Clocked, Network, Runner as _, Writes};
 
 use super::*;

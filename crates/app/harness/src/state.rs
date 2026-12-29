@@ -1,13 +1,15 @@
 //! Everything harness keeps: provider windows and models, threads by agent, current and bound threads, each place's
 //! last thread, frames, held input, sealed parts, tool and live calls, withheld frames, streaming
 //! replies, each thread's topic and tally, booked runs, watched streams, what a written key names.
-use ::program::{BlobId, EntryId};
+use ::program::{BlobId, EntryId, ProgramId};
+use abi::role::halo::http::Head;
 pub(crate) use harness_contract::{CONVERSATIONS, Conversations};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use identity_contract::AccountNumber;
-use notifications_contract::Source;
+use notifier_trait::Source;
+use pending_trait::Delivery;
 use store::{Counted, Item, Map, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PictureWords, ShownPicture};
@@ -116,10 +118,8 @@ pub const REPORTING: Set<AccountNumber> = Set::new("reporting/");
 /// The messages an agent dropped that its manager is still to be told of: by manager, agent and turn.
 pub const DROPPED: Map<(AccountNumber, AccountNumber, u64), String> = Map::new("report-dropped/");
 /// Where each of those messages was said.
-pub(crate) const DROPPED_AT: Map<
-    (AccountNumber, AccountNumber, u64),
-    conversations_contract::Resource,
-> = Map::new("report-dropped-at/");
+pub(crate) const DROPPED_AT: Map<(AccountNumber, AccountNumber, u64), messaging_trait::Resource> =
+    Map::new("report-dropped-at/");
 // a thread whose general input waits out its agent's `settle`, and the wake-up that ends it
 pub const COUNT: Item<u64> = Item::new("count");
 pub const WATCHES: crate::recode::Watches = crate::recode::Watches::new("watched/");
@@ -205,16 +205,34 @@ pub struct Retry {
     pub entry: Option<EntryId>,
 }
 
-// what a watched call streams from: an egress request, a workspace tool call routed by
-// the labels it wants of a machine or to the node it names, or a compute run, whose `every` held a beat compute no longer reads
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+/// An HTTP request to the outside, whole but for how it is answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Requested {
+    pub service: String,
+    pub head: Head,
+    pub body: Vec<BlobId>,
+}
+
+impl Requested {
+    pub fn delivered(self, delivery: Delivery) -> egress_trait::Request {
+        egress_trait::Request {
+            service: self.service,
+            head: self.head,
+            body: self.body,
+            delivery,
+        }
+    }
+}
+
+// what a watched call streams from: an HTTP request, a workspace tool call routed by the labels
+// it wants of a machine or to the node it names, or a run of the network's runner
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Streamed {
-    Egress(egress_contract::Request),
-    Compute {
-        body: Vec<u8>,
-        want: compute::Want,
+    Egress(Requested),
+    Run {
+        job: Vec<u8>,
+        labels: Vec<String>,
         keep: String,
-        every: Option<u64>,
     },
     Routed {
         want: workspace::Want,
@@ -228,23 +246,27 @@ pub enum Streamed {
 }
 
 impl Streamed {
-    pub fn place(&self) -> String {
+    pub fn place(&self, program: &str) -> String {
         match self {
-            Streamed::Egress(request) => request.service().to_owned(),
+            Streamed::Egress(request) => request.service.clone(),
             Streamed::RoutedTo {
                 node: Some(node), ..
             } => format!("workspace on node {}", abi::hex(node)),
             Streamed::Routed { want, .. } | Streamed::RoutedTo { want, .. } => {
                 format!("workspace wanting [{}]", want.labels.join(", "))
             }
-            Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
+            Streamed::Run { .. } => program.to_owned(),
         }
     }
 }
 
+/// The program each watch streams from, as it was asked: the role it was asked by may since be
+/// another's.
+pub(crate) const STREAMS_FROM: Map<u64, ProgramId> = Map::new("streams-from/");
+
 // a tool call whose stream harness opens and hears for its agent: what it streams from, and
 // the call and conversation it wakes once the stream says its end
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Watching {
     pub thread: u64,
     pub agent: AccountNumber,
@@ -350,8 +372,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WORK.table(),
     VACATED.table(),
     ALSO.table(),
-    crate::covers::COVERS.table(),
-    crate::covers::COVERED.table(),
+    crate::covers::GIVERS.table(),
     crate::covers::ONCE.table(),
     FRAMES.tables()[0],
     FRAMES.tables()[1],
@@ -422,6 +443,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     DROPPED_AT.table(),
     COUNT.table(),
     WATCHES.table(),
+    STREAMS_FROM.table(),
     CUT_WATCHES.table(),
     WATCH_COUNT.table(),
     crate::retired::HEARTBEATS.table(),
@@ -432,6 +454,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     AWAITED.table(),
     crate::let_go::CALL_ASKS.table(),
     crate::let_go::RUN_ASKS.table(),
+    crate::let_go::CALLS_HELD.table(),
+    crate::let_go::RUNS_HELD.table(),
     crate::under_way::SENT.table(),
     crate::under_way::UNDER_WAY.table(),
     RUNNING.table(),
@@ -521,8 +545,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::given::TOLD.table(),
     crate::at_work::TOLD.table(),
     crate::respelled::RESPELLING.table(),
-    crate::resumed_lines::WITHDRAWN.table(),
-    crate::resumed_lines::WITHDRAW_DONE.table(),
+    crate::place_names::NAMES.table(),
+    crate::place_names::TAKEN.table(),
     crate::quiet::QUIETING.table(),
     crate::idle_compaction::DUE.table(),
     crate::promises::PROMISING.table(),

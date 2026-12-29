@@ -913,6 +913,11 @@
               15,
               "RegisterAsks",
               "Op__RegisterAsks"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -4212,6 +4217,10 @@
                 "Vec<u8>"
               ],
               [
+                "untaken/",
+                "()"
+              ],
+              [
                 "words/",
                 "(String, WordsAsk, Later<bool>)"
               ],
@@ -4222,6 +4231,10 @@
               [
                 "asks/",
                 "PanelsAsk"
+              ],
+              [
+                "notifier/",
+                "()"
               ],
               [
                 "follows/",
@@ -4339,6 +4352,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              2031435758928535271,
+              "notifications",
+              "()"
+            ]
+          ]
         }
       }
     ],

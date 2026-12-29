@@ -51,6 +51,9 @@ network. Each program's guide has the addresses.
 
 A program you write is heard, waited on and counted like any other once it announces:
 
+The trait `subscriptions` (the `subscriptions-trait` crate) is how it announces and asks to hear, and the trait
+`subscriber` how it is told.
+
 1. Give each thing that goes on after its op an address of its own under your program's name, one for each
    time it is asked, so that one that is over ends nobody else's wait.
 2. Send `announce` as your program, about its own addresses alone. `settles` says that what one could wait
@@ -78,9 +81,10 @@ do the work in a run of your own.
 # Inside subscriptions
 
 Whatever program a network seats at the subscriptions role speaks this interface, and so does any program that
-announces, one written elsewhere and added later included.
+announces, one written elsewhere and added later included. The contract crate holds what this program's own
+screen and older programs ask of it.
 
-- `Went` in the contract crate is the five words, and `Went::at` makes the announcement, so what settles and
+- `Went` in the trait's crate is the five words, and `Went::at` makes the announcement, so what settles and
   closes is decided once. A program adds what is its own to it: `by` where an account did it and Now is
   to say so, `asks`, and its `event`.
 - Many addresses of one kind are kept apart from the addresses others listen above. A thing whose program

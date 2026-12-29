@@ -2,7 +2,8 @@
 //! no other account, no other key and no account refused; each account that stops or acts again, as
 //! its own standing moves and only then; each that another account comes to manage; and each key that
 //! leaves an account whose devices' shared keys it could open.
-use subscriptions_contract::Announced;
+use ::program::implements::Called;
+use subscriptions_trait::{Announced, Op as Announcing};
 
 use super::groups::{CHAT, Pair, two_devices};
 use super::invites::{INVITE, used_by};
@@ -17,7 +18,7 @@ const CROSSPOND: &str = "crosspond";
 const HALO: &str = "halo";
 
 fn with_a_listener(env: Env) -> Env {
-    let roles = MockHost::roles_with(subscriptions_contract::ROLE, LISTENER);
+    let roles = MockHost::roles_with(subscriptions_trait::NAME, LISTENER);
     let roles = MockHost::roles_and(roles, abi::role::CROSSPOND, CROSSPOND);
     Env { roles, ..env }
 }
@@ -42,8 +43,8 @@ fn announced(store: &MockHost) -> Vec<Announced> {
             panic!("identity only schedules");
         };
         assert_eq!((height, target.as_str()), (8, LISTENER));
-        match abi::decode(&payload).unwrap() {
-            subscriptions_contract::Op::Announce(announced) => announced,
+        match Called::opened::<Announcing, _>(&payload) {
+            Some(Announcing::Announce { announced, .. }) => announced,
             other => panic!("identity only announces: {other:?}"),
         }
     });

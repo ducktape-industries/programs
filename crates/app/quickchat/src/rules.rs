@@ -1,12 +1,13 @@
-//! Opening numbers a quickchat, lists it for both its peers and binds its agent; asking also
-//! titles it with its first message's first line and posts that message as the opener, tagging its
-//! agent for an opener that is no person; one asked aside is on its agent's list alone; naming it is
-//! its two peers', the opener's final.
+//! Opening numbers a quickchat with an agent, lists it for both its peers and has its opener follow
+//! it; asking also titles it with its first message's first line and posts that message as the
+//! opener, tagging its agent for an opener that is no person; one asked aside is on its agent's list
+//! alone; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
-use crate::discussed::{bind, follow, post_as, shown};
-use conversations_contract::{Block, Mark, Span, attributed};
-use identity_contract::ReadingAccount as _;
+use crate::discussed::{resource, shown};
+use identity_contract::{Being, ReadingAccount as _};
+use messaging_trait::{Block, Mark, News, Post, Said, Span};
+use resource_trait::Address;
 use store::labels::{self, Labels, LinkPreviews};
 
 use crate::state::{MINE, NEXT, QUICKCHATS};
@@ -35,6 +36,9 @@ pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, E
 
 fn opened(ctx: &ExecCtx, agent: AccountNumber, title: Option<Title>) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
+    if !matches!(being(ctx, agent)?, Some(Being::Agent { .. })) {
+        return Err(not_found(format!("account {agent} is no agent")));
+    }
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
     let env = ctx.env();
@@ -50,8 +54,8 @@ fn opened(ctx: &ExecCtx, agent: AccountNumber, title: Option<Title>) -> Result<Q
     };
     QUICKCHATS.put(ctx, &id, &row);
     list_for(ctx, agent, id);
-    follow(ctx, id, opener);
-    bind(ctx, id, agent);
+    let itself = resource(env.program.as_str(), id);
+    messaging_trait::changed(ctx, itself, News::Joined(opener));
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -79,21 +83,27 @@ pub(crate) fn ask_aside(
 ) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
     let id = opened(ctx, agent, Title::of_a_question(&blocks))?;
-    let wakes_it =
-        attributed::mentioned(&blocks).any(|account| account == agent) || is_person(ctx, opener)?;
+    let wakes_it = messaging_trait::mentioned(&blocks).any(|account| account == agent)
+        || being(ctx, opener)? == Some(Being::Person);
     let blocks = match wakes_it {
         true => blocks,
         false => tagging(agent, blocks),
     };
-    post_as(ctx, id, opener, message_id, blocks);
+    let first = Post {
+        at: Address::of(resource(ctx.env().program.as_str(), id)),
+        message_id,
+        said: Said::Blocks(blocks),
+        author: Some(Principal::Account(opener)),
+    };
+    messaging_trait::post(ctx, first);
     Ok(id)
 }
 
-fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-    use identity_contract::{Being, Query, Reply};
+fn being(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Being>, Error> {
+    use identity_contract::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(&identity, &Query::Being { number: account })? {
-        Reply::Being(being) => Ok(being == Some(Being::Person)),
+        Reply::Being(being) => Ok(being),
         other => Err(::program::unexpected_reply(&identity, "Being", &other)),
     }
 }

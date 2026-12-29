@@ -148,7 +148,7 @@ fn outcome(row: &MsgRow) -> Option<(u64, String)> {
     if row.deleted {
         return None;
     }
-    let first = conversations_contract::first_line(row);
+    let first = conversations_contract::first_line(&row.blocks);
     let line = first.trim();
     words::is_outcome(line).then(|| (*author, line.to_owned()))
 }

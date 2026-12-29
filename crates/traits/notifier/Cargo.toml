@@ -1,0 +1,19 @@
+[package]
+name = "notifier-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+ducklink = { workspace = true }
+program = { path = "../../sdk/program" }
+# `progress::ProgressAsk`: how a program is asked how far along what a panel's row links is
+store = { path = "../../sdk/store" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

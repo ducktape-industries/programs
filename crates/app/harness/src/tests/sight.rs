@@ -39,7 +39,7 @@ pub(super) fn asked_as(world: &World, reader: &[u8], asked: &Query) -> Reply {
 }
 
 /// Everything a screen asks of one conversation, as one text of the bytes `reader` is answered.
-fn read_by(world: &World, reader: &[u8], thread: u64) -> String {
+pub(super) fn read_by(world: &World, reader: &[u8], thread: u64) -> String {
     let agent = world.agent;
     let page = PageRequest::every;
     let asks = [
@@ -202,8 +202,12 @@ fn what_a_person_asks_an_agent_alone_is_read_by_those_two_in_every_answer_about_
 }
 
 pub(super) fn heard(world: &World, room: &str, text: &str) -> Body {
+    heard_at(world, chat::room(room), text)
+}
+
+fn heard_at(world: &World, resource: ::conversations::Resource, text: &str) -> Body {
     let spot = Spot {
-        resource: chat::room(room),
+        resource,
         post: None,
         label: None,
     };
@@ -325,6 +329,37 @@ fn work_asked_in_public_is_read_by_all_and_a_late_end_of_private_work_takes_what
     assert_eq!(seen(&world, ADA, thread), [true; 14]);
     assert_eq!(seen(&world, &key_of(world.agent), thread), [true; 14]);
     assert_eq!(words_in(&read_by(&world, BO, thread)), [""; 0]);
+}
+
+const SHUT: &str = "shut";
+
+struct Shut;
+
+impl ::program::Program for Shut {
+    const NAME: &'static str = SHUT;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+#[test]
+fn work_at_a_place_whose_program_cannot_say_who_reads_it_is_seen_by_its_agent_alone() {
+    let mut world = world();
+    world.chain.seat::<Shut>(SHUT);
+    let thread = world.opened("m1", "When is the release?", Some(WINDOW));
+    let resource = ::conversations::Resource::new(SHUT, "room", "1");
+    let asked = heard_at(&world, resource, ASK);
+    world.chain.at(10, 10_000);
+    kept(&world.chain, thread, vec![asked, said(ANSWER)]);
+    for reader in [ADA, BO] {
+        assert!(seen(&world, reader, thread).ends_with(&[false, false]));
+    }
+    let agents_key = key_of(world.agent);
+    assert!(seen(&world, &agents_key, thread).ends_with(&[true, true]));
 }
 
 /// Leaves a conversation as an earlier build kept it, which noted nothing of who reads it.

@@ -1,0 +1,278 @@
+//! A trait inside one network: what a program does for the others there, asked by its name and
+//! never by the program's. A crate under `crates/traits` states it, a program implements it
+//! ([`implements!`](crate::implements)), and [`call`] and [`ask`] reach whichever program does.
+use crate::crosspond::Version;
+use crate::implements::Called;
+use crate::{
+    AccountNumber, Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, Reply as Wanted, code,
+};
+use borsh::schema::{BorshSchemaContainer, Declaration, Definition};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use std::collections::BTreeMap;
+
+/// A trait, by its wire op: its name, its question and the answer, and each version the three were
+/// written in, oldest first, by the sha256 of its record. One whose `IS_ROLE` holds is asked of the
+/// program that fills the role of its name; any other of the program an address names.
+pub trait Within: BorshSerialize + BorshDeserialize + BorshSchema {
+    const NAME: &'static str;
+    const IS_ROLE: bool = true;
+    const VERSIONS: &'static [Version];
+    type Query: BorshSerialize + BorshDeserialize + BorshSchema;
+    type Reply: BorshSerialize + BorshDeserialize + BorshSchema;
+
+    fn records() -> &'static [&'static [u8]];
+}
+
+pub fn recorded<W: Within>() -> (String, Vec<Vec<u8>>) {
+    let records = W::records().iter().map(|record| record.to_vec()).collect();
+    (W::NAME.to_owned(), records)
+}
+
+/// The trait and each version of it that whoever links its crate knows (`program::asks!()`).
+pub const fn asks<W: Within>() -> (&'static str, &'static [Version]) {
+    (W::NAME, W::VERSIONS)
+}
+
+/// Makes `Op` the trait `$name`, with the `Query`, the `Reply` and the recorded versions of the crate
+/// it stands in: `within!("transcripts")`, or `within!("resource", of_an_address)` for one that is
+/// asked of the program an address names.
+#[macro_export]
+macro_rules! within {
+    ($name:literal) => {
+        $crate::within!($name, true);
+    };
+    ($name:literal, of_an_address) => {
+        $crate::within!($name, false);
+    };
+    ($name:literal, $is_role:literal) => {
+        mod written {
+            include!(concat!(env!("OUT_DIR"), "/versions.rs"));
+        }
+
+        pub const NAME: &str = $name;
+
+        impl $crate::within::Within for Op {
+            const NAME: &'static str = NAME;
+            const IS_ROLE: bool = $is_role;
+            const VERSIONS: &'static [$crate::crosspond::Version] = written::VERSIONS;
+            type Query = Query;
+            type Reply = Reply;
+
+            fn records() -> &'static [&'static [u8]] {
+                written::RECORDS
+            }
+        }
+    };
+}
+
+pub fn record<W: Within>() -> BorshSchemaContainer {
+    BorshSchemaContainer::for_type::<(W, W::Query, W::Reply)>()
+}
+
+pub fn read<W: Within, T: BorshDeserialize>(called: &Called) -> Result<T, Error> {
+    abi::decode(&called.asked).map_err(|fault| {
+        Error::new(
+            code::UNSUPPORTED,
+            format!(
+                "this program was built before what was asked of {}: {}",
+                W::NAME,
+                fault.sentence
+            ),
+        )
+    })
+}
+
+/// The traits a program implements for its own network, by their crates, which compiles only for
+/// a program with each one's trait: `const IMPLEMENTS: Option<Implements> =
+/// Some(program::implements!(Chat: resource_trait));`.
+#[macro_export]
+macro_rules! implements {
+    ($program:ty: $($within:ident),+ $(,)?) => {
+        $crate::implements::Implements {
+            traits: &[$((
+                <$within::Op as $crate::within::Within>::NAME,
+                <$within::Op as $crate::within::Within>::VERSIONS,
+            )),+],
+            roles: {
+                fn roles() -> ::std::vec::Vec<&'static str> {
+                    let traits = [$((
+                        <$within::Op as $crate::within::Within>::NAME,
+                        <$within::Op as $crate::within::Within>::IS_ROLE,
+                    )),+];
+                    (traits.into_iter())
+                        .filter_map(|(name, is_role)| is_role.then_some(name))
+                        .collect()
+                }
+                roles
+            },
+            records: {
+                fn records() -> $crate::crosspond::Records {
+                    ::std::vec![$($crate::within::recorded::<$within::Op>()),+]
+                }
+                records
+            },
+            take: {
+                fn take(
+                    ctx: &$crate::Ctx,
+                    called: &$crate::implements::Called,
+                ) -> $crate::awaiting::Root {
+                    use $crate::implements::Taken as _;
+                    $(
+                        if called.of == <$within::Op as $crate::within::Within>::NAME {
+                            return match $crate::within::read::<$within::Op, $within::Op>(called) {
+                                Ok(op) => $within::take::<$program>(ctx, op).root(),
+                                Err(unread) => Err(unread).root(),
+                            };
+                        }
+                    )+
+                    Err(called.unasked()).root()
+                }
+                take
+            },
+            answer: {
+                fn answer(
+                    ctx: &$crate::QueryCtx,
+                    called: &$crate::implements::Called,
+                ) -> ::core::result::Result<::std::vec::Vec<u8>, $crate::Error> {
+                    $(
+                        if called.of == <$within::Op as $crate::within::Within>::NAME {
+                            let query = $crate::within::read::<$within::Op, $within::Query>(called)?;
+                            let reply = $within::answer::<$program>(ctx, query)?;
+                            return Ok($crate::abi::encode(&reply));
+                        }
+                    )+
+                    Err(called.unasked())
+                }
+                answer
+            },
+        }
+    };
+}
+
+/// The question, and the answer, of a trait that has none: `type Query = Nothing;`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nothing {}
+
+impl BorshSerialize for Nothing {
+    fn serialize<O: std::io::Write>(&self, _: &mut O) -> std::io::Result<()> {
+        match *self {}
+    }
+}
+
+impl BorshDeserialize for Nothing {
+    fn deserialize_reader<R: std::io::Read>(_: &mut R) -> std::io::Result<Nothing> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "this trait has no question",
+        ))
+    }
+}
+
+impl BorshSchema for Nothing {
+    fn declaration() -> Declaration {
+        "Nothing".to_owned()
+    }
+
+    fn add_definitions_recursively(definitions: &mut BTreeMap<Declaration, Definition>) {
+        let none = Definition::Enum {
+            tag_width: 1,
+            variants: Vec::new(),
+        };
+        definitions.insert(Self::declaration(), none);
+    }
+}
+
+/// The program that fills the trait's role, or a refusal that says the network has none.
+pub fn filler<W: Within>(ctx: &QueryCtx) -> Result<ProgramId, Error> {
+    Ok(ctx.env().role(W::NAME)?.clone())
+}
+
+/// The bytes that ask a program by a trait, which stand wherever its own op or query does: in
+/// `ctx.emit`, in `ctx.call`, in what a scheduler is handed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sealed(Vec<u8>);
+
+impl Sealed {
+    pub fn of<W: Within>(asked: &impl BorshSerialize) -> Sealed {
+        Sealed(Called::sealed(W::NAME, asked))
+    }
+
+    /// The bytes, for what takes a call as bytes: `ctx.call_raw` and its kin.
+    pub fn bytes(self) -> Vec<u8> {
+        self.0
+    }
+}
+
+impl BorshSerialize for Sealed {
+    fn serialize<O: std::io::Write>(&self, out: &mut O) -> std::io::Result<()> {
+        out.write_all(&self.0)
+    }
+}
+
+/// The program that fills the trait's role, if the network has one.
+pub fn filled_by<W: Within>(ctx: &QueryCtx) -> Option<ProgramId> {
+    ctx.env().roles.get(W::NAME).cloned()
+}
+
+pub fn call<W: Within>(ctx: &ExecCtx, op: &W) -> Result<MessageId, Error> {
+    Ok(call_of(ctx, filler::<W>(ctx)?, op))
+}
+
+pub fn call_as<W: Within>(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    op: &W,
+) -> Result<MessageId, Error> {
+    let asked = Sealed::of::<W>(op);
+    Ok(ctx.emit_as(account, filler::<W>(ctx)?, &asked, Wanted::None))
+}
+
+pub fn call_of<W: Within>(ctx: &ExecCtx, program: ProgramId, op: &W) -> MessageId {
+    ctx.emit(program, &Sealed::of::<W>(op), Wanted::None)
+}
+
+/// Asks a program and has its refusal come to the caller's own `reply`, where it undoes nothing the
+/// caller lets stand.
+pub fn wanted_of<W: Within>(ctx: &ExecCtx, program: ProgramId, op: &W) -> MessageId {
+    ctx.emit(program, &Sealed::of::<W>(op), Wanted::Wanted)
+}
+
+/// Asks the role's program and waits for what it answers, however many blocks that takes.
+pub async fn wait<W: Within>(ctx: &Ctx, op: &W) -> Result<Vec<u8>, Error> {
+    let program = filler::<W>(ctx)?;
+    ctx.call_raw(program, Sealed::of::<W>(op).bytes()).await
+}
+
+/// The same, sent as an account whose program calls.
+pub async fn wait_as<W: Within>(
+    ctx: &Ctx,
+    account: AccountNumber,
+    op: &W,
+) -> Result<Vec<u8>, Error> {
+    let program = filler::<W>(ctx)?;
+    ctx.call_raw_as(account, program, Sealed::of::<W>(op).bytes())
+        .await
+}
+
+/// Asks what no block may read: one validator answers it outside the block, so the caller checks
+/// an answer that must be true against what the chain keeps.
+pub async fn ask_outside<W: Within>(ctx: &Ctx, query: &W::Query) -> Result<W::Reply, Error> {
+    let program = filler::<W>(ctx)?;
+    let answer = ctx
+        .query_outside_raw(program, Called::sealed(W::NAME, query))
+        .await?;
+    abi::decode(&answer).map_err(crate::kernel::error_from)
+}
+
+pub fn ask<W: Within>(ctx: &QueryCtx, query: &W::Query) -> Result<W::Reply, Error> {
+    ask_of::<W>(ctx, filler::<W>(ctx)?, query)
+}
+
+pub fn ask_of<W: Within>(
+    ctx: &QueryCtx,
+    program: ProgramId,
+    query: &W::Query,
+) -> Result<W::Reply, Error> {
+    let answer = ctx.query_raw(program, Called::sealed(W::NAME, query))?;
+    abi::decode(&answer).map_err(crate::kernel::error_from)
+}

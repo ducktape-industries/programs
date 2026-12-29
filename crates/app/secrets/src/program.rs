@@ -21,6 +21,8 @@ pub struct Secrets;
 
 impl Program for Secrets {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Secrets: notifier_trait, subscriber_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -29,7 +31,7 @@ impl Program for Secrets {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[notifications_contract::ROLE, subscriptions_contract::ROLE],
+        roles: &[notifications_trait::NAME, subscriptions_trait::NAME],
         halo: Some(Halo {
             grants: &[Capability::Secrets, Capability::Submit],
             targets: &[],
@@ -45,6 +47,8 @@ impl Program for Secrets {
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -112,7 +116,10 @@ impl Program for Secrets {
                 copies,
             } => hand(ctx, (owner, name), value, copies),
             Op::Follow { owner, name } => follow(ctx, &(owner, name)),
-            Op::Announced(activity) => waiting::announced(ctx, &activity),
+            Op::Announced(activity) => {
+                subscriber_trait::handed(ctx)?;
+                waiting::announced(ctx, &activity)
+            }
             Op::TellOwners { account, after } => waiting::tell_owners(ctx, account, after),
             Op::Moved {
                 owner,
@@ -167,7 +174,10 @@ impl Program for Secrets {
             Query::Owed { account, page } => Reply::Owed(standing::owed_by(ctx, account, &page)?),
             Query::OwedAt { account } => Reply::OwedAt(OWED_AT.get(ctx, &account)?),
             Query::KeptAs => Reply::KeptAs(keys::kept_as(ctx)?),
-            Query::Words { change } => Reply::Words(words(ctx, &change.0)?.map(Box::new)),
+            Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
+                Reply::Words(words(ctx, &change.0)?.map(Box::new))
+            }
             Query::Sealed { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
             Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),
             Query::Deleting { node, page } => Reply::Values(deleting(ctx, node, &page)?),

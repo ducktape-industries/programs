@@ -8,17 +8,17 @@ use common::*;
 use forge::{Revision, Watched};
 use program::{Error, ExecCtx, ProgramId, QueryCtx};
 use store::ends::{LinkEnds, WaitEnd};
-use subscriptions_contract::Announced;
+use subscriptions_trait::Announced;
 
 struct Deaf;
 
 impl Program for Deaf {
     const NAME: &'static str = WATCHER;
-    type Op = subscriptions_contract::Op;
+    type Op = ();
     type Query = ();
     type Reply = Vec<Announced>;
 
-    fn execute(_ctx: &ExecCtx, _op: subscriptions_contract::Op) -> Result<(), Error> {
+    fn execute(_ctx: &ExecCtx, (): ()) -> Result<(), Error> {
         Err(program::invalid("the role refuses what it is told"))
     }
 

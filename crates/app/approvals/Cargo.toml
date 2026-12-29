@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
+approvals-trait = { path = "../../traits/approvals" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 approvals-contract = { path = "contract" }
 awaits-contract = { path = "../../system/awaits/contract" }
 identity-contract = { path = "../../system/identity/contract" }
@@ -14,8 +19,6 @@ borsh-json = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # a request's origin is a duck:// link
 ducklink = { workspace = true }
-# the notifications role's interface: whom each request is reported for
-notifications-contract = { path = "../attribution/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
@@ -24,8 +27,6 @@ scheduler-contract = { path = "../../system/scheduler/contract" }
 sentence = { path = "../../sdk/sentence" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
-# each request is announced at the subscriptions role as it is asked and as it is over
-subscriptions-contract = { path = "../subscriptions/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [build-dependencies]
@@ -36,5 +37,7 @@ sentences = { path = "../../sdk/sentences" }
 awaits = { path = "../../system/awaits" }
 borsh = { workspace = true }
 scheduler = { path = "../../system/scheduler" }
+# the program that hands on what valset announces
+subscriptions = { path = "../subscriptions" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

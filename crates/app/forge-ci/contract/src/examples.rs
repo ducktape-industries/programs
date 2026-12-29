@@ -83,6 +83,17 @@ pub fn untaken() -> Op {
     }
 }
 
+pub fn told() -> Op {
+    Op::Told {
+        check: 1,
+        event: crate::runner::RunEvent {
+            id: 7,
+            seq: 1,
+            data: pending_trait::stream::event("note", r#"{"line":"run 7 is running"}"#),
+        },
+    }
+}
+
 pub fn heard() -> Op {
     Op::Heard(push())
 }

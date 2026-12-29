@@ -1,11 +1,12 @@
 //! Turns and tool calls a node restart or a harness update cut off. Nothing here ends on a count of
 //! blocks: new code wakes each turn under way before it (`cut_off.rs`), and harness records what
 //! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
+use ::program::within::filled_by;
 use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
-use conversations_contract::Resource;
-use egress_contract::http;
+use abi::role::halo::http;
 use identity_contract::AccountNumber;
+use pending_trait::{Delivery, NODE_LOST, WITHDRAWN};
 use scheduler_contract::When;
 
 use crate::agents::{configured, harnessed_agent, running, thread};
@@ -16,9 +17,10 @@ use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
     ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, DROPPED_AT, MODEL_ASKS, MODEL_FAILURES,
-    PARTIALS, REPORTING, REPORTS, RETRIES, Retry, Streamed, THREADS, WATCHES,
+    PARTIALS, REPORTING, REPORTS, RETRIES, Retry, THREADS, WATCHES,
 };
 use crate::threads::{ModelAsk, Streaming, streams, unlisten};
+use crate::told_managers::{self, Told};
 use crate::turns::{append, conclude, converse, give_up, say, settle};
 use crate::under_way::Standing;
 use crate::wire;
@@ -118,20 +120,19 @@ impl Failure {
 
     pub(crate) fn withdrawn(&self) -> bool {
         let cause = self.cause.as_ref();
-        cause.is_some_and(|error| error.code == model_contract::WITHDRAWN)
+        cause.is_some_and(|error| error.code == WITHDRAWN)
     }
 
     pub fn unreached(error: &Error) -> Failure {
         let said = refusal(error);
         let text = match error.code.as_str() {
-            model_contract::WITHDRAWN => format!("harness withdrew the model call: {said}"),
-            model_contract::NODE_LOST => format!("the model call was lost with its node: {said}"),
+            WITHDRAWN => format!("harness withdrew the model call: {said}"),
+            NODE_LOST => format!("the model call was lost with its node: {said}"),
             _ => format!("the model was not reached: {said}"),
         };
         let unchanged = error.code == code::INVALID_INPUT || error.code == code::UNAUTHORIZED;
-        let framed = error.code == code::CAPACITY
-            || error.code == model_contract::NODE_LOST
-            || error.code == model_contract::WITHDRAWN;
+        let framed =
+            error.code == code::CAPACITY || error.code == NODE_LOST || error.code == WITHDRAWN;
         let failure = match (unchanged, framed) {
             (true, _) => Failure::last(text),
             (false, true) => Failure::lost(text),
@@ -241,7 +242,7 @@ pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) -> Result<(), Error
 async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
     let mut rejoins = Vec::new();
     for Streaming { watch, made, .. } in streams(ctx, id)? {
-        let Some(row) = WATCHES.get(ctx, &watch)? else {
+        if !WATCHES.has(ctx, &watch) {
             unlistened(ctx, id, watch)?;
             if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
                 CUT_WATCHES.remove(ctx, &watch);
@@ -255,10 +256,9 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejo
                 unheard(ctx, id, head.agent, head.thread, notice).await?;
             }
             continue;
-        };
+        }
         let cut = since.is_some_and(|since| made < since);
-        let runs_on_compute = matches!(row.request, Streamed::Compute { .. });
-        if cut && !runs_on_compute {
+        if cut {
             rejoins.push(Rejoin::Watch { watch });
         }
     }
@@ -485,14 +485,12 @@ pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     Ok(withdrew)
 }
 
-pub(crate) async fn withdrawn(
-    ctx: &Ctx,
-    delivery: model_contract::Delivery,
-) -> Result<bool, Error> {
-    let op = model_contract::Op::Withdraw { delivery };
-    let answer = ctx
-        .call_raw(model_contract::PROGRAM, abi::encode(&op))
-        .await;
+pub(crate) async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<bool, Error> {
+    let Some(model) = filled_by::<model_trait::Op>(ctx) else {
+        return Ok(false);
+    };
+    let withdrawal = pending_trait::withdrawal(delivery);
+    let answer = ctx.call_raw(model, withdrawal.bytes()).await;
     match answer {
         Ok(_) => Ok(true),
         Err(error) if error.code == code::NOT_FOUND => Ok(false),
@@ -502,11 +500,10 @@ pub(crate) async fn withdrawn(
 
 pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<Vec<u8>, Error>> {
     asking(ctx, id, config);
+    let model = filled_by::<model_trait::Op>(ctx)?;
     for delivery in deliveries(id) {
-        let op = model_contract::Op::Rejoin { delivery };
-        let answer = ctx
-            .call_raw(model_contract::PROGRAM, abi::encode(&op))
-            .await;
+        let rejoining = pending_trait::rejoining(delivery);
+        let answer = ctx.call_raw(model.clone(), rejoining.bytes()).await;
         let held_by_model = !matches!(&answer, Err(error) if error.code == code::NOT_FOUND);
         if held_by_model {
             return Some(answer);
@@ -654,21 +651,32 @@ pub(crate) fn queue_failure_report(
     queue_report(ctx, row.manager, row.id, line)
 }
 
-/// Queues a message an agent dropped behind those its manager is still to be told of. A message's
-/// number counts within its own room, so the queue numbers them itself.
+/// Tells the manager of `agent` that it dropped a direct message: a person as a notice, an agent in
+/// its conversation, behind those it is still to be told of. A message's number counts within its
+/// own room, so that queue numbers them itself.
 pub(crate) fn dropped(
     ctx: &ExecCtx,
-    (manager, agent): (AccountNumber, AccountNumber),
-    at: Resource,
+    manager: AccountNumber,
+    agent: AccountNumber,
+    said: &messaging_trait::Message,
     line: String,
 ) -> Result<(), Error> {
-    let newest = DROPPED.prefix_of(&(manager, agent)).reverse().limit(1);
-    let last = DROPPED.scan(ctx, newest)?.pop();
-    let turn = last.map_or(0, |((_, _, turn), _)| turn + 1);
-    let message = (manager, agent, turn);
-    DROPPED.put(ctx, &message, &line);
-    DROPPED_AT.put(ctx, &message, &at);
-    Ok(())
+    if running(ctx, manager)?.is_some() {
+        let newest = DROPPED.prefix_of(&(manager, agent)).reverse().limit(1);
+        let last = DROPPED.scan(ctx, newest)?.pop();
+        let turn = last.map_or(0, |((_, _, turn), _)| turn + 1);
+        let message = (manager, agent, turn);
+        DROPPED.put(ctx, &message, &line);
+        DROPPED_AT.put(ctx, &message, &crate::rooms::address(said).resource);
+        return Ok(());
+    }
+    let told = Told {
+        title: "A direct message was not answered".to_owned(),
+        body: line,
+        link: crate::messages::link(ctx, said),
+    };
+    let id = format!("{agent}-{}", said.message_id);
+    told_managers::tell(ctx, manager, &id, said.author.account(), &told)
 }
 
 pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
@@ -827,13 +835,15 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
     }
     let parts = turns.into_iter().chain(messages.map(|(_, text)| text));
     let text = parts.collect::<Vec<_>>().join("\n\n");
-    if report_in_chat(&ctx, manager, text).await.is_err() {
-        return Ok(());
-    }
-    for (key, line) in reports {
-        if REPORTS.get(&ctx, &key)?.as_ref() == Some(&line) {
-            REPORTS.remove(&ctx, &key);
-        }
+    let told = Told {
+        title: "Harness report".to_owned(),
+        body: text,
+        link: None,
+    };
+    let id = format!("{manager}-{}", ctx.env().height);
+    told_managers::tell(&ctx, manager, &id, None, &told)?;
+    for (key, _) in reports {
+        REPORTS.remove(&ctx, &key);
     }
     for (key, _) in dropped {
         DROPPED.remove(&ctx, &key);
@@ -850,68 +860,12 @@ fn told_of(
     author: &Principal,
     text: String,
 ) -> Result<Body, Error> {
-    let author = author.clone();
     let Some(at) = DROPPED_AT.get(ctx, message)? else {
+        let author = author.clone();
         return Ok(Body::Post { author, text });
     };
-    let (manager, _, _) = *message;
-    let place = crate::agents::spot(ctx, manager, at, None);
-    crate::agents::notice_at(ctx, place, &author, text)
-}
-
-async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Result<(), Error> {
-    let Principal::Account(account) = own_account(ctx)? else {
-        return Err(wrong_state(
-            "harness needs an account to notify a manager in chat",
-        ));
-    };
-    let open = chat_contract::Op::CreateDmChannel {
-        counterpart: manager,
-        name: "Harness notices".into(),
-    };
-    ctx.call_raw(chat_contract::PROGRAM, abi::encode(&open))
-        .await?;
-    let channel_id = chat_contract::dm_channel_id(account, manager);
-    let asked = chat_contract::Query::Channel {
-        channel_id: channel_id.clone(),
-    };
-    let chat_contract::Reply::Channel(Some(_)) = ctx.query(chat_contract::PROGRAM, &asked)? else {
-        return Err(wrong_state("the manager's direct room did not open"));
-    };
-    let at = conversations_contract::Address::of(chat_contract::room(&channel_id));
-    let newest = conversations_contract::Query::Roots {
-        at: at.clone(),
-        viewer: Vec::new(),
-        page: conversations_contract::PageRequest::first(1),
-    };
-    let head = match crate::place_names::ask(ctx, &newest)? {
-        conversations_contract::Reply::Roots(page) => page.items.first().map_or(0, |row| row.seq),
-        other => {
-            return Err(::program::unexpected_reply(
-                conversations_contract::PROGRAM,
-                "Roots",
-                &other,
-            ));
-        }
-    };
-    let notice = conversations_contract::Op::Notify {
-        at,
-        message_id: format!("harness-report-{manager}-{}-{head}", ctx.env().height),
-        notice: conversations_contract::Notice {
-            kind: "turn".into(),
-            group: format!("manager {manager}"),
-            subject: "Conversation report".into(),
-            link: ducklink::path(&ctx.env().program, &[manager.to_string().as_str()]),
-            status: conversations_contract::message::Status::Note,
-            detail: text,
-            concerns: vec![manager],
-        },
-        by: None,
-        text: None,
-    };
-    ctx.call_raw(conversations_contract::PROGRAM, abi::encode(&notice))
-        .await?;
-    Ok(())
+    let place = crate::agents::spot(ctx, at, None);
+    Ok(crate::agents::notice_at(ctx, place, author, text))
 }
 
 pub(crate) fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {

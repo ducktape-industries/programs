@@ -4,7 +4,7 @@ mod examples;
 
 pub use ::program::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use crosspond_contract::{Carried, Delivery, LinkId};
+pub use crosspond_trait::{Carried, Delivery, LinkId};
 pub use ownership_contract::GroupId;
 pub use profile_protocol::Blob as Picture;
 pub use store::{PageRequest, PageResponse};

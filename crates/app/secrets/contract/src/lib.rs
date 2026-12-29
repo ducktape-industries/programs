@@ -444,7 +444,7 @@ pub enum Op {
         ends = at_once,
         description = "From the subscriptions role alone: an activity it hands on. One of identity's that says a key left an account has the makers of what that account reads told, and any other changes nothing."
     )]
-    Announced(subscriptions_contract::Announcement) = 30,
+    Announced(subscriber_trait::Announcement) = 30,
     #[tool_op(ends = at_once, description = "Nobody has to send it: the makers of the secrets that one account reads are told how it stands to them, that it waits for a copy, or that a key which could open its copy left it. secrets books it by itself, a page at a time, and after is where the page before ended. Nobody is told the same twice. Any account, or a node an account claimed.", example = crate::examples::tell_owners)]
     TellOwners {
         account: AccountNumber,
@@ -565,10 +565,10 @@ pub enum Query {
         owner: AccountNumber,
         page: PageRequest,
     } = 20,
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (an account that was let read a secret, an owner whose value should be changed or whose reader waits for a copy: whose and which secret, never its value); null where it words none.", example = crate::examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     } = 21,
     #[ask(Reply::Shared(PageRows<RefRow>))]
     #[tool_query(description = "A page of the secrets other accounts let one account read with Offer, each with its owner and its label.", example = crate::examples::shared)]
@@ -637,7 +637,7 @@ pub enum Reply {
     Waiting(PageResponse<WaitingValue>) = 15,
     Values(PageResponse<ValueRef>) = 16,
     Value(ValueStanding) = 17,
-    Words(Option<Box<notifications_contract::Words>>) = 18,
+    Words(Option<Box<notifier_trait::Words>>) = 18,
     Shared(PageRows<RefRow>) = 19,
     MayRead(bool) = 20,
     Keys(Vec<Option<SealingKey>>) = 21,

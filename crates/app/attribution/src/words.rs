@@ -6,7 +6,7 @@ use abi::open::{Later, Open};
 use notifications_contract::tables::ENDS;
 
 use crate::rules::{notice, notice_of, strengths_after};
-use crate::state::{LIVE_NOTICES, TIMES, WORDS, Worder, newest_first};
+use crate::state::{LIVE_NOTICES, NOTIFIERS, TIMES, WORDS, Worder, newest_first};
 use crate::{
     AccountNumber, Change, Drawn, Notice, PageRequest, Said, Strength, Told, ToldPage, Worded,
     Words, WordsAsk,
@@ -64,6 +64,11 @@ fn given(ctx: &QueryCtx, change: &Change) -> Result<Given, Error> {
 }
 
 fn asked(ctx: &QueryCtx, change: &Change) -> Result<Option<Given>, Error> {
+    let program = ctx.runs_as(&change.source.program)?;
+    if NOTIFIERS.has(ctx, &program) {
+        let answered = notifier_trait::words(ctx, &program, change);
+        return Ok(answered.ok().and_then(|drawn| given_as(program, drawn)));
+    }
     let Some((program, ask, Later(draws))) = worder(ctx, &change.source.program)? else {
         return Ok(None);
     };
@@ -82,7 +87,10 @@ fn asked(ctx: &QueryCtx, change: &Change) -> Result<Option<Given>, Error> {
 }
 
 fn drawn(program: ProgramId, answered: &[u8]) -> Option<Given> {
-    let answered: Option<Open<Drawn>> = abi::decode(answered).ok()?;
+    given_as(program, abi::decode(answered).ok()?)
+}
+
+fn given_as(program: ProgramId, answered: Option<Open<Drawn>>) -> Option<Given> {
     let Some(drawn) = answered else {
         return Some(Given::default());
     };

@@ -61,10 +61,10 @@ fn registered(host: &MockHost) -> Vec<bool> {
 }
 
 #[test]
-fn pages_registers_where_it_goes_live_and_hands_only_while_it_holds_notes() {
+fn pages_registers_with_conversations_only_while_it_holds_notes_to_hand() {
     let fresh = MockHost::default();
     Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
-    assert_eq!(registered(&fresh), vec![false]);
+    assert_eq!(registered(&fresh), Vec::<bool>::new());
     let host = seeded();
     host.take_emitted();
     let signed = MockHost::env(PROGRAM).signed([ADA as u8; 32], Some(ADA));
@@ -89,26 +89,6 @@ fn pages_registers_where_it_goes_live_and_hands_only_while_it_holds_notes() {
 
 #[test]
 fn a_page_is_heard_by_default_by_whoever_made_it_and_its_conversation_uses_no_threads() {
-    let fresh = MockHost::default();
-    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
-    let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let sent: Vec<conversations::Op> = (fresh.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .collect();
-    let hearing_registered =
-        (sent.iter()).any(|op| matches!(op, conversations::Op::RegisterHearing { .. }));
-    let threads_off = sent.iter().any(|op| {
-        matches!(
-            op,
-            conversations::Op::Switch {
-                switch: conversations::Switch::Threads,
-                on: false,
-            }
-        )
-    });
-    assert!(hearing_registered);
-    assert!(threads_off);
     let host = seeded();
     let hearing = |id: String| match ask(
         &host,
@@ -122,24 +102,19 @@ fn a_page_is_heard_by_default_by_whoever_made_it_and_its_conversation_uses_no_th
         Reply::Hearing(hearing) => hearing,
         other => panic!("Hearing answers who hears a page, not {other:?}"),
     };
-    let owned = conversations::Hearing {
+    let owned = resource_trait::Hearing {
         owner: Some(ADA),
-        level: conversations::Level::All,
+        level: resource_trait::Level::All,
     };
     assert_eq!(hearing(PAGE.to_string()), Some(owned));
     assert_eq!(hearing("404".into()), None);
+    let ctx = host.query(conversations_env());
+    let access = <Pages as resource_trait::Resources>::access(&ctx, "page", &PAGE.to_string());
+    assert!(!access.unwrap().expect("a page is talked about").threads);
 }
 
 #[test]
 fn a_page_link_names_its_page_and_nothing_else() {
-    let fresh = MockHost::default();
-    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
-    let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let link_registered = (fresh.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .any(|op| matches!(op, conversations::Op::Register { hooks } if hooks.link.is_some()));
-    assert!(link_registered);
     let host = seeded();
     let link = |tail: &[&str]| match ask(
         &host,
@@ -152,7 +127,7 @@ fn a_page_link_names_its_page_and_nothing_else() {
         Reply::Link(named) => named,
         other => panic!("Link answers what a page link names, not {other:?}"),
     };
-    let page = Some(conversations::Linked {
+    let page = Some(resource_trait::before::Linked {
         kind: "page".to_owned(),
         id: PAGE.to_string(),
         seq: None,

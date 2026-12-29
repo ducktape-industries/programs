@@ -159,7 +159,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
   icon and tint each one's view manifest names).
 - `slot.findable`: the view hands the host the rows Search can find by nothing else. An app itself is
-  left out, on Desk or filed in Workspace: Search finds every app by itself. From level 115 what a
+  left out, on Desk or filed in Workspace: Search finds every app by itself. From level 116 what a
   program answers `links_found` for is left out too, since that program is asked (below), but for a title
   only this device made out (`ListRow.only_here`): a sealed name it opened, or the title inside a page of
   Files. A host before it is handed every row.
@@ -171,7 +171,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   rooms, the person is told so and nothing is posted. Each key is posted once: it is looked for before it is
   sent and after an answer that does not say, so what the person sends again is found where it is there
   already. What is out as another account takes the seat ends in doubt, since it was not that one's press.
-- `slot.typed` and `slot.found` (level 115): what a person looks for in Search, told to this program's
+- `slot.typed` and `slot.found` (level 116): what a person looks for in Search, told to this program's
   notifier on every connected network, and what it finds there (`finding.rs`). What a session outside the
   app asks beside it (`SlotTyped::asks`) is answered apart, once and whole, and moves nothing the person sees. It asks every program whose
   schema has `links_found` (`store::found`), all at once, so a program nobody here has heard of is found
@@ -184,7 +184,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   an app says that nothing matches only once all have answered. No more than twenty rows come from one program, and nothing says so: past them a longer text
   is typed, and what a program calls each thing stands as it answered it, its own words in English. What was found stands until something is found for the next letter. Which programs have the
   query is read of each code once and kept (`view::schema::part_in`), at the first text on a network no
-  view of which is seated. A host before level 115 refuses both `unknown_request`.
+  view of which is seated. A host before level 116 refuses both `unknown_request`.
 - `slot.trails` (level 85): the view hands the host, for each item Desk or a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
   them muted after the item's title in the title strip of a pane that shows it

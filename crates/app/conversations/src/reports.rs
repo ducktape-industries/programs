@@ -1,9 +1,10 @@
 //! Reports of a message, or of any other resource, to whoever operates the network (identity's
 //! `Operators`): each kept with the words it is about as they stood, told to every operator, and
 //! settled by one of them, which withdraws the notice.
-use ::program::{Error, ExecCtx, QueryCtx, Reply as Wanted, not_found, unauthorized};
+use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized};
 use identity_contract::Moderation as _;
-use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
+use notifications_trait::{Noted, Report, Strength};
+use notifier_trait::{Actor, Object, Reason};
 use store::{PageRequest, PageResponse};
 
 use crate::attributed::REPORT;
@@ -88,12 +89,9 @@ pub(crate) fn settle(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
 }
 
 fn tell(ctx: &ExecCtx, actor: AccountNumber, row: &ReportRow) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
-    let (revision, told) = match row.settled {
-        Some(_) => (2, Vec::new()),
-        None => (1, operators(ctx)?),
+    let told = match row.settled {
+        Some(_) => Vec::new(),
+        None => operators(ctx)?,
     };
     let relations = told.into_iter().map(|recipient| Noted {
         recipient,
@@ -103,13 +101,10 @@ fn tell(ctx: &ExecCtx, actor: AccountNumber, row: &ReportRow) -> Result<(), Erro
     });
     let report = Report {
         object: Object::new(REPORT, row.number.to_string())?,
-        revision,
         actor: Actor::Account(actor),
         relations: relations.collect(),
-        transfers: Vec::new(),
     };
-    let op = crate::attributed::worded_here(report)?;
-    ctx.emit(&seat, &op, Wanted::Wanted);
+    notifications_trait::try_report(ctx, vec![report]);
     Ok(())
 }
 

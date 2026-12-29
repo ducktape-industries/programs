@@ -220,12 +220,12 @@ pub(crate) fn leave_from() -> Op {
 }
 
 pub(crate) fn announced() -> Op {
-    Op::Announced(subscriptions_contract::Announcement {
+    Op::Announced(subscriber_trait::Announcement {
         n: 7,
         addresses: vec![
             "@ducktape-industries/conversations/@ducktape-industries/chat/room/team".into(),
         ],
-        kind: conversations_contract::ACCESS_KIND.into(),
+        kind: messaging_trait::ACCESS_KIND.into(),
         by: None,
         height: 5_649_648,
         text: "who may post here may have changed".into(),
@@ -252,7 +252,7 @@ pub(crate) fn label() -> Query {
 }
 
 pub(crate) fn words() -> Query {
-    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    use notifier_trait::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
     Query::Words {
         change: Box::new(Reported(Change {
             seq: 12,

@@ -1,6 +1,7 @@
 //! The `subscriptions` program: a program subscribes to a duck:// address and is handed, one
 //! frame each in the announcer's block, every activity the address's own program announces there,
 //! below it or related to it, so a subscriber's refusal never fails the announcer (`rules.rs`).
+mod by_trait;
 mod program;
 mod rules;
 mod state;

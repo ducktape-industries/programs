@@ -2,19 +2,17 @@
 //! the thing it shows; `MOVED` keeps when that thing last moved on, which is what the sender follows.
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, Reply as Answered, corrupt, invalid, unauthorized,
-    wrong_state,
-};
+use program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, wrong_state};
 pub use push_contract::cards::*;
 use push_contract::{Enrollment, Registration, Sealed};
 use store::progress::{Progress, ProgressAsk};
 use store::{Map, PageRequest, PageResponse, Set};
-use subscriptions_contract::{Announcement, Op as Subscription};
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Hears, seated};
 
+use crate::Key;
 use crate::devices::{Retired, Standing, next_order, registered, signing};
 use crate::send::sending;
-use crate::{Key, announced_as};
 
 type Raising = (AccountNumber, Vec<u8>, String);
 
@@ -29,7 +27,7 @@ pub(crate) struct Raised {
 }
 
 fn canonical(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
-    subscriptions_contract::canonical(ctx, address)?
+    subscriber_trait::canonical(ctx, address)?
         .ok_or_else(|| invalid(format!("{address} is no address on this network: write it without duck:// and the network, as in @ducktape-industries/task/12")))
 }
 
@@ -65,18 +63,14 @@ pub(crate) fn raise(
             "{address} is over, so a card of it would show nothing more"
         )));
     }
-    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
+    if seated(ctx).is_none() {
         return Err(wrong_state(
             "a card moves as its program announces, and no program is at the subscriptions role here",
         ));
-    };
+    }
     let registration = registered(ctx, &key, sender, sealed)?;
     if !shown_at(ctx, &address)? {
-        let subscribe = Subscription::Subscribe {
-            address: address.clone(),
-            deliver: announced_as(),
-        };
-        ctx.emit(seat, &subscribe, Answered::None);
+        subscriptions_trait::subscribe(ctx, address.clone(), Hears::All)?;
     }
     MOVED.put(ctx, &address, &registration.order);
     AT.insert(ctx, &(address.clone(), account, key.clone()));
@@ -101,13 +95,7 @@ fn drop_card(ctx: &ExecCtx, card: Raising) -> Result<(), Error> {
         return Ok(());
     }
     MOVED.remove(ctx, &address);
-    if let Some(seat) = subscriptions_contract::seated(ctx.env()) {
-        ctx.emit(
-            seat,
-            &Subscription::Unsubscribe { address },
-            Answered::Wanted,
-        );
-    }
+    subscriptions_trait::unsubscribe(ctx, address);
     Ok(())
 }
 
@@ -140,15 +128,6 @@ pub(crate) fn dropped(ctx: &ExecCtx, cards: &[Retired]) -> Result<(), Error> {
 }
 
 pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
-    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
-        Some(seat) => ctx.sent_by_program(&seat)?,
-        None => false,
-    };
-    if !from_the_role {
-        return Err(unauthorized(
-            "the subscriptions role alone hands push an activity",
-        ));
-    }
     for address in activity.addresses {
         if MOVED.has(ctx, &address) {
             MOVED.put(ctx, &address, &next_order(ctx)?);

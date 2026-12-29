@@ -142,7 +142,7 @@ fn settle(ctx: &ExecCtx, ask: u64) -> Result<(), Error> {
         ASKS_OF_RUN.remove(ctx, &(run.id, ask));
     }
     ASKS.remove(ctx, &ask);
-    ctx.end(&ask, outcome(row, &runs))
+    ctx.end(&ask, outcome(ctx, row, &runs))
 }
 
 fn comes_to_rest(ctx: &QueryCtx, checks: &[CheckRow]) -> bool {
@@ -177,7 +177,7 @@ fn is_red(state: State) -> bool {
     matches!(state, State::Failed | State::Errored)
 }
 
-fn outcome(ask: AskRow, runs: &[(RunRow, Vec<CheckRow>)]) -> WorkEnd {
+fn outcome(ctx: &QueryCtx, ask: AskRow, runs: &[(RunRow, Vec<CheckRow>)]) -> WorkEnd {
     if let Some(waits) = waiting_for_a_runner(&ask.of, runs) {
         return WorkEnd {
             went: WorkWent::Failed,
@@ -194,7 +194,7 @@ fn outcome(ask: AskRow, runs: &[(RunRow, Vec<CheckRow>)]) -> WorkEnd {
         (false, true) => WorkWent::Withdrawn,
         (false, false) => WorkWent::Done,
     };
-    let log = red.and_then(|check| red::log_link(check.log?));
+    let log = red.and_then(|check| red::log_link(ctx, check.log?));
     WorkEnd {
         went,
         said: said(&ask.of, &ended),

@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found, unexpected_reply,
 };
-use compute::stream;
-use egress_contract::{self as egress, http};
+use abi::role::halo::http;
 use identity_contract::AccountNumber;
+use pending_trait::stream;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use store::PageRequest;
@@ -18,7 +18,7 @@ use crate::calls::refusal;
 use crate::copies::read;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{self, Interface, Keeps, schema_of};
-use crate::state::Streamed;
+use crate::state::{Requested, Streamed};
 use crate::{PART, ToolKind, ToolSource};
 
 mod brought;
@@ -558,7 +558,7 @@ fn checked(
     ctx: &dyn Keeps,
     stem: &str,
     path: &str,
-    at: Option<BlobId>,
+    at: Option<files_trait::Snapshot>,
     schemas: &mut Schemas,
 ) -> Result<FileTool, String> {
     let (_, bytes) = read(ctx.query_ctx(), path, at).map_err(|error| refusal(&error))?;
@@ -688,10 +688,9 @@ fn service_sends(
     target: Option<String>,
     stream: Option<bool>,
 ) -> Result<Sends, String> {
-    let reserved = egress::RESERVED.contains(&service);
-    if !crate::providers::lowercase_name(service) || reserved {
+    if !crate::providers::lowercase_name(service) || service == egress_trait::WEB {
         return Err(format!(
-            "step {n}: {service} is no egress service's name: a registered service, lowercase letters, digits, -, _ and ., and not http or relay"
+            "step {n}: {service} is no egress service's name: a registered service, lowercase letters, digits, -, _ and ., and not http"
         ));
     }
     let method = match method.as_deref().unwrap_or("POST") {
@@ -769,7 +768,7 @@ fn compute_sends(
         ));
     }
     let labels = wanted.labels;
-    Ok((Sends::Compute { labels }, compute::PROGRAM.to_owned()))
+    Ok((Sends::Compute { labels }, runner_trait::NAME.to_owned()))
 }
 
 fn step_checked(
@@ -1140,25 +1139,9 @@ pub(crate) fn resolve(
     let folders = folders(ctx.query_ctx(), agent).map_err(|error| refusal(&error))?;
     for folder in folders {
         let path = written_at(&folder, name);
-        let asked = files_contract::Query::Stat {
-            path: path.clone(),
-            at: None,
-        };
-        let (snapshot, entry) = match ctx.query_ctx().query(files_contract::PROGRAM, &asked) {
-            Ok(files_contract::Reply::Stat { snapshot, entry }) => (snapshot, entry),
-            Ok(other) => {
-                return Err(refusal(&unexpected_reply(
-                    files_contract::PROGRAM,
-                    "Stat",
-                    &other,
-                )));
-            }
-            Err(error) => return Err(refusal(&error)),
-        };
-        let file =
-            entry.is_some_and(|entry| matches!(entry.node, files_contract::Node::File { .. }));
-        if file {
-            return checked(ctx, name, &path, snapshot, &mut schemas)
+        let found = files_trait::file_at(ctx.query_ctx(), &path, None);
+        if let Some(found) = found.map_err(|error| refusal(&error))? {
+            return checked(ctx, name, &path, Some(found.snapshot), &mut schemas)
                 .map(Some)
                 .map_err(|problem| format!("tool {name}: {problem}"));
         }
@@ -1426,7 +1409,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     }
                     None => Vec::new(),
                 };
-                let request = egress::Request::Http {
+                let request = Requested {
                     service: service.clone(),
                     head,
                     body: parts,
@@ -1531,10 +1514,8 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 });
             }
             Sends::Compute { labels } => {
-                let want = compute::Want {
-                    labels: wanted(labels, &walk.bound)
-                        .map_err(|why| invalid(format!("{label}: {why}")))?,
-                };
+                let labels = wanted(labels, &walk.bound)
+                    .map_err(|why| invalid(format!("{label}: {why}")))?;
                 let mut body = body.unwrap_or_else(|| json!({}));
                 let keep = (body["keep"].as_object_mut()).and_then(|keep| keep.remove("to"));
                 let Some(Value::String(keep)) = keep else {
@@ -1542,11 +1523,10 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                         "{label}: a compute run keeps to a files folder its body names, keep = {{ to = \"...\" }}"
                     )));
                 };
-                let request = Streamed::Compute {
-                    body: body.to_string().into_bytes(),
-                    want,
+                let request = Streamed::Run {
+                    job: body.to_string().into_bytes(),
+                    labels,
                     keep,
-                    every: None,
                 };
                 return Ok(Run::Streamed {
                     request,

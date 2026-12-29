@@ -3,17 +3,15 @@
 //! address alone. Beside them it carries the mail's envelope as it is sealed, which their device opens.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use abi::open::{Later, Open};
-use notifications_contract::{
-    Actor, Change, Drawn, Object, Op as Notifications, Reason, Relation, Report, Said, Sealed,
-    Strength, Words, WordsAsk, for_the_seat, seated,
-};
+use notifications_trait::{Report, Strength};
+use notifier_trait::{Actor, Change, Drawn, Notifier, Object, Reason, Said, Sealed, Words};
 
 use crate::later::PAGE;
 use crate::mailboxes::{readers_of, row};
 use crate::mails::{seen_by, standing};
 use crate::names::{home, within};
-use crate::state::{LEFT, THREADS, ThreadRow, UNSEEN};
-use crate::{ASKED, COUNTED, Mail, MailboxId, Noted, Query, Reply, THREAD, ThreadId};
+use crate::state::{LEFT, ThreadRow, UNSEEN};
+use crate::{ASKED, COUNTED, Email, Mail, MailboxId, Noted, THREAD, ThreadId};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Moved {
@@ -45,35 +43,22 @@ fn still_to_see(
 fn report(
     ctx: &ExecCtx,
     id: ThreadId,
-    thread: &mut ThreadRow,
+    thread: &ThreadRow,
     told: &[AccountNumber],
 ) -> Result<(), Error> {
-    let Some(seat) = seated(ctx.env()) else {
-        return Ok(());
-    };
-    thread.reported += 1;
-    let relations = told.iter().map(|recipient| {
-        let related = Relation {
-            recipient: *recipient,
-            reason: Reason::Report,
-            detail: thread
-                .newest_in
-                .unwrap_or_default()
-                .to_string()
-                .into_bytes(),
-        };
-        related.noted(Some(Strength::Alert))
+    let newest = thread.newest_in.unwrap_or_default().to_string();
+    let relations = told.iter().map(|recipient| notifications_trait::Noted {
+        recipient: *recipient,
+        reason: Reason::Report,
+        detail: newest.clone().into_bytes(),
+        strength: Some(Strength::Alert),
     });
     let report = Report {
         object: Object::new(THREAD, id.to_string())?,
-        revision: thread.reported,
         actor: Actor::System,
         relations: relations.collect(),
-        transfers: Vec::new(),
     };
-    let ask = WordsAsk::of(|change| Query::Drawn { change }, &Reply::Drawn(None))?;
-    let op = Notifications::ReportDrawn { report, ask };
-    ctx.emit(&seat, &op, ::program::Reply::None);
+    notifications_trait::report(ctx, vec![report]);
     Ok(())
 }
 
@@ -96,13 +81,12 @@ pub(crate) fn count(
 }
 
 pub(crate) fn told(ctx: &ExecCtx, id: ThreadId, moved: Moved) -> Result<(), Error> {
-    let mut thread = crate::mails::thread(ctx, id)?;
+    let thread = crate::mails::thread(ctx, id)?;
     if moved == Moved::NewMail {
-        report(ctx, id, &mut thread, &[])?;
+        report(ctx, id, &thread, &[])?;
     }
     let told = count(ctx, id, &thread)?;
-    report(ctx, id, &mut thread, &told)?;
-    THREADS.put(ctx, &id, &thread);
+    report(ctx, id, &thread, &told)?;
     Ok(())
 }
 
@@ -111,7 +95,7 @@ pub(crate) fn withdrawn(ctx: &ExecCtx, id: ThreadId, thread: &ThreadRow) -> Resu
     for reader in readers_of(ctx, thread.mailbox)? {
         UNSEEN.remove(ctx, &(reader, home, thread.mailbox, id));
     }
-    report(ctx, id, &mut thread.clone(), &[])
+    report(ctx, id, thread, &[])
 }
 
 /// Takes back what stands for somebody who left a mailbox, on a page of their threads after `told_to`.
@@ -136,6 +120,12 @@ pub(crate) fn tell_over(
     Ok(())
 }
 
+impl Notifier for Email {
+    fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
+        drawn(ctx, change)
+    }
+}
+
 /// How many threads of each mailbox a reader has still to see, counted up to `COUNTED`.
 pub(crate) fn unread(
     ctx: &QueryCtx,
@@ -158,7 +148,6 @@ pub(crate) fn unread(
 }
 
 fn thread_of(ctx: &QueryCtx, change: &Change) -> Result<Option<(ThreadId, ThreadRow)>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     let named = object.id().parse::<ThreadId>().ok();
     let Some(id) = named.filter(|_| object.kind() == THREAD) else {
@@ -174,7 +163,7 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     said_of(ctx, id, &thread).map(Some)
 }
 
-pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Open<Drawn>>, Error> {
+pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
     let Some((id, thread)) = thread_of(ctx, change)? else {
         return Ok(None);
     };
@@ -191,11 +180,11 @@ pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Open<Drawn
         answer: None,
         sealed: Later(sealed),
     };
-    Ok(Some(Open::from(Drawn {
+    Ok(Some(Drawn {
         words: Open::from(words),
         said: Some(Open::from(said)),
         thread: Later(None),
-    })))
+    }))
 }
 
 fn noted(ctx: &QueryCtx, mail: Mail) -> Result<Sealed, Error> {

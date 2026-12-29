@@ -1,7 +1,6 @@
 //! The `hierarchy` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-pub mod keeping;
 mod state;
 
 pub use ::program::AccountNumber;
@@ -284,13 +283,6 @@ pub enum Reply {
     Kept(Vec<(Child, Option<AccountNumber>)>),
     IsUngrouped(Vec<(String, bool)>),
     LinksFound(::store::found::Found),
-}
-
-pub fn tell_the_workspace(ctx: &::program::ExecCtx, op: &Op) {
-    let Ok(workspace) = ctx.env().role(ROLE).cloned() else {
-        return;
-    };
-    ctx.emit(workspace, op, ::program::Reply::None);
 }
 
 #[test]

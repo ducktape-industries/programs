@@ -10,10 +10,11 @@ use ::program::{
 };
 
 use identity_contract::ReadingAccount as _;
+use subscriptions_trait::Hears;
 
 use crate::state::{
-    HANDING, HANDING_TO_SOME, LAST, NAMES, NEWEST, NEWEST_OF, NEWEST_TO, SUBSCRIBED, TO_PUBLIC,
-    UNDELIVERED,
+    AT_ROLE, HANDING, HANDING_TO_SOME, LAST, NAMES, NEWEST, NEWEST_OF, NEWEST_TO, SUBSCRIBED,
+    TO_PUBLIC, UNDELIVERED,
 };
 use crate::{
     AccountNumber, Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered,
@@ -66,30 +67,87 @@ pub(crate) fn seed(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Hears {
-    All,
-    WhatAnyoneMayRead,
-}
-
 pub(crate) fn subscribe(
     ctx: &ExecCtx,
     address: &str,
     deliver: Vec<u8>,
     hears: Hears,
 ) -> Result<(), Error> {
-    let subscriber = ctx.env().sending_program().map_err(|refused| {
-        unauthorized(format!(
-            "{}: an activity is handed to a program's own code. What wakes an agent when something happens is in the guide of the program that runs it",
-            refused.message
-        ))
-    })?;
-    let subscription = subscription(ctx, address, &subscriber)?;
+    let subscription = subscription(ctx, address, &subscribing(ctx)?)?;
     SUBSCRIBED.put(ctx, &subscription, &deliver);
     match hears {
         Hears::All => TO_PUBLIC.remove(ctx, &subscription),
         Hears::WhatAnyoneMayRead => TO_PUBLIC.insert(ctx, &subscription),
     }
+    Ok(())
+}
+
+fn subscribing(ctx: &ExecCtx) -> Result<ProgramId, Error> {
+    ctx.env().sending_program().map_err(|refused| {
+        unauthorized(format!(
+            "{}: an activity is handed to a program's own code. What wakes an agent when something happens is in the guide of the program that runs it",
+            refused.message
+        ))
+    })
+}
+
+/// What stands below the program's own address in a spelled one, with the program.
+fn below(address: &str) -> Option<(ProgramId, String)> {
+    let program = program_of(address)?;
+    let own = ducklink::path(&program, &[])?;
+    let tail = address.strip_prefix(&own)?.to_owned();
+    Some((ProgramId::from(program), tail))
+}
+
+fn tail_of(tail: &[String]) -> Result<String, Error> {
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let spelled = ducklink::path(crate::PROGRAM, &tail);
+    let below = spelled.as_deref().and_then(below);
+    below
+        .map(|(_, tail)| tail)
+        .ok_or_else(|| not_a_path(&tail.join("/")))
+}
+
+/// Ends what the subscriber asked for at the address of the program that fills the role now, which
+/// the role's own subscription says instead.
+fn end_at_its_filler(
+    ctx: &ExecCtx,
+    role: &str,
+    tail: &[String],
+    subscriber: &str,
+) -> Result<(), Error> {
+    let Some(filler) = ctx.env().roles.get(role).cloned() else {
+        return Ok(());
+    };
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    if let Some(address) = ducklink::path(&filler, &tail) {
+        end(ctx, &subscription(ctx, &address, subscriber)?);
+    }
+    Ok(())
+}
+
+pub(crate) fn subscribe_to_role(
+    ctx: &ExecCtx,
+    role: String,
+    tail: &[String],
+    hears: Hears,
+) -> Result<(), Error> {
+    let subscriber = subscribing(ctx)?;
+    end_at_its_filler(ctx, &role, tail, &subscriber)?;
+    let subscriber = NAMES.stored(ctx, &subscriber)?;
+    AT_ROLE.put(ctx, &(role, tail_of(tail)?, subscriber), &hears);
+    Ok(())
+}
+
+pub(crate) fn unsubscribe_from_role(
+    ctx: &ExecCtx,
+    role: String,
+    tail: &[String],
+) -> Result<(), Error> {
+    let subscriber = subscribing(ctx)?;
+    end_at_its_filler(ctx, &role, tail, &subscriber)?;
+    let subscriber = NAMES.stored(ctx, &subscriber)?;
+    AT_ROLE.remove(ctx, &(role, tail_of(tail)?, subscriber));
     Ok(())
 }
 
@@ -140,6 +198,38 @@ fn heard_at(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeSet<String>,
     Ok(above)
 }
 
+/// The roles an address's program fills now, each with what stands below that program in the address.
+fn by_role(ctx: &QueryCtx, address: &str) -> Vec<(String, String)> {
+    let Some((program, tail)) = below(address) else {
+        return Vec::new();
+    };
+    let env = ctx.env();
+    let filled = env.roles.iter().filter(|(_, filler)| **filler == program);
+    filled
+        .map(|(role, _)| (role.to_owned(), tail.clone()))
+        .collect()
+}
+
+fn heard_by_role(
+    ctx: &QueryCtx,
+    activity: &Announcement,
+) -> Result<BTreeSet<(String, String)>, Error> {
+    let named = activity.addresses.iter().chain(&activity.related);
+    let above = named.filter_map(|at| lineage(at)).flatten();
+    Ok(above.flat_map(|address| by_role(ctx, &address)).collect())
+}
+
+fn subscribed_by_role(
+    ctx: &QueryCtx,
+    at: &(String, String),
+) -> Result<Vec<(ProgramId, Hears)>, Error> {
+    let rows = AT_ROLE.scan(ctx, AT_ROLE.prefix_of(at))?;
+    Ok(rows
+        .into_iter()
+        .map(|((_, _, subscriber), hears)| (subscriber, hears))
+        .collect())
+}
+
 fn hearing(
     ctx: &QueryCtx,
     activity: &Announcement,
@@ -152,6 +242,13 @@ fn hearing(
             let is_kept_from_it = is_for_some && TO_PUBLIC.has(ctx, &subscription);
             if !is_kept_from_it {
                 hearing.insert(subscription.1, deliver);
+            }
+        }
+    }
+    for at in heard_by_role(ctx, activity)? {
+        for (subscriber, hears) in subscribed_by_role(ctx, &at)? {
+            if !is_for_some || hears == Hears::All {
+                hearing.insert(subscriber, crate::by_trait::by_the_trait());
             }
         }
     }
@@ -231,7 +328,7 @@ pub(crate) fn announce(
     }
     LAST.put(ctx, &n);
     for (subscriber, deliver) in hearing {
-        let payload = Announcement::payload(&deliver, &activity);
+        let payload = crate::by_trait::handing(&deliver, &activity);
         let runs_as = NAMES.now(ctx, &subscriber)?;
         let handed = ctx.emit_raw(runs_as, payload, Wanted::Wanted);
         HANDING.put(ctx, &handed.seq, &(subscriber, activity.clone()));
@@ -270,6 +367,9 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         for address in heard_at(ctx, &activity)? {
             end(ctx, &(address, subscriber.clone()));
         }
+        for (role, tail) in heard_by_role(ctx, &activity)? {
+            AT_ROLE.remove(ctx, &(role, tail, subscriber.clone()));
+        }
         return Ok(());
     }
     let key = (subscriber, activity.n);
@@ -296,8 +396,27 @@ pub(crate) fn subscribers(
     address: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<ProgramId>, Error> {
-    let listed = SUBSCRIBED.range_of(ctx, &kept(ctx, &address_of(ctx, address)?)?, page)?;
-    listed.try_map(|((_, subscriber), _)| NAMES.now(ctx, &subscriber))
+    let address = address_of(ctx, address)?;
+    let listed = SUBSCRIBED.range_of(ctx, &kept(ctx, &address)?, page)?;
+    let mut listed = listed.try_map(|((_, subscriber), _)| NAMES.now(ctx, &subscriber))?;
+    if page.after.is_none() {
+        for at in by_role(ctx, &address) {
+            for (subscriber, _) in subscribed_by_role(ctx, &at)? {
+                listed.items.push(NAMES.now(ctx, &subscriber)?);
+            }
+        }
+    }
+    Ok(listed)
+}
+
+pub(crate) fn hears(ctx: &QueryCtx, address: &str, program: &ProgramId) -> Result<bool, Error> {
+    let subscriber = NAMES.stored(ctx, &ctx.runs_as(program)?)?;
+    let address = address_of(ctx, address)?;
+    let by_role = by_role(ctx, &address).into_iter();
+    let mut by_role = by_role.map(|(role, tail)| (role, tail, subscriber.clone()));
+    let hears_the_role = by_role.any(|at| AT_ROLE.has(ctx, &at));
+    let at = kept(ctx, &address)?;
+    Ok(hears_the_role || SUBSCRIBED.has(ctx, &(at, subscriber)))
 }
 
 pub(crate) fn undelivered(

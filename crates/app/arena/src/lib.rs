@@ -1,13 +1,12 @@
 //! Pulse Arena: one public court. Only the sessions role names its leader;
 //! the same session call runs in live play and in settlement.
 use ::program::requires::Requires;
-use abi::ProgramId;
-use abi::session::{Call, Event, Failure, INPUT_TRACKS, STATE_TRACK, Session};
+use abi::session::{Call, Event, INPUT_TRACKS, STATE_TRACK};
 pub use arena_contract::*;
 use game::{Control, Round};
 use program::schema::{Table, table_at};
 use program::{Error, ExecCtx, Principal, Program, QueryCtx, Range, code, live};
-use sessions_contract as sessions;
+use sessions_trait::{self as sessions, Status};
 
 pub const RETIRED_NUMBERS: &[u8] = b"input/1/";
 
@@ -26,6 +25,8 @@ impl Program for Arena {
         table_at::<relays::Relays>(RELAYS),
         sessions::turns::TABLE,
     ];
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -53,16 +54,12 @@ impl Program for Arena {
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        let role = ctx.env().role(abi::role::SESSIONS)?.clone();
-        let session = Session {
-            program: ctx.env().program.clone(),
-            room: ROOM.into(),
-        };
+        let status = sessions::session(ctx, ROOM)?;
         Ok(match query {
-            Query::Court => Reply::Court(court(ctx, &role, session)?),
+            Query::Court => Reply::Court(court(status.as_ref())),
             Query::Lobby => Reply::Lobby(Lobby {
-                court: court(ctx, &role, session.clone())?,
-                failure: failure(ctx, &role, session)?,
+                court: court(status.as_ref()),
+                failure: status.and_then(|status| status.failure),
             }),
         })
     }
@@ -109,26 +106,12 @@ fn drop_retired_numbers(ctx: &ExecCtx) {
     }
 }
 
-fn court(ctx: &QueryCtx, role: &ProgramId, session: Session) -> Result<Court, Error> {
-    let ask = sessions::Query::Session(session);
-    let answer = ctx.query::<_, sessions::Reply>(role.clone(), &ask)?;
-    let sessions::Reply::Session(row) = answer else {
-        return Err(program::unexpected_reply(role, "Session", &answer));
-    };
-    Ok(match row {
+fn court(status: Option<&Status>) -> Court {
+    match status {
         None => Court::Closed,
-        Some(row) if row.ended => Court::Closed,
-        Some(row) if !row.redo.is_empty() => Court::Recovering,
-        Some(row) if row.leader.is_none() => Court::Opening,
-        Some(_) => Court::Ready,
-    })
-}
-
-fn failure(ctx: &QueryCtx, role: &ProgramId, session: Session) -> Result<Option<Failure>, Error> {
-    let ask = sessions::Query::Failure(session);
-    match ctx.query::<_, sessions::Reply>(role.clone(), &ask)? {
-        sessions::Reply::Failure(failure) => Ok(failure),
-        other => Err(program::unexpected_reply(role, "Failure", &other)),
+        Some(status) if status.is_recovering => Court::Recovering,
+        Some(status) if status.is_led => Court::Ready,
+        Some(_) => Court::Opening,
     }
 }
 

@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 program = { path = "../../../sdk/program" }
-identity-contract = { path = "../../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 

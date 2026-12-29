@@ -1,9 +1,9 @@
 //! The files a message attaches, held: each one's file object and chunks stay on a line of the
 //! message's while it names them, read by blob after files lets its snapshot go and listed newest first.
 //! A file put for the message itself leaves files once an edit or a delete names it no more.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt, unexpected_reply};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt};
 use abi::open::Open;
-use files_contract::PUT_FOR;
+use files_trait::{Change, Commit, Held, PUT_FOR, Snapshot, Stood};
 use std::collections::BTreeSet;
 use store::{PageRequest, PageResponse, Set};
 
@@ -117,7 +117,7 @@ fn held_by(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<Open<AttachedIn>>, Error>
             held.push(Open::from(AttachedIn {
                 seq: row.seq,
                 file: file.clone(),
-                chunks: chunks(spans),
+                chunks: spans.blobs(),
             }));
         }
     }
@@ -128,31 +128,27 @@ pub(crate) fn held_file(
     ctx: &QueryCtx,
     row: &MsgRow,
     file: &Attachment,
-) -> Result<Option<files_contract::Spans>, Error> {
+) -> Result<Option<Held>, Error> {
     let Some(object) = ATTACHED.get(ctx, &at(row, file))? else {
         return Ok(None);
     };
-    let held = spans_of(ctx, object)?;
-    Ok((!is_sealed(&held)).then_some(held))
-}
-
-fn is_sealed(held: &files_contract::Spans) -> bool {
-    held.meta.contains_key(files_contract::sealed::WRAP)
+    let held = held_whole(ctx, object)?;
+    Ok((!held.sealed).then_some(held))
 }
 
 fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Error> {
     let Some(object) = file_object(ctx, file) else {
         return Ok(());
     };
-    let held = spans_of(ctx, object)?;
+    let held = held_whole(ctx, object)?;
     let (path, snapshot) = file.clone();
     let at = (path, snapshot, root_key.to_owned(), seq);
-    if !is_sealed(&held) {
+    if !held.sealed {
         crate::voices::keep(ctx, &at, &held);
     }
-    ctx.blob_unread(files_contract::CHUNK);
+    ctx.blob_unread(files_trait::BLOB_KIND);
     let line = line(root_key, seq, file);
-    for id in std::iter::once(object).chain(chunks(held)) {
+    for id in std::iter::once(object).chain(held.blobs()) {
         let mut on = line.clone();
         on.extend_from_slice(id.digest());
         ctx.blob_hold_on(id, on)?;
@@ -161,44 +157,20 @@ fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Err
     Ok(())
 }
 
-fn chunks(held: files_contract::Spans) -> Vec<BlobId> {
-    held.spans.into_iter().map(|span| span.blob).collect()
-}
-
-fn spans_of(ctx: &QueryCtx, object: BlobId) -> Result<files_contract::Spans, Error> {
-    let asked = files_contract::Query::Spans {
-        file: object,
-        offset: 0,
-        len: u64::MAX,
-    };
-    match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::Spans(Some(held)) => Ok(held),
-        files_contract::Reply::Spans(None) => Err(corrupt(
+fn held_whole(ctx: &QueryCtx, object: BlobId) -> Result<Held, Error> {
+    files_trait::held(ctx, object)?.ok_or_else(|| {
+        corrupt(
             "file",
             object.digest(),
             "files names a file object the network does not hold",
-        )),
-        other => Err(unexpected_reply(files_contract::PROGRAM, "Spans", &other)),
-    }
+        )
+    })
 }
 
 fn file_object(ctx: &QueryCtx, (path, snapshot): &Named) -> Option<BlobId> {
-    let asked = files_contract::Query::Stat {
-        path: path.clone(),
-        at: Some(BlobId::Sha256(*snapshot)),
-    };
-    let answer =
-        ctx.query::<files_contract::Query, files_contract::Reply>(files_contract::PROGRAM, &asked);
-    let Ok(files_contract::Reply::Stat {
-        entry: Some(entry), ..
-    }) = answer
-    else {
-        return None;
-    };
-    match entry.node {
-        files_contract::Node::File { file, .. } => Some(file),
-        _ => None,
-    }
+    let at = Snapshot::named(BlobId::Sha256(*snapshot));
+    let found = files_trait::file_at(ctx, path, Some(at)).ok()?;
+    found.map(|found| found.file)
 }
 
 pub(crate) fn unfile(ctx: &ExecCtx, before: &MsgRow, after: &MsgRow) -> Result<(), Error> {
@@ -220,7 +192,7 @@ pub(crate) fn unfile(ctx: &ExecCtx, before: &MsgRow, after: &MsgRow) -> Result<(
             }
             Ok(None) => {}
             Err(refusal) => {
-                crate::refused::unread(ctx, own, files_contract::PROGRAM, vec![file.0], &refusal)?;
+                crate::refused::unread(ctx, own, vec![file.0], &refusal)?;
             }
         }
     }
@@ -228,36 +200,27 @@ pub(crate) fn unfile(ctx: &ExecCtx, before: &MsgRow, after: &MsgRow) -> Result<(
         return Ok(());
     };
     let changes = (gone.iter())
-        .map(|path| files_contract::Change::Remove { path: path.clone() })
+        .map(|path| Change::Remove { path: path.clone() })
         .collect();
-    let commit = files_contract::Op::Commit {
+    let commit = Commit {
         base: Some(head),
         message: format!("message {own} names these files no more"),
         changes,
     };
     let gone = gone.into_iter().collect();
-    crate::refused::ask(ctx, own, files_contract::PROGRAM, gone, &commit)
+    crate::refused::ask(ctx, own, gone, commit)
 }
 
-fn its_own(ctx: &QueryCtx, row: &MsgRow, file: &Named) -> Result<Option<BlobId>, Error> {
+fn its_own(ctx: &QueryCtx, row: &MsgRow, file: &Named) -> Result<Option<Snapshot>, Error> {
     let (path, attached_at) = file.clone();
-    let asked = files_contract::Query::Stat {
-        path: path.clone(),
-        at: None,
-    };
-    let (snapshot, entry) = match ctx
-        .query::<files_contract::Query, files_contract::Reply>(files_contract::PROGRAM, &asked)?
-    {
-        files_contract::Reply::Stat { snapshot, entry } => (snapshot, entry),
-        other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
-    };
+    let Stood { snapshot, entry } = files_trait::stood(ctx, &path, None)?;
     let Some(entry) = entry.filter(|entry| entry.meta.get(PUT_FOR) == Some(&row.message_id)) else {
         return Ok(None);
     };
     let held = ATTACHED.get(ctx, &(path, attached_at, row.root_key.clone(), row.seq))?;
     let unchanged = match (held, entry.node) {
-        (Some(held), files_contract::Node::File { file, .. }) => held == file,
-        (None, files_contract::Node::File { .. }) => true,
+        (Some(held), files_trait::Node::File { file, .. }) => held == file,
+        (None, files_trait::Node::File { .. }) => true,
         _ => false,
     };
     Ok(snapshot.filter(|_| unchanged))

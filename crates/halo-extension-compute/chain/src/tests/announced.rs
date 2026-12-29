@@ -1,9 +1,9 @@
 //! Each run is announced at its own address as it is asked for, as a computer is handed it and once as
 //! it closes: kept, refused, cut, cancelled or ended by a node that said nothing. Until then LinkEnds
 //! says that its end is to come.
-use ::program::ExecCtx;
+use ::program::{ExecCtx, ProgramId};
 use store::ends::{LinkEnds, WaitEnd as Wake};
-use subscriptions_contract::{Announced, Op as Subscribing};
+use subscriptions_trait::Announced;
 
 use super::*;
 
@@ -14,16 +14,13 @@ struct Listener;
 
 impl Program for Listener {
     const NAME: &'static str = LISTENER;
-    type Op = Subscribing;
+    type Op = ();
     type Query = ();
     type Reply = Vec<Announced>;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Listener: subscriptions_trait));
 
-    fn execute(ctx: &ExecCtx, op: Subscribing) -> Result<(), Error> {
-        if let Subscribing::Announce(announced) = op {
-            let mut said = SAID.get(ctx)?.unwrap_or_default();
-            said.push(announced);
-            SAID.put(ctx, &said);
-        }
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
@@ -32,8 +29,37 @@ impl Program for Listener {
     }
 }
 
+impl subscriptions_trait::Subscriptions for Listener {
+    fn announce(
+        ctx: &ExecCtx,
+        announced: subscriptions_trait::Announced,
+        _: Option<Vec<u64>>,
+    ) -> Result<(), Error> {
+        let mut said = SAID.get(ctx)?.unwrap_or_default();
+        said.push(announced);
+        SAID.put(ctx, &said);
+        Ok(())
+    }
+
+    fn subscribe(
+        _: &ExecCtx,
+        _: subscriptions_trait::Place,
+        _: subscriptions_trait::Hears,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn unsubscribe(_: &ExecCtx, _: subscriptions_trait::Place) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
+        Ok(true)
+    }
+}
+
 fn a_run_handed() -> World {
-    let mut world = founded(MockHost::roles_with(subscriptions_contract::ROLE, LISTENER));
+    let mut world = founded(MockHost::roles_with(subscriptions_trait::NAME, LISTENER));
     world.chain.seat::<Listener>(LISTENER);
     offered(&world.chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&world.chain, world.agent, &[]);

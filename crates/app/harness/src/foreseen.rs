@@ -89,7 +89,7 @@ fn settings_it_starts_on(ctx: &QueryCtx, payload: &[u8]) -> Option<String> {
     else {
         return None;
     };
-    let stands = || files_contract::client::file_at(ctx, &config, None);
+    let stands = || files_trait::file_at(ctx, &config, None);
     let runs_here = *calls == *ctx.env().program && stands().ok()?.is_some();
     runs_here.then_some(config)
 }

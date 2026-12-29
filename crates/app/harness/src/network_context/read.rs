@@ -1,5 +1,6 @@
 //! Reading a network context's folder: its tree, its context.toml's sections and their texts.
-use ::program::{BlobId, Error, Principal, QueryCtx, code, unexpected_reply};
+use ::program::{BlobId, Error, Principal, QueryCtx, code};
+use files_trait::{Node, Which};
 use identity_contract::{AccountNumber, Kind, Profile, Standing};
 
 use serde::Deserialize;
@@ -16,17 +17,10 @@ pub(super) struct Section {
 }
 
 pub(super) fn tree(ctx: &QueryCtx, root: &str) -> Result<Option<BlobId>, Error> {
-    let asked = files_contract::Query::Stat {
-        path: root.to_owned(),
-        at: None,
-    };
-    let entry = match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::Stat { entry, .. } => entry,
-        other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
-    };
+    let entry = files_trait::stat(ctx, root, None)?;
     Ok(entry.and_then(|entry| match entry.node {
-        files_contract::Node::Dir { tree, .. } => Some(tree),
-        files_contract::Node::File { .. } | files_contract::Node::Symlink { .. } => None,
+        Node::Dir { tree, .. } => Some(tree),
+        Node::File { .. } | Node::Symlink { .. } => None,
     }))
 }
 
@@ -210,19 +204,13 @@ fn entries(ctx: &QueryCtx, folder: &str) -> Result<Vec<(String, String)>, Error>
 }
 
 fn listed(ctx: &QueryCtx, folder: &str) -> Result<Vec<String>, Error> {
-    let asked = files_contract::Query::List {
-        path: folder.to_owned(),
-        at: None,
-        page: store::PageRequest::every(),
-    };
-    let listing = match ctx.query(files_contract::PROGRAM, &asked) {
-        Ok(files_contract::Reply::Listing { entries, .. }) => entries,
-        Ok(other) => return Err(unexpected_reply(files_contract::PROGRAM, "List", &other)),
+    let listed = match files_trait::listed(ctx, Which::In(folder.to_owned()), None) {
+        Ok(listed) => listed,
         Err(refused) if refused.code == code::NOT_FOUND => return Ok(Vec::new()),
         Err(refused) => return Err(refused),
     };
-    let files = listing.items.into_iter().filter_map(|entry| {
-        let file = matches!(entry.node, files_contract::Node::File { .. });
+    let files = listed.into_iter().filter_map(|entry| {
+        let file = matches!(entry.node, Node::File { .. });
         file.then_some(entry.path)
     });
     Ok(files.collect())

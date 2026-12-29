@@ -473,7 +473,7 @@ fn a_message_is_owed_only_by_an_agent_that_reads_where_it_was_said() {
     let (vale, said) = said_in_a_room_of_ada_and_another(&world);
     let id = harness();
     let ctx = world.chain.host(&id).query(world.chain.env(&id));
-    let owes = |agent| crate::owed::owed_for(&ctx, agent, &said).unwrap();
+    let owes = |agent| crate::owed::owed_for(&ctx, agent, &message_of(&said)).unwrap();
     assert!(owes(vale));
     assert!(!owes(world.agent));
 }
@@ -506,11 +506,11 @@ fn a_conversation_owing_a_message_its_agent_no_longer_reads_still_closes() {
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Heard {
-    Told(subscriptions_contract::Announcement),
+    Told(subscriber_trait::Announcement),
 }
 
 const HEARER: &str = "hearer";
-const HEARD: store::Item<Vec<subscriptions_contract::Announcement>> = store::Item::new("heard");
+const HEARD: store::Item<Vec<subscriber_trait::Announcement>> = store::Item::new("heard");
 
 struct Hearer;
 
@@ -518,7 +518,7 @@ impl ::program::Program for Hearer {
     const NAME: &'static str = HEARER;
     type Op = Heard;
     type Query = ();
-    type Reply = Vec<subscriptions_contract::Announcement>;
+    type Reply = Vec<subscriber_trait::Announcement>;
 
     fn execute(ctx: &::program::ExecCtx, Heard::Told(activity): Heard) -> Result<(), Error> {
         let mut heard = HEARD.get(ctx)?.unwrap_or_default();
@@ -548,7 +548,7 @@ fn listened_to() -> World {
 
 fn announced(chain: &MockChain) -> Vec<(String, String)> {
     chain.at(chain.env(PROGRAM).height + 2, 0);
-    let heard: Vec<subscriptions_contract::Announcement> = chain.query(HEARER, &()).unwrap();
+    let heard: Vec<subscriber_trait::Announcement> = chain.query(HEARER, &()).unwrap();
     let read = heard.into_iter().map(|mut said| {
         assert_eq!(said.by, None, "Now shows what the agent did last, not this");
         (said.addresses.remove(0), said.kind)

@@ -86,8 +86,7 @@ fn code_reads(programs: usize) -> [u64; 3] {
 #[test]
 fn one_op_that_changes_every_program_walks_each_new_code_once_and_so_does_its_landing() {
     let [walk, scheduled, landed] = code_reads(1);
-    let what_the_old_and_the_new_code_speak = 2;
-    assert_eq!(scheduled, walk + what_the_old_and_the_new_code_speak);
+    assert_eq!(scheduled, walk);
     assert_eq!(landed, walk);
     let programs = PROGRAMS_OF_A_NETWORK as u64;
     let [_, all_scheduled, all_landed] = code_reads(PROGRAMS_OF_A_NETWORK);

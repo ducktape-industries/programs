@@ -1,19 +1,18 @@
 //! A sealed direct room between two networks: what conversations tells of the group this network
 //! orders goes to the other in crosspond/messaging, as its posts do, and what that network tells of
 //! its own group is handed to conversations, from the program filling the role there alone.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, kernel, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx, code, invalid, kernel, unexpected_reply};
 use abi::Refusal;
 use abi::open::Open;
-use conversations_contract::foreign::{home, is_a_person, issued};
+use conversations_contract::foreign::{is_a_person, issued};
 use conversations_contract::{Block, News, NewsTold, SEALED, Undone};
-use crosspond_contract as role;
 use identity_contract::RequireAccount as _;
 use messaging_protocol::Op as Wire;
 use protocol::Peer;
 
 use crate::delivery::{self, Sent};
 use crate::discussed::{CONVERSATIONS, ROOM, resource};
-use crate::linked::{ToPeer, crosspond, direct_peer, enters, link_of, writes_in};
+use crate::linked::{ToPeer, direct_peer, enters, writes_in};
 use crate::{AccountNumber, LinkId, SealsAcross, dm_peers, foreign_dm_peers};
 
 pub(crate) fn sealed_only(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, Error> {
@@ -34,29 +33,15 @@ pub(crate) fn sealed_only(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, 
 }
 
 pub(crate) fn group_id(ctx: &QueryCtx, id: &str) -> Result<Vec<u8>, Error> {
-    let network = match (foreign_dm_peers(id), crosspond(ctx)) {
-        (Some(_), Some(crosspond)) => home(ctx, &crosspond)?.to_vec(),
+    let network = match (foreign_dm_peers(id), crosspond_trait::seated(ctx)) {
+        (Some(_), Some(_)) => crosspond_trait::here(ctx)?.network.to_vec(),
         _ => ctx.env().chain_id.clone(),
     };
     Ok(crate::group_id(&network, id))
 }
 
-fn takes_changed_cards(ctx: &QueryCtx, crosspond: &ProgramId, link: LinkId) -> Result<bool, Error> {
-    let asked = role::Query::PeerReads { link };
-    match ctx.query::<role::Query, role::Reply>(crosspond, &asked)? {
-        role::Reply::PeerReads(level) => {
-            Ok(level.is_some_and(|level| level >= role::READS_CHANGES))
-        }
-        other => Err(unexpected_reply(crosspond, "PeerReads", &other)),
-    }
-}
-
-fn hears_of_no_removal(
-    ctx: &QueryCtx,
-    crosspond: &ProgramId,
-    link: LinkId,
-) -> Result<Option<Refusal>, Error> {
-    Ok(match takes_changed_cards(ctx, crosspond, link)? {
+fn hears_of_no_removal(ctx: &QueryCtx, link: LinkId) -> Result<Option<Refusal>, Error> {
+    Ok(match crosspond_trait::hears_changed_keys(ctx, link)? {
         true => None,
         false => Some(Refusal::new(
             code::UNSUPPORTED,
@@ -67,18 +52,17 @@ fn hears_of_no_removal(
     })
 }
 
-pub(crate) fn has_told(ctx: &QueryCtx, crosspond: &ProgramId, link: LinkId) -> Result<bool, Error> {
+pub(crate) fn has_told(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
     let common = protocol::common::<Wire>(ctx, link)?;
     let carries = common.is_some_and(|version| messaging_protocol::carries_sealed(&version));
-    Ok(carries && takes_changed_cards(ctx, crosspond, link)?)
+    Ok(carries && crosspond_trait::hears_changed_keys(ctx, link)?)
 }
 
-fn over(ctx: &QueryCtx, crosspond: &ProgramId, link: LinkId) -> Result<SealsAcross, Error> {
-    let open = link_of(ctx, crosspond, link)?.is_some_and(|row| !row.closed);
-    if !open {
+fn over(ctx: &QueryCtx, link: LinkId) -> Result<SealsAcross, Error> {
+    if !crosspond_trait::is_open(ctx, link)? {
         return Ok(SealsAcross::Closed);
     }
-    Ok(match has_told(ctx, crosspond, link)? {
+    Ok(match has_told(ctx, link)? {
         true => SealsAcross::Ready,
         false => SealsAcross::Untold,
     })
@@ -91,8 +75,7 @@ pub(crate) fn seals_across(
     let Some((_, link, _)) = foreign_dm_peers(channel_id) else {
         return Ok(None);
     };
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    Ok(Some(over(ctx, &crosspond, link)?.into()))
+    Ok(Some(over(ctx, link)?.into()))
 }
 
 pub(crate) fn body_of(
@@ -144,9 +127,8 @@ fn send(
 ) -> Result<(), Error> {
     let direct = direct_peer(ctx, ours, theirs)?;
     let link = direct.peer.link;
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
     let held_back = match news {
-        News::Asked { .. } => hears_of_no_removal(ctx, &crosspond, link)?,
+        News::Asked { .. } => hears_of_no_removal(ctx, link)?,
         News::Lent { .. } | News::Committed { .. } => None,
     };
     let to_peer = ToPeer {
@@ -160,7 +142,7 @@ fn send(
         sent: Sent::News(undone),
         about: Vec::new(),
     };
-    if let Some(refusal) = to_peer.carried_nowhere(ctx, &crosspond)? {
+    if let Some(refusal) = to_peer.carried_nowhere(ctx)? {
         return Err(kernel::error_from(refusal));
     }
     match held_back {
@@ -181,8 +163,7 @@ pub(crate) fn hear(ctx: &ExecCtx, peer: &Peer, room: &str, news: News) -> Result
             writes_in(ctx, peer, room)?;
             ctx.require_account(ours)?;
             crate::ops::reaches(ctx, peer.here, ours)?;
-            let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-            if let Some(why) = hears_of_no_removal(ctx, &crosspond, link)? {
+            if let Some(why) = hears_of_no_removal(ctx, link)? {
                 return Err(kernel::error_from(why));
             }
         }

@@ -1,6 +1,7 @@
 //! A program's interface as its [`Program`] impl declares it, in the schema any reader of its code
 //! reads (`abi::section::schema`), with the SDK's own mark that `program::query` opens a query asked
-//! for an account ([`crate::reads_for`]); the tables it says it keeps, and the programs it calls.
+//! for an account ([`crate::reads_for`]); the tables it says it keeps, the traits it implements, and
+//! the programs it calls.
 use std::collections::BTreeMap;
 
 use borsh::BorshSchema;
@@ -8,6 +9,9 @@ use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
 pub use abi::section::schema::*;
 
+use crate::implements::BY_TRAIT;
+use crate::tools::{Tool, Tools};
+use crate::within::Within;
 use crate::{AccountNumber, Program};
 
 pub mod diff;
@@ -17,6 +21,10 @@ const READS_FOR: &str = "reads_for";
 const WALKS: &str = "walks";
 
 pub const WALKED: &str = "moves/";
+
+const TAKES_BY_TRAIT: &str = "ByTrait";
+const TRAITS: &str = "TraitsByName";
+const TRAIT_TAG_WIDTH: u8 = 8;
 
 pub const fn table_at<T: BorshSchema>(prefix: &'static [u8]) -> Table {
     match core::str::from_utf8(prefix) {
@@ -93,9 +101,15 @@ where
     }
 }
 
+/// The role a caller by the trait `W` reaches its program at; none for a trait asked of an address.
+pub fn asked<W: Within>() -> Option<&'static str> {
+    W::IS_ROLE.then_some(W::NAME)
+}
+
 // What `calls!()` answers for `P` over every contract it links: its own, which must tell its callers
-// the interface `P` answers, and those of the programs it calls.
-pub fn calls<P: Program>(linked: Vec<Called>) -> Option<Calls>
+// the interface `P` answers, and those of the programs it calls; and over every trait it links, each
+// at the role a program that implements it fills.
+pub fn calls<P: Program>(linked: Vec<Called>, asked: Vec<Option<&'static str>>) -> Option<Calls>
 where
     P::Op: BorshSchema,
     P::Query: BorshSchema,
@@ -111,8 +125,116 @@ where
         own.iter().all(|own| own.schema == answered),
         "{program}'s contract says another Op, Query, Reply or RETURNS than {program} answers"
     );
+    let own = P::IMPLEMENTS.map(|implements| (implements.roles)());
+    let own = own.unwrap_or_default();
+    let by_trait = asked
+        .into_iter()
+        .flatten()
+        .filter(|role| !own.contains(role));
     let named = |called: Called| (called.callee, called.schema);
-    Some(others.into_iter().map(named).collect())
+    let by_trait = by_trait.map(|role| (Callee::Role(role.to_owned()), asking(role)));
+    Some(others.into_iter().map(named).chain(by_trait).collect())
+}
+
+// The ops, the queries or the replies of a program whose own a caller does not know.
+struct Unknown<const OF: char>;
+
+impl<const OF: char> BorshSchema for Unknown<OF> {
+    fn declaration() -> Declaration {
+        format!("Unknown<{OF}>")
+    }
+
+    fn add_definitions_recursively(definitions: &mut BTreeMap<Declaration, Definition>) {
+        let none_known = Definition::Enum {
+            tag_width: 1,
+            variants: Vec::new(),
+        };
+        definitions.insert(Self::declaration(), none_known);
+    }
+}
+
+// The interface of whichever program implements the trait `name`, as its callers know it.
+fn asking(name: &str) -> Vec<u8> {
+    let schema = marked::<Unknown<'o'>, Unknown<'q'>, Unknown<'r'>>(name, &[], &[]);
+    let schema = taking(schema, &[name]);
+    borsh::to_vec(&schema).expect("borsh encodes an in-memory value")
+}
+
+/// `schema` with the op a program takes a call by a trait as, which names `traits`. It opens with the
+/// byte such a call does, so whoever compares two interfaces sees a trait asked of a program that
+/// does not implement it as an op sent that is never read.
+fn taking(mut schema: BorshSchemaContainer, traits: &[&str]) -> BorshSchemaContainer {
+    if traits.is_empty() {
+        return schema;
+    }
+    let mut unit = BTreeMap::new();
+    <()>::add_definitions_recursively(&mut unit);
+    for (declaration, definition) in unit {
+        schema.insert_definition(declaration, definition);
+    }
+    let named = |name: &&str| (trait_tag(name), (*name).to_owned(), <()>::declaration());
+    let traits = Definition::Enum {
+        tag_width: TRAIT_TAG_WIDTH,
+        variants: traits.iter().map(named).collect(),
+    };
+    schema.insert_definition(TRAITS.to_owned(), traits);
+    let by_trait = (
+        i64::from(BY_TRAIT[0]),
+        TAKES_BY_TRAIT.to_owned(),
+        TRAITS.to_owned(),
+    );
+    let op = roots(&schema).map(|roots| roots.op.to_owned());
+    let op = op.unwrap_or_default();
+    match schema.get_mut_definition(&op) {
+        Some(Definition::Enum { variants, .. }) => variants.push(by_trait),
+        _ => panic!("a program that implements a trait has an enum for its Op"),
+    }
+    schema
+}
+
+// Each program names its own traits, so a trait's tag comes from its name and not from its place.
+fn trait_tag(name: &str) -> i64 {
+    let fnv = |hash: u64, byte: u8| (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325, fnv);
+    i64::from_ne_bytes((hash >> 1).to_ne_bytes())
+}
+
+fn is_by_trait((tag, name, _): &(i64, String, Declaration)) -> bool {
+    *tag == i64::from(BY_TRAIT[0]) && name == TAKES_BY_TRAIT
+}
+
+// `schema` as a contract tells it, which knows nothing of the traits its program implements.
+fn without_traits(schema: &BorshSchemaContainer) -> BorshSchemaContainer {
+    let mut schema = schema.clone();
+    let op = roots(&schema).map(|roots| roots.op.to_owned());
+    if let Some(Definition::Enum { variants, .. }) =
+        schema.get_mut_definition(&op.unwrap_or_default())
+    {
+        variants.retain(|variant| !is_by_trait(variant));
+    }
+    schema
+}
+
+fn implemented<P: Program>() -> Vec<&'static str> {
+    let traits = P::IMPLEMENTS.map_or(&[][..], |implements| implements.traits);
+    traits.iter().map(|(name, _)| *name).collect()
+}
+
+/// What `P` tells of its ops and queries, and of the op its [`interface`] takes a call by a trait as.
+pub fn tools<P: Program>() -> Tools {
+    let mut tools = P::tools();
+    if !tools.is_empty() && !implemented::<P>().is_empty() {
+        tools.ops.push(Tool {
+            variant: TAKES_BY_TRAIT,
+            description: "What another program asks of this one by a trait it implements, each named here.",
+            example: None,
+            reply: "",
+            deprecated: Some(
+                "Not written by hand: a program sends it through the trait's own functions.",
+            ),
+        });
+    }
+    tools
 }
 
 /// What a program lets anyone ask, also on a network that answers its own accounts and computers
@@ -186,6 +308,7 @@ where
         "{program} does not say which tables it keeps: name each in its TABLES, or &[] for none"
     );
     let schema = marked::<P::Op, P::Query, P::Reply>(program, P::tools().returns, P::TABLES);
+    let schema = taking(schema, &implemented::<P>());
     match P::WALKS.is_empty() {
         true => schema,
         false => walking(schema, program, P::WALKS),
@@ -490,20 +613,137 @@ mod tests {
 
     #[test]
     fn a_program_calls_the_contracts_it_links_but_its_own_by_role_or_else_name() {
-        let named: Vec<Callee> = calls::<Quiet>(vec![called::<Says<true>>(), called::<Clock>()])
-            .unwrap()
-            .into_iter()
-            .map(|(callee, _)| callee)
-            .collect();
+        let named: Vec<Callee> =
+            calls::<Quiet>(vec![called::<Says<true>>(), called::<Clock>()], vec![])
+                .unwrap()
+                .into_iter()
+                .map(|(callee, _)| callee)
+                .collect();
         let program = Callee::Program("timer".to_owned());
         assert_eq!(named, [program, Callee::Role("scheduler".to_owned())]);
-        assert_eq!(calls::<Timer>(vec![called::<Says<true>>()]), Some(vec![]));
+        assert_eq!(
+            calls::<Timer>(vec![called::<Says<true>>()], vec![]),
+            Some(vec![])
+        );
+    }
+
+    const fn implementing(traits: crate::implements::Traits) -> crate::implements::Implements {
+        crate::implements::Implements {
+            traits,
+            roles: || vec!["bells"],
+            records: Vec::new,
+            take: |_, called| Box::pin(std::future::ready(Err(called.unasked()))),
+            answer: |_, called| Err(called.unasked()),
+        }
+    }
+
+    const BELLS: (&str, &[crate::crosspond::Version]) = ("bells", &[[1; 32]]);
+    const DOORS: (&str, &[crate::crosspond::Version]) = ("doors", &[[2; 32]]);
+
+    #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+    enum Rings {
+        Ring,
+        Mute,
+    }
+
+    #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+    enum RingsAndStops {
+        Ring,
+        Mute,
+        Stop,
+    }
+
+    struct Bell<const TRAITS: usize, O>(std::marker::PhantomData<O>);
+
+    impl<const TRAITS: usize, O> Program for Bell<TRAITS, O>
+    where
+        O: borsh::BorshSerialize + borsh::BorshDeserialize + BorshSchema + std::fmt::Debug,
+    {
+        const NAME: &'static str = "bell";
+        type Op = O;
+        type Query = near::Reply;
+        type Reply = near::Reply;
+        const TABLES: &'static [Table] = &[];
+        const IMPLEMENTS: Option<crate::implements::Implements> = match TRAITS {
+            0 => None,
+            1 => Some(implementing(&[BELLS])),
+            2 => Some(implementing(&[DOORS, BELLS])),
+            _ => Some(implementing(&[DOORS])),
+        };
+
+        fn query(_: &QueryCtx, _: near::Reply) -> Result<near::Reply, Error> {
+            Ok(near::Reply::Done)
+        }
+    }
+
+    fn found<Was: Program, Is: Program>() -> Vec<diff::Change>
+    where
+        Was::Op: BorshSchema,
+        Was::Query: BorshSchema,
+        Was::Reply: BorshSchema,
+        Is::Op: BorshSchema,
+        Is::Query: BorshSchema,
+        Is::Reply: BorshSchema,
+    {
+        let found = diff::differences(&interface::<Was>(), &interface::<Is>()).unwrap();
+        found.into_iter().map(|found| found.change).collect()
+    }
+
+    #[test]
+    fn an_asker_by_a_trait_is_met_only_by_a_program_that_implements_it() {
+        fn runs<P: Program>() -> judge::Runs
+        where
+            P::Op: BorshSchema,
+            P::Query: BorshSchema,
+            P::Reply: BorshSchema,
+        {
+            let interface = borsh::to_vec(&interface::<P>()).unwrap();
+            judge::Runs::of("bell", Ok(Some(interface)), Ok(None))
+        }
+        let calls = calls::<Quiet>(vec![], vec![Some("bells"), None]).unwrap();
+        let [(callee, asks)] = calls.as_slice() else {
+            panic!("one trait is a role's: {calls:?}");
+        };
+        assert_eq!(*callee, Callee::Role("bells".to_owned()));
+        let unmet = |runs| match judge::meets("bell", asks, Some(&runs)) {
+            Some(judge::Unmet::Older(_)) => true,
+            Some(other) => panic!("the asked program comes first: {other:?}"),
+            None => false,
+        };
+        assert!(unmet(runs::<Bell<0, Rings>>()));
+        assert!(unmet(runs::<Bell<3, Rings>>()));
+        assert!(!unmet(runs::<Bell<1, Rings>>()));
+        assert!(!unmet(runs::<Bell<2, Rings>>()));
+        let own = super::calls::<Bell<1, Rings>>(vec![], vec![Some("bells")]);
+        assert_eq!(own, Some(vec![]), "a program asks nobody else for its own");
+    }
+
+    #[test]
+    fn the_op_taken_by_trait_leaves_the_tags_after_the_last_op_free() {
+        use diff::Change;
+        assert_eq!(interface::<Bell<2, Rings>>().validate(), Ok(()));
+        assert_eq!(
+            found::<Bell<0, Rings>, Bell<1, Rings>>(),
+            [Change::Appended]
+        );
+        assert_eq!(
+            found::<Bell<1, Rings>, Bell<2, RingsAndStops>>(),
+            [Change::Appended, Change::Appended]
+        );
+        assert_eq!(
+            found::<Bell<1, RingsAndStops>, Bell<1, Rings>>(),
+            [Change::Breaking]
+        );
+        assert_eq!(
+            found::<Bell<2, Rings>, Bell<1, Rings>>(),
+            [Change::Breaking]
+        );
     }
 
     #[test]
     #[should_panic(expected = "timer's contract says another Op, Query, Reply or RETURNS")]
     fn a_contract_that_leaves_out_what_an_op_returns_is_refused_by_its_own_program() {
-        calls::<Timer>(vec![called::<Says<false>>()]);
+        calls::<Timer>(vec![called::<Says<false>>()], Vec::new());
     }
 
     struct Misnamed;

@@ -7,14 +7,16 @@ license.workspace = true
 # The speech extension's chain side, the program voice was.
 
 [dependencies]
+resource-trait = { path = "../../traits/resource" }
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
 speech-contract = { package = "halo-extension-speech-contract", path = "../contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 awaits-contract = { path = "../../system/awaits/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-conversations-contract = { path = "../../app/conversations/contract" }
+# what speech's own queries of a ring answer in, from before the traits
 # the notifications role's interface: each ring is reported there while it rings
-notifications-contract = { path = "../../app/attribution/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 ducklink = { workspace = true }

@@ -26,6 +26,10 @@ impl Program for Files {
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Files: files_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     const REQUIRES: Requires = Requires {
         programs: &[],
         roles: &[
@@ -80,7 +84,7 @@ impl Program for Files {
                 changes,
             } => {
                 crate::sealed::plain(ctx, &changes)?;
-                commit(ctx, writer, base, message, changes, ReadBy::Anyone)
+                commit(ctx, writer, base, message, changes, ReadBy::Anyone).map(drop)
             }
             Op::DropWatch => Ok(()),
             Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes),
@@ -166,7 +170,6 @@ impl Program for Files {
         }
     }
 
-    // the only messages files wants answered are its watchers': a refusal there keeps the commit
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }
@@ -175,12 +178,20 @@ impl Program for Files {
         Tools::of::<Op, Query>()
     }
 
+    // the only messages files wants answered are its watchers': a refusal there keeps the commit
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
         Ok(())
     }
 
     fn access(_: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
         Ok(crate::gate::needs(op))
+    }
+
+    fn access_by_trait(
+        _: &QueryCtx,
+        called: &::program::implements::Called,
+    ) -> Result<Vec<::program::Need>, Error> {
+        crate::by_trait::needs(called)
     }
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {

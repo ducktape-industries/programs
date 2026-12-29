@@ -7,18 +7,55 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Moderation as _, Profile, Standing};
+use notifications_trait::{HEARD_KIND, heard_at, hears_at};
+use subscriptions_trait::Announced;
+
 use notifications_contract::tables::{ENDS, NOTICES, RECEIVED, RECEIVED_ON};
 
 use crate::alerts::{Strengths, raise};
 use crate::reader::Reader;
 use crate::state::{
-    ADDED, CHANGES, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, ObjectKey,
-    READ_AT, READ_LAST, READS, REGISTERED, SEQ, TIMES, Walk, newest_first,
+    ADDED, CHANGES, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, NOTIFIERS, OBJECTS, OF,
+    ObjectKey, READ_AT, READ_LAST, READS, REGISTERED, SEQ, TIMES, UNTAKEN, Walk, newest_first,
 };
 use crate::{
-    AccountNumber, Actor, Change, KeptRead, Kind, Notice, PageRequest, PageResponse, ProgramId,
-    Reason, Relation, Relations, Report, SealedRead, Source, Strength, Transfer,
+    AccountNumber, Actor, Change, KeptRead, Kind, Noted, Notice, Object, PageRequest, PageResponse,
+    ProgramId, Reason, Relation, Relations, Report, SealedRead, Source, Strength, Transfer,
 };
+
+/// What a program says of one object of its own: at the revision it gives, or, by the trait, at the
+/// one after the last.
+pub(crate) struct Reported {
+    object: Object,
+    revision: Option<u64>,
+    actor: Actor,
+    relations: Vec<Noted>,
+    transfers: Vec<Transfer>,
+}
+
+impl From<Report> for Reported {
+    fn from(report: Report) -> Reported {
+        Reported {
+            object: report.object,
+            revision: Some(report.revision),
+            actor: report.actor,
+            relations: report.relations,
+            transfers: report.transfers,
+        }
+    }
+}
+
+impl From<notifications_trait::Report> for Reported {
+    fn from(report: notifications_trait::Report) -> Reported {
+        Reported {
+            object: report.object,
+            revision: None,
+            actor: report.actor,
+            relations: report.relations,
+            transfers: Vec::new(),
+        }
+    }
+}
 
 type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
 pub(crate) type Kinds = BTreeMap<(AccountNumber, Reason), Kind>;
@@ -79,7 +116,7 @@ pub(crate) fn unnamed(reason: &Reason) -> bool {
     matches!(reason, Reason::Defined(name) if name.is_empty())
 }
 
-fn well_formed(report: &Report) -> Result<(), Error> {
+fn well_formed(report: &Reported) -> Result<(), Error> {
     report.object.well_named()?;
     let actor_named = match &report.actor {
         Actor::Account(number) => *number != 0,
@@ -150,7 +187,7 @@ fn kinds(before: &Held, after: &Held, transfers: &[Transfer]) -> Result<Kinds, E
     Ok(kinds)
 }
 
-pub(crate) fn report(ctx: &ExecCtx, reports: Vec<Report>) -> Result<(), Error> {
+pub(crate) fn report(ctx: &ExecCtx, reports: Vec<Reported>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     for report in reports {
         report_one(ctx, &program, report)?;
@@ -179,19 +216,83 @@ fn scripted(profile: &Profile) -> Option<&ProgramId> {
     Some(&script.calls)
 }
 
-fn handed_to(
-    ctx: &QueryCtx,
-    recipient: AccountNumber,
-) -> Result<Option<(ProgramId, Vec<u8>)>, Error> {
+/// How the program that acts for an account comes to hear what concerns it: as an activity, or, where
+/// it registered before it heard those, as the op it named.
+enum Hand {
+    Announced(String),
+    To(ProgramId, Vec<u8>),
+}
+
+fn handed_to(ctx: &ExecCtx, recipient: AccountNumber) -> Result<Option<Hand>, Error> {
     let Some(profile) = profile(ctx, recipient)? else {
         return Ok(None);
     };
     let Some(calls) = scripted(&profile) else {
         return Ok(None);
     };
-    Ok(REGISTERED
-        .get(ctx, calls)?
-        .map(|deliver| (calls.clone(), deliver)))
+    if let Some(deliver) = still_registered(ctx, calls)? {
+        return Ok(Some(Hand::To(calls.clone(), deliver)));
+    }
+    Ok(heard_at(&ctx.env().program, recipient).map(Hand::Announced))
+}
+
+/// The op `program` is handed changes by, until it hears them by its subscription: its registration
+/// goes then, and what it could not take before is announced to it.
+pub(crate) fn still_registered(
+    ctx: &ExecCtx,
+    program: &ProgramId,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(deliver) = REGISTERED.get(ctx, program)? else {
+        return Ok(None);
+    };
+    let hears_by_the_trait = match hears_at(&ctx.env().program) {
+        Some(at) => subscriptions_trait::is_heard(ctx, at, Some(program.clone()))?,
+        None => false,
+    };
+    if !hears_by_the_trait {
+        return Ok(Some(deliver));
+    }
+    REGISTERED.remove(ctx, program);
+    for untaken in UNTAKEN.scan(ctx, UNTAKEN.prefix_of(program))? {
+        UNTAKEN.remove(ctx, &untaken);
+        let change = change(ctx, untaken.1)?;
+        let at = heard_at(&ctx.env().program, change.recipient);
+        if let Some(at) = at.filter(|_| still_so(ctx, &change)) {
+            announce(ctx, at, &change);
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the change is the last that was said of its recipient and its reason.
+fn still_so(ctx: &QueryCtx, change: &Change) -> bool {
+    let at = placed(ctx, &object_key(&change.source));
+    let added = at.and_then(|at| added_at(ctx, &at));
+    let since = added.map(|added| {
+        added
+            .get(&(change.recipient, change.reason.clone()))
+            .copied()
+    });
+    match since {
+        Ok(Some(since)) => since == change.seq,
+        Ok(None) => !begins(&change.kind),
+        Err(_) => false,
+    }
+}
+
+fn announce(ctx: &ExecCtx, at: String, change: &Change) {
+    let announced = Announced {
+        addresses: vec![at],
+        kind: HEARD_KIND.to_owned(),
+        by: None,
+        text: String::new(),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(change),
+    };
+    subscriptions_trait::announce(ctx, announced, Some(vec![change.recipient]));
 }
 
 fn notices_since(ctx: &ExecCtx, next: u64) -> Result<u64, Error> {
@@ -235,7 +336,7 @@ fn blocking(
     ctx.those_who_block(*actor, told)
 }
 
-fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), Error> {
+fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Reported) -> Result<(), Error> {
     well_formed(&report)?;
     let mut strengths = Strengths::new();
     let mut relations = Vec::new();
@@ -257,21 +358,28 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
     let key = object_key(&source);
     let at = placed(ctx, &key)?;
     let previous = OBJECTS.get(ctx, &at)?;
-    let reported = previous
-        .as_ref()
-        .is_some_and(|previous| report.revision <= previous.revision);
+    let last = previous.as_ref().map(|previous| previous.revision);
+    let revision = match report.revision {
+        Some(revision) => revision,
+        None => last.unwrap_or(0) + 1,
+    };
+    let reported = last.is_some_and(|last| revision <= last);
     if reported {
         return Err(stale(format!(
             "{program}/{}/{} was already reported at revision {} or later: give a revision above the last one",
             source.object.kind(),
             source.object.id(),
-            report.revision
+            revision
         )));
     }
     let before = previous
         .map(|previous| held(&previous.relations))
         .unwrap_or_default();
     let after = held(&relations);
+    let says_nothing_new = report.revision.is_none() && before == after;
+    if says_nothing_new {
+        return Ok(());
+    }
     let kinds = kinds(&before, &after, &report.transfers)?;
     raise(ctx, program, &kinds, &mut strengths)?;
     let changed = !kinds.is_empty();
@@ -284,7 +392,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
     relations.sort_by(|a, b| (a.recipient, &a.reason).cmp(&(b.recipient, &b.reason)));
     let row = Relations {
         source: source.clone(),
-        revision: report.revision,
+        revision,
         relations,
     };
     OBJECTS.put(ctx, &at, &row);
@@ -299,7 +407,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         let change = Change {
             seq,
             source: source.clone(),
-            revision: report.revision,
+            revision,
             recipient,
             reason,
             kind,
@@ -339,8 +447,17 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
             true => None,
             false => handed_to(ctx, change.recipient)?,
         };
-        if let Some((calls, deliver)) = hand {
-            ctx.emit_raw(calls, Change::payload(&deliver, &change), Reply::Wanted);
+        match hand {
+            Some(Hand::Announced(at)) => announce(ctx, at, &change),
+            Some(Hand::To(calls, deliver)) => {
+                let is_work = change.reason == Reason::Assignment;
+                if is_work && NOTIFIERS.has(ctx, program) {
+                    UNTAKEN.insert(ctx, &(calls.clone(), seq));
+                }
+                let handed = [deliver, abi::encode(&change)].concat();
+                ctx.emit_raw(calls, handed, Reply::Wanted);
+            }
+            None => {}
         }
     }
     if changed {
@@ -423,11 +540,19 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
     FOLLOWS.put(ctx, &to, &from);
     crate::words::renamed(ctx, &from, &to)?;
     crate::panels::renamed(ctx, &from, &to)?;
+    if NOTIFIERS.has(ctx, &from) {
+        NOTIFIERS.remove(ctx, &from);
+        NOTIFIERS.insert(ctx, &to);
+    }
     if let Some(deliver) = REGISTERED.get(ctx, &from)? {
         REGISTERED.remove(ctx, &from);
         if !REGISTERED.has(ctx, &to) {
             REGISTERED.put(ctx, &to, &deliver);
         }
+    }
+    for (_, seq) in UNTAKEN.scan(ctx, UNTAKEN.prefix_of(&from))? {
+        UNTAKEN.remove(ctx, &(from.clone(), seq));
+        UNTAKEN.insert(ctx, &(to.clone(), seq));
     }
     Ok(())
 }

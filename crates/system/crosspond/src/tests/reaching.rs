@@ -3,7 +3,8 @@
 //! somebody asks again.
 use ::program::BlobId;
 use abi::prove::{Found, Prove, Proved};
-use egress_contract::{Answer, http};
+use abi::role::halo::http;
+use egress_trait::Request;
 
 use super::*;
 
@@ -11,12 +12,21 @@ const ORIGIN: &str = "https://node.example/";
 const ASKED: Item<Vec<(http::Head, Prove)>> = Item::new("asked");
 const WAITING: Item<Vec<Ticket>> = Item::new("waiting");
 
-/// The public web behind egress: it keeps what crosspond asks and answers when a test says so.
+/// The public web behind the `egress` role: it keeps what crosspond asks and answers when a test
+/// says so.
 struct Web;
+
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize, borsh::BorshSchema)]
+enum Answer {
+    Output(Vec<u8>),
+    Failed(String),
+}
 
 impl Program for Web {
     const NAME: &'static str = "web";
-    type Op = egress_contract::Op;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Web: egress_trait));
+    type Op = Answer;
     type Query = ();
     type Reply = Vec<(http::Head, Prove)>;
 
@@ -25,37 +35,33 @@ impl Program for Web {
     }
 }
 
+impl egress_trait::Egress for Web {
+    fn request(ctx: &Ctx, request: Request) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(asked_of_the_web(ctx, request))
+    }
+}
+
+fn asked_of_the_web(ctx: &Ctx, request: Request) -> Result<(), Error> {
+    assert_eq!(request.service, egress_trait::WEB);
+    let body = ctx.blob_get(request.body[0]);
+    let sent = body.expect("the body is held while it is asked");
+    let mut asked = ASKED.get(ctx)?.unwrap_or_default();
+    asked.push((request.head, abi::decode(&sent.body).unwrap()));
+    ASKED.put(ctx, &asked);
+    let mut waiting = WAITING.get(ctx)?.unwrap_or_default();
+    waiting.push(ctx.defer()?);
+    WAITING.put(ctx, &waiting);
+    Ok(())
+}
+
 impl Awaiting for Web {
-    async fn execute(ctx: Ctx, op: egress_contract::Op) -> Result<(), Error> {
+    async fn execute(ctx: Ctx, answer: Answer) -> Result<(), Error> {
+        let answered = match answer {
+            Answer::Output(response) => Ok(response),
+            Answer::Failed(why) => Err(::program::wrong_state(why)),
+        };
         let mut waiting = WAITING.get(&ctx)?.unwrap_or_default();
-        match op {
-            egress_contract::Op::Request {
-                request:
-                    egress_contract::Request::Http {
-                        service,
-                        head,
-                        body,
-                    },
-                ..
-            } => {
-                assert_eq!(service, egress_contract::HTTP);
-                let sent = ctx
-                    .blob_get(body[0])
-                    .expect("the body is held while it is asked");
-                let mut asked = ASKED.get(&ctx)?.unwrap_or_default();
-                asked.push((head, abi::decode(&sent.body).unwrap()));
-                ASKED.put(&ctx, &asked);
-                waiting.push(ctx.defer()?);
-            }
-            egress_contract::Op::Answer { answer, .. } => {
-                let answered = match answer {
-                    Answer::Output(response) => Ok(response),
-                    Answer::Failed(why) | Answer::Declined(why) => Err(::program::wrong_state(why)),
-                };
-                ctx.resolve(waiting.remove(0), answered).map(drop)?;
-            }
-            other => panic!("crosspond asks the web for one thing: {other:?}"),
-        }
+        ctx.resolve(waiting.remove(0), answered).map(drop)?;
         WAITING.put(&ctx, &waiting);
         Ok(())
     }
@@ -99,7 +105,6 @@ fn after_the_next_block(chain: &MockChain) {
 
 fn answers(chain: &MockChain, answer: Answer) {
     after_the_next_block(chain);
-    let answer = egress_contract::Op::Answer { id: 0, answer };
     let node = Origin::Signed(ADA.to_vec());
     chain.submit(node, web(), &answer).unwrap();
 }
@@ -323,10 +328,7 @@ fn closing_every_link_gives_up_the_one_still_being_opened() {
 
 #[test]
 fn an_answer_to_an_earlier_attempt_leaves_the_one_after_it_waiting() {
-    let no_node = || egress_contract::Op::Answer {
-        id: 0,
-        answer: Answer::Failed("no node answers there".into()),
-    };
+    let no_node = || Answer::Failed("no node answers there".into());
     let node = || Origin::Signed(ADA.to_vec());
     let elsewhere = "https://other.example";
     for later_blocks in [0, 1] {

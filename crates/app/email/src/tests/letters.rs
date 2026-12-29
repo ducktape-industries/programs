@@ -42,7 +42,7 @@ fn a_letter_goes_out_and_its_answer_comes_back_to_its_thread() {
     world.says(took(letter, 1)).unwrap();
     assert_eq!(standing(&world, letter), (1, Standing::Taken));
     world.says(went(letter, 1, SENT)).unwrap();
-    world.egress(egress_contract::Op::Hear);
+    world.egress(Carried::Answers);
     let (_, stands) = standing(&world, letter);
     assert!(matches!(stands, Standing::Sent { .. }), "{stands:?}");
     let answer = Place {
@@ -67,7 +67,7 @@ fn a_letter_is_taken_once_an_attempt() {
 #[test]
 fn a_carrier_out_of_reach_leaves_a_letter_unsent_and_takes_it_no_more() {
     let (world, letter) = told();
-    world.egress(egress_contract::Op::CarryOn);
+    world.egress(Carried::IsOutOfReach);
     assert_eq!(standing(&world, letter), (1, Standing::NotTaken));
     let late = world.says(took(letter, 1)).unwrap_err();
     assert_eq!(late.code, code::WRONG_STATE, "{late:?}");
@@ -77,7 +77,7 @@ fn a_carrier_out_of_reach_leaves_a_letter_unsent_and_takes_it_no_more() {
 fn a_carrier_lost_midway_leaves_it_unknown_until_it_says() {
     let (world, letter) = told();
     world.says(took(letter, 1)).unwrap();
-    world.egress(egress_contract::Op::Hear);
+    world.egress(Carried::Answers);
     assert_eq!(standing(&world, letter), (1, Standing::Unknown));
     world.says(went(letter, 1, SENT)).unwrap();
     let (_, stands) = standing(&world, letter);
@@ -90,7 +90,7 @@ fn a_refused_letter_says_why_and_is_sent_again_by_a_reader() {
     world.says(took(letter, 1)).unwrap();
     let refused = Outcome::Refused { why: vec![1, 2] };
     world.says(went(letter, 1, refused.clone())).unwrap();
-    world.egress(egress_contract::Op::Hear);
+    world.egress(Carried::Answers);
     let stands = Standing::Refused { why: vec![1, 2] };
     assert_eq!(standing(&world, letter), (1, stands));
     let again = Op::SendAgain {

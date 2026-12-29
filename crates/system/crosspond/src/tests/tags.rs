@@ -70,6 +70,7 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Reach", 66),
     ("Seek", 67),
     ("CloseAll", 68),
+    ("ByTrait", 255),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];

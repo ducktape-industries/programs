@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, ProgramId};
 use scheduler_contract::run_apart;
-use subscriptions_contract::{Announced, Op, seated};
+use subscriptions_trait::{Announced, announcement};
 
 use crate::finding::called;
 use crate::rules::{shown, standing};
@@ -129,9 +129,6 @@ struct Said {
 }
 
 fn announce(ctx: &ExecCtx, number: AccountNumber, said: Said) {
-    let Some(subscriptions) = seated(ctx.env()) else {
-        return;
-    };
     let address = ducklink::path(&ctx.env().program, &[&number.to_string()]);
     let announced = Announced {
         addresses: address.into_iter().collect(),
@@ -144,5 +141,7 @@ fn announce(ctx: &ExecCtx, number: AccountNumber, said: Said) {
         related: Vec::new(),
         event: said.event,
     };
-    run_apart(ctx, subscriptions, abi::encode(&Op::Announce(announced)));
+    if let Some((subscriptions, announce)) = announcement(ctx, announced) {
+        run_apart(ctx, subscriptions, announce);
+    }
 }

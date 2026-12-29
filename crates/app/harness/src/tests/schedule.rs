@@ -23,8 +23,25 @@ pub(super) fn schemed_as(id: &str) -> World {
     seated_with(id, packed::<files::Files>(), Vec::new())
 }
 
+/// One that links to others, so a link says which network it is of.
+pub(super) fn schemed_and_linked() -> World {
+    let mut world = super::buried::linked();
+    codes_listed(&mut world, PROGRAM, packed::<files::Files>(), Vec::new());
+    world
+}
+
 fn seated_with(id: &str, files_code: Vec<u8>, others: Vec<(&'static str, Vec<u8>)>) -> World {
     let mut world = world_as(id);
+    codes_listed(&mut world, id, files_code, others);
+    world
+}
+
+fn codes_listed(
+    world: &mut World,
+    id: &str,
+    files_code: Vec<u8>,
+    others: Vec<(&'static str, Vec<u8>)>,
+) {
     world.chain.seat::<Programs>(programs::PROGRAM);
     let mut codes = vec![
         (chat::PROGRAM, packed::<chat::Chat>()),
@@ -43,7 +60,6 @@ fn seated_with(id: &str, files_code: Vec<u8>, others: Vec<(&'static str, Vec<u8>
     ];
     codes.extend(others);
     listed(&world.chain, &codes);
-    world
 }
 
 pub(super) fn turn(world: &World, at: u64, calls: &[(&str, &str, Value)]) {

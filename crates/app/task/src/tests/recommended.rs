@@ -92,9 +92,8 @@ fn an_answer_is_told_until_the_one_asked_answers_and_not_of_the_next_question_th
     assert_eq!(told(&host, &[1, id]), [(id, kept)]);
     assert_eq!(task(&host, id).steps, steps, "it is no step");
     announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
-    assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
+    assert_eq!(wait_state(&host, id), None);
     assert!(told(&host, &[id]).is_empty(), "he answered");
-    answer_tell(&host, Outcome::Applied { output: vec![] });
     await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
     assert!(told(&host, &[id]).is_empty(), "another question");
 }
@@ -185,12 +184,13 @@ fn answers(id: TaskId, link: &str, recommended: Recommended, takes: &[&str]) -> 
     }
 }
 
-fn relayed(host: &MockHost) -> Vec<conversations::Op> {
-    sent_to(host, conversations::PROGRAM)
-        .iter()
-        .filter_map(|op| abi::decode(op).ok())
-        .filter(|op| matches!(op, conversations::Op::Relay { .. }))
-        .collect()
+fn posts(host: &MockHost) -> Vec<Post> {
+    let told = told_the_talks(host).into_iter();
+    told.filter_map(|op| match op {
+        messaging_trait::Op::Post(post) if post.author.is_some() => Some(post),
+        _ => None,
+    })
+    .collect()
 }
 
 /// At the top level, for a task's conversation takes no thread (`register`).
@@ -201,16 +201,13 @@ fn the_one_asked_gives_the_answer_with_one_op_posted_as_theirs() {
         recommend(&host, TECH, (id, &link), Some(answer("Go ahead"))).unwrap();
         host.take_emitted();
         send(&host, ORTHORY, answers(id, &link, answer("Go ahead"), &[])).unwrap();
-        let posted = conversations::Op::Relay {
-            resource: resource(id),
-            author: ::program::Principal::Account(ORTHORY),
-            write: conversations::Carried::Post {
-                thread: None,
-                message_id: format!("task-{id}-answer-{ORTHORY}-77"),
-                blocks: vec![conversations::Block::paragraph("Go ahead")],
-            },
+        let posted = Post {
+            at: messaging_trait::Address::of(resource(id)),
+            message_id: format!("task-{id}-answer-{ORTHORY}-77"),
+            said: Said::Blocks(vec![messaging_trait::Block::paragraph("Go ahead")]),
+            author: Some(::program::Principal::Account(ORTHORY)),
         };
-        assert_eq!(relayed(&host), [posted], "{link}");
+        assert_eq!(posts(&host), [posted], "{link}");
     }
 }
 
@@ -230,16 +227,10 @@ fn an_answer_given_says_which_parts_were_taken() {
     assert_eq!(give(&[]).unwrap_err().code, code::INVALID_INPUT);
     assert_eq!(give(&["Else"]).unwrap_err().code, code::INVALID_INPUT);
     give(&["Undo"]).unwrap();
-    let said = relayed(&host).into_iter().map(|op| match op {
-        conversations::Op::Relay {
-            write: conversations::Carried::Post { blocks, .. },
-            ..
-        } => blocks,
-        other => panic!("{other:?}"),
-    });
+    let said = posts(&host).into_iter().map(|post| post.said);
     let lines = ["Go ahead", "✓ Undo", "✗ Delete the key"];
-    let lines = lines.map(conversations::Block::paragraph).to_vec();
-    assert_eq!(said.collect::<Vec<_>>(), [lines]);
+    let lines = lines.map(messaging_trait::Block::paragraph).to_vec();
+    assert_eq!(said.collect::<Vec<_>>(), [Said::Blocks(lines)]);
 }
 
 #[test]
@@ -259,7 +250,7 @@ fn only_the_open_question_of_the_one_who_answers_is_answered_and_in_the_words_th
     host.take_emitted();
     announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
     assert_eq!(give(ORTHORY, OWN_MESSAGE, "Yes"), code::WRONG_STATE);
-    assert!(relayed(&host).is_empty());
+    assert!(posts(&host).is_empty());
 }
 
 #[test]
@@ -289,8 +280,8 @@ fn a_panel_offers_the_answer_one_press_can_give_and_no_other() {
     assert_eq!(pressed(answer("Yes"), MESSAGE).1, None);
 }
 
-pub(super) fn waiting_on(host: &MockHost, account: u64) -> Vec<notifications_contract::PanelRow> {
-    let of = notifications_contract::PanelsFor { account, rows: 20 };
+pub(super) fn waiting_on(host: &MockHost, account: u64) -> Vec<notifier_trait::PanelRow> {
+    let of = notifier_trait::PanelsFor { account, rows: 20 };
     let env = asked_by_the_seat(env());
     let Reply::Asks(rows) = Task::query(&host.query(env), Query::Asks(of)).unwrap() else {
         panic!("Asks answers rows");

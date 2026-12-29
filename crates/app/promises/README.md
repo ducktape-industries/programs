@@ -180,7 +180,7 @@ A promise never counts what is announced of itself.
 
 ## Its conversation
 
-A promise's conversation is at `promise/<n>`: everyone writes there, also once it ended, and whoever proposed it hears it (`Discussable`, `Label`, `Hearing`).
+A promise's conversation is at `promise/<n>`: everyone writes there, also once it ended, and whoever proposed it hears it. Promises answers this by the `resource` trait to whoever keeps the conversations, and by `Discussable`, `Label` and `Hearing` to one that asks as before the traits.
 
 ## Rows
 

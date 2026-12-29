@@ -31,6 +31,8 @@ pub struct Forge;
 
 impl Program for Forge {
     const NAME: &'static str = crate::PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Forge: notifier_trait, resource_trait));
     const FILLS: &'static [&'static str] = &[forge_contract::ROLE];
     type Op = Op;
     type Query = Query;
@@ -41,6 +43,8 @@ impl Program for Forge {
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }
@@ -48,10 +52,11 @@ impl Program for Forge {
     const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool::FILES;
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM, forge_ci_contract::PROGRAM],
+        programs: &[forge_ci_contract::PROGRAM],
         roles: &[
             ::program::abi::role::OWNERSHIP,
             ::program::abi::role::SCHEDULER,
+            messaging_trait::NAME,
         ],
         halo: None,
     };
@@ -62,7 +67,6 @@ impl Program for Forge {
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         init(ctx, params)?;
-        crate::conversation::discuss(ctx);
         moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
     }
@@ -299,10 +303,11 @@ impl Program for Forge {
                 bytes: crate::state::FILE_LIMIT.get(ctx)?,
             },
             Query::Discussable { kind, id } => {
-                Reply::Discussable(crate::conversation::discussable(ctx, kind, id)?)
+                Reply::Discussable(crate::conversation::access(ctx, kind, id)?.map(Into::into))
             }
             Query::Label { kind, id } => Reply::Label(crate::conversation::label(ctx, kind, id)?),
             Query::Words { change } => {
+                notifier_trait::for_the_seat(ctx)?;
                 Reply::Words(crate::told::words(ctx, &change.0)?.map(Box::new))
             }
             Query::Conversation { repo, n } => {

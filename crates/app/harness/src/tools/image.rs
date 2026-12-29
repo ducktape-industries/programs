@@ -8,11 +8,13 @@ use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, invalid, not_found,
 use abi::role::halo::http::{self, Response};
 use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
 use identity_contract::AccountNumber;
+use model_trait::{Answering, Capability, answering};
 use model_wire::adapt::{self, Provider};
 use model_wire::picture::FORMAT_BYTES;
 use model_wire::{
     Block, Class, Failure, ImageMask, Message, Offered, ServerTool, Stop, Target, UserBlock,
 };
+use pending_trait::Delivery;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -184,9 +186,9 @@ fn asked(
     let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
     let service = provider.word().to_owned();
     let delivery = crate::let_go::drawing(seat.thread, seat.call);
-    let request = model_contract::Op::RequestFor {
+    let request = model_trait::Request {
         provider: service.clone(),
-        capability: model_contract::Capability::Image,
+        needs: Some(Capability::Image),
         head: http::Head {
             method: http::Method::Get,
             target: model_wire::LISTED.to_owned(),
@@ -232,7 +234,7 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Pr
         }
     }
     for &provider in &candidates {
-        if provider_available(ctx, seat.agent, provider.word())? {
+        if draws_now(ctx, provider)? {
             return Ok(provider);
         }
     }
@@ -242,22 +244,9 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Pr
         .ok_or_else(|| invalid("no image was drawn: no provider supports image generation"))
 }
 
-fn provider_available(ctx: &ExecCtx, agent: AccountNumber, provider: &str) -> Result<bool, Error> {
-    let ask = model_contract::Query::AvailabilityFor {
-        provider: provider.to_owned(),
-        capability: model_contract::Capability::Image,
-        usage: model_contract::UsageCheck::Known,
-    };
-    let reply = crate::readers::query::<model_contract::Query, model_contract::Reply>(
-        ctx,
-        agent,
-        model_contract::PROGRAM,
-        &ask,
-    )?;
-    Ok(matches!(
-        reply,
-        model_contract::Reply::AvailabilityFor(model_contract::Availability::Available(count)) if count > 0
-    ))
+fn draws_now(ctx: &ExecCtx, provider: Provider) -> Result<bool, Error> {
+    let answering = answering(ctx, provider.word(), Some(Capability::Image))?;
+    Ok(matches!(answering, Answering::Now(_)))
 }
 
 fn turn_model(
@@ -358,7 +347,7 @@ fn drawing(
     ctx: &ExecCtx,
     service: String,
     model: String,
-    (line, delivery): (Vec<u8>, model_contract::Delivery),
+    (line, delivery): (Vec<u8>, Delivery),
     args: GenerateArgs,
     given: Vec<Pictured>,
 ) -> Result<Run, Error> {
@@ -402,9 +391,9 @@ fn drawing(
     let turn = serde_json::to_vec(&turn).expect("a turn is JSON");
     let line = [line.as_slice(), b"turn"].concat();
     let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
-    let request = model_contract::Op::RequestFor {
+    let request = model_trait::Request {
         provider: service.clone(),
-        capability: model_contract::Capability::Image,
+        needs: Some(Capability::Image),
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
         delivery,

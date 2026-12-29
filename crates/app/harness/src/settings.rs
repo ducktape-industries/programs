@@ -3,7 +3,7 @@
 //! left out of the row and read from the copy there.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use files_contract::client;
+use files_trait::{Found, Snapshot, file_at};
 use store::Map;
 
 use crate::config::{Config, Malformed, PromptConfig};
@@ -29,7 +29,7 @@ fn front(bytes: &[u8]) -> Result<PromptConfig, Malformed> {
 
 pub(crate) fn keep(ctx: &ExecCtx, path: &str) -> Result<(), Error> {
     let path = path.to_owned();
-    let Some((_, file)) = client::file_at(ctx, &path, None)? else {
+    let Some(Found { file, .. }) = file_at(ctx, &path, None)? else {
         return Ok(());
     };
     let is_kept = READ.get(ctx, &path)?.is_some_and(|read| read.file == file);
@@ -46,10 +46,12 @@ pub(crate) fn keep(ctx: &ExecCtx, path: &str) -> Result<(), Error> {
 pub(crate) fn read(
     ctx: &QueryCtx,
     path: &str,
-) -> Result<(BlobId, Result<PromptConfig, Malformed>), Error> {
-    let named = client::file_at(ctx, path, None)?;
+) -> Result<(Snapshot, Result<PromptConfig, Malformed>), Error> {
+    let named = file_at(ctx, path, None)?;
     match (named, READ.get(ctx, &path.to_owned())?) {
-        (Some((snapshot, file)), Some(read)) if read.file == file => Ok((snapshot, read.said)),
+        (Some(Found { snapshot, file }), Some(read)) if read.file == file => {
+            Ok((snapshot, read.said))
+        }
         _ => {
             let (snapshot, bytes) = copies::read(ctx, path, None)?;
             Ok((snapshot, front(&bytes)))

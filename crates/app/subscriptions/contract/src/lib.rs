@@ -7,8 +7,9 @@ pub use abi::AccountNumber;
 use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::{Env, ProgramId};
-use program::{Error, QueryCtx};
 pub use store::{PageRequest, PageResponse};
+pub use subscriber_trait::{Announcement, canonical, lineage, program_of, spelled, under};
+pub use subscriptions_trait::{Announced, Went};
 
 pub const PROGRAM: &str = "ducktape-industries/subscriptions";
 
@@ -17,121 +18,6 @@ pub const ROLE: &str = "subscriptions";
 /// What this program's own screen, Now, says it shows, and so the name every link to it holds. The
 /// app looks for a window of it, open or closed, under this name alone.
 pub const NOW: &str = "now";
-
-pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
-    env.role(ROLE).ok().cloned()
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Announced {
-    pub addresses: Vec<String>,
-    pub kind: String,
-    pub by: Option<AccountNumber>,
-    pub text: String,
-    pub settles: bool,
-    pub asks: bool,
-    pub closed: bool,
-    pub related: Vec<String>,
-    pub event: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Announcement {
-    pub n: u64,
-    pub addresses: Vec<String>,
-    pub kind: String,
-    pub by: Option<AccountNumber>,
-    pub height: u64,
-    pub text: String,
-    pub settles: bool,
-    pub asks: bool,
-    pub closed: bool,
-    pub related: Vec<String>,
-    pub event: Vec<u8>,
-}
-
-/// How something one party asked another for goes (README, "What was asked for").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Went {
-    /// It was asked for, and whoever asked waits.
-    Asked,
-    /// Whoever does it took it up, again each time it changes hands.
-    Started,
-    /// Whoever asked has what they asked for or an answer to it, a no and a red test included.
-    Ended,
-    /// It is over and could not be done.
-    Errored,
-    /// Whoever asked took it back, or nobody needs it any more.
-    Withdrawn,
-}
-
-impl Went {
-    pub const ALL: [Went; 5] = [
-        Went::Asked,
-        Went::Started,
-        Went::Ended,
-        Went::Errored,
-        Went::Withdrawn,
-    ];
-
-    pub fn of(kind: &str) -> Option<Went> {
-        Went::ALL.into_iter().find(|went| went.word() == kind)
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Went::Asked => "asked",
-            Went::Started => "started",
-            Went::Ended => "ended",
-            Went::Errored => "errored",
-            Went::Withdrawn => "withdrawn",
-        }
-    }
-
-    pub fn is_over(self) -> bool {
-        match self {
-            Went::Asked | Went::Started => false,
-            Went::Ended | Went::Errored | Went::Withdrawn => true,
-        }
-    }
-
-    pub fn at(self, address: String, text: String) -> Announced {
-        Announced {
-            addresses: vec![address],
-            kind: self.word().to_owned(),
-            by: None,
-            text,
-            settles: self.is_over(),
-            asks: false,
-            closed: self.is_over(),
-            related: Vec::new(),
-            event: Vec::new(),
-        }
-    }
-}
-
-impl Announcement {
-    pub fn payload(deliver: &[u8], activity: &Announcement) -> Vec<u8> {
-        let mut payload = deliver.to_vec();
-        payload.extend(abi::encode(activity));
-        payload
-    }
-
-    pub fn program(&self) -> Option<String> {
-        self.addresses.first().and_then(|first| program_of(first))
-    }
-
-    pub fn reaches(&self, address: &str) -> bool {
-        let above = self.addresses.iter().filter_map(|at| lineage(at));
-        above.flatten().any(|named| named == address)
-    }
-
-    pub fn concerns(&self, address: &str) -> bool {
-        let related = self.related.iter().filter_map(|named| lineage(named));
-        let related_reaches = related.flatten().any(|named| named == address);
-        self.reaches(address) || related_reaches
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Newest {
@@ -149,37 +35,6 @@ pub struct Newest {
 pub struct Undelivered {
     pub activity: Announcement,
     pub refusal: String,
-}
-
-pub fn spelled(address: &str) -> Option<String> {
-    let (program, tail) = ducklink::parts(address)?;
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(&program, &tail)
-}
-
-pub fn lineage(address: &str) -> Option<Vec<String>> {
-    let (program, tail) = ducklink::parts(address)?;
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    (0..=tail.len())
-        .map(|depth| ducklink::path(&program, &tail[..depth]))
-        .collect()
-}
-
-pub fn program_of(address: &str) -> Option<String> {
-    ducklink::program_of(address)
-}
-
-pub fn canonical(ctx: &QueryCtx, address: &str) -> Result<Option<String>, Error> {
-    match ducklink::program_of(address) {
-        Some(program) => Ok(under(address, &ctx.runs_as(&program)?)),
-        None => Ok(None),
-    }
-}
-
-pub fn under(address: &str, program: &str) -> Option<String> {
-    let (_, tail) = ducklink::parts(address)?;
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(program, &tail)
 }
 
 #[derive(
@@ -222,7 +77,7 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Subscribers(PageResponse<ProgramId>))]
-    #[tool_query(description = "The programs subscribed to exactly this address, a page at a time. Those subscribed above it hear it too, so ask the addresses above as well.", example = examples::subscribers)]
+    #[tool_query(description = "The programs subscribed to exactly this address, a page at a time, and with the first page those that asked for it by a role its program fills now, whichever program fills it. Those subscribed above it hear it too, so ask the addresses above as well.", example = examples::subscribers)]
     Subscribers { address: String, page: PageRequest } = 0,
     #[ask(Reply::Undelivered(PageResponse<Undelivered>))]
     #[tool_query(description = "The activities a subscriber refused, oldest first, a page at a time, each with its refusal; none is sent again. One that only some may read says its number, its kind, its block and the refusal alone.", example = examples::undelivered)]

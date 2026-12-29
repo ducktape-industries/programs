@@ -3,7 +3,7 @@
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
-use crate::rules::index_history_page;
+use crate::rules::{self, index_history_page, waits_on_a_vote};
 use crate::state::ANSWERED;
 use crate::{Op, PageRequest};
 
@@ -18,6 +18,14 @@ pub(crate) const MOVES: &[Move] = &[Move::new("answers by account", |ctx, after|
     index_history_page(ctx, &page(after, 50))
 })
 .refilling(&[ANSWERED.table()])];
+
+/// A request asked of an earlier build waits on a vote whose end that build was told by an op.
+pub(crate) fn hear_the_votes(ctx: &ExecCtx) -> Result<(), Error> {
+    match waits_on_a_vote(ctx)? {
+        true => rules::hear_the_votes(ctx),
+        false => Ok(()),
+    }
+}
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

@@ -3,6 +3,7 @@
 //! conversations opens by asking task's hooks (README.md).
 mod attributed;
 mod brief;
+mod by_trait;
 mod discussed;
 mod filed;
 mod finished;

@@ -433,6 +433,11 @@
               9,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1403,6 +1408,21 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              6230121910926079446,
+              "sessions",
+              "()"
+            ]
+          ]
         }
       }
     ],

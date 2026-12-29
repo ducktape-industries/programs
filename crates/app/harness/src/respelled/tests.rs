@@ -62,6 +62,7 @@ fn record(root_key: String) -> Record {
 fn rows_kept_under_chats_kept_name_move_to_the_key_harness_reads_now_and_nothing_else_moves() {
     let host = chat_renamed();
     let ctx = host.exec(MockHost::env("harness"));
+    crate::place_names::taken(&ctx).unwrap();
     let last = crate::posted::LAST_ANSWERED;
     let answers = crate::answering::ANSWERS;
     last.put(&ctx, &(kept_as_chat(), Some(4)), &(TECH, 5));

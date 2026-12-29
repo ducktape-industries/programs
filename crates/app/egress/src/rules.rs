@@ -657,6 +657,12 @@ pub(crate) async fn request(
     halo_queue::hold(ctx, id, &parts)
 }
 
+pub(crate) async fn withdraw(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
+    halo_queue::withdraw_delivering(ctx, &delivery)
+        .await
+        .map(drop)
+}
+
 pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     match answer {
         Answer::Output(output) => {

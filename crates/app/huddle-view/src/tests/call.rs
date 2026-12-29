@@ -6,9 +6,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use ::program::{Cause, Env, MockHost, Program};
+use ::program::{Cause, Env, Error, MockHost, Principal, Program, QueryCtx};
 use huddle::{Huddle as Calls, Op};
 use identity_contract::mock::{HostIdentity as _, Roster};
+use resource_trait::{Access, Described, Posting, Resources, To, What};
 use view::methods::{
     ChainHeads, ChainTx, Haptic, Head, HostHaptic, HostRandom, HostRoute, HostSession, HostUnfloat,
     LiveAnnounce, LiveMode, LiveTrack, LiveTracks, Located, LowerHostCard, NamedChanges,
@@ -103,33 +104,50 @@ fn line(touch: bool) -> Line {
     seated(ME, MockHost::default(), Rc::new(Cell::new(1_000)), touch)
 }
 
-/// Chat as the huddle program asks it where a call is held: each direct
-/// room members-only with its two peers seated, every other room open.
+/// Chat as the huddle program asks it who may post where a call is held: in a direct room its two
+/// peers, in every other room anyone.
 struct Rooms;
 
 impl Program for Rooms {
     const NAME: &'static str = chat::PROGRAM;
     type Op = ();
-    type Query = chat::Query;
-    type Reply = chat::Reply;
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Rooms: resource_trait));
 
-    fn query(
-        _ctx: &::program::QueryCtx,
-        query: chat::Query,
-    ) -> Result<chat::Reply, ::program::Error> {
-        Ok(match query {
-            chat::Query::Channel { channel_id } => chat::Reply::Channel(Some(room(&channel_id))),
-            chat::Query::Seated {
-                principal,
-                channel_ids,
-            } => chat::Reply::Seated(
-                channel_ids
-                    .into_iter()
-                    .filter(|channel| peers_hold(channel, &principal))
-                    .collect(),
-            ),
-            other => panic!("huddle asked chat {other:?}"),
-        })
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Resources for Rooms {
+    fn access(_: &QueryCtx, _: &str, id: &str) -> Result<Option<Access>, Error> {
+        let posting = match chat::dm_peers(id) {
+            Some(_) => Posting::Asked,
+            None => Posting::Anyone,
+        };
+        Ok(Some(Access {
+            posting,
+            ..Access::OPEN
+        }))
+    }
+
+    fn admits(
+        _: &QueryCtx,
+        _: &str,
+        id: &str,
+        _: To,
+        mut who: Vec<Principal>,
+    ) -> Result<Vec<Principal>, Error> {
+        if let Some((low, high)) = chat::dm_peers(id) {
+            who.retain(|one| [low, high].map(Principal::Account).contains(one));
+        }
+        Ok(who)
+    }
+
+    fn describe(_: &QueryCtx, _: What) -> Result<Option<Described>, Error> {
+        Ok(None)
     }
 }
 
@@ -150,30 +168,6 @@ fn sealed_group() -> conversations::Group {
         behind: false,
         seated: Vec::new(),
     }
-}
-
-fn room(id: &str) -> chat::ChannelInfo {
-    let post_policy = match chat::dm_peers(id) {
-        Some(_) => chat::PostPolicy::MembersOnly,
-        None => chat::PostPolicy::Open,
-    };
-    chat::ChannelInfo {
-        channel: chat::ChannelRow {
-            id: id.into(),
-            name: id.into(),
-            created_at: 0,
-            post_policy,
-            owner: chat::Principal::Root,
-            archived: false,
-        },
-        meta: Default::default(),
-    }
-}
-
-fn peers_hold(channel: &str, principal: &chat::Principal) -> bool {
-    chat::dm_peers(channel).is_some_and(|(low, high)| {
-        *principal == chat::Principal::Account(low) || *principal == chat::Principal::Account(high)
-    })
 }
 
 const VOICE_RUNS_AS: &str = "ducktape-industries/voices";

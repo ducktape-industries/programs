@@ -2,7 +2,7 @@
 //! page the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; whether a page is one account's alone; and who has written each page.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid};
-use hierarchy_contract::keeping::{self, Keeper};
+use personal_trait::keeping::Keeper;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{KEEPERS, PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
@@ -17,10 +17,15 @@ pub(crate) fn shown(ctx: &QueryCtx, page: PageId) -> Result<bool, Error> {
 }
 
 pub(crate) fn asked_by_its_conversation(ctx: &QueryCtx, page: PageId) -> Result<bool, Error> {
-    match ctx.sent_by_program(conversations_contract::PROGRAM)? {
+    match messaging_trait::asks(ctx)? {
         true => Ok(true),
         false => shown(ctx, page),
     }
+}
+
+/// Who reads and writes at a page's conversation is told to any program, which keeps to it.
+pub(crate) fn tells_its_readers(ctx: &QueryCtx, page: PageId) -> Result<bool, Error> {
+    Ok(resource_trait::asked_by_a_program(ctx) || shown(ctx, page)?)
 }
 
 pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
@@ -124,19 +129,17 @@ fn brings_back(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     }
 }
 
-pub(crate) fn keep(ctx: &ExecCtx) {
-    let alone = Query::Alone {
-        rest: String::new(),
-        account: 0,
-    };
-    let kept = Op::Kept {
-        rest: String::new(),
-    };
-    keeping::keep(ctx, &alone, &Reply::Alone(false), &kept);
+pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
+    let owner = KEEPERS.owner_there(ctx, rest)?;
+    kept_for(ctx, rest, owner)
 }
 
-pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
-    if let Some(page) = KEEPERS.told(ctx, rest)? {
+pub(crate) fn kept_for(
+    ctx: &ExecCtx,
+    rest: &str,
+    owner: Option<AccountNumber>,
+) -> Result<(), Error> {
+    if let Some(page) = KEEPERS.told(ctx, rest, owner) {
         crate::discussed::retell(ctx, page);
         crate::people::refresh(ctx, page)?;
     }
@@ -159,13 +162,20 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
     let Ok(page) = rest.parse::<PageId>() else {
         return Ok(false);
     };
+    let is_answered = personal_trait::is_by_the_hierarchy(ctx)? || shown(ctx, page)?;
+    match is_answered {
+        true => is_alone(ctx, rest, account),
+        false => Ok(false),
+    }
+}
+
+pub(crate) fn is_alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Result<bool, Error> {
+    let Ok(page) = rest.parse::<PageId>() else {
+        return Ok(false);
+    };
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(false);
     };
-    let is_answered = keeping::asked_by_the_workspace(ctx)? || shown(ctx, page)?;
-    if !is_answered {
-        return Ok(false);
-    }
     if row.by != account {
         return Ok(false);
     }

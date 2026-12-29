@@ -188,9 +188,9 @@ async fn sent(
         rollback: false,
     };
     let writes = vec![write];
-    let chunks = crate::taken::chunks(ctx, &writes)?;
+    let chunks = crate::tools::taken::chunks(ctx, &writes)?;
     let wrote = written(ctx, carried.agent, thread, call, at, writes).await?;
-    crate::taken::end_custody(ctx, carried.agent, chunks).await?;
+    crate::tools::taken::end_custody(ctx, carried.agent, chunks).await?;
     Ok(answered(ctx, &carried.program, &payload, &wrote.output))
 }
 

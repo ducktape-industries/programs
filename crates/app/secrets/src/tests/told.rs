@@ -1,24 +1,26 @@
 //! What a reader and an owner are told, once each, in which words, and until when.
-use notifications_contract::{Notice, Strength, Words};
+use attribution::Notice;
+use notifications_trait::Strength;
+use notifier_trait::Words;
 
 use super::*;
 
 fn notices(world: &World, recipient: u64) -> Vec<Notice> {
-    let query = notifications_contract::Query::LiveNotices {
+    let query = attribution::Query::LiveNotices {
         recipient,
-        page: notifications_contract::PageRequest::first(8),
+        page: attribution::PageRequest::first(8),
     };
     match world.chain.query(NOTICES, &query).unwrap() {
-        notifications_contract::Reply::Notices(page) => page.items,
+        attribution::Reply::Notices(page) => page.items,
         other => panic!("{other:?}"),
     }
 }
 
 fn words(world: &World, notice: &Notice) -> Words {
     let seq = notice.change.seq;
-    let query = notifications_contract::Query::Worded { seq };
+    let query = attribution::Query::Worded { seq };
     let read = world.chain.query(NOTICES, &query).unwrap();
-    let notifications_contract::Reply::Worded(Some(worded)) = read else {
+    let attribution::Reply::Worded(Some(worded)) = read else {
         panic!("Worded answers the notice");
     };
     worded.words.expect("secrets words its notices")
@@ -51,8 +53,8 @@ fn says_a_key_left(world: &World, account: u64) {
     world.chain.submit(role, PROGRAM, &op).unwrap();
 }
 
-fn announcement(program: &str, event: Vec<u8>) -> subscriptions_contract::Announcement {
-    subscriptions_contract::Announcement {
+fn announcement(program: &str, event: Vec<u8>) -> subscriber_trait::Announcement {
+    subscriber_trait::Announcement {
         n: 1,
         addresses: vec![ducklink::path(program, &["account", "32"]).unwrap()],
         kind: identity_contract::OPENERS_LEFT_KIND.into(),
@@ -200,12 +202,12 @@ fn more_secrets_than_a_page_are_told_of_a_page_a_block() {
     world.leaves(ALICE, 1);
     says_a_key_left(&world, ALICE);
     world.blocks(3);
-    let query = notifications_contract::Query::LiveNotices {
+    let query = attribution::Query::LiveNotices {
         recipient: ALICE,
-        page: notifications_contract::PageRequest::first(100),
+        page: attribution::PageRequest::first(100),
     };
     let read = world.chain.query(NOTICES, &query).unwrap();
-    let notifications_contract::Reply::Notices(told) = read else {
+    let attribution::Reply::Notices(told) = read else {
         panic!("LiveNotices answers notices");
     };
     assert_eq!(told.items.len() as u64, many);
@@ -215,14 +217,10 @@ fn more_secrets_than_a_page_are_told_of_a_page_a_block() {
 fn the_program_hears_identity_from_its_first_block() {
     let world = World::new();
     world.chain.init(PROGRAM, &()).unwrap();
-    let address = ducklink::path(identity_contract::PROGRAM, &[]).unwrap();
-    let deliver = crate::waiting::announced_as();
-    let hears = subscriptions_contract::Op::SubscribeToPublic {
-        address,
-        deliver: deliver.clone(),
+    let identity = Place::Role {
+        role: abi::role::IDENTITY.into(),
+        tail: Vec::new(),
     };
-    assert_eq!(sent(), [Sent::Heard(hears)]);
-    let activity = announcement(identity_contract::PROGRAM, Vec::new());
-    let handed = [deliver, abi::encode(&activity)].concat();
-    assert_eq!(handed, abi::encode(&Op::Announced(activity)));
+    let hears = Sent::Subscribed(identity, Hears::WhatAnyoneMayRead);
+    assert_eq!(sent(), [hears]);
 }

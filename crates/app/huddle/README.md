@@ -73,7 +73,7 @@ huddle asks chat's `Channel` and `Seated` whether an account may post at a place
 Who may post there is the room's to say, so huddle does not keep the answer
 it had at Join. From the first call held in a room to the end of the last it
 subscribes at the subscriptions role to the room's conversation
-(`heard.rs`), where conversations announces (kind `access`) when
+(`heard.rs`), where whatever fills the `messaging` role announces (kind `access`) when
 the room lets an account go, is archived or changes who may post; the role
 hands that to huddle as Announced, which nobody else may send. Everyone
 the change may concern who is in a call held there, its caller too, is then
@@ -231,31 +231,30 @@ you is through before it says a word: a muted person sends nothing.
 ## What the notifications role is told
 
 Each ask is reported to the program seated at the `notifications` role, in
-the interface `crates/app/attribution/contract` holds, as the object of kind
+the role's trait (`crates/traits/notifications`), as the object of kind
 `ask` and id `<call>:<account>`: a ring to the account rung, for the reason
 `ring` at strength ring; a let in to the account let in, for the reason `in`
 at strength alert; a knock to every account joined in the call, for the
 reason `knock` at strength alert, by the knocker, and reported again as
 people join and leave. When the ask ends, the same object is reported with no
-one, which withdraws the notice. huddle asks the role the object's revision
-(`Relations`) and reports the next, once for an object in a frame. Asking is
+one, which withdraws the notice. Asking is
 refused if the role refuses its report, since an ask no one is told of is not
 asked. A knock reported again as people join and leave, and an ask's end, are
 already so: the op stands whatever the role answers, so nobody is kept in a
 call by who is told of it. On a network that seats no program at the role
 huddle reports nothing.
 
-Each notice's words are here too (`told::words`, answered to the role as `Words { change }`): a ring
+Each notice's words are here too (`told::words`, answered to the role as `Notifier::words`): a ring
 is `<caller> is calling`, with how many are asked in when more than two, and carries the call's link,
 which answers it, and the link that leaves the call; a knock is `<knocker> is asking to join`; a let
 in is `You were let into <caller>'s call`. huddle-view draws the same words from the same functions
 and posts no notice: sidebar's notifier raises each on a desktop, and push wakes a phone for it.
 
-`Label` answers conversations, for an ask that stands, what is asked (a ring as
+`Label` answers, for an ask that stands, what is asked (a ring as
 `Huddle with <n> people`, a knock as `Asking to join your Huddle`, a let in
 as `You were let into the Huddle`) and the call's link path; null once the
-ask ended. huddle registers that hook with conversations in its init and again
-as its code is upgraded.
+ask ended. Nothing of huddle's is a place people post at, so it implements no
+`resource`, and `Discussable` always answers null.
 
 ## A device that did not start
 

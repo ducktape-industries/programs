@@ -87,7 +87,6 @@ code = "compute.wasm"
 [[programs]]
 id = "ducktape-industries/forge-ci"
 code = "forge-ci.wasm"
-params = "forge-ci.params"
 
 [[programs]]
 id = "ducktape-industries/model"

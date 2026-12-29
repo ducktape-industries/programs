@@ -1,5 +1,5 @@
 //! The activity notice a new message at a part of a resource leaves in the conversation one part
-//! above it, as the message's author, when the resource's program turned `NotifyParent` on: no
+//! above it, as the message's author, where the resource's program says so: no
 //! subject, so it reads as its link, the message's path on the reader's own chain.
 use ::program::{Error, ExecCtx};
 pub(crate) use conversations_contract::{ACTIVITY, activity_id};
@@ -14,7 +14,7 @@ pub(crate) fn tell(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let Some((_, above)) = child.anchor.split_last() else {
         return Ok(());
     };
-    if !crate::opened::is_on(ctx, &child.resource.program, Switch::NotifyParent)? {
+    if !crate::asked::has(ctx, &child.resource, Switch::NotifyParent)? {
         return Ok(());
     }
     let program = ctx.env().program.to_string();

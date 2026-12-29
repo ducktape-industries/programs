@@ -240,9 +240,8 @@ command that makes them again.
   `PLACES` names in a pack blob (the pack, the entry's byte range, its kind and
   size, and a delta's base oid) or, with no row there, the blob whose id is its oid
   (`src/objects.rs`, "What forge holds").
-- Each change has its own conversation in conversations, at kind `change` and id
-  `<repo>:<n>` (see "A change's conversation"): forge registers its changes there and
-  leaves each thing that happens to a change there as a notice. The same events are
+- Each change has its own conversation, at kind `change` and id `<repo>:<n>` (see "A change's
+  conversation"), kept by whatever fills the `messaging` role: forge leaves each thing that happens to a change there as a notice. The same events are
   announced at the subscriptions role (see "Announced").
 - forge runs no checks. The program in the role `ci` does: forge tells it what happened, and it
   reports what it found as commit statuses (see "What a CI program uses").
@@ -1006,18 +1005,20 @@ its new heads too.
 
 ## A change's conversation
 
-A change's conversation is the resource `<forge>/change/<repo>:<n>` in conversations
+A change's conversation is the resource `<forge>/change/<repo>:<n>`
 (`change_conversation`, read back by `change_named`); `Conversation { repo, n }` answers it, null
-where there is no such change. forge registers its changes with conversations with `Register`
-(in its `init`, and again as its code is upgraded), naming three
-hooks: `Link { tail }` answers the change a change link names (Link previews), `Discussable { kind, id }` answers anyone reading and posting for a change that exists,
-null otherwise, and `Label { kind, id }` its title `<repo> #<n>: <title>` and path
-`[<repo>, change, <n>]`, read live, so a new title needs no step of its own. A change's
-conversation stays open once it merges or closes.
+where there is no such change. Whoever keeps the network's conversations asks forge of it by the
+`resource` trait (`src/conversation.rs`): `access`, that anyone reads and posts at a change that
+exists; `admits`, where a change's reviewers are not let `Answer` what a person says there to nobody
+by name, since they answer what they were asked to review; and `describe`, the title
+`<repo> #<n>: <title>` and path `[<repo>, change, <n>]`, read live, so a new title needs no step of
+its own, and the change a change link names (Link previews). A change's
+conversation stays open once it merges or closes. `Discussable`, `Label` and `Link` answer the same
+to a program built before the trait.
 
-With each event below it also tells conversations, in the op that made the event:
+With each event below it also tells the `messaging` role, in the op that made the event:
 
-| event | `Follow` | notice group | status | detail | concerns |
+| event | who takes part from then on (`Changed { Joined }`) | notice group | status | detail | concerns |
 |---|---|---|---|---|---|
 | `Opened` | the author and the reviewers | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when nobody but its author is asked | the reviewers; or, when nobody but its author is asked and its author may not push to the repository, the repository's owners; and each account its body mentions |
 | `Head` | | `head <repo> <n>` | Running | `new head <oid>` | the reviewers |
@@ -1034,7 +1035,7 @@ the accounts of the party ownership records as the repository's owner now (`src/
 every member of a group. The `owner` in `Repo` stays the account that created it and is not asked.
 The validators' vote has no account, so a repository it owns tells no one.
 
-Each notice is a `Notify` at the change's address with kind `change` (`NOTICE`), subject
+Each notice is a `Post` at the change's address with kind `change` (`NOTICE`), subject
 `<repo> #<n>: <title>`, link `<forge>/<repo>/change/<n>`, message id `<forge>:notice-<k>` (`k`
 counts forge's notices, `NOTICES`), and `by` the account that acted, which is never among the
 concerns. A notice's `text` opens with a tag (`<@N>`) of each account the event hands the next
@@ -1042,26 +1043,25 @@ move to, whoever acted left out: the reviewers of an `Opened` change or a review
 change's author for an approval or a change request; a comment, a new head, a merge, a close and
 a leave tag no one. A review's notice carries its body and each line comment as `text` after
 that tag. A mention is a
-`<@N>` as conversations reads it (`parse_message`, `attributed::mentioned`): one inside code
-is none, and one of a number no account holds (identity contract `RequireAccount::holds_account`,
-the check conversations' `require_account` is built on) is dropped, so it never makes
-conversations refuse the notice. A new head and a
+`<@N>` as the `messaging` trait reads it (`parse_message`, `mentioned`): one inside code
+is none, and one of a number no account holds (identity contract `RequireAccount::holds_account`)
+is dropped, so it never has the notice refused. A new head and a
 request are posted only when they concern someone besides that account. A change that leaves
-its line because it closed or merged is told by that `Closed` or `Merged` notice alone. Every op forge sends
-conversations is `Reply::Wanted`: a refusal never fails forge's write.
+its line because it closed or merged is told by that `Closed` or `Merged` notice alone. A refusal of
+any of it never fails forge's write (`try_post`, `try_changed`).
 
 
 ## Review requests at the notifications role
 
 With each `Opened`, `Edited`, `Reviewed`, `Head`, `Closed` and `Merged` event forge works out the
 accounts the change still asks to review it, as `ReviewRequests` reads them: its reviewers while
-it is open, less each one whose newest review covers its current source head. When that set
-differs from the one that program holds for the change (its `Relations`), forge reports it, at
-the next revision, to the program seated at the `notifications` role, in the interface `crates/app/attribution/contract` holds: the object
+it is open, less each one whose newest review covers its current source head. forge reports that
+set to the program seated at the `notifications` role, by its trait (`crates/traits/notifications`),
+where a set that stands already changes nothing: the object
 of kind `change` and id `<repo>:<n>`, the change itself, each asked account for the reason
 `review`, by whoever made the event, at the strength of that actor (`Strength::of_act_by(actor, true)`: a review an account asks for alerts, forge's
 own is quiet). So a reviewer's notice stands while the review is owed, is withdrawn as they
-review the head or the change closes or merges, and is raised again by a new head. `Words { change }`
+review the head or the change closes or merges, and is raised again by a new head. `Notifier::words`
 words it for the role: `<author> asks for your review`, with the change's repository, number and
 title, opening the change. The
 report is `Reply::Wanted` and a refused `Relations` tells nothing, so a program at the role that
@@ -1388,7 +1388,8 @@ A missing or unsupported target returns no label. Labels are plain text for the 
 reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state,
 `[repo, "change", number, seq]` for the message `seq` of the change's conversation (`change_message_link`), labelled by
-its author and words, a program's own notice by its words alone, under the change's name (conversations' README, Link previews),
+its author and words, a program's own notice by its words alone, under the change's name
+(`messaging_trait::linked_message_label`),
 and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`, `check_link`),
 labelled by its repository, short commit and context whether or not the check reported yet, so a wait on it reads.
 A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its file's name and its lines.
@@ -1396,9 +1397,9 @@ A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its 
 `LinkStandings { paths, page }` answers how the changes those same paths name stand, the
 link_standings contract (`store::standings`): merged or closed, or open and waiting on whoever
 moves next: its checks while it is in its merge line, else the first of its reviewers it still asks for
-a review (the ones `ReviewRequests` lists it for), else its author. `Link { tail }` is the hook by which
-conversations learns the change a change link names, and the message where it names one, so harness finds the
-conversations bound to it from a link (`StandingAt`).
+a review (the ones `ReviewRequests` lists it for), else its author. `describe` of the `resource` trait says which
+change a change link names, and the message where it names one, so an agent runner finds the conversations bound
+to it from a link.
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. A code link

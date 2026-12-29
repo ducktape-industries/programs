@@ -1,6 +1,7 @@
 //! What a vote that passed left out, and who is told of it.
 use ::program::{ExecCtx, MockChain, QueryCtx};
-use notifications_contract::{Op as Notifies, Reason, Report, Strength, Words};
+use notifications_trait::{Report, Strength};
+use notifier_trait::{Reason, Words};
 use store::Map;
 use store::labels::LinkPreviews;
 use store::standings::{LinkStandings, Stage};
@@ -19,14 +20,13 @@ struct Feed;
 
 impl Program for Feed {
     const NAME: &'static str = FEED;
-    type Op = Notifies;
+    type Op = ();
     type Query = ();
     type Reply = Vec<Report>;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Feed: notifications_trait));
 
-    fn execute(ctx: &ExecCtx, op: Notifies) -> Result<(), Error> {
-        if let Notifies::ReportWorded { report, .. } = op {
-            HEARD.put(ctx, &report.revision, &report);
-        }
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
@@ -39,8 +39,25 @@ impl Program for Feed {
     }
 }
 
+impl notifications_trait::Notifications for Feed {
+    fn report(ctx: &ExecCtx, reports: Vec<notifications_trait::Report>) -> Result<(), Error> {
+        for report in reports {
+            let next = HEARD.all(ctx)?.len() as u64;
+            HEARD.put(ctx, &next, &report);
+        }
+        Ok(())
+    }
+
+    fn concerned(
+        _: &QueryCtx,
+        _: notifier_trait::Object,
+    ) -> Result<Vec<notifications_trait::Relation>, Error> {
+        Ok(Vec::new())
+    }
+}
+
 fn network_with_notices() -> MockChain {
-    let roles = MockHost::roles_and(roles(), notifications_contract::ROLE, FEED);
+    let roles = MockHost::roles_and(roles(), notifications_trait::NAME, FEED);
     let mut chain = seats_programs(network_of(roles));
     chain.seat::<Feed>(FEED);
     chain

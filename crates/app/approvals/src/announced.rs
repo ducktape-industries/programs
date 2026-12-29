@@ -3,7 +3,7 @@
 //! block, so nobody who hears of it can undo it.
 use ::program::ExecCtx;
 use scheduler_contract::run_apart;
-use subscriptions_contract::{Announced, Op, Went, seated};
+use subscriptions_trait::{Announced, Went, announcement};
 
 use crate::rules::how_it_stands;
 use crate::{AccountNumber, Approval, State};
@@ -27,9 +27,6 @@ pub(crate) fn moved(
     let Some(went) = went(before, now) else {
         return;
     };
-    let Some(subscriptions) = seated(ctx.env()) else {
-        return;
-    };
     let Some(address) = ducklink::path(&ctx.env().program, &[&now.n.to_string()]) else {
         return;
     };
@@ -37,5 +34,7 @@ pub(crate) fn moved(
         by: Some(actor),
         ..went.at(address, how_it_stands(now))
     };
-    run_apart(ctx, subscriptions, abi::encode(&Op::Announce(announced)));
+    if let Some((subscriptions, announce)) = announcement(ctx, announced) {
+        run_apart(ctx, subscriptions, announce);
+    }
 }

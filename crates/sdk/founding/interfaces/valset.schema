@@ -2202,6 +2202,11 @@
               20,
               "TakenOut",
               "Op__TakenOut"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -5594,10 +5599,6 @@
                 "()"
               ],
               [
-                "reports",
-                "u64"
-              ],
-              [
                 "asked/",
                 "Asked"
               ],
@@ -5708,6 +5709,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ]
+          ]
         }
       }
     ],
@@ -6172,6 +6188,10 @@
               ],
               [
                 "newest ask of a kind let go",
+                "()"
+              ],
+              [
+                "number of the last report let go",
                 "()"
               ]
             ]

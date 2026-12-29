@@ -22,8 +22,10 @@ impl Program for Town {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [Table] = &[
         table_at::<wire::PlayerRow>(wire::PLAYER_PREFIX),
-        sessions_contract::turns::TABLE,
+        sessions_trait::turns::TABLE,
     ];
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

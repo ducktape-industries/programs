@@ -9,9 +9,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # a version's record checked against the bytes sent and answered in it
 borsh-json = { workspace = true }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../program" }
-serde_json = { workspace = true }
-# a version is the sha256 of its record
-sha2 = { workspace = true }
+records = { path = "../records" }

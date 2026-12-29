@@ -2,7 +2,7 @@
 //! release another network tells is fetched, Set and read back as each of them has it.
 use ::program::{ExecCtx, MockChain, NetworkId, Origin, Program, QueryCtx};
 use crosspond::Crosspond;
-use crosspond_contract::{CertificateKind, Relay};
+use crosspond::{CertificateKind, Relay};
 use identity_contract::mock::Profiles as _;
 use programs::{Genesis, Holder, NOTICE, Programs};
 use protocol::{Delivered, Envelope};
@@ -21,16 +21,31 @@ struct Notices;
 
 impl Program for Notices {
     const NAME: &'static str = ATTRIBUTION;
-    type Op = notifications_contract::Op;
+    type Op = ();
     type Query = ();
     type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Notices: notifications_trait));
 
-    fn execute(_: &ExecCtx, _: notifications_contract::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
+    }
+}
+
+impl notifications_trait::Notifications for Notices {
+    fn report(_: &ExecCtx, _: Vec<notifications_trait::Report>) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn concerned(
+        _: &QueryCtx,
+        _: notifier_trait::Object,
+    ) -> Result<Vec<notifications_trait::Relation>, Error> {
+        Ok(Vec::new())
     }
 }
 
@@ -132,7 +147,7 @@ fn founded() -> MockChain {
     chain.init("programs", &genesis).unwrap();
     chain.init(CROSSPOND, &HERE_NETWORK).unwrap();
     chain.init(PROGRAM, &()).unwrap();
-    let open = crosspond_contract::Op::Open {
+    let open = crosspond::Op::Open {
         network: THERE_NETWORK,
         name: "there".into(),
         epoch_length: 4,
@@ -144,7 +159,7 @@ fn founded() -> MockChain {
     let opened = vote(&chain, CROSSPOND, &open);
     assert_eq!(abi::decode::<u64>(&opened).unwrap(), OPENED);
     crosspond_rig::halo::place(&chain, HALO);
-    let halos = crosspond_contract::Op::Halos {
+    let halos = crosspond::Op::Halos {
         halos: vec![Relay {
             key: HALO.to_vec(),
             at: String::new(),
@@ -293,15 +308,15 @@ fn stands(chain: &MockChain, n: u64) -> State {
     }
 }
 
-fn by_halo(chain: &MockChain, op: &crosspond_contract::Op) {
+fn by_halo(chain: &MockChain, op: &crosspond::Op) {
     chain
         .submit(Origin::Signed(HALO.to_vec()), CROSSPOND, op)
         .unwrap();
 }
 
 fn fetch_fails(chain: &MockChain, request: u64) {
-    by_halo(chain, &crosspond_contract::Op::Claim { request });
-    let failed = crosspond_contract::Op::Failed {
+    by_halo(chain, &crosspond::Op::Claim { request });
+    let failed = crosspond::Op::Failed {
         request,
         why: "the other end does not serve it".into(),
     };
@@ -309,8 +324,8 @@ fn fetch_fails(chain: &MockChain, request: u64) {
 }
 
 fn fetch_ends(chain: &MockChain, request: u64) {
-    by_halo(chain, &crosspond_contract::Op::Claim { request });
-    by_halo(chain, &crosspond_contract::Op::Received { request });
+    by_halo(chain, &crosspond::Op::Claim { request });
+    by_halo(chain, &crosspond::Op::Received { request });
 }
 
 fn go(chain: &MockChain, arrival: u64) -> Result<Vec<u8>, Error> {
@@ -348,11 +363,7 @@ fn a_failed_fetch_ends_failed_and_is_asked_again_and_a_newer_release_takes_its_p
 fn a_link_that_closes_ends_the_fetch_over_it_and_the_release_says_so() {
     let chain = founded();
     told_release(&chain, 1, &code(&chain, 1)).unwrap();
-    vote(
-        &chain,
-        CROSSPOND,
-        &crosspond_contract::Op::Close { link: OPENED },
-    );
+    vote(&chain, CROSSPOND, &crosspond::Op::Close { link: OPENED });
     let State::Failed { why } = stands(&chain, 1) else {
         panic!("{:?}", stands(&chain, 1));
     };
@@ -369,11 +380,7 @@ fn a_release_of_many_blobs_ends_failed_as_its_link_closes_and_so_does_one_that_f
     assert_eq!(stands(&chain, 1), State::Failed { why });
     go(&chain, 1).unwrap();
     assert_eq!(stands(&chain, 1), State::Requesting);
-    vote(
-        &chain,
-        CROSSPOND,
-        &crosspond_contract::Op::Close { link: OPENED },
-    );
+    vote(&chain, CROSSPOND, &crosspond::Op::Close { link: OPENED });
     let State::Failed { why } = stands(&chain, 1) else {
         panic!("{:?}", stands(&chain, 1));
     };
@@ -571,16 +578,16 @@ fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_ba
 }
 
 fn releases_owed(chain: &MockChain) -> Vec<u64> {
-    let asked = crosspond_contract::Query::Outbound {
+    let asked = crosspond::Query::Outbound {
         to: OPENED,
         after: 0,
         limit: None,
     };
     let packets = match chain.query(CROSSPOND, &asked).unwrap() {
-        crosspond_contract::Reply::Outbound { packets, .. } => packets,
+        crosspond::Reply::Outbound { packets, .. } => packets,
         other => panic!("{other:?}"),
     };
-    let release = |packet: crosspond_contract::Packet| {
+    let release = |packet: crosspond::Packet| {
         let envelope: Envelope = abi::decode(&packet.op).unwrap();
         match abi::decode(&envelope.op).unwrap() {
             release_protocol::Op::Released(released)
@@ -616,11 +623,7 @@ fn a_follower_that_never_answers_is_owed_one_release_and_none_once_its_link_clos
     }
     assert_eq!(releases_owed(&chain), [1]);
     assert_eq!(followers(&chain), [OPENED]);
-    vote(
-        &chain,
-        CROSSPOND,
-        &crosspond_contract::Op::Close { link: OPENED },
-    );
+    vote(&chain, CROSSPOND, &crosspond::Op::Close { link: OPENED });
     all_is_heard(&chain);
     assert_eq!((releases_owed(&chain), followers(&chain)), (vec![], vec![]));
 }
@@ -662,7 +665,7 @@ fn followed_over(chain: &MockChain, link: u64) -> Vec<(String, bool)> {
 }
 
 fn opens_to_the_far_network(chain: &MockChain, peer: Option<u64>) -> u64 {
-    let open = crosspond_contract::Op::Open {
+    let open = crosspond::Op::Open {
         network: FAR_NETWORK,
         name: "far".into(),
         epoch_length: 4,
@@ -722,7 +725,7 @@ fn a_network_linked_twice_is_followed_over_the_link_followed_already_and_dropped
     assert_eq!(followed_over(&chain, first), []);
     assert_eq!(followed_over(&chain, second), [(STABLE.to_owned(), true)]);
     vote(&chain, PROGRAM, &by_hand(first));
-    let close = crosspond_contract::Op::Close { link: second };
+    let close = crosspond::Op::Close { link: second };
     vote(&chain, CROSSPOND, &close);
     vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
     assert_eq!(followed_over(&chain, first), [(STABLE.to_owned(), true)]);

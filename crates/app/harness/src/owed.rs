@@ -4,20 +4,21 @@
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
 //! What an agent harness doesn't run owes is held by a conversation it keeps itself, and ends with
 //! the last of them.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply, wrong_state};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, wrong_state};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use conversations_contract::{Address, MsgRow};
+use messaging_trait::message::Status;
+use messaging_trait::{Address, Message, Notice};
 
 use identity_contract::AccountNumber;
 use scheduler_contract::run_apart;
 use serde_json::{Value, json};
 
 use store::{Item, Map, PageRequest, PageResponse, Set};
-use subscriptions_contract::Went;
+use subscriptions_trait::{Went, announcement};
 
 use crate::agents::{harnessed_agent, places_of, running, sender_words, thread};
 
@@ -65,12 +66,8 @@ fn discussed(threads: bool, thread: Option<u64>, seq: u64) -> (Option<u64>, bool
     (discussion, threads && thread.is_none())
 }
 
-fn discussion_of(ctx: &QueryCtx, row: &MsgRow) -> Result<(Option<u64>, bool), Error> {
-    let threads = match conversations_contract::Resource::of_key(&row.root_key) {
-        Some(resource) => crate::agents::takes_threads(ctx, &resource.program)?,
-        None => false,
-    };
-    Ok(discussed(threads, row.thread, row.seq))
+fn discussion_of(said: &Message) -> (Option<u64>, bool) {
+    discussed(said.takes_threads(), said.thread(), said.seq)
 }
 
 /// Where a post answers this input: nowhere for one that is owed no answer.
@@ -108,38 +105,23 @@ pub(crate) fn owed_in(input: &str) -> Vec<u64> {
     serde_json::from_value(owed).unwrap_or_default()
 }
 
-pub(crate) fn owed_for(ctx: &QueryCtx, agent: AccountNumber, row: &MsgRow) -> Result<bool, Error> {
-    if row.notice().is_some() {
+pub(crate) fn owed_for(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    said: &Message,
+) -> Result<bool, Error> {
+    let takes_none = (said.place.as_ref()).is_some_and(|place| place.sealed || place.closed);
+    if takes_none || said.notice().is_some() {
         return Ok(false);
     }
-    let Some(resource) = conversations_contract::Resource::of_key(&row.root_key) else {
-        return Ok(false);
-    };
-    let sealing = ::conversations_contract::Query::Sealing {
-        resources: vec![resource.clone()],
-    };
-    match crate::place_names::ask(ctx, &sealing)? {
-        ::conversations_contract::Reply::Sealing(sealed) if sealed.is_empty() => {}
-        ::conversations_contract::Reply::Sealing(_) => return Ok(false),
-        other => {
-            return Err(::program::unexpected_reply(
-                ::conversations_contract::PROGRAM,
-                "Sealing",
-                &other,
-            ));
-        }
-    }
-    let asked = ::conversations_contract::Query::Access { resource };
-    match crate::place_names::ask(ctx, &asked)? {
-        ::conversations_contract::Reply::Access(access) => Ok(access.is_none_or(|access| {
-            let is_open = !matches!(access.posting, ::conversations_contract::Posting::Closed);
-            is_open & access.readers.admit(agent)
-        })),
-        other => Err(::program::unexpected_reply(
-            ::conversations_contract::PROGRAM,
-            "Access",
-            &other,
-        )),
+    reads(ctx, agent, &said.message_id)
+}
+
+fn reads(ctx: &QueryCtx, agent: AccountNumber, message_id: &str) -> Result<bool, Error> {
+    match crate::messages::said_to(ctx, agent, message_id) {
+        Ok(said) => Ok(said.is_some_and(|said| !said.deleted)),
+        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(false),
+        Err(failed) => Err(failed),
     }
 }
 
@@ -234,7 +216,7 @@ pub(crate) fn hold(
     ctx: &ExecCtx,
     id: u64,
     agent: AccountNumber,
-    row: &MsgRow,
+    said: &Message,
     envelope: &Envelope,
     by: u64,
 ) -> Result<(), Error> {
@@ -244,7 +226,7 @@ pub(crate) fn hold(
         closed: None,
         asked: false,
     };
-    carry(ctx, id, agent, row, held)
+    carry(ctx, id, agent, said, held)
 }
 
 pub(crate) struct Carried {
@@ -258,25 +240,26 @@ pub(crate) fn carry(
     ctx: &ExecCtx,
     id: u64,
     agent: AccountNumber,
-    row: &MsgRow,
+    said: &Message,
     held: Carried,
 ) -> Result<(), Error> {
-    let head = (agent, row.root_key.clone(), row.seq);
+    let root_key = said.root_key();
+    let head = (agent, root_key.clone(), said.seq);
     for (_, _, _, before) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
         if let Some(record) = RECORDS.get(ctx, &before)? {
             over(ctx, before, &record, Went::Withdrawn)?;
         }
     }
-    let (discussion, in_room) = discussion_of(ctx, row)?;
+    let (discussion, in_room) = discussion_of(said);
     let record = Record {
         agent,
-        root_key: row.root_key.clone(),
-        channel: crate::rooms::room(row),
-        root: row.thread,
-        seq: row.seq,
+        root_key,
+        channel: crate::rooms::room(said),
+        root: said.thread(),
+        seq: said.seq,
         discussion,
         in_room,
-        message_id: row.message_id.clone(),
+        message_id: said.message_id.clone(),
         envelope: held.envelope,
         held_by: held.held_by,
         closed: held.closed,
@@ -299,9 +282,6 @@ fn who_waits(ctx: &QueryCtx, record: &Record) -> Result<&'static str, Error> {
 }
 
 fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), Error> {
-    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let who = who_waits(ctx, record)?;
     let (agent, number) = (record.agent.to_string(), id.to_string());
     let Some(address) = ducklink::path(&ctx.env().program, &["owed", &agent, who, &number]) else {
@@ -316,8 +296,9 @@ fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), E
         }
     };
     let announced = went.at(address, format!("answer {id} of agent {agent} {how}"));
-    let announce = subscriptions_contract::Op::Announce(announced);
-    run_apart(ctx, subscriptions, abi::encode(&announce));
+    if let Some((subscriptions, announce)) = announcement(ctx, announced) {
+        run_apart(ctx, subscriptions, announce);
+    }
     Ok(())
 }
 
@@ -518,7 +499,7 @@ pub(crate) fn answering(
     if let Some(to) = handed_in(ctx, writes) {
         return Ok(Answering::Hands { owed, to });
     }
-    let Some(said) = crate::buried::said_first(ctx, writes)? else {
+    let Some(said) = crate::tools::saying::said_first(ctx, writes)? else {
         return Ok(Answering::Says {
             closes: Vec::new(),
             leaves: owed,
@@ -550,7 +531,7 @@ pub(crate) fn answering(
         misplaced.push(id);
         let its_thread = crate::rooms::thread_at(its_place, record.discussion);
         if is_its_own && crate::buried::is_buried(ctx, agent, &its_thread, None)? {
-            let link = crate::buried::instead(ctx, agent, &its_thread)?;
+            let link = crate::buried::instead(ctx, &its_thread)?;
             instead.push(format!(". For owed {id}: {link}"));
         } else if let Some(root) = record.discussion.filter(|_| is_its_own) {
             instead.push(format!(". Owed {id} is answered with reply_to {root}"));
@@ -594,22 +575,6 @@ pub(crate) fn left(ctx: &QueryCtx, thread: u64, owed: &[u64]) -> Result<Option<S
     Ok((!standing.is_empty()).then_some(said))
 }
 
-fn its_agent_still_reads_it(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
-    let asked = conversations_contract::Query::MessageById {
-        message_id: record.message_id.clone(),
-    };
-    match crate::reading::said_for(ctx, record.agent, &asked) {
-        Ok(conversations_contract::Reply::Message(row)) => Ok(row.is_some_and(|row| !row.deleted)),
-        Ok(other) => Err(unexpected_reply(
-            conversations_contract::PROGRAM,
-            "MessageById",
-            &other,
-        )),
-        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(false),
-        Err(failed) => Err(failed),
-    }
-}
-
 fn over_unanswered(ctx: &ExecCtx, id: u64, record: &Record) -> Result<(), Error> {
     over(ctx, id, record, Went::Withdrawn)?;
     handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
@@ -639,10 +604,10 @@ pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {
 pub(crate) fn untold_outside(
     ctx: &ExecCtx,
     agent: AccountNumber,
-    row: &MsgRow,
+    said: &Message,
 ) -> Result<(), Error> {
-    let (discussion, _) = discussion_of(ctx, row)?;
-    handoffs_over(ctx, agent, &row.root_key, vec![discussion])?;
+    let (discussion, _) = discussion_of(said);
+    handoffs_over(ctx, agent, &said.root_key(), vec![discussion])?;
     Ok(())
 }
 
@@ -754,7 +719,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             RECORDS_UNHEARD.remove(ctx, &(agent, id));
             continue;
         };
-        if !its_agent_still_reads_it(ctx, &record)? {
+        if !reads(ctx, record.agent, &record.message_id)? {
             over_unanswered(ctx, id, &record)?;
             continue;
         }
@@ -818,7 +783,7 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
             RECORDS_BY.remove(ctx, &(id, owed));
             continue;
         };
-        if !its_agent_still_reads_it(ctx, &record)? {
+        if !reads(ctx, record.agent, &record.message_id)? {
             over_unanswered(ctx, owed, &record)?;
             continue;
         }
@@ -868,26 +833,19 @@ async fn end_unanswered(
 ) -> Result<(), Error> {
     over(ctx, owed, record, Went::Errored)?;
     let at = crate::rooms::address_of(&record.channel)?;
-    let notice = conversations_contract::Notice {
+    let notice = Notice {
         kind: ENDED_UNANSWERED.into(),
         group: record.message_id.clone(),
         subject: "ended its turn without answering".into(),
         link: None,
-        status: conversations_contract::message::Status::Note,
+        status: Status::Note,
         detail: String::new(),
         concerns: Vec::new(),
     };
-    let ended = conversations_contract::Op::Notify {
-        at: crate::rooms::thread_at(at, record.discussion),
-        message_id: format!("{ENDED_UNANSWERED}-{}-{owed}", record.agent),
-        notice,
-        by: None,
-        text: None,
-    };
-    let payload = abi::encode(&ended);
-    let sent = ctx
-        .carry_raw_as(record.agent, ::conversations_contract::PROGRAM, payload)
-        .await;
+    let at = crate::rooms::thread_at(at, record.discussion);
+    let message_id = format!("{ENDED_UNANSWERED}-{}-{owed}", record.agent);
+    let ended = crate::messages::notice(ctx, &at, message_id, notice)?;
+    let sent = messaging_trait::post_as(ctx, record.agent, ended).await;
     let left = match &sent {
         Ok(_) => "left an ended-unanswered notice there".to_owned(),
         Err(refused) => {

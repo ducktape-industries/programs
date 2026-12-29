@@ -1,8 +1,9 @@
-//! A chat room's rules (its `rules` meta: the text itself, or a files path whose file holds them),
-//! told to a conversation ahead of the first message it hears from the room, and again once they
+//! A room's rules, as the program it is a resource of answers them (the text itself, or a files
+//! path whose file holds them), told to a conversation ahead of the first message it hears from the room, and again once they
 //! change or a summary may have left them out. Nothing enforces them: the agent reads them.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, code, unexpected_reply};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, code};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use messaging_trait::Address;
 
 use crate::state::RULES_TOLD;
 use crate::turns::continue_turn;
@@ -15,40 +16,26 @@ pub enum Told {
     File { path: String, file: BlobId },
 }
 
-struct Ruled {
-    name: String,
-    rules: Option<Told>,
-}
-
-fn ruled(ctx: &QueryCtx, channel: &str) -> Result<Option<Ruled>, Error> {
-    let asked = chat_contract::Query::Channel {
-        channel_id: channel.to_owned(),
-    };
-    let info = match ctx.query(chat_contract::PROGRAM, &asked)? {
-        chat_contract::Reply::Channel(info) => info,
-        other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
-    };
-    let Some(info) = info else {
+/// None outside where the room is gone, or its program was built with no answer to it.
+fn ruled(ctx: &QueryCtx, channel: &str) -> Result<Option<Option<Told>>, Error> {
+    let resource = crate::rooms::address_of(channel)?.resource;
+    let Some(access) = crate::messages::access(ctx, &resource)?.flatten() else {
         return Ok(None);
     };
-    let rules = info
-        .meta
-        .get(chat_contract::RULES)
-        .map(|rules| rules.trim());
-    let rules = match rules.filter(|rules| !rules.is_empty()) {
-        Some(rules) => Some(told(ctx, rules)?),
-        None => None,
-    };
-    Ok(Some(Ruled {
-        name: info.channel.name.clone(),
-        rules,
-    }))
+    let rules = access.rules.as_deref().map(str::trim);
+    let rules = rules.filter(|rules| !rules.is_empty());
+    Ok(Some(rules.map(|rules| told(ctx, rules)).transpose()?))
+}
+
+fn name(ctx: &QueryCtx, channel: &str) -> Result<String, Error> {
+    let at = Address::of(crate::rooms::address_of(channel)?.resource);
+    let label = crate::messages::described(ctx, &at)?.and_then(|described| described.label);
+    Ok(label.map_or_else(|| channel.to_owned(), |label| label.title))
 }
 
 // the file a room's rules are in, if a file holds them
 pub(crate) fn file(ctx: &QueryCtx, channel: &str) -> Result<Option<String>, Error> {
-    let rules = ruled(ctx, channel)?.and_then(|ruled| ruled.rules);
-    Ok(match rules {
+    Ok(match ruled(ctx, channel)?.flatten() {
         Some(Told::File { path, .. }) => Some(path),
         Some(Told::Text(_)) | None => None,
     })
@@ -83,7 +70,7 @@ fn words(ctx: &QueryCtx, told: &Told) -> Result<Words, Error> {
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Result<(), Error> {
-    let Some(Ruled { name, rules: now }) = ruled(ctx, channel)? else {
+    let Some(now) = ruled(ctx, channel)? else {
         return Ok(());
     };
     let key = (thread.id, channel.to_owned());
@@ -94,7 +81,7 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Resu
     let read = words.as_ref().is_none_or(|words| words.read);
     let notice = HarnessNotice::Rules {
         channel: channel.to_owned(),
-        name,
+        name: name(ctx, channel)?,
         rules: words.map(|words| words.rules),
     };
     match now.filter(|_| read) {
@@ -110,24 +97,17 @@ fn told(ctx: &QueryCtx, rules: &str) -> Result<Told, Error> {
     if !rules.starts_with('/') {
         return Ok(text());
     }
-    let asked = files_contract::Query::Stat {
-        path: rules.to_owned(),
-        at: None,
-    };
-    let entry = match ctx.query(files_contract::PROGRAM, &asked) {
-        Ok(files_contract::Reply::Stat { entry, .. }) => entry,
-        Ok(other) => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
+    let entry = match files_trait::stat(ctx, rules, None) {
+        Ok(entry) => entry,
         Err(refused) if refused.code == code::INVALID_INPUT => return Ok(text()),
         Err(refused) => return Err(refused),
     };
     Ok(match entry.map(|entry| entry.node) {
-        Some(files_contract::Node::File { file, .. }) => Told::File {
+        Some(files_trait::Node::File { file, .. }) => Told::File {
             path: rules.to_owned(),
             file,
         },
-        Some(files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. }) | None => {
-            text()
-        }
+        Some(files_trait::Node::Dir { .. } | files_trait::Node::Symlink { .. }) | None => text(),
     })
 }
 

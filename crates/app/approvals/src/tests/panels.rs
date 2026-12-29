@@ -1,6 +1,6 @@
 //! What waits on an account's answer, as its phone shows it.
 use super::*;
-use notifications_contract::{Panel, PanelAbout, PanelMark, PanelRow, PanelsFor, Unanswered};
+use notifier_trait::{Panel, PanelAbout, PanelMark, PanelRow, PanelsFor, Unanswered};
 
 fn panels(chain: &MockChain, rows: u8) -> Vec<Panel> {
     let of = PanelsFor {

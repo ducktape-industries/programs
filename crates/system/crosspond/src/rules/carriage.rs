@@ -23,8 +23,7 @@ use crate::state::{
     TELLING, UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
-    Carriage, Carried, Carrying, EveryLink, LinkId, OpenedBy, Relay, Stood, Version, Way,
-    is_protocol_role,
+    Carriage, Carrying, EveryLink, LinkId, OpenedBy, Relay, Stood, Version, Way, is_protocol_role,
 };
 use crate::{announced, hosts};
 use abi::BlobId;
@@ -426,7 +425,7 @@ pub(crate) struct Requesting {
     pub(crate) told: Option<Vec<u8>>,
 }
 
-pub(crate) fn request(ctx: &ExecCtx, requesting: Requesting) -> Result<(), Error> {
+pub(crate) fn request(ctx: &ExecCtx, requesting: Requesting) -> Result<u64, Error> {
     let Requesting {
         link,
         port,
@@ -459,8 +458,8 @@ pub(crate) fn request(ctx: &ExecCtx, requesting: Requesting) -> Result<(), Error
     CARRIAGES.put(ctx, &request, &carriage);
     UNCLAIMED.insert(ctx, &request);
     ASKED.insert(ctx, &(link, request));
-    ctx.set_return_data(abi::encode(&request));
-    starts(ctx, &Work::Request(request))
+    starts(ctx, &Work::Request(request))?;
+    Ok(request)
 }
 
 pub(crate) fn claim(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
@@ -584,12 +583,8 @@ fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) -> R
     let Some(told) = taken.told else {
         return Ok(());
     };
-    let carried = Carried {
-        request,
-        blob: taken.blob,
-        state,
-    };
-    let op = [told, abi::encode(&carried)].concat();
+    let carried = crosspond_trait::carried(request, taken.blob, state);
+    let op = [told, carried].concat();
     let news = ctx.emit_raw(taken.program, op, Wanted::Wanted);
     TELLING.put(ctx, &(news.program, news.seq), &request);
     Ok(())

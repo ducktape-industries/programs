@@ -5,9 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+resource-trait = { path = "../../../traits/resource" }
+messaging-trait = { path = "../../../traits/messaging" }
 abi = { workspace = true }
 borsh = { workspace = true }
-conversations-contract = { path = "../../conversations/contract" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 

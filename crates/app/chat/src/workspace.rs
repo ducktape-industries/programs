@@ -2,12 +2,12 @@
 //! everyone or, a direct room, for its two seats alone, and the rooms made before are registered a
 //! page at a time.
 use ::program::{Error, ExecCtx, QueryCtx};
-use hierarchy_contract::{Op, Registration};
+use hierarchy_trait::Made;
 
 use crate::state::{CHANNELS, MEMBERS};
 use crate::{PageRequest, Principal, is_direct};
 
-fn registration(ctx: &QueryCtx, room: &str) -> Result<Option<Registration>, Error> {
+fn telling(ctx: &QueryCtx, room: &str) -> Result<Option<Made>, Error> {
     let Some(address) = ducklink::path(&ctx.env().program, &[room]) else {
         return Ok(None);
     };
@@ -21,28 +21,17 @@ fn registration(ctx: &QueryCtx, room: &str) -> Result<Option<Registration>, Erro
             })
             .collect(),
     };
-    Ok(Some(Registration {
+    Ok(Some(Made {
         address,
         members,
         under: None,
+        by: None,
     }))
 }
 
-fn tell(ctx: &ExecCtx, resources: Vec<Registration>) {
-    if resources.is_empty() {
-        return;
-    }
-    hierarchy_contract::tell_the_workspace(ctx, &Op::Register { resources });
-}
-
 pub(crate) fn made(ctx: &ExecCtx, room: &str) -> Result<(), Error> {
-    let resources = registration(ctx, room)?.into_iter().collect();
-    tell(ctx, resources);
+    hierarchy_trait::made(ctx, telling(ctx, room)?.into_iter().collect());
     Ok(())
-}
-
-pub(crate) fn registers_all(ctx: &ExecCtx) {
-    hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
 }
 
 pub(crate) fn register_existing_page(
@@ -50,13 +39,13 @@ pub(crate) fn register_existing_page(
     list: PageRequest,
 ) -> Result<Option<Vec<u8>>, Error> {
     let walked = CHANNELS.range(ctx, &list)?;
-    let mut resources = Vec::new();
+    let mut rooms = Vec::new();
     for (room, _) in &walked.items {
-        resources.extend(registration(ctx, room)?);
+        rooms.extend(telling(ctx, room)?);
     }
-    tell(ctx, resources);
+    hierarchy_trait::made(ctx, rooms);
     if walked.next.is_none() {
-        registers_all(ctx);
+        hierarchy_trait::told_all(ctx);
     }
     Ok(walked.next)
 }

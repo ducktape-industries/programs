@@ -1,5 +1,6 @@
 //! The `ducktape-industries/pages` program: each page as rows of blocks, every edit a small op on
 //! one block id, and a text edit read at an older revision carried over what landed since.
+mod by_trait;
 pub mod discussed;
 mod held;
 mod history;

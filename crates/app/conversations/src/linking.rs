@@ -3,20 +3,22 @@
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
 use abi::open::Open;
 use ducklink::Link;
-use store::{Map, PageRequest, PageRows};
+use store::{Map, PageRequest, PageRows, Set};
 
 use crate::names::Names;
 use crate::{Address, Between, Linking, Tags};
 
 pub const LINKING: Map<String, Tags> = Map::new("linking/");
+pub const KEEPERS: Set<String> = Set::new("links-kept/");
 
-pub(crate) fn register(ctx: &ExecCtx, linking: Tags) -> Result<(), Error> {
+pub(crate) fn keeps(ctx: &ExecCtx, keeps: bool) -> Result<(), Error> {
     let Some(program) = crate::opened::program_of(ctx)? else {
-        return Err(unauthorized(
-            "RegisterLinking comes from a program, as itself",
-        ));
+        return Err(unauthorized("KeepsLinks comes from a program, as itself"));
     };
-    LINKING.put(ctx, &program.to_string(), &linking);
+    match keeps {
+        true => KEEPERS.insert(ctx, &program.to_string()),
+        false => KEEPERS.remove(ctx, &program.to_string()),
+    }
     Ok(())
 }
 
@@ -28,14 +30,16 @@ pub(crate) fn at(
 ) -> Result<PageRows<Open<Linking>>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&(&at, between)))?;
     Names::current(ctx).address(&mut at)?;
-    let told = listing.each(LINKING.all(ctx)?, |program, tags, page| {
-        let fields = abi::encode(&(&at, between, page));
+    let keepers = crate::asked::keepers_of_links(ctx)?
+        .into_iter()
+        .map(|program| (program, ()));
+    let told = listing.each(keepers, |program, (), page| {
         let nothing = PageRows {
             items: Vec::new(),
             next: None,
         };
-        let answered = crate::opened::ask(ctx, program, &tags, fields, "linking");
-        let mut told: PageRows<Open<Linking>> = answered.unwrap_or(nothing);
+        let answered = crate::asked::links(ctx, program, &at, between, page);
+        let mut told = answered.unwrap_or(nothing);
         told.items = its_own(ctx, program, between, told.items)?;
         Ok(told)
     })?;

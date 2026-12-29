@@ -55,7 +55,7 @@ pub enum HeardWhy {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AskedIn {
     pub by: Principal,
-    pub at: ::conversations_contract::Address,
+    pub at: ::resource_trait::Address,
     pub seq: u64,
     pub thread: Option<u64>,
 }
@@ -92,9 +92,9 @@ impl HeardWhy {
 /// A place, named by its program's own label.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Spot {
-    pub resource: ::conversations_contract::Resource,
-    pub post: Option<::conversations_contract::Address>,
-    pub label: Option<::conversations_contract::Label>,
+    pub resource: ::resource_trait::Resource,
+    pub post: Option<::resource_trait::Address>,
+    pub label: Option<::resource_trait::Label>,
 }
 
 /// The message a notice names.

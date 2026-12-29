@@ -1,92 +1,37 @@
-//! Which writes harness waits for the whole answer of, each said again under the name harness
-//! withdraws it by: a rank ask is one whether the agent names rank by its old id or its new one.
-
+//! What harness waits for is named by what sent it, so it can be let go by that name.
 use ::program::MockHost;
-use egress_contract as egress;
+use ::program::implements::Called;
+use abi::role::halo::http;
+use pending_trait::Delivery;
 
-use crate::let_go::{Holder, OWN, Waiter, asked, named};
-
-fn asking() -> Vec<u8> {
-    let ask = rank::Search {
-        question: "which job touched halo".into(),
-        limit: 5,
-        ranker: None,
-        items: Vec::new(),
-    };
-    abi::encode(&rank::Op::Find {
-        ask: ask.into(),
-        name: None,
-        wait: None,
-    })
-}
-
-fn name() -> Vec<u8> {
-    Waiter::call(7, "toolu_01", OWN).name()
-}
+use crate::let_go::{OWN, Waiter, named};
+use crate::state::Requested;
 
 #[test]
-fn a_rank_ask_is_awaited_by_either_name_rank_has_had() {
-    let old = "rank";
-    let asks = |host: &MockHost, target: &str| {
-        let ctx = host.query(MockHost::env(crate::PROGRAM));
-        asked(&ctx, target).unwrap()
-    };
-    let renamed = MockHost::default();
-    renamed.renamed(old, rank::PROGRAM);
-    for target in [old, rank::PROGRAM] {
-        assert_eq!(asks(&renamed, target), Some(Holder::Rank), "{target}");
-    }
-    let unrenamed = MockHost::default();
-    assert_eq!(asks(&unrenamed, rank::PROGRAM), Some(Holder::Rank));
-    assert_eq!(asks(&unrenamed, old), None);
-    let payload = named(Holder::Rank, &asking(), name()).unwrap();
-    let sent = abi::decode::<rank::Op>(&payload).unwrap();
-    assert!(matches!(sent, rank::Op::Find { name: Some(said), .. } if said == name()));
-    let expiring = abi::encode(&rank::Op::Expire { id: 1 });
-    assert!(named(Holder::Rank, &expiring, name()).is_none());
-}
-
-fn fetching(delivery: egress::Delivery) -> Vec<u8> {
-    let head = egress::http::Head {
-        method: egress::http::Method::Get,
-        target: "/v1/pods".into(),
-        headers: Vec::new(),
-    };
-    let request = egress::Request::Http {
+fn a_request_a_tool_makes_of_the_outside_is_named_by_its_call() {
+    let requested = Requested {
         service: "pods".into(),
-        head,
+        head: http::Head {
+            method: http::Method::Get,
+            target: "/v1/pods".into(),
+            headers: Vec::new(),
+        },
         body: Vec::new(),
     };
-    abi::encode(&egress::Op::Request {
-        request,
-        delivery,
-        wait: None,
-    })
-}
-
-#[test]
-fn an_egress_request_answered_whole_is_named_by_its_call_and_a_streamed_one_keeps_its_own() {
-    let whole = fetching(egress::Delivery::Whole);
-    let by_its_call = fetching(egress::Delivery::Named { name: name() });
-    assert_eq!(named(Holder::Egress, &whole, name()), Some(by_its_call));
-    let deliver = vec![1];
-    let streamed = fetching(egress::Delivery::Events { deliver });
-    assert!(named(Holder::Egress, &streamed, name()).is_none());
     let host = MockHost::default();
-    let bound = MockHost::env(crate::PROGRAM);
-    let filled = bound.roles.get(abi::role::EGRESS).unwrap().clone();
+    let ctx = host.query(MockHost::env(crate::PROGRAM));
+    let egress = MockHost::role(abi::role::EGRESS);
+    let asked = egress_trait::Op::Request(requested.clone().delivered(Delivery::Whole));
+    let payload = Called::sealed(egress_trait::NAME, &asked);
+    let name = Waiter::call(7, "toolu_01", OWN).name();
+    let sent = named(&ctx, &egress, &payload, name.clone()).unwrap();
+    let sent = sent.expect("it is answered whole").bytes();
     assert_eq!(
-        asked(&host.query(bound), &filled).unwrap(),
-        Some(Holder::Egress)
+        Called::opened::<egress_trait::Op, _>(&sent),
+        Some(egress_trait::Op::Request(
+            requested.delivered(Delivery::Named { name })
+        ))
     );
-    let unbound = ::program::Env {
-        roles: abi::Roles::from_iter([(
-            abi::role::PROGRAMS.to_owned(),
-            MockHost::role(abi::role::PROGRAMS),
-        )]),
-        ..MockHost::env(crate::PROGRAM)
-    };
-    assert_eq!(asked(&host.query(unbound), &filled).unwrap(), None);
 }
 
 #[test]

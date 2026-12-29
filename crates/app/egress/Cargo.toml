@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 egress-contract = { path = "contract" }
+egress-trait = { path = "../../traits/egress" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
@@ -14,6 +15,7 @@ identity-contract = { path = "../../system/identity/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
+pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 # who may serve: a key's egress placement on halo, as the queue's placed_on reads it
 halo-queue = { path = "../../lib/halo-queue" }

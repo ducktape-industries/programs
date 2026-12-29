@@ -1,9 +1,11 @@
 //! What a program's code states of its place on a network: the id its screen and its callers ask for,
 //! what it cannot run without, what its node code is granted, the roles it fills (a protocol's by
-//! `Program::CROSSPOND`, any other by `Program::FILLS`) and those it takes from every linked network.
+//! `Program::CROSSPOND`, a trait's by `Program::IMPLEMENTS`, any other by `Program::FILLS`), those it
+//! takes from every linked network, and the traits it asks other programs by.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSerialize};
 
+use crate::implements::Asks;
 use crate::{Error, Program, crosspond, invalid};
 
 pub const SECTION: &str = "ducktape.requires";
@@ -14,6 +16,7 @@ const ROLE: &str = "role";
 const HALO: &str = "halo";
 const FILLS: &str = "fills";
 const EVERY_LINK: &str = "every link";
+const ASKS: &str = "asks";
 const ON_A_COMPUTER: &str = "on a computer";
 const AT_WORK_ON_A_COMPUTER: &str = "at work on a computer";
 /// Whom a program with a switch works for, as [`ON_A_COMPUTER`] ends. Compute's code said 0 there, for
@@ -63,6 +66,7 @@ pub struct Stated {
     pub halo: Option<StatedHalo>,
     pub fills: Vec<String>,
     pub every_link: Vec<StatedEveryLink>,
+    pub asks: Vec<Asks>,
     pub on_a_computer: Option<StatedOnAComputer>,
 }
 
@@ -94,7 +98,12 @@ pub fn of<P: Program>() -> Stated {
             "Program::FILLS names a protocol role, which Program::CROSSPOND alone states"
         );
     }
-    let protocols = crosspond::spoken::<P>().into_iter().map(|(role, _)| role);
+    let protocols = P::CROSSPOND.map_or(&[][..], |entry| entry.speaks);
+    let traits = P::IMPLEMENTS.map_or_else(Vec::new, |implements| (implements.roles)());
+    let mut fills: Vec<&str> = P::FILLS.to_vec();
+    fills.extend(protocols.iter().map(|(role, _)| *role).chain(traits));
+    let mut named = std::collections::BTreeSet::new();
+    fills.retain(|role| named.insert(*role));
     Stated {
         id: Some(P::NAME.to_owned()),
         programs: owned(P::REQUIRES.programs),
@@ -104,7 +113,7 @@ pub fn of<P: Program>() -> Stated {
             targets: owned(halo.targets),
             optional: halo.optional.to_vec(),
         }),
-        fills: owned(P::FILLS).into_iter().chain(protocols).collect(),
+        fills: owned(&fills),
         every_link: (P::CROSSPOND
             .map_or(&[][..], |entry| entry.every_link)
             .iter())
@@ -113,6 +122,12 @@ pub fn of<P: Program>() -> Stated {
             told: (open.told)(),
         })
         .collect(),
+        asks: (P::ASKS.iter())
+            .map(|(of, versions)| Asks {
+                of: (*of).to_owned(),
+                versions: versions.to_vec(),
+            })
+            .collect(),
         on_a_computer: P::ON_A_COMPUTER.map(|does| StatedOnAComputer {
             title: does.title.to_owned(),
             says: does.says.to_owned(),
@@ -158,6 +173,7 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let fills = (stated.fills.iter()).map(|role| (FILLS, abi::encode(role)));
     let every_link = (stated.every_link.iter()).map(|open| (EVERY_LINK, abi::encode(open)));
     let place = id.chain(programs).chain(roles).chain(halo);
+    let asks = (stated.asks.iter()).map(|asks| (ASKS, abi::encode(asks)));
     let on_a_computer = stated.on_a_computer.iter();
     let on_a_computer = on_a_computer.map(|does| match does.has_switch {
         true => {
@@ -169,7 +185,8 @@ pub fn write(stated: &Stated) -> Vec<u8> {
             (AT_WORK_ON_A_COMPUTER, abi::encode(&words))
         }
     });
-    let statements = place.chain(fills).chain(every_link).chain(on_a_computer);
+    let statements = place.chain(fills).chain(every_link).chain(asks);
+    let statements = statements.chain(on_a_computer);
     abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
 
@@ -189,6 +206,7 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                 let open = abi::decode(&bytes).map_err(|_| unread("role open to every link"))?;
                 stated.every_link.push(open);
             }
+            ASKS => (stated.asks).push(abi::decode(&bytes).map_err(|_| unread("trait it asks"))?),
             ON_A_COMPUTER => {
                 let does: (String, String, u8) =
                     abi::decode(&bytes).map_err(|_| unread("words on a computer"))?;
@@ -233,6 +251,10 @@ mod tests {
             every_link: vec![StatedEveryLink {
                 role: "crosspond/bells".into(),
                 told: vec![3],
+            }],
+            asks: vec![Asks {
+                of: "messaging".into(),
+                versions: vec![[4; 32]],
             }],
             on_a_computer: Some(StatedOnAComputer {
                 title: "Bells".into(),

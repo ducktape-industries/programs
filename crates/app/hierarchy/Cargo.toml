@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 hierarchy-contract = { path = "contract" }
+hierarchy-trait = { path = "../../traits/hierarchy" }
+personal-trait = { path = "../../traits/personal" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }

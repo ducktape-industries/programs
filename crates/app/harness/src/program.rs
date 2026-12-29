@@ -1,28 +1,29 @@
 //! The program: every op and query handed to its function. An attribution may start a thread's
-//! loop, which awaits the model and each tool call. At its init harness registers with
-//! attribution for every change about an account whose script calls harness.
+//! loop, which awaits the model and each tool call. At its init harness subscribes to what concerns
+//! each account a program acts for, and to every post.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
+use notifications_trait::heard_below;
+use subscriptions_trait::{Hears, Place};
 
 use crate::agents::{attributed, card, close, setup};
 use crate::bookings::{Due, book, run_booked, unbook};
 use crate::conversations::{fork_thread, new_thread, open_thread};
 use crate::sight::Sight;
 use crate::streams::streamed;
-use crate::unheard::{Unheard, hear};
-use crate::{Op, PROGRAM, Query, Reply, attributed_as, bookings, queries, resume, tallies, tools};
+use crate::{Op, PROGRAM, Query, Reply, bookings, queries, resume, tallies, tools};
 
 pub struct Harness;
 
-pub(crate) fn registrations(ctx: &ExecCtx) {
-    if let Some(seat) = notifications_contract::seated(ctx.env()) {
-        let register = notifications_contract::Op::Register {
-            deliver: attributed_as(),
-        };
-        ctx.emit(&seat, &register, ::program::Reply::None);
+pub(crate) fn registrations(ctx: &ExecCtx) -> Result<(), Error> {
+    if subscriptions_trait::seated(ctx).is_none() {
+        return Ok(());
     }
-    crate::posted::watch_posts(ctx);
+    let concerned = Place::at_role::<notifications_trait::Op>(heard_below());
+    subscriptions_trait::subscribe(ctx, concerned, Hears::All)?;
+    notifications_trait::introduce(ctx);
+    crate::posted::watch_posts(ctx)
 }
 
 impl Program for Harness {
@@ -34,24 +35,26 @@ impl Program for Harness {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            chat_contract::PROGRAM,
-            conversations_contract::PROGRAM,
-            files_contract::PROGRAM,
-            model_contract::PROGRAM,
-        ],
+        programs: &[],
         roles: &[
-            notifications_contract::ROLE,
+            notifications_trait::NAME,
             ::program::abi::role::SCHEDULER,
-            ::program::abi::role::EGRESS,
+            egress_trait::NAME,
+            model_trait::NAME,
+            files_trait::NAME,
             ::program::abi::role::OWNERSHIP,
-            ::subscriptions_contract::ROLE,
+            subscriptions_trait::NAME,
+            messaging_trait::NAME,
         ],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Harness: subscriber_trait, notifier_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -63,7 +66,7 @@ impl Program for Harness {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
-            registrations(ctx);
+            registrations(ctx)?;
             moves::founded(ctx, crate::upgrade::MOVES);
             Ok(())
         })
@@ -83,6 +86,10 @@ impl Program for Harness {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Harness::reply_to(ctx, &Sight::of(ctx), query)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::place_names::renamed(ctx, from, to)
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
@@ -522,6 +529,7 @@ impl Harness {
 }
 
 impl Awaiting for Harness {
+    #[allow(deprecated)]
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         let op = crate::place_names::op(&ctx, op)?;
@@ -544,24 +552,7 @@ impl Awaiting for Harness {
             } => crate::quiet::close_quiet(&ctx, agent, before, limit).await,
             Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::EndReadCustody { from, to } => crate::read_custody::end(&ctx, from, to).await,
-            Op::Give {
-                resource,
-                agent,
-                by,
-            } => {
-                crate::conversations::may_give(&ctx, &resource)?;
-                let given = Unheard::Given {
-                    resource,
-                    agent,
-                    by,
-                };
-                hear(&ctx, given).await
-            }
-            Op::TakeBack {
-                resource,
-                agent,
-                by,
-            } => crate::given::taken_back(&ctx, resource, agent, by),
+            Op::Give { .. } | Op::TakeBack { .. } | Op::Covers { .. } => Ok(()),
             Op::Attributed(change) => attributed(ctx, change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
             Op::StreamedBatch { thread, events } => {
@@ -581,7 +572,10 @@ impl Awaiting for Harness {
                 call,
                 carried,
             } => crate::carried::carried(&ctx, thread, call, carried).await,
-            Op::Announced(activity) => crate::posted::announced(ctx, activity).await,
+            Op::Announced(activity) => {
+                subscriber_trait::handed(&ctx)?;
+                crate::posted::announced(ctx, activity).await
+            }
             Op::Tell {
                 resource,
                 agent,
@@ -593,11 +587,6 @@ impl Awaiting for Harness {
                 crate::owed::marked(&ctx, agent, &at, seq)
             }
             Op::Rested { thread } => crate::resting::rested(&ctx, thread).await,
-            Op::Covers {
-                resource,
-                place,
-                covered,
-            } => crate::covers::covers(&ctx, resource, place, covered),
             Op::Book {
                 height,
                 target,

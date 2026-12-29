@@ -11,6 +11,7 @@ pub use abi::carrier::Runs;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
 pub use abi::open::{Later, Open};
+use awaits_contract::AwaitedCall;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use candidates::{Candidates, Few};
 pub use passed::{Done, Passed, programs_changed, programs_op, taken_out};
@@ -294,6 +295,31 @@ pub enum Adopted {
     Rules(Activation),
 }
 
+/// What came of a vote on an op for a role's program, announced at the link it is read under,
+/// valset/vote/<the motion's sha256 in hex>, in a run of its own in the block after.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct VoteEnd {
+    pub role: String,
+    pub op: Vec<u8>,
+    pub came: VoteCame,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum VoteCame {
+    Applied = 0,
+    Refused {
+        why: String,
+    } = 1,
+    /// It passed, and the op it sent as this call goes on.
+    GoesOn(AwaitedCall) = 2,
+    /// The motion is gone with no vote passed.
+    Dropped {
+        why: String,
+    } = 3,
+}
+
 pub const PROGRAM: &str = "valset";
 
 pub const OBJECT: &str = "vote";
@@ -439,10 +465,10 @@ pub enum Query {
     #[ask(Reply::Door { open: bool })]
     #[tool_query(description = "Whether any computer may join without an invite. Whether other networks may link with this one by themselves is crosspond's Door, and whether people may make themselves an account identity's to say. To open or close it, Ask for the motion door.", example = crate::tools::door)]
     Door,
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the one it concerns: the words of a notice of a vote. Null once that vote waits no more.", example = crate::tools::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "For whoever is about to wait at a link: what ends that wait, for each path given. web, core and rules always Comes: the next web app, core or newer rules the network takes up. Null for any other. An omitted limit answers one path.", example = crate::tools::link_ends)]
@@ -521,7 +547,7 @@ pub enum Reply {
     Door {
         open: bool,
     },
-    Words(Option<Box<notifications_contract::Words>>),
+    Words(Option<Box<notifier_trait::Words>>),
     LinkEnds(::store::ends::Endings),
     Asked(PageResponse<Open<Asked>>),
     LinkPreviews(::store::labels::Labels),

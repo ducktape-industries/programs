@@ -3,13 +3,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ::program::implements::Called;
 use ::program::{
     AccountNumber, Cause, Env, Error, MessageId, MockHost, Outcome, Principal, Program, code,
     not_found,
 };
 use abi::Roles;
 use abi::role::halo::Placement;
-use crosspond_contract::{Carried, Carrying, Delivery};
+use crosspond_trait::mock;
+use crosspond_trait::{Carried, Carrying, Delivery, Op as Crosses, Packet, Wanted, Withdrawn};
 use forge_contract::{Bounds, Received, RefDecided, Repo, Settings};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use identity_contract::mock::HostIdentity;
@@ -32,6 +34,7 @@ const MAIN: &str = "refs/heads/main";
 const CROSSPOND: &str = "crosspond";
 const FORGE: &str = "ducktape-industries/forge";
 const AWAITS: &str = "awaits";
+const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
 const NODE: [u8; 32] = [5; 32];
 const OTHER_NODE: [u8; 32] = [6; 32];
 const FIRST: BlobId = BlobId::Sha256([7; 32]);
@@ -76,8 +79,14 @@ fn roles() -> Roles {
         .chain([
             (abi::role::CROSSPOND.to_owned(), CROSSPOND.into()),
             (forge_contract::ROLE.to_owned(), FORGE.into()),
+            (subscriptions_trait::NAME.to_owned(), SUBSCRIPTIONS.into()),
         ])
         .collect()
+}
+
+/// Where crosspond says that the link closed.
+fn closes() -> String {
+    crosspond_trait::announced_at(&CROSSPOND.into(), LINK).unwrap()
 }
 
 fn base() -> Env {
@@ -188,28 +197,20 @@ fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error
 }
 
 fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use crosspond_contract::{Link, Query, Reply};
-    let reply = match decoded::<Query>(request)? {
-        Query::Delegated { message, .. } => {
-            Reply::Delegated((message == BY_ITS_ROLE).then_some(LINK))
+    match mock::asked(request) {
+        Some(crosspond_trait::Query::Sender { message, .. }) => {
+            let link = (message == BY_ITS_ROLE).then_some(LINK);
+            return Ok(abi::encode(&crosspond_trait::Reply::Sender(link)));
         }
-        Query::Heard { .. } => Reply::Spoken(Some(world.spoken.clone())),
-        Query::Link { .. } => Reply::Link(Some(Link {
-            network: [9; 32],
-            peer: Some(1),
-            name: "sealpond".into(),
-            epoch_length: 1,
-            trusted: 1,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: world.closed,
-            validators: Vec::new(),
-        })),
-        other => return Err(unsupported(other)),
+        Some(crosspond_trait::Query::Link { .. }) => {}
+        _ => return Err(unsupported("no link or sender asked of by the trait")),
+    }
+    let row = crosspond_trait::Link {
+        closed: world.closed,
+        ..mock::confirmed([9; 32], "sealpond", 1)
     };
-    Ok(abi::encode(&reply))
+    let linked = mock::linked(row, Some(world.spoken.clone()));
+    Ok(abi::encode(&crosspond_trait::Reply::Link(Some(linked))))
 }
 
 fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
@@ -363,11 +364,11 @@ fn comes_over_the_link(
 }
 
 struct Sent {
-    crosspond: Vec<(u64, crosspond_contract::Op)>,
+    crosspond: Vec<(u64, Crosses)>,
     forge: Vec<(u64, forge_contract::Op)>,
     booked: usize,
     ended: Vec<awaits_contract::WorkEnd>,
-    watched: Vec<crate::LinkId>,
+    subscribed: Vec<String>,
 }
 
 fn sent(host: &MockHost) -> Sent {
@@ -375,19 +376,19 @@ fn sent(host: &MockHost) -> Sent {
         crosspond: Vec::new(),
         forge: Vec::new(),
         booked: 0,
-        watched: Vec::new(),
+        subscribed: Vec::new(),
         ended: Vec::new(),
     };
     for (seq, emitted) in (0..).zip(host.take_emitted()) {
         let payload = &emitted.message.payload;
         match emitted.message.target.as_str() {
-            CROSSPOND => match decoded(payload).unwrap() {
-                crosspond_contract::Op::Watch { link, port, told } => {
-                    assert_eq!(port, forge_sync_protocol::Op::ROLE);
-                    assert_eq!(decoded::<Op>(&told).unwrap(), Op::Closed { link });
-                    sent.watched.push(link);
-                }
-                op => sent.crosspond.push((seq, op)),
+            CROSSPOND => sent.crosspond.push((seq, mock::told(payload).unwrap())),
+            SUBSCRIPTIONS => match Called::opened::<subscriptions_trait::Op, _>(payload).unwrap() {
+                subscriptions_trait::Op::Subscribe {
+                    at: subscriptions_trait::Place::Address(address),
+                    ..
+                } => sent.subscribed.push(address),
+                op => panic!("{op:?}"),
             },
             FORGE => sent.forge.push((seq, decoded(payload).unwrap())),
             AWAITS => match decoded(payload).unwrap() {
@@ -400,11 +401,11 @@ fn sent(host: &MockHost) -> Sent {
     sent
 }
 
-fn said(op: &crosspond_contract::Op) -> forge_sync_protocol::Op {
-    let crosspond_contract::Op::SendAbout { op, port, .. } = op else {
+fn said(op: &Crosses) -> forge_sync_protocol::Op {
+    let Crosses::Send(Packet { op, role, .. }) = op else {
         panic!("{op:?} is no send");
     };
-    assert_eq!(port, forge_sync_protocol::Op::ROLE);
+    assert_eq!(role, forge_sync_protocol::Op::ROLE);
     let envelope: Envelope = decoded(op).unwrap();
     decoded(&envelope.op).unwrap()
 }
@@ -555,18 +556,22 @@ fn told_unpackable(host: &MockHost, ask: u64) {
 
 fn requested(host: &MockHost, wanted: BlobId, request: u64) {
     let sent = sent(host).crosspond;
-    let (seq, crosspond_contract::Op::Request { blob, len, .. }) = &sent[0] else {
+    let (seq, Crosses::Request(Wanted { blob, len, .. })) = &sent[0] else {
         panic!("{sent:?}");
     };
     assert_eq!((*blob, *len), (wanted, LEN));
     applied(host, CROSSPOND, *seq, abi::encode(&request));
 }
 
+fn lets_go(op: &Crosses, request: u64) -> bool {
+    matches!(op, Crosses::Withdraw(Withdrawn::Asked(asked)) if asked.number() == request)
+}
+
 fn carried(host: &MockHost, request: u64, blob: BlobId) {
     let op = Op::Carried {
         local: LOCAL.into(),
         carried: Carried {
-            request,
+            request: crosspond_trait::mock::numbered(request),
             blob,
             state: Carrying::Received,
         },
@@ -675,7 +680,7 @@ fn withdrawn(sent: &Sent) -> Vec<BlobId> {
     sent.crosspond
         .iter()
         .filter_map(|(_, op)| match op {
-            crosspond_contract::Op::Withdraw { blobs, .. } => Some(blobs.clone()),
+            Crosses::Withdraw(Withdrawn::Offered { blobs, .. }) => Some(blobs.clone()),
             _ => None,
         })
         .flatten()
@@ -1087,10 +1092,7 @@ fn a_stuck_sync_restarts_cancelling_its_fetch_and_letting_its_pack_go_and_late_w
     assert!(refused.message.contains("ends by itself"));
     run(&host, signed(HOLDER), sync_op()).unwrap();
     let restarted = sent(&host).crosspond;
-    assert!(matches!(
-        restarted[0].1,
-        crosspond_contract::Op::Cancel { request: 77 }
-    ));
+    assert!(lets_go(&restarted[0].1, 77));
     assert_eq!(
         said(&restarted[1].1),
         forge_sync_protocol::Op::LetGo {
@@ -1113,12 +1115,7 @@ fn a_stuck_sync_restarts_cancelling_its_fetch_and_letting_its_pack_go_and_late_w
     told_parts(&host, 6, &[FIRST]).unwrap();
     let (seq, _) = sent(&host).crosspond.remove(0);
     run(&host, signed(HOLDER), sync_op()).unwrap();
-    let is_cancelled = |sent: &Sent| {
-        let cancels = |op: &crosspond_contract::Op| {
-            matches!(op, crosspond_contract::Op::Cancel { request: 78 })
-        };
-        sent.crosspond.iter().any(|(_, op)| cancels(op))
-    };
+    let is_cancelled = |sent: &Sent| sent.crosspond.iter().any(|(_, op)| lets_go(op, 78));
     assert!(
         !is_cancelled(&sent(&host)),
         "a request not yet numbered is not cancelled"
@@ -1136,9 +1133,11 @@ fn a_pack_the_other_network_drops_ends_the_sync_even_while_it_is_fetched() {
     told_unpackable(&host, 3);
     failed_for(&host, "cannot pack it: gone");
     let ended = sent(&host).crosspond;
-    let [(_, crosspond_contract::Op::Cancel { request: 77 })] = ended.as_slice() else {
-        panic!("{ended:?}: a pack dropped there is not let go again");
-    };
+    let only_the_fetch = ended.len() == 1 && lets_go(&ended[0].1, 77);
+    assert!(
+        only_the_fetch,
+        "{ended:?}: a pack dropped there is not let go again"
+    );
 }
 
 #[test]
@@ -1218,10 +1217,10 @@ fn a_closed_link_fails_the_mirror_that_waits_on_its_pack_and_lets_go_the_packs_i
     reading(&host);
     answer(&host, 2, main_moved());
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    assert_eq!(sent(&host).watched, [LINK]);
+    assert_eq!(sent(&host).subscribed, [closes()]);
     answer(&host, 3, Answer::Packing { n: 9 });
     let n = ask_pack(&host, REPO, 5).unwrap();
-    assert_eq!(sent(&host).watched, [LINK]);
+    assert_eq!(sent(&host).subscribed, [closes()]);
     build(&host, n, &[FIRST]);
     let closed = || Op::Closed { link: LINK };
     let early = run(&host, from_crosspond(), closed()).unwrap_err();
@@ -1271,9 +1270,7 @@ fn a_mirror_is_moved_or_ended_whatever_the_network_it_leaves_still_speaks() {
                 ask: 3,
             };
             assert_eq!(said(last), let_go);
-            let cancelled = cancels
-                .iter()
-                .all(|(_, op)| matches!(op, crosspond_contract::Op::Cancel { request: 77 }));
+            let cancelled = cancels.iter().all(|(_, op)| lets_go(op, 77));
             assert!(cancelled, "{left:?}");
             assert_eq!(cancels.len(), usize::from(is_fetching));
         }
@@ -1310,12 +1307,7 @@ fn a_cancel_crosspond_refuses_holds_back_no_restart() {
     requested(&host, FIRST, 77);
     run(&host, signed(HOLDER), sync_op()).unwrap();
     let emitted = host.take_emitted();
-    let cancels = |payload: &[u8]| {
-        matches!(
-            decoded(payload),
-            Ok(crosspond_contract::Op::Cancel { request: 77 })
-        )
-    };
+    let cancels = |payload: &[u8]| mock::told(payload).is_some_and(|op: Crosses| lets_go(&op, 77));
     let at = emitted
         .iter()
         .position(|emitted| cancels(&emitted.message.payload))
@@ -1385,11 +1377,11 @@ fn a_pack_is_held_part_by_part_by_the_node_that_began_it_and_told_once_built() {
     assert!(sent(&host).crosspond.is_empty());
     run(&host, by_node(OTHER_NODE), Op::Built { n }).unwrap();
     let told = sent(&host).crosspond;
-    let crosspond_contract::Op::Offer { link, port, blobs } = &told[0].1 else {
+    let Crosses::Offer { link, role, blobs } = &told[0].1 else {
         panic!("{told:?}");
     };
     assert_eq!(*link, LINK);
-    assert_eq!(port, forge_sync_protocol::Op::ROLE);
+    assert_eq!(role, forge_sync_protocol::Op::ROLE);
     assert_eq!(*blobs, vec![(FIRST, LEN), (SECOND, LEN)]);
     assert_eq!(
         said(&told[1].1),

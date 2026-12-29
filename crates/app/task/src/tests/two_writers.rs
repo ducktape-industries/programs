@@ -96,7 +96,7 @@ fn asking_for_what_stands_writes_nothing() {
         host.take_emitted();
         in_block(&host, 81, TECH, op).unwrap();
         assert_eq!(task(&host, 1104), stood);
-        assert!(given_and_told(&host).is_empty());
+        assert!(told_agents(&host).is_empty());
     }
 }
 
@@ -110,15 +110,26 @@ fn done_and_cancelled_by_two_finishes_once() {
     in_block(&host, 81, TECH, set_status(Status::Cancelled)).unwrap();
     let row = task(&host, 1104);
     assert_eq!((row.status, row.finished), (Status::Cancelled, finished));
-    let to_harness = sent_to(&host, harness::PROGRAM);
-    assert!(to_harness.is_empty(), "its conversations are closed once");
+    let told = told_the_talks(&host);
+    assert!(
+        !told.contains(&retells(1104)),
+        "its conversation closes once"
+    );
 }
 
 #[test]
 fn done_and_active_by_two_is_the_laters_and_the_steps_say_both() {
     let orders = [
-        (Status::Done, Status::Active, conversations::Posting::Anyone),
-        (Status::Active, Status::Done, conversations::Posting::Closed),
+        (
+            Status::Done,
+            Status::Active,
+            resource_trait::Posting::Anyone,
+        ),
+        (
+            Status::Active,
+            Status::Done,
+            resource_trait::Posting::Closed,
+        ),
     ];
     for (first, second, posts) in orders {
         let host = host_numbered_from(1104);
@@ -149,7 +160,7 @@ fn words_written_as_the_other_finishes_it_are_kept_and_reopen_nothing() {
     }
     assert_eq!(steps(&host, 1104).len(), before + 4);
     assert_eq!(task(&host, 1104).status, Status::Done);
-    assert!(given_and_told(&host).is_empty(), "nobody is woken for it");
+    assert!(told_agents(&host).is_empty(), "nobody is woken for it");
 }
 
 fn write(brief: &str, over: Option<u64>) -> Op {
@@ -319,10 +330,9 @@ fn the_same_wait_twice_is_one_wait_and_one_that_woke_no_one_is_taken_up_again() 
     host.take_emitted();
     in_block(&host, 81, REVIEWER, same()).unwrap();
     assert_eq!((task(&host, 1104), wait(&host)), (stood, waits));
-    assert!(given_and_told(&host).is_empty());
+    assert!(told_agents(&host).is_empty());
+    suspends_the_owner(&host);
     announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
-    let nobody_takes_it = ::program::invalid("no conversation takes task 1104");
-    answer_tell(&host, Outcome::Rejected(nobody_takes_it));
     assert_eq!(wait_state(&host, 1104), Some(WaitState::Unwoken));
     in_block(&host, 82, TECH, same()).unwrap();
     assert_eq!(wait_state(&host, 1104), Some(WaitState::Waiting));

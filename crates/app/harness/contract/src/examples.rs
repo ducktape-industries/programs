@@ -22,11 +22,7 @@ pub(crate) fn close() -> Op {
 
 pub(crate) fn close_bound() -> Op {
     Op::CloseBound {
-        resource: ::conversations_contract::Resource::new(
-            "ducktape-industries/task",
-            "task",
-            "1104",
-        ),
+        resource: ::resource_trait::Resource::new("ducktape-industries/task", "task", "1104"),
     }
 }
 
@@ -38,40 +34,12 @@ pub(crate) fn close_quiet() -> Op {
     }
 }
 
-pub(crate) fn give() -> Op {
-    Op::Give {
-        resource: ::conversations_contract::Resource::new(
-            "ducktape-industries/task",
-            "task",
-            "1104",
-        ),
-        agent: 21,
-        by: 15,
-    }
-}
-
 pub(crate) fn tell() -> Op {
     Op::Tell {
-        resource: ::conversations_contract::Resource::new(
-            "ducktape-industries/task",
-            "task",
-            "1104",
-        ),
+        resource: ::resource_trait::Resource::new("ducktape-industries/task", "task", "1104"),
         agent: 21,
         by: 56,
         text: "change programs/2160 was merged into main".into(),
-    }
-}
-
-pub(crate) fn take_back() -> Op {
-    Op::TakeBack {
-        resource: ::conversations_contract::Resource::new(
-            "ducktape-industries/task",
-            "task",
-            "1104",
-        ),
-        agent: 21,
-        by: 15,
     }
 }
 
@@ -121,11 +89,7 @@ pub(crate) fn bind_for() -> Op {
         account: 17,
         thread: 144,
         place: Place::Resource {
-            resource: ::conversations_contract::Resource::new(
-                "ducktape-industries/task",
-                "task",
-                "1330",
-            ),
+            resource: ::resource_trait::Resource::new("ducktape-industries/task", "task", "1330"),
             root: None,
         },
     }
@@ -396,22 +360,6 @@ pub(crate) fn bound_places() -> Query {
     }
 }
 
-pub(crate) fn covers() -> Op {
-    let page = ::conversations_contract::Resource::new("ducktape-industries/pages", "page", "17");
-    Op::Covers {
-        resource: ::conversations_contract::Resource::new(
-            "ducktape-industries/task",
-            "task",
-            "1167",
-        ),
-        place: crate::Place::Resource {
-            resource: page,
-            root: None,
-        },
-        covered: true,
-    }
-}
-
 pub(crate) fn set_context() -> Op {
     Op::SetContext {
         root: "/shared/network".into(),
@@ -644,14 +592,14 @@ pub(crate) fn askable_named() -> Query {
 
 pub(crate) fn marks() -> Query {
     Query::Marks {
-        at: ::conversations_contract::Address::of(chat_contract::room("general")),
+        at: ::resource_trait::Address::of(chat_contract::room("general")),
         page: page(),
     }
 }
 
 pub(crate) fn marks_in_parts() -> Query {
     Query::MarksInParts {
-        resource: ::conversations_contract::Resource::new("ducktape-industries/pages", "page", "7"),
+        resource: ::resource_trait::Resource::new("ducktape-industries/pages", "page", "7"),
         page: page(),
     }
 }
@@ -768,7 +716,7 @@ pub(crate) fn sealed_answer() -> Query {
 
 pub(crate) fn answered() -> Op {
     Op::Answered {
-        at: ::conversations_contract::Address::of(chat_contract::room("general")),
+        at: ::resource_trait::Address::of(chat_contract::room("general")),
         seq: 12,
     }
 }
@@ -785,7 +733,7 @@ pub(crate) fn owed() -> Query {
 
 pub(crate) fn bound_here() -> Query {
     Query::BoundHere {
-        at: ::conversations_contract::Address::of(chat_contract::room("release-notes")),
+        at: ::resource_trait::Address::of(chat_contract::room("release-notes")),
         page: page(),
     }
 }

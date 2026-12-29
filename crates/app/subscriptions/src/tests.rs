@@ -1,7 +1,11 @@
 //! subscriptions on a `MockChain`: what a stand-in forge announces handed, one frame each in the
 //! same block, to every stand-in subscribed to its address, above it or to a related address.
+use std::future::Future;
+
+use ::program::within::Sealed;
 use ::program::{
-    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Work, code,
+    Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx,
+    Reply as Wanted, Work, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
@@ -37,6 +41,8 @@ impl Program for Standin {
     type Op = Stand;
     type Query = ();
     type Reply = Vec<Announcement>;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Standin: subscriber_trait));
 
     fn execute(ctx: &ExecCtx, op: Stand) -> Result<(), Error> {
         match op {
@@ -46,13 +52,7 @@ impl Program for Standin {
             }
             Stand::Heard(activity) => {
                 ctx.sent_by(PROGRAM)?;
-                if REFUSING.get(ctx)?.unwrap_or(false) {
-                    return Err(::program::invalid("not now"));
-                }
-                let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-                heard.push(activity);
-                HEARD.put(ctx, &heard);
-                Ok(())
+                hears(ctx, activity)
             }
             Stand::Refuse => {
                 REFUSING.put(ctx, &true);
@@ -64,6 +64,25 @@ impl Program for Standin {
     fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Announcement>, Error> {
         Ok(HEARD.get(ctx)?.unwrap_or_default())
     }
+}
+
+impl subscriber_trait::Subscriber for Standin {
+    fn heard(
+        ctx: &Ctx,
+        activity: Announcement,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(hears(ctx, activity))
+    }
+}
+
+fn hears(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+    if REFUSING.get(ctx)?.unwrap_or(false) {
+        return Err(::program::invalid("not now"));
+    }
+    let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+    heard.push(activity);
+    HEARD.put(ctx, &heard);
+    Ok(())
 }
 
 struct Programs;
@@ -104,7 +123,7 @@ struct World {
 }
 
 fn world() -> World {
-    let mut chain = MockChain::founded(MockHost::roles());
+    let mut chain = MockChain::founded(MockHost::roles_with(crate::ROLE, PROGRAM));
     chain.seat::<Programs>("programs");
     chain.seat::<Subscriptions>(PROGRAM);
     chain.register(PROGRAM, 40);
@@ -147,6 +166,26 @@ impl World {
             deliver: vec![1],
         };
         self.send(from, subscribe).unwrap();
+    }
+
+    fn asks(&self, from: &str, op: subscriptions_trait::Op) -> Result<Vec<u8>, Error> {
+        let sealed = Sealed::of::<subscriptions_trait::Op>(&op);
+        self.chain
+            .submit(Origin::Program(from.into()), PROGRAM, &sealed)
+    }
+
+    fn fills(&mut self, role: &str, program: &str) {
+        self.chain.give_role(role, program);
+    }
+
+    fn is_heard(&self, address: &str, by: Option<&str>) -> bool {
+        let by = by.map(ProgramId::from);
+        let address = address.to_owned();
+        let asked = subscriptions_trait::Query::IsHeard { address, by };
+        let sealed = Sealed::of::<subscriptions_trait::Op>(&asked);
+        let subscriptions_trait::Reply::IsHeard(is_heard) =
+            self.chain.query(PROGRAM, &sealed).unwrap();
+        is_heard
     }
 
     fn announce(&self, address: &str, related: &[&str]) -> Result<Vec<u8>, Error> {
@@ -345,6 +384,122 @@ fn an_account_that_subscribes_is_told_where_an_agent_is_woken_from() {
         "{refused:?}"
     );
     assert!(world.subscribers(CHANGE).is_empty());
+}
+
+#[test]
+fn a_program_that_subscribed_by_the_trait_hears_by_the_trait_beside_one_that_named_an_op_of_its_own()
+ {
+    use subscriptions_trait::{Hears, Op as Asked, Place};
+
+    let world = world();
+    let address = "forge/programs".to_owned();
+    assert!(!world.is_heard(&address, None));
+    let hears = Hears::All;
+    let at = Place::from(address.clone());
+    let subscribe = Asked::Subscribe {
+        at: at.clone(),
+        hears,
+    };
+    world.asks(TASK, subscribe).unwrap();
+    world.subscribe(WAKE, &address);
+    assert!(world.is_heard(&address, None));
+    assert!(world.is_heard(&address, Some(TASK)));
+    assert!(!world.is_heard(&address, Some(FORGE)));
+    assert!(!world.is_heard(CHANGE, None));
+    let announce = |n: u8| Asked::Announce {
+        announced: Announced {
+            event: vec![n],
+            ..announced(CHANGE, &[])
+        },
+        readers: None,
+    };
+    world.asks(FORGE, announce(1)).unwrap();
+    let events = |program: &str| -> Vec<Vec<u8>> {
+        let heard = world.heard(program).into_iter();
+        heard.map(|activity| activity.event).collect()
+    };
+    assert_eq!(events(TASK), [[1]]);
+    assert_eq!(events(WAKE), [[1]]);
+    world.asks(TASK, Asked::Unsubscribe { at }).unwrap();
+    world.asks(FORGE, announce(2)).unwrap();
+    assert_eq!(events(TASK), [[1]]);
+    assert_eq!(events(WAKE), [vec![1], vec![2]]);
+    let refused = world.asks(TASK, announce(3)).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_program_subscribed_at_a_role_hears_whichever_program_fills_it() {
+    use subscriptions_trait::{Hears, Op as Asked, Place};
+
+    const ROLE: &str = "lib/keeper";
+    let mut world = world();
+    let at = Place::Role {
+        role: ROLE.into(),
+        tail: vec!["programs".into()],
+    };
+    let below = |program: &str| format!("{program}/programs/change/7");
+    let says = |world: &World, program: &str, related: bool, n: u8| {
+        let (heard, elsewhere) = (below(program), format!("{program}/elsewhere"));
+        let announced = match related {
+            true => announced(&elsewhere, &[&heard]),
+            false => announced(&heard, &[]),
+        };
+        let event = vec![n];
+        let announced = Announced { event, ..announced };
+        let readers = None;
+        world
+            .asks(program, Asked::Announce { announced, readers })
+            .unwrap();
+    };
+    let hears = |world: &World| -> Vec<Vec<u8>> {
+        let heard = world.heard(TASK).into_iter();
+        heard.map(|activity| activity.event).collect()
+    };
+
+    world.subscribe(TASK, "forge/programs");
+    let subscribe = Asked::Subscribe {
+        at: at.clone(),
+        hears: Hears::All,
+    };
+    world.asks(TASK, subscribe.clone()).unwrap();
+    says(&world, WAKE, false, 0);
+    assert!(hears(&world).is_empty(), "nobody fills the role yet");
+
+    world.fills(ROLE, FORGE);
+    world.asks(TASK, subscribe).unwrap();
+    says(&world, FORGE, false, 1);
+    says(&world, FORGE, true, 2);
+    assert_eq!(hears(&world), [[1], [2]], "each once");
+    assert!(world.is_heard("forge/programs", Some(TASK)));
+    assert_eq!(world.subscribers("forge/programs"), [TASK]);
+
+    world.fills(ROLE, WAKE);
+    assert!(!world.is_heard("forge/programs", None));
+    says(&world, FORGE, false, 3);
+    says(&world, WAKE, false, 4);
+    assert_eq!(hears(&world), [[1], [2], [4]], "the role passed on");
+
+    world.asks(TASK, Asked::Unsubscribe { at }).unwrap();
+    says(&world, WAKE, false, 5);
+    assert_eq!(hears(&world), [[1], [2], [4]]);
+}
+
+#[test]
+fn a_program_subscribed_at_a_role_for_what_anyone_may_read_is_not_handed_the_rest() {
+    use subscriptions_trait::{Hears, Op as Asked, Place};
+
+    let mut world = world();
+    world.fills("keeper", FORGE);
+    let role = "keeper".to_owned();
+    let tail = Vec::new();
+    let at = Place::Role { role, tail };
+    let hears = Hears::WhatAnyoneMayRead;
+    world.asks(TASK, Asked::Subscribe { at, hears }).unwrap();
+    world.did(ADA, "told to some", Some(&[BO]));
+    world.did(ADA, "told to all", None);
+    let heard = world.heard(TASK).into_iter().map(|activity| activity.text);
+    assert_eq!(heard.collect::<Vec<_>>(), ["told to all"]);
 }
 
 #[test]

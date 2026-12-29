@@ -1,6 +1,8 @@
 //! The asks that earlier versions kept, which nothing makes or answers any more: an upgrade takes
 //! each away with the choice or the notice its owner still has of it, a page a run.
-use ::program::{Error, ExecCtx, Reply};
+use ::program::within::{call_of, filled_by};
+use ::program::{Error, ExecCtx};
+use approvals_trait::{Op as Approvals, Settled};
 use awaits_contract::{Ends as _, WorkEnd};
 use store::{Map, Set};
 
@@ -34,9 +36,9 @@ pub(crate) fn let_go_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Ve
 
 fn take_back_choice(ctx: &ExecCtx, id: u64) {
     CHOSEN.remove(ctx, &id);
-    if let Ok(approvals) = ctx.env().role(abi::role::APPROVALS).cloned() {
+    if let Some(approvals) = filled_by::<Approvals>(ctx) {
         let key = crate::choice_key(id);
-        let withdrawn = approvals_contract::Op::WithdrawChoice { key };
-        ctx.emit(approvals, &withdrawn, Reply::None);
+        let settled = Settled::TakenBack;
+        call_of(ctx, approvals, &Approvals::Settle { key, settled });
     }
 }

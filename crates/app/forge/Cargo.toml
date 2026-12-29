@@ -10,6 +10,8 @@ name = "forge-tests"
 path = "tests/main.rs"
 
 [dependencies]
+notifier-trait = { path = "../../traits/notifier" }
+notifications-trait = { path = "../../traits/notifications" }
 forge-contract = { path = "contract" }
 # the role a required status that names forge itself stands for
 forge-ci-contract = { path = "../forge-ci/contract" }
@@ -25,7 +27,7 @@ moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["serde"] }
 borsh = { workspace = true }
 serde_json = { workspace = true }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
 gitcore = { workspace = true }
@@ -34,14 +36,15 @@ both-edits = { path = "../../lib/both-edits" }
 # a long op's next page, booked for the block after
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # each change's own conversation
-conversations-contract = { path = "../conversations/contract" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
+# what forge's own queries of a change's conversation answer in, from before the traits
 # whom a repository admits, where a program fills the access role
 access-contract = { path = "../../system/access/contract" }
 # the notifications role's interface: the reviewers a change still asks are reported there
-notifications-contract = { path = "../attribution/contract" }
 ducklink = { workspace = true }
 # the subscriptions role's interface: each event announced at its own duck:// path
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 # `#[derive(program::Ask)]` on `Query`: which tables each question reads
 store = { path = "../../sdk/store" }
 
@@ -49,7 +52,8 @@ store = { path = "../../sdk/store" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 files = { path = "../files" }
-conversations = { path = "../conversations" }
+# seated at the messaging role in tests: what forge says at a change, and how it reads
+other-messaging = { path = "../../lib/other-messaging" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 access = { path = "../../system/access" }

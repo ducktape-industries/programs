@@ -6,15 +6,16 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ::program::{
-    AccountNumber, Book, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin, Program,
-    ProgramId, QueryCtx, Scheme, Ticket, invalid,
+    AccountNumber, Book, Ctx, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin,
+    Program, ProgramId, QueryCtx, Scheme, Ticket, invalid,
 };
 use abi::kernel::identity::{Read as Asked, Reply as Answered};
 use awaits_contract::Resolve as _;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract as conversations;
 use conversations_contract::{Group, Leaf};
 use identity_contract::Being;
-use notifications_contract::{Change, Words};
+use notifier_trait::{Change, Words};
 use ownership::Party;
 use store::Item;
 
@@ -96,29 +97,28 @@ impl Program for Halo {
 
 const WAKES: Item<Vec<(String, String, Ticket)>> = Item::new("wakes");
 
-/// Egress: it keeps each request open until `Hear` answers the oldest, or `CarryOn` refuses it.
+/// Egress: it keeps each request open until a test answers the oldest, or refuses it.
 struct Egress;
 
+#[derive(Clone, Copy, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(super) enum Carried {
+    Answers,
+    IsOutOfReach,
+}
+
 impl Program for Egress {
-    const NAME: &'static str = egress_contract::PROGRAM;
-    type Op = egress_contract::Op;
+    const NAME: &'static str = "ducktape-industries/egress";
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Egress: egress_trait));
+    type Op = Carried;
     type Query = ();
     type Reply = Vec<(String, String, Ticket)>;
 
-    fn execute(ctx: &ExecCtx, op: egress_contract::Op) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, op: Carried) -> Result<(), Error> {
         let mut wakes = WAKES.get(ctx)?.unwrap_or_default();
         let answer = match op {
-            egress_contract::Op::Request {
-                request: egress_contract::Request::Http { service, head, .. },
-                ..
-            } => {
-                wakes.push((service, head.target, ctx.defer()?));
-                WAKES.put(ctx, &wakes);
-                return Ok(());
-            }
-            egress_contract::Op::Hear => Ok(Vec::new()),
-            egress_contract::Op::CarryOn => Err(invalid("no node answers the service")),
-            other => return Err(invalid(format!("email sends no {other:?}"))),
+            Carried::Answers => Ok(Vec::new()),
+            Carried::IsOutOfReach => Err(invalid("no node answers the service")),
         };
         let (_, _, ticket) = wakes.remove(0);
         WAKES.put(ctx, &wakes);
@@ -128,6 +128,22 @@ impl Program for Egress {
     fn query(ctx: &QueryCtx, (): ()) -> Result<Self::Reply, Error> {
         Ok(WAKES.get(ctx)?.unwrap_or_default())
     }
+}
+
+impl egress_trait::Egress for Egress {
+    fn request(
+        ctx: &Ctx,
+        request: egress_trait::Request,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(kept_open(ctx, request))
+    }
+}
+
+fn kept_open(ctx: &Ctx, request: egress_trait::Request) -> Result<(), Error> {
+    let mut wakes = WAKES.get(ctx)?.unwrap_or_default();
+    wakes.push((request.service, request.head.target, ctx.defer()?));
+    WAKES.put(ctx, &wakes);
+    Ok(())
 }
 
 #[derive(Default)]
@@ -212,7 +228,7 @@ fn message(group: &Group) -> Vec<u8> {
 
 impl World {
     pub(super) fn founded() -> World {
-        let roles = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
+        let roles = MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM);
         let mut chain = MockChain::founded(roles);
         chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -519,7 +535,7 @@ impl World {
             .collect()
     }
 
-    pub(super) fn egress(&self, how: egress_contract::Op) {
+    pub(super) fn egress(&self, how: Carried) {
         self.chain.submit(Origin::Root, Egress::NAME, &how).unwrap();
     }
 

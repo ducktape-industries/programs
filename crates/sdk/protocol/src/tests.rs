@@ -1,5 +1,6 @@
 use borsh::schema::{BorshSchemaContainer, Definition};
-use crosspond_contract::{Query, Reply};
+use crosspond_trait::mock::{self, StandIn};
+use crosspond_trait::{LinkId, Linked};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
 use program::{
@@ -227,21 +228,26 @@ struct Crosspond;
 
 impl Program for Crosspond {
     const NAME: &'static str = "crosspond";
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Crosspond: crosspond_trait));
     type Op = ();
-    type Query = Query;
-    type Reply = Reply;
+    type Query = ();
+    type Reply = ();
 
-    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        match query {
-            Query::Heard { link: LINK, role } if role == Op::ROLE => {
-                Ok(Reply::Spoken(ctx.record("heard")?.flatten()))
-            }
-            Query::Delegated { message, port } if port == Op::ROLE => {
-                let delegated = message == FROM_ITS_ROLE;
-                Ok(Reply::Delegated(delegated.then_some(LINK)))
-            }
-            other => panic!("neither what a link speaks nor who sent a packet: {other:?}"),
-        }
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl StandIn for Crosspond {
+    fn linked(ctx: &QueryCtx, link: LinkId, role: Option<String>) -> Result<Option<Linked>, Error> {
+        assert_eq!((link, role.as_deref()), (LINK, Some(Op::ROLE)));
+        let row = mock::confirmed([4; 32], "there", 3);
+        Ok(Some(mock::linked(row, ctx.record("heard")?.flatten())))
+    }
+
+    fn sent_over(_: &QueryCtx, message: u64, role: &str) -> Result<Option<LinkId>, Error> {
+        Ok((message == FROM_ITS_ROLE && role == Op::ROLE).then_some(LINK))
     }
 }
 

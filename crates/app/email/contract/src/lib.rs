@@ -298,10 +298,10 @@ pub enum Query {
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[tool_query(description = "For conversations: an address's conversation goes by the address.", example = examples::label)]
     Label { kind: String, id: String },
-    #[ask(Reply::Words(Option<notifications_contract::Words>))]
+    #[ask(Reply::Words(Option<notifier_trait::Words>))]
     #[tool_query(description = "For the notifications role alone: a new mail's notice, which can name only the address.", example = examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Names(PageResponse<Open<Name>>))]
     #[tool_query(description = "The addresses that appeared under an ending such as +orders@example.org, the one with the newest mail first, a page at a time. Each is a mailbox of its own: Threads lists its mail.", example = examples::names)]
@@ -312,10 +312,10 @@ pub enum Query {
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
     #[tool_query(description = "Which mailbox takes mail to an address: its own, or that of the ending it has, under which it gets one of its own with its first mail. Null where nobody takes any, so whoever writes to it is told that there is no such address.", example = examples::takes)]
     Takes { address: String },
-    #[ask(Reply::Drawn(Option<Open<notifications_contract::Drawn>>))]
+    #[ask(Reply::Drawn(Option<Open<notifier_trait::Drawn>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: a new mail's notice in the words Words gives, and beside them the mail's sealed envelope, which a device of theirs opens. Null where the mail is gone.", example = examples::drawn)]
     Drawn {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Threads(PageResponse<Open<Thread>>))]
     #[tool_query(description = "The threads of every address an account reads as one list, newest mail first, a page at a time, in the inboxes or in the archives. Each names its mailbox, and is as Threads shows it.", example = examples::all_threads)]
@@ -346,9 +346,9 @@ pub enum Reply {
     MayPost(bool),
     Members(Vec<AccountNumber>),
     Label(Option<conversations_contract::Label>),
-    Words(Option<notifications_contract::Words>),
+    Words(Option<notifier_trait::Words>),
     Names(PageResponse<Open<Name>>),
-    Drawn(Option<Open<notifications_contract::Drawn>>),
+    Drawn(Option<Open<notifier_trait::Drawn>>),
     Unread(Vec<u64>),
 }
 

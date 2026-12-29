@@ -8,6 +8,7 @@ use abi::session::{
     merkle, root_leaf, state_root,
 };
 use abi::{AccountNumber, BlobId, Root, Scheme, carrier};
+use program::within::Sealed;
 use program::{Env, Error, MockHost, Origin, Program};
 use programs_contract as programs;
 
@@ -141,10 +142,10 @@ fn from_node(by: u8, height: u64) -> Env {
 
 fn declare<F: Fixture>(host: &MockHost, room: &str, declared: Option<Declared>) {
     let from = env(&program(), 1, Origin::Program(TOWN.into()), None);
-    let op = sessions_contract::Op::Declare {
+    let op = Sealed::of::<sessions_trait::Op>(&sessions_trait::Op::Declare {
         room: room.into(),
         declared,
-    };
+    });
     host.attempt(|| execute::<F::Program>(host, from, &op))
         .unwrap_or_else(|e| panic!("sessions: a program declares its own room: {e:?}"));
 }
@@ -300,10 +301,10 @@ fn settle<F: Fixture>(host: &MockHost, replayed: Root) -> Result<(), Error> {
 
 pub fn only_a_program_declares_a_session<F: Fixture>(fixture: &F) {
     let host = founded(fixture);
-    let op = sessions_contract::Op::Declare {
+    let op = Sealed::of::<sessions_trait::Op>(&sessions_trait::Op::Declare {
         room: PLAZA.into(),
         declared: Some(declaration()),
-    };
+    });
     let signed = from_node(LEADER, 1);
     host.attempt(|| execute::<F::Program>(&host, signed, &op))
         .expect_err("sessions: a signed frame declares no program's room");

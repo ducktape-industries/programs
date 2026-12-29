@@ -30,7 +30,7 @@ impl Program for Connect {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[::program::abi::role::APPROVALS, "notifications"],
+        roles: &[approvals_trait::NAME, "notifications"],
         halo: Some(Halo {
             grants: &[
                 Capability::Http,
@@ -49,6 +49,8 @@ impl Program for Connect {
         has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = TABLES;
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

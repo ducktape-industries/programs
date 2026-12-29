@@ -2,7 +2,8 @@
 // that serves its sessions: a sealed offer handed to it, answered, failed or lost, a session kept
 // from strangers, a ring answered, declined or run out, and the setup the node is handed.
 use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Scheme, code};
-use notifications_contract::{Notice, Strength};
+use attribution::Notice;
+use notifications_trait::Strength;
 use serde_json::{Value, json};
 use valset::{Genesis as Founding, Member, Valset};
 
@@ -73,7 +74,7 @@ fn world() -> World {
 
 fn world_with(setup: &str) -> World {
     let seat = attribution::PROGRAM;
-    let roles = MockHost::roles_with(notifications_contract::ROLE, seat);
+    let roles = MockHost::roles_with(notifications_trait::NAME, seat);
     let mut chain = MockChain::founded(roles);
     chain.seat::<attribution::Attribution>(seat);
     chain.seat::<identity::Identity>(identity::PROGRAM);
@@ -1002,12 +1003,12 @@ fn once_the_owner_names_openers_only_they_and_the_owner_open_a_session() {
 }
 
 fn noticed(world: &World, account: AccountNumber) -> Vec<(String, Strength)> {
-    let asked = notifications_contract::Query::LiveNotices {
+    let asked = attribution::Query::LiveNotices {
         recipient: account,
         page: PageRequest::first(8),
     };
     let held = world.chain.query(attribution::PROGRAM, &asked).unwrap();
-    let notifications_contract::Reply::Notices(page) = held else {
+    let attribution::Reply::Notices(page) = held else {
         panic!("LiveNotices answers Notices");
     };
     let told = |notice: Notice| (notice.change.source.object.id().to_owned(), notice.strength);
@@ -1064,18 +1065,23 @@ fn a_ring_is_named_for_conversations_while_it_rings() {
 fn a_rings_notice_reads_as_its_caller_and_why_and_answers_it() {
     let world = world();
     world.ring(CHIEF, "back", world.eddy).unwrap();
-    let asked = notifications_contract::Query::LiveNotices {
+    let asked = attribution::Query::LiveNotices {
         recipient: world.eddy,
-        page: notifications_contract::PageRequest::first(1),
+        page: attribution::PageRequest::first(1),
     };
-    let seat = notifications_contract::seated(&world.chain.env(PROGRAM)).unwrap();
+    let seat = world
+        .chain
+        .env(PROGRAM)
+        .role(notifications_trait::NAME)
+        .unwrap()
+        .clone();
     let read = world.chain.query(&seat, &asked).unwrap();
-    let notifications_contract::Reply::Notices(notices) = read else {
+    let attribution::Reply::Notices(notices) = read else {
         panic!("LiveNotices answers Notices");
     };
     let seq = notices.items[0].change.seq;
-    let read = (world.chain).query(&seat, &notifications_contract::Query::Worded { seq });
-    let notifications_contract::Reply::Worded(Some(worded)) = read.unwrap() else {
+    let read = (world.chain).query(&seat, &attribution::Query::Worded { seq });
+    let attribution::Reply::Worded(Some(worded)) = read.unwrap() else {
         panic!("Worded answers the notice");
     };
     let words = worded.words.unwrap();

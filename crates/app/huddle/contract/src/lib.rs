@@ -273,7 +273,7 @@ pub enum Op {
     #[tool_op(ends = at_once, description = "From the call's caller: put somebody out, in it or only asked. They come back only once somebody in the call asks them in again or answers their knock. Refused for the caller themselves, who leaves or ends it.", example = examples::take_out)]
     TakeOut { call: String, account: u64 },
     #[tool_op(ends = at_once, description = "From the subscriptions role alone: who may post in a room a call is held in may have changed, so whoever is in it by that right alone and has lost it is out.", example = examples::announced)]
-    Announced(subscriptions_contract::Announcement),
+    Announced(subscriber_trait::Announcement),
     #[tool_op(ends = at_once, description = "From an app: this device is out of the call, and its person too where no other device of theirs is in it. For a device that goes without its person saying they leave.", example = examples::leave_here)]
     LeaveHere { call: String },
     #[tool_op(ends = at_once, description = "From an app: Join through `node`, from the window named `window`, a name it makes up of 1 to 64 letters, digits, `-` and `_`. A device is in a call from the window that joined last, so what an earlier one says as it closes changes nothing.", example = examples::join_from)]
@@ -337,16 +337,16 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(Labels))]
     #[tool_query(description = "For whoever shows a link to a call: on, with how many are in it, or over, with how long it was.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: nobody posts at a call, so it always answers null.", example = examples::discussable)]
     Discussable { kind: String, id: String },
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: what was asked of an account at a call, as a notice names it.", example = examples::label)]
     Label { kind: String, id: String },
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone: the words of a ring's, a knock's or a let in's notice.", example = examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::LinkProgress(::store::progress::Progresses))]
     #[tool_query(description = "How a call goes, for a card that shows it outside the app: its title, who called, who is in it, since when, and that it ended. Null for no such call.", example = examples::link_progress)]
@@ -389,9 +389,9 @@ pub enum Reply {
     LiveChannels(Vec<String>),
     HeldAt(Option<Place>),
     LinkPreviews(Labels),
-    Discussable(Option<conversations_contract::Access>),
-    Label(Option<conversations_contract::Label>),
-    Words(Option<Box<notifications_contract::Words>>),
+    Discussable(Option<resource_trait::before::Access>),
+    Label(Option<resource_trait::Label>),
+    Words(Option<Box<notifier_trait::Words>>),
     LinkProgress(::store::progress::Progresses),
     CallsOf(PageRows<Listed>),
     DoorsOf(PageRows<Door>),

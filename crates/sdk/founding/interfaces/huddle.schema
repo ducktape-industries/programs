@@ -1223,6 +1223,11 @@
               19,
               "LeaveFrom",
               "Op__LeaveFrom"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -4328,6 +4333,26 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ],
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ]
+          ]
         }
       }
     ],

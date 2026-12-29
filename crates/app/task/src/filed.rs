@@ -1,9 +1,9 @@
 //! What task tells the program filling the hierarchy role: each task opened is registered for
 //! everyone, one opened under a parent with that parent, or the resource a message it names was said
 //! in, to be filed under where it may, and the tasks opened before a page at a time.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
-use conversations_contract::{Address, Resource};
-use hierarchy_contract::{Op, Parent, Registration};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use messaging_trait::Resource;
+use resource_trait::What;
 
 use crate::said::{Message, message};
 use crate::state::TASKS;
@@ -16,7 +16,7 @@ pub(crate) struct Made {
 }
 
 pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
-    let asked_by = conversations_contract::this_chain(ctx)
+    let asked_by = messaging_trait::this_chain(ctx)
         .and_then(|chain| ducklink::on_chain(&chain.authority(), &parent))
         .and_then(|link| message(ctx, &link).map(|message| (link, message)));
     let under = match &asked_by {
@@ -27,14 +27,14 @@ pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
 }
 
 fn filed_as(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error> {
-    let program = conversations_contract::PROGRAM;
-    let asked = conversations_contract::Query::PlaceLabel {
-        at: Address::of(resource.clone()),
+    let what = What::Object {
+        kind: resource.kind.clone(),
+        id: resource.id.clone(),
+        part: Vec::new(),
     };
-    let label = match ctx.query(program, &asked)? {
-        conversations_contract::Reply::Label(label) => label,
-        other => return Err(unexpected_reply(program, "PlaceLabel", &other)),
-    };
+    let program = resource.program.as_str().into();
+    let described = resource_trait::describe(ctx, &program, what)?.flatten();
+    let label = described.and_then(|described| described.label);
     Ok(label.and_then(|label| {
         let tail: Vec<&str> = label.path.iter().map(String::as_str).collect();
         ducklink::path(&resource.program, &tail)
@@ -51,19 +51,17 @@ fn address_of(ctx: &ExecCtx, task: TaskId) -> Result<String, Error> {
     })
 }
 
-fn registration(ctx: &ExecCtx, task: TaskId, under: Option<Parent>) -> Result<Registration, Error> {
-    Ok(Registration {
+fn telling(
+    ctx: &ExecCtx,
+    task: TaskId,
+    under: Option<String>,
+) -> Result<hierarchy_trait::Made, Error> {
+    Ok(hierarchy_trait::Made {
         address: address_of(ctx, task)?,
         members: Vec::new(),
         under,
+        by: None,
     })
-}
-
-fn tell(ctx: &ExecCtx, resources: Vec<Registration>) {
-    if resources.is_empty() {
-        return;
-    }
-    hierarchy_contract::tell_the_workspace(ctx, &Op::Register { resources });
 }
 
 pub(crate) fn register_opened(
@@ -71,23 +69,15 @@ pub(crate) fn register_opened(
     task: TaskId,
     parent: Option<String>,
 ) -> Result<(), Error> {
-    let under = parent.map(Parent::Entry);
-    tell(ctx, vec![registration(ctx, task, under)?]);
+    hierarchy_trait::made(ctx, vec![telling(ctx, task, parent)?]);
     Ok(())
-}
-
-pub(crate) fn registers_all(ctx: &ExecCtx) {
-    hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
 }
 
 pub(crate) fn register_a_page(ctx: &ExecCtx, list: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let walked = TASKS.range(ctx, list)?;
-    let resources = (walked.items.iter())
-        .map(|(task, _)| registration(ctx, *task, None))
+    let tasks = (walked.items.iter())
+        .map(|(task, _)| telling(ctx, *task, None))
         .collect::<Result<Vec<_>, Error>>()?;
-    tell(ctx, resources);
-    if walked.next.is_none() {
-        registers_all(ctx);
-    }
+    hierarchy_trait::made(ctx, tasks);
     Ok(walked.next)
 }

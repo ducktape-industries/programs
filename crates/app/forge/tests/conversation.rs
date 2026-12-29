@@ -1,68 +1,29 @@
-//! A change's conversation: forge registers its changes with conversations, answers who reads and
-//! what each is called, and leaves each event's notice and follows at the change's own address.
+//! A change's conversation: forge answers whoever keeps the conversations who reads and answers there
+//! and what it is called, and leaves each event's notice and who takes part at its own address.
 use crate::common;
 
-use common::talk::{Talk, heard, told};
+use common::talk::{TALK, heard, seat, told};
 use common::*;
-use conversations::message::Status;
-use conversations::{Access, Address, Posting, Readers};
 use forge::tables::CUSTODY;
+use messaging_trait::{Address, News, Post, Said, Status};
 use ownership::Party;
-use program::{Error, ExecCtx, QueryCtx};
+use program::within::Sealed;
+use resource_trait::{Access, To, What};
 use store::standings::{LinkStandings, On, Stage};
 
 const REPO: &str = "project";
 
+/// A program that takes nothing it is asked by a trait.
 struct Deaf;
 
 impl Program for Deaf {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
+    const NAME: &'static str = "deaf";
+    type Op = ();
     type Query = ();
     type Reply = ();
 
-    fn execute(_ctx: &ExecCtx, _op: conversations::Op) -> Result<(), Error> {
-        Err(program::invalid("conversations refuses what forge sends"))
-    }
-
-    fn query(_ctx: &QueryCtx, (): ()) -> Result<(), Error> {
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), ::program::Error> {
         Ok(())
-    }
-}
-
-/// conversations where one message was said, the seventh of whatever conversation it is asked for.
-struct Saying;
-
-impl Program for Saying {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = conversations::Query;
-    type Reply = conversations::Reply;
-
-    fn execute(_ctx: &ExecCtx, _op: conversations::Op) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn query(_ctx: &QueryCtx, query: conversations::Query) -> Result<conversations::Reply, Error> {
-        let conversations::Query::Quotes { sources, .. } = query else {
-            return Err(program::invalid("only what was said is asked here"));
-        };
-        let said = |seq: u64| {
-            (seq == 7).then(|| conversations::MsgRow {
-                seq,
-                blocks: vec![conversations::Block::paragraph("ship it")],
-                ..conversations::MsgRow::by(Principal::Root)
-            })
-        };
-        let items = sources.into_iter().map(|source| {
-            let row = said(source.1);
-            (source, row)
-        });
-        Ok(conversations::Reply::Quoted(conversations::PageResponse {
-            height: 0,
-            items: items.collect(),
-            next: None,
-        }))
     }
 }
 
@@ -71,8 +32,7 @@ fn talked() -> MemorySandbox {
 }
 
 fn talking(mut sandbox: MemorySandbox) -> MemorySandbox {
-    sandbox.chain.seat::<Talk>(conversations::PROGRAM);
-    sandbox.chain.register(conversations::PROGRAM, 904);
+    seat(&mut sandbox);
     create(&sandbox, REPO, HashKind::Sha1);
     sandbox
 }
@@ -128,19 +88,23 @@ fn as_owner(sandbox: &MemorySandbox, op: &ownership::Op) -> Vec<u8> {
 }
 
 fn change_one() -> Address {
-    Address::of(forge::change_conversation(forge::PROGRAM, REPO, 1))
+    Address::of(common::talk::change_one(REPO))
 }
 
-fn followed(ops: &[conversations::Op]) -> Vec<u64> {
-    let follows = ops.iter().filter_map(|op| match op {
-        conversations::Op::Follow {
+fn took_part(ops: &[messaging_trait::Op]) -> Vec<u64> {
+    let joined = ops.iter().filter_map(|op| match op {
+        messaging_trait::Op::Changed {
             resource,
-            account,
-            following: true,
+            news: News::Joined(account),
         } if *resource == change_one().resource => Some(*account),
         _ => None,
     });
-    follows.collect()
+    joined.collect()
+}
+
+fn asked(sandbox: &MemorySandbox, query: resource_trait::Query) -> resource_trait::Reply {
+    let asked = Sealed::of::<resource_trait::Op>(&query);
+    sandbox.chain.query(forge::PROGRAM, &asked).unwrap()
 }
 
 fn answered(sandbox: &MemorySandbox, query: Query) -> Reply {
@@ -148,16 +112,16 @@ fn answered(sandbox: &MemorySandbox, query: Query) -> Reply {
 }
 
 #[test]
-fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
+fn a_change_opened_has_its_people_take_part_and_is_told_to_its_reviewers() {
     let sandbox = talked();
     opened(&sandbox, vec![person(WRITER)]);
     let ops = heard(&sandbox);
-    assert_eq!(followed(&ops), [11, 12], "its author and its reviewer");
+    assert_eq!(took_part(&ops), [11, 12], "its author and its reviewer");
     let [opening] = told(&ops).try_into().ok().expect("one notice");
     assert_eq!(opening.at, change_one());
     assert_eq!(
         opening.message_id,
-        conversations::namespace::id(forge::PROGRAM, "notice-1")
+        messaging_trait::message_id(forge::PROGRAM, "notice-1")
     );
     assert_eq!(opening.notice.kind, forge::NOTICE);
     assert_eq!(opening.notice.group, "opened project 1");
@@ -177,7 +141,7 @@ fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
         Some("@ducktape-industries/forge/project/change/1"),
         "a namespaced program's link names its owner, or it does not open"
     );
-    assert_eq!(opening.by, Some(person(OWNER)));
+    assert_eq!(opening.by, Some(11));
     assert_eq!(
         opening.text.as_deref(),
         Some("<@12>"),
@@ -285,7 +249,7 @@ fn a_change_that_asks_no_review_is_told_to_the_owners_where_its_author_may_not_l
 }
 
 #[test]
-fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
+fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_takes_part() {
     let sandbox = talked();
     let feature = opened(&sandbox, vec![person(WRITER)]);
     let review = Op::ReviewSubmit {
@@ -301,12 +265,12 @@ fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
     };
     act(&sandbox, WRITER, &review).unwrap();
     let ops = heard(&sandbox);
-    assert_eq!(followed(&ops), [11, 12, 12]);
+    assert_eq!(took_part(&ops), [11, 12, 12]);
     let notices = told(&ops);
     let review = notices.last().expect("the review's notice");
     assert_eq!(
         review.message_id,
-        conversations::namespace::id(forge::PROGRAM, "notice-2")
+        messaging_trait::message_id(forge::PROGRAM, "notice-2")
     );
     assert_eq!(review.notice.group, "review 1 project 1");
     assert_eq!(review.notice.detail, "review 1: commented");
@@ -315,7 +279,7 @@ fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
         [11],
         "the author; the reviewer acted"
     );
-    assert_eq!(review.by, Some(person(WRITER)));
+    assert_eq!(review.by, Some(12));
     assert_eq!(review.text.as_deref(), Some("Reads right."));
 }
 
@@ -390,14 +354,13 @@ fn whoever_a_review_s_words_mention_is_told_it_though_no_reviewer_is_asked() {
         [12, 13],
         "each account its body or a line comment mentions; its author acted"
     );
-    assert_eq!(review.by, Some(person(OWNER)));
+    assert_eq!(review.by, Some(11));
 }
 
 #[test]
-fn a_conversations_that_refuses_what_forge_tells_never_refuses_forge_s_write() {
+fn a_refusal_of_what_forge_tells_never_refuses_forge_s_write() {
     let mut sandbox = founded();
-    sandbox.chain.seat::<Deaf>(conversations::PROGRAM);
-    sandbox.chain.register(conversations::PROGRAM, 904);
+    sandbox.chain.seat::<Deaf>(TALK);
     create(&sandbox, REPO, HashKind::Sha1);
     opened(&sandbox, vec![person(WRITER)]);
     let Reply::Conversation(Some(resource)) = answered(
@@ -413,37 +376,34 @@ fn a_conversations_that_refuses_what_forge_tells_never_refuses_forge_s_write() {
 }
 
 #[test]
-fn conversations_reads_a_change_as_open_to_anyone_and_named_for_its_title() {
+fn a_change_is_open_to_anyone_and_named_for_its_title() {
     let sandbox = talked();
     opened(&sandbox, Vec::new());
-    let discussable = |kind: &str, id: &str| {
-        let query = Query::Discussable {
+    let access = |kind: &str, id: &str| {
+        let query = resource_trait::Query::Access {
             kind: kind.into(),
             id: id.into(),
         };
-        match answered(&sandbox, query) {
-            Reply::Discussable(access) => access,
+        match asked(&sandbox, query) {
+            resource_trait::Reply::Access(access) => access,
             other => panic!("{other:?}"),
         }
     };
-    let open = Access {
-        readers: Readers::Anyone,
-        group: None,
-        posting: Posting::Anyone,
-        hears_posts: false,
-        moving: false,
-    };
-    assert_eq!(discussable(forge::CHANGE_KIND, "project:1"), Some(open));
-    assert_eq!(discussable(forge::CHANGE_KIND, "project:2"), None);
-    assert_eq!(discussable("repo", "project:1"), None);
-    assert_eq!(discussable(forge::CHANGE_KIND, "project"), None);
-    let label = Query::Label {
+    assert_eq!(access(forge::CHANGE_KIND, "project:1"), Some(Access::OPEN));
+    assert_eq!(access(forge::CHANGE_KIND, "project:2"), None);
+    assert_eq!(access("repo", "project:1"), None);
+    assert_eq!(access(forge::CHANGE_KIND, "project"), None);
+    let what = What::Object {
         kind: forge::CHANGE_KIND.into(),
         id: "project:1".into(),
+        part: Vec::new(),
     };
-    let Reply::Label(Some(label)) = answered(&sandbox, label) else {
-        panic!("change 1 has a label")
+    let named = asked(&sandbox, resource_trait::Query::Describe { what });
+    let resource_trait::Reply::Described(Some(named)) = named else {
+        panic!("change 1 is described")
     };
+    assert_eq!(named.at, change_one());
+    let label = named.label.expect("a change has a title");
     assert_eq!(label.title, "project #1: Feature");
     assert_eq!(label.path, ["project", "change", "1"]);
     let missing = Query::Conversation {
@@ -454,27 +414,23 @@ fn conversations_reads_a_change_as_open_to_anyone_and_named_for_its_title() {
 }
 
 #[test]
-fn forge_registers_the_discussable_label_and_link_hooks_as_its_code_lands() {
+fn a_reviewer_posts_at_the_change_and_answers_nothing_said_there_to_nobody_by_name() {
     let sandbox = talked();
-    let older = program::BlobId::Sha256([1; 32]);
-    sandbox.chain.upgrade(forge::PROGRAM, older).unwrap();
-    let ops = heard(&sandbox);
-    let [conversations::Op::Register { hooks }] = ops.as_slice() else {
-        panic!("{ops:?}")
+    opened(&sandbox, vec![person(WRITER)]);
+    let let_to = |to: To| {
+        let query = resource_trait::Query::Admits {
+            kind: forge::CHANGE_KIND.into(),
+            id: "project:1".into(),
+            to,
+            who: vec![person(WRITER), person(STRANGER)],
+        };
+        match asked(&sandbox, query) {
+            resource_trait::Reply::Admits(admitted) => admitted,
+            other => panic!("{other:?}"),
+        }
     };
-    let tag = |query: &Query| abi::encode(query)[0];
-    let empty = || (String::new(), String::new());
-    let (kind, id) = empty();
-    assert_eq!(
-        hooks.discussable.query,
-        tag(&Query::Discussable { kind, id })
-    );
-    let (kind, id) = empty();
-    let label = hooks.label.as_ref().expect("a label hook");
-    assert_eq!(label.query, tag(&Query::Label { kind, id }));
-    let link = hooks.link.as_ref().expect("a link hook");
-    assert_eq!(link.query, tag(&Query::Link { tail: vec![] }));
-    assert!(hooks.may_post.is_none());
+    assert_eq!(let_to(To::Post), [person(WRITER), person(STRANGER)]);
+    assert_eq!(let_to(To::Answer), [person(STRANGER)]);
 }
 
 fn stands(sandbox: &MemorySandbox) -> Stage {
@@ -600,11 +556,19 @@ fn a_change_link_names_the_change_s_conversation() {
 
 #[test]
 fn a_change_link_with_a_number_after_it_is_called_by_what_was_said_of_the_change() {
-    let mut sandbox = founded();
-    sandbox.chain.seat::<Saying>(conversations::PROGRAM);
-    sandbox.chain.register(conversations::PROGRAM, 904);
-    create(&sandbox, REPO, HashKind::Sha1);
+    let sandbox = talked();
     opened(&sandbox, Vec::new());
+    for said in 2..=7 {
+        let post = Post {
+            at: change_one(),
+            message_id: format!("said-{said}"),
+            said: Said::typed("ship it"),
+            author: None,
+        };
+        let post = Sealed::of::<messaging_trait::Op>(&messaging_trait::Op::Post(post));
+        let writer = Origin::Signed(WRITER.to_vec());
+        sandbox.chain.submit(writer, TALK, &post).unwrap();
+    }
     let link =
         |tail: &[&str]| -> Vec<String> { tail.iter().map(|part| part.to_string()).collect() };
     let asked = Query::LinkPreviews(store::labels::LinkPreviews {

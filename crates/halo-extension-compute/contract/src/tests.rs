@@ -3,14 +3,14 @@
 use abi::BlobId;
 
 use crate::{
-    Alive, Body, Cache, Ended, File, Forge, Id, Input, Keep, Logged, Note, Outcome, Outputs,
-    Source, Target, Told, Turn, stream, toolchain_of, turn_of,
+    Alive, Cache, Ended, File, Forge, Id, Input, Job, Keep, Logged, Note, Outcome, Outputs, Source,
+    Target, Told, Turn, stream, toolchain_of, turn_of,
 };
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 fn refused(body: &str) -> String {
-    match Body::read(body.as_bytes()) {
+    match Job::read(body.as_bytes()) {
         Ok(body) => panic!("{body:?} was taken"),
         Err(why) => why,
     }
@@ -64,11 +64,11 @@ fn a_value_that_is_not_what_its_field_takes_is_refused_and_never_dropped() {
 fn an_optional_field_left_null_reads_as_one_left_out() {
     let null = r#"{"command":["make"],"label":null,"toolchain":null,"env":null,"workdir":null,
         "inputs":null,"keep":null,"cache":null}"#;
-    let bare = Body {
+    let bare = Job {
         command: vec!["make".into()],
-        ..Body::default()
+        ..Job::default()
     };
-    assert_eq!(Body::read(null.as_bytes()), Ok(bare));
+    assert_eq!(Job::read(null.as_bytes()), Ok(bare));
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn a_body_written_reads_back_whatever_its_inputs_come_from() {
         path: format!("in/{n}"),
         source,
     });
-    let body = Body {
+    let body = Job {
         label: Some("check 7".into()),
         toolchain: Some("rust-1.96.1".into()),
         command: vec!["make".into()],
@@ -117,7 +117,7 @@ fn a_body_written_reads_back_whatever_its_inputs_come_from() {
         ahead: None,
         turn: Some(Turn::First),
     };
-    assert_eq!(Body::read(&body.written()), Ok(body.clone()));
+    assert_eq!(Job::read(&body.written()), Ok(body.clone()));
     assert_eq!(
         toolchain_of(&body.written()).as_deref(),
         Some("rust-1.96.1")
@@ -128,7 +128,7 @@ fn a_body_written_reads_back_whatever_its_inputs_come_from() {
 fn a_blob_is_named_by_its_bare_sha256_digest_too() {
     let digest = "ab".repeat(32);
     let body = format!(r#"{{"command":["make"],"inputs":[{{"path":"a","blob":"{digest}"}}]}}"#);
-    let read = Body::read(body.as_bytes()).unwrap();
+    let read = Job::read(body.as_bytes()).unwrap();
     let named = Source::Blob(Id(BlobId::Sha256([0xab; 32])));
     assert_eq!(read.inputs[0].source, named);
 }
@@ -136,7 +136,7 @@ fn a_blob_is_named_by_its_bare_sha256_digest_too() {
 #[test]
 fn a_body_kept_before_unknown_fields_were_refused_still_names_its_toolchain() {
     let kept = br#"{"command":["make"],"toolchain":"rust","cores":4}"#;
-    assert!(Body::read(kept).is_err());
+    assert!(Job::read(kept).is_err());
     assert_eq!(toolchain_of(kept).as_deref(), Some("rust"));
 }
 
@@ -187,10 +187,10 @@ fn a_body_says_its_turn_once_and_ahead_is_the_earlier_word_for_it() {
         (r#"{"command":["make"],"turn":"last"}"#, Turn::Last),
     ];
     for (body, turn) in turns {
-        assert!(Body::read(body.as_bytes()).is_ok(), "{body}");
+        assert!(Job::read(body.as_bytes()).is_ok(), "{body}");
         assert_eq!(turn_of(body.as_bytes()), turn, "{body}");
     }
     let both = br#"{"command":["make"],"ahead":true,"turn":"first"}"#;
-    let refused = Body::read(both).unwrap_err();
+    let refused = Job::read(both).unwrap_err();
     assert!(refused.ends_with("say turn alone"), "{refused}");
 }

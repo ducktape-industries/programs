@@ -46,6 +46,8 @@ impl Program for Feeds {
 
     const TABLES: &'static [Table] = state::TABLES;
 
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }

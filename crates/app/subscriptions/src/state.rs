@@ -4,14 +4,21 @@
 use ::program::ProgramId;
 use abi::AccountNumber;
 use store::{Item, Map, Renamed, Set};
+use subscriptions_trait::Hears;
 
 use crate::{Announcement, Newest, Undelivered};
 
 type Reader = AccountNumber;
+type Role = String;
+/// What stands below a program's own address in one of its addresses, as a duck:// path writes it.
+type Tail = String;
 
 pub const SUBSCRIBED: Map<(String, ProgramId), Vec<u8>> = Map::new("subscribed/");
 /// The subscriptions that hear only what anyone may read.
 pub const TO_PUBLIC: Set<(String, ProgramId)> = Set::new("to-public/");
+/// The subscriptions at whichever program fills a role: no program is named, so none is followed
+/// here as the role passes from one to another.
+pub const AT_ROLE: Map<(Role, Tail, ProgramId), Hears> = Map::new("at-role/");
 pub const LAST: Item<u64> = Item::new("last");
 pub const HANDING: Map<u64, (ProgramId, Announcement)> = Map::new("handing/");
 pub const HANDING_TO_SOME: Set<u64> = Set::new("handing-to-some/");
@@ -25,6 +32,7 @@ pub const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     SUBSCRIBED.table(),
     TO_PUBLIC.table(),
+    AT_ROLE.table(),
     LAST.table(),
     HANDING.table(),
     HANDING_TO_SOME.table(),

@@ -2,6 +2,7 @@
 //! value, one a reader, sealed on the device that put it. No value lands here in the clear and no
 //! node opens a copy (README.md).
 mod asks;
+mod by_trait;
 mod copies;
 mod ends;
 mod following;

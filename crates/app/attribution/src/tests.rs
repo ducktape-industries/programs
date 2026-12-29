@@ -12,6 +12,7 @@ use store::Item;
 use crate::*;
 
 mod alerts;
+mod by_trait;
 mod panels;
 mod words;
 
@@ -93,7 +94,11 @@ impl Program for Listener {
 }
 
 fn chain() -> MockChain {
-    let mut chain = MockChain::founded(MockHost::roles_with(CARRIER, PUSH));
+    chain_of(MockHost::roles_with(CARRIER, PUSH))
+}
+
+fn chain_of(roles: ::program::Roles) -> MockChain {
+    let mut chain = MockChain::founded(roles);
     chain.seat::<Attribution>(PROGRAM);
     chain.seat::<Reporter>(REPORTER);
     chain.seat::<Listener>(LISTENER);
@@ -342,7 +347,10 @@ fn program_account(number: AccountNumber, calls: &str, standing: Standing) -> Pr
 }
 
 fn scripted_chain() -> MockChain {
-    let chain = chain();
+    scripted(chain())
+}
+
+fn scripted(chain: MockChain) -> MockChain {
     chain.profile(Profile {
         number: USER,
         name: "Ada".into(),

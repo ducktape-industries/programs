@@ -214,7 +214,7 @@ fn is_its_own(ctx: &QueryCtx, promise: PromiseId, address: &Path) -> Result<bool
     let Some(own) = own.map(|own| hearing::kept(ctx, &own)).transpose()? else {
         return Ok(false);
     };
-    let above = subscriptions_contract::lineage(address).unwrap_or_default();
+    let above = subscriber_trait::lineage(address).unwrap_or_default();
     Ok(above.contains(&own))
 }
 

@@ -1925,6 +1925,25 @@
       }
     ],
     [
+      "Manner",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "threads",
+                "bool"
+              ],
+              [
+                "tells_around",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mark",
       {
         "enum": {
@@ -3400,6 +3419,11 @@
               77,
               "DropFile",
               "Op__DropFile"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -11974,6 +11998,10 @@
                 "Access"
               ],
               [
+                "manner/",
+                "Manner"
+              ],
+              [
                 "hooks/",
                 "Hooks"
               ],
@@ -12004,6 +12032,10 @@
               [
                 "linking/",
                 "Tags"
+              ],
+              [
+                "links-kept/",
+                "()"
               ],
               [
                 "sealing/",
@@ -12406,6 +12438,31 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              4922249803292917099,
+              "messaging",
+              "()"
+            ],
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ],
+            [
+              6537223359004507802,
+              "resource",
+              "()"
+            ]
+          ]
         }
       }
     ],

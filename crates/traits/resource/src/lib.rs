@@ -1,0 +1,246 @@
+//! The `resource` trait: what a program answers of the things it keeps, so any other may show one,
+//! talk about it or keep to who reads it without knowing the program. It is asked of the program an
+//! address names, so no program registers; one that implements none has nothing others may talk about.
+pub mod address;
+pub mod before;
+mod said;
+
+pub use abi::AccountNumber;
+pub use address::{Address, Part, Resource};
+pub use program::Principal;
+pub use said::{
+    Access, Between, Described, Hearing, Label, Level, Linking, Posting, Readers, To, What,
+};
+
+use abi::open::Open;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::within::{Nothing, ask_of};
+use program::{Error, ExecCtx, Origin, ProgramId, QueryCtx, code, unexpected_reply};
+use store::{PageRequest, PageRows};
+
+program::within!("resource", of_an_address);
+
+/// Nothing is done to a program by this trait: it is only asked.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Op(pub Nothing);
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    Access {
+        kind: String,
+        id: String,
+    } = 0,
+    Admits {
+        kind: String,
+        id: String,
+        to: To,
+        who: Vec<Principal>,
+    } = 1,
+    Describe {
+        what: What,
+    } = 2,
+    Links {
+        at: Address,
+        between: Vec<Between>,
+        page: PageRequest,
+    } = 3,
+    TakenIn {
+        at: Vec<Address>,
+    } = 4,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Reply {
+    Access(Option<Access>) = 0,
+    Admits(Vec<Principal>) = 1,
+    Described(Option<Described>) = 2,
+    Links(PageRows<Open<Linking>>) = 3,
+    TakenIn(Vec<(Address, Resource)>) = 4,
+}
+
+/// What a program answers of its resources.
+pub trait Resources {
+    /// None where the program has no such resource: an asker takes it for a thing anyone reads. So of
+    /// one kept to some readers every program that asks for itself is told (`asked_by_a_program`), and
+    /// None is the answer to a stranger alone.
+    fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error>;
+
+    /// Those of `who` that are let do it. By default every one of this network's posts where
+    /// anyone does, takes part and may be named.
+    fn admits(
+        ctx: &QueryCtx,
+        kind: &str,
+        id: &str,
+        to: To,
+        who: Vec<Principal>,
+    ) -> Result<Vec<Principal>, Error> {
+        let access = Self::access(ctx, kind, id)?;
+        Ok(match (access, to) {
+            (None, _) => Vec::new(),
+            (Some(access), To::Post) if access.posting != Posting::Anyone => Vec::new(),
+            (Some(_), To::BeNamed) => who.into_iter().filter(is_of_this_network).collect(),
+            (Some(_), To::Post | To::TakePart | To::Answer) => who,
+        })
+    }
+
+    fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error>;
+
+    /// The links the program keeps to what is said at `at`. Asked while the words are being read, so
+    /// it answers from what it keeps.
+    fn links(
+        _ctx: &QueryCtx,
+        _at: &Address,
+        _between: &[Between],
+        _page: &PageRequest,
+    ) -> Result<PageRows<Open<Linking>>, Error> {
+        Ok(PageRows {
+            items: Vec::new(),
+            next: None,
+        })
+    }
+
+    /// The program's resources that take what is said at each address for said to them too, as a
+    /// piece of work does the talk it came from: whoever works at one hears it there. None by
+    /// default.
+    fn taken_in(_ctx: &QueryCtx, _at: &[Address]) -> Result<Vec<(Address, Resource)>, Error> {
+        Ok(Vec::new())
+    }
+}
+
+/// Whether a program asks for itself, to keep to who reads the thing, and not for an account it runs.
+pub fn asked_by_a_program(ctx: &QueryCtx) -> bool {
+    let is_a_program = matches!(ctx.env().origin, Origin::Program(_));
+    is_a_program && ctx.reads_for().is_none()
+}
+
+pub fn is_of_this_network(who: &Principal) -> bool {
+    who.account()
+        .is_none_or(|account| account & abi::FOREIGN == 0)
+}
+
+pub fn take<R: Resources>(_ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    match op.0 {}
+}
+
+pub fn answer<R: Resources>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+    Ok(match query {
+        Query::Access { kind, id } => Reply::Access(R::access(ctx, &kind, &id)?),
+        Query::Admits { kind, id, to, who } => Reply::Admits(R::admits(ctx, &kind, &id, to, who)?),
+        Query::Describe { what } => Reply::Described(R::describe(ctx, what)?),
+        Query::Links { at, between, page } => Reply::Links(R::links(ctx, &at, &between, &page)?),
+        Query::TakenIn { at } => Reply::TakenIn(R::taken_in(ctx, &at)?),
+    })
+}
+
+/// What `program` answers, or none where it was built with no answer to this trait.
+fn asked(ctx: &QueryCtx, program: &ProgramId, query: &Query) -> Result<Option<Reply>, Error> {
+    match ask_of::<Op>(ctx, program.clone(), query) {
+        Ok(reply) => Ok(Some(reply)),
+        Err(refusal) if implements_none(&refusal) => Ok(None),
+        Err(refusal) => Err(refusal),
+    }
+}
+
+fn implements_none(refusal: &Error) -> bool {
+    let answering_none = [
+        code::UNKNOWN_PROGRAM,
+        code::UNSUPPORTED,
+        code::INVALID_INPUT,
+    ];
+    answering_none.contains(&refusal.code.as_str())
+}
+
+fn other(asked: &str, reply: &Reply) -> Error {
+    unexpected_reply(NAME, asked, reply)
+}
+
+pub fn access(ctx: &QueryCtx, resource: &Resource) -> Result<Option<Access>, Error> {
+    Ok(access_said(ctx, resource)?.flatten())
+}
+
+/// As [`access`], and none outside where the program implements no `resource`.
+pub fn access_said(ctx: &QueryCtx, of: &Resource) -> Result<Option<Option<Access>>, Error> {
+    let query = Query::Access {
+        kind: of.kind.clone(),
+        id: of.id.clone(),
+    };
+    match asked(ctx, &of.program.as_str().into(), &query)? {
+        None => Ok(None),
+        Some(Reply::Access(access)) => Ok(Some(access)),
+        Some(reply) => Err(other("Access", &reply)),
+    }
+}
+
+pub fn admits(
+    ctx: &QueryCtx,
+    of: &Resource,
+    to: To,
+    who: Vec<Principal>,
+) -> Result<Option<Vec<Principal>>, Error> {
+    let query = Query::Admits {
+        kind: of.kind.clone(),
+        id: of.id.clone(),
+        to,
+        who,
+    };
+    match asked(ctx, &of.program.as_str().into(), &query)? {
+        None => Ok(None),
+        Some(Reply::Admits(admitted)) => Ok(Some(admitted)),
+        Some(reply) => Err(other("Admits", &reply)),
+    }
+}
+
+/// None outside where the program implements no `resource`, and inside where it has no such thing.
+pub fn describe(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    what: What,
+) -> Result<Option<Option<Described>>, Error> {
+    match asked(ctx, program, &Query::Describe { what })? {
+        None => Ok(None),
+        Some(Reply::Described(described)) => Ok(Some(described)),
+        Some(reply) => Err(other("Describe", &reply)),
+    }
+}
+
+pub fn links(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    at: Address,
+    between: Vec<Between>,
+    page: PageRequest,
+) -> Result<Option<PageRows<Open<Linking>>>, Error> {
+    match asked(ctx, program, &Query::Links { at, between, page })? {
+        None => Ok(None),
+        Some(Reply::Links(links)) => Ok(Some(links)),
+        Some(reply) => Err(other("Links", &reply)),
+    }
+}
+
+/// Those `program` answers of its own: what it says of another's is not its to say.
+pub fn taken_in(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    at: Vec<Address>,
+) -> Result<Vec<(Address, Resource)>, Error> {
+    match asked(ctx, program, &Query::TakenIn { at })? {
+        None => Ok(Vec::new()),
+        Some(Reply::TakenIn(taken)) => {
+            let mut its_own = Vec::new();
+            for (at, resource) in taken {
+                if ctx.same_program(&resource.program, program)? {
+                    its_own.push((at, resource));
+                }
+            }
+            Ok(its_own)
+        }
+        Some(reply) => Err(other("TakenIn", &reply)),
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

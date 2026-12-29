@@ -1,5 +1,7 @@
+use ::program::implements::Called;
 use ::program::{BlobId, HashKind, Roles};
 use abi::open::Open;
+use crosspond_trait::mock;
 use identity_contract::{Being, Card, Crossing, FOREIGN, Face, HomeCard, Nature, RoleKey};
 use programs_contract::mock::Renamer;
 
@@ -20,12 +22,14 @@ fn crosspond_sending_as(sender: Option<Principal>) -> Env {
 
 pub(super) fn links_are_named(store: &MockHost) {
     let link = |_: Env, request: &[u8]| {
-        let crosspond_contract::Query::Called { link } = abi::decode(request).unwrap() else {
+        let asked = Called::opened::<crosspond_trait::Op, crosspond_trait::Query>(request);
+        let Some(crosspond_trait::Query::Link { link, .. }) = asked else {
             panic!("identity asks crosspond only what a linked network is called");
         };
-        let called = ["there", "elsewhere"].get(link as usize - 1);
-        let called = called.map(|called| (*called).to_owned());
-        Ok(abi::encode(&crosspond_contract::Reply::Called(called)))
+        let named = ["there", "elsewhere"].get(link as usize - 1);
+        let linked = named.map(|name| mock::confirmed([link as u8; 32], name, link));
+        let linked = linked.map(|link| mock::linked(link, None));
+        Ok(abi::encode(&crosspond_trait::Reply::Link(linked)))
     };
     let mut host = store.borrow_mut();
     host.siblings.insert(CROSSPOND.into(), Box::new(link));

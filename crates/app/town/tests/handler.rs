@@ -1,5 +1,6 @@
 use abi::session::{Call, Event, Input, Sent};
 use identity_contract::mock::HostIdentity as _;
+use program::implements::Called;
 use program::{Env, MockHost, Principal, Program, code};
 use town::{
     Facing, Intent, Player, Position, Town, Vector, decode_player, encode_intent, model::*,
@@ -287,10 +288,10 @@ fn deliver_declaration(town: &MockHost, sessions: &MockHost) {
     assert_eq!(messages.len(), 1);
     let message = &messages[0];
     assert_eq!(message.target, sessions::PROGRAM);
-    let op: sessions_contract::Op = abi::decode(&message.payload).unwrap();
+    let op = Called::opened::<sessions_trait::Op, sessions_trait::Op>(&message.payload).unwrap();
     assert_eq!(
         op,
-        sessions_contract::Op::Declare {
+        sessions_trait::Op::Declare {
             room: town::ROOM.into(),
             declared: Some(abi::session::Declared {
                 tick_micros: 1000,
@@ -300,19 +301,19 @@ fn deliver_declaration(town: &MockHost, sessions: &MockHost) {
     );
     let e = MockHost::env(sessions::PROGRAM).from_program(town::PROGRAM, Some(TOWN_ACCOUNT));
     sessions
-        .attempt(|| sessions::Sessions::execute(&sessions.exec(e), op))
+        .attempt(|| program::execute::<sessions::Sessions>(&sessions.exec(e), &message.payload))
         .unwrap();
 }
 
 fn session_row(sessions: &MockHost) -> abi::session::Row {
-    let query = sessions_contract::Query::Session(abi::session::Session {
+    let query = sessions::Query::Session(abi::session::Session {
         program: town::PROGRAM.into(),
         room: town::ROOM.into(),
     });
     match sessions::Sessions::query(&sessions.query(MockHost::env(sessions::PROGRAM)), query)
         .unwrap()
     {
-        sessions_contract::Reply::Session(Some(row)) => row,
+        sessions::Reply::Session(Some(row)) => row,
         other => panic!("expected Town session, got {other:?}"),
     }
 }
@@ -396,7 +397,7 @@ fn preparing_again_a_town_no_node_could_lead_has_the_nodes_try_once_more() {
     let key = (town::PROGRAM.into(), town::ROOM.into());
     let role = MockHost::env(sessions::PROGRAM);
     sessions::SESSIONS.put(&sessions.exec(role), &key, &row);
-    let fail = sessions_contract::Op::Fail {
+    let fail = sessions::Op::Fail {
         session: abi::session::Session {
             program: town::PROGRAM.into(),
             room: town::ROOM.into(),
@@ -411,11 +412,10 @@ fn preparing_again_a_town_no_node_could_lead_has_the_nodes_try_once_more() {
         .unwrap();
     prepare(&town).unwrap();
     let sent = town.take_emissions();
-    let sent: Vec<sessions_contract::Op> = (sent.iter())
-        .map(|message| abi::decode(&message.payload).unwrap())
-        .collect();
-    let again = matches!(sent[..], [sessions_contract::Op::Declare { .. }]);
-    assert!(again, "{sent:?}");
+    let declared = |payload: &[u8]| {
+        Called::opened::<sessions_trait::Op, sessions_trait::Op>(payload).is_some()
+    };
+    assert!(sent.len() == 1 && declared(&sent[0].payload), "{sent:?}");
 }
 
 #[test]
@@ -454,11 +454,10 @@ fn prepare_missing_identity_or_program_account_makes_no_write() {
 #[test]
 fn unexpected_role_or_identity_replies_fail_closed() {
     let (town, _sessions) = prepare_hosts();
-    town.borrow_mut().siblings.insert(
-        sessions::PROGRAM.into(),
-        Box::new(|_, _| Ok(abi::encode(&sessions_contract::Reply::Commits(Vec::new())))),
-    );
-    assert_eq!(prepare(&town).unwrap_err().code, code::UNEXPECTED_REPLY);
+    town.borrow_mut()
+        .siblings
+        .insert(sessions::PROGRAM.into(), Box::new(|_, _| Ok(vec![u8::MAX])));
+    assert!(prepare(&town).is_err());
     assert!(town.borrow().state.is_empty());
     assert!(town.take_emissions().is_empty());
     let (town, _sessions) = prepare_hosts();

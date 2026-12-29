@@ -1,4 +1,4 @@
-//! The words of a notice said sealed (`notifications_contract::Sealed`), opened with what the program's
+//! The words of a notice said sealed (`notifier_trait::Sealed`), opened with what the program's
 //! view lent this device for it: a reader of the group it was said in (mls-keys' `Lend`), or the
 //! program's own keys (`LendKeys`).
 mod mailed;
@@ -8,7 +8,7 @@ mod tests;
 use conversations_contract::{SealedPost, credential, plain_text};
 use email_contract::Noted;
 use mls_member::{Heard, Past};
-use notifications_contract::Sealed;
+use notifier_trait::Sealed;
 
 /// Who said what a notice tells and what it tells of, as the notice names both: nobody where it came from
 /// outside the network.

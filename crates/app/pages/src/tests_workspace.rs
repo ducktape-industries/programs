@@ -13,7 +13,7 @@ fn env() -> Env {
     let signed = MockHost::env(PROGRAM).signed([ORTHORY as u8; 32], Some(ORTHORY));
     let roles = (signed.roles.iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
-        .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+        .chain([(hierarchy_trait::NAME.to_owned(), WORKSPACE.to_owned())])
         .collect();
     Env {
         height: 77,
@@ -23,11 +23,7 @@ fn env() -> Env {
 }
 
 fn nothing_kept(request: &[u8]) -> Result<Vec<u8>, Error> {
-    let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
-        panic!("pages asks the workspace only whom it keeps a page for");
-    };
-    let kept = children.into_iter().map(|child| (child, None)).collect();
-    Ok(abi::encode(&hierarchy::Reply::Kept(kept)))
+    Ok(hierarchy_trait::mock::kept(request, |_| None))
 }
 
 fn host() -> MockHost {
@@ -56,7 +52,7 @@ fn make_under(page: PageId, parent: Option<PageId>) -> Op {
     }
 }
 
-fn told(host: &MockHost) -> Vec<hierarchy::Op> {
+fn told(host: &MockHost) -> Vec<hierarchy_trait::Op> {
     (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == WORKSPACE)
         .map(|emitted| {
@@ -64,20 +60,30 @@ fn told(host: &MockHost) -> Vec<hierarchy::Op> {
                 emitted.as_its_emitter(),
                 "pages tells the workspace as itself"
             );
-            abi::decode(&emitted.message.payload).unwrap()
+            hierarchy_trait::mock::told(&emitted.message.payload)
         })
         .collect()
 }
 
-fn registered(addresses: &[&str]) -> hierarchy::Op {
-    let resources = (addresses.iter())
-        .map(|address| hierarchy::Registration {
+fn made_now(address: &str, under: Option<&str>) -> hierarchy_trait::Op {
+    hierarchy_trait::Op::Made(vec![hierarchy_trait::Made {
+        address: address.into(),
+        members: Vec::new(),
+        under: under.map(str::to_owned),
+        by: Some(ORTHORY),
+    }])
+}
+
+fn registered(addresses: &[&str]) -> hierarchy_trait::Op {
+    let made = (addresses.iter())
+        .map(|address| hierarchy_trait::Made {
             address: (*address).into(),
             members: Vec::new(),
             under: None,
+            by: None,
         })
         .collect();
-    hierarchy::Op::Register { resources }
+    hierarchy_trait::Op::Made(made)
 }
 
 #[test]
@@ -100,12 +106,12 @@ fn a_page_an_earlier_build_kept_a_parent_for_is_registered_under_it_before_its_p
         "@ducktape-industries/pages/9",
     ]);
     let mut expected = once_the_parent_is_let_go.clone();
-    if let hierarchy::Op::Register { resources } = &mut expected {
+    if let hierarchy_trait::Op::Made(made) = &mut expected {
         let parent = "@ducktape-industries/pages/7".into();
-        resources[2].under = Some(hierarchy::Parent::Entry(parent));
+        made[2].under = Some(parent);
     }
     let registered: Vec<_> = (told(&host).into_iter())
-        .filter(|op| matches!(op, hierarchy::Op::Register { .. }))
+        .filter(|op| matches!(op, hierarchy_trait::Op::Made(_)))
         .collect();
     assert_eq!(registered, [expected, once_the_parent_is_let_go]);
     let kept = || {
@@ -136,16 +142,15 @@ fn walk(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
 fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended_until_it_is_back() {
     let host = host();
     send(&host, make(7)).unwrap();
-    assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/7"])]);
+    assert_eq!(
+        told(&host),
+        [made_now("@ducktape-industries/pages/7", None)]
+    );
     send(&host, Op::RemovePage { page: 7 }).unwrap();
-    let ended = hierarchy::Op::End {
-        addresses: vec!["@ducktape-industries/pages/7".into()],
-    };
+    let ended = hierarchy_trait::Op::Ended(vec!["@ducktape-industries/pages/7".into()]);
     assert_eq!(told(&host), [ended]);
     send(&host, Op::BringBack { page: 7 }).unwrap();
-    let back = hierarchy::Op::BringBack {
-        address: "@ducktape-industries/pages/7".into(),
-    };
+    let back = hierarchy_trait::Op::BroughtBack("@ducktape-industries/pages/7".into());
     assert_eq!(told(&host), [back], "back, and nothing of where it goes");
 }
 
@@ -155,11 +160,10 @@ fn a_page_made_under_another_is_filed_there_for_its_maker_and_pages_keeps_no_par
     send(&host, make(7)).unwrap();
     told(&host);
     send(&host, make_under(9, Some(7))).unwrap();
-    let filed = hierarchy::Op::RegisterMade {
-        address: "@ducktape-industries/pages/9".into(),
-        by: ORTHORY,
-        parent: hierarchy::Parent::Entry("@ducktape-industries/pages/7".into()),
-    };
+    let filed = made_now(
+        "@ducktape-industries/pages/9",
+        Some("@ducktape-industries/pages/7"),
+    );
     assert_eq!(told(&host), [filed]);
     let row = crate::state::PAGES.get(&host.exec(env()), &9).unwrap();
     assert_eq!(row.unwrap().parent, None);
@@ -167,7 +171,7 @@ fn a_page_made_under_another_is_filed_there_for_its_maker_and_pages_keeps_no_par
 }
 
 #[test]
-fn the_pages_made_before_are_registered_a_page_at_a_time_then_pages_registers_all() {
+fn the_pages_made_before_are_registered_a_page_at_a_time() {
     let host = host();
     for page in [7, 8, 9] {
         send(&host, make(page)).unwrap();
@@ -178,13 +182,7 @@ fn the_pages_made_before_are_registered_a_page_at_a_time_then_pages_registers_al
     assert!(next.is_some());
     assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/7"])]);
     assert_eq!(walk(&host, next), None);
-    assert_eq!(
-        told(&host),
-        [
-            registered(&["@ducktape-industries/pages/9"]),
-            hierarchy::Op::RegistersAll
-        ]
-    );
+    assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/9"])]);
 }
 
 #[test]
@@ -199,7 +197,5 @@ fn pages_landing_in_the_block_that_fills_the_hierarchy_role_tells_it_from_the_bl
         send(&host, Op::CarryOn).unwrap();
         heard.extend(told(&host));
     }
-    let keeps = |op: &hierarchy::Op| matches!(op, hierarchy::Op::Keep { .. });
-    assert!(heard.iter().any(keeps));
-    assert!(heard.contains(&hierarchy::Op::RegistersAll));
+    assert!(heard.contains(&hierarchy_trait::Op::ToldAll));
 }

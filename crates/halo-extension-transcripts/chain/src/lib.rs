@@ -62,7 +62,9 @@ impl Program for Transcripts {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
-    const FILLS: &'static [&'static str] = &[ROLE];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Transcripts: transcripts_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -104,6 +106,16 @@ impl Program for Transcripts {
         match query {
             Query::Said { sounds } => said(ctx, sounds).map(Reply::Said),
         }
+    }
+}
+
+impl transcripts_trait::Transcripts for Transcripts {
+    fn write(ctx: &ExecCtx, sound: Vec<BlobId>, tell: Option<Vec<u8>>) -> Result<(), Error> {
+        write(ctx, sound, tell)
+    }
+
+    fn said(ctx: &QueryCtx, sounds: Vec<Vec<BlobId>>) -> Result<Vec<Option<Open<Said>>>, Error> {
+        said(ctx, sounds)
     }
 }
 

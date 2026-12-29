@@ -3,9 +3,8 @@
 //! answers, and what ends it, is model's `Standstill` to say.
 use std::collections::BTreeSet;
 
-use ::program::{Error, QueryCtx, unexpected_reply};
+use ::program::{Error, QueryCtx};
 use abi::open::Open;
-use store::PageRequest;
 
 use crate::state::{MODEL_ASKS, PARTIALS, PICKS, RETRIES, THREADS};
 use crate::{Asking, ProviderWait, ThreadRow, deliveries, metadata_as};
@@ -53,25 +52,9 @@ fn reply_began(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
 }
 
 fn is_at_no_node(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
-    let own = ctx.env().program.clone();
     for delivery in (deliveries(conversation).into_iter()).chain([metadata_as(conversation)]) {
-        let asked = model_contract::Query::DeliveringCalls {
-            requester: own.clone(),
-            delivery,
-            page: PageRequest::first(1),
-        };
-        let open = match ctx.query(model_contract::PROGRAM, &asked)? {
-            model_contract::Reply::DeliveringCalls(open) => open,
-            other => {
-                return Err(unexpected_reply(
-                    model_contract::PROGRAM,
-                    "DeliveringCalls",
-                    &other,
-                ));
-            }
-        };
-        if let Some(call) = open.items.first() {
-            return Ok(call.node.is_none());
+        if model_trait::waits(ctx, delivery)? {
+            return Ok(true);
         }
     }
     Ok(false)

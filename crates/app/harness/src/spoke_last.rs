@@ -13,10 +13,10 @@ pub(crate) fn kept(
     ctx: &ExecCtx,
     agent: AccountNumber,
     writer: u64,
-    row: &conversations_contract::MsgRow,
+    said: &messaging_trait::Message,
 ) -> Result<(), Error> {
-    let root = crate::hearing::root(row);
-    let thread = Place::at(&crate::rooms::room(row), Some(root))?.key();
+    let root = crate::hearing::root(said);
+    let thread = Place::at(&crate::rooms::room(said), Some(root))?.key();
     SPOKE_LAST.put(ctx, &(agent, thread), &writer);
     Ok(())
 }

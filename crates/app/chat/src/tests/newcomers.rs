@@ -2,12 +2,14 @@
 //! what chat asks the subscriptions role for while one is named, and whom an activity seats.
 use super::joined::{counts, join, seats};
 use super::*;
+use ::program::implements::Called;
 use ::program::{Error, ProgramId, Sibling};
 use identity_contract::{USER_CREATED_KIND, UserCreated};
 use ownership_contract as ownership;
-use subscriptions_contract::{Announcement, Op as Subscriptions};
+use subscriber_trait::Announcement;
+use subscriptions_trait::{Hears, Op as Subscriptions};
 
-const SUBSCRIPTIONS: &str = subscriptions_contract::PROGRAM;
+const SUBSCRIPTIONS: &str = subscriptions::PROGRAM;
 const OWNERS_GROUP: u64 = 5;
 
 fn owned_by(chat: &Chat, group: Option<u64>) {
@@ -34,7 +36,7 @@ fn owned(post_policy: PostPolicy) -> Chat {
 fn sent_by(chat: &mut Chat, origin: Origin, sender: &Principal, op: Op) -> Result<(), Error> {
     chat.height += 1;
     let env = Env {
-        roles: MockHost::roles_with(subscriptions_contract::ROLE, SUBSCRIPTIONS),
+        roles: MockHost::roles_with(subscriptions_trait::NAME, SUBSCRIPTIONS),
         ..chat.env(origin, Some(sender.clone()))
     };
     let ctx = chat.store.exec(env);
@@ -73,7 +75,7 @@ fn asked_of_subscriptions(chat: &Chat) -> Vec<Subscriptions> {
     let emitted = chat.store.take_emitted().into_iter();
     let asked = emitted.filter(|emitted| emitted.message.target == to);
     asked
-        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+        .filter_map(|emitted| Called::opened::<Subscriptions, _>(&emitted.message.payload))
         .collect()
 }
 
@@ -187,15 +189,15 @@ fn chat_hears_of_accounts_only_while_a_room_is_named() {
     let mut chat = owned(PostPolicy::Open);
     let address = || ducklink::path("identity", &[]).unwrap();
     send(&mut chat, &ADA, naming(Some("general"))).unwrap();
-    let subscribe = Subscriptions::SubscribeToPublic {
-        address: address(),
-        deliver: crate::announced_as(),
+    let subscribe = Subscriptions::Subscribe {
+        at: address().into(),
+        hears: Hears::WhatAnyoneMayRead,
     };
     assert_eq!(asked_of_subscriptions(&chat), [subscribe]);
-    let handed = Announcement::payload(&crate::announced_as(), &came(2));
-    assert_eq!(handed, abi::encode(&Op::Announced(came(2))));
     send(&mut chat, &ADA, naming(None)).unwrap();
-    let unsubscribe = Subscriptions::Unsubscribe { address: address() };
+    let unsubscribe = Subscriptions::Unsubscribe {
+        at: address().into(),
+    };
     assert_eq!(asked_of_subscriptions(&chat), [unsubscribe]);
     assert_eq!(named(&chat), None);
 }

@@ -5,13 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-crosspond-contract = { path = "../../../system/crosspond/contract" }
+crosspond-trait = { path = "../../../traits/crosspond" }
 identity-contract = { path = "../../../system/identity/contract" }
 # what ownership tells of a room handed to another owner
 ownership-contract = { path = "../../../system/ownership/contract" }
 abi = { workspace = true }
 conversations-contract = { path = "../../conversations/contract" }
-subscriptions-contract = { path = "../../subscriptions/contract" }
+subscriber-trait = { path = "../../../traits/subscriber" }
 mls-groups = { path = "../../../lib/mls-groups" }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }

@@ -6,9 +6,12 @@ license.workspace = true
 
 [dependencies]
 subscriptions-contract = { path = "contract" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
 # whom a query is read for: `Newest` tells a reader what only some may read
 identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }

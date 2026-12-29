@@ -682,10 +682,10 @@ pub enum Query {
     #[ask(Reply::Titles(PageRows<Titled>))]
     #[tool_query(description = "Every page of a place by number and title, the one made last first. A removed page is left out, so an answer may hold fewer than its limit and still go on.", example = crate::examples::titles)]
     Titles { place: Place, list: PageRequest } = 34,
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a mention in a block or a version note: the page's title and the link to where it is); null where it words none.", example = crate::examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     } = 35,
     #[ask(Reply::Place(Option<conversations_contract::Address>))]
     #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
@@ -754,7 +754,7 @@ pub enum Reply {
     Place(Option<conversations_contract::Address>) = 26,
     Alone(bool) = 28,
     Titles(PageRows<Titled>) = 29,
-    Words(Option<Box<notifications_contract::Words>>) = 30,
+    Words(Option<Box<notifier_trait::Words>>) = 30,
     Presence(Option<Open<Presence>>) = 31,
     RunHeads(PageRows<RunHead>) = 32,
     RunBlocks(PageRows<RunBlock>) = 33,

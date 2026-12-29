@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, Outcome, QueryCtx, Reply as Wanted, unauthorized};
-use crosspond_contract::LinkId;
+use crosspond_trait::LinkId;
 use protocol::Peer;
 use release_protocol::{Bundled, What};
 use scheduler_contract::{RunRefused, When};

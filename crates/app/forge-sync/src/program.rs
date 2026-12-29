@@ -57,6 +57,9 @@ impl forge_sync_protocol::ForgeSync for ForgeSync {
 
 impl Program for ForgeSync {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(ForgeSync: subscriber_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -69,6 +72,7 @@ impl Program for ForgeSync {
             forge_contract::ROLE,
             ::program::abi::role::CROSSPOND,
             ::program::abi::role::SCHEDULER,
+            subscriptions_trait::NAME,
         ],
         halo: Some(Halo {
             grants: &[Capability::Submit],

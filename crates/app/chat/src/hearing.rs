@@ -10,7 +10,8 @@ use ::program::{
 use conversations_contract::message::Status;
 use conversations_contract::{Address, Notice, Query as Conversations, Reply as Said};
 use store::{Renamed, Set};
-use subscriptions_contract::{Announcement, Op as Subscriptions, seated, under};
+use subscriber_trait::{Announcement, under};
+use subscriptions_trait::{Hears, seated};
 
 use crate::discussed::{CONVERSATIONS, resource};
 use crate::state::channel;
@@ -104,15 +105,11 @@ fn is_sealed(ctx: &QueryCtx, room: &ChannelRow) -> Result<bool, Error> {
 
 /// Has the subscriptions role hand chat what is announced at an address.
 pub(crate) fn listen(ctx: &ExecCtx, address: Path) -> Result<(), Error> {
-    let subscriptions = seated(ctx.env()).ok_or_else(|| {
-        wrong_state("no program fills the subscriptions role, so chat would hear of nothing")
-    })?;
-    let subscribe = Subscriptions::SubscribeToPublic {
-        address,
-        deliver: crate::announced_as(),
-    };
-    ctx.emit(subscriptions, &subscribe, Wanted::None);
-    Ok(())
+    if seated(ctx).is_none() {
+        let nothing = "no program fills the subscriptions role, so chat would hear of nothing";
+        return Err(wrong_state(nothing));
+    }
+    subscriptions_trait::subscribe(ctx, address, Hears::WhatAnyoneMayRead).map(drop)
 }
 
 /// Lets an address go once nothing here listens at it any more.
@@ -120,13 +117,8 @@ pub(crate) fn leave(ctx: &ExecCtx, address: Path) -> Result<(), Error> {
     let rooms = HEARD_IN.prefix_of(&kept(ctx, &address)?).limit(1);
     let is_heard =
         !HEARD_IN.scan(ctx, rooms)?.is_empty() || crate::newcomers::listens_at(ctx, &address)?;
-    let subscriptions = seated(ctx.env()).filter(|_| !is_heard);
-    if let Some(subscriptions) = subscriptions {
-        ctx.emit(
-            subscriptions,
-            &Subscriptions::Unsubscribe { address },
-            Wanted::None,
-        );
+    if !is_heard {
+        subscriptions_trait::unsubscribe(ctx, address);
     }
     Ok(())
 }
@@ -134,7 +126,7 @@ pub(crate) fn leave(ctx: &ExecCtx, address: Path) -> Result<(), Error> {
 fn rooms_hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeSet<ChannelId>, Error> {
     let mut rooms = BTreeSet::new();
     for address in activity.addresses.iter().chain(&activity.related) {
-        let above = subscriptions_contract::lineage(&kept(ctx, address)?).unwrap_or_default();
+        let above = subscriber_trait::lineage(&kept(ctx, address)?).unwrap_or_default();
         for path in above {
             let hearing = HEARD_IN.scan(ctx, HEARD_IN.prefix_of(&path))?;
             rooms.extend(hearing.into_iter().map(|(_, room)| room));

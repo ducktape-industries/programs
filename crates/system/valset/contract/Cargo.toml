@@ -9,6 +9,8 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
+# the call a passed op goes on as
+awaits-contract = { path = "../../awaits/contract" }
 # whose vote a validator's node key casts
 identity-contract = { path = "../../identity/contract" }
 # which programs an op of a vote's changes
@@ -16,7 +18,7 @@ programs-contract = { path = "../../programs/contract" }
 # which computer an op of a vote's takes out of the network
 halo-contract = { path = "../../halo/contract" }
 # how a notice of a waiting vote is asked its words
-notifications-contract = { path = "../../../app/attribution/contract" }
+notifier-trait = { path = "../../../traits/notifier" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

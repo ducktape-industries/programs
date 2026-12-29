@@ -3,12 +3,9 @@
 use ::program::BlobId;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use transcripts_contract::Said;
+pub use transcripts_trait::{SOUND_MS, Said};
 
 use crate::message::Attachment;
-use crate::{Block, Span};
-
-pub const SOUND_MS: &str = "sound.ms";
 
 pub const SOUND_LEVELS: &str = "sound.levels";
 
@@ -21,19 +18,4 @@ pub struct Voice {
     pub file: Attachment,
     pub sound: Vec<BlobId>,
     pub said: Option<Open<Said>>,
-}
-
-pub fn in_words(blocks: &[Block], words: &dyn Fn(&Attachment) -> Option<String>) -> Vec<Block> {
-    let read = |block: &Block| match block {
-        Block::Attachment(file) => match words(file) {
-            Some(words) => Block::Paragraph(vec![Span::plain(words)]),
-            None => block.clone(),
-        },
-        Block::Details { summary, blocks } => Block::Details {
-            summary: summary.clone(),
-            blocks: in_words(blocks, words),
-        },
-        _ => block.clone(),
-    };
-    blocks.iter().map(read).collect()
 }

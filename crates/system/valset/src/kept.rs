@@ -1,6 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
-use crate::notices::{REPORTS, TOLD};
+use crate::notices::TOLD;
 use crate::rules::{
     BLOCK_TIME, CAP, DECIDED, DOOR, DROPPED, HALOLESS, MEMBERS, MOVED, PREPARATION, QUERIES, RUNS,
     SENT, SPEAKS, SPENDING, SPENT, STOOD, VOTES,
@@ -40,7 +40,6 @@ pub(crate) const TABLES: &[Table] = &[
     TOLD.table(),
     crate::passed::PASSED.table(),
     crate::passed::IN_ORDER.table(),
-    REPORTS.table(),
     crate::asked::ASKED.table(),
     crate::asked::UNDER.table(),
     moves::TABLES[0],

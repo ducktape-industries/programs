@@ -31,6 +31,8 @@ pub const LINK_PLACES: Map<String, crate::Tags> = Map::new("link-place/");
 pub const SEALINGS: Map<String, Sealing> = Map::new("sealing/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
+/// By the resource's program and key.
+pub const MANNERS: Map<(String, RootKey), crate::asked::Manner> = Map::new("manner/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
 pub const FOLLOWED: Set<(AccountNumber, RootKey)> = Set::new("followed/");
 pub const HEADS: Map<RootKey, Seq> = Map::new("head/");
@@ -93,6 +95,7 @@ pub(crate) const TABLES: &[Table] = &joined::<
 
 const OWN: &[Table] = &[
     ACCESS.table(),
+    MANNERS.table(),
     HOOKS.table(),
     HEARING.table(),
     MEMBERSHIP.table(),
@@ -101,6 +104,7 @@ const OWN: &[Table] = &[
     PLACES_OF.table(),
     LINK_PLACES.table(),
     crate::linking::LINKING.table(),
+    crate::linking::KEEPERS.table(),
     SEALINGS.table(),
     WRITTEN.table(),
     HANDING.table(),

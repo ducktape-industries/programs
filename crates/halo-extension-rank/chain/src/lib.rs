@@ -1,6 +1,7 @@
 //! The rank extension's chain side: one network pool of rankers, each added by anyone at an endpoint
 //! rank's params name, sealed to a node rank runs on and removed or moved by its adder alone; an ask
 //! goes to a ready one on the node whose slot takes it that holds the fewest asks.
+mod by_trait;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -79,6 +80,10 @@ impl Program for Rank {
         }),
     };
 
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Rank: pending_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Ranking",
         says: "Asks a ranking service which results matter most, for agents that search.",
@@ -141,12 +146,7 @@ impl Awaiting for Rank {
         halo_queue::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Find { ask, name, wait } => found(&ctx, ask, name, wait).await,
-            Op::Withdraw { name } => {
-                let delivery = Delivery::Named { name };
-                let id = halo_queue::withdraw_delivering(&ctx, &delivery).await?;
-                ASKED_BY.remove(&ctx, &id);
-                Ok(())
-            }
+            Op::Withdraw { name } => take_back(&ctx, Delivery::Named { name }).await,
             Op::Answer { id, answer } => {
                 halo_queue::answer(&ctx, id, answer).await?;
                 ASKED_BY.remove(&ctx, &id);
@@ -170,6 +170,12 @@ impl Awaiting for Rank {
             Op::CarryOn => upgrade::carry_on(&ctx),
         }
     }
+}
+
+async fn take_back(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
+    let id = halo_queue::withdraw_delivering(ctx, &delivery).await?;
+    ASKED_BY.remove(ctx, &id);
+    Ok(())
 }
 
 async fn found(

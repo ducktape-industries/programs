@@ -1,5 +1,6 @@
 //! A network selects its sender. A relay learns a remote sender only from crosspond's proof of the peer's push role.
 pub mod batch;
+mod by_trait;
 pub mod cards;
 mod description;
 pub mod devices;
@@ -13,15 +14,13 @@ mod tests;
 use abi::open::Open;
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use crosspond_contract as crosspond;
+use crosspond_trait::Packet;
 pub use description::describe;
 use devices::{DEVICES, ORDER};
 pub use halo::PushHalo;
 use program::requires::{Halo, OnAComputer, Requires};
 use program::tools::Tools;
-use program::{
-    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, unexpected_reply,
-};
+use program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 pub use push_contract::*;
 use store::{Item, Map};
 
@@ -56,7 +55,7 @@ impl Program for Push {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[notifications_contract::ROLE, ::program::abi::role::EGRESS],
+        roles: &[notifications_contract::ROLE, egress_trait::NAME],
         halo: Some(Halo {
             grants: &[Capability::Secrets, Capability::Submit],
             targets: &["blobs"],
@@ -82,6 +81,10 @@ impl Program for Push {
         seen::SEEN.table(),
         seen::WAITED.table(),
     ];
+
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Push: subscriber_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -141,7 +144,10 @@ impl Awaiting for Push {
                 sealed,
             } => cards::raise(&ctx, &address, asks, sender, sealed),
             Op::LowerCard { address } => cards::lower(&ctx, &address),
-            Op::Announced(activity) => cards::announced(&ctx, activity),
+            Op::Announced(activity) => {
+                subscriber_trait::handed(&ctx)?;
+                cards::announced(&ctx, activity)
+            }
             Op::DropCards { cards } => cards::dropped(&ctx, &cards),
             Op::DropDevices { devices } => devices::dropped(&ctx, &devices),
             Op::Seen { sender, sealed } => seen::seen(&ctx, sender, sealed.bytes),
@@ -152,31 +158,19 @@ impl Awaiting for Push {
     }
 }
 
-fn announced_as() -> Vec<u8> {
-    vec![9]
-}
-
 fn linked(ctx: &QueryCtx, link: LinkId) -> Result<Option<End>, Error> {
-    let env = ctx.env();
-    let target = env.role(abi::role::CROSSPOND)?;
-    match ctx.query(target, &crosspond::Query::Link { link })? {
-        crosspond::Reply::Link(row) => Ok(row.filter(|row| !row.closed).and_then(|row| {
-            row.peer.map(|link| End {
-                network: row.network,
-                link,
-            })
-        })),
-        other => Err(unexpected_reply(target, "Link", &other)),
-    }
+    let open = crosspond_trait::link(ctx, link)?.filter(|row| !row.closed);
+    Ok(open.and_then(|row| {
+        row.peer.map(|link| End {
+            network: row.network,
+            link,
+        })
+    }))
 }
 
 fn here(ctx: &QueryCtx, link: LinkId) -> Result<End, Error> {
-    let env = ctx.env();
-    let target = env.role(abi::role::CROSSPOND)?;
-    match ctx.query(target, &crosspond::Query::Home)? {
-        crosspond::Reply::Home(network) => Ok(End { network, link }),
-        other => Err(unexpected_reply(target, "Home", &other)),
-    }
+    let network = crosspond_trait::here(ctx)?.network;
+    Ok(End { network, link })
 }
 
 fn local(ctx: &QueryCtx, key: Key) -> Authority {
@@ -226,7 +220,7 @@ fn sender(ctx: &QueryCtx, link: Option<LinkId>) -> Result<Option<Authority>, Err
 }
 
 fn delegated(ctx: &ExecCtx, key: Option<Key>) -> Result<(), Error> {
-    let link = crosspond::delegated_from(ctx, ROLE)?;
+    let link = crosspond_trait::sent_from(ctx, ROLE)?;
     match key {
         Some(key) => PEERS.put(ctx, &link, &key),
         None => PEERS.remove(ctx, &link),
@@ -251,20 +245,19 @@ fn delegation(ctx: &ExecCtx, route: Option<&Routed>) -> Result<Change, Error> {
     Ok(Change { revoke, grant })
 }
 
-fn packet(ctx: &ExecCtx, to: LinkId, key: Option<Key>) -> Result<crosspond::Op, Error> {
-    Ok(crosspond::Op::SendFor {
+fn packet(ctx: &ExecCtx, to: LinkId, key: Option<Key>) -> Result<Packet, Error> {
+    Ok(Packet {
         to,
-        port: ROLE.into(),
+        role: ROLE.into(),
         op: abi::encode(&Op::Delegated { key }),
-        deadline: None,
         account: ctx.sender_account()?,
         told: None,
+        about: Vec::new(),
     })
 }
 
 async fn send(ctx: &Ctx, to: LinkId, key: Option<Key>) -> Result<u64, Error> {
-    let target = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    ctx.call(target, &packet(ctx, to, key)?).await
+    crosspond_trait::sent(ctx, packet(ctx, to, key)?).await
 }
 
 async fn set(ctx: &Ctx, route: Option<Routed>) -> Result<(), Error> {

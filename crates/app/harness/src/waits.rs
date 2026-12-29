@@ -1,9 +1,8 @@
 //! What agents waited for before every call came to report its own end: each conversation that still
-//! had such a wait hears once how those things stand now, and every row of them goes, a page a run.
+//! had such a wait hears once that nothing watches those things, and every row of them goes, a page a run.
 use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::PageRequest;
 
 use crate::state::{
     ARMED, MESSAGE_WAITS, MESSAGE_WAITS_AT, NOT_OVER, NOT_OVER_FILL_DONE, NOT_OVER_FILLED, THREADS,
@@ -82,7 +81,7 @@ fn over_in(ctx: &ExecCtx, thread: u64, armed: &[(u64, u64)]) -> Result<(), Error
         {
             crate::listening::unwatch(ctx, row.agent, channel)?;
         }
-        left.push(stands(ctx, &row.event));
+        left.push(stands(&row.event));
     }
     let open = THREADS.get(ctx, &thread)?.filter(|row| !row.closed);
     let (Some(mut row), false) = (open, left.is_empty()) else {
@@ -102,7 +101,7 @@ fn acts(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
     Ok(crate::agents::running(ctx, agent)?.is_some())
 }
 
-fn stands(ctx: &QueryCtx, event: &WaitFor) -> String {
+fn stands(event: &WaitFor) -> String {
     let unwatched = |what: String| format!("{what}: no longer watched");
     match event {
         WaitFor::Height { height } => unwatched(format!("block {height}")),
@@ -113,68 +112,27 @@ fn stands(ctx: &QueryCtx, event: &WaitFor) -> String {
         }
         WaitFor::Ref { repo, reference } => unwatched(format!("{reference} in {repo}")),
         WaitFor::File { path } => unwatched(path.clone()),
-        WaitFor::Change { repo, n } => change_stands(ctx, repo, *n, "to move or be reviewed"),
+        WaitFor::Change { repo, n } => {
+            unwatched(format!("change {n} in {repo} to move or be reviewed"))
+        }
         WaitFor::Settled { repo, n, until } => {
             let until = match until {
                 Until::Merged => "to be merged",
                 Until::Closed => "to be closed",
                 Until::Either => "to be merged or closed",
             };
-            change_stands(ctx, repo, *n, until)
+            unwatched(format!("change {n} in {repo} {until}"))
         }
         WaitFor::Status {
             repo,
             commit,
             context,
-        } => checks_stand(ctx, repo, commit, context.as_deref()),
+        } => unwatched(match context {
+            Some(context) => format!("{context} on commit {commit} in {repo}"),
+            None => format!("the checks on commit {commit} in {repo}"),
+        }),
         WaitFor::Work { program, about } => {
             unwatched(about.clone().unwrap_or_else(|| program.clone()))
         }
-    }
-}
-
-fn change_stands(ctx: &QueryCtx, repo: &str, n: u64, waited: &str) -> String {
-    let asked = forge_contract::Query::Change {
-        repo: repo.to_owned(),
-        n,
-        page: PageRequest::first(1),
-    };
-    let now = match ctx.query(forge_contract::PROGRAM, &asked) {
-        Ok(forge_contract::Reply::Change { change, .. }) => match change.state {
-            forge_contract::ChangeState::Open => "it is open",
-            forge_contract::ChangeState::Closed => "it is closed",
-            forge_contract::ChangeState::Merged => "it is merged",
-        },
-        Ok(_) | Err(_) => "it does not read now",
-    };
-    format!("change {n} in {repo} {waited}: {now}")
-}
-
-fn checks_stand(ctx: &QueryCtx, repo: &str, commit: &str, context: Option<&str>) -> String {
-    let what = match context {
-        Some(context) => format!("{context} on commit {commit} in {repo}"),
-        None => format!("the checks on commit {commit} in {repo}"),
-    };
-    let asked = forge_contract::Query::Statuses {
-        repo: repo.to_owned(),
-        commit: commit.to_owned(),
-        page: PageRequest::every(),
-    };
-    let now = match ctx.query(forge_contract::PROGRAM, &asked) {
-        Ok(forge_contract::Reply::Statuses { page, .. }) => {
-            let named = page
-                .items
-                .into_iter()
-                .filter(|row| context.is_none_or(|context| row.context == context));
-            let now: Vec<String> = named
-                .map(|row| format!("{} {}", row.context, row.state.word()))
-                .collect();
-            now.join(", ")
-        }
-        Ok(_) | Err(_) => String::new(),
-    };
-    match now.is_empty() {
-        true => format!("{what}: none reads now"),
-        false => format!("{what}: {now}"),
     }
 }

@@ -1,8 +1,8 @@
 //! Reader-scoped labels and previews for chat's links: `[room]` names the room, `[room, seq]` a
-//! message in it, read from conversations as the reader (`message_at`) and worded as there.
+//! message in it, read as the reader and worded as it is wherever it is linked.
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
-use conversations_contract::MsgRow;
+use messaging_trait::{Message, message_label, message_preview};
 
 use crate::reader::Reader;
 
@@ -21,9 +21,7 @@ pub(crate) fn label(
         return Ok(Some(room));
     };
     match message(ctx, reader, &linked.id, seq)? {
-        Some(row) => Ok(Some(conversations_contract::message_label(
-            ctx, &room, &row,
-        )?)),
+        Some(said) => message_label(ctx, &room, &said.author, &said.blocks).map(Some),
         None => Ok(None),
     }
 }
@@ -48,9 +46,10 @@ pub(crate) fn preview(
         }));
     };
     match message(ctx, reader, &linked.id, seq)? {
-        Some(row) => Ok(Some(conversations_contract::message_preview(
-            ctx, &room, &row, lines,
-        )?)),
+        Some(said) => {
+            let message = (said.seq, &said.author, said.blocks.as_slice());
+            message_preview(ctx, &room, message, lines).map(Some)
+        }
         None => Ok(None),
     }
 }
@@ -70,7 +69,13 @@ fn room_title(ctx: &QueryCtx, reader: &Reader, room: &str) -> Result<Option<Stri
     crate::discussed::called(ctx, &room, reading).map(Some)
 }
 
-fn message(ctx: &QueryCtx, reader: &Reader, room: &str, seq: u64) -> Result<Option<MsgRow>, Error> {
+fn message(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    room: &str,
+    seq: u64,
+) -> Result<Option<Message>, Error> {
     let source = crate::discussed::resource(room);
-    conversations_contract::message_at(ctx, reader.account(ctx)?, source, seq)
+    let reader = reader.account(ctx)?.and_then(|reader| reader.account());
+    messaging_trait::at(ctx, source, seq, reader)
 }

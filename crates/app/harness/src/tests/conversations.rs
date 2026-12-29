@@ -878,31 +878,14 @@ fn the_program_a_resource_names_gives_an_agent_one_conversation_there_that_hears
     let chain = &world.chain;
     room(&world, "j-a");
     manager_only(&world);
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
-    let give = |by| Op::Give {
-        resource: resource.clone(),
-        agent: world.agent,
-        by,
-    };
-    let another = ::program::Origin::Program("another".into());
-    let refused = chain
-        .submit(another, PROGRAM, &give(world.ada))
-        .unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
-    assert!(bound(chain, world.agent).is_empty());
-
-    let its_own = ::program::Origin::Program(resource.program.as_str().into());
-    chain
-        .submit(its_own.clone(), PROGRAM, &give(world.bo))
-        .unwrap();
+    given_work(&world, "j-a", world.bo);
     assert!(
         bound(chain, world.agent).is_empty(),
         "an account the agent does not answer gives it nothing"
     );
 
-    chain
-        .submit(its_own.clone(), PROGRAM, &give(world.ada))
-        .unwrap();
+    has_work(&world, &chat::room("j-a"), world.bo, &[]);
+    given_work(&world, "j-a", world.ada);
     let given = bound(chain, world.agent);
     assert_eq!(given.len(), 1, "{given:?}");
     let handoff = posts(chain, given[0]);
@@ -913,9 +896,7 @@ fn the_program_a_resource_names_gives_an_agent_one_conversation_there_that_hears
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
     asked_for(chain, given[0]);
-    chain
-        .submit(its_own, PROGRAM, &give(world.ada))
-        .expect("given again, it changes nothing");
+    given_work(&world, "j-a", world.ada);
     assert_eq!(bound(chain, world.agent), given);
     assert_eq!(
         posts(chain, given[0]),
@@ -938,14 +919,7 @@ fn an_agent_given_a_resource_by_its_own_act_gets_its_conversation_whomever_it_an
     let chain = &world.chain;
     room(&world, "j-a");
     manager_only(&world);
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
-    let give = Op::Give {
-        resource: resource.clone(),
-        agent: world.agent,
-        by: world.agent,
-    };
-    let its_own = ::program::Origin::Program(resource.program.as_str().into());
-    chain.submit(its_own, PROGRAM, &give).unwrap();
+    given_work(&world, "j-a", world.agent);
     let given = bound(chain, world.agent);
     assert_eq!(given.len(), 1, "{given:?}");
 }
@@ -1826,13 +1800,8 @@ fn work_handed_to_the_canonical_conversation_stays_there_and_opens_no_other() {
         thread: canonical,
         place,
     };
-    let give = Op::Give {
-        resource: resource.clone(),
-        agent,
-        by: world.ada,
-    };
     from_its_program(&hand(in_room("j-a"))).unwrap();
-    from_its_program(&give).unwrap();
+    given_work(&world, "j-a", world.ada);
     assert!(
         bound(chain, agent).is_empty(),
         "the work is done where it was handed, so no second conversation opens"
@@ -1859,7 +1828,8 @@ fn work_handed_to_the_canonical_conversation_stays_there_and_opens_no_other() {
     };
     from_its_program(&close).unwrap();
     assert!(!thread_row(chain, canonical).closed);
-    from_its_program(&give).unwrap();
+    has_work(&world, &chat::room("j-a"), world.ada, &[]);
+    given_work(&world, "j-a", world.ada);
     let [own] = bound(chain, agent)[..] else {
         panic!("once the work is over, the place is given anew")
     };
@@ -2007,13 +1977,13 @@ fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
         seq: 9,
         ..::conversations::MsgRow::by(::program::Principal::Account(15))
     };
-    assert_eq!(crate::rooms::address(&row).unwrap(), at_block);
+    assert_eq!(crate::rooms::address(&message_of(&row)), at_block);
     assert!(crate::rooms::address_of("/no place").is_err());
     assert_eq!(
         crate::rooms::address_of("j-a").unwrap(),
         ::conversations::Address::of(chat::room("j-a"))
     );
-    assert_eq!(crate::rooms::room(&row), places[5].room());
+    assert_eq!(crate::rooms::room(&message_of(&row)), places[5].room());
     assert_eq!(
         places[5].thread_address(Some(4)).root_key(),
         at_block.root_key()
@@ -2029,7 +1999,7 @@ fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
     room(&world, "j-w");
     chain.at(3, 0);
     let handoff = "Build what j-w asks; its brief is at /shared/jobs/J-1/brief.md.";
-    let unheard = json!({ "program": "elsewhere", "kind": "room", "id": "j-w" });
+    let unheard = json!({ "program": chat::PROGRAM, "kind": "room", "id": "j-none" });
     let uses = json!([
         tool_use(
             "toolu_w",
@@ -2091,10 +2061,7 @@ fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
         "a chat room named as a resource is the same place: {again}"
     );
     let (unheard, failed) = result_of(chain, thread, "toolu_unheard");
-    assert!(
-        failed && unheard.contains("has no conversation"),
-        "{unheard}"
-    );
+    assert!(failed && unheard.contains("there is no"), "{unheard}");
     let (nowhere, failed) = result_of(chain, thread, "toolu_nowhere");
     assert!(
         failed && nowhere.contains("a channel or a resource"),
@@ -2431,7 +2398,7 @@ fn a_place_lists_every_conversation_bound_there_with_how_it_stands() {
 #[test]
 fn links_name_the_open_conversations_bound_to_what_they_link() {
     use super::listen::Heard;
-    use super::public_activity::{BOARDS, Boards, BoardsOp};
+    use super::public_activity::{BOARDS, Boards};
 
     let roles = ::program::MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
@@ -2443,9 +2410,6 @@ fn links_name_the_open_conversations_bound_to_what_they_link() {
     };
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
-    chain
-        .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
         .unwrap();
     room(&world, "j-a");
     let in_a_room = bind(&world, ADA, in_room("j-a")).unwrap();

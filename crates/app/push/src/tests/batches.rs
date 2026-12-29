@@ -67,15 +67,8 @@ fn asked(at: &str) -> (String, String) {
         header,
         signature: vec![1],
     };
-    let egress_contract::Op::Request { request, .. } =
-        crate::send::request(&route, &signed, abi::BlobId::Sha256([6; 32]))
-    else {
-        panic!()
-    };
-    let egress_contract::Request::Http { service, head, .. } = request else {
-        panic!()
-    };
-    (service, head.target)
+    let sent = crate::send::request(&route, &signed, abi::BlobId::Sha256([6; 32]));
+    (sent.service, sent.head.target)
 }
 
 #[test]
@@ -87,7 +80,7 @@ fn a_relay_named_as_a_service_is_asked_at_that_service_and_a_url_through_http() 
     assert_eq!(
         asked("https://push.example.org"),
         (
-            egress_contract::HTTP.to_owned(),
+            egress_trait::WEB.to_owned(),
             "https://push.example.org/v1/batch".to_owned()
         )
     );
@@ -97,43 +90,53 @@ thread_local! {
     static TAKEN: RefCell<Vec<Vec<u8>>> = RefCell::default();
 }
 
-/// Egress, and the relay behind it.
+/// Whatever fills the `egress` role, and the relay behind it.
 struct Relay;
 
 impl Program for Relay {
     const NAME: &'static str = "relay";
-    type Op = egress_contract::Op;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Relay: egress_trait));
+    type Op = ();
     type Query = ();
     type Reply = ();
-
-    fn execute(ctx: &ExecCtx, op: Self::Op) -> Result<(), Error> {
-        let egress_contract::Op::Request {
-            request: egress_contract::Request::Http { body, .. },
-            ..
-        } = op
-        else {
-            panic!("push asked egress for something else")
-        };
-        let parts = body.into_iter().map(|id| ctx.blob_get(id).unwrap().body);
-        TAKEN.with_borrow_mut(|taken| taken.extend(parts));
-        ctx.set_return_data(abi::encode(&egress_contract::http::Response {
-            status: 200,
-            headers: Vec::new(),
-            body: abi::encode(&Receipt { gone: Vec::new() }),
-        }));
-        Ok(())
-    }
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 }
 
+impl Awaiting for Relay {
+    async fn execute(_: Ctx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl egress_trait::Egress for Relay {
+    fn request(
+        ctx: &Ctx,
+        request: egress_trait::Request,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(taken(ctx, request))
+    }
+}
+
+fn taken(ctx: &Ctx, request: egress_trait::Request) -> Result<(), Error> {
+    let parts = request.body.into_iter().map(|id| ctx.blob_get(id).unwrap());
+    TAKEN.with_borrow_mut(|taken| taken.extend(parts.map(|part| part.body)));
+    ctx.set_return_data(abi::encode(&abi::role::halo::http::Response {
+        status: 200,
+        headers: Vec::new(),
+        body: abi::encode(&Receipt { gone: Vec::new() }),
+    }));
+    Ok(())
+}
+
 #[test]
 fn a_batch_handed_whole_reaches_the_relay_and_leaves_no_body_behind() {
     TAKEN.take();
-    let mut chain = MockChain::founded(MockHost::roles_with(abi::role::EGRESS, Relay::NAME));
-    chain.seat::<Relay>(Relay::NAME);
+    let mut chain = MockChain::founded(MockHost::roles_with(egress_trait::NAME, Relay::NAME));
+    chain.seat_awaiting::<Relay>(Relay::NAME);
     let push = chain.seat_awaiting::<Push>(PROGRAM);
     let route = Routed {
         link: None,

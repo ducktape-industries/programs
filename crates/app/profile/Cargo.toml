@@ -8,7 +8,7 @@ license.workspace = true
 profile-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 # whether a line fits the English it is put for, and what each language does to a number
 language = { path = "../../lib/language", features = ["known"] }
 describe = { path = "../../sdk/describe" }

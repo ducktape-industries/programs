@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::{Later, Open};
-use notifications_contract::{
+use notifier_trait::{
     Panel, PanelAbout, PanelClear, PanelMark, PanelPress, PanelRoom, PanelRow, PanelTongue,
-    PanelsAsk, PanelsFor, Unanswered, for_the_seat,
+    PanelsFor, Unanswered,
 };
 use sentence::say;
 use store::PageRequest;
@@ -79,30 +79,10 @@ pub(crate) fn shelve_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<
     Ok(listed.next)
 }
 
-pub(crate) fn register(ctx: &ExecCtx) {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
-    };
-    let anyone = PanelsFor {
-        account: 0,
-        rows: 0,
-    };
-    let panels = PanelsAsk::of(&Query::Panels(anyone), &Reply::Panels(Vec::new()));
-    let asks = PanelsAsk::of(&Query::Asks(anyone), &Reply::Asks(Vec::new()));
-    let registers = [
-        notifications_contract::Op::RegisterPanels { ask: panels },
-        notifications_contract::Op::RegisterAsks { ask: asks },
-    ];
-    for op in registers {
-        ctx.emit(&seat, &op, ::program::Reply::Wanted);
-    }
-}
-
-pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, Error> {
-    for_the_seat(ctx)?;
+pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error> {
     let mut panels = vec![agents(ctx, of)?, own(ctx, of)?];
     panels.extend(crate::finished::panel(ctx, of)?);
-    Ok(panels.into_iter().map(Open::from).collect())
+    Ok(panels)
 }
 
 pub(crate) fn progress() -> ProgressAsk {
@@ -161,16 +141,15 @@ fn agents(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
     })
 }
 
-pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<PanelRow>>, Error> {
-    for_the_seat(ctx)?;
+pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error> {
     let awaited = AWAITED.scan(ctx, AWAITED.prefix_of(&of.account))?;
     let asked = asked(ctx, of.account, awaited)?.into_iter();
     let mut rows = Vec::new();
     for (task, wait) in asked.take(of.rows.into()) {
-        rows.push(Open::from(PanelRow {
+        rows.push(PanelRow {
             link: answered_at(&wait),
             ..asking(ctx, &task, (&wait, of.account))?
-        }));
+        });
     }
     Ok(rows)
 }

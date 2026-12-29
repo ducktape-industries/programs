@@ -6413,6 +6413,50 @@
       }
     ],
     [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Named",
       {
         "struct": {
@@ -6793,6 +6837,11 @@
               111,
               "NoteToSelf",
               "Op__NoteToSelf"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -18612,11 +18661,7 @@
                 "Place"
               ],
               [
-                "covers/",
-                "Place"
-              ],
-              [
-                "covered/",
+                "givers/",
                 "()"
               ],
               [
@@ -18900,6 +18945,10 @@
                 "KeptWatching"
               ],
               [
+                "streams-from/",
+                "String"
+              ],
+              [
                 "watch/",
                 "ReadsALongerRow<WatchHead>"
               ],
@@ -18930,6 +18979,14 @@
               [
                 "awaited/",
                 "Awaited"
+              ],
+              [
+                "call-asked-of/",
+                "String"
+              ],
+              [
+                "run-asked-of/",
+                "String"
               ],
               [
                 "call-asks/",
@@ -19296,11 +19353,11 @@
                 "Respelling"
               ],
               [
-                "resume-lines-after",
-                "Vec<u8>"
+                "program-names/",
+                "Name"
               ],
               [
-                "resume-lines-done",
+                "program-names-taken",
                 "bool"
               ],
               [
@@ -20675,6 +20732,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ],
+            [
+              7656384791027928253,
+              "notifier",
+              "()"
+            ]
+          ]
         }
       }
     ],
@@ -23985,7 +24062,7 @@
                 "()"
               ],
               [
-                "resumed lines withdrawn",
+                "where the search for resumed lines stood let go",
                 "()"
               ],
               [
@@ -24078,6 +24155,18 @@
               ],
               [
                 "settings read before light let go",
+                "()"
+              ],
+              [
+                "what is waited for by its program",
+                "()"
+              ],
+              [
+                "programs that told of what they cover",
+                "()"
+              ],
+              [
+                "programs that gave work",
                 "()"
               ]
             ]

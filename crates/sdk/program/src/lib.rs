@@ -9,6 +9,7 @@ pub mod crosspond;
 mod ctx;
 pub mod ends;
 mod events;
+pub mod implements;
 pub mod kernel;
 pub mod lane_follow;
 #[cfg(feature = "light")]
@@ -33,6 +34,7 @@ pub mod tools;
 mod upgrade;
 pub mod view;
 pub mod view_sign;
+pub mod within;
 
 pub use abi;
 pub use abi::hook;
@@ -62,7 +64,7 @@ pub use program::{
     Ask, Interface, Program, access, carried, carried_access, carrier_unasked, execute, hook,
     hooks, kernel_answered, kernel_unasked, query, resource, slug,
 };
-pub use program_derive::{Ask, Described, calls};
+pub use program_derive::{Ask, Described, asks, calls};
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::asked_within;
 pub use reading::reads_for;

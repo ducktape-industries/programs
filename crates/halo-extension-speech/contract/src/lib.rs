@@ -207,16 +207,16 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "For whoever shows a link to a ring or a session: why it rang, or who talked with whom.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: whether something has a conversation, which a session has and a ring has not.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: a ring by its reason, a session by who talks with whom.", example = crate::examples::label)]
     Label { kind: String, id: String },
-    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "For the notifications role alone: the words of a ring's notice.", example = crate::examples::words)]
     Words {
-        change: Box<notifications_contract::Reported>,
+        change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Spent(Spent))]
     #[tool_query(description = "The seconds of talk billed so far and the budget in cents, null for none set. It counts calls made here alone; the voice service's account may be used elsewhere too.", example = crate::examples::spent)]
@@ -231,7 +231,7 @@ pub enum Query {
         id: String,
         sender: Principal,
     },
-    #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
+    #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
     #[tool_query(description = "For conversations: the agent of a session hears all that is written there, with no tag.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
 }
@@ -247,13 +247,13 @@ pub enum Reply {
     Serving(PageResponse<Served>),
     Pending(PageResponse<Row>),
     LinkPreviews(::store::labels::Labels),
-    Discussable(Option<conversations_contract::Access>),
-    Label(Option<conversations_contract::Label>),
-    Words(Option<Box<notifications_contract::Words>>),
+    Discussable(Option<resource_trait::before::Access>),
+    Label(Option<resource_trait::Label>),
+    Words(Option<Box<notifier_trait::Words>>),
     Spent(Spent),
     Manages(bool),
     MayPost(bool),
-    Hearing(Option<conversations_contract::Hearing>),
+    Hearing(Option<resource_trait::Hearing>),
 }
 
 #[test]

@@ -71,7 +71,7 @@ fn only_the_scheduler_says_a_count_was_refused_and_only_the_role_what_was_announ
     };
     let by_an_account = world.submit(OWNER, &refused).unwrap_err();
     assert_eq!(by_an_account.code, code::UNAUTHORIZED);
-    let announced = subscriptions_contract::Announcement {
+    let announced = subscriber_trait::Announcement {
         n: 1,
         addresses: vec!["@acme/shop/order/1".into()],
         kind: "sent".into(),

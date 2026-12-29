@@ -1,8 +1,9 @@
 //! What task tells the notifications role about each task: its owner (an assignment) and its
 //! requester while it is open, both withdrawn once it finishes. Every one is told quietly: kept in
 //! the record and told nowhere, so only an explicit tag notifies the person.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
-use notifications_contract::{Actor, Object, Reason, Relation, Report, Source, Strength};
+use ::program::{Error, ExecCtx};
+use notifications_trait::{Relation, Report, Strength};
+use notifier_trait::{Actor, Object, Reason};
 
 use crate::rules::{newest_first, stored};
 use crate::state::NEWEST_BY_STATUS;
@@ -36,33 +37,15 @@ fn report_of(task: &TaskRow, actor: Actor) -> Result<Report, Error> {
     let told = relations(task).into_iter();
     Ok(Report {
         object: object(task)?,
-        revision: u64::from(task.steps),
         actor,
         relations: told.map(|related| related.noted(Some(made))).collect(),
-        transfers: Vec::new(),
     })
 }
 
 pub(crate) fn report(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
     let actor = Actor::Account(task.updated.by);
-    let op = notifications_contract::Op::Report(report_of(task, actor)?);
-    ctx.emit(&seat, &op, Reply::None);
+    notifications_trait::report(ctx, vec![report_of(task, actor)?]);
     Ok(())
-}
-
-fn unreported(ctx: &QueryCtx, seat: &ProgramId, task: &TaskRow) -> Result<bool, Error> {
-    let source = Source {
-        program: ctx.env().program.clone(),
-        object: object(task)?,
-    };
-    let asked = notifications_contract::Query::Relations { source };
-    match ctx.query(seat, &asked)? {
-        notifications_contract::Reply::Relations(held) => Ok(held.is_none()),
-        other => Err(unexpected_reply(seat, "Relations", &other)),
-    }
 }
 
 pub(crate) type Reporting = (u8, Option<Vec<u8>>);
@@ -72,23 +55,22 @@ pub(crate) fn report_a_page(
     from: Option<Reporting>,
     limit: Option<u64>,
 ) -> Result<Option<Reporting>, Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+    if notifications_trait::seated(ctx).is_none() {
         return Ok(None);
-    };
+    }
     let (tag, after) = from.unwrap_or((Status::Todo.tag(), None));
     let page = PageRequest { after, limit };
     let listed = NEWEST_BY_STATUS.range_of(ctx, &tag, &page)?;
     let mut reports = Vec::new();
     for (_, inverted) in listed.items {
         let task = stored(ctx, newest_first(inverted))?;
-        if !relations(&task).is_empty() && unreported(ctx, &seat, &task)? {
+        if !relations(&task).is_empty() {
             let actor = Actor::Program(ctx.env().program.clone());
             reports.push(report_of(&task, actor)?);
         }
     }
     if !reports.is_empty() {
-        let op = notifications_contract::Op::ReportBatch { reports };
-        ctx.emit(&seat, &op, Reply::None);
+        notifications_trait::report(ctx, reports);
     }
     let mut open = OPEN.iter().map(|status| status.tag());
     let following = open.find(|open| *open == tag).and(open.next());

@@ -7,9 +7,10 @@
 
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Script, Standing};
-use program::{Env, Error, MockChain, Origin, Principal, Program, Reply, Roles};
+use program::within::Sealed;
+use program::{Env, Error, MockChain, Origin, Principal, Program, ProgramId, Reply, Roles};
 use program::{ExecCtx, MockHost, QueryCtx};
-use subscriptions_contract::{Announced, Op as Subscribing};
+use subscriptions_trait::{Announced, Hears, Op as Subscribing};
 
 pub struct MemorySandbox {
     pub chain: MockChain,
@@ -53,25 +54,50 @@ pub struct Watcher;
 
 impl Program for Watcher {
     const NAME: &'static str = WATCHER;
-    type Op = Subscribing;
+    type Op = ();
     type Query = ();
     type Reply = Vec<Announced>;
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Watcher: subscriptions_trait));
 
-    fn execute(ctx: &ExecCtx, op: Subscribing) -> Result<(), Error> {
-        match op {
-            Subscribing::Subscribe { .. } => LISTENING.put(ctx, &true),
-            Subscribing::Announce(announced) if LISTENING.get(ctx)?.unwrap_or(false) => {
-                let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-                heard.push(announced);
-                HEARD.put(ctx, &heard);
-            }
-            _ => {}
-        }
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
     fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Announced>, Error> {
         Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+impl subscriptions_trait::Subscriptions for Watcher {
+    fn announce(
+        ctx: &ExecCtx,
+        announced: subscriptions_trait::Announced,
+        _: Option<Vec<u64>>,
+    ) -> Result<(), Error> {
+        if LISTENING.get(ctx)?.unwrap_or(false) {
+            let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+            heard.push(announced);
+            HEARD.put(ctx, &heard);
+        }
+        Ok(())
+    }
+
+    fn subscribe(
+        ctx: &ExecCtx,
+        _: subscriptions_trait::Place,
+        _: subscriptions_trait::Hears,
+    ) -> Result<(), Error> {
+        LISTENING.put(ctx, &true);
+        Ok(())
+    }
+
+    fn unsubscribe(_: &ExecCtx, _: subscriptions_trait::Place) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
+        Ok(true)
     }
 }
 
@@ -154,7 +180,7 @@ impl Default for MemorySandbox {
 impl MemorySandbox {
     /// The sandbox on a chain founded with `roles`.
     pub fn with_roles(roles: Roles) -> Self {
-        let roles = MockHost::roles_and(roles, subscriptions_contract::ROLE, WATCHER);
+        let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, WATCHER);
         let mut chain = MockChain::founded(roles);
         identity_contract::mock::answer_identity(&chain);
         let forge = chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
@@ -320,11 +346,13 @@ impl MemorySandbox {
     pub fn watch(&self) {
         self.chain.at(0, super::TIME);
         let subscribe = Subscribing::Subscribe {
-            address: ducklink::path(forge::PROGRAM, &[]).unwrap(),
-            deliver: Vec::new(),
+            at: ducklink::path(forge::PROGRAM, &[]).unwrap().into(),
+            hears: Hears::All,
         };
         let watcher = Origin::Program(WATCHER.into());
-        self.chain.submit(watcher, WATCHER, &subscribe).unwrap();
+        self.chain
+            .submit(watcher, WATCHER, &Sealed::of::<Subscribing>(&subscribe))
+            .unwrap();
     }
 
     pub fn announced(&self) -> Vec<Announced> {

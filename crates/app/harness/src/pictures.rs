@@ -11,7 +11,7 @@ use ::image::{DynamicImage, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncode
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, code};
 use abi::role::reads;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use files_contract::{EntryInfo, Node};
+use files_trait::{EntryInfo, Node};
 pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
 
 use crate::calls::refusal;
@@ -154,31 +154,31 @@ pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn of_message(
-    blocks: &[conversations_contract::Block],
-    voices: &[conversations_contract::Voice],
+    blocks: &[messaging_trait::Block],
+    voices: &[crate::voices::Voice],
 ) -> Vec<Picture> {
-    conversations_contract::every_block(blocks)
+    messaging_trait::every_block(blocks)
         .filter_map(|block| match block {
-            conversations_contract::Block::Attachment(file) => {
+            messaging_trait::Block::Attachment(file) => {
                 sent_as(file, voices).map(|source| Picture {
                     name: file.name.clone(),
                     source,
                 })
             }
-            conversations_contract::Block::Paragraph(_)
-            | conversations_contract::Block::Code { .. }
-            | conversations_contract::Block::Quote(_)
-            | conversations_contract::Block::Divider
-            | conversations_contract::Block::Notice(_)
-            | conversations_contract::Block::Citations(_)
-            | conversations_contract::Block::Details { .. } => None,
+            messaging_trait::Block::Paragraph(_)
+            | messaging_trait::Block::Code { .. }
+            | messaging_trait::Block::Quote(_)
+            | messaging_trait::Block::Divider
+            | messaging_trait::Block::Notice(_)
+            | messaging_trait::Block::Citations(_)
+            | messaging_trait::Block::Details { .. } => None,
         })
         .collect()
 }
 
 fn sent_as(
-    file: &conversations_contract::message::Attachment,
-    voices: &[conversations_contract::Voice],
+    file: &messaging_trait::message::Attachment,
+    voices: &[crate::voices::Voice],
 ) -> Option<PictureSource> {
     let path = file.path.clone();
     let snapshot = BlobId::Sha256(file.snapshot);

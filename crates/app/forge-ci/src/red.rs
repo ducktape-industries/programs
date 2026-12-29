@@ -1,10 +1,10 @@
 //! A red check or run of a push or a dispatch, told where someone can act on it: at the place its
 //! workflow's `notify` names, and, where a change's merge made the pushed commit, in that change's
 //! conversation, tagging its author, with the commit the check last passed at there.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
-use conversations_contract::{Address, Notice, Resource, message::Status, namespace};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use forge_ci_contract::Event;
 use forge_contract::change_conversation;
+use messaging_trait::{Address, Notice, Post, Resource, Said, Status};
 
 use crate::forge;
 use crate::runs::{branch, short};
@@ -37,7 +37,7 @@ pub(crate) fn tell(ctx: &ExecCtx, run: &RunRow, red: Red) -> Result<(), Error> {
         kind: "check".into(),
         group: red.group.clone(),
         subject: format!("{workflow} on {} {place}", run.repo),
-        link: red.log.and_then(log_link),
+        link: red.log.and_then(|log| log_link(ctx, log)),
         status: Status::Failed,
         detail,
         concerns: Vec::new(),
@@ -93,14 +93,17 @@ fn landed(
 }
 
 fn post(ctx: &ExecCtx, at: Resource, id: &str, notice: Notice, text: Option<String>) {
-    let line = conversations_contract::Op::Notify {
+    let line = Post {
         at: Address::of(at),
-        message_id: namespace::id(&ctx.env().program, id),
-        notice,
-        by: None,
-        text,
+        message_id: messaging_trait::message_id(&ctx.env().program, id),
+        said: Said::Notice {
+            notice,
+            text,
+            by: None,
+        },
+        author: None,
     };
-    ctx.emit(conversations_contract::PROGRAM, &line, Reply::Wanted);
+    messaging_trait::try_post(ctx, line);
 }
 
 pub(crate) fn passed(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) -> Result<(), Error> {
@@ -117,10 +120,9 @@ pub(crate) fn passed(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) -> Result<()
     Ok(())
 }
 
-pub(crate) fn log_link(log: &str) -> Option<String> {
+pub(crate) fn log_link(ctx: &QueryCtx, log: &str) -> Option<String> {
     if log.contains("://") {
         return Some(log.to_owned());
     }
-    let path: Vec<&str> = log.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::path(files_contract::PROGRAM, &path)
+    files_trait::link(ctx, log)
 }

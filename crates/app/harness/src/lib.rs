@@ -9,6 +9,7 @@ mod asked_with;
 mod at_work;
 mod bookings;
 mod buried;
+mod by_trait;
 mod calls;
 mod cards;
 mod carried;
@@ -44,6 +45,7 @@ mod leaving;
 mod let_go;
 mod light;
 mod listening;
+mod messages;
 mod meter;
 mod model_change;
 mod models;
@@ -81,7 +83,6 @@ mod replies;
 mod respelled;
 mod resting;
 mod resume;
-mod resumed_lines;
 mod retired;
 mod room_for_a_person;
 mod room_rules;
@@ -89,18 +90,17 @@ mod rooms;
 mod routes;
 mod schema;
 mod sessions;
-mod set_for;
 mod settings;
 mod sight;
 mod spoke_last;
 mod state;
 mod streams;
 mod summaries;
-mod taken;
 mod tallies;
 #[cfg(test)]
 mod tests;
 mod threads;
+mod told_managers;
 mod tools;
 mod transcript;
 mod turn;
@@ -133,14 +133,6 @@ pub struct Sealed {
     pub role: Role,
     pub wire: Wire,
     pub part: BlobId,
-}
-
-pub fn attributed_as() -> Vec<u8> {
-    vec![1]
-}
-
-pub fn announced_as() -> Vec<u8> {
-    vec![98]
 }
 
 pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
@@ -180,6 +172,7 @@ pub fn heard_as(watch: u64) -> Vec<u8> {
     deliver
 }
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
@@ -555,30 +548,6 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
-}
-
-#[test]
-fn the_delivery_prefix_decodes_as_attributed() {
-    let change = Change {
-        seq: 7,
-        source: attribution::Source {
-            program: "chat".into(),
-            object: attribution::Object::new("message", "m1").unwrap(),
-        },
-        revision: 1,
-        recipient: 4,
-        reason: attribution::Reason::Mention,
-        kind: attribution::Kind::Added,
-        detail: Vec::new(),
-        actor: attribution::Actor::Account(2),
-        cause: attribution::Cause::Direct,
-        height: 1,
-    };
-    let delivered = Change::payload(&attributed_as(), &change);
-    assert_eq!(
-        abi::decode::<Op>(&delivered).unwrap(),
-        Op::Attributed(Box::new(change))
-    );
 }
 
 #[test]

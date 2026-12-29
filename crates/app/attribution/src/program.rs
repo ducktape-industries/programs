@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::alerts::{alert_me_of, alerts};
 use crate::rules::{
-    change_at, changes, changes_of, head, live_notices, notice, notices, read, reads, received,
-    received_by, register, registered, relations, report, standing,
+    Reported, change_at, changes, changes_of, head, live_notices, notice, notices, read, reads,
+    received, received_by, register, registered, relations, report, standing,
 };
 use crate::state::{ASKS, PANELS};
 use crate::words::{ask_at, told, told_since, worded};
@@ -16,7 +16,9 @@ pub struct Attribution;
 
 impl Program for Attribution {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[notifications_contract::ROLE];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Attribution: notifications_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -50,16 +52,18 @@ impl Program for Attribution {
         match op {
             Op::Register { deliver } => register(ctx, deliver),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Report(reported) => report(ctx, vec![reported]),
-            Op::ReportBatch { reports } => report(ctx, reports),
+            Op::Report(reported) => report(ctx, vec![reported.into()]),
+            Op::ReportBatch { reports } => {
+                report(ctx, reports.into_iter().map(Reported::from).collect())
+            }
             Op::Received { through } => received(ctx, through),
             Op::ReportWorded { report: told, ask } => {
                 ask_at(ctx, ask, false)?;
-                report(ctx, vec![told])
+                report(ctx, vec![told.into()])
             }
             Op::ReportDrawn { report: told, ask } => {
                 ask_at(ctx, ask, true)?;
-                report(ctx, vec![told])
+                report(ctx, vec![told.into()])
             }
             Op::RegisterPanels { ask } => crate::panels::register(ctx, PANELS, ask),
             Op::RegisterAsks { ask } => crate::panels::register(ctx, ASKS, ask),

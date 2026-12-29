@@ -2,7 +2,9 @@
 //! attempt, and what became of it. Nothing sends one again by itself, since no mail system knows a
 //! letter it sent already.
 use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, invalid, stale, unauthorized, wrong_state};
-use egress_contract::{Delivery, Op as Egress, Request, http};
+use abi::role::halo::http;
+use egress_trait::Request;
+use pending_trait::Delivery;
 
 use crate::mailboxes::{carrier_of, now, read_by_the_sender, row, takes_mail_under};
 use crate::mails::{is_wrapped, keep, kept, kept_as, mail, tag, thread};
@@ -187,21 +189,17 @@ pub(crate) async fn wake(ctx: Ctx, id: MailId, attempt: u32) -> Result<(), Error
         return Ok(());
     };
     let address = row(&ctx, letter.mailbox)?.address;
-    let ask = Egress::Request {
-        request: Request::Http {
-            service: carrier_of(&ctx, &address)?.service,
-            head: http::Head {
-                method: http::Method::Post,
-                target: letter_path(id, attempt),
-                headers: Vec::new(),
-            },
-            body: Vec::new(),
+    let ask = Request {
+        service: carrier_of(&ctx, &address)?.service,
+        head: http::Head {
+            method: http::Method::Post,
+            target: letter_path(id, attempt),
+            headers: Vec::new(),
         },
+        body: Vec::new(),
         delivery: Delivery::Whole,
-        wait: None,
     };
-    let egress = ctx.env().role(abi::role::EGRESS)?.clone();
-    let _its_run_is_over = ctx.call_raw(egress, abi::encode(&ask)).await;
+    let _its_run_is_over = egress_trait::request(&ctx, ask).await;
     let Some(letter) = mail(&ctx, id)? else {
         return Ok(());
     };

@@ -1,11 +1,11 @@
 //! Kept folders, shown to people as Personal Workspaces: a top folder whose owner alone reads and
 //! changes what sits within it, the account each folder and entry is kept for, whom a query reads
-//! for, and the hooks a program names so its resources go in and are told when they come out.
+//! for, and how a program is asked whether its resources go in and told when they go in or come out.
 use std::cell::OnceCell;
 
 use ::program::{
-    AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, WHOEVER_ASKED, invalid,
-    stale, unauthorized, wrong_state,
+    AccountNumber, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply as Answer, WHOEVER_ASKED,
+    code, invalid, stale, unauthorized, wrong_state,
 };
 use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
 
@@ -13,7 +13,7 @@ use crate::address;
 use crate::brought_back::begins_anew;
 use crate::names::{NAMES, shown};
 use crate::rules::{filed_under, holds_entries, under};
-use crate::state::{ENDED, ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS};
+use crate::state::{ENDED, ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS, TELL_BY_TRAIT};
 use crate::{Child, Filing, Hooks, Op, Parent, Spot};
 
 pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNumber>, Error> {
@@ -134,6 +134,16 @@ pub(crate) fn keep(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
     Ok(())
 }
 
+/// The calling program tells by trait from now on, so the hooks an earlier build of it named go.
+pub(crate) fn told_by_trait(ctx: &ExecCtx) -> Result<(), Error> {
+    let program = NAMES.stored(ctx, &ctx.env().sending_program()?)?;
+    if !TELL_BY_TRAIT.has(ctx, &program) {
+        TELL_BY_TRAIT.insert(ctx, &program);
+        KEEPING.remove(ctx, &program);
+    }
+    Ok(())
+}
+
 pub(crate) fn filing(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
     let from = kept(ctx, &Child::Entry(filing.address.clone()))?;
     let to = keeper(ctx, &filing.parent)?;
@@ -202,25 +212,21 @@ fn alone(
     let filed = address::read(address)?;
     let program = &NAMES.now(ctx, &filed.program)?;
     let address = shown(ctx, address.to_owned())?;
-    let Some(hooks) = KEEPING.get(ctx, &filed.program)? else {
-        return Err(wrong_state(format!(
-            "{program} names no way to tell that one account alone holds its resources, so {address} does not go into a Personal Workspace"
-        )));
+    let held_alone = match TELL_BY_TRAIT.has(ctx, &filed.program) {
+        true => match personal_trait::is_alone(ctx, program, filed.rest.clone(), owner) {
+            Err(refused) if refused.code == code::UNSUPPORTED => None,
+            answered => Some(answered?),
+        },
+        false => alone_by_hooks(ctx, &filed, program, owner)?,
     };
-    let mut request = vec![hooks.alone.query];
-    request.extend(abi::encode(&(filed.rest.clone(), owner)));
-    let answer = ctx.query_raw(program.clone(), request)?;
-    let held_alone = match answer.split_first() {
-        Some((tag, rest)) if *tag == hooks.alone.reply => abi::decode::<bool>(rest)
-            .map_err(|_| invalid(format!("{program} answered alone in another shape")))?,
-        _ => {
-            return Err(invalid(format!(
-                "{program} answered alone with another reply"
+    match held_alone {
+        Some(true) => return Ok(()),
+        Some(false) => {}
+        None => {
+            return Err(wrong_state(format!(
+                "{program} names no way to tell that one account alone holds its resources, so {address} does not go into a Personal Workspace"
             )));
         }
-    };
-    if held_alone {
-        return Ok(());
     }
     let why = format!(
         "{address} is not account {owner}'s alone and stays where it is: only what that account made, holds itself and nobody else has changed goes into its Personal Workspace, which nobody else sees. To keep it for account {owner}, make a new one as that account and file that there"
@@ -232,6 +238,28 @@ fn alone(
     Err(wrong_state(format!(
         "{why}. To keep it for whoever asked you, this folder is the wrong one: it is account {owner}'s, and they never see it; theirs is one they make themselves. {ask_them}"
     )))
+}
+
+fn alone_by_hooks(
+    ctx: &QueryCtx,
+    filed: &address::Address,
+    program: &ProgramId,
+    owner: AccountNumber,
+) -> Result<Option<bool>, Error> {
+    let Some(hooks) = KEEPING.get(ctx, &filed.program)? else {
+        return Ok(None);
+    };
+    let mut request = vec![hooks.alone.query];
+    request.extend(abi::encode(&(filed.rest.clone(), owner)));
+    let answer = ctx.query_raw(program.clone(), request)?;
+    match answer.split_first() {
+        Some((tag, rest)) if *tag == hooks.alone.reply => abi::decode::<bool>(rest)
+            .map(Some)
+            .map_err(|_| invalid(format!("{program} answered alone in another shape"))),
+        _ => Err(invalid(format!(
+            "{program} answered alone with another reply"
+        ))),
+    }
 }
 
 // The folder of that name that whoever asked makes for themselves, and the filing.
@@ -259,11 +287,17 @@ fn ask_for_their_own(ctx: &QueryCtx, address: &str, parent: &Parent) -> Result<S
 
 pub(crate) fn tell(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     let filed = address::read(address)?;
+    let program = NAMES.now(ctx, &filed.program)?;
+    if TELL_BY_TRAIT.has(ctx, &filed.program) {
+        let owner = kept(ctx, &Child::Entry(address.to_owned()))?;
+        personal_trait::kept(ctx, program, filed.rest, owner);
+        return Ok(());
+    }
     let Some(hooks) = KEEPING.get(ctx, &filed.program)? else {
         return Ok(());
     };
     let mut payload = vec![hooks.kept];
     payload.extend(abi::encode(&filed.rest));
-    ctx.emit_raw(NAMES.now(ctx, &filed.program)?, payload, Answer::None);
+    ctx.emit_raw(program, payload, Answer::None);
     Ok(())
 }

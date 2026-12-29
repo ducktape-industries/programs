@@ -4,10 +4,9 @@
 //! message's until its delete.
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, Principal, QueryCtx, capacity, invalid, not_found,
-    unexpected_reply,
 };
 use conversations_contract::PostedFile;
-use files_contract::{CHUNK, CHUNK_SIZE};
+use files_trait::{BLOB_KIND, BLOB_SIZE};
 
 use crate::state::{MESSAGE_IDS, seq_key};
 
@@ -26,7 +25,7 @@ fn line(of: u8, named: &impl borsh::BorshSerialize) -> Vec<u8> {
 }
 
 fn hold_on(ctx: &ExecCtx, line: &[u8], chunks: &Chunks) -> Result<(), Error> {
-    ctx.blob_unread(CHUNK);
+    ctx.blob_unread(BLOB_KIND);
     for chunk in chunks {
         ctx.blob_hold_on(BlobId::Sha256(*chunk), [line, chunk].concat())?;
     }
@@ -43,10 +42,10 @@ fn length(ctx: &QueryCtx, chunk: [u8; 32]) -> Result<u64, Error> {
     let named = || format!("blob {}", abi::hex(&chunk));
     let held = ctx.blob_stat(BlobId::Sha256(chunk));
     let held = held.ok_or_else(|| not_found(format!("the network holds no {}", named())))?;
-    match held.kind == CHUNK && held.len <= CHUNK_SIZE {
+    match held.kind == BLOB_KIND && held.len <= BLOB_SIZE {
         true => Ok(held.len),
         false => Err(invalid(format!(
-            "{} is of kind {} and {} bytes: a file is attached in blobs of kind {CHUNK}, each of at most {CHUNK_SIZE}",
+            "{} is of kind {} and {} bytes: a file is attached in blobs of kind {BLOB_KIND}, each of at most {BLOB_SIZE}",
             named(),
             held.kind,
             held.len
@@ -54,19 +53,8 @@ fn length(ctx: &QueryCtx, chunk: [u8; 32]) -> Result<u64, Error> {
     }
 }
 
-fn limit(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
-    match ctx.query(files_contract::PROGRAM, &files_contract::Query::FileLimit)? {
-        files_contract::Reply::FileLimit(limit) => Ok(limit),
-        other => Err(unexpected_reply(
-            files_contract::PROGRAM,
-            "FileLimit",
-            &other,
-        )),
-    }
-}
-
 fn fit<'a>(ctx: &QueryCtx, files: impl IntoIterator<Item = &'a Chunks>) -> Result<(), Error> {
-    let most = limit(ctx)?;
+    let most = files_trait::limit(ctx)?;
     for chunks in files {
         let mut size = 0;
         for chunk in chunks {
@@ -74,7 +62,7 @@ fn fit<'a>(ctx: &QueryCtx, files: impl IntoIterator<Item = &'a Chunks>) -> Resul
         }
         if let Some(most) = most.filter(|most| size > *most) {
             return Err(capacity(format!(
-                "a file attached here is {size} bytes, and a new file holds at most {most} bytes on this network (files' FileLimit)"
+                "a file attached here is {size} bytes, and a new file holds at most {most} bytes on this network"
             )));
         }
     }

@@ -770,7 +770,7 @@ pub(crate) struct Sending {
     pub(crate) about: Vec<AccountNumber>,
 }
 
-pub(crate) async fn send(ctx: &Ctx, sending: Sending) -> Result<(), Error> {
+pub(crate) async fn send(ctx: &Ctx, sending: Sending) -> Result<u64, Error> {
     let account = ctx.sender_account()?;
     sent(ctx, sending, account, None).await
 }
@@ -780,18 +780,18 @@ async fn sent(
     sending: Sending,
     account: AccountNumber,
     via: Option<String>,
-) -> Result<(), Error> {
+) -> Result<u64, Error> {
     let to = sending.to;
     let seq = commit(ctx, sending, account, via).await?;
-    ctx.set_return_data(abi::encode(&seq));
-    ends::starts(ctx, &ends::Work::Packet(to, seq))
+    ends::starts(ctx, &ends::Work::Packet(to, seq))?;
+    Ok(seq)
 }
 
 pub(crate) async fn send_for(
     ctx: &Ctx,
     sending: Sending,
     account: AccountNumber,
-) -> Result<(), Error> {
+) -> Result<u64, Error> {
     let env = ctx.env();
     let bound = env.roles.get(&sending.port);
     let by_port = matches!(&env.origin, Origin::Program(sender) if Some(sender) == bound);
@@ -802,8 +802,9 @@ pub(crate) async fn send_for(
         )));
     }
     let (to, via) = (sending.to, sending.port.clone());
-    sent(ctx, sending, account, Some(via.clone())).await?;
-    carriage::waits_for_the_first_sent(ctx, to, &via)
+    let seq = sent(ctx, sending, account, Some(via.clone())).await?;
+    carriage::waits_for_the_first_sent(ctx, to, &via)?;
+    Ok(seq)
 }
 
 async fn commit(

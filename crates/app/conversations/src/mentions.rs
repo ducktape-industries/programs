@@ -92,7 +92,7 @@ pub(crate) fn resolve_typed(
     let mut named = marked.clone();
     named.extend(resolved.values().filter_map(Mention::account_number));
     let nameable: BTreeSet<AccountNumber> =
-        crate::naming::of(ctx, root_key, named.into_iter().collect())?
+        crate::asked::nameable(ctx, root_key, named.into_iter().collect())?
             .into_iter()
             .collect();
     resolved.retain(|_, mention| {

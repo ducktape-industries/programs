@@ -152,7 +152,7 @@ pub(crate) fn link_glances() -> Query {
 }
 
 pub(crate) fn panels() -> Query {
-    Query::Panels(notifications_contract::PanelsFor {
+    Query::Panels(notifier_trait::PanelsFor {
         account: 18,
         rows: 8,
     })
@@ -165,7 +165,7 @@ pub(crate) fn standstill() -> Query {
 }
 
 pub(crate) fn words() -> Query {
-    use notifications_contract::{Actor, Change, Kind, Object, Reason, Reported, Source};
+    use notifier_trait::{Actor, Change, Kind, Object, Reason, Reported, Source};
     let object = Object::new(
         crate::OUT_OF_USE,
         "09000000616e7468726f706963040000006d61696e",

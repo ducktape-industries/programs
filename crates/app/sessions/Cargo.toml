@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 sessions-contract = { path = "contract" }
+sessions-trait = { path = "../../traits/sessions" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }

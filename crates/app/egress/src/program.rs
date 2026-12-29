@@ -7,7 +7,7 @@ use abi::role::halo::Capability;
 use crate::rules::{
     answer, assign, assigned, end_stream, endpoint, events, expire, hear, lost, open_web, register,
     request, request_row, sender, servers, service, services, serving, set_endpoint, set_servers,
-    unregister,
+    unregister, withdraw,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -15,12 +15,14 @@ pub struct Egress;
 
 impl Program for Egress {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[::program::abi::role::EGRESS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Egress: egress_trait, pending_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
@@ -127,9 +129,7 @@ impl Awaiting for Egress {
                 servers: set,
             } => set_servers(&ctx, name, set),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
-            Op::Withdraw { delivery } => halo_queue::withdraw_delivering(&ctx, &delivery)
-                .await
-                .map(drop),
+            Op::Withdraw { delivery } => withdraw(&ctx, delivery).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
             Op::CarryOn => crate::upgrade::carry_on(&ctx),

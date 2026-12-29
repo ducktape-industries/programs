@@ -20,21 +20,25 @@ store = { path = "../../sdk/store" }
 # a workflow file
 toml = { workspace = true }
 # where a red check is told, and the addresses it is told with
-conversations-contract = { path = "../conversations/contract" }
+messaging-trait = { path = "../../traits/messaging" }
 ducklink = { workspace = true }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 forge-contract = { path = "../forge/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-# its own params, read live, name its runner
-programs-contract = { path = "../../system/programs/contract" }
+# who runs a check whose job names no account, and how its run is stopped
+pending-trait = { path = "../../traits/pending" }
+runner-trait = { path = "../../traits/runner" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # where a check's end is announced
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 # how whoever asked for checks hears of their end
 awaits-contract = { path = "../../system/awaits/contract" }
 
 [dev-dependencies]
+other-messaging = { path = "../../lib/other-messaging" }
+programs-contract = { path = "../../system/programs/contract" }
+serde_json = { workspace = true }
 forge = { path = "../forge" }
 gitcore = { workspace = true }
 access = { path = "../../system/access" }

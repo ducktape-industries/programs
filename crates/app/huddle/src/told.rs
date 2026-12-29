@@ -1,20 +1,18 @@
 //! What huddle tells the notifications role: each ring, knock and letting in while it is asked,
 //! one object for each call and asked account, withdrawn as the ask ends. An ask no one can be
 //! told of is refused; its end stands whatever the role answers. The words of each are here too.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx};
 pub use huddle_contract::told::*;
 
-use borsh::BorshSerialize;
-use conversations_contract::{Hooks, Label, Tags};
+use resource_trait::Label;
 
 use identity_contract::CallsAccount as _;
-use notifications_contract::{
-    Actor, Change, Noted, Object, Reason, Report, Source, Strength, Words, WordsAsk, for_the_seat,
-};
+use notifications_trait::{Noted, Report, Strength};
+use notifier_trait::{Actor, Change, Object, Reason, Words};
 
 use crate::state::{ASKS, CALLS};
 
-use crate::{Asking, Query};
+use crate::Asking;
 
 const ACCOUNT_AFTER: char = ':';
 
@@ -41,50 +39,18 @@ fn noted(asking: Asking, to: Vec<u64>) -> Vec<Noted> {
         .collect()
 }
 
-fn next_revision(ctx: &ExecCtx, seat: &ProgramId, object: &Object) -> Result<u64, Error> {
-    let source = Source {
-        program: ctx.env().program.clone(),
-        object: object.clone(),
-    };
-    let asked = notifications_contract::Query::Relations { source };
-    let held = match ctx.query(seat, &asked)? {
-        notifications_contract::Reply::Relations(held) => held,
-        other => return Err(unexpected_reply(seat, "Relations", &other)),
-    };
-    Ok(held.map_or(0, |held| held.revision) + 1)
-}
-
-fn report(
-    ctx: &ExecCtx,
-    call: &str,
-    account: u64,
-    actor: Actor,
-    relations: Vec<Noted>,
-    refusal: Reply,
-) -> Result<(), Error> {
-    let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return Ok(());
-    };
-    let object = Object::new(ASK, format!("{call}{ACCOUNT_AFTER}{account}"))?;
-    let report = Report {
-        revision: next_revision(ctx, &seat, &object)?,
-        object,
+fn told(call: &str, account: u64, actor: Actor, relations: Vec<Noted>) -> Result<Report, Error> {
+    Ok(Report {
+        object: Object::new(ASK, format!("{call}{ACCOUNT_AFTER}{account}"))?,
         actor,
         relations,
-        transfers: Vec::new(),
-    };
-    let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
-    )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    ctx.emit(&seat, &op, refusal);
-    Ok(())
+    })
 }
 
 pub(crate) fn asked(ctx: &ExecCtx, call: &str, account: u64, asking: Asking) -> Result<(), Error> {
     let to = noted(asking, vec![account]);
-    report(ctx, call, account, sender(ctx), to, Reply::None)
+    notifications_trait::report(ctx, vec![told(call, account, sender(ctx), to)?]);
+    Ok(())
 }
 
 pub(crate) fn knock(
@@ -95,51 +61,23 @@ pub(crate) fn knock(
 ) -> Result<(), Error> {
     let made = Actor::Account(knocker);
     let to = noted(Asking::Knock, joined);
-    report(ctx, call, knocker, made, to, Reply::None)
+    notifications_trait::report(ctx, vec![told(call, knocker, made, to)?]);
+    Ok(())
 }
 
 pub(crate) fn still_knocks(ctx: &ExecCtx, call: &str, knocker: u64, joined: Vec<u64>) {
     let made = Actor::Account(knocker);
     let to = noted(Asking::Knock, joined);
-    let _stands_told_or_not = report(ctx, call, knocker, made, to, Reply::Wanted);
+    if let Ok(told) = told(call, knocker, made, to) {
+        notifications_trait::try_report(ctx, vec![told]);
+    }
 }
 
 pub(crate) fn ended(ctx: &ExecCtx, call: &str, account: u64) {
     let made = sender(ctx);
-    let _ends_told_or_not = report(ctx, call, account, made, Vec::new(), Reply::Wanted);
-}
-
-fn tag(value: &impl BorshSerialize) -> u8 {
-    abi::encode(value)[0]
-}
-
-fn tags(query: &Query, reply: &crate::Reply) -> Tags {
-    Tags {
-        query: tag(query),
-        reply: tag(reply),
+    if let Ok(told) = told(call, account, made, Vec::new()) {
+        notifications_trait::try_report(ctx, vec![told]);
     }
-}
-
-pub(crate) fn hooks() -> Hooks {
-    let (kind, id) = (String::new(), String::new());
-    let discussable = Query::Discussable {
-        kind: kind.clone(),
-        id: id.clone(),
-    };
-    let label = Query::Label { kind, id };
-    Hooks {
-        discussable: tags(&discussable, &crate::Reply::Discussable(None)),
-        may_post: None,
-        told: None,
-        link: None,
-        hand: None,
-        label: Some(tags(&label, &crate::Reply::Label(None))),
-    }
-}
-
-pub(crate) fn discuss(ctx: &ExecCtx) {
-    let register = conversations_contract::Op::Register { hooks: hooks() };
-    ctx.emit(conversations_contract::PROGRAM, &register, Reply::None);
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
@@ -178,7 +116,6 @@ pub fn let_into(caller: &str) -> String {
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     let named = object.id().rsplit_once(ACCOUNT_AFTER);
     let Some((id, asked)) = named.filter(|_| object.kind() == ASK) else {

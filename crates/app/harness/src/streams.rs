@@ -1,4 +1,5 @@
 //! Ordered model events persist at forming-block growth and tool-action boundaries.
+use ::program::within::filler;
 use ::program::{Ctx, Error, unauthorized, wrong_state};
 use std::future::{Future, poll_fn};
 use std::task::Poll;
@@ -13,9 +14,12 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
 }
 
 pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<(), Error> {
-    let from_model = ctx.sent_by_program(model_contract::PROGRAM)?;
+    let model = filler::<model_trait::Op>(ctx)?;
+    let from_model = ctx.sent_by_program(&model)?;
     if !from_model {
-        return Err(unauthorized("only program model streams a model's reply"));
+        return Err(unauthorized(format!(
+            "only {model}, which this network asks its models by, streams a model's reply"
+        )));
     }
     let mut remaining = events.as_slice();
     let mut pending = Vec::new();

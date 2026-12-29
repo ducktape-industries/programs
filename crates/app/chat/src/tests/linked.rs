@@ -7,7 +7,7 @@ use ::program::{AccountNumber, Error, MockChain, MockHost, NetworkId, Origin, Ro
 use attribution::{Actor, Attribution, PageRequest as Paged, Reason};
 use conversations::message::Attachment;
 use conversations::{Address, Block, Mark, MsgRow, Part, Resource, Span};
-use crosspond_contract::{self as role, LinkId, Packet};
+use crosspond::{self as role, LinkId, Packet};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{FOREIGN, Kind, Nature, Profile, Standing};
 use messaging_protocol::{Chunk, File, Named, Op as Wire};
@@ -46,7 +46,7 @@ fn roles() -> Roles {
             (crate::ROLE.to_owned(), crate::PROGRAM.to_owned()),
             (messaging_role(), crate::PROGRAM.to_owned()),
             (
-                notifications_contract::ROLE.to_owned(),
+                notifications_trait::NAME.to_owned(),
                 attribution::PROGRAM.to_owned(),
             ),
         ])
@@ -1717,25 +1717,36 @@ struct FilesHere;
 
 impl ::program::Program for FilesHere {
     const NAME: &'static str = files::PROGRAM;
-    type Op = files::Op;
-    type Query = files::Query;
-    type Reply = files::Reply;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(FilesHere: files_trait));
 
-    fn execute(ctx: &::program::ExecCtx, op: files::Op) -> Result<(), Error> {
-        let files::Op::Commit { changes, .. } = op else {
-            return Err(::program::invalid("the files stand-in takes Commit alone"));
-        };
-        ctx.set(b"committed".to_vec(), abi::encode(&changes));
-        ctx.set_return_data(abi::encode(&::program::BlobId::Sha256(LANDED_AT)));
+    fn query(_: &::program::QueryCtx, _: ()) -> Result<(), Error> {
         Ok(())
     }
+}
 
-    fn query(ctx: &::program::QueryCtx, query: files::Query) -> Result<files::Reply, Error> {
-        let (path, at) = match query {
-            files::Query::Stat { path, at } => (path, at),
-            files::Query::Spans { file, .. } => return Ok(spans_of(ctx, file)),
-            _ => return Err(::program::invalid("the files stand-in was not asked this")),
-        };
+fn not_asked<T>() -> Result<T, Error> {
+    Err(::program::invalid("the files stand-in was not asked this"))
+}
+
+impl files_trait::Files for FilesHere {
+    fn commit(
+        ctx: &::program::ExecCtx,
+        commit: files_trait::Commit,
+    ) -> Result<::program::BlobId, Error> {
+        ctx.set(b"committed".to_vec(), abi::encode(&commit.changes));
+        Ok(::program::BlobId::Sha256(LANDED_AT))
+    }
+
+    fn stat(
+        ctx: &::program::QueryCtx,
+        path: &str,
+        at: Option<files_trait::Snapshot>,
+    ) -> Result<files_trait::Stood, Error> {
+        let path = path.to_owned();
         let Some(object) = ctx.get(abi::encode(&path)) else {
             return Err(::program::not_found(format!("no {path} here")));
         };
@@ -1749,25 +1760,49 @@ impl ::program::Program for FilesHere {
             node,
             meta: BTreeMap::new(),
         };
-        Ok(files::Reply::Stat {
+        Ok(files_trait::Stood {
             snapshot: at,
             entry: Some(entry),
         })
     }
-}
 
-fn spans_of(ctx: &::program::QueryCtx, file: ::program::BlobId) -> files::Reply {
-    let size = PICTURE.len() as u64;
-    let chunk = ctx.get(abi::encode(&file)).map(|chunk| files::Spans {
-        size,
-        meta: BTreeMap::new(),
-        spans: vec![files::Span {
-            blob: abi::decode(&chunk).unwrap(),
-            from: 0,
-            len: size,
-        }],
-    });
-    files::Reply::Spans(chunk)
+    fn list(
+        _: &::program::QueryCtx,
+        _: files_trait::Which,
+        _: Option<files_trait::Snapshot>,
+        _: files::PageRequest,
+    ) -> Result<files::PageResponse<files::EntryInfo>, Error> {
+        not_asked()
+    }
+
+    fn read(
+        _: &::program::QueryCtx,
+        _: &str,
+        _: Option<files_trait::Snapshot>,
+        _: u64,
+    ) -> Result<files_trait::Contents, Error> {
+        not_asked()
+    }
+
+    fn held(
+        ctx: &::program::QueryCtx,
+        file: ::program::BlobId,
+    ) -> Result<Option<files_trait::Held>, Error> {
+        let size = PICTURE.len() as u64;
+        Ok(ctx.get(abi::encode(&file)).map(|chunk| files_trait::Held {
+            size,
+            meta: BTreeMap::new(),
+            pieces: vec![files_trait::Piece {
+                blob: abi::decode(&chunk).unwrap(),
+                len: size,
+            }],
+            sealed: false,
+        }))
+    }
+
+    fn changed(_: &::program::QueryCtx, _: &str) -> Result<Option<::program::BlobId>, Error> {
+        not_asked()
+    }
 }
 
 fn messaging_role() -> String {
@@ -1850,7 +1885,7 @@ fn attachments(row: &MsgRow) -> Vec<Attachment> {
         .collect()
 }
 
-fn committed(chain: &MockChain) -> Option<Vec<files::Change>> {
+fn committed(chain: &MockChain) -> Option<Vec<files_trait::Change>> {
     let host = chain.host(files::PROGRAM).borrow();
     let kept = host.state.get(b"committed".as_slice())?;
     Some(abi::decode(kept).unwrap())
@@ -1876,17 +1911,20 @@ fn a_file_a_write_from_afar_attaches_is_fetched_put_in_files_here_and_named_by_t
     chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
     fetched(&chain, &chunk, role::Carrying::Received).unwrap();
     let commits = committed(&chain);
-    let Some([files::Change::Put { path, content, .. }]) = commits.as_deref() else {
+    let Some(
+        [
+            files_trait::Change::Put {
+                path, size, blobs, ..
+            },
+        ],
+    ) = commits.as_deref()
+    else {
         panic!("one commit puts the one file");
     };
     assert!(copied_under(path, "general", &copy_id(LINK, "p1")));
     let here = path.clone();
     let chunks = vec![::program::BlobId::Sha256(chunk.sha256)];
-    let put = files::Content::Chunks {
-        size: PICTURE.len() as u64,
-        chunks,
-    };
-    assert_eq!(*content, put);
+    assert_eq!((*size, blobs), (PICTURE.len() as u64, &chunks));
     let row = by_id(&chain, &copy_id(LINK, "p1"));
     let landed = attachments(&row);
     assert_eq!(landed.len(), 1);
@@ -2014,8 +2052,8 @@ fn two_files_of_one_name_in_one_write_each_land_at_a_path_of_their_own() {
     let commits = committed(&chain);
     let Some(
         [
-            files::Change::Put { path: one, .. },
-            files::Change::Put { path: two, .. },
+            files_trait::Change::Put { path: one, .. },
+            files_trait::Change::Put { path: two, .. },
         ],
     ) = commits.as_deref()
     else {

@@ -1,16 +1,18 @@
-//! What pages answers conversations about its pages (who reads and posts on each, its title and
-//! its blocks' names, where its objects sit) and the ops it sends there: Register, RegisterHearing,
-//! RegisterPartLabel, RegisterPlaceOf, RegisterLinkPlace, its switches, a page's Retell, Follow,
-//! and run edit entries.
+//! What pages answers of its pages to whoever talks about them (who reads and posts on each, its
+//! title and its blocks' names, where its objects sit), what it tells whoever keeps the
+//! conversations (who reads a page now, who follows it, each run of edits), and the hand-over of
+//! the comments it kept before conversations did, which pages and conversations alone know.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub use pages_contract::discussed::*;
 
 use borsh::BorshSerialize;
-use conversations_contract::{
-    Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags,
+use conversations_contract::{Hand, Held, Hooks, Tags};
+use messaging_trait::{News, Notice, Post, Said, Status};
+use resource_trait::{
+    Access, Address, Described, Hearing, Label, Level, Part, Posting, Readers, Resource, What,
 };
 
-use notifications_contract::{Change, Words, for_the_seat};
+use notifier_trait::{Change, Words};
 
 use crate::state::{BLOCKS, PAGES};
 
@@ -31,7 +33,7 @@ fn tags(query: &Query, reply: &Reply) -> Tags {
     }
 }
 
-pub(crate) fn hooks(handing: bool) -> Hooks {
+fn hooks(handing: bool) -> Hooks {
     let (kind, id) = (String::new(), String::new());
     Hooks {
         discussable: tags(
@@ -71,19 +73,7 @@ pub(crate) fn hooks(handing: bool) -> Hooks {
     }
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
-    let [page] = tail else {
-        return None;
-    };
-    let page: PageId = page.parse().ok()?;
-    Some(conversations_contract::Linked {
-        kind: PAGE.to_owned(),
-        id: page.to_string(),
-        seq: None,
-    })
-}
-
-pub(crate) fn link_place(tail: &[String]) -> Option<conversations_contract::Address> {
+pub(crate) fn link_place(tail: &[String]) -> Option<Address> {
     let (page, block) = match tail {
         [page] => (page, None),
         [page, block] => (page, Some(block)),
@@ -93,77 +83,19 @@ pub(crate) fn link_place(tail: &[String]) -> Option<conversations_contract::Addr
     let page: PageId = page.parse().ok()?;
     match block {
         Some(block) => Some(block_address(page, block.parse().ok()?)),
-        None => Some(conversations_contract::Address::of(resource(page))),
+        None => Some(Address::of(resource(page))),
     }
 }
 
-pub(crate) fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
+fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
     ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
 }
 
-pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
-    let handing = crate::held::holds_history(ctx)?;
-    let hooks = hooks(handing);
+/// Asks conversations for the older comments pages still holds, page by page, for as long as it does.
+fn register(ctx: &ExecCtx) -> Result<(), Error> {
+    let hooks = hooks(crate::held::holds_history(ctx)?);
     send(ctx, &conversations_contract::Op::Register { hooks });
-    let hearing = tags(
-        &Query::Hearing {
-            kind: String::new(),
-            id: String::new(),
-        },
-        &Reply::Hearing(None),
-    );
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterHearing { hearing },
-    );
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterPartLabel {
-            part_label: part_label_tags(),
-        },
-    );
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterPlaceOf {
-            place_of: place_of_tags(),
-        },
-    );
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterLinkPlace {
-            link_place: link_place_tags(),
-        },
-    );
-    let switches = [(Switch::NotifyParent, true), (Switch::Threads, false)];
-    for (switch, on) in switches {
-        send(ctx, &conversations_contract::Op::Switch { switch, on });
-    }
     Ok(())
-}
-
-pub(crate) fn part_label_tags() -> Tags {
-    tags(
-        &Query::PartLabel {
-            kind: String::new(),
-            id: String::new(),
-            anchor: Vec::new(),
-        },
-        &Reply::Label(None),
-    )
-}
-
-pub(crate) fn place_of_tags() -> Tags {
-    tags(
-        &Query::PlaceOf {
-            kind: String::new(),
-            id: String::new(),
-        },
-        &Reply::Place(None),
-    )
-}
-
-pub(crate) fn link_place_tags() -> Tags {
-    tags(&Query::LinkPlace { tail: Vec::new() }, &Reply::Place(None))
 }
 
 pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u64) {
@@ -174,30 +106,26 @@ pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u
         group: format!("{page_id}.{run}"),
         subject: EDITED.to_owned(),
         link: ducklink::path(&program, &[&page_id, RUN, &run]),
-        status: conversations_contract::message::Status::Note,
+        status: Status::Note,
         detail: String::new(),
         concerns: Vec::new(),
     };
-    let write = Carried::Notify {
-        thread: None,
-        message_id: conversations_contract::namespace::id(
-            &program,
-            &format!("{EDIT}.{page_id}.{run}"),
-        ),
-        notice,
-        text: None,
+    let post = Post {
+        at: Address::of(resource(page)),
+        message_id: messaging_trait::message_id(&program, &format!("{EDIT}.{page_id}.{run}")),
+        said: Said::Notice {
+            notice,
+            text: None,
+            by: None,
+        },
+        author: Some(Principal::Account(by)),
     };
-    let relay = conversations_contract::Op::Relay {
-        resource: resource(page),
-        author: Principal::Account(by),
-        write,
-    };
-    send(ctx, &relay);
+    messaging_trait::post(ctx, post);
 }
 
-pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
-    register(ctx)?;
+pub(crate) fn offer_history(ctx: &ExecCtx) -> Result<(), Error> {
     if crate::held::holds_history(ctx)? {
+        register(ctx)?;
         let offer = ownership_contract::Op::Offer {
             to: CONVERSATIONS.into(),
         };
@@ -226,24 +154,11 @@ pub(crate) fn hand_over(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<bool, E
 }
 
 pub(crate) fn retell(ctx: &ExecCtx, page: PageId) {
-    send(
-        ctx,
-        &conversations_contract::Op::Retell {
-            kind: PAGE.to_owned(),
-            id: page.to_string(),
-        },
-    );
+    messaging_trait::changed(ctx, resource(page), News::Access);
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, page: PageId, account: AccountNumber) {
-    send(
-        ctx,
-        &conversations_contract::Op::Follow {
-            resource: resource(page),
-            account,
-            following: true,
-        },
-    );
+    messaging_trait::changed(ctx, resource(page), News::Joined(account));
 }
 
 fn page_of(kind: &str, id: &str) -> Option<PageId> {
@@ -254,14 +169,14 @@ fn page_of(kind: &str, id: &str) -> Option<PageId> {
     id.parse().ok()
 }
 
-pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(None);
     };
-    if !crate::kept::asked_by_its_conversation(ctx, page)? {
+    if !crate::kept::tells_its_readers(ctx, page)? {
         return Ok(None);
     }
     let kept_to = crate::kept::readers(ctx, page)?;
@@ -273,30 +188,29 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
     };
     Ok(Some(Access {
         readers: kept_to.map_or(Readers::Anyone, Readers::Peers),
-        group: None,
         posting,
-        hears_posts: false,
-        moving: crate::held::moving(ctx, page)?,
+        hearing: Some(Hearing {
+            owner: Some(row.by),
+            level: Level::All,
+        }),
+        apart: false,
+        threads: false,
+        tells_around: true,
+        rules: None,
     }))
 }
 
-pub(crate) fn hearing(
+pub(crate) fn discussable(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-) -> Result<Option<conversations_contract::Hearing>, Error> {
-    let Some(page) = page_of(kind, id) else {
+) -> Result<Option<conversations_contract::Access>, Error> {
+    let (Some(page), Some(access)) = (page_of(kind, id), access(ctx, kind, id)?) else {
         return Ok(None);
     };
-    if !crate::kept::asked_by_its_conversation(ctx, page)? {
-        return Ok(None);
-    }
-    let Some(row) = PAGES.get(ctx, &page)? else {
-        return Ok(None);
-    };
-    Ok(Some(conversations_contract::Hearing {
-        owner: Some(row.by),
-        level: conversations_contract::Level::All,
+    Ok(Some(conversations_contract::Access {
+        moving: crate::held::moving(ctx, page)?,
+        ..access.into()
     }))
 }
 
@@ -312,7 +226,7 @@ pub(crate) fn may_post(
     let Some(row) = rules::live(ctx, page)? else {
         return Ok(false);
     };
-    if !crate::kept::asked_by_its_conversation(ctx, page)? {
+    if !crate::kept::tells_its_readers(ctx, page)? {
         return Ok(false);
     }
     if let Some(readers) = crate::kept::readers(ctx, page)? {
@@ -321,11 +235,7 @@ pub(crate) fn may_post(
     Ok(rules::is_open_to(*account, &row.place))
 }
 
-pub(crate) fn label(
-    ctx: &QueryCtx,
-    kind: &str,
-    id: &str,
-) -> Result<Option<conversations_contract::Label>, Error> {
+pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
@@ -337,12 +247,11 @@ pub(crate) fn label(
         true => rules::link_label(ctx, &path)?,
         false => crate::kept::link_label(ctx, &path)?,
     };
-    Ok(title.map(|title| conversations_contract::Label { title, path }))
+    Ok(title.map(|title| Label { title, path }))
 }
 
 /// Filed under the page, and opened at the block or version that mentions its reader.
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
-    for_the_seat(ctx)?;
     let object = &change.source.object;
     let Some(path) = link_path(object.kind(), object.id()) else {
         return Ok(None);
@@ -378,11 +287,7 @@ fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {
     Some(parts.into_iter().map(str::to_owned).collect())
 }
 
-pub(crate) fn place_of(
-    ctx: &QueryCtx,
-    kind: &str,
-    id: &str,
-) -> Result<Option<conversations_contract::Address>, Error> {
+pub(crate) fn place_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Address>, Error> {
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
@@ -396,7 +301,7 @@ pub(crate) fn place_of(
         return Ok(None);
     }
     if kind != BLOCK {
-        return Ok(Some(conversations_contract::Address::of(resource(page))));
+        return Ok(Some(Address::of(resource(page))));
     }
     let Ok(block) = path[1].parse::<crate::BlockId>() else {
         return Ok(None);
@@ -409,8 +314,8 @@ pub(crate) fn part_label(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-    anchor: &[conversations_contract::Part],
-) -> Result<Option<conversations_contract::Label>, Error> {
+    anchor: &[Part],
+) -> Result<Option<Label>, Error> {
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
@@ -434,8 +339,39 @@ pub(crate) fn part_label(
         return Ok(None);
     };
     let first_line = row.text.lines().next().unwrap_or_default().to_owned();
-    Ok(Some(conversations_contract::Label {
+    Ok(Some(Label {
         title: first_line,
         path: vec![page.to_string(), block.to_string(), COMMENTS.to_owned()],
+    }))
+}
+
+pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
+    let env = ctx.env();
+    let program = env.program.as_str();
+    let (at, label) = match what {
+        What::Object { kind, id, part } if part.is_empty() => {
+            let at = place_of(ctx, &kind, &id)?;
+            let itself = Address::of(Resource::new(program, &kind, &id));
+            (at.unwrap_or(itself), label(ctx, &kind, &id)?)
+        }
+        What::Object { kind, id, part } => {
+            let label = part_label(ctx, &kind, &id, &part)?;
+            (Address::at(Resource::new(program, &kind, &id), part), label)
+        }
+        What::Link { tail } => {
+            let Some(at) = link_place(&tail) else {
+                return Ok(None);
+            };
+            return Ok(Some(Described {
+                at,
+                seq: None,
+                label: None,
+            }));
+        }
+    };
+    Ok(label.map(|label| Described {
+        at,
+        seq: None,
+        label: Some(label),
     }))
 }
