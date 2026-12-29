@@ -74,7 +74,7 @@ fn message(
         "seq": row.seq,
         "author": names.said(ctx, &row.author),
         "time": row.time,
-        "text": crate::voices::text(ctx, &row.blocks),
+        "text": crate::attached::text_read_alone(ctx, &row.blocks),
         "reply_to": row.thread,
         "replies": row.reply_count,
         "reactions": reactions,
@@ -136,7 +136,7 @@ fn newest_reply(ctx: &QueryCtx, seat: &Seat, row: &MsgRow) -> Result<Option<Valu
     let Some(newest) = replies.items.first().filter(|row| !row.deleted) else {
         return Ok(None);
     };
-    let text = crate::voices::text(ctx, &newest.blocks);
+    let text = crate::attached::text_read_alone(ctx, &newest.blocks);
     let mut shown: String = text.chars().take(NEWEST_REPLY_CHARS).collect();
     if shown.len() < text.len() {
         shown.push('…');
@@ -457,7 +457,7 @@ fn hit(
     terms: &[String],
     around: Option<usize>,
 ) -> Result<Value, Error> {
-    let text = crate::voices::text(ctx, &row.blocks);
+    let text = crate::attached::text_read_alone(ctx, &row.blocks);
     let mut snippets = match around {
         Some(bytes) => conversations_contract::around_matches(&text, terms, bytes),
         None => conversations_contract::sentences_holding(&text, terms),

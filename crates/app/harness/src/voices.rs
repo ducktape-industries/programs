@@ -6,12 +6,8 @@ use std::collections::BTreeSet;
 use ::program::within::{Sealed, filled_by};
 use ::program::{BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Range, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use files_trait::Snapshot;
-use messaging_trait::Block;
-use messaging_trait::message::{Attachment, every_block, in_words};
-use transcripts_trait::{SOUND_MS, Said};
+use transcripts_trait::Said;
 
-use crate::heard_text::heard_text;
 use crate::pictures::{Picture, PictureSource};
 use crate::state::{HEARING, PICTURES, RUNNING, THREADS};
 use crate::{Asking, Body, HarnessNotice, ThreadRow};
@@ -27,40 +23,6 @@ pub struct Hearing {
 pub(crate) struct Unwritten {
     pub seq: u64,
     sounds: Vec<(ProgramId, Vec<BlobId>)>,
-}
-
-/// A voice a message attaches, and the blobs its bytes are in, as transcripts names a sound.
-pub(crate) struct Voice {
-    pub file: Attachment,
-    pub sound: Vec<BlobId>,
-}
-
-pub(crate) fn of(ctx: &QueryCtx, blocks: &[Block]) -> Vec<Voice> {
-    let files = every_block(blocks).filter_map(|block| match block {
-        Block::Attachment(file) => Some(file),
-        _ => None,
-    });
-    files.filter_map(|file| voice(ctx, file)).collect()
-}
-
-fn voice(ctx: &QueryCtx, file: &Attachment) -> Option<Voice> {
-    let at = Snapshot::named(BlobId::Sha256(file.snapshot));
-    // a file its path no longer holds is read as any attachment is, by its name
-    let found = files_trait::file_at(ctx, &file.path, Some(at)).ok()??;
-    let held = files_trait::held(ctx, found.file).ok()??;
-    held.meta.contains_key(SOUND_MS).then(|| Voice {
-        file: file.clone(),
-        sound: held.blobs(),
-    })
-}
-
-pub(crate) fn text(ctx: &QueryCtx, blocks: &[Block]) -> String {
-    let voices = of(ctx, blocks);
-    let words = |file: &Attachment| {
-        let voice = voices.iter().find(|voice| voice.file == *file)?;
-        Some(format!("[{}]", told(&file.name, said(ctx, &voice.sound))))
-    };
-    heard_text(&in_words(blocks, &words))
 }
 
 pub(crate) fn told(name: &str, said: Option<Said>) -> String {

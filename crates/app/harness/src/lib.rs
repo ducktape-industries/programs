@@ -7,6 +7,7 @@ mod apart;
 mod askable;
 mod asked_with;
 mod at_work;
+mod attached;
 mod bookings;
 mod buried;
 mod by_trait;

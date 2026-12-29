@@ -70,8 +70,7 @@ impl Picture {
             PictureSource::File { path, snapshot }
             | PictureSource::PlainJpeg { path, snapshot, .. }
             | PictureSource::Voice { path, snapshot, .. } => {
-                let at = abi::hex(snapshot.digest());
-                format!("{} (files {path} at snapshot {at})", self.name)
+                named_with_what_opens_it(&self.name, path, snapshot)
             }
             PictureSource::Blob { blob, .. } => {
                 format!(
@@ -85,6 +84,11 @@ impl Picture {
             }
         }
     }
+}
+
+pub(crate) fn named_with_what_opens_it(name: &str, path: &str, snapshot: &BlobId) -> String {
+    let at = abi::hex(snapshot.digest());
+    format!("{name} (files {path} at snapshot {at})")
 }
 
 // the pictures up to frame `through` that the model refused a request over, in its words
@@ -151,49 +155,6 @@ pub(crate) struct Unshown {
 
 pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
     bytes.starts_with(b"%PDF-")
-}
-
-pub(crate) fn of_message(
-    blocks: &[messaging_trait::Block],
-    voices: &[crate::voices::Voice],
-) -> Vec<Picture> {
-    messaging_trait::every_block(blocks)
-        .filter_map(|block| match block {
-            messaging_trait::Block::Attachment(file) => {
-                sent_as(file, voices).map(|source| Picture {
-                    name: file.name.clone(),
-                    source,
-                })
-            }
-            messaging_trait::Block::Paragraph(_)
-            | messaging_trait::Block::Code { .. }
-            | messaging_trait::Block::Quote(_)
-            | messaging_trait::Block::Divider
-            | messaging_trait::Block::Notice(_)
-            | messaging_trait::Block::Citations(_)
-            | messaging_trait::Block::Details { .. } => None,
-        })
-        .collect()
-}
-
-fn sent_as(
-    file: &messaging_trait::message::Attachment,
-    voices: &[crate::voices::Voice],
-) -> Option<PictureSource> {
-    let path = file.path.clone();
-    let snapshot = BlobId::Sha256(file.snapshot);
-    let voice = voices.iter().find(|voice| voice.file == *file);
-    match voice {
-        Some(voice) => Some(PictureSource::Voice {
-            path,
-            snapshot,
-            sound: voice.sound.clone(),
-        }),
-        None => file
-            .content_type
-            .starts_with("image/")
-            .then_some(PictureSource::File { path, snapshot }),
-    }
 }
 
 pub(crate) fn keep(ctx: &ExecCtx, thread: u64, seq: u64, pictures: Vec<Picture>) {

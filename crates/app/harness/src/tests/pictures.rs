@@ -1,5 +1,5 @@
 //! What an agent sees: an image a message carries reaches the model beside its text and in every
-//! later request, scaled to a JPEG when larger or heavier, another file stays its name, a request
+//! later request, scaled to a JPEG when larger or heavier, another file is told in the text, a request
 //! refused over its images, whole or as it streams, is asked once more with them as words, and
 //! `image_view`, whose PDF is what an overflow leaves out when it is the largest. Whatever is shown, a
 //! request names it by the blobs that hold it and no block carries its bytes.
@@ -19,7 +19,7 @@ fn encoded_png(image: ::image::DynamicImage) -> Vec<u8> {
     bytes
 }
 
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     let plain = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([40, 120, 200]));
     encoded_png(plain.into())
 }
@@ -63,7 +63,7 @@ pub(super) fn chunk_names(bytes: &[u8]) -> Vec<String> {
     chunks.map(named).collect()
 }
 
-fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
+pub(super) fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
     put_with(chain, path, bytes, Default::default())
 }
 
@@ -114,7 +114,7 @@ pub(super) fn attached(
     })
 }
 
-fn let_go_of_its_root(chain: &MockChain, snapshot: BlobId) {
+pub(super) fn let_go_of_its_root(chain: &MockChain, snapshot: BlobId) {
     let asked = files::Query::History {
         page: Default::default(),
     };
@@ -182,7 +182,7 @@ fn refused_over_images() -> Vec<u8> {
 }
 
 #[test]
-fn a_png_a_message_carries_reaches_the_model_beside_its_text_and_another_file_stays_its_name() {
+fn a_png_a_message_carries_reaches_the_model_beside_its_text_which_tells_of_another_file() {
     let world = world();
     let chain = &world.chain;
     let bytes = png(640, 480);
@@ -206,7 +206,9 @@ fn a_png_a_message_carries_reaches_the_model_beside_its_text_and_another_file_st
         3,
         "the text, the image's line and the image: {content:?}"
     );
-    assert!(words[0].contains("notes.txt"), "{words:?}");
+    let notes = abi::hex(notes.digest());
+    let told = format!("(files {NOTES} at snapshot {notes}): text/plain, 8 bytes]");
+    assert!(words[0].contains(&told), "{words:?}");
     let at = abi::hex(shot.digest());
     assert_eq!(
         words[1],

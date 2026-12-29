@@ -15,12 +15,12 @@ use messaging_trait::{Address, Message, Notice, Post, Resource};
 use notifier_trait::{Actor, Change, Kind as Changed, Reason, Source};
 use store::PageRequest;
 
+use crate::attached::{self, Attached};
 use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
 use crate::gate::Act;
-use crate::heard_text::heard_text;
 use crate::hearing::Heard;
-use crate::pictures::{self, Picture};
+use crate::pictures::Picture;
 use crate::resume;
 use crate::state::{LAST, PLACES, THREADS};
 use crate::turns::{converse, say};
@@ -940,6 +940,7 @@ fn envelope_of(
     reader: AccountNumber,
     actor: &Principal,
     heard: Heard,
+    attached: &[Attached],
 ) -> Result<Envelope, Error> {
     Ok(Envelope {
         author: actor.clone(),
@@ -950,7 +951,7 @@ fn envelope_of(
         place: spot_of(said),
         seq: Some(said.seq),
         thread: said.thread(),
-        text: heard_text(&said.blocks),
+        text: attached::text_heard(&said.blocks, attached),
         names: named_by_notice(ctx, said, reader)?,
     })
 }
@@ -963,13 +964,14 @@ fn said_in(
     heard: Heard,
 ) -> Result<Designation, Error> {
     let room = crate::rooms::room(said);
-    let envelope = envelope_of(ctx, said, reader, actor, heard)?;
+    let attached = attached::of(ctx, &said.blocks);
+    let envelope = envelope_of(ctx, said, reader, actor, heard, &attached)?;
     let places = places_of(&room, said.thread())?;
     Ok(Designation {
         place: Place::at(&room, None)?.key(),
         heard_at: places.first().cloned(),
         envelope,
-        pictures: pictures::of_message(&said.blocks, &crate::voices::of(ctx, &said.blocks)),
+        pictures: attached::shown_beside(&attached),
         room: Some(room),
     })
 }
@@ -994,7 +996,7 @@ fn named_by_notice(
         author: named.author.clone(),
         place: spot_of(&named),
         seq: named.seq,
-        text: crate::voices::text(ctx, &named.blocks),
+        text: attached::text_read_alone(ctx, &named.blocks),
     }))
 }
 
@@ -1140,7 +1142,8 @@ fn take_outside(
     if !is_told {
         return crate::owed::untold_outside(ctx, agent, said);
     }
-    let envelope = envelope_of(ctx, said, agent, actor, why)?;
+    let attached = attached::of(ctx, &said.blocks);
+    let envelope = envelope_of(ctx, said, agent, actor, why, &attached)?;
     let owed = crate::owed::next_id(ctx)?;
     crate::owed::hold(ctx, owed, agent, said, &envelope, keeps)
 }
@@ -1384,7 +1387,7 @@ fn dropped(
             name_and_number(&agent.name, agent.number),
             crate::rooms::room(said),
             said.seq,
-            crate::voices::text(ctx, &said.blocks)
+            attached::text_read_alone(ctx, &said.blocks)
         );
         let manager = agent.manager;
         resume::dropped(ctx, manager, agent.number, said, line)?;
