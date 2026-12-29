@@ -259,7 +259,7 @@ fn with_menu(
     let label = match mode {
         Some(crate::Mode::Reactions) => words::ADD_REACTION,
         Some(crate::Mode::Profile) => crate::sentences::author_card,
-        Some(crate::Mode::Proof) => words::ENCRYPTED,
+        Some(crate::Mode::Proof) => proof_view::ENCRYPTED,
         Some(crate::Mode::Delete) => words::DELETE_ASKED,
         _ => crate::sentences::message_menu,
     };

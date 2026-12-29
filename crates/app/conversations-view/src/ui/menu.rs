@@ -374,7 +374,7 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
         Action::Proof => Item::new(
             "chat-menu-encryption",
             "lock",
-            &words::ENCRYPTION,
+            &proof_view::ENCRYPTION_DETAILS,
             press,
             *theme,
         ),

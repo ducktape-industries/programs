@@ -57,6 +57,14 @@ pub(crate) fn unknown_said(who: &str) -> String {
     say!(computer_that_carried_it_stopped, who)
 }
 
+pub(crate) fn wrote(who: &str) -> String {
+    say!(who_wrote, who)
+}
+
+pub(crate) fn the_rest_is_sealed(size: &str) -> String {
+    say!(its_text_and_files_size, size)
+}
+
 pub(crate) fn no_carrier(domain: &str) -> String {
     say!(nothing_carries_mail_for_domain, domain)
 }

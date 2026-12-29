@@ -107,6 +107,9 @@ People ask this before they give an address to customers, so answer it as it is.
   Worker keeps nothing.
 - The devices of the readers open it, and nobody else's. A reader who joins opens everything that came before; one who
   leaves keeps what their devices opened and opens nothing that comes after.
+- "Encryption details" on a mail in the app shows a reader what is behind that: the bytes the network holds of it, the
+  MLS message that brought the address's key, and the public keys of the people who read the address now. Someone who
+  read it before still opens the mail of their time and is not among them.
 - Everyone on the network sees which addresses there are and who reads each, when a mail came or a letter went and how
   large it was, who wrote a letter, how far it got, and who archived, deleted or saw what.
 - The computer with the door opens no mail. One that was changed to cheat could give the carrier a key of its own and

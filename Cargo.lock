@@ -2490,6 +2490,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "proof-view",
  "rig",
  "scene-view",
  "scheduler",
@@ -3659,6 +3660,7 @@ dependencies = [
  "email",
  "email-contract",
  "email-sealed",
+ "futures",
  "halo",
  "identity-contract",
  "mail",
@@ -3666,10 +3668,12 @@ dependencies = [
  "mls-view",
  "ownership",
  "ownership-contract",
+ "proof-view",
  "rig",
  "scheduler",
  "sentences",
  "serde",
+ "sha2 0.10.9",
  "valset-contract",
  "view",
 ]
@@ -9238,6 +9242,17 @@ dependencies = [
  "sentences",
  "serde",
  "task-contract",
+ "view",
+]
+
+[[package]]
+name = "proof-view"
+version = "0.1.0"
+dependencies = [
+ "conversations-contract",
+ "futures",
+ "sentences",
+ "sha2 0.10.9",
  "view",
 ]
 

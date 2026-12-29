@@ -2,6 +2,7 @@
 //! phone and in a pane too narrow for both. It only reads.
 mod list;
 mod parts;
+mod proof;
 mod thread;
 mod write;
 
@@ -56,7 +57,8 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
     });
     let body = body(view, look, cx);
     let back = cx.listener(|view: &mut Email, _: &BackEvent, _, cx| view.step_back(cx));
-    let pops = view.visits.pops(view.depth());
+    let proof = proof::sheet(view, look, cx);
+    let pops = view.visits.pops(view.depth()) | proof.is_some();
     div()
         .id("email")
         .role(Role::Group)
@@ -71,6 +73,7 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         .when(pops, |root| root.on_back(back))
         .children(said)
         .child(body)
+        .children(proof)
 }
 
 fn empty(

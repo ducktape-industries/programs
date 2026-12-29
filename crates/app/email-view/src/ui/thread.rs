@@ -3,6 +3,7 @@
 use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
 use email_sealed::{Held, also_sent_to};
 use markdown::{Block, OnLink};
+use proof_view::ENCRYPTION_DETAILS;
 use view::design::placeholder::{Lead, ROWS};
 use view::design::{self, Tone};
 use view::picture::{fit, in_its_shape};
@@ -281,6 +282,18 @@ fn mail_drawn(
             .children(body(view, (entity, talk, held), mail, look, cx))
             .children(standing(view, talk, mail, look, cx))
     });
+    let proof = (is_unfolded && envelope.is_some()).then(|| {
+        let show = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+            view.show_proof(id, cx);
+        });
+        icon_button(proof_id(id), "lock", ENCRYPTION_DETAILS, look, show)
+    });
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .child(head.flex_1().min_w_0())
+        .children(proof);
     div()
         .id(SharedString::from(format!("mail-{id}")))
         .role(Role::Article)
@@ -341,6 +354,10 @@ fn body(
 
 pub(crate) fn copy_id(mail: MailId) -> SharedString {
     format!("copy-{mail}").into()
+}
+
+pub(crate) fn proof_id(mail: MailId) -> SharedString {
+    format!("proof-{mail}").into()
 }
 
 /// Copies a mail's text whole on a phone, where a finger picks no words out of a page.

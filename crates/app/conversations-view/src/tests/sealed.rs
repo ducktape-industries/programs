@@ -375,7 +375,7 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
     let copied = [HASH_OF_THE_BYTES.replace(' ', ""), "08".repeat(32)];
     assert_eq!(cx.host().requests::<ClipboardWrite>(), copied);
     assert_eq!(cx.answers(), [(1, "Copied"), (2, "Copied")]);
-    cx.simulate_click(crate::ui::proof::BLOCK);
+    cx.simulate_click("chat-proof-block");
     cx.run_until_parked();
     assert_eq!(
         cx.host().visited(LinkPlace::Here),

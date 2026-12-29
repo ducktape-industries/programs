@@ -11,6 +11,7 @@ use email_contract::{
 };
 use mail::sealing::{KEY, Kept, RANDOM, public_of};
 use rig::Network;
+use sha2::Digest;
 use view::design;
 use view::methods::{
     ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostRandom,
@@ -558,6 +559,47 @@ fn a_phone_copies_the_text_of_a_mail_whole() {
     assert_eq!(text.trim_end(), "Hello,\nWhere do I find my invoice?");
 }
 
+fn sha256(bytes: &[u8]) -> String {
+    let hash = sha2::Sha256::digest(bytes);
+    let pairs: Vec<String> = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    let groups = pairs.chunks(4).map(<[String]>::concat);
+    groups.collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn a_mails_encryption_details_show_what_the_network_holds_and_the_message_that_brought_its_key() {
+    for touch in [false, true] {
+        let mut desk = Desk::with_a_mail_open();
+        desk.cx.simulate_touch(touch);
+        desk.cx.run_until_parked();
+        desk.clicks("proof-1");
+        let key = desk.mailbox().key.unwrap();
+        let sealed = conversations::Query::MlsSealed {
+            resource: email_contract::resource(PROGRAM, 1),
+            after: key.post - 1,
+            limit: 1,
+        };
+        let sealed = desk.net.query(conversations::PROGRAM, &sealed).unwrap();
+        let conversations::Reply::MlsSealed(sealed) = sealed else {
+            panic!("{sealed:?}");
+        };
+        let mail = desk.mail(1);
+        desk.sees("Mina Park wrote");
+        desk.sees(&sha256(&mail.sealed.envelope));
+        desk.sees(&sha256(&sealed[0].message));
+        desk.sees("The key that opens it, sent to its readers with MLS");
+        assert!(desk.cx.find("email-proof-key-key-0").is_some(), "my key");
+        desk.goes_back();
+        assert!(!desk.cx.has_text("Mina Park wrote"));
+        desk.sees("Invoice for December");
+        desk.clicks("proof-1");
+        desk.clicks("email-proof-block");
+        let block = proof_view::block_link(mail.kept.height);
+        assert_eq!(desk.cx.host().requests::<LinkVisit>()[0].link, block);
+        assert!(!desk.cx.has_text("Mina Park wrote"), "it left the card");
+    }
+}
+
 #[test]
 fn a_web_address_in_a_mail_opens_as_it_is_read_and_so_does_one_it_quotes() {
     let written = "From: Mina Park <mina@example.com>\r\n\
@@ -659,5 +701,9 @@ fn every_page_fits_a_phone() {
             route.send(page.to_owned());
             cx.run_until_parked();
         }
+        route.send("1/1".to_owned());
+        cx.run_until_parked();
+        cx.simulate_click("proof-1");
+        cx.run_until_parked();
     });
 }

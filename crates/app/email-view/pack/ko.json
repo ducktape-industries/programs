@@ -99,6 +99,10 @@
     "Email",
     "이메일"
   ],
+  "encrypted_subject_and_first": [
+    "Encrypted subject and first words",
+    "암호화된 제목과 첫 부분"
+  ],
   "every_address_of_this_network": [
     "Every address on this network. Open one to say who reads it.",
     "이 네트워크의 모든 주소입니다. 하나를 열면 누가 읽을지 정할 수 있습니다."
@@ -130,6 +134,18 @@
   "its_reader": [
     "its reader",
     "받는 사람"
+  ],
+  "its_text_and_files_size": [
+    "Its text and files, {size}, are encrypted with the same key.",
+    "본문과 파일({size})도 같은 키로 암호화되어 있습니다."
+  ],
+  "key_message_isnt_there": [
+    "The message with its key wasn't found.",
+    "키가 담긴 메시지를 찾지 못했습니다."
+  ],
+  "key_that_opens_it_sent": [
+    "The key that opens it, sent to its readers with MLS",
+    "이 메일을 여는 키 (MLS로 읽는 사람에게만 보냄)"
   ],
   "leave_file_out": [
     "Leave {file} out",
@@ -219,6 +235,10 @@
     "Open Email on a device that reads this address already, and its mail opens here by itself. Another reader's device works too.",
     "이 주소의 메일을 이미 읽고 있는 기기에서 이메일을 열면 여기서도 저절로 열립니다. 다른 담당자의 기기여도 됩니다."
   ],
+  "outside_this_network_it_travels": [
+    "Outside this network it travels as ordinary mail, which the mail servers on its way can read.",
+    "이 네트워크 밖에서는 보통 메일로 오가므로, 거쳐 가는 메일 서버는 읽을 수 있습니다."
+  ],
   "people": [
     "People",
     "사람"
@@ -238,6 +258,10 @@
   "pictures_would_tell_sender_you": [
     "{count, plural, one {1 picture was left out. Opening it would tell the sender you read this.} other {# pictures were left out. Opening them would tell the sender you read this.}}",
     "{count, plural, other {그림 #개를 뺐습니다. 열면 읽었다는 것을 보낸 사람이 알게 됩니다.}}"
+  ],
+  "public_keys_of_who_reads": [
+    "Public keys of the people who read this address now",
+    "지금 이 주소를 읽는 사람들의 공개 키"
   ],
   "reading": [
     "Reading",
@@ -435,6 +459,10 @@
     "Who reads and answers",
     "읽고 답하는 사람"
   ],
+  "who_wrote": [
+    "{who} wrote",
+    "{who, particle, 이/가} 씀"
+  ],
   "whole_thread_goes_for_everyone": [
     "The whole thread goes, for everyone who reads this address, and can't be brought back.",
     "주고받은 메일이 이 주소를 읽는 모두에게서 지워지고, 되돌릴 수 없습니다."
@@ -466,6 +494,10 @@
   "you_read_it_first_add": [
     "You read it first. Add the others who answer it on the next page.",
     "처음에는 내가 읽습니다. 함께 답할 사람은 다음 화면에서 추가하세요."
+  ],
+  "you_wrote": [
+    "You wrote",
+    "내가 쓴 글"
   ],
   "your_addresses_did_not_read": [
     "Your addresses did not read",

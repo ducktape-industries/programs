@@ -40,6 +40,7 @@ than writing it twice.
 - `view-wire`: every method a view may ask of the host (`view_wire::methods`). Its
   [README](../crates/sdk/view-wire/README.md) says what each does and what may be added.
 - `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
+- `proof-view`: "Encryption details": the bytes the network holds of something sealed and the public keys of who is in its conversation now, for a view that seals something.
 - `trust-view`: reporting a message or an account, blocking and suspending someone: the dialogs, their words and their ops.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a

@@ -11,6 +11,7 @@ mod keys;
 mod member;
 mod opens;
 mod people;
+mod proof;
 mod read;
 mod route;
 mod send;
@@ -39,6 +40,7 @@ use inbox::Inbox;
 use keys::Keeper;
 use member::{InApp, Mailboxes, Slot};
 use people::Picking;
+use proof::Proof;
 use read::Addresses;
 use route::Route;
 use send::{Leaving, Went};
@@ -96,6 +98,9 @@ pub struct Email {
     taking_off: Option<u64>,
     #[serde(skip)]
     copied: design::Answers,
+    /// The mail whose "Encryption details" are open.
+    #[serde(skip)]
+    proof: Option<Proof>,
     /// The op sent for a press, until it is told how it went.
     #[serde(skip)]
     out: Option<Task<()>>,
@@ -468,6 +473,7 @@ impl Email {
         self.lists_archive &= route.mailbox() == self.route.mailbox();
         if route != self.route {
             (self.picking, self.taking_off) = (None, None);
+            self.proof = None;
             self.beside = self.at().map(|mailbox| mailbox.id);
             self.route = route;
             self.drafts.retain(|_, draft| !draft.is_untouched());
@@ -520,6 +526,9 @@ impl Email {
     }
 
     fn step_back(&mut self, cx: &mut Context<Self>) {
+        if self.proven().is_some() {
+            return self.close_proof(cx);
+        }
         match self.visits.pops(self.depth()) {
             true => self.go(self.under(), cx),
             false => self.visits.back(cx),

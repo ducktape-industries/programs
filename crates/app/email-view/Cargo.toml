@@ -23,6 +23,7 @@ ducklink = { workspace = true }
 email-contract = { path = "../email/contract" }
 # a mailbox's key, its mails opened and its letters sealed
 email-sealed = { path = "../../sdk/email-sealed" }
+futures.workspace = true
 # whom a mailbox may be opened to: the people of this network
 identity-contract = { path = "../../system/identity/contract" }
 mail = { path = "../../lib/mail" }
@@ -31,6 +32,8 @@ markdown = { path = "../../sdk/markdown" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # whether the reader is one of the network's owners, who open mailboxes and say who reads them
 ownership-contract = { path = "../../system/ownership/contract" }
+# what "Encryption details" shows of a mail
+proof-view = { path = "../../sdk/proof-view" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 
@@ -46,4 +49,6 @@ halo = { path = "../../system/halo" }
 ownership = { path = "../../system/ownership" }
 rig = { path = "../../sdk/rig" }
 scheduler = { path = "../../system/scheduler" }
+# what "Encryption details" says a mail hashes to
+sha2.workspace = true
 valset-contract = { path = "../../system/valset/contract" }

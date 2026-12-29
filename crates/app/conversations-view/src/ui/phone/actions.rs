@@ -464,7 +464,7 @@ pub(super) fn more(
         row(
             "chat-actions-encryption".into(),
             "lock",
-            &words::ENCRYPTION,
+            &proof_view::ENCRYPTION_DETAILS,
             None,
             Box::new(proof),
         );

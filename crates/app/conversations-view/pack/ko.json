@@ -135,10 +135,6 @@
     "{author} wrote",
     "{author, particle, 이/가} 씀"
   ],
-  "block": [
-    "Block",
-    "블록"
-  ],
   "block_height": [
     "block {height}",
     "블록 {height}"
@@ -154,10 +150,6 @@
   "by_s_note": [
     "{by}’s note",
     "{by}의 메모"
-  ],
-  "bytes": [
-    "{bytes, plural, one {# byte} other {# bytes}}",
-    "{bytes}바이트"
   ],
   "bytes_bytes": [
     "{bytes} bytes",
@@ -427,10 +419,6 @@
     "{emoji} reaction",
     "{emoji} 반응"
   ],
-  "encrypted": [
-    "Encrypted",
-    "암호화됨"
-  ],
   "encrypted_message": [
     "Encrypted message",
     "암호화된 메시지"
@@ -438,10 +426,6 @@
   "encrypted_message_not_found": [
     "Encrypted message not found.",
     "암호화된 메시지를 찾지 못했습니다."
-  ],
-  "encryption_details": [
-    "Encryption details",
-    "암호화 정보"
   ],
   "enter_new_key": [
     "Enter a new key",
@@ -919,10 +903,6 @@
     "{op} on {program}",
     "{program}의 {op}"
   ],
-  "open_block_height_in_explorer": [
-    "Open block {height, number} in Explorer",
-    "‘탐색기’에서 블록 {height} 열기"
-  ],
   "open_conversations_link_to_read": [
     "Open a conversation's link to read it here.",
     "대화 링크를 열면 여기에서 대화를 읽을 수 있습니다."
@@ -1098,10 +1078,6 @@
   "provider_s_usage_limit_is_reached": [
     "{provider}’s usage limit is reached. Agents answer once it resets.",
     "{provider} 사용 한도에 도달했습니다. 한도가 풀리면 에이전트가 답합니다."
-  ],
-  "public_key_of_who": [
-    "public key of {who}",
-    "{who}의 공개 키"
   ],
   "public_keys_in_this_conversation": [
     "Public keys in this conversation",

@@ -1,0 +1,19 @@
+[package]
+name = "proof-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+# the bytes a sealed conversation holds of a message, and the keys of who is in it
+conversations-contract = { path = "../../app/conversations/contract" }
+futures.workspace = true
+sha2.workspace = true
+view = { path = "../view" }
+
+[build-dependencies]
+sentences = { path = "../sentences" }

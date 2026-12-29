@@ -37,9 +37,7 @@ pub(crate) fn room_link(chain: &str, channel: &str) -> Option<String> {
 
 /// `duck://explorer/block/<height>`: the host's short link to a view on
 /// this connection, Explorer at that block.
-pub fn block_link(height: u64) -> String {
-    format!("duck://explorer/block/{height}")
-}
+pub use proof_view::block_link;
 
 pub fn conversation_link(chain: &str, at: &Address, seq: Option<u64>) -> Option<String> {
     let path = conversations_contract::link::path(at, seq);

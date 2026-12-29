@@ -7,8 +7,8 @@
 #                   `QueryCtx`, `export!`, refusals; `MockHost` runs a program
 #                   natively), `store` (optional typed tables and paging over
 #                   program's contexts), the view contract (`view-wire`,
-#                   `view`, `design`, `policy-view`, `trust-view`, `markdown`, `json-render`,
-#                   `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
+#                   `view`, `design`, `policy-view`, `trust-view`, `proof-view`, `markdown`,
+#                   `json-render`, `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
 #                   role suite a program proves it fills a role with), `rig` (the fake node a
 #                   view's tests run against), and `protocol` (what
 #                   crosses a link to a `crosspond/<name>` role: its versions, records and the
@@ -241,6 +241,8 @@ opt-level = 3
 [profile.release.package.policy-view]
 opt-level = 3
 [profile.release.package.trust-view]
+opt-level = 3
+[profile.release.package.proof-view]
 opt-level = 3
 [profile.release.package.markdown]
 opt-level = 3

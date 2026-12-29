@@ -58,6 +58,8 @@ ownership-contract = { path = "../../system/ownership/contract" }
 # the record of how far the account read, which this view's notifier keeps with its devices
 notifications-contract = { path = "../attribution/contract" }
 policy-view = { path = "../../sdk/policy-view" }
+# what "Encryption details" shows of a sealed message
+proof-view = { path = "../../sdk/proof-view" }
 # the dialogs that report a message and block who wrote it
 trust-view = { path = "../../sdk/trust-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser

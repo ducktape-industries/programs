@@ -571,18 +571,12 @@ pub(crate) fn not_up_because(why: &str, path: &str) -> String {
 
 pub(crate) const SENDING: Words = crate::sentences::sending;
 pub(crate) const SENT_ENCRYPTED: Words = crate::sentences::sent_encrypted;
-pub(crate) const ENCRYPTED: Words = crate::sentences::encrypted;
-pub(crate) const ENCRYPTION: Words = crate::sentences::encryption_details;
 pub(crate) const DOES_NOT_OPEN: Words = crate::sentences::this_message_doesnt_open_on;
 pub(crate) const YOU_WROTE: Words = crate::sentences::you_wrote;
 pub(crate) const ENCRYPTED_MESSAGE: Words = crate::sentences::encrypted_message;
 pub(crate) const ENCRYPTED_NOT_FOUND: Words = crate::sentences::encrypted_message_not_found;
 pub(crate) const LOADING_ENCRYPTED: Words = crate::sentences::loading_encrypted_message;
 pub(crate) const PUBLIC_KEYS: Words = crate::sentences::public_keys_in_this_conversation;
-
-pub(crate) fn public_key_of(who: &str) -> String {
-    say!(public_key_of_who, who)
-}
 
 pub(crate) fn wrote(author: &str) -> String {
     say!(author_wrote, author)
