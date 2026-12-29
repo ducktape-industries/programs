@@ -23,6 +23,7 @@ const BEYOND_BORSH: &[(&str, &[u8])] = &[
     ("SlotRow", &[0xc0]),
     ("SlotRow", &[0xa0]),
     ("SpotlightRow", &[0xa0]),
+    ("WordsWanted", &[0x90]),
 ];
 
 const ALWAYS_IN_FIRST_KINDS: &str = "Description.1/Field.1/Value";

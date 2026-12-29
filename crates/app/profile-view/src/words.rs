@@ -1,5 +1,5 @@
-//! The headless half hands the app the words this network puts for the app's own sentences, in a language the app has none
-//! of its own in: the app says which it wants, and knows nothing of this program.
+//! The headless half hands the app the words this network puts for the app's own sentences and for its programs' names:
+//! the app says for which it wants them, in which languages, and knows nothing of this program.
 use profile_contract::{Numbers, Spoken, Wording, ask};
 use view::prelude::*;
 use view::sentence::{Lines, network_says};
@@ -59,6 +59,7 @@ async fn has_now(
         languages,
         of,
         language: name,
+        own,
     } = wanted;
     let own_crate = of.first().cloned().unwrap_or_default();
     let offered = standing
@@ -70,7 +71,6 @@ async fn has_now(
     if languages.is_empty() {
         return Ok((offered, Said::default()));
     }
-    let own = Vec::new();
     let asked = ask::Spoken { languages, own, of };
     let (spoken, lines) = network_says(standing, host, asked, before).await?;
     Ok((offered, (Some(spoken), lines)))

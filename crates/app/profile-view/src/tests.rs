@@ -67,6 +67,10 @@ fn an_older_host_is_asked_for_neither_a_mark_nor_words() {
 
 const APP: &str = "ducktape-app";
 
+fn brings() -> Vec<String> {
+    ["en", "ko"].map(str::to_owned).into()
+}
+
 fn said(line: &str) -> profile::Wording {
     profile::Wording {
         of: APP.into(),
@@ -83,7 +87,7 @@ fn words_answer(host: &FakeHost, line: Rc<Cell<Option<&'static str>>>) {
             profile::Query::Spoken { languages, own, of } => {
                 assert_eq!(
                     (languages, own, of),
-                    (vec!["ja".to_owned()], vec![], vec![APP.to_owned()])
+                    (vec!["ja".to_owned()], brings(), vec![APP.to_owned()])
                 );
                 let speaks = line.get().is_some();
                 profile::Reply::Spoken(profile::Spoken {
@@ -142,6 +146,7 @@ fn the_app_is_handed_what_its_network_says_for_it_in_the_language_it_wants() {
         languages,
         of: of.clone(),
         language: "this_language".into(),
+        own: brings(),
     };
     wants.send(wanted(vec![]));
     cx.run_until_parked();

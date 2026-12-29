@@ -332,7 +332,7 @@ Only the app reaches the system's notices, its lock screen, and what lists thing
 | `host.network_away` | How the app says that this network is away, while it is. |
 | `host.network_mark` | The picture the app draws for this network. |
 | `host.words_wanted` | Which languages the app wants its network's words in, and for which of its crates. |
-| `host.network_words` | What this network says for the app's own sentences. |
+| `host.network_words` | What this network says for the app's own sentences and for its programs' names. |
 
 At wire level 89 a view can offer acts: things a person, or an agent the person let use the
 app's windows, can run on what the view shows right now, such as unstarring one Desk row. The
@@ -373,14 +373,16 @@ last picture can remain visible when the network is not connected. A host
 without this method keeps drawing initials. Views discover it through
 `host.methods`; its absence does not prevent reading or changing a profile.
 
-At wire level 122 a network words the app's own sentences, its menus and Settings, in a language the app has none of
-its own in. `host.words_wanted` tells the view which languages those are, the reader's most wanted first, and the crates
-whose sentences the app says; none is wanted while the app speaks the reader's first itself, and an item follows each
-change. The view answers with `host.network_words`: every language the network has for the app, by its own name, which
-Settings offers beside those the app brings, and, where one is wanted, how it writes a number and its lines, each with
-the sentence's name and the English it was put for. The app knows no program by it. What it
-is handed it checks itself: it says a line only for a sentence it has in that English, that no network is kept from
-wording, and whose values the line fits. It keeps the lines with the network, and forgets them with it.
+At wire level 122 a network words what the app says: the app's own sentences, its menus and Settings, and the names,
+groups and menu labels of the network's own programs. `host.words_wanted` tells the view in which languages, the
+reader's most wanted first down to the one the app brings itself, for which crates, and which languages the app brings
+(`own`): in one of these a single line of the network's is worth handing over, since the app says the rest itself. An
+item follows each change. An app from before `own` leaves it empty and wants none of the languages it brings. The view
+answers with `host.network_words`: every language the network has for the app, by its own name, which Settings offers
+beside those the app brings, and, where one is wanted, how it writes a number and its lines, each with the sentence's
+name and the English it was put for. The app knows no program by it. What it is handed it checks itself: it says a line
+only for a sentence it has in that English, that no network is kept from wording, and whose values the line fits. It
+keeps the lines with the network, and forgets them with it.
 
 ### Files and the clipboard
 
@@ -1470,9 +1472,9 @@ one JSON object (`manifest::says`), written where the view has a pack.
 Each text is a sentence, by its name in the pack `of` and its line in each language, English among them. A host finds
 the reader's text by the English that another line of the manifest writes (`Says::text`): the view's name, its
 description, its group, the labels of what it makes and of its places, and from level 126 the texts of its rows in the
-app's menus and of its help. A language the view does not bring may still
-be the network's to say, so a host asks for `of` with the packs of its own words (`host.words_wanted`) and says the line
-that was put for `of`, `name` and that English.
+app's menus and of its help. The view's own network may word each of them, in a language the view brings as in one it
+does not, so a host asks for `of` with the packs of its own words (`host.words_wanted`), and the line that network put
+for `of`, `name` and that English comes before the view's own.
 
 The other lines stay English and stay what a thing is known by. So a host before this level, which reads the line past,
 shows English, as does one whose reader's language nobody has a line in. What the host tells the sidebar's view is in

@@ -686,6 +686,7 @@ fn every_method() -> Vec<Sampled> {
                 languages: vec!["ja".into()],
                 of: vec!["ducktape-app".into()],
                 language: "this_language".into(),
+                own: vec!["en".into(), "ko".into()],
             },
         ),
         exchange::<HostNetworkWords>(NetworkWords::default(), ()),

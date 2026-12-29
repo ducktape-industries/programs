@@ -1508,7 +1508,8 @@ pub enum ReadMark {
     Everything { through: u64 },
 }
 /// The languages the app would say a network's words in, the most wanted first, and the crates whose sentences it says,
-/// its own first. No language is wanted while the app speaks its reader's first itself.
+/// its own first. `own` are the languages the app brings: a network's words stand beside the app's there, however few they
+/// are. An app that names none of its own wants no language while it speaks its reader's first itself.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -1518,6 +1519,9 @@ pub struct WordsWanted {
     pub of: Vec<String>,
     /// The sentence of the first of `of` that says the language's own name.
     pub language: String,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub own: Vec<String>,
 }
 /// How the app says that a network is away, in the reader's language. What a view sends meanwhile stays on the device
 /// and goes out once the network is back.
