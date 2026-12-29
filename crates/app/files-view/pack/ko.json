@@ -91,6 +91,10 @@
     "Create",
     "만들기"
   ],
+  "create_an_account_to_say_who": [
+    "Create an account to say who can edit it",
+    "계정을 만들면 수정할 수 있는 사람을 정할 수 있습니다"
+  ],
   "creating": [
     "Creating",
     "만드는 중"
@@ -714,10 +718,6 @@
   "showing_first_byte_size_of_size": [
     "Showing the first {byte_size} of {size}; a file this large is not edited here.",
     "전체 {size} 중 처음 {byte_size}만 표시합니다. 이렇게 큰 파일은 여기서 수정할 수 없습니다."
-  ],
-  "sign_in_to_say_who": [
-    "Sign in to say who can edit it",
-    "로그인하면 수정할 수 있는 사람을 정할 수 있습니다"
   ],
   "size": [
     "Size",

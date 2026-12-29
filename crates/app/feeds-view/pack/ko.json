@@ -63,6 +63,10 @@
     "A computer of this network is reading {host}",
     "이 네트워크의 컴퓨터가 {host, particle, 을/를} 읽는 중"
   ],
+  "create_an_account_to_follow": [
+    "Create an account to follow something",
+    "팔로우하려면 계정을 만드세요"
+  ],
   "created": [
     "Created",
     "만든 때"
@@ -418,10 +422,6 @@
   "settings": [
     "Settings",
     "설정"
-  ],
-  "sign_in_to_follow_something": [
-    "Sign in to follow something",
-    "팔로우하려면 로그인하세요"
   ],
   "state": [
     "State",

@@ -112,8 +112,8 @@ fn someone_signed_out_is_told_why_there_is_no_page_yet() {
     cx.run_until_parked();
     assert!(cx.host().requests::<OpPut>().is_empty());
     assert!(cx.has_text(
-        "Town's page could not be opened: this network does not hold it yet. Sign in, and Town \
-         puts it there."
+        "Town's page could not be opened: this network does not hold it yet. Create an account, \
+         and Town puts it there."
     ));
     cx.host().stream::<HostSession>().send(session(98));
     cx.run_until_parked();

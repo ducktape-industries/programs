@@ -443,14 +443,6 @@
     "Sign in again to read it.",
     "읽으려면 다시 로그인하세요."
   ],
-  "sign_in_to_add_model": [
-    "Sign in to add a model account.",
-    "모델 계정을 추가하려면 로그인하세요."
-  ],
-  "sign_in_to_see_which_login": [
-    "Sign in to see which login this is.",
-    "로그인하면 어느 로그인인지 볼 수 있습니다."
-  ],
   "sign_in_with": [
     "Sign in with",
     "로그인 방법"
@@ -474,6 +466,14 @@
   "title_is_now_at_of": [
     "{title} is now {at} of {of}",
     "{title, particle, 은/는} 이제 {of}개 중 {at}번째입니다"
+  ],
+  "to_add_model_account_create": [
+    "To add a model account, create an account on this network first.",
+    "모델 계정을 추가하려면 먼저 이 네트워크에 계정을 만드세요."
+  ],
+  "to_see_which_login_create": [
+    "To see which login this is, create an account on this network first.",
+    "어느 로그인인지 보려면 먼저 이 네트워크에 계정을 만드세요."
   ],
   "told_place_of_of": [
     "{told}, {place} of {of}",

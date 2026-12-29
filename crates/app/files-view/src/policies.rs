@@ -84,7 +84,8 @@ async fn its_list(
     path: String,
     write: Writers,
 ) -> Result<Vec<BulkStep>, Error> {
-    let account = account.ok_or_else(|| Error::new("wrong_state", say!(sign_in_to_say_who)))?;
+    let account =
+        account.ok_or_else(|| Error::new("wrong_state", say!(create_an_account_to_say_who)))?;
     let mut steps = vec![link::step::<files_contract::Contract>(&commit)];
     steps.extend(link::access_step(host, files_contract::PROGRAM, &path, &write).await?);
     let guard = files_contract::Op::Guard { path: path.clone() };

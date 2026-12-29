@@ -20,7 +20,7 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
     };
     if view.account.is_none() {
         let (title, hint) = (
-            say!(sign_in_to_follow_something),
+            say!(create_an_account_to_follow),
             say!(what_is_followed_here_says),
         );
         return super::empty("feeds-signed-out", title, hint, look);

@@ -67,6 +67,10 @@
     "Counted since {since}",
     "{since}부터 셈"
   ],
+  "create_an_account_to_propose": [
+    "Create an account to propose a promise",
+    "계정을 만들면 약속을 제안할 수 있습니다"
+  ],
   "days": [
     "{days, plural, one {# day} other {# days}}",
     "{days, plural, other {#일}}"
@@ -322,10 +326,6 @@
   "should_be_like": [
     "Within two days, and why",
     "이틀 안에, 그리고 그 까닭"
-  ],
-  "sign_in_to_propose": [
-    "Sign in to propose a promise",
-    "로그인하면 약속을 제안할 수 있습니다"
   ],
   "since_to": [
     "{since} to {over}",

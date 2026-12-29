@@ -160,7 +160,7 @@ impl Town {
             return;
         }
         let Some(account) = self.runtime.session.account else {
-            self.runtime.status = say!(sign_in_to_join_town).into();
+            self.runtime.status = say!(create_an_account_to_join).into();
             return;
         };
         let controller = match Controller::new(account) {

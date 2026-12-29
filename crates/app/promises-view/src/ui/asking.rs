@@ -19,7 +19,10 @@ pub(super) fn page(
     cx: &mut Context<Promises>,
 ) -> AnyElement {
     if view.account.is_none() {
-        let (title, hint) = (say!(sign_in_to_propose), say!(proposal_says_who_made_it));
+        let (title, hint) = (
+            say!(create_an_account_to_propose),
+            say!(proposal_says_who_made_it),
+        );
         return empty("promises-signed-out", title, hint, look);
     }
     let title = match over {

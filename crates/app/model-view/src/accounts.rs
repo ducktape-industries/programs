@@ -353,7 +353,7 @@ impl Adding {
                 node,
                 program,
             },
-            (None, None) => return Err(say!(sign_in_to_add_model).into()),
+            (None, None) => return Err(say!(to_add_model_account_create).into()),
         };
         if offered.plan {
             return Ok(Then::Ask(Box::new(Step::Begin { chosen, to })));

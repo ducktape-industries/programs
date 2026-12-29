@@ -91,6 +91,7 @@
   "no_network_may_word": {
     "account_number": "account {number}",
     "agree": "Agree",
+    "create_an_account_to_propose": "Create an account to propose a promise",
     "drop_it": "Drop it",
     "drop_takes": "It is counted no more and leaves the list.",
     "leave_it_as_it_is": "Leave it as it is",
@@ -100,7 +101,6 @@
     "owner_agrees_for_everyone": "An owner of this network agrees for everyone: {named}.",
     "proposal_says_who_made_it": "A proposal says who made it.",
     "propose_change": "Propose a change",
-    "sign_in_to_propose": "Sign in to propose a promise",
     "stop_keeping_it": "Stop keeping it",
     "stop_takes": "It leaves the list and opens no more work, for everyone here. What it counted stays.",
     "take_it": "Take it"
