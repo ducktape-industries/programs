@@ -81,8 +81,8 @@ impl Program for Workspace {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
-        moves::upgraded(ctx, upgrade::MOVES, upgrade.from);
-        upgrade::carry_on(ctx)
+        moves::upgraded(ctx, upgrade::MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, upgrade::carry_on)
     }
 
     fn calls() -> Option<::program::schema::Calls> {

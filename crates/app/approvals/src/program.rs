@@ -70,10 +70,8 @@ impl Program for Approvals {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::upgrade::hear_the_votes(ctx)?;
-        notifications_trait::introduce(ctx);
-        crate::upgrade::carry_on(ctx)
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        crate::upgrade::upgraded(ctx)
     }
 
     /// A role that knows no panels refuses them alone, and what registered them stands.

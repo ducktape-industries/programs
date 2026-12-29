@@ -10,8 +10,9 @@ such runs and a block takes one of them, so however many programs walk at once, 
 page, and two walks take as long as both together
 ([scheduler](../../system/scheduler/README.md)). A program calls it twice:
 
-- `Program::upgraded` calls it as new code lands, right after `upgraded`, which says which walks begin
-  again (below): the first page moves in that block, before any frame. A page or a booking it refuses
+- `Program::upgraded` hands it to `land` as new code lands, right after `upgraded`, which says which walks
+  begin again (both below): the first page moves in that block, before any frame, or as soon as nothing
+  older runs beside the new code. A page or a booking refused in that block
   undoes the upgrade, and the old code goes on. On a network below the protocol version that calls it,
   code that takes `Upgrade::ctx` is refused; code that takes `Upgrade::may_wait` lands, answers over
   the older rows and walks from that version's first block.
@@ -25,8 +26,8 @@ one's `init` or `upgraded` under the roles as they stood before it, save the one
 a program landing beside the one that fills a role it asks finds the role empty, and what it registers there
 goes to nobody, with nothing refused. The one that fills it may also land later than the block it was asked for: from
 protocol version 17 on, new code waits until the validators have prepared it, however long that is. A
-program whose landing work or walks ask a role therefore names it in `ASKS`, beside its `MOVES`, and
-hands that work to one of two calls:
+program whose landing work or walks ask a role therefore names it in `ASKS`, beside its `MOVES`. Every
+program hands that work to one of two calls:
 
 - `land`, from `init` and `upgraded`. The work runs at once where every role in `ASKS` is filled, else
   the program's own `CarryOn` is booked for the next block: the block a program lands in does not show
@@ -49,6 +50,30 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 - An `init` that waits leaves its walks unmarked, and they pass over its empty tables.
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
 
+**Work that asks another program begins once that one's new code is in.** By rules from before
+`Version::AsOne`, and beside a programs role that does not know the question (`Query::LandAsOne`), changes
+that need each other land one by one, each as soon as its code is prepared. What one asks another as it
+lands then meets the code from before wherever that other is slower, which refuses a request it does not
+know. The refusal would undo the upgrade, and every change that needs it would end with it. So there:
+
+- `land` runs nothing in that block, whatever `ASKS` names, and books `CarryOn` for the next one. At
+  height 0 it runs the work at once, since a founding has nothing older beside it.
+- `after_landing` keeps the work unstarted while any change is due and has not landed yet.
+
+`carry_on` moves no page while a change is due and has not landed yet, by any rules: the programs role may
+itself have landed in the middle of such a round, and a page refused there would stop its walk.
+
+A walk that can't wait is `.part_of_landing()`: `upgraded` moves its one page in the block the code
+lands in, by any rules. That is for what the new code can't answer a frame right before, and only where
+the page asks no other program: compute notes the block from which a computer needs no offer, or it
+would hand runs to computers whose owners never offered them. It is not walked again as the round ends.
+Every other walk's rows are read right before it ends (rule 2 below).
+
+What `upgraded` sends outside `land` meets the older code all the same. Only what that code knows goes there,
+such as a lane opened at halo, or what this landing itself cut off, as with the links crosspond was opening.
+`crates/sdk/founding/tests/first_block.rs` upgrades every program offered by such rules, and fails where one
+walks in the block it lands in without being listed there.
+
 **Work that comes with an op** and may wait for a later block, as forge's places for the commits of a push do,
 is kept in rows and done by `CarryOn` after the walks, or ahead of them where every reader reads what is left, as
 with the words of conversations' new messages. The op books that run with `book_apart` for the next block, once
@@ -62,7 +87,7 @@ rest goes on from the place kept at each `CarryOn` or upgrade.
 
 **Whether a network's walks have ended** is read off the scheduler: `Line` lists the programs that wait
 for their turn, and a program with a page left stands there, or one whose ops left work (above). One that
-isn't there has walked every row, or had a page refused, or still waits for a role (`land`, above), whose booked run `Waiting` lists. Its
+isn't there has walked every row, or had a page refused, or still waits for a role or for a change to land (above), whose booked run `Waiting` lists. Its
 `CarryOn`, sent by any account, tells which: a page that is still refused is refused to the sender, with the
 reason, and otherwise the walk goes on from the place kept, so that a program which then stands in
 neither has walked every row.
@@ -100,12 +125,14 @@ What a walk that begins again first takes away:
 A walk that ended while its mark is missing begins again as well. So it stands on a network founded by
 code of late December 2026, whose `founded` wrote no mark.
 
-`upgraded(ctx, MOVES, from)` does this with the code the kernel names, and `carry_on` with the code each
-landing since it last asked had replaced, as the programs role lists them. So a network that goes back
-through several builds is asked about each, and one that calls no upgrade yet is served by the `CarryOn`
-sent after a Set. A program that never asked before, as every one built before this, asks about its own
-newest landing alone: what a return before that one left out stays out. Code that is no longer held, or
-says no tables, counts as having known nothing.
+`upgraded(ctx, MOVES, from)` does this with the code the kernel names, and it and `carry_on` with the
+code each landing since the program last asked had replaced, as the programs role lists them. So a
+network that goes back through several builds is asked about each, and one that calls no upgrade yet is
+served by the `CarryOn` sent after a Set. Each landing is taken in once: `upgraded` notes its own as
+asked about, which the role lists only after that block's upgrades have run. A program that never asked
+before, as every one built before this, asks about its own newest landing alone: what a return before
+that one left out stays out. Code that is no longer held, or says no tables, counts as having known
+nothing.
 A program that itself knows a walk's rows went out of date has it begin again with `begin_again`, as
 forge does where ownership tells it of hand-overs only from the landing on.
 A walk therefore runs safely twice: over rows it already moved it leaves them as they are.
@@ -212,8 +239,8 @@ as meant. The networks that run it are at any version of either, so the walk its
   `ScheduleAfter`). A meaning changed under an old name shows in no code, so nothing orders it.
 - Where the receiver needs the giver's new code as well, no order fits, and the two land as one: the
   receiver's new code is in before the giver's walk begins, and where either is refused the rows go back
-  with everything else. By rules from before `Version::AsOne` they land one by one in the same block, and
-  an older receiver met there refuses the new name, as above.
+  with everything else. By rules from before `Version::AsOne` they land one by one, and the walk begins
+  after the last of them (above). A receiver whose change did not land refuses the new name, as above.
 - A row is deleted here in the frame whose message the receiver applied, or once its answer came. A page
   that is refused leaves its rows and its place, and goes on at the next `CarryOn` or upgrade.
 

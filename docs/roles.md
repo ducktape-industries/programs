@@ -457,7 +457,8 @@ any change landing in that block, so code meant to hear it lands a block earlier
 program makes the registrations its `init` makes and moves the first page of its
 older rows. The roles it sees are those of the block before, and those the programs that land as one
 with it take on, so what it asks of a role that any other program landing beside it fills waits until
-that program has landed (`moves::land`). It
+that program has landed (`moves::land`). By rules from before `Version::AsOne`, where one may land while
+another it needs still runs its older code, all that it asks of others and that first page wait so. It
 asks the scheduler role for each next page itself (`crates/sdk/moves`), one page a block for all the
 programs that have some, so nobody sends an op after a `Set`. A refusal undoes the
 swap whole: the old code goes on over the rows it kept, and the refusal is kept

@@ -58,8 +58,8 @@ impl Program for Egress {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::upgrade::carry_on(ctx)
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 
     fn tools() -> Tools {

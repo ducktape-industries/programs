@@ -37,8 +37,8 @@ impl Program for Blobs {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::upgrade::carry_on(ctx)
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        crate::upgrade::upgraded(ctx)
     }
 
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {

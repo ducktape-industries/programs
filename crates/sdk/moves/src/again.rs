@@ -68,7 +68,17 @@ fn declared(schema: &BorshSchemaContainer) -> Option<BTreeSet<String>> {
     )
 }
 
-pub(crate) fn after(ctx: &ExecCtx, moves: &[Move], ran_before: BlobId) {
+/// Takes in a program's own landing, and what landed since it last asked. The programs role lists this
+/// landing only once the block's upgrades have run, at this block's time: asked about again then, it would
+/// begin the walks a second time.
+pub(crate) fn this_landing(ctx: &ExecCtx, moves: &[Move], ran_before: BlobId) -> Result<(), Error> {
+    after_each_landing(ctx, moves)?;
+    after(ctx, moves, ran_before);
+    CONSIDERED.put(ctx, &ctx.env().time);
+    Ok(())
+}
+
+fn after(ctx: &ExecCtx, moves: &[Move], ran_before: BlobId) {
     let kept = Kept::by(ctx, ran_before);
     if !kept.clears_from_a_place() {
         for each in moves {

@@ -1,5 +1,5 @@
 //! A program's moves over the mock host: one page a run, in order, the next asked for in its turn, and
-//! work that asks a role kept unstarted while a program that brings the role waits to land.
+//! work that asks other programs kept unstarted while what it asks waits to land.
 use abi::section::schema::interface;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::schema::{SECTION, Table, walking};
@@ -43,6 +43,7 @@ const MOVES: &[Move] = &[
 fn at(host: &MockHost, height: u64) -> ExecCtx {
     let mut env = MockHost::env(PROGRAM);
     env.height = height;
+    env.time = height;
     host.exec(env)
 }
 
@@ -120,7 +121,7 @@ fn an_update_in_the_middle_of_a_walk_goes_on_from_its_place_and_moves_no_row_twi
     let ctx = at(&host, 3);
     assert_eq!(SEEN.all(&ctx).unwrap(), [(0, 0), (1, 10)]);
     SEEN.remove(&ctx, &0);
-    upgraded(&ctx, MOVES, earlier);
+    upgraded(&ctx, MOVES, earlier).unwrap();
     let ctx = at(&host, walks_from(&host, 3));
     let whole: Vec<_> = (0..5).map(|key| (key, key * 10)).collect();
     assert_eq!(NEW.all(&ctx).unwrap(), whole, "a walk put ahead of it");
@@ -254,7 +255,7 @@ fn a_place_the_code_in_between_could_not_keep_is_not_gone_on_from() {
     }
     from_the_start(&ctx, new);
     CLEARED_TO.put(&ctx, &"new".to_owned(), &NEW.key(&99u64));
-    upgraded(&ctx, new, clears_from_the_front);
+    upgraded(&ctx, new, clears_from_the_front).unwrap();
     carry_on(&ctx, new, &Op::CarryOn).unwrap();
     assert_eq!(NEW.all(&ctx).unwrap().len(), 50);
 }
@@ -324,18 +325,40 @@ fn comes(height: u64, program: &str, roles: &[&str]) -> Pending {
     }
 }
 
-fn lists(host: &MockHost, changes: Vec<Pending>) {
+fn lists(host: &MockHost, they_land_as_one: bool, changes: Vec<Pending>) {
+    programs_answers(host, they_land_as_one, changes, Vec::new());
+}
+
+fn roster_answers(host: &MockHost, newest_first: Vec<Landed>) {
+    programs_answers(host, true, Vec::new(), newest_first);
+}
+
+fn programs_answers(
+    host: &MockHost,
+    they_land_as_one: bool,
+    changes: Vec<Pending>,
+    newest_first: Vec<Landed>,
+) {
     let answer = move |env: Env, asked: &[u8]| {
-        let Ok(Query::Scheduled { page }) = abi::decode(asked) else {
-            panic!("only the changes still to land are asked for")
+        let height = env.height;
+        let reply = match abi::decode(asked).unwrap() {
+            Query::LandAsOne => Reply::LandAsOne(they_land_as_one),
+            Query::Landed { .. } => Reply::Landed(PageResponse {
+                height,
+                items: newest_first.clone(),
+                next: None,
+            }),
+            Query::Scheduled { page } => {
+                let at = page.after.map_or(0, |after| usize::from(after[0]));
+                Reply::Scheduled(PageResponse {
+                    height,
+                    items: changes.get(at).cloned().into_iter().collect(),
+                    next: (at + 1 < changes.len()).then(|| vec![at as u8 + 1]),
+                })
+            }
+            other => panic!("{other:?} is not asked"),
         };
-        let at = page.after.map_or(0, |after| usize::from(after[0]));
-        let next = (at + 1 < changes.len()).then(|| vec![at as u8 + 1]);
-        Ok(abi::encode(&Reply::Scheduled(PageResponse {
-            height: env.height,
-            items: changes.get(at).cloned().into_iter().collect(),
-            next,
-        })))
+        Ok(abi::encode(&reply))
     };
     let programs = MockHost::role(abi::role::PROGRAMS);
     host.borrow_mut()
@@ -365,11 +388,11 @@ fn work_stays_unstarted_while_a_due_change_that_brings_its_role_waits() {
     let host = MockHost::default();
     let tree = |height| comes(height, "owner/tree", &["leaf", "tree"]);
     let behind_another = vec![comes(7, "owner/tree", &[]), tree(8), comes(30, "a", &[])];
-    lists(&host, vec![tree(7)]);
+    lists(&host, true, vec![tree(7)]);
     assert!(!works_after_landing(&host, unfilled(8)));
     assert!(!works_after_landing(&host, unfilled(8)));
     assert_eq!(booked(&host), [Next::At(9)]);
-    lists(&host, behind_another);
+    lists(&host, true, behind_another);
     assert!(!works_after_landing(&host, unfilled(9)));
     assert_eq!(booked(&host), [Next::At(10)]);
     let filled = Env {
@@ -386,9 +409,92 @@ fn work_begins_without_its_role_once_no_due_change_brings_it() {
     assert!(works_after_landing(&host, unfilled(8)), "no roster answers");
     let others = vec![comes(7, "a", &["leaf"]), comes(9, "owner/tree", &["tree"])];
     for changes in [Vec::new(), others] {
-        lists(&host, changes);
+        lists(&host, true, changes);
         assert!(works_after_landing(&host, unfilled(8)));
     }
+    assert!(booked(&host).is_empty());
+}
+
+#[test]
+fn where_each_change_lands_by_itself_work_waits_for_all_that_are_due() {
+    let host = MockHost::default();
+    let lands = |height| {
+        let mut worked = false;
+        let work = |_: &ExecCtx| {
+            worked = true;
+            Ok(())
+        };
+        land(&at(&host, height), &[], &Op::CarryOn, work).unwrap();
+        worked
+    };
+    assert!(lands(7), "no roster answers");
+    lists(&host, true, vec![comes(7, "a", &[])]);
+    assert!(lands(7));
+    assert!(works_after_landing(&host, unfilled(8)));
+    lists(&host, false, vec![comes(7, "a", &[]), comes(30, "b", &[])]);
+    assert!(lands(0), "nothing older runs beside a founding");
+    assert!(booked(&host).is_empty());
+    assert!(!lands(7));
+    assert_eq!(booked(&host), [Next::At(8)]);
+    assert!(!works_after_landing(&host, unfilled(8)));
+    assert_eq!(booked(&host), [Next::At(9)]);
+    lists(&host, false, vec![comes(30, "b", &[])]);
+    assert!(works_after_landing(&host, unfilled(9)));
+    assert!(booked(&host).is_empty());
+}
+
+#[test]
+fn a_walk_that_is_part_of_landing_moves_beside_older_code_and_never_again() {
+    const SINCE: Item<u64> = Item::new("since");
+    const WITH_ONE: &[Move] = &[
+        Move::new("new", |ctx, after| copy(ctx, after, &NEW)),
+        Move::new("since", |ctx, _| {
+            SINCE.put(ctx, &ctx.env().height);
+            Ok(None)
+        })
+        .into(&[SINCE.table()])
+        .part_of_landing(),
+    ];
+    let host = with_rows(1);
+    let older = code(&host, OLDER);
+    lists(&host, false, Vec::new());
+    let ctx = at(&host, 7);
+    upgraded(&ctx, WITH_ONE, older).unwrap();
+    land(&ctx, &[], &Op::CarryOn, |ctx| {
+        carry_on(ctx, WITH_ONE, &Op::CarryOn)
+    })
+    .unwrap();
+    assert_eq!(SINCE.get(&ctx).unwrap(), Some(7));
+    assert!(NEW.all(&ctx).unwrap().is_empty());
+    let round = [
+        (8, vec![comes(7, "a", &[])], Some("new")),
+        (9, Vec::new(), None),
+    ];
+    for (height, still_waits, unfinished) in round {
+        programs_answers(&host, false, still_waits, vec![landed(7, older)]);
+        let ctx = at(&host, height);
+        carry_on(&ctx, WITH_ONE, &Op::CarryOn).unwrap();
+        let first = first_unfinished(&ctx, WITH_ONE).unwrap();
+        assert_eq!(first.map(|(each, _)| each.name), unfinished);
+        assert_eq!(SINCE.get(&ctx).unwrap(), Some(7));
+    }
+}
+
+#[test]
+fn a_walk_rests_while_a_due_change_waits_to_land() {
+    let host = with_rows(1);
+    let new = &MOVES[..1];
+    let walks = |height| {
+        let ctx = at(&host, height);
+        carry_on(&ctx, new, &Op::CarryOn).unwrap();
+        first_unfinished(&ctx, new).unwrap().is_none()
+    };
+    lists(&host, true, vec![comes(7, "a", &[]), comes(30, "b", &[])]);
+    assert!(!walks(8));
+    assert!(!walks(8));
+    assert_eq!(booked(&host), [Next::At(9)]);
+    lists(&host, true, vec![comes(30, "b", &[])]);
+    assert!(walks(9));
     assert!(booked(&host).is_empty());
 }
 
@@ -483,10 +589,10 @@ const NEWER: &[Table] = &[
 fn what_older_code_wrote_after_the_walks_ended_is_walked_once_this_code_is_back() {
     let host = with_rows(3);
     let older = code(&host, OLDER);
-    upgraded(&at(&host, 2), MOVES, older);
+    upgraded(&at(&host, 2), MOVES, older).unwrap();
     walks_from(&host, 2);
     older_code_changes_the_rows(&host);
-    upgraded(&at(&host, 21), MOVES, older);
+    upgraded(&at(&host, 21), MOVES, older).unwrap();
     let height = walks_from(&host, 21);
     let ctx = at(&host, height);
     assert_eq!(NEW.all(&ctx).unwrap(), [(1, 10), (2, 20), (8, 80)]);
@@ -498,7 +604,7 @@ fn an_upgrade_from_code_that_keeps_what_a_walk_fills_walks_nothing_again() {
     let host = with_rows(3);
     let newer = code(&host, NEWER);
     walks_from(&host, 2);
-    upgraded(&at(&host, 9), MOVES, newer);
+    upgraded(&at(&host, 9), MOVES, newer).unwrap();
     assert!(first_unfinished(&at(&host, 9), MOVES).unwrap().is_none());
 }
 
@@ -507,7 +613,7 @@ fn only_the_walk_whose_table_the_code_before_did_not_keep_begins_again() {
     let host = with_rows(3);
     let between = code(&host, &[OLD.table(), NEW.table(), super::REACHED.table()]);
     walks_from(&host, 2);
-    upgraded(&at(&host, 9), MOVES, between);
+    upgraded(&at(&host, 9), MOVES, between).unwrap();
     let ctx = at(&host, 9);
     let (again, _) = first_unfinished(&ctx, MOVES).unwrap().unwrap();
     assert_eq!(again.name, "seen");
@@ -523,7 +629,7 @@ fn a_table_let_go_is_let_go_again_after_code_that_keeps_it() {
     let keeps_it = code(&host, &[OLD.table(), super::REACHED.table()]);
     carry_on(&at(&host, 2), LETS_GO, &Op::CarryOn).unwrap();
     OLD.put(&at(&host, 3), &5, &50);
-    upgraded(&at(&host, 4), LETS_GO, keeps_it);
+    upgraded(&at(&host, 4), LETS_GO, keeps_it).unwrap();
     carry_on(&at(&host, 4), LETS_GO, &Op::CarryOn).unwrap();
     assert_eq!(OLD.all(&at(&host, 5)).unwrap(), []);
 }
@@ -547,7 +653,7 @@ fn begins_again(host: &MockHost, before: BlobId) -> Vec<&'static str> {
         super::REACHED.put(&ctx, &walk, &end);
     }
     WHOLE.put(&ctx, &true);
-    upgraded(&ctx, MARKED, before);
+    upgraded(&ctx, MARKED, before).unwrap();
     let names = MARKED.iter().map(|each| each.name);
     names
         .filter(|name| !super::REACHED.has(&ctx, &(*name).to_owned()))
@@ -600,7 +706,7 @@ fn a_walk_that_ended_at_a_founding_that_wrote_no_mark_begins_again() {
         super::REACHED.put(&ctx, &each.name.to_owned(), &MoveReached::End);
     }
     let names_both = code_naming(&host, &super::names::<2>(MARKED));
-    upgraded(&ctx, MARKED, names_both);
+    upgraded(&ctx, MARKED, names_both).unwrap();
     let (first, _) = first_unfinished(&ctx, MARKED).unwrap().unwrap();
     assert_eq!(first.name, "seen");
 }
@@ -613,7 +719,7 @@ fn an_upgrade_named_from_the_code_that_runs_asks_what_ran_before_it() {
     older_code_changes_the_rows(&host);
     roster_answers(&host, vec![landed(20, older), landed(10, newer)]);
     let ctx = at(&host, 30);
-    upgraded(&ctx, MOVES, newer);
+    upgraded(&ctx, MOVES, newer).unwrap();
     carry_on(&ctx, MOVES, &Op::CarryOn).unwrap();
     let height = walks_from(&host, 31);
     assert_eq!(
@@ -638,23 +744,6 @@ fn landed(time: u64, before: BlobId) -> Landed {
         asked: None,
         source: None,
     }
-}
-
-fn roster_answers(host: &MockHost, newest_first: Vec<Landed>) {
-    let answer = move |env: Env, asked: &[u8]| {
-        let Ok(Query::Landed { .. }) = abi::decode(asked) else {
-            panic!("only what landed is asked for")
-        };
-        Ok(abi::encode(&Reply::Landed(PageResponse {
-            height: env.height,
-            items: newest_first.clone(),
-            next: None,
-        })))
-    };
-    let programs = MockHost::role(abi::role::PROGRAMS);
-    host.borrow_mut()
-        .siblings
-        .insert(programs, Box::new(answer));
 }
 
 #[test]
@@ -694,12 +783,9 @@ fn each_older_code_that_ran_since_is_asked_and_not_the_last_alone() {
     walks_from(&host, 2);
     let through_two = vec![landed(30, newer), landed(25, older), landed(20, newer)];
     roster_answers(&host, through_two);
-    upgraded(&at(&host, 31), MOVES, newer);
-    let nothing_yet = first_unfinished(&at(&host, 31), MOVES).unwrap();
-    assert!(nothing_yet.is_none());
     older_code_changes_the_rows(&host);
-    carry_on(&at(&host, 31), MOVES, &Op::CarryOn).unwrap();
-    let height = walks_from(&host, 32);
+    upgraded(&at(&host, 31), MOVES, newer).unwrap();
+    let height = walks_from(&host, 31);
     assert_eq!(
         NEW.all(&at(&host, height)).unwrap(),
         [(1, 10), (2, 20), (8, 80)]

@@ -1,11 +1,11 @@
 //! The work a program's old rows need from its new code, one page a run: the first page in the
-//! block the code lands in, or once a role that work asks and a change still brings is filled, and
-//! each next one as the program's own run when its turn comes among the programs that have such work.
+//! block the code lands in, or once what that work asks has landed too, and each next one as the
+//! program's own run when its turn comes among the programs that have such work.
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::schema::Table;
 use program::{BlobId, Entry, Error, ExecCtx, Range, Reply};
-use programs_contract::{Change, Query, Reply as Programs};
-use store::{Item, MoveReached, PageRequest, REACHED};
+use programs_contract::{Change, Pending, Query, Reply as Programs};
+use store::{Item, MoveReached, PageRequest, PageResponse, REACHED};
 
 mod again;
 #[cfg(test)]
@@ -25,6 +25,7 @@ pub struct Move {
     whole: Option<Whole>,
     clears: &'static [Table],
     out_of: &'static [&'static str],
+    is_part_of_landing: bool,
 }
 
 struct Whole {
@@ -41,6 +42,16 @@ impl Move {
             whole: None,
             clears: &[],
             out_of: &[],
+            is_part_of_landing: false,
+        }
+    }
+
+    /// Its one page moves in the block the code lands in, whatever other programs still run there: the
+    /// new code can't answer a frame right before it, and it asks no other program.
+    pub const fn part_of_landing(self) -> Move {
+        Move {
+            is_part_of_landing: true,
+            ..self
         }
     }
 
@@ -167,7 +178,8 @@ fn rows_of(table: &str) -> Range {
     }
 }
 
-/// The next block, once a run is booked for it: by work that waits for a role, or that came with an op.
+/// The next block, once a run is booked for it: by work that waits for another program to land, or that
+/// came with an op.
 const BOOKED: Item<u64> = Item::new("moves_booked");
 
 pub const TABLES: &[Table] = &[
@@ -188,8 +200,15 @@ pub fn founded(ctx: &ExecCtx, moves: &[Move]) {
     }
 }
 
-pub fn upgraded(ctx: &ExecCtx, moves: &[Move], from: BlobId) {
-    again::after(ctx, moves, from);
+pub fn upgraded(ctx: &ExecCtx, moves: &[Move], from: BlobId) -> Result<(), Error> {
+    again::this_landing(ctx, moves, from)?;
+    for each in moves.iter().filter(|each| each.is_part_of_landing) {
+        let is_ahead = REACHED.get(ctx, &each.name.to_owned())?.is_none();
+        if is_ahead {
+            page(ctx, each, None)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn begin_again(ctx: &ExecCtx, moves: &[Move], name: &str) {
@@ -202,8 +221,11 @@ pub fn land<Op: BorshSerialize>(
     next_run: &Op,
     work: impl FnOnce(&ExecCtx) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let may_come_beside_it = !unfilled(ctx, asks).is_empty();
-    work_or_wait(ctx, may_come_beside_it, next_run, work)
+    let a_role_may_come = !unfilled(ctx, asks).is_empty();
+    let is_founding = ctx.env().height == 0;
+    let may_meet_older_code = !is_founding && lands_one_by_one(ctx);
+    let waits = a_role_may_come || may_meet_older_code;
+    work_or_wait(ctx, waits, next_run, work)
 }
 
 pub fn after_landing<Op: BorshSerialize>(
@@ -212,8 +234,11 @@ pub fn after_landing<Op: BorshSerialize>(
     next_run: &Op,
     work: impl FnOnce(&ExecCtx) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let still_comes = a_due_change_brings(ctx, &unfilled(ctx, asks));
-    work_or_wait(ctx, still_comes, next_run, work)
+    let unfilled = unfilled(ctx, asks);
+    let brings_a_role =
+        !unfilled.is_empty() && a_due_change(ctx, |change| brings(change, &unfilled));
+    let waits = brings_a_role || lands_one_by_one(ctx) && a_due_change(ctx, |_| true);
+    work_or_wait(ctx, waits, next_run, work)
 }
 
 pub fn carry_on<Op: BorshSerialize>(
@@ -222,9 +247,21 @@ pub fn carry_on<Op: BorshSerialize>(
     next_run: &Op,
 ) -> Result<(), Error> {
     again::after_each_landing(ctx, moves)?;
-    let Some((each, after)) = first_unfinished(ctx, moves)? else {
+    let Some(unfinished) = first_unfinished(ctx, moves)? else {
         return Ok(());
     };
+    let may_meet_older_code = a_due_change(ctx, |_| true);
+    work_or_wait(ctx, may_meet_older_code, next_run, |ctx| {
+        walk_on(ctx, moves, unfinished, next_run)
+    })
+}
+
+fn walk_on<Op: BorshSerialize>(
+    ctx: &ExecCtx,
+    moves: &[Move],
+    (each, after): Unfinished<'_>,
+    next_run: &Op,
+) -> Result<(), Error> {
     page(ctx, each, after)?;
     let goes_on = first_unfinished(ctx, moves)?.is_some();
     if goes_on {
@@ -353,31 +390,41 @@ fn unfilled<'a>(ctx: &ExecCtx, asks: &[&'a str]) -> Vec<&'a str> {
     empty.copied().collect()
 }
 
-fn a_due_change_brings(ctx: &ExecCtx, unfilled: &[&str]) -> bool {
-    let env = ctx.env();
-    let asked = (!unfilled.is_empty()).then(|| env.roles.get(abi::role::PROGRAMS));
-    let Some(programs) = asked.flatten() else {
-        return false;
-    };
+/// Whether changes that need each other land each by itself, as soon as its code is ready: what one of
+/// them asks another as it lands may then meet the code from before. A programs role that can't say
+/// lands none as one, and beside one that lists no changes there is nothing to meet.
+fn lands_one_by_one(ctx: &ExecCtx) -> bool {
+    let as_one = matches!(programs_contract::land_as_one(ctx), Ok(true));
+    !as_one && scheduled(ctx, None).is_some()
+}
+
+fn a_due_change(ctx: &ExecCtx, is_one: impl Fn(&Change) -> bool) -> bool {
     let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let answer = ctx.query(programs.clone(), &Query::Scheduled { page });
-        let Ok(Programs::Scheduled(changes)) = answer else {
-            return false;
-        };
+    while let Some(changes) = scheduled(ctx, after) {
         for pending in &changes.items {
-            if pending.height > env.height {
+            if pending.height > ctx.env().height {
                 return false;
             }
-            if brings(&pending.change, unfilled) {
+            if is_one(&pending.change) {
                 return true;
             }
         }
-        match changes.next {
-            Some(next) => after = Some(next),
-            None => return false,
+        if changes.next.is_none() {
+            return false;
         }
+        after = changes.next;
+    }
+    false
+}
+
+/// A page of the changes still to land, soonest first, none where the programs role gives no answer.
+fn scheduled(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Option<PageResponse<Pending>> {
+    let env = ctx.env();
+    let programs = env.roles.get(abi::role::PROGRAMS)?;
+    let page = PageRequest { after, limit: None };
+    match ctx.query(programs.clone(), &Query::Scheduled { page }) {
+        Ok(Programs::Scheduled(changes)) => Some(changes),
+        _ => None,
     }
 }
 

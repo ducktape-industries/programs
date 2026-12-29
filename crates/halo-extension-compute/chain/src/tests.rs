@@ -2128,11 +2128,14 @@ fn an_upgrade_hands_nothing_to_a_node_that_stood_without_an_offer_until_offered_
     let World { chain, agent } = world();
     let made = offer(&["host=b"], false);
     offered(&chain, OTHER_KEY, RESERVED, Some(made.clone())).unwrap();
-    carried_on_from_the_first_move(&chain);
     let on = |node: [u8; 32]| -> Reply {
         let node = node.to_vec();
         chain.query(PROGRAM, &Query::Offer { node }).unwrap()
     };
+    let before = ::program::BlobId::Sha256([0; 32]);
+    chain.upgrade(PROGRAM, before).unwrap();
+    assert_eq!(on(NODE), Reply::Offer(None), "from the landing on");
+    carried_on_from_the_first_move(&chain);
     assert_eq!(on(NODE), Reply::Offer(None));
     assert_eq!(on(RESERVED), Reply::Offer(Some(made.offer)));
     unplaced(&chain, &RESERVED);

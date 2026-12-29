@@ -69,7 +69,7 @@ impl Program for Secrets {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         crate::upgrade::begins(ctx)
     }
 

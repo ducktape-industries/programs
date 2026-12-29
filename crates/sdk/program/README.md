@@ -192,9 +192,10 @@ that landed before its network voted the protocol version that calls it (`Versio
 called as that version begins. By default it
 does nothing. A program overrides it to make again the registrations its `init` makes (a `Set`
 runs no `init`) and to start what its older rows need, a page a run, with
-[`moves`](../moves/README.md). `init` and `upgraded` see the roles as they stood before the block, so
-what either asks of a role goes through `moves::land`, which waits where a program landing beside it
-is the one that fills it, until that program has landed. Refusing there keeps the old code and everything it kept: refuse
+[`moves`](../moves/README.md). `init` and `upgraded` see the roles as they stood before the block, and
+by older rules a program landing in the same round may still run its older code. So what either asks of
+another program goes through `moves::land`, which waits there until those programs have landed. Refusing in
+the landing block keeps the old code and everything it kept: refuse
 only where the new code cannot run at all.
 
 `Upgrade` hands out the context in two ways, and `Upgrade::from` is the code that ran before:

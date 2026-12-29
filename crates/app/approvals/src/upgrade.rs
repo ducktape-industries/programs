@@ -20,13 +20,23 @@ pub(crate) const MOVES: &[Move] = &[Move::new("answers by account", |ctx, after|
 .refilling(&[ANSWERED.table()])];
 
 /// A request asked of an earlier build waits on a vote whose end that build was told by an op.
-pub(crate) fn hear_the_votes(ctx: &ExecCtx) -> Result<(), Error> {
+fn hear_the_votes(ctx: &ExecCtx) -> Result<(), Error> {
     match waits_on_a_vote(ctx)? {
         true => rules::hear_the_votes(ctx),
         false => Ok(()),
     }
 }
 
+pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::land(ctx, &[], &Op::CarryOn, work)
+}
+
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::after_landing(ctx, &[], &Op::CarryOn, work)
+}
+
+fn work(ctx: &ExecCtx) -> Result<(), Error> {
+    hear_the_votes(ctx)?;
+    notifications_trait::introduce(ctx);
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

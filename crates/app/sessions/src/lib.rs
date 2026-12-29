@@ -43,8 +43,8 @@ impl Program for Sessions {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
-        moves::upgraded(ctx, upgrade::MOVES, upgrade.from);
-        upgrade::carry_on(ctx)
+        moves::upgraded(ctx, upgrade::MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, upgrade::carry_on)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

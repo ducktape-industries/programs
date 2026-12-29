@@ -8,6 +8,7 @@ use abi::kernel::{Ask, programs::Entry};
 use abi::protocol::{Beginning, Founding};
 use abi::version::Version;
 use borsh::BorshSerialize;
+use program::schema::WALKED;
 use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles};
 
 #[path = "no_account/mod.rs"]
@@ -83,7 +84,7 @@ fn roles(picked: &[&Offer]) -> Roles {
     picked.iter().flat_map(fills).collect()
 }
 
-fn seated() -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8>>) {
+fn seated(rules: Version) -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8>>) {
     let genesis = valset::Genesis {
         validators: vec![valset::Member {
             key: NODE.to_vec(),
@@ -94,7 +95,7 @@ fn seated() -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8>>) {
         queries: valset::QueryPolicy::Signed,
     };
     let began = Beginning {
-        version: Version::NEWEST as u64,
+        version: rules as u64,
         epoch_length: 64,
         validators: vec![NODE.to_vec()],
     };
@@ -136,7 +137,7 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
             abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())
         }
         "" => match offer.built() {
-            "valset" => abi::encode(&seated()),
+            "valset" => abi::encode(&seated(Version::NEWEST)),
             _ => Vec::new(),
         },
         other => panic!(
@@ -376,6 +377,74 @@ fn an_upgrade_tells_the_other_programs_all_that_its_founding_told_them() {
         left_out.is_empty(),
         "told as the program is founded, and not as it is upgraded: {left_out:#?}"
     );
+}
+
+/// The walks whose one page moves in the block their code lands in, by any rules
+/// (`Move::part_of_landing`): the new code can't answer a frame right before it.
+const PART_OF_LANDING: [(&str, &str); 2] = [
+    (compute::PROGRAM, "the block from which no offer is needed"),
+    (harness::PROGRAM, "calls shown before their input was whole"),
+];
+
+fn part_of_landing(program: &str) -> Vec<&'static str> {
+    let of_it = |(of, _): &&(&str, &str)| *of == program;
+    let listed = PART_OF_LANDING.iter().filter(of_it);
+    listed.map(|(_, walk)| *walk).collect()
+}
+
+fn walks_begun(chain: &MockChain, program: &str) -> Vec<String> {
+    let host = chain.host(program).borrow();
+    let mut begun = Vec::new();
+    for key in host.state.keys() {
+        if let Some(named) = key.strip_prefix(WALKED.as_bytes()) {
+            let name = named.split(|byte| *byte == 0).next().unwrap();
+            begun.push(String::from_utf8(name.to_vec()).unwrap());
+        }
+    }
+    begun
+}
+
+#[test]
+fn where_each_change_lands_by_itself_a_programs_walks_begin_after_its_landing() {
+    let offers = offers();
+    let every: Vec<&Offer> = offers.iter().collect();
+    let older = program::blob_id(HashKind::Sha256, "program", b"an older build").unwrap();
+    let chain = founded_with(&every, |chain, offer, picked| {
+        if offer.id != valset::PROGRAM {
+            return start(chain, offer, picked);
+        }
+        seat(chain, offer.built(), &offer.id);
+        chain.init(&offer.id, &seated(Version::Rooted)).unwrap();
+    });
+    let walkers: Vec<&str> = (every.iter().map(|offer| offer.id.as_str()))
+        .filter(|program| !walks_begun(&chain, program).is_empty())
+        .collect();
+    assert!(walkers.contains(&identity::PROGRAM), "{walkers:?}");
+    for program in &walkers {
+        let mut host = chain.host(program).borrow_mut();
+        (host.state).retain(|key, _| !key.starts_with(WALKED.as_bytes()));
+        drop(host);
+        chain
+            .upgrade(program, older)
+            .unwrap_or_else(|refusal| panic!("{program} refuses to upgrade: {refusal:?}"));
+        assert_eq!(
+            walks_begun(&chain, program),
+            part_of_landing(program),
+            "{program} walks beside programs that may still run their older code: its `upgraded` hands that to moves::land"
+        );
+    }
+    let mut height = 3;
+    chain.at(height, height * 1000);
+    while !asked(&chain, scheduler::ask::Line).is_empty() {
+        height += 1;
+        chain.at(height, height * 1000);
+    }
+    for program in &walkers {
+        assert!(
+            walks_begun(&chain, program).len() > part_of_landing(program).len(),
+            "{program} never walks: the op its `upgraded` books for later does not go on with its walks"
+        );
+    }
 }
 
 fn account(chain: &MockChain) -> u64 {

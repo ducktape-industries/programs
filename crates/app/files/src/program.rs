@@ -56,9 +56,9 @@ impl Program for Files {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         open_lanes(ctx)?;
-        crate::upgrade::carry_on(ctx)
+        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 
     #[allow(deprecated)]

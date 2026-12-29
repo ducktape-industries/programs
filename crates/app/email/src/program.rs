@@ -68,8 +68,10 @@ impl Program for Email {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
-        moves::upgraded(ctx, MOVES, upgrade.from);
-        moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
+        moves::upgraded(ctx, MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, |ctx| {
+            moves::carry_on(ctx, MOVES, &Op::CarryOn)
+        })?;
         ctx.blob_unread(BODY);
         discussed::register(ctx);
         letters::cut_off(ctx)?;

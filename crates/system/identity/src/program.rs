@@ -69,8 +69,8 @@ impl Program for Identity {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::upgrade::carry_on(ctx)
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

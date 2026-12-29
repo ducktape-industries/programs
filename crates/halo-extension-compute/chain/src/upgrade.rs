@@ -13,7 +13,8 @@ pub(crate) const MOVES: &[Move] = &[
         TAKES_SINCE.put(ctx, &ctx.env().height);
         Ok(None)
     })
-    .into(&[TAKES_SINCE.table()]),
+    .into(&[TAKES_SINCE.table()])
+    .part_of_landing(),
     Move::new("offers and runs", |ctx, after| {
         let from = moves::cursor(after)?;
         let from = from.unwrap_or(Stage::Offers { after: None });

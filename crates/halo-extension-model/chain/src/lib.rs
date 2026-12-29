@@ -282,10 +282,10 @@ impl Program for Model {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         open_lanes(ctx)?;
         notifications_trait::introduce(ctx);
-        crate::upgrade::carry_on(ctx)
+        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 }
 

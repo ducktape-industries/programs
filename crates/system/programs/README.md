@@ -665,6 +665,8 @@ said, and so does an earlier change of one of the programs, whose turn comes fir
 
 By older rules changes that need each other take one turn, as those do that share a program or a role at one
 height: they are put in together, after what any of them needs, and each lands or is refused by itself.
+One may then land while another it needs still runs its older code, so what a program does to others as it
+lands waits there until every change that is due has landed (`moves::land`, `crates/sdk/moves/README.md`).
 There, of two that need each other, the one that takes on a role goes a turn before the other, since it ran
 without the other until now, while the other may ask that role as it lands. That is judged here, by the
 rules of the block they land in, so whoever schedules them says every need.

@@ -20,6 +20,12 @@ pub(crate) const MOVES: &[Move] = &[
     .out_of(&["indexed"]),
 ];
 
+const CARRY_ON: Op = Op::Index { limit: PAGE };
+
+pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::land(ctx, &[], &CARRY_ON, carry_on)
+}
+
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
-    moves::carry_on(ctx, MOVES, &Op::Index { limit: PAGE })
+    moves::carry_on(ctx, MOVES, &CARRY_ON)
 }
