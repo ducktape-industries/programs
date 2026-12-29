@@ -118,6 +118,14 @@ result in its own message, which the API runs once that turn's calls are answere
 failed result holding a note in place of each image (it may hold only text); whatever else the
 message carries goes inside its last result, which then holds the cache mark.
 
+The Messages API refuses a whole ask over a text of only whitespace, a message that holds nothing or a
+turn that ends in its thinking, and with it every later ask of the conversation that turn stands in. A
+model writes such a turn itself when it thinks, writes a line break and stops. So
+`anthropic::text_block` makes no block of a blank text, wherever it stands, and
+`anthropic::message_content` leaves out the thinking a turn would end in and writes `(nothing)` into a
+message left with nothing. Whoever spells a message of that API takes both from there. The frame keeps
+the turn as the model said it.
+
 A turn is spelled from its request alone: the adapter adds nothing about the account that sends
 it.
 

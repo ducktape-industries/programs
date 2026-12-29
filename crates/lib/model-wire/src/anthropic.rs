@@ -248,17 +248,25 @@ pub fn body(request: &Request, ask: Ask) -> Value {
 }
 
 fn message_json(message: &Message, follows_a_deferral: bool) -> Value {
-    let (role, mut content) = match message {
+    let (role, content) = match message {
         Message::User { blocks } => ("user", user_content(blocks, follows_a_deferral)),
         Message::Assistant { blocks, .. } => {
             let content: Vec<Value> = blocks.iter().filter_map(block_json).collect();
             ("assistant", content)
         }
     };
-    if content.is_empty() {
-        content.push(json!({ "type": "text", "text": "(nothing)" }));
+    json!({ "role": role, "content": message_content(content) })
+}
+
+pub fn message_content(mut blocks: Vec<Value>) -> Vec<Value> {
+    let is_thinking =
+        |block: &Value| block["type"] == "thinking" || block["type"] == "redacted_thinking";
+    let last_said = blocks.iter().rposition(|block| !is_thinking(block));
+    blocks.truncate(last_said.map_or(0, |last| last + 1));
+    if blocks.is_empty() {
+        blocks.push(json!({ "type": "text", "text": "(nothing)" }));
     }
-    json!({ "role": role, "content": content })
+    blocks
 }
 
 const IMAGE_LEFT_OUT: &str = "(an image left out: a failed tool result holds only text)";
@@ -395,8 +403,9 @@ fn input_of(input: &str) -> Value {
     serde_json::from_str(input).unwrap_or_else(|_| json!({}))
 }
 
-fn text_block(text: &str) -> Option<Value> {
-    (!text.is_empty()).then(|| json!({ "type": "text", "text": text }))
+pub fn text_block(text: &str) -> Option<Value> {
+    let is_blank = text.trim().is_empty();
+    (!is_blank).then(|| json!({ "type": "text", "text": text }))
 }
 
 fn block_json(block: &Block) -> Option<Value> {

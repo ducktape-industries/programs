@@ -378,57 +378,73 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
     assert_eq!(adapter::body(&asked, Ask::Turn), own);
 }
 
-fn empty_texts(value: &serde_json::Value) -> usize {
+fn blank_texts(value: &serde_json::Value) -> usize {
     match value {
-        serde_json::Value::Array(items) => items.iter().map(empty_texts).sum(),
+        serde_json::Value::Array(items) => items.iter().map(blank_texts).sum(),
         serde_json::Value::Object(fields) => {
-            let empty = fields.get("type").and_then(|kind| kind.as_str()) == Some("text")
-                && fields.get("text").and_then(|text| text.as_str()) == Some("");
-            usize::from(empty) + fields.values().map(empty_texts).sum::<usize>()
+            let text = fields.get("text").and_then(|text| text.as_str());
+            let blank = fields.get("type").and_then(|kind| kind.as_str()) == Some("text")
+                && text.is_some_and(|text| text.trim().is_empty());
+            usize::from(blank) + fields.values().map(blank_texts).sum::<usize>()
         }
         _ => 0,
     }
 }
 
 #[test]
-fn an_empty_text_goes_out_as_no_block_on_either_wire() {
-    let system = ["You keep notes.".to_owned(), String::new()];
-    let header = Header {
-        name: MODEL,
-        max_tokens: 1024,
-        thinking: None,
-        server_tools: &[],
-        system: &system,
-        tools: &crate::tools::offers(&[]),
-        cache_key: "7",
-    };
-    let turn = Body::Turn {
-        model: MODEL.into(),
-        config: BlobId::Sha256([0; 32]),
-        said: vec![
+fn a_blank_text_goes_out_as_no_block_on_either_wire() {
+    for blank in ["", "\n", " \t\n"] {
+        let system = ["You keep notes.".to_owned(), blank.to_owned()];
+        let header = Header {
+            name: MODEL,
+            max_tokens: 1024,
+            thinking: None,
+            server_tools: &[],
+            system: &system,
+            tools: &crate::tools::offers(&[]),
+            cache_key: "7",
+        };
+        let turn = |said: Vec<Said>| Body::Turn {
+            model: MODEL.into(),
+            config: BlobId::Sha256([0; 32]),
+            said,
+            stop: Stop::EndTurn,
+            usage: Usage::default(),
+        };
+        let asks_in_a_messenger = turn(vec![
             Said::Text("Ask it in a messenger. ".into()),
             Said::Cited {
-                text: String::new(),
+                text: blank.into(),
                 citations: vec![r#"{"encrypted_index":"e"}"#.into()],
             },
-            Said::Text(String::new()),
-        ],
-        stop: Stop::EndTurn,
-        usage: Usage::default(),
-    };
-    let groups = vec![
-        (Role::User, vec![post(1, "hi"), post(2, "")]),
-        (Role::Assistant, vec![frame(3, turn)]),
-        (Role::User, vec![post(4, "next")]),
-    ];
-    let beside = Beside::default();
-    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &beside);
-    let own: serde_json::Value = serde_json::from_str(&own).unwrap();
-    assert_eq!(empty_texts(&own), 0, "{own}");
-    let said = own["messages"][1]["content"].as_array().unwrap();
-    assert_eq!(said.len(), 1);
-    assert_eq!(said[0]["text"], "Ask it in a messenger. ");
-    let asked = request_of(Wire::Harness, &header, groups, &beside);
-    let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
-    assert_eq!(adapter::body(&asked, Ask::Turn), own);
+            Said::Text(blank.into()),
+        ]);
+        let only_thinks = turn(vec![
+            Said::Thinking {
+                text: "let me check".into(),
+                signature: "sig1".into(),
+            },
+            Said::Text(blank.into()),
+        ]);
+        let groups = vec![
+            (Role::User, vec![post(1, "hi"), post(2, blank)]),
+            (Role::Assistant, vec![frame(3, asks_in_a_messenger)]),
+            (Role::User, vec![post(4, "next")]),
+            (Role::Assistant, vec![frame(5, only_thinks)]),
+            (Role::User, vec![post(6, "and then?")]),
+        ];
+        let beside = Beside::default();
+        let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &beside);
+        let own: serde_json::Value = serde_json::from_str(&own).unwrap();
+        assert_eq!(blank_texts(&own), 0, "{blank:?} in {own}");
+        let content = |message: usize| own["messages"][message]["content"].clone();
+        assert_eq!(
+            content(1),
+            json!([{ "type": "text", "text": "Ask it in a messenger. " }])
+        );
+        assert_eq!(content(3), json!([{ "type": "text", "text": "(nothing)" }]));
+        let asked = request_of(Wire::Harness, &header, groups, &beside);
+        let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
+        assert_eq!(adapter::body(&asked, Ask::Turn), own);
+    }
 }

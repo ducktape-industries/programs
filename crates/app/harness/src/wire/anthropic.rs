@@ -4,6 +4,7 @@
 //! compaction's summary, and a model's context window from the models endpoint.
 use abi::role::halo::http::Response;
 pub(crate) use harness_contract::{messages_head, messages_model};
+use model_wire::anthropic::{message_content, text_block};
 use serde_json::{Map, Value, json};
 
 use super::{Answered, Beside, Header, Reply, Summarized, Summary};
@@ -225,10 +226,6 @@ fn result_content(text: &str, looks: &[Look]) -> Value {
     Value::Array(content)
 }
 
-fn text_block(text: &str) -> Option<Value> {
-    (!text.is_empty()).then(|| json!({ "type": "text", "text": text }))
-}
-
 fn said_block(said: &Said) -> Option<Value> {
     match said {
         Said::Text(text) => text_block(text),
@@ -276,9 +273,7 @@ pub(crate) fn message(
         .flat_map(|frame| blocks(frame, beside))
         .partition(|block| block["type"] == "tool_result");
     content.extend(after);
-    if content.is_empty() {
-        content.push(json!({ "type": "text", "text": "(nothing)" }));
-    }
+    let mut content = message_content(content);
     if let (true, Some(Value::Object(block))) = (last, content.last_mut()) {
         block.insert("cache_control".into(), cached());
     }
@@ -298,7 +293,7 @@ pub(crate) fn summary_message(block: &str) -> String {
 }
 
 pub(crate) fn summary_text(text: &str) -> String {
-    let content = json!([{ "type": "text", "text": text }]);
+    let content = message_content(text_block(text).into_iter().collect());
     json!({ "role": "assistant", "content": content }).to_string()
 }
 
