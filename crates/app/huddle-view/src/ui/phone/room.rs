@@ -11,7 +11,8 @@
 //! Beside Invite in the title row: Start a call with no call, Copy link in
 //! one, and before it, where the device keeps cards on its lock screen,
 //! the call's card, pressed while it is up. The knocks at the door are a strip over the stage, each with Let in
-//! and Turn away.
+//! and Turn away. So is what is said of a microphone in trouble: your thumbnail lies over the top
+//! of the stage and covers what stands there.
 //!
 //! Reads the picks and switches, what the pieces told, the call's people,
 //! its door and the room's clock. Writes the toggles, the flip, a retry or
@@ -82,10 +83,19 @@ fn over_the_bar(
 ) -> Vec<AnyElement> {
     let agents = people::agents(view, false, cx, theme);
     let knocks = knocks(view, cx, ladder, theme);
+    let mic_trouble = view.trouble_said(Device::Microphone);
+    let mic_trouble = mic_trouble.map(|state| mic_trouble_card(view, state, cx, ladder, theme));
+    let line = view.network().map(|line| network(view, line, cx, ladder));
+    let (above, over) = match ladder.narrow {
+        true => (line, None),
+        false => (None, line),
+    };
     let held = (agents.into_iter())
         .chain(knocks)
-        .chain([stage(view, cx, ladder, theme)])
-        .map(IntoElement::into_any_element);
+        .chain(mic_trouble)
+        .map(IntoElement::into_any_element)
+        .chain(above.map(IntoElement::into_any_element))
+        .chain([stage(view, over, cx, ladder, theme).into_any_element()]);
     if !ladder.narrow {
         return held.collect();
     }
@@ -241,9 +251,13 @@ fn knocks(
     )
 }
 
-fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let mic_trouble = view.trouble_said(Device::Microphone);
-    let mic_trouble = mic_trouble.map(|state| mic_trouble_card(view, state, cx, ladder, theme));
+fn stage(
+    view: &Huddle,
+    line: Option<Div>,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
     let others = view
         .call
         .as_ref()
@@ -259,13 +273,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         })
         .flex()
         .flex_col()
-        .children(sharing::own_screen(view, cx))
-        .children(mic_trouble);
-    let line = view.network().map(|line| network(view, line, cx, ladder));
-    let (stage, line) = match ladder.narrow {
-        true => (stage.children(line), None),
-        false => (stage, line),
-    };
+        .children(sharing::own_screen(view, cx));
     let on_the_foot = |line: Div| line.bottom(design::space::LG);
     if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
@@ -353,7 +361,6 @@ fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladde
         .child(said)
 }
 
-/// The microphone's trouble, in the danger tone over the stage: its line
 fn mic_trouble_card(
     view: &Huddle,
     state: &MediaState,
