@@ -33,7 +33,7 @@ impl Program for Valset {
 
     fn anyone() -> Anyone {
         Anyone {
-            queries: &["Validators", "Members", "QueryPolicy", "Door"],
+            queries: &["Validators", "QueryPolicy", "Door"],
             rows: Vec::new(),
         }
     }

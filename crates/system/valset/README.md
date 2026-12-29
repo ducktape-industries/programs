@@ -11,7 +11,7 @@ People mean different things by this, and each shows outsiders more than the one
 | They want | It takes | What outsiders then see | Who approves |
 |---|---|---|---|
 | to use the network away from home, or bring in invited people from anywhere | a coordinator on halo's list, which most new networks have | nothing | the validators' vote, and only where the list is empty |
-| to open it in a browser, or let an outside service call in | a web address | the network's name, that people come in by invite, the keys of its computers, the programs it runs and how its blocks come; nothing anyone wrote | the owner of the computer it leads to |
+| to open it in a browser, or let an outside service call in | a web address | the network's name, that people come in by invite, the keys of its computers, the addresses of its coordinators and of the computers that carry its links, the programs it runs and how its blocks come; no other computer's address, and nothing anyone wrote | the owner of the computer it leads to |
 | anyone to read it, or anyone to join | `signed`, one setting for both, and a web address | everything that is not sealed, and they can make an account | the validators' vote |
 
 A family needs the first row alone. So does a team, with a web address if somebody works in a browser. An open community needs all three, best on a network founded for it, where nothing private was ever written.
@@ -600,6 +600,11 @@ both doors: the same op shuts this program's, a vote to open it is refused while
 identity makes no account without an invite. It is refused before `abi::version::Version::Closed` is in force,
 since a node from before it goes on answering anyone. `Motions` and `Ballots` leave a vote for it out,
 because a reader from before it decodes neither page with it in; `Waiting` carries it.
+
+A closed network tells a stranger who its validators are and not where a computer is, which may be somebody's
+home. So `anyone` in `src/program.rs` names no query that answers an address, `Members` among them, and what a
+computer that joins needs of it, the members' keys, the node answers by itself (core README, "Who may read what
+a node answers").
 
 ## Settings
 

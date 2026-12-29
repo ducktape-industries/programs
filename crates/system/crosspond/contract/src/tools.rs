@@ -269,7 +269,7 @@ impl Described for Ops {
             ),
             op(
                 "Halos",
-                "Name the computers that carry this network's links: each node key with the host:port it is reached at from outside, empty for one that has none. One carries only while crosspond is placed on it too (halo's PlaceOn); Hosts shows both. The list replaces the one that stands, and linked networks hear of it by themselves, of the first 64 by key where it holds more. A computer that carries can stop what crosses, so name only ones you trust with that. Whoever decides about links (Holder), or the validators' vote.",
+                "Name the computers that carry this network's links: each node key with the host:port it is reached at from outside, empty for one that has none. One carries only while crosspond is placed on it too (halo's PlaceOn); Hosts shows both. The list replaces the one that stands, and linked networks hear of it by themselves, of the first 64 by key where it holds more. A computer that carries can stop what crosses, so name only ones you trust with that. Anyone at all is told these addresses, on a network that answers its own alone too, since linked networks dial them: leave at empty for a computer in somebody's home, unless they agree. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Halos {
                     halos: vec![Relay {
                         key: vec![3; 32],

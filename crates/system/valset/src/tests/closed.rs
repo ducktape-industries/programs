@@ -83,3 +83,10 @@ fn a_vote_to_close_stands_in_waiting_and_in_no_answer_an_older_reader_decodes_wh
     };
     assert_eq!(page.items.len(), 1);
 }
+
+#[test]
+fn a_closed_network_lets_a_stranger_ask_nothing_that_says_where_a_computer_is() {
+    let for_anyone = <Valset as ::program::Program>::anyone();
+    assert_eq!(for_anyone.queries, ["Validators", "QueryPolicy", "Door"]);
+    assert!(for_anyone.rows.is_empty());
+}
