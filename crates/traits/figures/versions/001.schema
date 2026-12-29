@@ -1,0 +1,555 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Definition",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "meaning",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Tongue>"
+              ],
+              [
+                "unit",
+                "Unit"
+              ],
+              [
+                "of",
+                "Of"
+              ],
+              [
+                "takes",
+                "Takes"
+              ],
+              [
+                "source",
+                "Source"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Named>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tag",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Of",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Network",
+              "Of__Network"
+            ],
+            [
+              1,
+              "Programs",
+              "Of__Programs"
+            ],
+            [
+              2,
+              "Parts",
+              "Of__Parts"
+            ],
+            [
+              3,
+              "Accounts",
+              "Of__Accounts"
+            ],
+            [
+              4,
+              "Computers",
+              "Of__Computers"
+            ],
+            [
+              5,
+              "Things",
+              "Of__Things"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Of__Accounts",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Computers",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Network",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Parts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Kind"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Of__Programs",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Things",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Kind"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Own>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Own",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "figure",
+                "Definition"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Figures",
+              "Query__Figures"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Figures",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Figures",
+              "Reply__Figures"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Figures",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Own>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Source",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "String"
+              ],
+              [
+                "at",
+                "String"
+              ],
+              [
+                "thing",
+                "Option<String>"
+              ],
+              [
+                "per",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Takes",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Standing",
+              "Takes__Standing"
+            ],
+            [
+              1,
+              "Growing",
+              "Takes__Growing"
+            ],
+            [
+              2,
+              "Mean",
+              "Takes__Mean"
+            ],
+            [
+              3,
+              "Since",
+              "Takes__Since"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Takes__Growing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Takes__Mean",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Takes__Since",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Takes__Standing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tongue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tag",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "meaning",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unit",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Count",
+              "Unit__Count"
+            ],
+            [
+              1,
+              "Millionths",
+              "Unit__Millionths"
+            ],
+            [
+              2,
+              "Microseconds",
+              "Unit__Microseconds"
+            ],
+            [
+              3,
+              "Bytes",
+              "Unit__Bytes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unit__Bytes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unit__Count",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unit__Microseconds",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unit__Millionths",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<Named>",
+      {
+        "sequence": {
+          "elements": "Named",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Own>>",
+      {
+        "sequence": {
+          "elements": "Open<Own>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Tongue>",
+      {
+        "sequence": {
+          "elements": "Tongue",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

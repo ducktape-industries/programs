@@ -38,6 +38,7 @@ huddle = { path = "../../app/huddle", optional = true }
 identity = { path = "../../system/identity", optional = true }
 languages = { path = "../../app/languages", optional = true }
 mash = { path = "../../app/mash", optional = true }
+metrics = { path = "../../app/metrics", optional = true }
 model = { path = "../../halo-extension-model/chain", optional = true }
 ownership = { path = "../../system/ownership", optional = true }
 pages = { path = "../../app/pages", optional = true }

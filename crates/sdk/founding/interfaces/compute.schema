@@ -1910,6 +1910,11 @@
               12,
               "Glances",
               "Query__Glances"
+            ],
+            [
+              13,
+              "HowManyWait",
+              "Query__HowManyWait"
             ]
           ]
         }
@@ -1965,6 +1970,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__HowManyWait",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2176,6 +2189,11 @@
               12,
               "Glances",
               "Reply__Glances"
+            ],
+            [
+              13,
+              "HowManyWait",
+              "Reply__HowManyWait"
             ]
           ]
         }
@@ -2212,6 +2230,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Call>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HowManyWait",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -2607,6 +2637,10 @@
                 "u64"
               ],
               [
+                "queue/wait",
+                "u64"
+              ],
+              [
                 "queue/stream/",
                 "Stream"
               ],
@@ -2692,6 +2726,11 @@
             [
               2985693500464071710,
               "pending",
+              "()"
+            ],
+            [
+              7013947173763757255,
+              "figures",
               "()"
             ]
           ]

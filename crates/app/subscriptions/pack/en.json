@@ -1,0 +1,13 @@
+{
+  "a_network_may_word": {
+    "asked": "Asked for",
+    "asked_means": "How many things were asked of each program, such as builds, answers or approvals.",
+    "ended": "Done",
+    "ended_means": "How many of the things asked of each program were done or answered. A no and a failed test count too, since whoever asked has an answer.",
+    "errored": "Could not be done",
+    "errored_means": "How many of the things asked of each program broke off without an answer, such as a build whose computer went away.",
+    "withdrawn": "Taken back",
+    "withdrawn_means": "How many of the things asked of each program were taken back, or needed by nobody any more."
+  },
+  "no_network_may_word": {}
+}

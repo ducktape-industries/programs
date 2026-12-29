@@ -202,6 +202,9 @@ pub enum Query {
         node: Option<Vec<u8>>,
         page: PageRequest,
     } = 12,
+    #[ask(Reply::HowManyWait(u64))]
+    #[tool_query(description = "How many runs wait for a computer, however many that is. Glances answers them.", example = crate::asks::how_many_wait)]
+    HowManyWait = 13,
 }
 
 /// An open run in short: what tells it from the others in a line, without what it runs.
@@ -231,6 +234,7 @@ pub enum Reply {
     AtOnce(u32) = 10,
     LinkEnds(::store::ends::Endings) = 11,
     Glances(PageResponse<Glance>) = 12,
+    HowManyWait(u64) = 13,
 }
 
 pub struct Contract;

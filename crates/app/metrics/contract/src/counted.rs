@@ -1,0 +1,130 @@
+//! What the computers of the network count by themselves, for every program there is and by the names
+//! its own code gives its ops and tables: each is a figure of its own.
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::ProgramId;
+
+use crate::{Takes, Unit};
+
+/// Whose count of the same thing is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whose {
+    /// Each computer counts itself: the figure is of the one that tells it.
+    Its,
+    /// Each computer counts a part of the whole, so theirs are added up.
+    Everyones,
+    /// Every node counts the same blocks, so one of them tells it at a time.
+    AnyOnes,
+}
+
+/// Which of a computer's two counts: each counts since it started itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Counter {
+    Node,
+    Halo,
+}
+
+macro_rules! counted {
+    ($($tag:literal $counted:ident $name:literal $unit:ident $takes:ident $counter:ident $whose:ident $words:literal)*) => {
+        /// A figure the computers count.
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+        )]
+        #[borsh(use_discriminant = true)]
+        #[repr(u8)]
+        pub enum Counted {
+            $(#[doc = $words] $counted = $tag,)*
+        }
+
+        impl Counted {
+            pub const ALL: &'static [Counted] = &[$(Counted::$counted),*];
+
+            pub const fn name(self) -> &'static str {
+                match self { $(Counted::$counted => $name),* }
+            }
+
+            pub const fn unit(self) -> Unit {
+                match self { $(Counted::$counted => Unit::$unit),* }
+            }
+
+            pub const fn takes(self) -> Takes {
+                match self { $(Counted::$counted => Takes::$takes),* }
+            }
+
+            pub const fn counter(self) -> Counter {
+                match self { $(Counted::$counted => Counter::$counter),* }
+            }
+
+            pub const fn whose(self) -> Whose {
+                match self { $(Counted::$counted => Whose::$whose),* }
+            }
+        }
+    };
+}
+
+counted! {
+    0 BlockPace "blocks-a-minute" Count Mean Node Everyones "Blocks a minute, by the nodes' own clocks: heights times 60000, for each ms."
+    1 BlockBehind "behind-now" Microseconds Standing Node Its "How long ago the newest block its node has was made."
+    2 BlockWork "work-a-block" Microseconds Mean Node Its "How long its node works on a block."
+    3 SignedBehind "signed-behind" Count Standing Node AnyOnes "How many blocks a validator's signature is behind the newest."
+    4 DiskFree "disk-free" Bytes Standing Halo Its "What is free on the disk it keeps the network's files on."
+    5 BlobsKept "blobs-kept" Bytes Standing Node Its "What its node keeps of files, programs and other blobs."
+    6 BlobsLeft "blobs-to-free" Bytes Standing Node Its "What its node keeps of blobs nobody uses any more."
+    7 OpenAsks "asks-open" Count Standing Node Its "Requests its node is answering."
+    8 BlockTime "block-time" Microseconds Growing Node AnyOnes "Time in blocks a program took."
+    9 StateTime "state-time" Microseconds Growing Node AnyOnes "Of its time in blocks, the time reading and writing its rows."
+    10 Stored "stored" Bytes Standing Node AnyOnes "What a program's rows take."
+    11 Rows "rows" Count Standing Node AnyOnes "How many rows a program keeps."
+    12 Ops "ops" Count Growing Node AnyOnes "Each op of a program: how many were carried out or refused."
+    13 OpsRefused "ops-refused" Count Growing Node AnyOnes "Each op of a program: how many of them were refused."
+    14 OpTime "op-time" Microseconds Mean Node AnyOnes "Each op of a program: how long one takes in a block."
+    15 RowsAdded "rows-added" Count Growing Node AnyOnes "Each table of a program: rows that were not there before."
+    16 RowsWritten "rows-written" Count Growing Node AnyOnes "Each table of a program: rows written, new or not."
+    17 RowsDeleted "rows-deleted" Count Growing Node AnyOnes "Each table of a program: rows taken out."
+    18 Queries "queries" Count Growing Node Everyones "Queries a program answered to people, agents and computers."
+    19 QueriesCut "queries-cut-off" Count Growing Node Everyones "Queries of a program that used up all they may."
+    20 QueryTime "query-time" Microseconds Mean Node Everyones "How long a program takes to answer one."
+    21 Memory "memory" Bytes Standing Node AnyOnes "The most memory one run of a program held since the node that tells it started."
+    22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the computers it is placed on."
+    23 PlacedRefused "placed-runs-refused" Count Growing Halo Everyones "Of those runs, the ones that ended refused."
+    24 Links "links" Count Standing Halo Its "Other computers its halo is linked with."
+    25 LinksRelayed "links-relayed" Count Standing Halo Its "Of those, the ones it reaches only through a relay."
+    26 LinksLost "links-lost" Count Growing Halo Its "Links to other computers that ended."
+    27 WriteTime "write-time" Microseconds Mean Halo Its "How long an op a program on it sent took to come back from a block."
+}
+
+/// One count, as the computer has it: what stands, or all there has been since it began to count; for
+/// a mean, `per` is how many the total is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Count {
+    pub of: Counted,
+    pub total: u64,
+    pub per: Option<u64>,
+}
+
+/// What a computer's node or halo counted, and since when it counts (ms, by its own clock): the same
+/// moment means that its totals go on from those it told before.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Counts {
+    pub began: u64,
+    pub told: Vec<Told>,
+}
+
+/// What a computer counted of one thing: of itself, of a program, or of one part of it, an op or a
+/// table by the name the program's code gives it. A part of no program is another computer, by its key
+/// in hex.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Told {
+    pub program: Option<ProgramId>,
+    pub part: Option<String>,
+    pub counts: Vec<Count>,
+}
+
+impl Told {
+    pub fn itself(counts: Vec<Count>) -> Told {
+        Told {
+            program: None,
+            part: None,
+            counts,
+        }
+    }
+}

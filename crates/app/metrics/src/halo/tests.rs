@@ -1,0 +1,155 @@
+//! What a node and a halo are told as: a node's programs by the names their code gives, only of a node
+//! that is this computer's own, and without what an older node does not count.
+use abi::role::halo::{HaloCounted, PlacedRuns};
+use serde_json::{Value, json};
+
+use super::counted;
+use super::health::counted as of_the_node;
+use crate::{Counted, Counts, Told};
+
+const ME: &str = "a1";
+const OTHER: &str = "b2";
+
+fn health() -> Value {
+    let ran = |program: &str| {
+        json!({
+            "program": program, "runs": 9, "own_us": 5, "state_us": 40, "blobs_us": 1,
+            "queries_us": 700, "loading_us": 2, "parking_us": 0, "instances_us": 2,
+        })
+    };
+    let op = |name: &str, call: &str| {
+        let mut op = ran("acme/orders");
+        op["name"] = name.into();
+        op["call"] = call.into();
+        op
+    };
+    json!({
+        "build": { "commit": "c3", "started_ms": 700_000, "started_at": 400 },
+        "now_ms": 1_000_000,
+        "tip": { "height": 700, "time_ms": 999_000, "age_ms": 1_000, "epoch": 1 },
+        "applied": {
+            "blocks": 10, "total_us": 90_000, "programs": [ran("acme/orders")],
+            "counted": {
+                "runs": [op("place_order", "op"), op("orders", "query")],
+                "tables": [{
+                    "program": "acme/orders", "table": "order/", "gets": 1, "scans": 0,
+                    "scanned": 0, "written": 12, "deleted": 3, "bytes": 90,
+                }],
+            },
+        },
+        "queries": [
+            { "by": "account", "program": "acme/orders", "queries": 4, "ran_out": 1, "us": 80 },
+            { "by": "halo", "program": "acme/orders", "queries": 2, "ran_out": 0, "us": 10 },
+        ],
+        "memory": [{ "program": "acme/orders", "most_bytes": 4096 }],
+        "members": [{ "key": ME, "signed": 698 }, { "key": OTHER, "signed": null }],
+        "blob_store": { "live_bytes": 70, "dead_bytes": 30 },
+        "requests": [{ "route": "/v1/query", "open": 2 }, { "route": "/v1/state", "open": 1 }],
+        "a list some later node adds": [1, 2, 3],
+    })
+}
+
+fn counts(health: &Value) -> Option<Counts> {
+    of_the_node(health.to_string().as_bytes(), ME).unwrap()
+}
+
+fn read(health: &Value) -> Vec<Told> {
+    counts(health).unwrap().told
+}
+
+fn total(told: &[Told], part: Option<&str>, of: Counted) -> Option<(u64, Option<u64>)> {
+    let counts = told
+        .iter()
+        .filter(|told| told.part.as_deref() == part)
+        .flat_map(|told| &told.counts);
+    let mut of_it = counts.filter(|count| count.of == of);
+    let one = of_it.next().map(|count| (count.total, count.per));
+    assert_eq!(of_it.next(), None);
+    one
+}
+
+#[test]
+fn every_program_is_told_of_by_the_names_in_its_code() {
+    let told = read(&health());
+    let of = |part, of| total(&told, part, of);
+    assert_eq!(of(Some("place_order"), Counted::Ops), Some((9, None)));
+    assert_eq!(
+        of(Some("place_order"), Counted::OpTime),
+        Some((50, Some(9)))
+    );
+    assert_eq!(of(Some("orders"), Counted::Ops), None);
+    assert_eq!(of(Some("order"), Counted::RowsWritten), Some((12, None)));
+    assert_eq!(of(None, Counted::BlockTime), Some((50, None)));
+    assert_eq!(of(None, Counted::Queries), Some((6, None)));
+    assert_eq!(of(None, Counted::QueryTime), Some((90, Some(6))));
+    assert_eq!(of(None, Counted::OpenAsks), Some((3, None)));
+    assert_eq!(
+        of(None, Counted::BlockPace),
+        Some((18_000_000, Some(300_000)))
+    );
+    assert_eq!(of(Some(ME), Counted::SignedBehind), Some((2, None)));
+    assert_eq!(of(Some(OTHER), Counted::SignedBehind), None);
+}
+
+#[test]
+fn what_a_node_does_not_count_is_not_told() {
+    let told = read(&health());
+    let nothing = [Counted::OpsRefused, Counted::RowsAdded, Counted::Stored];
+    let mut counts = told.iter().flat_map(|told| &told.counts);
+    assert!(!counts.any(|count| nothing.contains(&count.of)));
+}
+
+#[test]
+fn what_a_newer_node_counts_too_is_told() {
+    let mut health = health();
+    health["stored"] = json!([{ "program": "acme/orders", "rows": 40, "bytes": 9_000 }]);
+    let counted = &mut health["applied"]["counted"];
+    counted["runs"][0]["refused"] = 2.into();
+    counted["tables"][0]["added"] = 7.into();
+    let told = read(&health);
+    let of = |part, of| total(&told, part, of);
+    assert_eq!(of(None, Counted::Stored), Some((9_000, None)));
+    assert_eq!(of(None, Counted::Rows), Some((40, None)));
+    assert_eq!(
+        of(Some("place_order"), Counted::OpsRefused),
+        Some((2, None))
+    );
+    assert_eq!(of(Some("order"), Counted::RowsAdded), Some((7, None)));
+}
+
+#[test]
+fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
+    let Counts { began, told } = counted::counted(HaloCounted {
+        runs: vec![PlacedRuns {
+            program: "acme/orders".to_owned(),
+            ended: 30,
+            refused: 4,
+        }],
+        landed: 10,
+        landing_us: 5_000,
+        links: 3,
+        links_relayed: 1,
+        links_ended: 6,
+        disk_free: None,
+        began_ms: 7,
+    });
+    assert_eq!(began, 7);
+    let of = |of| total(&told, None, of);
+    assert_eq!(of(Counted::PlacedRuns), Some((30, None)));
+    assert_eq!(of(Counted::PlacedRefused), Some((4, None)));
+    assert_eq!(of(Counted::WriteTime), Some((5_000, Some(10))));
+    assert_eq!(of(Counted::LinksLost), Some((6, None)));
+    assert_eq!(of(Counted::DiskFree), None);
+    assert_eq!(
+        (told[0].program.as_deref(), told[1].program.as_deref()),
+        (None, Some("acme/orders"))
+    );
+}
+
+#[test]
+fn a_node_is_told_of_since_it_started_and_never_one_of_somebody_elses() {
+    let mut health = health();
+    assert_eq!(counts(&health).unwrap().began, 700_000);
+    health["members"] = json!([{ "key": OTHER, "signed": 700 }]);
+    assert_eq!(counts(&health), None);
+}

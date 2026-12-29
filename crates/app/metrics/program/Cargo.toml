@@ -1,0 +1,13 @@
+[package]
+name = "metrics-program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+metrics = { path = ".." }
+program = { path = "../../../sdk/program" }

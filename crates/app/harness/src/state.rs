@@ -529,6 +529,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::stats::FILLED.table(),
     crate::usage::stats::FILL_DONE.table(),
     crate::usage::unsummed::UNSUMMED.table(),
+    crate::usage::totals::TOTALS.table(),
     crate::channels::INDEXED.table(),
     crate::channels::INDEX_DONE.table(),
     crate::channels::OPEN_FILLED.table(),

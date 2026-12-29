@@ -5,6 +5,7 @@ mod attributed;
 mod brief;
 mod by_trait;
 mod discussed;
+mod figures;
 mod filed;
 mod finished;
 mod glance;

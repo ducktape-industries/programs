@@ -1,0 +1,307 @@
+# metrics
+
+Every figure this network has, in one place: how the network, each program, each computer and what a
+program keeps are doing now, how they went, and what they were a week before. Each is read every five
+minutes and kept, so that a slow minute somebody was not looking at is still there the next morning.
+
+A program that nobody here has seen before has figures as soon as it runs, and prepares nothing for it:
+the computers that run it count its ops, its tables, its queries and its time by the names in its own
+code. What only that program knows, such as how many orders wait, comes with its code where the code
+says so, and anybody makes a figure of it from outside, with one op.
+
+metrics judges nothing and wakes nobody. Whoever wants to be woken sets a condition on a figure where
+the network has a program for that; each reading is announced for it ("What it announces").
+
+## See how something is doing
+
+Mina says: "the shop has felt slow since yesterday." The shop runs on `acme/orders`.
+
+1. **Ask what is known of it.** `{"program": {"program": "acme/orders", "page": {"limit": 50}}}` answers
+   everything there is of one program: each of its ops with how many ran, how many were refused and how
+   long one takes, each of its tables with the rows added, written and deleted, its time in blocks, its
+   queries, and the figures somebody made of its answers. Each says what the newest reading was, what it
+   is over the last hour and day, and what it was over the same hour and day a week before.
+2. **See how one went.** `lines` answers one value a step from one time to another. A bend is a time to
+   look at: `landed` of programs says which code went live around it.
+3. **Look beside it.** Where the program itself is as it was, something else holds the network up:
+   `standings` of `blocks-a-minute` and `behind-now`, then `moved`, which answers what changed most on the
+   whole network, largest change first.
+
+You need no name to begin with. `figures` lists what there is, and `moved`, which answers of yesterday unless
+you name a day, is a good first question on any morning.
+
+**A null is a time in which nothing was read, never a zero.** So what is younger than a week has none for
+the week before, and 0 means that it was read and there was none. How one is taken over an hour or a day
+depends on its `takes`: what stands is the mean of its readings, what grows is how many came, a mean is the
+mean of all that came then, and of a time it is how long ago that was. Where a span has a gap in it, what
+grows is as many as would have come at that pace. What came before the first reading nobody knows, so what
+grows has no `day` until it was read for a whole one: until then `hour` and `newest` say how it goes, and
+what was most since stands first all the same.
+
+`unread-for` is the figure to look at where others stand still: how long ago each source was read last,
+whether a computer that tells what it counts or a figure made of an answer. About five minutes is as it
+should be. A figure that is not read says why itself, in `trouble`.
+
+## Make a figure
+
+Mina asks how many orders wait in each shop. Only `acme/orders` knows, and nobody ever fitted it to metrics.
+
+1. **Look whether there is one.** `program` answers all there is of `acme/orders`.
+2. **Find where it says so.** `network_schema` of the program lists its queries with what each answers. Ask
+   the likely one once with `network_query` and look at the reply:
+
+   ```json
+   {"shops": {"items": [{"name": "Quay", "waiting": 7}, {"name": "Mill", "waiting": 2}], "next": null}}
+   ```
+
+3. **Try it.** `try` takes the same definition as `define`, answers what it would read and keeps nothing.
+   What does not read is told with what is there in its place.
+4. **Make it.**
+
+   ```json
+   {"define": {"program": "acme/orders", "figure": {
+     "title": "Orders waiting",
+     "meaning": "Orders each shop has taken and not sent yet.",
+     "also": [],
+     "unit": "count",
+     "of": {"things": {"name": "shop", "title": "Shops", "also": []}},
+     "takes": "standing",
+     "source": {
+       "query": "{\"shops\": {\"page\": {\"limit\": 500}}}",
+       "at": "/shops/items/*/waiting",
+       "thing": "/shops/items/*/name",
+       "per": null
+     }
+   }}}
+   ```
+
+It is read then and there, and every five minutes from then on. What comes back is its number, such as
+`17`, by which everything else names it. No other figure ever gets that number, so a condition somebody set
+on 17 never comes to measure something else.
+
+- **`at` is a place in the reply**, by the names `network_query` shows. A number there is itself, a list is
+  how many it holds, a yes is one and a no none, and nothing there is nothing to say. `*` is each of a
+  list, and a place that ends in `/*` counts them, whatever they are.
+- **`thing` says what each of the list is called**, through the same list. Two called alike are added up, so
+  `/orders/items/*` by `/orders/items/*/state` is how many orders stand in each state. Without `thing` all
+  are added up and `of` is `network`.
+- **`takes`** is `standing` for what is so now (orders that wait), `growing` for a total that only grows
+  (orders ever sent: you then read how many came), `mean` for two totals that only grow, of which `at` is
+  told for each one of `per` (time spent and answers given), and `since` for a time (the oldest order that
+  waits: you then read how long ago, in microseconds).
+- **One figure asks one question.** Write the query's page as `{"limit": 500}`, which is as many things as a
+  figure may have. An answer that goes on past its page is refused, since following it would have metrics
+  walk another program's whole list every five minutes. Where there may be more than that, have the
+  program keep the total and read that.
+- **`is_whole` false** in `try` and in the figure's `from` says that a list came which is no page, so nothing
+  tells whether it is all there is. Look in the program's guide before you trust such a count.
+- **Nothing about one single person** belongs in a figure, since everybody reads all of them.
+
+Whoever made a figure, or a member of the network's owners, puts other words on it with `reword` and ends it
+with `end`, which takes away what was kept of it.
+
+### When one is not read any more
+
+The program changed and the place is gone, it refuses the query, or its list outgrew the page: the figure
+stays, with why and since when in `trouble`. What was kept stands, and the time it was not read is null. It is
+asked for again in each round, and goes on by itself once the program answers as it did.
+
+A total that only grows and fell all the same is told there too: nobody can tell how many came since the
+reading before, so that time is null, and what comes is counted on from the new total.
+
+Where reading it broke off, because the query uses more than a run may, the figure rests (`is_resting`):
+nothing asks for it again before it is mended.
+
+`mend` says where the same thing stands now, or a cheaper query for it. The figure keeps its number, and
+`changed` says since when it is read so. One that reads well cannot be sent elsewhere: once it reads something
+else it is another figure, so make that with `define`.
+
+## Have your program say its own
+
+Jun wrote `acme/orders` and knows which of its answers are worth following. He says them in its code, and
+every network that runs it has them, in every language its `pack` brings, with nobody setting anything:
+
+```rust
+impl figures_trait::Figures for Orders {
+    fn figures() -> Vec<Own> {
+        let said = || (say!(orders_waiting), say!(orders_waiting_means));
+        let (title, meaning, also) = Tongue::each(&PACK, said);
+        ...
+    }
+}
+```
+
+The program lists the trait among those it implements (`program::implements!(Orders: figures_trait)`), and
+each figure is a definition as `define` takes it, under a `word` of its own. metrics asks for them within five
+minutes of new code landing. It is called by the program and that word, `acme.orders:waiting` for the word
+`waiting` of `acme/orders`, which is the same on every network and known before the program runs anywhere.
+
+Under the same word it is the same thing in the next version, wherever that version reads it from. A word the
+code says no more, or says of something else (other things, another unit or another `takes`), is read no more
+and says so in `trouble`. What was kept stands, so code that is put back and brought again goes on where it
+was, with a gap. Give what is counted otherwise a word of its own.
+
+Nobody mends one from outside. A member of the network's owners takes away what was kept of one with `end`,
+and while the code says it, it begins anew at once.
+
+`figure` answers any of those a program says whole, which shows how one is written:
+`{"figure": {"figure": "acme.orders:waiting"}}`. Pick what the program keeps as a total or a short list: each figure is a
+query of its own, every five minutes, on every network that runs the program.
+
+## What comes by itself
+
+For every program, by the names in its code:
+
+| figure | of | what it says |
+|---|---|---|
+| `ops`, `ops-refused`, `op-time` | each op | how many ran, how many of those were refused, how long one takes in a block |
+| `rows-added`, `rows-written`, `rows-deleted` | each table | rows that were not there before, all that were written, and those taken out |
+| `block-time`, `state-time` | each program | its time in blocks, and the part of it spent on its rows |
+| `stored`, `rows` | each program | the bytes its rows take, and how many there are |
+| `queries`, `queries-cut-off`, `query-time` | each program | queries answered, those that used up all they may, and how long one takes |
+| `memory` | each program | the most one run held |
+| `placed-runs`, `placed-runs-refused` | each program | runs of its own code on computers, and those that ended refused |
+
+For the network and its computers:
+
+| figure | of | what it says |
+|---|---|---|
+| `blocks-a-minute` | the network | by the nodes' own clocks |
+| `signed-behind` | each validator | how many blocks its signature is behind the newest |
+| `work-a-block`, `behind-now` | each computer | how long its node works on a block, and how old its newest one is |
+| `blobs-kept`, `blobs-to-free`, `disk-free` | each computer | what files and code take there, what nobody uses any more, what is left |
+| `asks-open` | each computer | requests its node is answering |
+| `write-time` | each computer | how long what a program there sent took to come back in a block |
+| `links`, `links-relayed`, `links-lost` | each computer | other computers it is linked with, those only over a relay, and links that ended |
+| `unread-for` | each source | how long ago it was read last |
+
+A thing of a program is written with a space: `acme/orders place_order` is the op `place_order` of
+`acme/orders`. A computer is its key in hex.
+
+The `subscriptions` program says figures of its own that hold for any program that announces how what was
+asked of it goes: how many things were asked of it, done, could not be done and were taken back.
+
+A new network has all of these from its first five minutes. What the computers count comes from each computer
+that metrics is placed on and that is a member of the network, which every node of a new network is. On a
+network that added metrics later, the Software page offers to run it on your node, and so does a computer's own
+page. A computer that is no member, such as somebody's laptop, tells nothing: its silence would tell everybody
+when it is off.
+
+An older node or halo does not count all of it yet. What it does not count is not there, and nothing says 0
+in its place.
+
+## What it announces
+
+| address | kind | when |
+|---|---|---|
+| `<figure>`, such as `ops` or `17` | `read` | it was read, whether or not anything is there or changed |
+
+The announcement goes out in a run of its own and holds no value: `standings` answers those. It is made only
+where somebody listens at that address. What several computers count is announced as each of them tells.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics` opens all figures. Send it when somebody asks how the
+  network is doing.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics/17` opens one figure: every shop, and how
+  each went. Send it beside a number you name, so that whoever reads it sees where it comes from.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics/17/Quay` opens one thing of it. A thing that
+  holds a `/` or a space is written encoded: `.../metrics/ops/acme%2Forders%20place_order`.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics/program/acme/orders` opens all there is of one
+  program. Send it when somebody asks how a program does.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics/moved` opens what moved most yesterday.
+
+# Inside metrics
+
+## Who counts what
+
+A figure is counted where it is known, and metrics only keeps it.
+
+- **The computers** tell theirs with `Tell`, from metrics' own code placed there (`src/halo.rs`). It asks its
+  node for `/v1/health` with the lists it needs (`health.counted`) and its halo for what that did
+  (`halo.counted`), and takes a refusal of either for the answer of an older build, which it then asks for
+  what every build answers. It needs only `Submit`. `Tell` asks the validators' role whether the sender is a
+  member, since what a computer says of itself its owner can change.
+- **A program's answer** is read by the schema its running code carries (`src/asked.rs`, `src/place.rs`), as
+  `network_query` reads it. So metrics names no other program anywhere in its code, and a figure goes on for
+  as long as its place is there, whatever else the program changed.
+- **A program's own figures** come through the `figures` trait (`crates/traits/figures`), because what an answer
+  means is known where it is made. `src/looked.rs` asks each program that `landed` of the programs role names
+  since it looked last, one in each run, and every program the first time.
+- **What went silent** (`src/unread.rs`) metrics says itself, first in each round and before anything else is
+  read in it: a source that told in every round stands at one round.
+
+Everything a computer tells is a total since it began to count, which it says beside it (`began`). `Whose` in
+the contract says how the totals of several come together: `Its` is each computer's own; `Everyones` are parts
+of a whole, such as the queries each node answered, and are added up; `AnyOnes` are the same on every node,
+since every node runs the same blocks, so one tells them (`leads`) and another takes over once that one missed
+a round. A computer leads by telling them: one that has no node never does, nor one that held them back because
+another led as it looked, since its silence would read as a count that began anew.
+
+A placement tells only what is new, because an op's body stays in its block for good. A program of which
+nothing is new is named with no counts, which says that all of it stands as it did.
+
+## The round
+
+The scheduler begins a round every five minutes (`Work::Round`), which puts its number in `round`, and every
+placement follows that key, so all computers tell of the same five minutes with no clock of their own. A round
+that was refused books the next all the same. Where none is booked yet, a placement begins one as it starts, and
+so does `define`.
+
+Everything metrics does itself is a piece of `Work` that books the next one a block later: `Unread`, then a
+`Read` for each figure that this round has not asked for; `Changes`, then a `Look` for each program that
+changed; and once a day `Compare` for each shelf. So metrics asks one question in a block however many figures
+there are, and never holds one up as what it is there to show would. The scheduler tells of a piece that was
+refused (`WorkRefused`), and the work goes on past it: a figure whose reading broke off rests with the reason,
+since asked again it would break off again. Work needs nobody's leave, because a piece sent by a stranger does
+only what was due.
+
+## How it is kept
+
+A shelf holds what one teller says at once: a figure made of an answer, a computer, or for a program what its
+computers count together or alike. Each reading of a shelf is one row with all there has been until then at
+each of its places (`at/`), so what came between any two times is one row less the other, at the cost of two
+rows however long the time is, and a mean over a day is the sum of that day over its number and not a mean of
+means.
+
+What came since a teller said something last is told by two things, who it is and when its count `began`. The
+same count goes on, and what came is the difference. A count begun anew, as after a restart, came whole since
+then. Another teller, or the first one, has nothing to go on from: its first reading adds nothing, and the
+time before it is a gap. For a figure made of an answer nobody says when a count began, so one whose total fell
+goes on as if another teller had taken over, and says so in `trouble`.
+
+Each row begins with how many rounds were read until then, by which a span that was read in part is told from
+one that was read whole.
+
+Rows thin out as they age, and none is ever folded: each reading stays for two days, one an hour for ninety,
+one a day for good. A figure that ends leaves its shelf at once, and `Sweep` takes the rows out some at a time.
+
+A thing of a figure made of an answer is there until an answer is read that names it no more. Its place stays
+for when it comes back, and on a shelf of 500 a new thing takes the place of the one gone longest. A thing the
+computers count is gone once nothing came of it for eight days, such as an op a program no longer has.
+
+Once a day is over it is laid beside the day before and the same day a week before (`src/moved.rs`), over all
+shelves first to add up how much there was of each figure and then again to keep what moved, for eight days.
+
+## Rows
+
+| Table | Key → value |
+|---|---|
+| `round` | the round begun last, which the placements follow |
+| `leads` | the computer that tells what every node counts alike, and when it last did |
+| `last-number` | the number an account's figure got last |
+| `made/` | figure → `Made`: the program, the definition, whose it is, and why it is not read |
+| `of/` | (program, figure): the figures made of a program's answers |
+| `asked/`, `last-asked` | figure → the round it was asked for in last; one that rests has none |
+| `read/` | figure → when it was read well last; one its program's code says no more has none |
+| `looked`, `to-look-at/` | the height up to which changed programs are known, and those still to be asked |
+| `last-shelf`, `shelf/` | (sort, name) → shelf |
+| `places/` | shelf → its places in order: figure, thing, how their totals are kept and since when |
+| `on/` | (figure, shelf): the shelves a figure stands on |
+| `at/` | (shelf, round) → all there was at each place until then, packed |
+| `said/` | (shelf, teller) → what it said last, since when it counts, and what its answer left out |
+| `comparing`, `compared`, `moved/` | how far the day being laid beside others is, the last that was, and (day, largest first) → what moved |
+
+Nothing here is owned in the ownership program: who may change a figure is said in `src/figures.rs`. When a
+program is renamed, its figures and shelves go on under its new id, and what its own code says is called by that
+id from then on.

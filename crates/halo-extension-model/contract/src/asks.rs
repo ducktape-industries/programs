@@ -126,6 +126,14 @@ pub(crate) fn ways_in() -> Query {
     }
 }
 
+pub(crate) fn how_many_wait() -> Query {
+    Query::HowManyWait
+}
+
+pub(crate) fn in_short() -> Query {
+    Query::InShort { page: page() }
+}
+
 pub(crate) fn sign_in() -> Query {
     Query::SignIn {
         provider: "openai".into(),

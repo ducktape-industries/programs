@@ -1,0 +1,262 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "accounts": [
+    "Accounts",
+    "계정"
+  ],
+  "all_of_program": [
+    "All there is of {program}",
+    "{program}의 모든 숫자"
+  ],
+  "amount_a_day": [
+    "{amount} a day",
+    "하루 {amount}"
+  ],
+  "amount_a_week_before": [
+    "{amount} a week before",
+    "일주일 전 {amount}"
+  ],
+  "amount_at_when": [
+    "{amount}, {when}",
+    "{when}, {amount}"
+  ],
+  "amount_in_five_minutes": [
+    "{amount} in five minutes",
+    "5분 동안 {amount}"
+  ],
+  "amount_in_the_last_hour": [
+    "{amount} in the last hour",
+    "지난 한 시간 {amount}"
+  ],
+  "amount_over_the_last_day": [
+    "{amount} over the last day",
+    "하루 평균 {amount}"
+  ],
+  "amount_the_day_before": [
+    "{amount} the day before",
+    "그 전날 {amount}"
+  ],
+  "computers": [
+    "Computers",
+    "컴퓨터"
+  ],
+  "computers_count_it": [
+    "The network's computers count it by themselves.",
+    "네트워크의 컴퓨터가 스스로 셉니다."
+  ],
+  "did_not_read": [
+    "This did not read: {why}.",
+    "읽지 못했습니다: {why}."
+  ],
+  "each_point_is_a_day": [
+    "Each point is a day.",
+    "점 하나가 하루입니다."
+  ],
+  "each_point_is_an_hour": [
+    "Each point is an hour.",
+    "점 하나가 한 시간입니다."
+  ],
+  "each_point_is_five_minutes": [
+    "Each point is five minutes.",
+    "점 하나가 5분입니다."
+  ],
+  "each_point_is_six_hours": [
+    "Each point is six hours.",
+    "점 하나가 여섯 시간입니다."
+  ],
+  "figure": [
+    "Figure",
+    "숫자"
+  ],
+  "figures": [
+    "Figures",
+    "숫자"
+  ],
+  "first_counts_come_in_five_minutes": [
+    "The first counts come within five minutes.",
+    "5분 안에 처음 센 값이 들어옵니다."
+  ],
+  "how_far_back": [
+    "How far back",
+    "얼마나 거슬러 볼지"
+  ],
+  "it_ended_or_never_was": [
+    "It ended, or there never was one by this name.",
+    "끝난 숫자이거나, 이런 이름의 숫자가 없습니다."
+  ],
+  "it_shows_once_there_is_one": [
+    "Each shows here once there is one.",
+    "생기면 여기에 하나씩 나옵니다."
+  ],
+  "last_day": [
+    "Last day",
+    "지난 하루"
+  ],
+  "last_five_minutes": [
+    "Last five minutes",
+    "지난 5분"
+  ],
+  "last_hour": [
+    "Last hour",
+    "지난 한 시간"
+  ],
+  "may_not_be_all_there_is": [
+    "What it is read from may not be all there is.",
+    "읽은 목록이 전부가 아닐 수도 있습니다."
+  ],
+  "metrics": [
+    "Metrics",
+    "메트릭스"
+  ],
+  "metrics_counts_it": [
+    "Metrics counts it of its own reading.",
+    "메트릭스가 자기가 읽은 때를 셉니다."
+  ],
+  "most_at_when": [
+    "Most {amount}, {when}",
+    "가장 많을 때 {amount}, {when}"
+  ],
+  "moved_yesterday": [
+    "Moved yesterday",
+    "어제 달라진 것"
+  ],
+  "ninety_days": [
+    "90 days",
+    "90일"
+  ],
+  "no_such_figure": [
+    "No such figure",
+    "없는 숫자입니다"
+  ],
+  "not_read_since_why": [
+    "Not read since {when}: {why}.",
+    "{when}부터 읽지 못합니다: {why}."
+  ],
+  "nothing_found": [
+    "Nothing found",
+    "찾은 것이 없습니다"
+  ],
+  "nothing_is_counted_yet": [
+    "Nothing is counted yet",
+    "아직 센 것이 없습니다"
+  ],
+  "nothing_is_known_of_it": [
+    "Nothing is known of it",
+    "아는 것이 없습니다"
+  ],
+  "nothing_is_there_now": [
+    "Nothing is there now",
+    "지금은 아무것도 없습니다"
+  ],
+  "nothing_moved_far": [
+    "Nothing moved far yesterday",
+    "어제 크게 달라진 것이 없습니다"
+  ],
+  "nothing_was_read_in_that_time": [
+    "Nothing was read in that time.",
+    "그동안 읽은 값이 없습니다."
+  ],
+  "now": [
+    "Now",
+    "지금"
+  ],
+  "number_days": [
+    "{number} days",
+    "{number}일"
+  ],
+  "number_hours": [
+    "{number} h",
+    "{number}시간"
+  ],
+  "number_minutes": [
+    "{number} min",
+    "{number}분"
+  ],
+  "number_ms": [
+    "{number} ms",
+    "{number}ms"
+  ],
+  "number_seconds": [
+    "{number} s",
+    "{number}초"
+  ],
+  "one_year": [
+    "A year",
+    "1년"
+  ],
+  "program_has_figures_once_it_runs": [
+    "A program has figures from its first five minutes on.",
+    "프로그램이 돌기 시작하고 5분이 지나면 숫자가 생깁니다."
+  ],
+  "program_says_it": [
+    "{program} says it of itself.",
+    "{program, particle, 이/가} 스스로 말하는 숫자입니다."
+  ],
+  "programs": [
+    "Programs",
+    "프로그램"
+  ],
+  "read_so_since": [
+    "It is read as it is now since {when}.",
+    "{when}부터 지금처럼 읽습니다."
+  ],
+  "reading": [
+    "Reading",
+    "읽는 중"
+  ],
+  "same_day_a_week_before": [
+    "Same day, a week before",
+    "일주일 전 하루"
+  ],
+  "search_metrics": [
+    "Search",
+    "찾기"
+  ],
+  "try_part_of_its_name": [
+    "Try a part of its name.",
+    "이름의 일부로 찾아 보세요."
+  ],
+  "two_days": [
+    "2 days",
+    "이틀"
+  ],
+  "two_weeks": [
+    "2 weeks",
+    "2주"
+  ],
+  "what_it_answers": [
+    "What it answers",
+    "이 프로그램이 답한 것"
+  ],
+  "what_it_is": [
+    "How the network, each program and each computer are doing and went: ops, time, rows, queries, and what a program says of itself, read every five minutes.",
+    "네트워크와 프로그램과 컴퓨터가 지금 어떻고 그동안 어땠는지: 동작, 걸린 시간, 줄, 질문, 그리고 프로그램이 스스로 말하는 숫자를 5분마다 읽어 둡니다."
+  ],
+  "what_moved_most_from_to": [
+    "What was furthest from the day before and the week before, from {from} to {to}.",
+    "{from}부터 {to}까지, 그 전날과 일주일 전에서 가장 멀어진 것부터입니다."
+  ],
+  "what_moved_shows_after_two_days": [
+    "What was far from the day before shows here, once there are two whole days.",
+    "온전한 이틀이 쌓이면, 전날과 크게 다른 것이 여기에 나옵니다."
+  ],
+  "what_the_list_is_of": [
+    "What the list is of",
+    "목록에 보일 것"
+  ],
+  "who_made_it_of_what_program_answers": [
+    "{who} made it of what {program} answers.",
+    "{who, particle, 이/가} {program}의 답으로 만들었습니다."
+  ],
+  "whole_network": [
+    "The whole network",
+    "네트워크 전체"
+  ],
+  "whole_program": [
+    "The whole program",
+    "프로그램 전체"
+  ]
+}

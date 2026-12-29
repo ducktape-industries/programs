@@ -121,6 +121,25 @@
       }
     ],
     [
+      "Asks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "went",
+                "Tally"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hears",
       {
         "enum": {
@@ -378,6 +397,19 @@
       }
     ],
     [
+      "Open<Asks>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Newest>",
       {
         "sequence": {
@@ -443,6 +475,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Asks>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Asks>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -538,8 +593,28 @@
               2,
               "Newest",
               "Query__Newest"
+            ],
+            [
+              3,
+              "Asks",
+              "Query__Asks"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Asks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -616,8 +691,25 @@
               2,
               "Newest",
               "Reply__Newest"
+            ],
+            [
+              3,
+              "Asks",
+              "Reply__Asks"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Asks>>"
+            ]
+          }
         }
       }
     ],
@@ -771,8 +863,47 @@
                 "Newest"
               ],
               [
+                "open/",
+                "()"
+              ],
+              [
+                "went/",
+                "Tally"
+              ],
+              [
                 "program-name/",
                 "Name"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tally",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asked",
+                "u64"
+              ],
+              [
+                "started",
+                "u64"
+              ],
+              [
+                "ended",
+                "u64"
+              ],
+              [
+                "errored",
+                "u64"
+              ],
+              [
+                "withdrawn",
+                "u64"
               ]
             ]
           }
@@ -788,6 +919,11 @@
             [
               6476146019307524706,
               "subscriptions",
+              "()"
+            ],
+            [
+              7013947173763757255,
+              "figures",
               "()"
             ]
           ]
@@ -810,6 +946,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<Open<Asks>>",
+      {
+        "sequence": {
+          "elements": "Open<Asks>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

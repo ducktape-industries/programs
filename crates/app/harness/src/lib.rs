@@ -28,6 +28,7 @@ mod earlier_calls;
 mod extensions;
 mod external;
 mod failures;
+mod figures;
 mod foreseen;
 mod gate;
 mod gateways;
@@ -118,6 +119,8 @@ mod waits;
 mod wakes;
 mod watches;
 mod wire;
+
+sentence::sentences!();
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};

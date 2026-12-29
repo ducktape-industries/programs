@@ -53,7 +53,7 @@ impl Program for Harness {
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Harness: subscriber_trait, notifier_trait));
+        Some(::program::implements!(Harness: subscriber_trait, notifier_trait, figures_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -388,6 +388,9 @@ impl Harness {
             Query::ReplyForming { thread } => {
                 Ok(Reply::ReplyForming(crate::replies::forming(ctx, thread)?))
             }
+            Query::UsageTotals { page } => Ok(Reply::UsageTotals(crate::usage::totals::totals(
+                ctx, &page,
+            )?)),
             Query::LiveFeeds { conversations } => Ok(Reply::LiveFeeds(crate::heard_live::feeds(
                 ctx,
                 sight,

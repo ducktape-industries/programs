@@ -1,5 +1,16 @@
 {
-  "a_network_may_word": {},
+  "a_network_may_word": {
+    "account_answers": "Answers from an AI account",
+    "account_answers_means": "How many answers came from each AI account.",
+    "account_refusals": "AI account refusals",
+    "account_refusals_means": "How many times each AI account's provider refused it because a limit was reached.",
+    "account_states": "States of an AI account",
+    "account_used": "AI accounts used up",
+    "account_used_means": "How much of each AI account is used, of the limit it reaches first.",
+    "ai_accounts_means": "How many of the AI accounts stand how: ready, full until a window fills again, signed out or never working.",
+    "calls_waiting": "Model calls that wait",
+    "calls_waiting_means": "How many calls to an AI model wait for an account that can take them."
+  },
   "no_network_may_word": {
     "ai_accounts": "AI accounts",
     "api_key": "{brand} API key",

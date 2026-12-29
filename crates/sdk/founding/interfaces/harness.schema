@@ -992,6 +992,37 @@
       }
     ],
     [
+      "AskedOfAModel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answers",
+                "u64"
+              ],
+              [
+                "failed",
+                "u64"
+              ],
+              [
+                "usage",
+                "Usage"
+              ],
+              [
+                "timed",
+                "u64"
+              ],
+              [
+                "took_us",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AskedWith",
       {
         "struct": {
@@ -8034,6 +8065,19 @@
       }
     ],
     [
+      "Open<UsageTotal>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<WorkNow>",
       {
         "sequence": {
@@ -11042,6 +11086,25 @@
       }
     ],
     [
+      "PageRows<Open<UsageTotal>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<UsageTotal>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<WorkNow>>",
       {
         "struct": {
@@ -12698,6 +12761,11 @@
               137,
               "ReplyForming",
               "Query__ReplyForming"
+            ],
+            [
+              138,
+              "UsageTotals",
+              "Query__UsageTotals"
             ]
           ]
         }
@@ -14579,6 +14647,21 @@
       }
     ],
     [
+      "Query__UsageTotals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__WaitsOnProvider",
       {
         "struct": {
@@ -15451,6 +15534,11 @@
               118,
               "ReplyForming",
               "Reply__ReplyForming"
+            ],
+            [
+              119,
+              "UsageTotals",
+              "Reply__UsageTotals"
             ]
           ]
         }
@@ -16495,6 +16583,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ThreadHour>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageTotals",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<UsageTotal>>"
             ]
           }
         }
@@ -19289,6 +19389,10 @@
                 "Unsummed"
               ],
               [
+                "usage-total/",
+                "AskedOfAModel"
+              ],
+              [
                 "by-channel-indexed",
                 "Vec<u8>"
               ],
@@ -20750,6 +20854,11 @@
               7656384791027928253,
               "notifier",
               "()"
+            ],
+            [
+              7013947173763757255,
+              "figures",
+              "()"
             ]
           ]
         }
@@ -21962,6 +22071,25 @@
       }
     ],
     [
+      "UsageTotal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "String"
+              ],
+              [
+                "asked",
+                "AskedOfAModel"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(String, BlobId)>",
       {
         "sequence": {
@@ -22655,6 +22783,19 @@
       {
         "sequence": {
           "elements": "Open<TurnNow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<UsageTotal>>",
+      {
+        "sequence": {
+          "elements": "Open<UsageTotal>",
           "length_range": {
             "end": 4294967295,
             "start": 0

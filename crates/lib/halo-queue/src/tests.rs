@@ -485,6 +485,11 @@ fn an_unanswered_request_expires_by_its_own_run_alone() {
     assert!(pending_ids(&chain).is_empty());
 }
 
+fn how_many_wait(chain: &MockChain) -> u64 {
+    let ctx = chain.host(WORKER).query(chain.env(WORKER));
+    crate::how_many_wait(&ctx).unwrap()
+}
+
 fn queued(chain: &MockChain, wait: Option<u64>, unclaimed: Option<u64>) {
     let queued = Queue {
         ask: b"work".to_vec(),
@@ -528,6 +533,27 @@ fn a_queued_request_waits_for_a_placed_node_to_claim_it_and_expires_from_the_cla
     chain.at(7, 0);
     let [expired] = asker(&chain).0.try_into().unwrap();
     assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+}
+
+#[test]
+fn how_many_wait_is_kept_as_each_comes_goes_and_comes_back() {
+    let chain = chain();
+    assert_eq!(how_many_wait(&chain), 0);
+    queued(&chain, None, None);
+    queued(&chain, None, None);
+    assert_eq!(how_many_wait(&chain), 2);
+    counts_anew(&chain.host(WORKER).exec(chain.env(WORKER)));
+    assert_eq!(how_many_wait(&chain), 2, "older code kept no count");
+    chain.at(3, 0);
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    assert_eq!(how_many_wait(&chain), 1);
+    chain.at(4, 0);
+    let told = Work::Requeue {
+        id: 1,
+        told: Vec::new(),
+    };
+    work(&chain, NODE, &told).unwrap();
+    assert_eq!(how_many_wait(&chain), 2);
 }
 
 #[test]

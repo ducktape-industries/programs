@@ -8,6 +8,7 @@ mod evidence;
 mod examples;
 pub mod feed;
 pub mod handed;
+mod in_short;
 pub mod login;
 pub mod on_chain;
 pub mod sign_in;
@@ -24,9 +25,10 @@ pub use evidence::*;
 pub use halo_queue::{
     Answer, CUT, Call, Delivery, End, Event, NODE_LOST, OpenCall, Queued, REJOINED, Row, WITHDRAWN,
 };
+pub use in_short::{AccountInShort, Standing};
 pub use standstill::{LimitReached, OutOfUse, Standstill};
 pub use status::AccountStatus;
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/model";
 
@@ -483,6 +485,12 @@ pub enum Query {
         state: String,
         nonce: String,
     },
+    #[ask(Reply::InShort(PageRows<Open<crate::AccountInShort>>))]
+    #[tool_query(description = "Each account in one line of plain values: how it stands (full is ready and refused until a window is full again), how much is used of the window it runs out of first, in millionths, when that one is full again, in Unix milliseconds, and how many answers and refusals there have been of it. What a figure of the accounts is read from; Status says all there is of each. A page at a time.", example = crate::asks::in_short)]
+    InShort { page: PageRequest },
+    #[ask(Reply::HowManyWait(u64))]
+    #[tool_query(description = "How many calls no computer has yet, however many that is. Queued answers them.", example = crate::asks::how_many_wait)]
+    HowManyWait,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -518,6 +526,8 @@ pub enum Reply {
     LiveFeed(Option<crate::feed::LiveFeed>),
     MayHear(Option<abi::Scheme>),
     SignIn(Option<crate::sign_in::Opening>),
+    InShort(PageRows<Open<AccountInShort>>),
+    HowManyWait(u64),
 }
 
 pub struct Contract;

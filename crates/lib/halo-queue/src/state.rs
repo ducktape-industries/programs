@@ -41,6 +41,7 @@ pub(crate) const REQUESTS: Map<u64, Stored> = Map::new("queue/request/");
 pub(crate) const QUEUED: Map<u64, Waiting> = Map::new("queue/queued/");
 pub(crate) const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
 pub(crate) const COUNT: Item<u64> = Item::new("queue/count");
+pub(crate) const WAIT: Item<u64> = Item::new("queue/wait");
 pub(crate) const STREAMS: Map<u64, Stream> = Map::new("queue/stream/");
 pub(crate) const EARLY: Map<(u64, u64), Vec<u8>> = Map::new("queue/early/");
 pub(crate) const EXPIRIES: Map<u64, u64> = Map::new("queue/expiry/");
@@ -54,6 +55,7 @@ pub const TABLES: &[Table] = &[
     QUEUED.table(),
     ASSIGNED.table(),
     COUNT.table(),
+    WAIT.table(),
     STREAMS.table(),
     EARLY.table(),
     EXPIRIES.table(),

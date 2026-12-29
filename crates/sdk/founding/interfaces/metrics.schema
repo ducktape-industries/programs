@@ -1,0 +1,2790 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/metrics>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, u128)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u128"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, u64, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u64",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Vec<u8>, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
+      "(u32, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
+      "BTreeMap<String, u128>",
+      {
+        "sequence": {
+          "elements": "(String, u128)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Changed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Comparing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "u32"
+              ],
+              [
+                "is_weighed",
+                "bool"
+              ],
+              [
+                "last",
+                "u32"
+              ],
+              [
+                "wholes",
+                "BTreeMap<String, u128>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Count",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "Counted"
+              ],
+              [
+                "total",
+                "u64"
+              ],
+              [
+                "per",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Counted",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "BlockPace",
+              "Counted__BlockPace"
+            ],
+            [
+              1,
+              "BlockBehind",
+              "Counted__BlockBehind"
+            ],
+            [
+              2,
+              "BlockWork",
+              "Counted__BlockWork"
+            ],
+            [
+              3,
+              "SignedBehind",
+              "Counted__SignedBehind"
+            ],
+            [
+              4,
+              "DiskFree",
+              "Counted__DiskFree"
+            ],
+            [
+              5,
+              "BlobsKept",
+              "Counted__BlobsKept"
+            ],
+            [
+              6,
+              "BlobsLeft",
+              "Counted__BlobsLeft"
+            ],
+            [
+              7,
+              "OpenAsks",
+              "Counted__OpenAsks"
+            ],
+            [
+              8,
+              "BlockTime",
+              "Counted__BlockTime"
+            ],
+            [
+              9,
+              "StateTime",
+              "Counted__StateTime"
+            ],
+            [
+              10,
+              "Stored",
+              "Counted__Stored"
+            ],
+            [
+              11,
+              "Rows",
+              "Counted__Rows"
+            ],
+            [
+              12,
+              "Ops",
+              "Counted__Ops"
+            ],
+            [
+              13,
+              "OpsRefused",
+              "Counted__OpsRefused"
+            ],
+            [
+              14,
+              "OpTime",
+              "Counted__OpTime"
+            ],
+            [
+              15,
+              "RowsAdded",
+              "Counted__RowsAdded"
+            ],
+            [
+              16,
+              "RowsWritten",
+              "Counted__RowsWritten"
+            ],
+            [
+              17,
+              "RowsDeleted",
+              "Counted__RowsDeleted"
+            ],
+            [
+              18,
+              "Queries",
+              "Counted__Queries"
+            ],
+            [
+              19,
+              "QueriesCut",
+              "Counted__QueriesCut"
+            ],
+            [
+              20,
+              "QueryTime",
+              "Counted__QueryTime"
+            ],
+            [
+              21,
+              "Memory",
+              "Counted__Memory"
+            ],
+            [
+              22,
+              "PlacedRuns",
+              "Counted__PlacedRuns"
+            ],
+            [
+              23,
+              "PlacedRefused",
+              "Counted__PlacedRefused"
+            ],
+            [
+              24,
+              "Links",
+              "Counted__Links"
+            ],
+            [
+              25,
+              "LinksRelayed",
+              "Counted__LinksRelayed"
+            ],
+            [
+              26,
+              "LinksLost",
+              "Counted__LinksLost"
+            ],
+            [
+              27,
+              "WriteTime",
+              "Counted__WriteTime"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Counted__BlobsKept",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__BlobsLeft",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__BlockBehind",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__BlockPace",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__BlockTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__BlockWork",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__DiskFree",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__Links",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__LinksLost",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__LinksRelayed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__Memory",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__OpTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__OpenAsks",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__Ops",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__OpsRefused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__PlacedRefused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__PlacedRuns",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__Queries",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__QueriesCut",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__QueryTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__Rows",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__RowsAdded",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__RowsDeleted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__RowsWritten",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__SignedBehind",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__StateTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__Stored",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__WriteTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "began",
+                "u64"
+              ],
+              [
+                "told",
+                "Vec<Told>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Definition",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "meaning",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Tongue>"
+              ],
+              [
+                "unit",
+                "Unit"
+              ],
+              [
+                "of",
+                "Of"
+              ],
+              [
+                "takes",
+                "Takes"
+              ],
+              [
+                "source",
+                "Source"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Figure",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "meaning",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Tongue>"
+              ],
+              [
+                "unit",
+                "Unit"
+              ],
+              [
+                "of",
+                "Of"
+              ],
+              [
+                "takes",
+                "Takes"
+              ],
+              [
+                "from",
+                "From"
+              ],
+              [
+                "trouble",
+                "Option<Trouble>"
+              ],
+              [
+                "changed",
+                "Option<Changed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Computers",
+              "From__Computers"
+            ],
+            [
+              1,
+              "Asked",
+              "From__Asked"
+            ],
+            [
+              2,
+              "Rounds",
+              "From__Rounds"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "From__Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "source",
+                "Source"
+              ],
+              [
+                "maker",
+                "Maker"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "is_whole",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From__Computers",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "From__Rounds",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Keeps",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Standing",
+              "Keeps__Standing"
+            ],
+            [
+              1,
+              "Growing",
+              "Keeps__Growing"
+            ],
+            [
+              2,
+              "Mean",
+              "Keeps__Mean"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Keeps__Growing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Keeps__Mean",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Keeps__Standing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Named>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Line",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "series",
+                "Series"
+              ],
+              [
+                "values",
+                "Vec<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Made",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "definition",
+                "Definition"
+              ],
+              [
+                "maker",
+                "Maker"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "changed",
+                "Option<Changed>"
+              ],
+              [
+                "trouble",
+                "Option<Trouble>"
+              ],
+              [
+                "is_whole",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Maker",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Program",
+              "Maker__Program"
+            ],
+            [
+              1,
+              "Account",
+              "Maker__Account"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Maker__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Maker__Program",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "series",
+                "Series"
+              ],
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "value",
+                "u64"
+              ],
+              [
+                "day_before",
+                "Option<u64>"
+              ],
+              [
+                "week_before",
+                "Option<u64>"
+              ],
+              [
+                "change",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tag",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Of",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Network",
+              "Of__Network"
+            ],
+            [
+              1,
+              "Programs",
+              "Of__Programs"
+            ],
+            [
+              2,
+              "Parts",
+              "Of__Parts"
+            ],
+            [
+              3,
+              "Accounts",
+              "Of__Accounts"
+            ],
+            [
+              4,
+              "Computers",
+              "Of__Computers"
+            ],
+            [
+              5,
+              "Things",
+              "Of__Things"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Of__Accounts",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Computers",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Network",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Parts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Kind"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Of__Programs",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Of__Things",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Kind"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Define",
+              "Op__Define"
+            ],
+            [
+              1,
+              "Reword",
+              "Op__Reword"
+            ],
+            [
+              2,
+              "Mend",
+              "Op__Mend"
+            ],
+            [
+              3,
+              "End",
+              "Op__End"
+            ],
+            [
+              4,
+              "Work",
+              "Op__Work"
+            ],
+            [
+              5,
+              "WorkRefused",
+              "Op__WorkRefused"
+            ],
+            [
+              6,
+              "Tell",
+              "Op__Tell"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Define",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "figure",
+                "Definition"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Mend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "source",
+                "Source"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Reword",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "meaning",
+                "String"
+              ],
+              [
+                "also",
+                "Vec<Tongue>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Tell",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Option<Counts>"
+              ],
+              [
+                "halo",
+                "Option<Counts>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Work",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "work",
+                "Work"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WorkRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "work",
+                "Work"
+              ],
+              [
+                "refused",
+                "RunRefused"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Figure>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Moved>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Standing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Tried>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Changed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Changed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Counts>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Counts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Figure>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Figure>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Trouble>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Trouble"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Figure>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Figure>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Moved>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Moved>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Standing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Standing>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "thing",
+                "String"
+              ],
+              [
+                "keeps",
+                "Keeps"
+              ],
+              [
+                "from",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Figures",
+              "Query__Figures"
+            ],
+            [
+              1,
+              "Figure",
+              "Query__Figure"
+            ],
+            [
+              2,
+              "Standings",
+              "Query__Standings"
+            ],
+            [
+              3,
+              "Program",
+              "Query__Program"
+            ],
+            [
+              4,
+              "Lines",
+              "Query__Lines"
+            ],
+            [
+              5,
+              "Moved",
+              "Query__Moved"
+            ],
+            [
+              6,
+              "Try",
+              "Query__Try"
+            ],
+            [
+              7,
+              "LinkPreviews",
+              "Query__LinkPreviews"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Figure",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Figures",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "series",
+                "Vec<Series>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "step",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Program",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Standings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "things",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Try",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "figure",
+                "Definition"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Figures",
+              "Reply__Figures"
+            ],
+            [
+              1,
+              "Figure",
+              "Reply__Figure"
+            ],
+            [
+              2,
+              "Standings",
+              "Reply__Standings"
+            ],
+            [
+              3,
+              "Lines",
+              "Reply__Lines"
+            ],
+            [
+              4,
+              "Moved",
+              "Reply__Moved"
+            ],
+            [
+              5,
+              "Tried",
+              "Reply__Tried"
+            ],
+            [
+              6,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Figure",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Figure>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Figures",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Figure>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lines",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Line>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Moved",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Moved>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Standings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Standing>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tried",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Tried>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Define",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slot",
+                "u32"
+              ],
+              [
+                "by",
+                "Vec<u8>"
+              ],
+              [
+                "began",
+                "u64"
+              ],
+              [
+                "totals",
+                "Vec<u8>"
+              ],
+              [
+                "gone",
+                "Vec<(u32, u32)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Series",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "thing",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Source",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "String"
+              ],
+              [
+                "at",
+                "String"
+              ],
+              [
+                "thing",
+                "Option<String>"
+              ],
+              [
+                "per",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "series",
+                "Series"
+              ],
+              [
+                "read",
+                "u64"
+              ],
+              [
+                "newest",
+                "Option<u64>"
+              ],
+              [
+                "hour",
+                "Option<u64>"
+              ],
+              [
+                "hour_a_week_before",
+                "Option<u64>"
+              ],
+              [
+                "day",
+                "Option<u64>"
+              ],
+              [
+                "day_a_week_before",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/metrics>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/metrics>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/metrics>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "round",
+                "u32"
+              ],
+              [
+                "leads",
+                "(Vec<u8>, u32)"
+              ],
+              [
+                "last-number",
+                "u32"
+              ],
+              [
+                "made/",
+                "Made"
+              ],
+              [
+                "of/",
+                "()"
+              ],
+              [
+                "asked/",
+                "u32"
+              ],
+              [
+                "last-asked",
+                "String"
+              ],
+              [
+                "read/",
+                "u32"
+              ],
+              [
+                "looked",
+                "u64"
+              ],
+              [
+                "to-look-at/",
+                "()"
+              ],
+              [
+                "last-shelf",
+                "u32"
+              ],
+              [
+                "shelf/",
+                "u32"
+              ],
+              [
+                "places/",
+                "Vec<Place>"
+              ],
+              [
+                "on/",
+                "()"
+              ],
+              [
+                "at/",
+                "Vec<u8>"
+              ],
+              [
+                "said/",
+                "Said"
+              ],
+              [
+                "comparing",
+                "Comparing"
+              ],
+              [
+                "compared",
+                "u32"
+              ],
+              [
+                "moved/",
+                "Moved"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Takes",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Standing",
+              "Takes__Standing"
+            ],
+            [
+              1,
+              "Growing",
+              "Takes__Growing"
+            ],
+            [
+              2,
+              "Mean",
+              "Takes__Mean"
+            ],
+            [
+              3,
+              "Since",
+              "Takes__Since"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Takes__Growing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Takes__Mean",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Takes__Since",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Takes__Standing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "Option<String>"
+              ],
+              [
+                "part",
+                "Option<String>"
+              ],
+              [
+                "counts",
+                "Vec<Count>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tongue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tag",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "meaning",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "values",
+                "Vec<(String, u64, Option<u64>)>"
+              ],
+              [
+                "is_whole",
+                "bool"
+              ],
+              [
+                "trouble",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Trouble",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "is_resting",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unit",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Count",
+              "Unit__Count"
+            ],
+            [
+              1,
+              "Millionths",
+              "Unit__Millionths"
+            ],
+            [
+              2,
+              "Microseconds",
+              "Unit__Microseconds"
+            ],
+            [
+              3,
+              "Bytes",
+              "Unit__Bytes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unit__Bytes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unit__Count",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unit__Microseconds",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unit__Millionths",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<(String, u64, Option<u64>)>",
+      {
+        "sequence": {
+          "elements": "(String, u64, Option<u64>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, u32)>",
+      {
+        "sequence": {
+          "elements": "(u32, u32)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Count>",
+      {
+        "sequence": {
+          "elements": "Count",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Line>",
+      {
+        "sequence": {
+          "elements": "Line",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Named>",
+      {
+        "sequence": {
+          "elements": "Named",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Figure>>",
+      {
+        "sequence": {
+          "elements": "Open<Figure>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Moved>>",
+      {
+        "sequence": {
+          "elements": "Open<Moved>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Standing>>",
+      {
+        "sequence": {
+          "elements": "Open<Standing>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<u64>>",
+      {
+        "sequence": {
+          "elements": "Option<u64>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Place>",
+      {
+        "sequence": {
+          "elements": "Place",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Series>",
+      {
+        "sequence": {
+          "elements": "Series",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Told>",
+      {
+        "sequence": {
+          "elements": "Told",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Tongue>",
+      {
+        "sequence": {
+          "elements": "Tongue",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Work",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Round",
+              "Work__Round"
+            ],
+            [
+              1,
+              "Unread",
+              "Work__Unread"
+            ],
+            [
+              2,
+              "Read",
+              "Work__Read"
+            ],
+            [
+              3,
+              "Changes",
+              "Work__Changes"
+            ],
+            [
+              4,
+              "Look",
+              "Work__Look"
+            ],
+            [
+              5,
+              "Compare",
+              "Work__Compare"
+            ],
+            [
+              6,
+              "Sweep",
+              "Work__Sweep"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Work__Changes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Work__Compare",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Work__Look",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "round",
+                "u32"
+              ],
+              [
+                "figure",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work__Round",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Work__Sweep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "shelf",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Work__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "round",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u128",
+      {
+        "primitive": 16
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

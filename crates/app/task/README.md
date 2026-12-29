@@ -377,6 +377,9 @@ the press an answer recommended has and the one that clears it. The sidebar foll
 answered or cleared has left it. The role asks both of task by the `notifier` trait, as of every
 program that reports to it, and task says that it is one as its code is upgraded, before it reports anything.
 
+How many tasks stand at each status (`Counts`) is the figure task says of itself (`figures.rs`, the `figures` trait),
+for a network that keeps figures over time.
+
 ## What it hears
 
 Task hears through the subscriptions role (`crates/app/subscriptions`): each program announces what happens at its own addresses, and task subscribes to the paths its open tasks' links name (`kl/`), to what is said at each place they name (under the `messaging` role, whichever program fills it as something is said) and, at init and as its code is upgraded (once the program at the role has landed, where both come together), to every task's own conversation (the path of the `task` kind at whichever program fills the `messaging` role as something is said there). Each activity handed to it (`Announced`) reaches the open tasks listening at its address or above it, and those listening at an address it names as related (forge relates a check to the changes its commit headed, so a task linking a change hears that change's checks). Each such task gets one `Happened { link, happened: Announced { address, kind, text, settles, asks, event } }` step stamped with the activity's `by`; one in a task's own conversation has `link` none. An activity with no `by` that neither settles nor asks is no step, so the notices task posts never come back as steps. Edits, deletes and reactions are not announced.

@@ -1,0 +1,7 @@
+{
+  "a_network_may_word": {
+    "runs_waiting": "Runs that wait",
+    "runs_waiting_means": "How many builds and test runs wait for a computer with room."
+  },
+  "no_network_may_word": {}
+}

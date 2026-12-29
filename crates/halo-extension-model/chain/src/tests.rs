@@ -1879,6 +1879,8 @@ fn query_and_reply_variants_only_append() {
         "LiveFeed",
         "MayHear",
         "SignIn",
+        "InShort",
+        "HowManyWait",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

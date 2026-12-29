@@ -27,7 +27,7 @@ use crate::{
 };
 
 mod coded;
-pub use coded::interface_code;
+pub use coded::{code_with, interface_code};
 mod kept;
 pub(crate) use kept::Blobs;
 pub use kept::{Kept, Rows};

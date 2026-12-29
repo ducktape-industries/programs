@@ -1,12 +1,12 @@
-//! Every table subscriptions keeps: each subscription, each delivery until its reply, what each
-//! subscriber refused, and each account's newest activity, for anyone and for each reader of those only
-//! some may read. A program is kept under the first id it had here, in an address too.
+//! Every table subscriptions keeps: subscriptions, each delivery until its reply and what was refused, each
+//! account's newest activity, for anyone and for each reader of those only some may read, and what was asked
+//! of each program. A program is kept under the first id it had here, in an address too.
 use ::program::ProgramId;
 use abi::AccountNumber;
 use store::{Item, Map, Renamed, Set};
 use subscriptions_trait::Hears;
 
-use crate::{Announcement, Newest, Undelivered};
+use crate::{Announcement, Newest, Tally, Undelivered};
 
 type Reader = AccountNumber;
 type Role = String;
@@ -27,6 +27,9 @@ pub const NEWEST: Map<u64, Newest> = Map::new("newest/");
 pub const NEWEST_OF: Map<AccountNumber, u64> = Map::new("newest-of/");
 pub const NEWEST_TO: Map<(Reader, AccountNumber), Newest> = Map::new("newest-to/");
 
+pub const OPEN: Set<String> = Set::new("open/");
+pub const WENT: Map<ProgramId, Tally> = Map::new("went/");
+
 pub const NAMES: Renamed = Renamed::new("program-name/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
@@ -40,5 +43,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     NEWEST.table(),
     NEWEST_OF.table(),
     NEWEST_TO.table(),
+    OPEN.table(),
+    WENT.table(),
     NAMES.table(),
 ];

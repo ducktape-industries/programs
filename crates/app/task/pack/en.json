@@ -1,5 +1,9 @@
 {
-  "a_network_may_word": {},
+  "a_network_may_word": {
+    "task_statuses": "Task statuses",
+    "tasks_by_status": "Tasks",
+    "tasks_by_status_means": "How many tasks stand at each status."
+  },
   "no_network_may_word": {
     "agents": "Agents",
     "count_done": "{count} done",

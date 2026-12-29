@@ -248,6 +248,19 @@ impl World {
         page.items
     }
 
+    fn went(&self, went: Went, address: &str) {
+        let announced = went.at(address.into(), "a build".into());
+        self.send(FORGE, Op::Announce(announced)).unwrap();
+    }
+
+    fn asked_of(&self) -> Vec<Asks> {
+        let page = PageRequest::default();
+        let Reply::Asks(page) = self.chain.query(PROGRAM, &Query::Asks { page }).unwrap() else {
+            panic!("Asks answers Asks");
+        };
+        page.items.iter().map(|asks| asks.read().unwrap()).collect()
+    }
+
     fn undelivered(&self, subscriber: &str) -> Vec<Undelivered> {
         let asked = Query::Undelivered {
             subscriber: subscriber.into(),
@@ -777,4 +790,38 @@ fn the_ops_and_queries_are_the_roles_own() {
     for (ours, the_roles) in pairs {
         assert_eq!(ours, the_roles);
     }
+}
+
+#[test]
+fn what_was_asked_of_a_program_adds_up_by_how_it_went() {
+    let mut world = world();
+    let went = |went: Went, n: u8| world.went(went, &format!("forge/build/{n}"));
+    went(Went::Ended, 9);
+    assert_eq!(world.asked_of(), [], "nothing was asked of it yet");
+    went(Went::Asked, 1);
+    went(Went::Asked, 2);
+    went(Went::Asked, 3);
+    went(Went::Started, 1);
+    went(Went::Ended, 1);
+    went(Went::Errored, 2);
+    went(Went::Withdrawn, 3);
+    went(Went::Ended, 1);
+    went(Went::Ended, 9);
+    world.announce(CHANGE, &[]).unwrap();
+    let went = Tally {
+        asked: 3,
+        started: 1,
+        ended: 1,
+        errored: 1,
+        withdrawn: 1,
+    };
+    let of = |program: &str| Asks {
+        program: program.into(),
+        went,
+    };
+    assert_eq!(world.asked_of(), [of(FORGE)]);
+    world.chain.seat::<Standin>("o/forge");
+    world.chain.register("o/forge", 51);
+    world.chain.rename(FORGE, "o/forge").unwrap();
+    assert_eq!(world.asked_of(), [of("o/forge")]);
 }

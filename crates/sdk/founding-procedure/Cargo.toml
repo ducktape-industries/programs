@@ -28,6 +28,7 @@ halo-contract = { path = "../../system/halo/contract" }
 halo-extension-workspace-contract = { path = "../../halo-extension-workspace/contract" }
 harness-contract = { path = "../../app/harness/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+metrics-contract = { path = "../../app/metrics/contract" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 model-wire = { path = "../../lib/model-wire" }
 ownership-contract = { path = "../../system/ownership/contract" }

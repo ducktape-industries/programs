@@ -113,7 +113,7 @@ profile pasta /usr/bin/pasta{,.avx2} flags=(unconfined) {
 
 ## See what runs and what waits
 
-`glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has: its first note says what. `cancel` ends one of yours by the number its first note gave.
+`glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has: its first note says what. `cancel` ends one of yours by the number its first note gave. How many wait is the one figure compute says of itself (`figures.rs`, the `figures` trait), for a network that keeps figures over time.
 
 A task that waits for a run waits on the run's own address, `duck://example-0a1b2c3d/@ducktape-industries/compute/run/<n>`, and wakes as the run ends.
 

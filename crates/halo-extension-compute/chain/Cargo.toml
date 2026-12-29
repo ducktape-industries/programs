@@ -13,6 +13,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-compute-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
+figures-trait = { path = "../../traits/figures" }
 files-trait = { path = "../../traits/files" }
 # a check that an earlier build ran is told of by forge-ci's own op (`migrate::told_as_runs`), so this
 # code comes in only beside a forge-ci that takes it
@@ -26,6 +27,7 @@ program = { path = "../../sdk/program" }
 runner-trait = { path = "../../traits/runner" }
 # moves asks it for each page of an upgrade's walk
 scheduler-contract = { path = "../../system/scheduler/contract" }
+sentence = { path = "../../sdk/sentence" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 # each run's end announced at its own duck:// path, compute/run/<id>
@@ -42,3 +44,6 @@ awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }

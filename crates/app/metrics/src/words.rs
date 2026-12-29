@@ -1,0 +1,131 @@
+//! What people read of what the computers count, in English and each language `pack` brings.
+use figures_trait::Worded;
+use sentence::say;
+
+use crate::sentences::PACK;
+use crate::{Counted, Figure, From, Kind, Named, Of, Takes, Tongue, UNREAD, Unit, Whose};
+
+macro_rules! words {
+    ($($counted:ident $title:ident $means:ident)*) => {
+        fn said(counted: Counted) -> Worded {
+            match counted {
+                $(Counted::$counted => Tongue::each(&PACK, || (say!($title), say!($means))),)*
+            }
+        }
+    };
+}
+
+words! {
+    BlockPace blocks_a_minute blocks_a_minute_means
+    BlockBehind behind_now behind_now_means
+    BlockWork work_a_block work_a_block_means
+    SignedBehind signed_behind signed_behind_means
+    DiskFree disk_free disk_free_means
+    BlobsKept blobs_kept blobs_kept_means
+    BlobsLeft blobs_to_free blobs_to_free_means
+    OpenAsks asks_open asks_open_means
+    BlockTime block_time block_time_means
+    StateTime state_time state_time_means
+    Stored stored stored_means
+    Rows rows rows_means
+    Ops ops ops_means
+    OpsRefused ops_refused ops_refused_means
+    OpTime op_time op_time_means
+    RowsAdded rows_added rows_added_means
+    RowsWritten rows_written rows_written_means
+    RowsDeleted rows_deleted rows_deleted_means
+    Queries queries queries_means
+    QueriesCut queries_cut_off queries_cut_off_means
+    QueryTime query_time query_time_means
+    Memory memory memory_means
+    PlacedRuns placed_runs placed_runs_means
+    PlacedRefused placed_runs_refused placed_runs_refused_means
+    Links links links_means
+    LinksRelayed links_relayed links_relayed_means
+    LinksLost links_lost links_lost_means
+    WriteTime write_time write_time_means
+}
+
+fn kind(name: &str, (title, also): (String, Vec<Named>)) -> Kind {
+    let name = name.to_owned();
+    Kind { name, title, also }
+}
+
+fn of(counted: Counted) -> Of {
+    match counted {
+        Counted::BlockPace => Of::Network,
+        Counted::SignedBehind => Of::Computers,
+        Counted::Ops | Counted::OpsRefused | Counted::OpTime => {
+            Of::Parts(kind("op", Named::each(&PACK, || say!(parts_ops))))
+        }
+        Counted::RowsAdded | Counted::RowsWritten | Counted::RowsDeleted => {
+            Of::Parts(kind("table", Named::each(&PACK, || say!(parts_tables))))
+        }
+        counted => match counted.whose() {
+            Whose::Its => Of::Computers,
+            Whose::Everyones | Whose::AnyOnes => Of::Programs,
+        },
+    }
+}
+
+/// What a figure that comes by itself counts and is of, where it comes from, and what it is called.
+struct Known {
+    name: &'static str,
+    unit: Unit,
+    of: Of,
+    takes: Takes,
+    from: From,
+    said: Worded,
+}
+
+impl Known {
+    fn figure(self) -> Figure {
+        let (title, meaning, also) = self.said;
+        Figure {
+            figure: self.name.to_owned(),
+            title,
+            meaning,
+            also,
+            unit: self.unit,
+            of: self.of,
+            takes: self.takes,
+            from: self.from,
+            trouble: None,
+            changed: None,
+        }
+    }
+}
+
+pub(crate) fn figure(counted: Counted) -> Figure {
+    let known = Known {
+        name: counted.name(),
+        unit: counted.unit(),
+        of: of(counted),
+        takes: counted.takes(),
+        from: From::Computers,
+        said: said(counted),
+    };
+    known.figure()
+}
+
+pub(crate) fn unread() -> Figure {
+    let source = kind("source", Named::each(&PACK, || say!(sources)));
+    let known = Known {
+        name: UNREAD,
+        unit: Unit::Microseconds,
+        of: Of::Things(source),
+        takes: Takes::Standing,
+        from: From::Rounds,
+        said: Tongue::each(&PACK, || (say!(unread_for), say!(unread_for_means))),
+    };
+    known.figure()
+}
+
+pub(crate) fn counted(figure: &str) -> Option<Counted> {
+    let mut all = Counted::ALL.iter().copied();
+    all.find(|counted| counted.name() == figure)
+}
+
+pub(crate) fn comes_by_itself(figure: &str) -> bool {
+    counted(figure).is_some() | (figure == UNREAD)
+}

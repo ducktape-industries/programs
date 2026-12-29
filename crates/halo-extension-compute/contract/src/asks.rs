@@ -38,6 +38,10 @@ pub(crate) fn run() -> Query {
     Query::Run { id: 7 }
 }
 
+pub(crate) fn how_many_wait() -> Query {
+    Query::HowManyWait
+}
+
 pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }

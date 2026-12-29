@@ -6,6 +6,7 @@ pub(crate) mod hours;
 pub(crate) mod stats;
 mod stretches;
 pub(crate) mod tools;
+pub(crate) mod totals;
 pub(crate) mod unsummed;
 use crate::{Body, Frame, PageRequest, Said, ThreadRow, Usage};
 pub(crate) use harness_contract::{UsageKind, UsagePage, UsageRecord, UsageTool};
@@ -286,6 +287,7 @@ pub(crate) fn insert(ctx: &ExecCtx, mut record: UsageRecord) -> Result<UsageKey,
     RECORDS.put(ctx, &key, &record);
     hours::saved(ctx, &record)?;
     stats::saved(ctx, &record)?;
+    totals::saved(ctx, &record)?;
     Ok(key)
 }
 

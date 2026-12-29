@@ -32,6 +32,7 @@ const CHAT: &str = chat_contract::PROGRAM;
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
 const EGRESS: &str = egress_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
+const METRICS: &str = metrics_contract::PROGRAM;
 const OWNERSHIP: &str = ownership_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
 const RELEASE: &str = release_contract::PROGRAM;
@@ -193,6 +194,7 @@ fn updating(recommended: Option<Recommended>, reaches_out: bool) -> String {
 struct Runs {
     model: bool,
     crosspond: bool,
+    metrics: bool,
     ownership: bool,
     rooms: bool,
     team: bool,
@@ -212,6 +214,7 @@ impl Runs {
             (self.model, MODEL),
             (self.egress.is_some(), EGRESS),
             (self.crosspond, CROSSPOND),
+            (self.metrics, METRICS),
         ];
         let runs = runs.into_iter().filter(|(runs, _)| *runs);
         runs.map(|(_, program)| program).collect()
@@ -222,6 +225,7 @@ impl Runs {
         Self {
             model: self.model && runs(MODEL),
             crosspond: self.crosspond && runs(CROSSPOND),
+            metrics: self.metrics && runs(METRICS),
             egress: self.egress.filter(|_| runs(EGRESS)),
             ..self
         }
@@ -242,6 +246,7 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
     Ok(Runs {
         model: entry(port, MODEL).await?.is_some(),
         crosspond: entry(port, CROSSPOND).await?.is_some(),
+        metrics: entry(port, METRICS).await?.is_some(),
         ownership: entry(port, OWNERSHIP).await?.is_some(),
         rooms,
         team: entry(port, HARNESS).await?.is_some(),

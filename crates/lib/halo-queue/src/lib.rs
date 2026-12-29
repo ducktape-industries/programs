@@ -23,7 +23,7 @@ use store::{PageRequest, PageResponse};
 
 use state::{
     ASSIGNED, CALLS, COUNT, DELIVERING, EARLY, EXPIRIES, HeldCall, NAMES, QUEUED, REQUESTS,
-    STREAMS, Stored, Stream, Waiting,
+    STREAMS, Stored, Stream, WAIT, Waiting,
 };
 
 pub use holds::hold;
@@ -408,17 +408,37 @@ pub async fn queue_to<O: BorshSerialize>(
         delivery: queue.delivery,
         made,
     };
-    QUEUED.put(
-        ctx,
-        &id,
-        &Waiting {
-            queued,
-            ticket,
-            wait,
-            expiry,
-        },
-    );
+    let waiting = Waiting {
+        queued,
+        ticket,
+        wait,
+        expiry,
+    };
+    joins(ctx, id, &waiting)?;
     Ok(id)
+}
+
+pub fn how_many_wait(ctx: &QueryCtx) -> Result<u64, Error> {
+    match WAIT.get(ctx)? {
+        Some(many) => Ok(many),
+        None => Ok(QUEUED.all(ctx)?.len() as u64),
+    }
+}
+
+pub fn counts_anew(ctx: &ExecCtx) {
+    WAIT.remove(ctx);
+}
+
+fn joins(ctx: &ExecCtx, id: u64, waiting: &Waiting) -> Result<(), Error> {
+    WAIT.put(ctx, &(how_many_wait(ctx)? + 1));
+    QUEUED.put(ctx, &id, waiting);
+    Ok(())
+}
+
+fn leaves(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    WAIT.put(ctx, &how_many_wait(ctx)?.saturating_sub(1));
+    QUEUED.remove(ctx, &id);
+    Ok(())
 }
 
 pub fn queued(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Queued>, Error> {
@@ -885,7 +905,7 @@ async fn unqueued(
     if let Some(unclaimed) = waiting.expiry {
         ctx.cancel(unclaimed).await?;
     }
-    QUEUED.remove(ctx, &id);
+    leaves(ctx, id)?;
     let queued = waiting.queued.clone();
     let call = Call {
         id,
@@ -943,7 +963,7 @@ fn unqueue(
         let (requester, delivery) = (&queued.requester, &queued.delivery);
         tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }
-    QUEUED.remove(ctx, &id);
+    leaves(ctx, id)?;
     holds::let_go(ctx, id);
     if let Some(key) = delivering_key(ctx, &queued.requester, &queued.delivery)? {
         DELIVERING.remove(ctx, &(key, id));
@@ -1506,8 +1526,7 @@ async fn unassigned(ctx: &Ctx, id: u64, opened: Open) -> Result<(), Error> {
         wait,
         expiry: None,
     };
-    QUEUED.put(ctx, &id, &waiting);
-    Ok(())
+    joins(ctx, id, &waiting)
 }
 
 pub async fn cut(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {

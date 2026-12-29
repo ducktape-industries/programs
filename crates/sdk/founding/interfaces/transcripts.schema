@@ -1043,6 +1043,10 @@
                 "u64"
               ],
               [
+                "queue/wait",
+                "u64"
+              ],
+              [
                 "queue/stream/",
                 "Stream"
               ],

@@ -1,0 +1,34 @@
+{
+  "asked": [
+    "Asked for",
+    "요청받은 일"
+  ],
+  "asked_means": [
+    "How many things were asked of each program, such as builds, answers or approvals.",
+    "빌드나 답, 승인처럼 각 프로그램이 요청받은 일의 수입니다."
+  ],
+  "ended": [
+    "Done",
+    "끝난 일"
+  ],
+  "ended_means": [
+    "How many of the things asked of each program were done or answered. A no and a failed test count too, since whoever asked has an answer.",
+    "각 프로그램이 요청받은 일 가운데 해냈거나 답한 수입니다. 거절이나 실패한 테스트도 답이므로 여기에 셉니다."
+  ],
+  "errored": [
+    "Could not be done",
+    "못 해낸 일"
+  ],
+  "errored_means": [
+    "How many of the things asked of each program broke off without an answer, such as a build whose computer went away.",
+    "각 프로그램이 요청받은 일 가운데 답 없이 끊긴 수입니다. 빌드하던 컴퓨터가 사라진 경우가 그렇습니다."
+  ],
+  "withdrawn": [
+    "Taken back",
+    "취소된 일"
+  ],
+  "withdrawn_means": [
+    "How many of the things asked of each program were taken back, or needed by nobody any more.",
+    "각 프로그램이 요청받은 일 가운데 취소됐거나 더는 필요 없어진 수입니다."
+  ]
+}

@@ -4,6 +4,7 @@ use super::*;
 use crate::procedure::folder;
 
 const EGRESS: &str = egress_contract::PROGRAM;
+const METRICS: &str = metrics_contract::PROGRAM;
 const MODEL: &str = model::PROGRAM;
 
 fn leaving_out(leaves_out: Vec<&'static str>) -> Fake {
@@ -51,24 +52,25 @@ fn each_app_is_asked_about_by_name_with_all_it_would_do_before_any_is_placed() {
     let at = |op: &str| sent.iter().position(|sent| sent == op).unwrap();
     assert!(at("halo Claim") < at("halo AllowProgram"));
     assert!(at("halo AllowProgram") < at("valset Vote"));
-    assert_eq!(placed(&fake), ["crosspond", EGRESS, MODEL, WORKSPACE]);
+    let every = ["crosspond", EGRESS, METRICS, MODEL, WORKSPACE];
+    assert_eq!(placed(&fake), every);
 }
 
 #[test]
 fn an_app_left_out_is_not_placed_and_the_network_opens_without_what_it_does() {
     let fake = leaving_out(vec![WORKSPACE]);
     run(&fake, new()).unwrap();
-    assert_eq!(placed(&fake), ["crosspond", EGRESS, MODEL]);
+    assert_eq!(placed(&fake), ["crosspond", EGRESS, METRICS, MODEL]);
     assert!(!fake.chain.borrow().agents.is_empty(), "the team is made");
 
     let fake = leaving_out(vec![EGRESS]);
     recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    assert_eq!(placed(&fake), ["crosspond", MODEL, WORKSPACE]);
+    assert_eq!(placed(&fake), ["crosspond", METRICS, MODEL, WORKSPACE]);
     assert!(fake.chain.borrow().catalog.is_none());
 
     let fake = leaving_out(vec![MODEL]);
     run(&fake, new()).unwrap();
-    assert_eq!(placed(&fake), ["crosspond", EGRESS, WORKSPACE]);
+    assert_eq!(placed(&fake), ["crosspond", EGRESS, METRICS, WORKSPACE]);
     assert!(fake.asked.borrow().is_empty(), "no AI is asked for");
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
@@ -134,7 +136,7 @@ fn all_of_them_are_let_in_by_the_one_row_that_says_so() {
             ..Fake::default()
         };
         run(&fake, new()).unwrap();
-        let every = ["crosspond", EGRESS, MODEL, WORKSPACE];
+        let every = ["crosspond", EGRESS, METRICS, MODEL, WORKSPACE];
         assert_eq!(placed(&fake), every);
     }
 }
@@ -149,7 +151,7 @@ fn none_of_them_is_let_in_by_the_row_that_says_so_whatever_else_is_ticked() {
             ..Fake::default()
         };
         run(&fake, new()).unwrap();
-        assert_eq!(placed(&fake), ["crosspond"]);
+        assert_eq!(placed(&fake), ["crosspond", METRICS]);
         assert!(!ops(&fake, "halo").contains(&"halo AllowProgram".to_owned()));
     }
 }
@@ -198,7 +200,7 @@ fn a_network_of_an_earlier_pack_is_told_the_yes_in_the_one_list_its_halo_keeps()
     };
     run(&fake, new()).unwrap();
     assert_eq!(fake.allows.borrow().len(), 1);
-    assert_eq!(placed(&fake), ["crosspond", MODEL, WORKSPACE]);
+    assert_eq!(placed(&fake), ["crosspond", METRICS, MODEL, WORKSPACE]);
     let sent = ops(&fake, "halo");
     let allowed = sent.iter().filter(|op| *op == "halo ChangeAllowed");
     assert_eq!(allowed.count(), 2);

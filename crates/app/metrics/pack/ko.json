@@ -1,0 +1,246 @@
+{
+  "asks_open": [
+    "Being answered",
+    "응답 중인 요청"
+  ],
+  "asks_open_means": [
+    "How many requests a computer is answering at once.",
+    "컴퓨터가 동시에 응답하고 있는 요청 수입니다."
+  ],
+  "behind_now": [
+    "Behind now",
+    "지금보다 늦은 정도"
+  ],
+  "behind_now_means": [
+    "How long ago the newest block a computer has was made. It grows while no block comes.",
+    "컴퓨터가 가진 가장 새 블록이 만들어진 지 얼마나 됐는지입니다. 블록이 안 오는 동안 늘어납니다."
+  ],
+  "blobs_kept": [
+    "Files and code kept",
+    "보관 중인 파일과 코드"
+  ],
+  "blobs_kept_means": [
+    "What files, programs' code and other large contents take on a computer.",
+    "파일과 프로그램 코드처럼 큰 내용이 컴퓨터에서 차지하는 크기입니다."
+  ],
+  "blobs_to_free": [
+    "Kept but unused",
+    "안 쓰는데 남은 것"
+  ],
+  "blobs_to_free_means": [
+    "What contents nobody uses any more still take on a computer.",
+    "아무도 안 쓰게 된 내용이 컴퓨터에서 아직 차지하는 크기입니다."
+  ],
+  "block_time": [
+    "Time in blocks",
+    "블록 안에서 쓴 시간"
+  ],
+  "block_time_means": [
+    "How long blocks worked on each program. The more one takes, the longer everything else waits.",
+    "블록이 프로그램마다 쓴 시간입니다. 하나가 많이 쓸수록 나머지가 오래 기다립니다."
+  ],
+  "blocks_a_minute": [
+    "Blocks a minute",
+    "블록 속도"
+  ],
+  "blocks_a_minute_means": [
+    "How many blocks the network made each minute, by its computers' own clocks. Everything people and agents do waits for the next one.",
+    "1분에 만들어진 블록 수입니다. 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 블록을 기다립니다."
+  ],
+  "disk_free": [
+    "Free disk",
+    "남은 디스크"
+  ],
+  "disk_free_means": [
+    "What is free on the disk a computer keeps the network's files on.",
+    "컴퓨터가 네트워크의 파일을 두는 디스크에 남은 공간입니다."
+  ],
+  "links": [
+    "Connections",
+    "연결"
+  ],
+  "links_lost": [
+    "Connections lost",
+    "끊긴 연결"
+  ],
+  "links_lost_means": [
+    "How many of its connections broke off.",
+    "끊어진 연결의 수입니다."
+  ],
+  "links_means": [
+    "How many other computers of the network a computer is connected with.",
+    "컴퓨터가 연결된 다른 컴퓨터의 수입니다."
+  ],
+  "links_relayed": [
+    "Relayed connections",
+    "돌아가는 연결"
+  ],
+  "links_relayed_means": [
+    "How many of those it reaches only through another computer.",
+    "그 가운데 다른 컴퓨터를 거쳐야만 닿는 연결의 수입니다."
+  ],
+  "memory": [
+    "Most memory",
+    "가장 많이 쓴 메모리"
+  ],
+  "memory_means": [
+    "The most memory one run of a program held since the computer that counts it started.",
+    "세는 컴퓨터가 켜진 뒤로 프로그램이 한 번 실행되며 가장 많이 쓴 메모리입니다."
+  ],
+  "op_time": [
+    "Time for one op",
+    "동작 하나에 걸린 시간"
+  ],
+  "op_time_means": [
+    "How long one run of each op takes in a block.",
+    "동작마다 한 번 실행하는 데 블록에서 걸리는 시간입니다."
+  ],
+  "ops": [
+    "Ops",
+    "실행한 동작"
+  ],
+  "ops_means": [
+    "How many times each op of a program ran, whoever sent it.",
+    "프로그램의 동작마다 실행된 횟수입니다. 누가 보냈든 셉니다."
+  ],
+  "ops_refused": [
+    "Ops refused",
+    "거절된 동작"
+  ],
+  "ops_refused_means": [
+    "How many of those runs the program refused.",
+    "그 가운데 프로그램이 거절한 횟수입니다."
+  ],
+  "parts_ops": [
+    "Ops",
+    "동작"
+  ],
+  "parts_tables": [
+    "Tables",
+    "테이블"
+  ],
+  "placed_runs": [
+    "Runs on computers",
+    "컴퓨터에서 실행한 횟수"
+  ],
+  "placed_runs_means": [
+    "How many times a program's own code ran on the computers it is placed on.",
+    "프로그램이 놓인 컴퓨터에서 그 코드가 실행된 횟수입니다."
+  ],
+  "placed_runs_refused": [
+    "Runs refused",
+    "거절된 실행"
+  ],
+  "placed_runs_refused_means": [
+    "How many of those runs ended with a reason why they could not do what they were for.",
+    "그 가운데 하려던 일을 못 한 이유를 남기고 끝난 횟수입니다."
+  ],
+  "queries": [
+    "Questions answered",
+    "답한 질문"
+  ],
+  "queries_cut_off": [
+    "Questions cut off",
+    "중간에 끊긴 질문"
+  ],
+  "queries_cut_off_means": [
+    "Queries that used up all the work one may take, and got no answer.",
+    "한 번에 할 수 있는 일을 다 써서 답을 못 받은 질문입니다."
+  ],
+  "queries_means": [
+    "How many queries of people, agents and computers a program answered.",
+    "사람과 에이전트와 컴퓨터가 한 질문에 프로그램이 답한 횟수입니다."
+  ],
+  "query_time": [
+    "Time for one question",
+    "질문 하나에 걸린 시간"
+  ],
+  "query_time_means": [
+    "How long a program takes to answer one query.",
+    "프로그램이 질문 하나에 답하는 데 걸리는 시간입니다."
+  ],
+  "rows": [
+    "Rows",
+    "행 수"
+  ],
+  "rows_added": [
+    "Rows added",
+    "새로 생긴 행"
+  ],
+  "rows_added_means": [
+    "Rows of each table that were not there before: new orders, new messages, new members.",
+    "테이블마다 새로 생긴 행입니다. 새 주문, 새 메시지, 새 멤버 같은 것입니다."
+  ],
+  "rows_deleted": [
+    "Rows deleted",
+    "지운 행"
+  ],
+  "rows_deleted_means": [
+    "Rows of each table taken out.",
+    "테이블마다 지운 행입니다."
+  ],
+  "rows_means": [
+    "How many rows a program keeps.",
+    "프로그램이 가진 행의 수입니다."
+  ],
+  "rows_written": [
+    "Rows written",
+    "쓴 행"
+  ],
+  "rows_written_means": [
+    "Rows of each table written, new or changed.",
+    "테이블마다 쓴 행입니다. 새로 생긴 것과 바뀐 것을 모두 셉니다."
+  ],
+  "signed_behind": [
+    "Signatures behind",
+    "서명이 늦은 블록 수"
+  ],
+  "signed_behind_means": [
+    "How many blocks behind the newest each validator last signed.",
+    "검증자마다 마지막으로 서명한 블록이 가장 새 블록보다 몇 개 뒤인지입니다."
+  ],
+  "sources": [
+    "Sources",
+    "숫자의 출처"
+  ],
+  "state_time": [
+    "Time on its rows",
+    "행을 읽고 쓴 시간"
+  ],
+  "state_time_means": [
+    "The part of a program's time in blocks that went into reading and writing its rows.",
+    "프로그램이 블록 안에서 쓴 시간 가운데 행을 읽고 쓰는 데 든 시간입니다."
+  ],
+  "stored": [
+    "Kept in rows",
+    "행에 담긴 크기"
+  ],
+  "stored_means": [
+    "What a program's rows take on every computer that keeps the chain.",
+    "프로그램의 행이 체인을 두는 컴퓨터마다 차지하는 크기입니다."
+  ],
+  "unread_for": [
+    "Not read for",
+    "못 읽은 시간"
+  ],
+  "unread_for_means": [
+    "How long ago each source of these figures was read last, whether a computer or a figure somebody made. About five minutes is as it should be.",
+    "컴퓨터든 누가 만든 숫자든, 출처마다 마지막으로 읽은 지 얼마나 됐는지입니다. 5분쯤이면 정상입니다."
+  ],
+  "work_a_block": [
+    "Work on a block",
+    "블록 하나를 처리하는 시간"
+  ],
+  "work_a_block_means": [
+    "How long a computer works on one block. Blocks come slower once this is longer than the time between them.",
+    "컴퓨터가 블록 하나를 처리하는 데 걸리는 시간입니다. 블록 사이의 시간보다 길어지면 블록이 늦어집니다."
+  ],
+  "write_time": [
+    "Time until written",
+    "써질 때까지 걸린 시간"
+  ],
+  "write_time_means": [
+    "How long what a program on a computer sent took to come back in a block.",
+    "컴퓨터의 프로그램이 보낸 것이 블록에 담겨 돌아올 때까지 걸린 시간입니다."
+  ]
+}

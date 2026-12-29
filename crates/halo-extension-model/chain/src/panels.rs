@@ -3,50 +3,19 @@
 //! full again. Its rows say what is left of each, and its own drawing shows it.
 use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
-use contract::usage::{FULL_IN_MILLIONTHS, account_wide};
+use contract::usage::FULL_IN_MILLIONTHS;
 use notifier_trait::{
     Panel, PanelAbout, PanelAt, PanelDrawn, PanelFrame, PanelGroup, PanelInk, PanelMark,
     PanelPiece, PanelRoom, PanelRow, PanelStyle, PanelTone, PanelTongue, PanelWay, PanelsFor,
 };
 
+use crate::in_short::{Left, left};
 use crate::sentences::PACK;
 use crate::status::AccountStatus;
-use crate::{ACCOUNTS, State, UsageWindow, ordered, status};
-
-/// How much of an account is left, in millionths, and when it is full again.
-#[derive(Clone, Copy)]
-struct Left {
-    part: u32,
-    fills: Option<u64>,
-}
+use crate::{ACCOUNTS, State, ordered, status};
 
 const WHOLE: u32 = FULL_IN_MILLIONTHS as u32;
 const LOW: u32 = WHOLE / 5;
-
-/// By the window it runs out of first; none for an account that states no window.
-fn left(status: &AccountStatus) -> Option<Left> {
-    let now = status.as_of;
-    let used = |window: &UsageWindow| match window.reset {
-        reset if reset > 0 && reset <= now => 0,
-        _ => window.used.min(FULL_IN_MILLIONTHS),
-    };
-    let windows = status.observations.periods.iter().map(|seen| &seen.window);
-    let fullest = windows
-        .filter(|window| account_wide(window))
-        .max_by_key(|window| (used(window), window.reset));
-    let known = |at: u64| Some(at).filter(|at| *at > now && *at < u64::MAX);
-    match (status.restricted_until, fullest) {
-        (Some(until), _) => Some(Left {
-            part: 0,
-            fills: known(until),
-        }),
-        (None, None) => None,
-        (None, Some(window)) => Some(Left {
-            part: u32::try_from(FULL_IN_MILLIONTHS - used(window)).unwrap_or_default(),
-            fills: known(window.reset).filter(|_| used(window) > 0),
-        }),
-    }
-}
 
 struct Seen {
     name: String,

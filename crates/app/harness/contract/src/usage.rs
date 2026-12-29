@@ -1,6 +1,7 @@
 pub(crate) mod egress;
 pub(crate) mod hours;
 pub(crate) mod stats;
+mod totals;
 use crate::{PageResponse, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress::UsageEgress;
@@ -10,6 +11,7 @@ pub use stats::{
     UsageStat, UsageStatRow, UsageStats, UsageSum,
 };
 pub use stats::{FacetName, cause_code, facets, named};
+pub use totals::{AskedOfAModel, UsageTotal};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UsageRecord {

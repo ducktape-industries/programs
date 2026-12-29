@@ -20,7 +20,7 @@ TOKEN = re.compile(
 SAYS = re.compile(r"^(?!\s*//).*(\bsay!\(|\bsentences::[a-z])", re.M)
 HOLDS_MORE = ("design", "view")
 ALL_SHOWN = ("design", "view", "founding-procedure")
-DRAWS = re.compile(r"^view\s*[=.]", re.M)
+DRAWS = re.compile(r"^view\s*(=\s*\{|\.)", re.M)
 A_VIEW = re.compile(r"^impl\s+(\w+::)*View\s+for\b", re.M)
 HANGUL = re.compile("[가-힣]")
 RECASED = re.compile(

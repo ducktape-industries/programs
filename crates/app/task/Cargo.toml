@@ -16,6 +16,7 @@ identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 # what each linked address's own program announces there, and task's own status at its address
 subscriber-trait = { path = "../../traits/subscriber" }
+figures-trait = { path = "../../traits/figures" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }

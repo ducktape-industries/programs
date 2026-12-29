@@ -1,11 +1,51 @@
 {
+  "account_answers": [
+    "Answers from an AI account",
+    "AI 계정이 준 답"
+  ],
+  "account_answers_means": [
+    "How many answers came from each AI account.",
+    "AI 계정마다 답을 몇 번 줬는지입니다."
+  ],
+  "account_refusals": [
+    "AI account refusals",
+    "AI 계정이 거절한 횟수"
+  ],
+  "account_refusals_means": [
+    "How many times each AI account's provider refused it because a limit was reached.",
+    "한도에 닿아 AI 회사가 계정마다 몇 번 거절했는지입니다."
+  ],
+  "account_states": [
+    "States of an AI account",
+    "AI 계정 상태"
+  ],
+  "account_used": [
+    "AI accounts used up",
+    "AI 계정 사용량"
+  ],
+  "account_used_means": [
+    "How much of each AI account is used, of the limit it reaches first.",
+    "AI 계정마다 가장 먼저 닿는 한도를 얼마나 썼는지입니다."
+  ],
   "ai_accounts": [
     "AI accounts",
     "AI 계정"
   ],
+  "ai_accounts_means": [
+    "How many of the AI accounts stand how: ready, full until a window fills again, signed out or never working.",
+    "AI 계정이 상태마다 몇 개씩 있는지입니다. 쓸 수 있거나, 한도가 다시 찰 때까지 기다리거나, 로그인이 풀렸거나, 처음부터 안 된 것으로 나뉩니다."
+  ],
   "api_key": [
     "{brand} API key",
     "{brand} API 키"
+  ],
+  "calls_waiting": [
+    "Model calls that wait",
+    "기다리는 모델 호출"
+  ],
+  "calls_waiting_means": [
+    "How many calls to an AI model wait for an account that can take them.",
+    "받아 줄 계정이 날 때까지 기다리는 AI 모델 호출의 수입니다."
   ],
   "next_full": [
     "Next full",

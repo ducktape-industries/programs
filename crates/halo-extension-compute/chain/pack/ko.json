@@ -1,0 +1,10 @@
+{
+  "runs_waiting": [
+    "Runs that wait",
+    "기다리는 실행"
+  ],
+  "runs_waiting_means": [
+    "How many builds and test runs wait for a computer with room.",
+    "자리가 날 때까지 기다리는 빌드와 테스트의 수입니다."
+  ]
+}

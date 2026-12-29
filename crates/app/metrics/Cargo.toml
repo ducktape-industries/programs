@@ -1,0 +1,43 @@
+[package]
+name = "metrics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+metrics-contract = { path = "contract" }
+abi = { workspace = true }
+borsh = { workspace = true }
+# what a program answers, read by the schema its code carries
+borsh-json = { workspace = true }
+describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
+# which figures a program says of its own answers
+figures-trait = { path = "../../traits/figures" }
+# which computers metrics is placed on, and that one of them sends an op
+halo-contract = { path = "../../system/halo/contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+# the network's owners, who may change any figure
+ownership-contract = { path = "../../system/ownership/contract" }
+program = { path = "../../sdk/program" }
+# which programs run, and which changed
+programs-contract = { path = "../../system/programs/contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+sentence = { path = "../../sdk/sentence" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+store = { path = "../../sdk/store" }
+# telling whoever listens that a figure was read
+subscriptions-trait = { path = "../../traits/subscriptions" }
+# whether a computer is a member of the network
+valset-contract = { path = "../../system/valset/contract" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+awaits = { path = "../../system/awaits" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+scheduler = { path = "../../system/scheduler" }
+subscriptions = { path = "../subscriptions" }

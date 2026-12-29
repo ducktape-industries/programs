@@ -1,0 +1,20 @@
+{
+  "a_network_may_word": {
+    "answer_time": "Time for an answer",
+    "answer_time_means": "How long a model takes to finish one answer.",
+    "answers": "Model answers",
+    "answers_means": "How many answers each AI model gave the agents here.",
+    "at_work": "Conversations at work",
+    "at_work_means": "How many conversations each agent works in right now.",
+    "failed": "Model asks that failed",
+    "failed_means": "How many times an agent asked a model and got no answer. Each try counts.",
+    "models": "AI models",
+    "tokens_cached": "Tokens read from cache",
+    "tokens_cached_means": "Tokens each model read that its provider had kept from an earlier ask, which cost far less.",
+    "tokens_in": "Tokens read in full",
+    "tokens_in_means": "Tokens each model read that its provider had not kept from an earlier ask.",
+    "tokens_out": "Tokens written",
+    "tokens_out_means": "Tokens each model wrote in its answers."
+  },
+  "no_network_may_word": {}
+}

@@ -75,6 +75,10 @@ pub(crate) fn newest() -> Query {
     Query::Newest { page: page() }
 }
 
+pub(crate) fn asks() -> Query {
+    Query::Asks { page: page() }
+}
+
 pub(crate) fn undelivered() -> Query {
     Query::Undelivered {
         subscriber: "ducktape-industries/task".into(),

@@ -73,3 +73,44 @@ fn what_is_left_is_drawn_for_every_size_and_an_empty_account_says_when_it_is_ful
     });
     assert_eq!(fills.collect::<Vec<_>>(), [90, 30]);
 }
+
+#[test]
+fn an_account_in_short_says_how_much_is_used_of_the_window_it_runs_out_of_first() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    chain.at(2, 10);
+    let of_five_hours = |used, reset| window("five_hour", used, reset);
+    report(&chain, NODE, "a", vec![of_five_hours(1_000_000, 30)]);
+    let of_a_week = window("seven_day", 600_000, 90);
+    report(
+        &chain,
+        OTHER,
+        "b",
+        vec![of_five_hours(250_000, 40), of_a_week],
+    );
+    let page = PageRequest::default();
+    let asked = chain.query(PROGRAM, &Query::InShort { page });
+    let Reply::InShort(accounts) = asked.unwrap() else {
+        panic!("InShort answers the accounts in short");
+    };
+    let accounts = accounts.items.iter().map(|account| account.read().unwrap());
+    let said: Vec<_> = accounts
+        .map(|account| (account.account, account.state, account.used, account.fills))
+        .collect();
+    let expected = [
+        (
+            "anthropic/a".to_owned(),
+            Standing::Full,
+            Some(1_000_000),
+            Some(30),
+        ),
+        (
+            "anthropic/b".to_owned(),
+            Standing::Ready,
+            Some(600_000),
+            Some(90),
+        ),
+    ];
+    assert_eq!(said, expected);
+}

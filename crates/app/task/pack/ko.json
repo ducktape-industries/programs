@@ -18,5 +18,17 @@
   "my_tasks": [
     "My tasks",
     "내 작업"
+  ],
+  "task_statuses": [
+    "Task statuses",
+    "태스크 단계"
+  ],
+  "tasks_by_status": [
+    "Tasks",
+    "태스크"
+  ],
+  "tasks_by_status_means": [
+    "How many tasks stand at each status.",
+    "태스크가 단계마다 몇 개씩 있는지입니다."
   ]
 }

@@ -2,6 +2,7 @@
 //! the node with most places free whose offer and slot's terms take it, else queues it by kind till
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
 mod by_trait;
+mod figures;
 mod inputs;
 mod migrate;
 mod outputs;
@@ -105,7 +106,7 @@ impl Program for Compute {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Compute: runner_trait, pending_trait));
+        Some(::program::implements!(Compute: runner_trait, pending_trait, figures_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
@@ -162,6 +163,7 @@ impl Program for Compute {
             Query::Glances { node, page } => {
                 Ok(Reply::Glances(glances(ctx, node.as_deref(), &page)?))
             }
+            Query::HowManyWait => Ok(Reply::HowManyWait(halo_queue::how_many_wait(ctx)?)),
             Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 run_ends(ctx, path)
             })?)),
@@ -176,6 +178,7 @@ impl Program for Compute {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        halo_queue::counts_anew(ctx);
         moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
 }
@@ -1426,3 +1429,5 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+
+sentence::sentences!();

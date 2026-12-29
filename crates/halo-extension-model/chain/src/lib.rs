@@ -7,6 +7,8 @@ extern crate design as _;
 mod attempts;
 mod by_trait;
 mod feeds;
+mod figures;
+mod in_short;
 mod lapses;
 mod panels;
 mod readings;
@@ -241,8 +243,9 @@ impl Program for Model {
         }),
     };
 
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Model: model_trait, notifier_trait, pending_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Model: figures_trait, model_trait, notifier_trait, pending_trait),
+    );
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
@@ -283,6 +286,7 @@ impl Program for Model {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
+        halo_queue::counts_anew(ctx);
         open_lanes(ctx)?;
         notifications_trait::introduce(ctx);
         moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
@@ -293,6 +297,8 @@ impl Program for Model {
     Model;
     Accounts(ctx, request) => accounts(ctx, &request.page),
     Status(ctx, request) => status::page(ctx, &request.page),
+    InShort(ctx, request) => in_short::page(ctx, &request.page),
+    HowManyWait(ctx, _) => halo_queue::how_many_wait(ctx),
     Node(ctx, request) => on_node(ctx, &request.node, &request.page),
     Sealed(ctx, request) => sealed(ctx, &request.node, &request.page),
     Ready(ctx, request) => {

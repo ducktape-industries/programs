@@ -18,7 +18,7 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered,
-    canonical, lineage, program_of, under,
+    asks, canonical, lineage, program_of, under,
 };
 
 fn not_a_path(address: &str) -> Error {
@@ -31,7 +31,7 @@ fn address_of(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
     canonical(ctx, address)?.ok_or_else(|| not_a_path(address))
 }
 
-fn kept(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
+pub(crate) fn kept(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
     let program = program_of(address).ok_or_else(|| not_a_path(address))?;
     under(address, &NAMES.stored(ctx, &program)?).ok_or_else(|| not_a_path(address))
 }
@@ -320,6 +320,7 @@ pub(crate) fn announce(
         related,
         event: announced.event,
     };
+    asks::count(ctx, &announcer, &activity)?;
     keep_newest(ctx, &activity, readers.as_deref())?;
     let hearing = hearing(ctx, &activity, readers.is_some())?;
     if hearing.is_empty() {

@@ -1,0 +1,29 @@
+[package]
+name = "metrics-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+view = { path = "../../sdk/view" }
+metrics-contract = { path = "../metrics/contract" }
+# whose computer a key in hex is
+identity-contract = { path = "../../system/identity/contract" }
+abi = { workspace = true }
+ducklink = { workspace = true }
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "metrics"

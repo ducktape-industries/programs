@@ -113,6 +113,23 @@ fn seated(rules: Version) -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8
     (genesis, founding, BTreeMap::new())
 }
 
+fn genesis(picked: &[&Offer], code: impl Fn(&Offer) -> BlobId) -> programs::Genesis {
+    programs::Genesis {
+        programs: (picked.iter())
+            .map(|offer| Entry {
+                program: offer.id.clone(),
+                code: code(offer),
+                params: Vec::new(),
+            })
+            .collect(),
+        blobs: Vec::new(),
+        hooks: Vec::new(),
+        roles: roles(picked),
+        founder: None,
+        params: abi::encode(&founding::programs_founding()),
+    }
+}
+
 fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
     let bytes = match offer.params.as_str() {
         "halo.params" => {
@@ -120,20 +137,7 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
             let founds = |id: &str| picked.iter().any(|offer| offer.id == id);
             abi::encode(&pack::granted(founding::halo_lanes(), &stated, founds).unwrap())
         }
-        "programs.params" => abi::encode(&programs::Genesis {
-            programs: (picked.iter())
-                .map(|offer| Entry {
-                    program: offer.id.clone(),
-                    code: code_named(&offer.id),
-                    params: Vec::new(),
-                })
-                .collect(),
-            blobs: Vec::new(),
-            hooks: Vec::new(),
-            roles: roles(picked),
-            founder: None,
-            params: abi::encode(&founding::programs_founding()),
-        }),
+        "programs.params" => abi::encode(&genesis(picked, |offer| code_named(&offer.id))),
         "forge.params" => abi::encode(&founding::forge_bounds()),
         "files.params" => abi::encode(&founding::files_roots()),
         "forge-ci.params" => abi::encode(&founding::ci_runner()),
@@ -940,4 +944,45 @@ fn a_person_whose_account_is_made_after_the_founding_is_in_the_room_its_founder_
     let seated: Vec<_> = seated.map(|member| member.principal).collect();
     let both = [founder, newcomer].map(chat::Principal::Account);
     assert_eq!(seated, both);
+}
+
+#[test]
+fn each_figure_a_program_says_of_its_answers_reads_where_it_was_just_founded() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded_with(&picked, |chain, offer, picked| {
+        if offer.id != programs::PROGRAM {
+            return start(chain, offer, picked);
+        }
+        seat(chain, offer.built(), &offer.id);
+        let genesis = genesis(picked, |offer| {
+            let interface = founding::schema(offer.built()).unwrap();
+            let code = program::code_with(&interface);
+            chain.put_blob("program", code).unwrap()
+        });
+        chain.init(&offer.id, &genesis).unwrap();
+    });
+    account(&chain);
+    let work = metrics::Work::Round;
+    let round = metrics::Op::Work { work };
+    let founder = Origin::Signed(FOUNDER.to_vec());
+    chain.submit(founder, metrics::PROGRAM, &round).unwrap();
+    let blocks = 2 * picked.len() as u64;
+    for height in 0..2 * blocks {
+        chain.at(2 + height, (1 + height / blocks) * metrics::EVERY);
+    }
+    let page = metrics::PageRequest::every();
+    let asked = metrics::Query::Figures { page };
+    let metrics::Reply::Figures(figures) = chain.query(metrics::PROGRAM, &asked).unwrap() else {
+        panic!("Figures answers figures")
+    };
+    let mut said = BTreeSet::new();
+    for figure in figures.items {
+        let figure = figure.read().unwrap();
+        if let metrics::From::Asked { program, .. } = figure.from {
+            assert_eq!(figure.trouble, None, "{program} says {}", figure.title);
+            said.insert(program);
+        }
+    }
+    assert!(said.contains(subscriptions::PROGRAM), "{said:?}");
 }

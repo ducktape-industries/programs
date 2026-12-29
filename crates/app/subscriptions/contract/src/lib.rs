@@ -37,6 +37,26 @@ pub struct Undelivered {
     pub refusal: String,
 }
 
+/// How often each word of `Went` came of a program: these only grow.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct Tally {
+    pub asked: u64,
+    pub started: u64,
+    pub ended: u64,
+    pub errored: u64,
+    pub withdrawn: u64,
+}
+
+/// How what was asked of a program went, by its own words. What happens at an address counts from its
+/// `asked` until it is over, so what nobody asked for is not among them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asks {
+    pub program: ProgramId,
+    pub went: Tally,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -88,6 +108,9 @@ pub enum Query {
     #[ask(Reply::Newest(PageResponse<Open<Newest>>))]
     #[tool_query(description = "The last thing each account did that the reader may read, one an account, newest first: who (by), the block and its time in milliseconds, the first of its addresses, the announcer's word for it (kind), its text and its own event. What no account caused is not in it. A place may be closed or gone since, so say of it only what its program lets the reader read now (its link_previews).", example = examples::newest)]
     Newest { page: PageRequest } = 2,
+    #[ask(Reply::Asks(PageResponse<Open<Asks>>))]
+    #[tool_query(description = "How what was asked of each program went, for those that announce it (a build, an answer, an approval, a task, a packet to another network): how many times something was asked for, started, ended, could not be done (errored) and was withdrawn. What it says of things nobody asked for is left out, so never more ended than was asked for. These only grow: what came of an hour is the difference, which metrics keeps.", example = examples::asks)]
+    Asks { page: PageRequest } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -97,6 +120,7 @@ pub enum Reply {
     Subscribers(PageResponse<ProgramId>) = 0,
     Undelivered(PageResponse<Undelivered>) = 1,
     Newest(PageResponse<Open<Newest>>) = 2,
+    Asks(PageResponse<Open<Asks>>) = 3,
 }
 
 #[test]

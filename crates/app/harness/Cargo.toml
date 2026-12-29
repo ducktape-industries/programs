@@ -9,11 +9,13 @@ notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 harness-contract = { path = "contract" }
 egress-trait = { path = "../../traits/egress" }
+figures-trait = { path = "../../traits/figures" }
 model-trait = { path = "../../traits/model" }
 pending-trait = { path = "../../traits/pending" }
 runner-trait = { path = "../../traits/runner" }
 crosspond-trait = { path = "../../traits/crosspond" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
+sentence = { path = "../../sdk/sentence" }
 # the end of every op an agent sends is asked of awaits
 awaits-contract = { path = "../../system/awaits/contract" }
 programs-contract = { path = "../../system/programs/contract" }
@@ -109,6 +111,9 @@ scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 # the view it packs, of those that ride it: agents-work-view, agents-activity-view and
 # agents-log-view

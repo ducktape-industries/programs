@@ -21,6 +21,8 @@ The form needs a computer that runs model. A new network's first one does. Where
 
 `usage` says for each account how much of each of its windows is used, such as five hours or a week, and when it fills up again. `used` counts in millionths: 130000 is 13% used, 87% left. `reset` is in Unix milliseconds. A key that is paid by the call has no such window, and what it cost stands at its provider. `ask_usage` has it read again now. Which agents used it up is harness's `usage_by_agent`.
 
+`in_short` says the same with one number an account: how much is used of the window it runs out of first, and how the account stands. The figures model says of itself (`figures.rs`, the `figures` trait) are read from it, so a network that keeps figures shows how full each account was at any time.
+
 model asks one account until it is full and then goes on to the next by itself, in the order `order` answers, so no agent has to choose. That makes a second account the cheapest insurance there is. With one, every agent falls silent at the same moment, often in the middle of the week's work, and the only person who can help may be asleep. Say so while there is still time: "The Claude account is 87% used and fills up again on Thursday; at this pace the agents stop tomorrow. Would you add a second one?" with the link under it.
 
 A member of the network's owners group puts one account before another with `ahead`, such as the subscription before the key that costs by the call. One that ran full goes to the end and stays there after it fills up again. So a subscription ends up behind the key that costs by the call, until somebody moves it up once more.
@@ -92,6 +94,8 @@ The account that added one asks its node which login it is, over the halo lane `
 - `wrapped` is a random key and `body` the login's email under it, both as a room sealed before MLS has them (conversations' guide, Every form). There `model-login/named/v1` is the wrap's channel and the body's message id, the asker's account is the wrap's epoch and the body's author, the body's channel is `text provider, text name, option u64 number` in hex, and its epoch is 0.
 
 ## How an account stands
+
+`left` (`in_short.rs`) decides how much of an account is left, for `InShort` and for the drawing a phone's home screen shows: by the window it runs out of first, nothing while its provider refuses it, and unknown where the account is not ready or states no window that holds for all its calls.
 
 `Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
 

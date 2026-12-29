@@ -109,6 +109,63 @@ fn records_sum_per_hour_by_agent_and_model_and_by_conversation_and_a_fill_counts
     assert!(rest.next.is_none());
 }
 
+#[test]
+fn a_models_totals_only_grow_and_hold_its_answers_its_failures_and_its_time() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let kept = crate::ModelKept {
+        model: "m1".into(),
+        max_tokens: 1_000,
+        thinking: None,
+        compact_at: None,
+        provider: "anthropic".into(),
+        service: None,
+    };
+    crate::state::MODEL_KEPT.put(&ctx, &7, &kept);
+    let asked = record(21, 7, HOUR, "m1", 100);
+    let timed = UsageRecord {
+        started: Some(1_000),
+        finished: Some(3_500),
+        ..asked.clone()
+    };
+    let failed = UsageRecord {
+        kind: UsageKind::ModelFailure {
+            reason: "overloaded".into(),
+        },
+        ..asked.clone()
+    };
+    let unattributed = UsageRecord {
+        attribution_known: false,
+        ..asked.clone()
+    };
+    insert(&ctx, asked).unwrap();
+    insert(&ctx, timed).unwrap();
+    insert(&ctx, failed).unwrap();
+    insert(&ctx, unattributed).unwrap();
+    insert(&ctx, record(22, 9, 3 * HOUR, "m2", 5)).unwrap();
+    let totals = totals::totals(&ctx, &PageRequest::default()).unwrap().items;
+    let totals: Vec<(String, crate::AskedOfAModel)> = totals
+        .iter()
+        .map(|total| -> crate::UsageTotal { total.read().unwrap() })
+        .map(|total| (total.model, total.asked))
+        .collect();
+    let of = |answers, failed, input, timed, took_us| crate::AskedOfAModel {
+        answers,
+        failed,
+        usage: Usage {
+            input,
+            ..Usage::default()
+        },
+        timed,
+        took_us,
+    };
+    let expected = [
+        ("m1".to_owned(), of(2, 1, 200, 1, 2_500_000)),
+        ("m2".to_owned(), of(1, 0, 5, 0, 0)),
+    ];
+    assert_eq!(totals, expected);
+}
+
 const DAY: u64 = 24 * HOUR;
 
 fn costs(ctx: &ExecCtx, model: &str, from: u64) {

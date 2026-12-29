@@ -164,6 +164,11 @@ title = "Subscriptions"
 summary = "hands every program subscribed to an address what its own program announces there"
 
 [[programs]]
+id = "ducktape-industries/metrics"
+title = "Figures"
+summary = "how every program and computer is doing, read every five minutes and kept"
+
+[[programs]]
 id = "ducktape-industries/harness"
 title = "Agents"
 summary = "runs agents and their turns"

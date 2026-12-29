@@ -1443,7 +1443,7 @@ takes a while to land holds up no other, where its halo hands them over so
 (`ProcessAsk::NextBeside`), and one after another where the halo is older; each `ducktape` waits for
 its own answer, so asks made in turn take effect in turn. A commit to files that applied, a command's or `network_call`'s, leaves
 the chunks it names held by files, so harness then sends blobs `Taken` for them as the agent
-(`src/taken.rs`): the bundle `ducktape blob put` made for them ends there. Any other bundle an op of
+(`src/tools/taken.rs`): the bundle `ducktape blob put` made for them ends there. Any other bundle an op of
 the agent puts in blobs, a command's or `network_call`'s, is kept under the conversation that sent it
 (`uploads/`, `src/uploads.rs`) and stands while that conversation is open, a call it made still
 streams or a run it booked is still to come, so one upload serves any number of its runs and requests.
@@ -2640,6 +2640,16 @@ anything was used in, says which price all of the row costs. A page holds whole 
 start at the first record saved by code that keeps them, and an upgrade adds the records saved before
 that, each counted once. The per-conversation sums are the hourly meter's (below) kept agent first, so
 one agent's hours read as one range, and filled back to the first record.
+
+## All there has been of a model
+
+`UsageTotals { page }` answers what each model was asked since harness began to count it: its answers,
+the asks that failed (each try counted), its tokens, and how long the timed answers took together
+(`src/usage/totals.rs`, `usage-total/`). Each number only grows, so what came of any time is the difference
+of two reads. It is what the figures harness says of itself are read from (`src/figures.rs`, the `figures`
+trait), beside `AtWork`: a figure's query is fixed text, so it cannot ask for the hours since a time, and
+adding up all the hours at each reading would cost more with every hour there is. An unattributed record
+counts in none, and the count begins with the code that keeps it.
 
 ## Usage stats
 

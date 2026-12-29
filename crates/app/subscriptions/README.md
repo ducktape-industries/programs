@@ -47,6 +47,11 @@ compute says them of each run, forge-ci of each check, harness of each answer an
 each request, task of each task one account has another do, and crosspond of each packet sent to another
 network. Each program's guide has the addresses.
 
+`{"asks": {"page": {"after": null, "limit": 50}}}` answers how all of it went, a program at a time: how many
+times something was asked for, started, ended, could not be done (`errored`) and was withdrawn. What happens
+at an address counts from its `asked` until it is over, so never more came to an end than was asked for. The
+numbers only grow: what came of an hour is what metrics keeps of them, and what it draws.
+
 ## Announce what your own program does
 
 A program you write is heard, waited on and counted like any other once it announces:
@@ -95,4 +100,8 @@ screen and older programs ask of it.
   first activity it would have been handed. `scheduler_contract::run_apart` is a run of its own.
 - Of each account the newest activity it caused is kept, heard by a subscriber or not, and where only some
   may read one, the newest that anyone may beside it.
+- What was asked for is counted by its word as it is announced (`asks.rs`): `open/` holds the addresses where
+  something was asked for and is not over, and only what happens at those counts in `went/`, since a program
+  says `ended` of things nobody asked for, too. How long something waits at its address is the promises
+  program's to count.
 - Now is `crates/app/subscriptions-view`.

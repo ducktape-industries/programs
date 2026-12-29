@@ -124,6 +124,41 @@
       }
     ],
     [
+      "AccountInShort",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "String"
+              ],
+              [
+                "state",
+                "Standing"
+              ],
+              [
+                "used",
+                "Option<u64>"
+              ],
+              [
+                "fills",
+                "Option<u64>"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "limited",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AccountStatus",
       {
         "struct": {
@@ -3269,6 +3304,19 @@
       }
     ],
     [
+      "Open<AccountInShort>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Glance>",
       {
         "sequence": {
@@ -4261,6 +4309,25 @@
               [
                 "items",
                 "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<AccountInShort>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<AccountInShort>>"
               ],
               [
                 "next",
@@ -5721,6 +5788,16 @@
               34,
               "SignIn",
               "Query__SignIn"
+            ],
+            [
+              35,
+              "InShort",
+              "Query__InShort"
+            ],
+            [
+              36,
+              "HowManyWait",
+              "Query__HowManyWait"
             ]
           ]
         }
@@ -5831,6 +5908,29 @@
                 "delivery",
                 "Delivery"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HowManyWait",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__InShort",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -6518,6 +6618,16 @@
               34,
               "SignIn",
               "Reply__SignIn"
+            ],
+            [
+              35,
+              "InShort",
+              "Reply__InShort"
+            ],
+            [
+              36,
+              "HowManyWait",
+              "Reply__HowManyWait"
             ]
           ]
         }
@@ -6590,6 +6700,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<OpenCall>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HowManyWait",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__InShort",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<AccountInShort>>"
             ]
           }
         }
@@ -7523,6 +7657,81 @@
       }
     ],
     [
+      "Standing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Waiting",
+              "Standing__Waiting"
+            ],
+            [
+              1,
+              "Ready",
+              "Standing__Ready"
+            ],
+            [
+              2,
+              "Full",
+              "Standing__Full"
+            ],
+            [
+              3,
+              "Lapsed",
+              "Standing__Lapsed"
+            ],
+            [
+              4,
+              "Failed",
+              "Standing__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Standing__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Full",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Lapsed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Ready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Standstill",
       {
         "struct": {
@@ -7892,6 +8101,10 @@
                 "u64"
               ],
               [
+                "queue/wait",
+                "u64"
+              ],
+              [
                 "queue/stream/",
                 "Stream"
               ],
@@ -7946,6 +8159,11 @@
         "enum": {
           "tag_width": 8,
           "variants": [
+            [
+              7013947173763757255,
+              "figures",
+              "()"
+            ],
             [
               5688787166654052381,
               "model",
@@ -8366,6 +8584,19 @@
       {
         "sequence": {
           "elements": "Offered",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<AccountInShort>>",
+      {
+        "sequence": {
+          "elements": "Open<AccountInShort>",
           "length_range": {
             "end": 4294967295,
             "start": 0

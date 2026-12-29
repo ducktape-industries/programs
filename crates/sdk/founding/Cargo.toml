@@ -67,6 +67,7 @@ huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }
 languages = { path = "../../app/languages" }
 mash = { path = "../../app/mash" }
+metrics = { path = "../../app/metrics" }
 model = { path = "../../halo-extension-model/chain" }
 ownership = { path = "../../system/ownership" }
 pages = { path = "../../app/pages" }

@@ -69,9 +69,10 @@ pub use state::{CONVERSATIONS, Conversations};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use under_way::{UnderWay, UnderWayOf, Waiter};
 pub use usage::{
-    AgentUsageStat, FacetName, Summed, ThreadHour, Timing, UsageByAgent, UsageCause, UsageEgress,
-    UsageFacet, UsageFacets, UsageHour, UsageKind, UsageNames, UsagePage, UsageRecord, UsageStat,
-    UsageStatRow, UsageStats, UsageSum, UsageTool, cause_code, facets, named,
+    AgentUsageStat, AskedOfAModel, FacetName, Summed, ThreadHour, Timing, UsageByAgent, UsageCause,
+    UsageEgress, UsageFacet, UsageFacets, UsageHour, UsageKind, UsageNames, UsagePage, UsageRecord,
+    UsageStat, UsageStatRow, UsageStats, UsageSum, UsageTool, UsageTotal, cause_code, facets,
+    named,
 };
 pub use wire::{
     CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, end_told,
@@ -2059,6 +2060,9 @@ pub enum Query {
     #[ask(Reply::ReplyForming(Option<u64>))]
     #[tool_query(description = "The number of the reply a conversation is writing now, as PartialSince counts them, and none of its words, so it is told of private work too. Every reply before it is over, and what became of each is in Frames. null while none is written, so all of them are over. PartialSince answers null as well for a reply whose words the asker may not read: ask this before you take one to have ended. Anyone may.", example = examples::reply_forming)]
     ReplyForming { thread: u64 },
+    #[ask(Reply::UsageTotals(PageRows<Open<UsageTotal>>))]
+    #[tool_query(description = "All there has been of each AI model since harness began to count it, by the model's name, a page at a time: how many answers it gave, how many asks of it brought none (each try counted), its tokens, and how long the timed answers took together (microseconds). Each only grows, so what came between two times is the difference of two reads, which metrics keeps: ask its figures for how one went. Of a span you name, per agent, ask usage_stats. Anyone may.", example = examples::usage_totals)]
+    UsageTotals { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2158,6 +2162,7 @@ pub enum Reply {
     WaitsOnProvider(Vec<Open<ProviderWait>>),
     LiveFeeds(Vec<Open<LiveFeed>>),
     ReplyForming(Option<u64>),
+    UsageTotals(PageRows<Open<UsageTotal>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2469,6 +2474,7 @@ fn query_variants_only_append() {
             "WaitsOnProvider",
             "LiveFeeds",
             "ReplyForming",
+            "UsageTotals",
         ]
     );
 }

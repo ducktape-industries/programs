@@ -1,0 +1,62 @@
+{
+  "answer_time": [
+    "Time for an answer",
+    "답 하나에 걸린 시간"
+  ],
+  "answer_time_means": [
+    "How long a model takes to finish one answer.",
+    "모델이 답 하나를 끝내는 데 걸리는 시간입니다."
+  ],
+  "answers": [
+    "Model answers",
+    "모델이 답한 수"
+  ],
+  "answers_means": [
+    "How many answers each AI model gave the agents here.",
+    "AI 모델마다 이곳 에이전트에게 답한 수입니다."
+  ],
+  "at_work": [
+    "Conversations at work",
+    "일하는 대화"
+  ],
+  "at_work_means": [
+    "How many conversations each agent works in right now.",
+    "에이전트마다 지금 일하고 있는 대화의 수입니다."
+  ],
+  "failed": [
+    "Model asks that failed",
+    "모델이 답하지 못한 수"
+  ],
+  "failed_means": [
+    "How many times an agent asked a model and got no answer. Each try counts.",
+    "에이전트가 물었는데 모델이 답하지 못한 수입니다. 다시 물은 것도 하나씩 셉니다."
+  ],
+  "models": [
+    "AI models",
+    "AI 모델"
+  ],
+  "tokens_cached": [
+    "Tokens read from cache",
+    "보관된 것에서 읽은 토큰"
+  ],
+  "tokens_cached_means": [
+    "Tokens each model read that its provider had kept from an earlier ask, which cost far less.",
+    "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 둔 것입니다. 훨씬 쌉니다."
+  ],
+  "tokens_in": [
+    "Tokens read in full",
+    "새로 읽은 토큰"
+  ],
+  "tokens_in_means": [
+    "Tokens each model read that its provider had not kept from an earlier ask.",
+    "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 두지 않은 것입니다."
+  ],
+  "tokens_out": [
+    "Tokens written",
+    "쓴 토큰"
+  ],
+  "tokens_out_means": [
+    "Tokens each model wrote in its answers.",
+    "모델마다 답에 쓴 토큰입니다."
+  ]
+}
