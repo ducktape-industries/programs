@@ -110,7 +110,7 @@ Ask forge, not the clues around it:
 
 The merge line is how a repository with required checks keeps its target working. A change in it is tested as the target will be once it has landed, and only that test counts. The checks on the branch itself are an early sign, and only one that failed there keeps the change out. So a change can pass alone and fail in line: the target moved, or it and the one in front don't agree. Read the log of the check that failed on the squash before you change anything (the `url` of its status leads there).
 
-A line that grows is a matter for everyone behind it. Leave it with `merge_leave` when you find your change broken there, rather than let it fail at the front. When every change waits long, make the required checks shorter or let more be tested side by side (`set_merge_depth`), and add no more of them.
+A line that grows is a matter for everyone behind it. Leave it with `merge_leave` when you find your change broken there, rather than let it fail at the front. When every change waits long, make the required checks shorter, and add no more of them. Let more be tested side by side (`set_merge_depth`) only where each finds a computer of its own: a computer that one build fills runs three of them no sooner than one after another, and each change that fails throws away the tests behind it.
 
 ## Hold a branch to reviews and checks
 

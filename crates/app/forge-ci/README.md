@@ -81,7 +81,7 @@ Everyone who merges waits for every check that is required, and so does everyone
 - **Let nothing hang on time or on how busy the computer is.** A test that gives something two seconds passes on a quiet computer and fails on a full one. Have it start its own event and wait for what comes of it.
 - **Take a check that is red now and then for a defect.** Two things race in it until you know better. One that passes alone and fails among others shares something with them: a folder, a port, a cache. Find it. A longer wait only makes it rarer, and running it again until it passes teaches everybody not to read it.
 - **Build after the merge what no merge waits for**, on `push = ["main"]` with `supersede = "waiting"`: one run then answers for all that landed since the last one.
-- **When changes queue, take work out.** `started` and `finished` of the checks show which one takes the time. Shorten it, or let more changes be tested side by side (`set_merge_depth` in forge). More computers help only where checks stand queued.
+- **When changes queue, take work out.** `started` and `finished` of the checks show which one takes the time. Shorten it. Testing more changes side by side (`set_merge_depth` in forge) helps only where each finds a computer of its own: on one that a build already fills, all of them take as much longer, and each that fails throws away what ran behind it. More computers help where checks stand queued, or where several changes are tested on one.
 
 ## When a check is red
 
