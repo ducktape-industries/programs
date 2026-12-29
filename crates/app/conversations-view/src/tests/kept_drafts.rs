@@ -9,8 +9,8 @@ use conversations::frame::{Given, POST, PostAsk, Posted};
 use std::cell::Cell;
 use view::methods::refusal::SESSION_LOCKED;
 use view::methods::{
-    ChainHeads, FrameAsk, Framing, FramingGiven, Head, Held, OpHeld, OpPut, Putting, StoreChanges,
-    StoreGet, StoreSecretGet, StoreSet,
+    ChainHeads, FrameAsk, Framing, FramingGiven, Head, Held, HeldEnd, OpHeld, OpPut, Putting,
+    StoreChanges, StoreGet, StoreSecretGet, StoreSet, Submitted,
 };
 
 const SAID: &str = "a question";
@@ -303,25 +303,60 @@ fn a_post_written_with_no_node_reached_goes_out_once_after_the_app_was_closed_an
     }
 }
 
+/// What the host said of a post before the pane that is to take it up had read it.
+#[derive(Clone, Copy, PartialEq)]
+enum Said {
+    Nothing,
+    HoldsIt,
+    HeldItAndItEnded,
+}
+
 #[test]
-fn a_post_whose_pane_is_gone_is_taken_up_by_the_pane_that_waited_for_it() {
-    let (mut one, view, talk) = opened();
-    one.host().never::<Submit<conversations::Conversations>>();
-    typed(&mut one, SAID);
-    sent(&mut one);
-    let (mut next, there, _talk) = another_pane(&one, talk, 1);
-    next.host().stream::<OpHeld>().send(Held::Now {
-        holding: Vec::new(),
-        ended: Vec::new(),
-    });
-    next.run_until_parked();
-    assert!(waiting_ids(&there).is_empty());
-    let id = waiting_id(&view);
-    one.close();
-    next.run_until_parked();
-    assert_eq!(waiting_id(&there), id);
-    let stage = there.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
-    assert_eq!(stage, Stage::Lost);
+fn a_post_whose_pane_is_gone_goes_on_by_what_the_host_said_before_another_took_it_up() {
+    for host in [Said::Nothing, Said::HoldsIt, Said::HeldItAndItEnded] {
+        let (mut one, view, talk) = opened();
+        one.host().never::<Submit<conversations::Conversations>>();
+        typed(&mut one, SAID);
+        sent(&mut one);
+        let call = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].call.clone());
+        let call = call.expect("it was handed on");
+        let (mut next, there, _talk) = another_pane(&one, talk, 1);
+        let is_held = host != Said::Nothing;
+        next.host().stream::<OpHeld>().send(Held::Now {
+            holding: is_held.then(|| call.clone()).into_iter().collect(),
+            ended: Vec::new(),
+        });
+        let landed = Held::Ended(HeldEnd {
+            call,
+            answer: Ok(Submitted::Applied {
+                frame: [7; 32],
+                until: 9,
+                output: Vec::new(),
+            }),
+        });
+        if host == Said::HeldItAndItEnded {
+            next.host().stream::<OpHeld>().send(landed.clone());
+        }
+        next.run_until_parked();
+        assert!(waiting_ids(&there).is_empty());
+        let id = waiting_id(&view);
+        one.close();
+        next.run_until_parked();
+        assert_eq!(waiting_id(&there), id);
+        let stage =
+            || there.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
+        let stands = match host {
+            Said::Nothing => Stage::Lost,
+            Said::HoldsIt => Stage::Held,
+            Said::HeldItAndItEnded => Stage::Registered,
+        };
+        assert_eq!(stage(), stands);
+        if host == Said::HoldsIt {
+            next.host().stream::<OpHeld>().send(landed);
+            next.run_until_parked();
+            assert_eq!(stage(), Stage::Registered);
+        }
+    }
 }
 
 #[test]

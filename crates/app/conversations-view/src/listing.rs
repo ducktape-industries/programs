@@ -158,7 +158,8 @@ impl Conversation {
 
     // Whether the pane shows its rows in a list of its own: a thread of a place without threads is
     // drawn in the timeline's flow, a thread shown alone leaves no timeline, a phone shows no row
-    // until all are read and a desktop shows those it has.
+    // until all are read and a desktop shows those it has. A room away, whose rows no phone could
+    // wait for, shows there too what its reader wrote.
     fn lists(&self, pane: Pane, cx: &App) -> bool {
         let Some(room) = &self.room else { return false };
         let alone = self.thread_alone();
@@ -172,7 +173,8 @@ impl Conversation {
         if has_nothing_to_say {
             return false;
         }
-        if !cx.touch() {
+        let is_away = self.game(pane).is_some();
+        if !cx.touch() || is_away {
             let messages = self.messages(pane);
             let has_rows = !messages.is_empty() || !self.hosted_among(pane, &messages).is_empty();
             return has_rows || self.stands_under_its_intro_alone(pane);

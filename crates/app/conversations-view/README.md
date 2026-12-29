@@ -31,7 +31,9 @@ three dots (`design::dots`, someone's work under way that holds nothing of the r
 that continues its author's run, where an embedder's own delivery mark sits. While the app says that
 the network is away (`host.network_away`), a post under way says there instead that it goes out once
 the network opens again, in a sealed place too, whether the app has it already or it still waits to
-leave the view (`Waiting::waits_to_leave`). The first post that waits opens a run of its own
+leave the view (`Waiting::waits_to_leave`). After a restart the app says once which writes it holds
+(`op.held`), most often before the place's draft is read, so the view keeps that word (`Outbox`) and a post
+read later goes on by it (`Draft::goes_on_by`). The first post that waits opens a run of its own
 (`mark_message_groups`), so those words have the line a time stands on. In a sealed place a
 lock stands there instead (`ui/proof.rs`): open while the post is under way, dropping shut
 (`design::closing_lock`) with "Sent · Encrypted" once the network has it, until a newer message
@@ -84,7 +86,9 @@ is never replaced by what another pane did to its record.
 Where nothing of the room is held and its read was refused because no node was reached
 (`host::unreached`), its pane shows a small game over why (`hurdle-view`, `away.rs`): the room keeps
 its header, and the game stands still until it is pressed. The next block a node tells asks what was
-refused so again, and the rows take the game's place as they land, a round under way included. A room
+refused so again, and the rows take the game's place as they land, a round under way included. So does
+what the reader writes there, on a phone too, which else shows no row until all are read: the post stands
+in the pane and says when it goes out. A room
 that holds messages keeps showing them, a refusal a node gave is said in its own words, and a comment
 list framed in a page says the refusal in a line.
 

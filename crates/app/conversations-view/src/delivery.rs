@@ -12,7 +12,7 @@ use crate::seals::Seal;
 use conversations_contract::message::Attachment;
 use conversations_contract::{KeptFile, MsgRow, Op, Unsealed};
 use serde::{Deserialize, Serialize};
-use view::methods::{self, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
+use view::methods::{self, Call, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
 use view::prelude::*;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -50,12 +50,37 @@ pub(crate) enum Control {
     Replace(u64),
 }
 
-#[derive(Default, Clone, Copy, PartialEq)]
+/// What the host said of the writes it holds.
+#[derive(Default)]
 pub(crate) enum Outbox {
     #[default]
     Unknown,
-    Held,
+    /// Those it said it holds first, and how the ones of them that are over ended: a draft read later goes on by it.
+    Held {
+        holding: Vec<Call>,
+        ended: Vec<HeldEnd>,
+    },
     Once,
+}
+
+impl Outbox {
+    /// `None`: the host tells no more of them.
+    fn hears(&mut self, item: Option<&Held>) {
+        match (self, item) {
+            (outbox, Some(Held::Now { holding, ended })) => {
+                *outbox = Self::Held {
+                    holding: holding.clone(),
+                    ended: ended.clone(),
+                }
+            }
+            (Self::Held { holding, ended }, Some(Held::Ended(end))) => {
+                let was_held = holding.extract_if(.., |call| *call == end.call);
+                ended.extend(was_held.map(|_| end.clone()));
+            }
+            (Self::Held { holding, .. }, None) => holding.clear(),
+            (Self::Unknown | Self::Once, _) => (),
+        }
+    }
 }
 
 enum Evidence {
@@ -283,16 +308,7 @@ impl Waiting {
             return;
         };
         match (&self.stage, event) {
-            (Stage::Recover, Some(Held::Now { holding, ended })) => {
-                if holding.contains(call) {
-                    self.stage = Stage::Held;
-                    return;
-                }
-                match ended.iter().rev().find(|end| &end.call == call) {
-                    Some(end) => self.adopted(end),
-                    None => self.lost(),
-                }
-            }
+            (Stage::Recover, Some(Held::Now { holding, ended })) => self.recovers(holding, ended),
             (Stage::Held | Stage::Lost, Some(Held::Ended(end))) if end.call == *call => {
                 self.adopted(end)
             }
@@ -309,6 +325,20 @@ impl Waiting {
             }
             (Stage::Recover | Stage::Held, None) => self.lost(),
             _ => (),
+        }
+    }
+
+    fn recovers(&mut self, holding: &[Call], ended: &[HeldEnd]) {
+        let Some(call) = self.call.as_ref().filter(|_| self.stage == Stage::Recover) else {
+            return;
+        };
+        if holding.contains(call) {
+            self.stage = Stage::Held;
+            return;
+        }
+        match ended.iter().rev().find(|end| &end.call == call) {
+            Some(end) => self.adopted(end),
+            None => self.lost(),
         }
     }
 
@@ -381,10 +411,22 @@ impl Draft {
         self.is_under_way() || has_its_only_recording
     }
 
-    pub fn misses_what_the_host_holds(&mut self) {
-        self.holds_nothing();
-        for post in &mut self.waiting {
-            post.held(None);
+    /// Goes on by what the host said of the writes it holds before this draft was read.
+    pub fn goes_on_by(&mut self, outbox: &Outbox) {
+        match outbox {
+            Outbox::Unknown => (),
+            Outbox::Held { holding, ended } => {
+                self.held(holding, ended);
+                for post in &mut self.waiting {
+                    post.recovers(holding, ended);
+                }
+            }
+            Outbox::Once => {
+                self.holds_nothing();
+                for post in &mut self.waiting {
+                    post.held(None);
+                }
+            }
         }
     }
 
@@ -618,7 +660,7 @@ impl Conversation {
             let sent = (cx.host().unfelt()).ask::<Submit<conversations_contract::Contract>>(op);
             cx.land(sent, move |chat, answer, cx| {
                 let authoritative =
-                    chat.outbox == Outbox::Held && matches!(answer, Ok(Submitted::Applied { .. }));
+                    chat.is_told_each_end() && matches!(answer, Ok(Submitted::Applied { .. }));
                 let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
                     return;
                 };
@@ -883,10 +925,12 @@ impl Conversation {
         self.project(cx);
     }
 
+    fn is_told_each_end(&self) -> bool {
+        matches!(self.outbox, Outbox::Held { .. })
+    }
+
     pub(crate) fn deliveries_held(&mut self, item: Option<&Held>, cx: &mut Context<Self>) {
-        if item.is_some() {
-            self.outbox = Outbox::Held;
-        }
+        self.outbox.hears(item);
         let mut changed = false;
         for (_, draft) in self.drafts.entities() {
             draft.update(cx, |draft, _| {
@@ -976,7 +1020,7 @@ impl Conversation {
                 post.checking = true;
                 let attempt = post.attempt();
                 let host = cx.host();
-                let is_the_only_try = self.outbox == Outbox::Once;
+                let is_the_only_try = matches!(self.outbox, Outbox::Once);
                 let owner = post.owner.clone();
                 cx.land(
                     async move {

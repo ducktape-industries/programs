@@ -14,7 +14,7 @@ use view::wire::TextRange;
 
 use crate::compose::{says_nothing, spent};
 use crate::composer::{Draft, Target, Upload};
-use crate::delivery::{Outbox, Stage};
+use crate::delivery::Stage;
 use crate::seals::Seal;
 use crate::{Conversation, Mode};
 
@@ -580,9 +580,7 @@ impl Conversation {
     fn joins(&mut self, key: &str, label: &str, said: Draft, cx: &mut Context<Self>) {
         let mut left = Draft::default();
         left.becomes(said);
-        if self.outbox != Outbox::Unknown {
-            left.misses_what_the_host_holds();
-        }
+        left.goes_on_by(&self.outbox);
         for post in &mut left.waiting {
             self.delivery_number += 1;
             post.row = crate::delivery::row_of(key, self.delivery_number);
@@ -595,12 +593,9 @@ impl Conversation {
     fn becomes(&mut self, key: &str, said: Draft, cx: &mut Context<Self>) {
         let numbers = said.waiting.iter().filter_map(|post| post.row_number());
         self.delivery_number = numbers.fold(self.delivery_number, u64::max);
-        let is_late = self.outbox != Outbox::Unknown;
         let mut draft = self.drafts.entry(key, cx);
         draft.becomes(said);
-        if is_late {
-            draft.misses_what_the_host_holds();
-        }
+        draft.goes_on_by(&self.outbox);
     }
 
     fn read_record(&mut self, label: String, cx: &mut Context<Self>) {

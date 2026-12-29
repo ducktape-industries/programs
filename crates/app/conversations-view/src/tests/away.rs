@@ -13,6 +13,7 @@ const GOES_OUT: &str = "Goes out once testnet opens again";
 
 struct Away {
     cx: TestAppContext,
+    view: Entity<Conversation>,
     refused: Rc<Cell<Option<&'static str>>>,
 }
 
@@ -20,7 +21,7 @@ fn opened_while(code: &'static str, touch: bool) -> Away {
     let refused = Rc::new(Cell::new(Some(code)));
     let (talk, says) = (Talk::new(), refused.clone());
     let answering = talk.clone();
-    let (mut cx, _, _) = open_on(talk, move |cx| {
+    let (mut cx, view, _) = open_on(talk, move |cx| {
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| match says.get() {
                 Some(code) => Err(Error::new(code, "connection refused")),
@@ -29,7 +30,7 @@ fn opened_while(code: &'static str, touch: bool) -> Away {
     });
     cx.simulate_touch(touch);
     cx.run_until_parked();
-    Away { cx, refused }
+    Away { cx, view, refused }
 }
 
 impl Away {
@@ -159,6 +160,30 @@ fn a_post_that_waits_for_its_places_seal_says_when_it_goes_out() {
     assert_eq!(times_said(&cx), 1, "{:?}", cx.texts());
     let dots = format!("delivery-{}-sending", waiting_id(&view));
     assert!(cx.find(&dots).is_none(), "nothing goes anywhere yet");
+}
+
+#[test]
+fn a_post_written_in_a_room_never_read_stands_in_the_games_place() {
+    for touch in [false, true] {
+        let mut away = opened_while(refusal::RPC_CLIENT, touch);
+        network(&mut away.cx, true);
+        away.cx
+            .host()
+            .never::<Submit<::conversations::Conversations>>();
+        assert!(away.plays(), "touch {touch}");
+        let view = away.view.clone();
+        post_at(&mut away.cx, &view, &place(), None, "see you at nine");
+        for height in [2, 3] {
+            assert!(!away.plays(), "touch {touch}: {:?}", away.cx.texts());
+            assert!(away.cx.has_text("see you at nine"), "touch {touch}");
+            assert_eq!(times_said(&away.cx), 1, "touch {touch}");
+            away.head(height);
+        }
+        away.refused.set(None);
+        away.head(4);
+        assert!(away.cx.has_text("a third"), "{:?}", away.cx.texts());
+        assert!(away.cx.has_text("see you at nine"), "touch {touch}");
+    }
 }
 
 #[test]

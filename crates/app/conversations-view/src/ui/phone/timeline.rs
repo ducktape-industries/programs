@@ -55,62 +55,16 @@ fn drawn(
     let Some(room) = &chat.room else {
         return frame.into_any_element();
     };
-    if let Some(state) = filtered_state(chat, pane, cx, theme, ladder) {
-        return frame.child(state).into_any_element();
-    }
-    if let Some(game) = chat.game(pane) {
-        return frame
-            .child(crate::ui::timeline::away(game, ladder))
-            .into_any_element();
-    }
-    let thread = pane.root().and_then(|root| room.threads.get(root));
-    let read = match pane {
-        Pane::Timeline => Some(&room.messages),
-        Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
+    let listing = chat.listing(pane);
+    let is_away_over_rows = chat.game(pane).is_some() && listing.is_some();
+    let nothing = match is_away_over_rows {
+        true => None,
+        false => nothing_yet(chat, pane, cx, theme, ladder),
     };
-    let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
-    let has_nothing_to_show =
-        is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
-    let is_a_card = pane == Pane::Timeline && chat.inline_post().is_some();
-    let is_a_card_of_nothing = is_a_card && has_nothing_to_show;
-    if is_a_card_of_nothing {
-        let card = crate::ui::placeholders::card();
-        return frame.child(card).into_any_element();
-    }
-    if has_nothing_to_show {
-        return frame
-            .child(crate::ui::placeholders::phone_messages(
-                chat, pane, theme, ladder,
-            ))
-            .into_any_element();
-    }
-    if let Some(refusal) = read.and_then(Loadable::failed) {
-        let retry = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            cx.notify();
-            chat.retry_read(pane, cx)
-        });
-        let refused = design::refused(
-            "chat-messages",
-            design::sentence(refusal),
-            ladder,
-            theme,
-            retry,
-        );
-        return frame.child(refused).into_any_element();
-    }
-    let is_gone = is_a_card
-        && chat
-            .listing(pane)
-            .is_none_or(|listing| listing.messages.is_empty());
-    if is_gone {
-        let gone = quiet("chat-message-gone", words::MESSAGE_DELETED, theme, ladder);
-        return frame.child(gone).into_any_element();
-    }
-    if let Some(scene) = crate::ui::unspoken::scene(chat, pane, theme, ladder) {
-        return frame.child(scene).into_any_element();
+    if let Some(nothing) = nothing {
+        return frame.child(nothing).into_any_element();
     }
     let timeline = pane == Pane::Timeline;
-    let listing = chat.listing(pane);
     let count = listing.as_ref().map_or(0, |listing| listing.messages.len());
     let list = frame.role(Role::Feed).aria_label(full::held_in(pane));
     chat.holding(pane, count, list)
@@ -147,6 +101,62 @@ fn drawn(
         .children(latest(chat, pane, cx, theme, ladder))
         .children(lifted::list_heard_after_its_rows(chat, pane, cx))
         .into_any_element()
+}
+
+fn nothing_yet(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let room = chat.room.as_ref()?;
+    if let Some(state) = filtered_state(chat, pane, cx, theme, ladder) {
+        return Some(state);
+    }
+    if let Some(game) = chat.game(pane) {
+        return Some(crate::ui::timeline::away(game, ladder).into_any_element());
+    }
+    let thread = pane.root().and_then(|root| room.threads.get(root));
+    let read = match pane {
+        Pane::Timeline => Some(&room.messages),
+        Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
+    };
+    let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
+    let has_nothing_to_show =
+        is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
+    let is_a_card = pane == Pane::Timeline && chat.inline_post().is_some();
+    let is_a_card_of_nothing = is_a_card && has_nothing_to_show;
+    if is_a_card_of_nothing {
+        return Some(crate::ui::placeholders::card().into_any_element());
+    }
+    if has_nothing_to_show {
+        let held = crate::ui::placeholders::phone_messages(chat, pane, theme, ladder);
+        return Some(held.into_any_element());
+    }
+    if let Some(refusal) = read.and_then(Loadable::failed) {
+        let retry = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.retry_read(pane, cx)
+        });
+        let refused = design::refused(
+            "chat-messages",
+            design::sentence(refusal),
+            ladder,
+            theme,
+            retry,
+        );
+        return Some(refused.into_any_element());
+    }
+    let is_gone = is_a_card
+        && chat
+            .listing(pane)
+            .is_none_or(|listing| listing.messages.is_empty());
+    if is_gone {
+        let gone = quiet("chat-message-gone", words::MESSAGE_DELETED, theme, ladder);
+        return Some(gone.into_any_element());
+    }
+    crate::ui::unspoken::scene(chat, pane, theme, ladder)
 }
 
 fn filtered_state(
