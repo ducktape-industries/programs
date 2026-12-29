@@ -64,14 +64,17 @@ fn a_device_is_switched_by_the_key_the_person_gave_it_and_says_so() {
     let (room, mic) = keys(&line);
     assert_eq!(
         room.as_deref(),
-        Some("M mutes you, V turns your camera on and off")
+        Some("M mutes you, Space lets you talk while you hold it, V turns your camera on and off")
     );
     assert_eq!(mic.as_deref(), Some("M"));
     line.cx.simulate_shortcut(MICROPHONE, &["ctrl-shift-u"]);
     line.cx.simulate_shortcut(CAMERA, &[]);
     line.cx.run_until_parked();
     let (room, mic) = keys(&line);
-    assert_eq!(room.as_deref(), Some("Ctrl Shift U mutes you"));
+    assert_eq!(
+        room.as_deref(),
+        Some("Ctrl Shift U mutes you, Space lets you talk while you hold it")
+    );
     assert_eq!(mic.as_deref(), Some("Ctrl Shift U"));
     line.cx.simulate_focus("huddle-room");
     for key in ["m", "v"] {

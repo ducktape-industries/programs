@@ -591,9 +591,6 @@ fn the_room_camera_menu_gives_the_keys_back_to_its_caret() {
     assert_eq!(focused(&cx).as_deref(), Some("huddle-camera-menu"));
 }
 
-/// The room's microphone caret opens one menu of two groups, the
-/// microphones and then the speakers, each headed; a speaker picked there
-/// reaches the microphone piece's output, and the keys return to the caret.
 #[test]
 fn the_room_sound_menu_lists_microphones_then_speakers() {
     let (mut cx, ..) = opened();
@@ -617,7 +614,7 @@ fn the_room_sound_menu_lists_microphones_then_speakers() {
         mic_piece(&cx).unwrap().2.as_deref(),
         Some("alsa:headphones")
     );
-    assert_eq!(focused(&cx).as_deref(), Some("huddle-mic-menu"));
+    assert_eq!(focused(&cx).as_deref(), Some("huddle-room"));
 }
 
 /// In the room a menu hangs over its split's left edge, a little above

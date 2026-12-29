@@ -70,7 +70,7 @@ pub(super) fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microp
             cx.notify();
         }))
         .when_some(view.own_track(Device::Microphone), |piece, track| {
-            piece.publish(track).muted(view.muted)
+            piece.publish(track).muted(!view.sends_voice())
         })
         .when_some(view.speaker.clone(), |piece, id| piece.output(id))
 }
@@ -89,7 +89,7 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
         true => (muted_mark(), white()),
         false => (theme.danger, theme.foreground),
     };
-    let mark = match (view.muted, speaking) {
+    let mark = match (view.is_drawn_muted(), speaking) {
         (true, _) => Some(("huddle-mark-muted", MIC_OFF, say!(muted), danger)),
         (false, true) => Some(("huddle-mark-speaking", SPEAKING, say!(speaking), tone)),
         (false, false) => None,

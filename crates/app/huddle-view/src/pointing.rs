@@ -19,7 +19,7 @@ use crate::call::Call;
 use crate::closer::{Look, twice};
 use crate::look::white;
 use crate::shortcuts::{FIT, ZOOM_IN, ZOOM_OUT};
-use crate::words;
+use crate::{talk, words};
 
 const INKS: [u32; 5] = [0xD2450F, 0x3679B8, 0x7A4FD0, 0x2E7D32, 0xB5327C];
 
@@ -54,7 +54,7 @@ const KEYS: [&str; 10] = [
     "shift-right",
     "shift-up",
     "shift-down",
-    "space",
+    "enter",
     "escape",
 ];
 
@@ -379,7 +379,7 @@ impl Huddle {
             "right" => (step, 0.),
             "up" => (0., -step),
             "down" => (0., step),
-            "space" => return self.draws_by_keys(screen, cx),
+            "enter" => return self.draws_by_keys(screen, cx),
             "escape" | "tab" => return self.puts_away(cx),
             _ => return,
         };
@@ -671,7 +671,7 @@ fn takes_your_hand(
         })
     };
     let [closer, further, whole] = [ZOOM_IN, ZOOM_OUT, FIT].map(|shortcut| shortcut.said(cx));
-    design::focus_shown(picture.focusable(), &theme, |style| style)
+    let picture = design::focus_shown(picture.focusable(), &theme, |style| style)
         .aria_description(words::pointing_keys(closer, further, whole))
         .on_own_shortcut(ZOOM_IN, looks(Look::Closer))
         .on_own_shortcut(ZOOM_OUT, looks(Look::Further))
@@ -695,7 +695,8 @@ fn takes_your_hand(
             if !over {
                 view.goes_off(cx)
             }
-        }))
+        }));
+    talk::heard(picture, cx)
 }
 
 fn fades(timing: Timing) -> Option<Exit> {

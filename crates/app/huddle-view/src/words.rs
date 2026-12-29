@@ -279,9 +279,14 @@ pub(crate) fn camera_now(off: bool) -> &'static str {
     }
 }
 
-pub(crate) fn room_keys(microphone: Option<String>, camera: Option<String>) -> String {
+pub(crate) fn room_keys(
+    microphone: Option<String>,
+    talk: Option<String>,
+    camera: Option<String>,
+) -> String {
     each_key([
         (microphone, say!(mutes_you)),
+        (talk, say!(lets_you_talk_while_held)),
         (camera, say!(turns_your_camera_on_and)),
     ])
 }

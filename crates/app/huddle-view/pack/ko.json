@@ -36,8 +36,8 @@
     "{caller}의 전화 받기"
   ],
   "arrow_keys_move_your_pointer": [
-    "Arrow keys move your pointer, Space draws, Escape takes it away. {looks}",
-    "화살표 키로 포인터를 움직이고, 스페이스로 그리고, Esc로 치웁니다. {looks}"
+    "Arrow keys move your pointer, Enter draws, Escape takes it away. {looks}",
+    "화살표 키로 포인터를 움직이고, 엔터로 그리고, Esc로 치웁니다. {looks}"
   ],
   "ask_again": [
     "Ask again",
@@ -267,6 +267,14 @@
     "Hold and draw on {name}'s screen",
     "{name}의 화면을 길게 눌러 그리기"
   ],
+  "hold_key_to_talk": [
+    "Hold {key} to talk",
+    "{key, particle, 을/를} 누른 채 말하기"
+  ],
+  "hold_to_talk_while_muted": [
+    "Hold to talk while muted",
+    "음소거 중에 누른 채 말하기"
+  ],
   "huddle": [
     "Huddle",
     "허들"
@@ -358,6 +366,10 @@
   "let_in_name": [
     "Let in {name}",
     "{name} 들이기"
+  ],
+  "lets_you_talk_while_held": [
+    "lets you talk while you hold it",
+    "누르고 있는 동안 말하기"
   ],
   "line_drawn": [
     "Line drawn",

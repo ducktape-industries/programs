@@ -13,7 +13,8 @@ use crate::look::{
 };
 use crate::people::{self, PEOPLE};
 use crate::sharing;
-use crate::shortcuts::{CAMERA, MICROPHONE};
+use crate::shortcuts::{CAMERA, MICROPHONE, TALK};
+use crate::talk;
 use crate::words::{self, Device};
 use crate::{Huddle, Kind, Menu, RECORD_SECONDS, Row, Screen, Which};
 
@@ -53,7 +54,7 @@ const FIELD_LABEL: view::Rems = design::rem(15.);
 const MENU_POPUP: accesskit::HasPopup = accesskit::HasPopup::Menu;
 
 /// What takes the keys: the room on Join, Join on Leave, the open menu.
-const ROOM: &str = "huddle-room";
+pub(crate) const ROOM: &str = "huddle-room";
 const JOIN: &str = "huddle-join";
 const MENU: &str = "huddle-menu";
 
@@ -245,12 +246,29 @@ fn open(
     window.focus(MENU);
 }
 
-/// A menu closed (a pick, Escape, a press outside): the keys back on the
-/// control that opened it.
-fn closed(menu: Option<Menu>, window: &mut Window) {
+/// What closed a menu.
+#[derive(Clone, Copy)]
+enum By {
+    Key,
+    Hand,
+}
+
+fn closed(menu: Option<Menu>, by: By, screen: Screen, window: &mut Window) {
     if let Some(menu) = menu {
-        window.focus(menu.opener);
+        window.focus(match (by, screen) {
+            (By::Hand, Screen::Room) => ROOM,
+            _ => menu.opener,
+        });
     }
+}
+
+pub(crate) fn keys_stay_in_room(
+    controls: Stateful<Div>,
+    cx: &mut Context<Huddle>,
+) -> Stateful<Div> {
+    controls.capture_any_mouse_up(
+        cx.listener(|_: &mut Huddle, _: &MouseUpEvent, window, _| window.focus(ROOM)),
+    )
 }
 
 // the desktop's own glyphs, by the Lucide names `design::icon` draws (the
@@ -304,9 +322,9 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     };
     let mut root = modal_overlay("huddle-menu-overlay", label, base, floating);
     if open.is_some() {
-        root = root.on_dismiss(
-            cx.listener(|view, _: &(), window, cx| closed(view.close_menu(cx), window)),
-        );
+        root = root.on_dismiss(cx.listener(|view, _: &(), window, cx| {
+            closed(view.close_menu(cx), By::Hand, view.screen, window)
+        }));
     }
     root.into_any_element()
 }
@@ -430,7 +448,7 @@ fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microphone {
             cx.notify();
         }));
     let piece = match view.own_track(Device::Microphone) {
-        Some(track) => piece.publish(track).muted(view.muted),
+        Some(track) => piece.publish(track).muted(!view.sends_voice()),
         None => piece,
     };
     let piece = match &view.microphone {
@@ -1112,14 +1130,18 @@ fn keeps_off(
 
 fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let compact = compact(view, cx);
-    div()
+    let room = div()
         .id(ROOM)
         .size_full()
         .flex()
         .flex_col()
         .role(Role::Group)
         .aria_label(say!(huddle))
-        .aria_description(words::room_keys(MICROPHONE.said(cx), CAMERA.said(cx)))
+        .aria_description(words::room_keys(
+            MICROPHONE.said(cx),
+            TALK.said(cx),
+            CAMERA.said(cx),
+        ))
         .focusable()
         .focus_visible(|style| style)
         .on_shortcut(
@@ -1129,7 +1151,8 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         .on_shortcut(
             CAMERA,
             cx.listener(|view: &mut Huddle, _: &KeyDownEvent, _, cx| view.toggle_camera(cx)),
-        )
+        );
+    talk::heard_in_room(room, cx)
         .children(people::voices(view, cx))
         .children(people::agents(view, compact, cx, theme))
         .child(stage(view, compact, cx, theme))
@@ -1360,7 +1383,7 @@ fn tile(
     };
     match shown {
         Shown::Thumbnail => {
-            return tile.when(view.muted, |tile| {
+            return tile.when(view.is_drawn_muted(), |tile| {
                 tile.child(
                     div()
                         .id("huddle-thumbnail-muted")
@@ -1427,7 +1450,7 @@ fn tile(
 
 /// The muted or the speaking mark your chip carries, named for a reader.
 fn mark(view: &Huddle, speaking: bool) -> Option<Stateful<Div>> {
-    match (view.muted, speaking) {
+    match (view.is_drawn_muted(), speaking) {
         (true, _) => Some(
             div()
                 .id("huddle-mark-muted")
@@ -1541,8 +1564,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         .gap(design::space::SM)
         .child(count(view, cx, theme))
         .children(pin_back(view, false, cx, theme));
-    let row = div()
-        .id("huddle-bar")
+    let row = keys_stay_in_room(div().id("huddle-bar"), cx)
         .map(|bar| match wraps {
             true => bar
                 .min_h(BAR)
@@ -1805,6 +1827,7 @@ fn float_strip(
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
             )
             .when_some(MICROPHONE.said(cx), |mic, key| mic.aria_keyshortcuts(key))
+            .tooltip(tip(view, Device::Microphone, &theme_, cx))
             .aria_toggled((!mic_off).into()),
         )
         .child(
@@ -1820,6 +1843,7 @@ fn float_strip(
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
             )
             .when_some(CAMERA.said(cx), |camera, key| camera.aria_keyshortcuts(key))
+            .tooltip(tip(view, Device::Camera, &theme_, cx))
             .aria_toggled((!camera_off).into()),
         )
         .children(view.screen_hosted.then(|| {
@@ -1841,8 +1865,7 @@ fn float_strip(
             &theme_,
             cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| leave(view, window, cx)),
         ));
-    div()
-        .id("huddle-float-strip")
+    keys_stay_in_room(div().id("huddle-float-strip"), cx)
         .absolute()
         .left(design::space::SM)
         .right(design::space::SM)
@@ -1928,7 +1951,7 @@ fn trouble_line(
             "huddle-microphone-off",
         ),
     };
-    glass_line(line)
+    keys_stay_in_room(glass_line(line), cx)
         .child(design::icon(
             trouble_glyph(device, &state.status),
             LINE_GLYPH,
@@ -1990,7 +2013,7 @@ fn retry(
 /// What the float says once where the host keeps no window on top
 /// (Wayland), over the strip, until closed or the next press.
 fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Stateful<Div> {
-    glass_line("huddle-no-keep-on-top-line")
+    keys_stay_in_room(glass_line("huddle-no-keep-on-top-line"), cx)
         .child(design::icon(PIN_OFF, LINE_GLYPH))
         .child(
             div()
@@ -2008,6 +2031,25 @@ fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Stateful<Div> {
                 },
             )),
         )
+}
+
+fn tip(
+    view: &Huddle,
+    device: Device,
+    theme: &Theme,
+    cx: &App,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static + use<> {
+    let named = match device {
+        Device::Microphone => MICROPHONE.tip(say!(microphone), cx),
+        Device::Camera => CAMERA.tip(say!(camera), cx),
+    };
+    let is_silent = device == Device::Microphone && view.is_drawn_muted();
+    let talks = TALK.said(cx).filter(|_| is_silent);
+    let said = match talks {
+        Some(key) => format!("{named} \u{b7} {}", say!(hold_key_to_talk, key)),
+        None => named,
+    };
+    design::tip(said, *theme)
 }
 
 /// A device's split control in the room's bar: its toggle, and the caret
@@ -2100,6 +2142,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .aria_label(name)
                 .when_some(trouble, |main, trouble| main.aria_description(trouble))
                 .when_some(shortcut.said(cx), |main, key| main.aria_keyshortcuts(key))
+                .tooltip(tip(view, device, &theme, cx))
                 .aria_toggled((!off).into())
                 .focusable()
                 .on_click(cx.listener(
@@ -2189,8 +2232,8 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
     let active = open.cursor.min(count.saturating_sub(1));
     let lines = lines(open.which, &rows);
     let total = lines.len();
-    let pick = cx.processor(|view: &mut Huddle, index: usize, window, cx| {
-        closed(view.pick(index, cx), window)
+    let pick = cx.processor(|view: &mut Huddle, (index, by): (usize, By), window, cx| {
+        closed(view.pick(index, cx), by, view.screen, window)
     });
     let composite = design::composite(MENU, Role::Menu, words::menu(open.which))
         .active(active, count)
@@ -2201,7 +2244,13 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
                 cx.notify();
             }
         }))
-        .on_press(move |press, window, app| pick(press.index, window, app));
+        .on_press(move |press, window, app| {
+            let by = match press.click.is_keyboard() {
+                true => By::Key,
+                false => By::Hand,
+            };
+            pick((press.index, by), window, app)
+        });
     let items = composite.items();
     let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
         range
@@ -2258,7 +2307,7 @@ fn names(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div
 fn framed(menu: Stateful<Div>, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let escape = cx.listener(|view: &mut Huddle, event: &KeyDownEvent, window, cx| {
         if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
-            closed(view.close_menu(cx), window);
+            closed(view.close_menu(cx), By::Key, view.screen, window);
         }
     });
     let frame = menu

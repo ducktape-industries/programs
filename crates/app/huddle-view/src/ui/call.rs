@@ -6,7 +6,7 @@
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, relative};
 
-use super::{CARET, MENU_POPUP, anchor, f, glass_line, open};
+use super::{CARET, MENU_POPUP, anchor, f, glass_line, keys_stay_in_room, open};
 use crate::call::{COPY_LINK, Room, STAGE};
 use crate::look::{self, white};
 use crate::sharing;
@@ -34,7 +34,7 @@ pub(super) fn shown(others: usize) -> usize {
 }
 
 pub(super) fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>) -> Stateful<Div> {
-    glass_line("huddle-network")
+    let drawn = glass_line("huddle-network")
         .child(design::icon(look::line_glyph(view), design::rem(12.)))
         .child(div().min_w(px(0.)).child(line.clone()))
         .when(view.waits(), |row| {
@@ -44,7 +44,8 @@ pub(super) fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>) -> 
             let close = look::close_note(design::rem(12.), cx);
             let close = close.size(design::POINTER.hit).m(px(-1.));
             row.child(look::once_read(view, close, cx))
-        })
+        });
+    keys_stay_in_room(drawn, cx)
 }
 
 /// Your thumbnail over what fills the stage: your tile a `share` of the
@@ -191,7 +192,7 @@ pub(super) fn knocks(
             cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.admit(who, cx));
         let turn_away =
             cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.turn_away(who, cx));
-        div()
+        let card = div()
             .id(SharedString::from(format!("huddle-knock-{who}")))
             .occlude()
             .flex()
@@ -235,7 +236,8 @@ pub(super) fn knocks(
                 )
                 .named(words::turn_away(&name))
                 .kind(design::Kind::Outline),
-            )
+            );
+        keys_stay_in_room(card, cx)
     });
     Some(
         div()

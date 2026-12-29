@@ -26,6 +26,7 @@ mod closer;
 mod heard;
 mod opening;
 mod pointing;
+mod talk;
 mod two_writers;
 
 /// The reader, and the people who call them.

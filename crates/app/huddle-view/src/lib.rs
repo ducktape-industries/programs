@@ -25,6 +25,7 @@ mod people;
 mod pointing;
 mod sharing;
 mod shortcuts;
+mod talk;
 mod ui;
 mod words;
 
@@ -469,7 +470,7 @@ impl Huddle {
     pub(crate) fn trouble_said(&self, device: Device) -> Option<&MediaState> {
         let (is_off, tried) = match device {
             Device::Camera => (self.camera_off, &self.camera_tried),
-            Device::Microphone => (self.muted, &self.mic_tried),
+            Device::Microphone => (!self.sends_voice(), &self.mic_tried),
         };
         let state = self.state(device);
         let tried = tried.as_ref();
@@ -530,7 +531,7 @@ impl Huddle {
 
     /// Whether you are speaking, as your microphone says: never muted.
     pub(crate) fn speaking(&self) -> bool {
-        !self.muted && self.mic_placed() && self.mic_state.speaking
+        self.sends_voice() && self.mic_placed() && self.mic_state.speaking
     }
 
     pub(crate) fn speaks(&self) -> Option<people::Speaks> {
@@ -544,7 +545,7 @@ impl Huddle {
     pub(crate) fn troubled(&self, device: Device) -> bool {
         match device {
             Device::Camera => !self.camera_off && trouble(&self.camera_state),
-            Device::Microphone => !self.muted && trouble(&self.mic_state),
+            Device::Microphone => self.sends_voice() && trouble(&self.mic_state),
         }
     }
 
@@ -553,7 +554,7 @@ impl Huddle {
     pub(crate) fn is_off(&self, device: Device) -> bool {
         let switched_off = match device {
             Device::Camera => self.camera_off,
-            Device::Microphone => self.muted,
+            Device::Microphone => self.is_drawn_muted(),
         };
         switched_off || self.troubled(device)
     }
@@ -598,7 +599,10 @@ impl Huddle {
     pub(crate) fn do_without(&mut self, device: Device) {
         match device {
             Device::Camera => self.camera_off = true,
-            Device::Microphone => self.muted = true,
+            Device::Microphone => {
+                self.lets_go_of_key_held_to_talk();
+                self.muted = true;
+            }
         }
     }
 
@@ -755,6 +759,7 @@ impl Huddle {
     /// did not start is off, so a press starts it anew.
     pub(crate) fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         self.acted();
+        self.lets_go_of_key_held_to_talk();
         let turns_off = !self.is_off(Device::Microphone);
         match trouble(&self.mic_state) {
             true => self.retry(Device::Microphone, cx),

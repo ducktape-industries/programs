@@ -1242,7 +1242,8 @@ host captures, encodes, publishes, subscribes, decodes, draws and plays
 (`src/media.rs`). `camera(id).publish(track)` and
 `microphone(id).publish(track).muted(muted)` publish what the device
 captures while the piece is placed (the host picks the mode and priority by
-the kind); `remote_video(id, track)` draws a person's picture and
+the kind), and a muted microphone's device is closed: its `MediaState` is `Starting` until it is unmuted and open again
+(older apps go on saying `Live`); `remote_video(id, track)` draws a person's picture and
 `remote_audio(id, track)` plays their voice (zero-size, out of the layout's
 flow), each subscribed while placed. A publishing piece needs
 `Capability::Live` beside its device's (`camera`, `microphone`); a remote
@@ -1699,7 +1700,9 @@ impl View for Board {
 - What the view says of a key is read from it too: `PEN.tip("Pen", cx)` is "Pen (D)", or "Pen" while it has
   none, and `PEN.said(cx)` the key alone. `cx.tip("Undo", "secondary-z")` writes a key that stays as it is.
 - Moving, opening and leaving (the arrows, Enter, Space, Escape, Tab, Home, End), and copying, pasting and
-  undoing, are the same everywhere and are no shortcuts of the view's: hear them by `on_key_down`.
+  undoing, are the same everywhere and are no shortcuts of the view's: hear them by `on_key_down`. Space alone may be
+  one by `.on_own_shortcut(..)`, on an element it neither opens nor presses, as a huddle's room, where it is held down
+  to talk.
 - An app before level 112 lists none of it and tells no keys, and each shortcut is heard by the keys it
   came with. A test gives one another key with `cx.simulate_shortcut(PEN, &["p"])`.
 
@@ -2669,7 +2672,8 @@ A few facts are the app's or the view's alone, and are named so:
 - A video or a placed sound names how many bytes each blob of its file holds
   (`VideoFile::lengths`; for a file of the `files` program,
   `files_contract::chunk_lengths`).
-- When a tooltip shows is the app's.
+- When a tooltip shows is the app's. `.tooltip(design::tip(said, theme))` is the plain one, for a control drawn as a
+  glyph alone.
 - The wasm a view may hold is `view-abi`'s (its README).
 
 `WIRE_LEVEL` counts the appends: a view's manifest carries it, and a host

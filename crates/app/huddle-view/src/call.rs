@@ -11,7 +11,7 @@ use view::methods::{
     VoiceLend, VoiceLendRoom, VoiceLent, Watching,
 };
 use view::prelude::*;
-use view::{Ended, Paged};
+use view::{Ended, Keystroke, Paged};
 
 use crate::closer::Watched;
 use crate::entry::{Held, Intent};
@@ -126,6 +126,7 @@ pub(crate) struct Call {
     pub(crate) cameras: BTreeSet<u64>,
     pub(crate) screens: BTreeMap<u64, Watched>,
     pub(crate) sounds: BTreeMap<u64, MediaState>,
+    pub(crate) key_held_to_talk: Option<Keystroke>,
     waiting: Vec<u64>,
     answering: BTreeSet<u64>,
     _door: view::Standing,
@@ -290,6 +291,7 @@ impl Call {
             cameras: BTreeSet::new(),
             screens: BTreeMap::new(),
             sounds: BTreeMap::new(),
+            key_held_to_talk: None,
             waiting: Vec::new(),
             answering: BTreeSet::new(),
             _door: door,

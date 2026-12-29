@@ -203,6 +203,7 @@ pub use steps::{Step, step};
 pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, radio, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
+pub use tip::tip;
 pub use told::{Said, Told};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::{Woken, wakes};
@@ -2558,7 +2559,7 @@ where
         self
     }
     pub fn told_on_hover(mut self) -> Self {
-        let tip = tip::tip(self.name.clone(), self.theme);
+        let tip = tip(self.name.clone(), self.theme);
         self.element = self.element.tooltip(tip);
         self
     }

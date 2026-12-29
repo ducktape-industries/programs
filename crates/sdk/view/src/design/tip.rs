@@ -8,10 +8,11 @@ struct Tip {
     theme: Theme,
 }
 
-pub(super) fn tip(
-    said: SharedString,
+pub fn tip(
+    said: impl Into<SharedString>,
     theme: Theme,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let said = said.into();
     move |_, cx| {
         let said = said.clone();
         cx.new(|_| Tip { said, theme }).into()

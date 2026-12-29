@@ -338,7 +338,7 @@ fn a_finger_held_down_draws_and_a_moving_one_does_not() {
 }
 
 #[test]
-fn arrow_keys_point_and_space_draws_where_no_hand_holds_a_mouse() {
+fn arrow_keys_point_and_enter_draws_where_no_hand_holds_a_mouse() {
     let (mut line, _tracks) = watching(false);
     let _up = line.cx.host().stream::<LivePublishTrack>();
     line.cx.simulate_focus(LAYER);
@@ -355,14 +355,14 @@ fn arrow_keys_point_and_space_draws_where_no_hand_holds_a_mouse() {
         line.cx.find(&yours).is_some(),
         "no cursor of the system's shows it"
     );
-    press(&mut line, "space");
+    press(&mut line, "enter");
     assert_eq!(last(&line), Some(on_adas(Mark::Drawn(vec![right]))));
     assert!(super::heard::is_told(&line, "Drawing"));
     press(&mut line, "shift-down");
     let (across, down) = right.shares();
     let low = Spot::at(across, down + 0.1);
     assert_eq!(last(&line), Some(on_adas(Mark::Drawn(vec![low]))));
-    press(&mut line, "space");
+    press(&mut line, "enter");
     assert_eq!(last(&line), Some(on_adas(Mark::At(low))));
     assert!(super::heard::is_told(&line, "Line drawn"));
     press(&mut line, "escape");

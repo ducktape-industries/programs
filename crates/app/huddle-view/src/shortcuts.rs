@@ -2,9 +2,15 @@
 //! screen holds the keyboard. The keys that point at a screen and draw on it are no person's to move.
 use view::Shortcut;
 
-pub(crate) const SHORTCUTS: &[Shortcut] = &[MICROPHONE, CAMERA, ZOOM_IN, ZOOM_OUT, FIT];
+pub(crate) const SHORTCUTS: &[Shortcut] = &[MICROPHONE, TALK, CAMERA, ZOOM_IN, ZOOM_OUT, FIT];
 pub(crate) const MICROPHONE: Shortcut =
     Shortcut::new("microphone", crate::sentences::microphone, &["m"]).while_not_typing();
+pub(crate) const TALK: Shortcut = Shortcut::new(
+    "talk",
+    crate::sentences::hold_to_talk_while_muted,
+    &["space"],
+)
+.while_not_typing();
 pub(crate) const CAMERA: Shortcut =
     Shortcut::new("camera", crate::sentences::camera, &["v"]).while_not_typing();
 pub(crate) const ZOOM_IN: Shortcut = Shortcut::new(

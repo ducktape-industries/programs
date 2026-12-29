@@ -270,6 +270,20 @@ A pick opens a device anew only where it is another camera or microphone than th
 then is it heard of from the start. A speaker is no device a piece captures from: picking one ends the
 live loop, which would howl on it, and leaves everything else as it was.
 
+## Held to talk
+
+Somebody muted in a call is heard for as long as they hold Space (`shortcuts::TALK`, a key they may change) with the
+keyboard on the room or on a shared picture (`talk.rs` of huddle-view). `Huddle::muted` stays what they chose, and
+the key held is the call's (`Call::key_held_to_talk`) and goes with it, so no call begins with an open microphone. A muted
+microphone's device is closed: it opens as the key goes down, and the room draws you muted until it is open, since
+what you say before that nobody hears. From then on it is drawn as any open microphone.
+
+The key lets go as it comes up, as the keyboard leaves the room or the window goes to the back (the app tells both as
+the key coming up), and as Shift, ⌘ or another such key goes down or up: under ⌘ a Mac tells no key that comes up, and
+without Shift a `!` comes up as `1`. A press of the microphone's control or of its own key meanwhile unmutes you until
+you mute again. On a control the keyboard was walked to Space presses that control and opens no microphone. A hand
+that presses one leaves the keyboard with the room, so whoever muted with the mouse can hold Space right after.
+
 ## Pointing on a shared screen
 
 While someone shares a screen the others point at it: a pointer with a name

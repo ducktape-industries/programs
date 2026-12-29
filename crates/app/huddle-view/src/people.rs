@@ -13,7 +13,7 @@ use huddle_contract::words::Fragment;
 use crate::Huddle;
 use crate::call::{Lend, LendStage, Piece};
 use crate::look::{self, SPEAKING, black, glass, white};
-use crate::ui::{STRIP_ROOM, f};
+use crate::ui::{STRIP_ROOM, f, keys_stay_in_room};
 use crate::words;
 
 /// The people glyph, by the Lucide name `design::icon` draws.
@@ -208,7 +208,7 @@ fn your_agent(lend: &Lend, compact: bool, cx: &mut Context<Huddle>, theme: &Them
         .flex()
         .items_center()
         .child(design::icon(AGENT, design::rem(14.)));
-    let dismiss = agent_button("huddle-dismiss-agent", let_go, theme)
+    let dismiss = keys_stay_in_room(agent_button("huddle-dismiss-agent", let_go, theme), cx)
         .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.dismiss_agent(cx)));
     div()
         .flex()
