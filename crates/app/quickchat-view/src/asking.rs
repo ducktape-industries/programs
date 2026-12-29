@@ -14,6 +14,8 @@ pub(crate) const DRAFT: &str = "quickchat-draft";
 pub(crate) const AGENT: &str = "quickchat-agent";
 
 const LINE: f64 = 20.;
+const LINES_AT_MOST: f64 = 8.;
+const WORDS_AT_LEAST: f64 = 104.;
 const CHIP_UNDER_A_FINGER: f64 = 36.;
 const CHIPS_FACE: f64 = 18.;
 const CHIPS_CHEVRON: f64 = 12.;
@@ -149,11 +151,10 @@ impl Quickchats {
             .border_color(theme.border)
             .bg(theme.surface)
             .text_type(ladder.body)
-            .whitespace_nowrap()
-            .child(face)
-            .child(name.clone());
+            .child(face.flex_none())
+            .child(div().truncate().child(name.clone()));
         if !self.offered.is_a_choice() {
-            let chip = chip.role(Role::Label).aria_label(name).flex_none();
+            let chip = chip.role(Role::Label).aria_label(name).min_w_0();
             return Some(chip.into_any_element());
         }
         let toggled =
@@ -175,7 +176,7 @@ impl Quickchats {
             .child(chevron.flex_none().text_color(theme.muted));
         let chip = design::focus_shown(chip, theme, |style| style);
         let agents = self.agents(ladder, theme, cx);
-        let chip = design::picker_with(chip, agents).flex_none();
+        let chip = design::picker_with(chip, agents).min_w_0();
         Some(chip.into_any_element())
     }
 
@@ -194,7 +195,8 @@ impl Quickchats {
         })
     }
 
-    /// Whom it goes to, the words, and Send, on no ground of their own.
+    /// Whom it goes to, the words, and Send, on no ground of their own. The words keep a width of their
+    /// own, which a long name gives way to, and scroll once they are as tall as the field grows.
     pub(crate) fn asking_field(
         &self,
         ladder: &Ladder,
@@ -226,6 +228,7 @@ impl Quickchats {
             .w_full()
             .whitespace_normal()
             .min_h(ladder.control)
+            .max_h(design::rem(LINE * LINES_AT_MOST + control - LINE))
             .py(design::rem((control - LINE) / 2.))
             .text_type(ladder.body)
             .line_height(design::rem(LINE))
@@ -239,8 +242,13 @@ impl Quickchats {
             .enabled(takes_a_press)
             .busy(sending)
             .told_on_hover()
-            .size(ladder.control);
-        let words = div().flex_1().min_w_0().pl(design::space::XS).child(text);
+            .size(ladder.control)
+            .flex_none();
+        let words = div()
+            .flex_1()
+            .min_w(design::rem(WORDS_AT_LEAST))
+            .pl(space::XS)
+            .child(text);
         div()
             .id("quickchat-asking")
             .relative()

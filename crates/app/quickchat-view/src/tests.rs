@@ -15,6 +15,7 @@ use view::methods::{
     Submitted, TitleAnswer, TitleAsked, WatchKey, WatchListAsks, WatchOverAll, WatchTitleAsks,
 };
 use view::prelude::{Query as Asked, Submit};
+use view::testing::laid::{LETTER, laid};
 use view::testing::{TestAppContext, TestNotifier};
 
 use super::agent::AGENT;
@@ -735,6 +736,39 @@ fn one_agent_alone_is_named_and_offers_no_choice() {
     asks_whom(&cx, "tech");
     let chip = cx.interactivity("quickchat-agent");
     assert_eq!(chip.role, Some(Role::Label), "a press on it opens nothing");
+}
+
+#[test]
+fn a_long_name_gives_way_to_the_question_and_a_short_one_stands_whole() {
+    let long = "the-reviewer-of-everything-we-build";
+    let stands = |listed: &[(u64, &str)], touch: bool, width: f32| {
+        let mut cx = routed_as(&Held::default(), "", listed, None);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        laid(cx.node("quickchat-asking"), cx.styles(), width)
+    };
+    for (touch, width) in [(true, 296.), (false, 380.)] {
+        for listed in [&[(TECH, long)][..], &[(TECH, long), (17, "chief")]] {
+            let field = stands(listed, touch, width);
+            let words = field.place("quickchat-draft").expect("it is written in");
+            assert!(words.width() >= 15. * LETTER, "touch {touch}: {words:?}");
+            let send = field.place("quickchat-send").expect("it is sent");
+            assert!(send.right <= width, "touch {touch}: {send:?}");
+            assert_eq!(send.width(), send.height(), "touch {touch}");
+        }
+        let field = stands(&[(TECH, "tech"), (17, "chief")], touch, width);
+        let said = field.said();
+        let name = said.iter().find(|said| said.says == "tech");
+        let name = name.expect("it says whom it asks");
+        assert!(name.within.width() >= name.whole, "touch {touch}: {name:?}");
+    }
+}
+
+#[test]
+fn a_long_question_scrolls_in_its_field() {
+    let cx = routed(&Held::default(), "");
+    let tallest = cx.style("quickchat-draft").max_size.height;
+    assert!(tallest.is_some(), "it would grow over the screen");
 }
 
 #[test]
