@@ -207,7 +207,7 @@ pub(crate) fn text(ctx: &QueryCtx, row: &MsgRow) -> Result<String, Error> {
     }
     match row.notice() {
         Some(notice) => Ok(notice.detail.clone()),
-        None => Ok(crate::plain_text(&crate::naming_mentions(
+        None => Ok(crate::text_without_its_code(&crate::naming_mentions(
             ctx,
             &crate::voices::worded(ctx, &row.root_key, row.seq, &row.blocks)?,
         )?)),

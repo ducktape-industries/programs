@@ -66,6 +66,23 @@ fn a_reader_lent_before_the_posts_opens_each_of_them_in_any_order_and_again() {
 }
 
 #[test]
+fn a_sealed_notice_tells_code_only_where_the_post_says_nothing_else() {
+    let Two { mut ada, bo } = two();
+    let reader = bo.reader(ROOM).unwrap();
+    let code = Block::Code {
+        lang: None,
+        text: "make".into(),
+    };
+    let both = vec![Block::paragraph("it builds again"), code.clone()];
+    let both = post(&mut ada, "m1", both);
+    let alone = post(&mut ada, "m2", vec![code]);
+    let both = words(&reader, &both, &from(1, "m1"));
+    assert_eq!(both.as_deref(), Some("it builds again"));
+    let alone = words(&reader, &alone, &from(1, "m2"));
+    assert_eq!(alone.as_deref(), Some("make"));
+}
+
+#[test]
 fn words_open_only_as_what_their_author_said_there() {
     let Two { mut ada, bo } = two();
     let reader = bo.reader(ROOM).unwrap();

@@ -1539,6 +1539,19 @@ fn a_mentions_notice_reads_as_the_message_it_is_told_for() {
     assert_eq!(worded(&chain, 1), None);
 }
 
+#[test]
+fn a_notice_leaves_out_the_code_and_the_screens_of_a_message_that_says_more() {
+    let chain = chain();
+    open_general(&chain);
+    let screen = "```json-render\n{\"root\": \"card\"}\n```";
+    let fold = "<details>\n<summary>How</summary>\nby hand\n```\nmake\n```\n</details>";
+    let both = format!("Two things are new, <@2>\n\n{screen}\n\n{fold}");
+    post(&chain, ADA, "general", "m1", &both);
+    let told = "Two things are new, @Bo How by hand";
+    assert_eq!(said(&chain, 1).text, told);
+    assert_eq!(worded(&chain, 1).unwrap().body, format!("Ada: {told}"));
+}
+
 fn told_of(chain: &MockChain, seq: u64) -> attribution::Told {
     let asked = attribution::Query::Told { seq };
     let attribution::Reply::Told(Some(told)) = chain.query(attribution::PROGRAM, &asked).unwrap()

@@ -41,6 +41,27 @@ pub fn plain_text_quoting(
     out
 }
 
+pub fn text_without_its_code(blocks: &[Block]) -> String {
+    let words = plain_text(&without_code(blocks));
+    match words.is_empty() {
+        true => plain_text(blocks),
+        false => words,
+    }
+}
+
+fn without_code(blocks: &[Block]) -> Vec<Block> {
+    (blocks.iter())
+        .filter_map(|block| match block {
+            Block::Code { .. } => None,
+            Block::Details { summary, blocks } => Some(Block::Details {
+                summary: summary.clone(),
+                blocks: without_code(blocks),
+            }),
+            block => Some(block.clone()),
+        })
+        .collect()
+}
+
 pub fn notice_text(notice: &Notice) -> String {
     let mut text = match notice.subject.is_empty() {
         true => notice.status.word().to_owned(),

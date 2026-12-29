@@ -27,7 +27,7 @@ pub use message::{
 use resource_trait::What;
 pub use resource_trait::{Address, Label, Part, Resource};
 pub use store::{PageRequest, PageResponse};
-pub use text::{notice_beside, notice_text, plain_text};
+pub use text::{notice_beside, notice_text, plain_text, text_without_its_code};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Principal;

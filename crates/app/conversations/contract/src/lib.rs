@@ -85,7 +85,7 @@ pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{
     around_matches, notice_beside, notice_text, plain_text, search_terms, sentences_holding,
-    tag_ranges,
+    tag_ranges, text_without_its_code,
 };
 pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice};
 pub use web_pages::{LinkedPage, PagePicture, WEB_PICTURE, WebPage, web_links};

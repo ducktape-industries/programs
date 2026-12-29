@@ -90,8 +90,8 @@ its months, which of eight things stands still), a table or a graph shows it at 
 the language `json-render` is drawn as a screen in its place, and one of `mermaid` as a diagram, in a message
 and on a page alike.
 
-Say what it shows in a sentence above it, for the notice on their phone begins there and the figures then
-have a point to make. For instance: "Nord is the cheapest, but only Pixel and Halden print before the opening
+Say what it shows in a sentence above it, for that is all a notice on their phone says of it, and the figures
+then have a point to make. For instance: "Nord is the cheapest, but only Pixel and Halden print before the opening
 on the 5th."
 
 ```json-render

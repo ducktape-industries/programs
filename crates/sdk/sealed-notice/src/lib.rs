@@ -5,7 +5,7 @@ mod mailed;
 #[cfg(test)]
 mod tests;
 
-use conversations_contract::{SealedPost, credential, plain_text};
+use conversations_contract::{SealedPost, credential, text_without_its_code};
 use email_contract::Noted;
 use mls_member::{Heard, Past};
 use notifier_trait::Sealed;
@@ -53,6 +53,6 @@ fn posted(reader: &[u8], sealed: &Sealed, said: &Said) -> Option<Opened> {
     let post = SealedPost::opened(&plain, &sender, &author, said.item)?;
     Some(Opened {
         by: None,
-        text: plain_text(&post.blocks),
+        text: text_without_its_code(&post.blocks),
     })
 }
