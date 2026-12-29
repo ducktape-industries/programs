@@ -292,6 +292,11 @@ pub async fn carried(host: &Host, roles: &abi::Roles, vote: open::Vote) -> Resul
     Ok(Vote { parts, open: vote })
 }
 
+pub async fn is_open(host: Host, id: String) -> Result<bool, Error> {
+    let stands = open::read(&host, None).await?;
+    Ok(stands.votes.iter().any(|vote| vote.id == id))
+}
+
 /// How many votes pass one, and every vote that is open.
 pub async fn read(host: &Host, reader: Option<u64>) -> Result<(u64, Vec<Vote>), Error> {
     let stands = open::read(host, reader).await?;

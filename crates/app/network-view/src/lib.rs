@@ -9,6 +9,7 @@ use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Contract as Valset, Motion, Op};
+use view::Whence;
 use view::host::{Ended, is_declined};
 use view::methods::{ChainHeads, Head, HostSession, NamedSubmit, Session, Submit};
 use view::prelude::*;
@@ -37,7 +38,7 @@ const SETTINGS_ROUTE: &str = "settings";
 const NODES_ROUTE: &str = "here";
 const OVER: Words = crate::sentences::this_vote_is_over;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 enum Screen {
     #[default]
     Votes,
@@ -71,12 +72,11 @@ struct Said {
 #[serde(default)]
 pub struct Operations {
     setting: Option<Setting>,
-    #[serde(skip)]
     screen: Screen,
-    #[serde(skip)]
     vote: Option<String>,
-    #[serde(skip)]
     opened: bool,
+    #[serde(skip)]
+    kept_vote: Option<Task<()>>,
     #[serde(skip)]
     visits: view::Visits,
     #[serde(skip)]
@@ -155,6 +155,7 @@ impl View for Operations {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.follow_the_kept_vote(cx);
         let logo = cx.new(|_| Logo::default());
         self.sees_the_logo = Some(cx.observe(&logo, |_, _, cx| cx.notify()));
         self.logo = Some(logo);
@@ -212,6 +213,29 @@ impl Operations {
         );
     }
 
+    fn follow_the_kept_vote(&mut self, cx: &mut Context<Self>) {
+        let Some(vote) = self.vote.clone() else {
+            return;
+        };
+        self.kept_vote = Some(cx.keep_with_whence(
+            move |_, reading| votes::is_open(reading.host(), vote.clone()),
+            |view, is_open, whence, cx| match (is_open, whence) {
+                (Ok(true), Whence::Node) => view.kept_vote = None,
+                (Ok(false), Whence::Node) => view.leaves_the_kept_vote(cx),
+                (_, Whence::Memory) | (Err(_), Whence::Node) => {}
+            },
+        ));
+    }
+
+    fn leaves_the_kept_vote(&mut self, cx: &mut Context<Self>) {
+        self.kept_vote = None;
+        self.vote = None;
+        cx.notify();
+        if self.screen == Screen::Votes {
+            self.turn_to(Screen::Votes, cx);
+        }
+    }
+
     fn read_following(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
@@ -262,6 +286,7 @@ impl Operations {
                 screen: self.screen,
                 setting: self.setting,
                 vote: self.vote.take(),
+                kept_vote: self.kept_vote.take(),
                 opened: self.opened,
                 visits: std::mem::take(&mut self.visits),
                 offers_nodes: self.offers_nodes,
@@ -428,6 +453,7 @@ impl Operations {
                 let network = self.network.ready();
                 let is_open = network.is_some_and(|network| network.vote(&id).is_some());
                 self.vote = Some(id);
+                self.kept_vote = None;
                 if !is_open {
                     self.network.ask_anew();
                     self.read_network(cx);

@@ -14,11 +14,15 @@ answers a request in Approvals, wherever they are. A press on this page asks, an
 
 ## The two screens
 
-The view's own door opens Operations. The settings are a place inside it (route `settings`), which `MENUS`
-puts on the network's page in the app's own Settings and `PLACES` names for search and for older apps. Each screen's header leads to the other, a press inside
-the view, since a pane brought to the front by hand stands where it stood and only a link carries a route.
-Which setting was picked is kept. Which screen and which vote are not: a door pressed later
-never opens on a vote long over.
+The view's own door opens the votes at first, and from then on the screen its reader left. The settings are
+a place inside the view (route `settings`), which `MENUS` puts on the network's page in the app's own Settings
+and `PLACES` names for search and for older apps. Each screen's header leads to the other, a press inside the
+view, since a pane brought to the front by hand stands where it stood and only a link carries a route.
+The screen, the setting and the vote a reader stands on are kept: new code of the view, or a node heard again
+after a silence, leaves them where they were. The view starts from what it remembers, so only a node's answer
+says whether a kept vote is still open. Where the first one says that it is over, the vote gives way to the
+list, and a door pressed later never stays on it. A link to a vote that is over opens it, and a page whose
+vote ends while it is open stays.
 
 | Route | Opens |
 | --- | --- |
