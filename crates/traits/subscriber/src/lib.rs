@@ -14,6 +14,8 @@ program::within!("subscriber", of_an_address);
 /// The role whose program alone hands a subscriber what it hears.
 pub const HANDED_BY: &str = "subscriptions";
 
+/// What happened, by `kind`. `event` is the announcer's own bytes, and may be empty: decode it only
+/// for a `kind` whose bytes the announcer's contract documents.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Announcement {
     pub n: u64,
