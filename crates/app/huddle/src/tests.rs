@@ -3,7 +3,7 @@
 //! [`MockHost`] with a clock the test moves; the accounts sign the env of
 //! their own ops.
 use ::program::live::Grant;
-use ::program::{Cause, Env, Error, MockHost, Program, QueryCtx, code};
+use ::program::{Cause, Env, Error, MockHost, Program, QueryCtx, Rows, code};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use std::cell::RefCell;
 
@@ -267,9 +267,9 @@ impl Line {
         ::program::live::nodes(&ctx, CALL, who).expect("a row decodes")
     }
 
-    fn state(&self) -> std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
+    fn state(&self) -> Rows {
         self.run_due();
-        std::collections::BTreeMap::clone(&self.store.borrow().state)
+        self.store.borrow().state.clone()
     }
 }
 

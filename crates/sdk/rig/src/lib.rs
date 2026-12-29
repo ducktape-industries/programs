@@ -47,7 +47,7 @@ use program::abi;
 use program::abi::carrier;
 use program::abi::kernel::validators;
 use program::{
-    AccountNumber, Awaiting, ExecCtx, Kept, MockChain, MockHost, Origin, Program, ProgramId, hook,
+    AccountNumber, Awaiting, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, Rows, hook,
 };
 use programs::{Entry, Genesis as Roster, Stored};
 use valset_contract::protocol::Founding;
@@ -1225,7 +1225,7 @@ impl Network {
             .take()
             .unwrap_or_else(|| now_ms().max(last + 1));
         state.chain.at(height, time);
-        let before: Vec<Kept<BTreeMap<Vec<u8>, Vec<u8>>>> = state
+        let before: Vec<Rows> = state
             .seats
             .iter()
             .map(|(_, host)| host.borrow().state.clone())
@@ -1290,10 +1290,8 @@ impl Network {
         for ((name, host), before) in state.seats.iter().zip(before) {
             let after = &host.borrow().state;
             let writes: Writes = before
-                .keys()
-                .chain(after.keys())
-                .filter(|key| before.get(*key) != after.get(*key))
-                .map(|key| (key.clone(), after.get(key).cloned()))
+                .changed(after)
+                .map(|(key, value)| (key.clone(), value.cloned()))
                 .collect();
             if !writes.is_empty() {
                 changed.push((

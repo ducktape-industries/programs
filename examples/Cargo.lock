@@ -802,6 +802,7 @@ dependencies = [
  "blob",
  "borsh",
  "error",
+ "imbl",
  "program-derive",
  "serde",
  "sha2",

@@ -462,7 +462,7 @@ fn a_group_sealed_before_its_reads_were_checked_is_sealed_again_once_and_names_a
     model_says(chain, said("Still found."), "end_turn");
     let (blob, _, _) = read_of(chain, thread);
     let mut bad = chain.host(PROGRAM).borrow().blobs[&blob].clone();
-    bad.body = b"raw\ncontrol".to_vec();
+    std::rc::Rc::make_mut(&mut bad).body = b"raw\ncontrol".to_vec();
     chain.drop_blob(&blob);
     chain.host(PROGRAM).borrow_mut().blobs.insert(blob, bad);
     let unchecked = crate::state::SPLICES_CHECKED.key(&thread);

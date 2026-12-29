@@ -10,7 +10,7 @@ use forge::tables::{
     REFS, REPOS, REVIEWS, SPINES, STAGED_IN, TO_COUNT, TO_SETTLE, UNREACHED, WAITING,
 };
 use forge::{Change, ChangeState, CheckState, ReviewDraft, Revision, Verdict};
-use program::{Kept, QueryCtx, Range};
+use program::{QueryCtx, Range, Rows};
 use std::rc::Rc;
 
 const FORK: &str = "fork";
@@ -64,7 +64,7 @@ impl Waits {
 // What forge kept as it was last walked, and what the walk found: the roots, each as often as it names an
 // object, and how often each object is named by them and by what forge holds.
 struct Walked {
-    state: Kept<BTreeMap<Vec<u8>, Vec<u8>>>,
+    state: Rows,
     roots: Vec<Oid>,
     counted: Counted,
 }

@@ -261,7 +261,7 @@ fn bytes_that_are_not_the_files_are_refused_whoever_answers_them() {
     let settings = chunk(md(&scout()).as_bytes());
     chain.stow_away(&settings);
     let mut held = chain.host(files::PROGRAM).borrow().blobs[&settings].clone();
-    held.body = held.body.to_ascii_uppercase();
+    std::rc::Rc::make_mut(&mut held).body.make_ascii_uppercase();
     chain.drop_blob(&settings);
     let host = chain.host(files::PROGRAM);
     host.borrow_mut().blobs.insert(settings, held);

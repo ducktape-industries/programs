@@ -3,6 +3,7 @@
 //! else is there, and each end is announced; checked against a model from a fixed seed.
 use std::collections::{BTreeMap, BTreeSet};
 
+use ::program::Rows;
 use proptest::collection::{SizeRange, vec};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestCaseError, TestRng, TestRunner};
@@ -615,11 +616,11 @@ fn plain(steps: &[Step]) -> Talk {
     chat
 }
 
-fn kept(chat: &Talk) -> BTreeMap<Vec<u8>, Vec<u8>> {
+fn kept(chat: &Talk) -> Rows {
     let held = [LEASES.key(&()), PLACE_WATCHERS.key(&()), ASKED.key(&())];
-    let state = BTreeMap::clone(&chat.store.borrow().state);
-    let others = state.into_iter();
-    (others.filter(|(key, _)| !held.iter().any(|prefix| key.starts_with(prefix)))).collect()
+    let mut state = chat.store.borrow().state.clone();
+    state.retain(|key, _| !held.iter().any(|prefix| key.starts_with(prefix)));
+    state
 }
 
 #[test]

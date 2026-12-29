@@ -9336,6 +9336,7 @@ dependencies = [
  "blob",
  "borsh",
  "error",
+ "imbl",
  "light",
  "program-derive",
  "serde",

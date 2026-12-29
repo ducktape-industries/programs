@@ -30,7 +30,7 @@ mod coded;
 pub use coded::interface_code;
 mod kept;
 pub(crate) use kept::Blobs;
-pub use kept::Kept;
+pub use kept::{Kept, Rows};
 
 /// A program another one queries: the env the host hands the answering
 /// program (the asker's chain, height, time and roles; `program` the one
@@ -54,8 +54,8 @@ pub struct Touch {
 
 #[derive(Default)]
 pub struct MockState {
-    pub state: Kept<BTreeMap<Vec<u8>, Vec<u8>>>,
-    pub committed_before_the_prediction: Option<Kept<BTreeMap<Vec<u8>, Vec<u8>>>>,
+    pub state: Rows,
+    pub committed_before_the_prediction: Option<Rows>,
     // each key a run set or deleted, with whether it held a value the first time and the kind a
     // write claimed it as: what the kernel tells the ownership role (a `MockChain` clears it
     // before each run)
@@ -63,10 +63,10 @@ pub struct MockState {
     pub blobs: Blobs,
     // the programs that hold each blob they put, as the host's roster keeps them; a blob in
     // `blobs` with no entry here has unknown holders and is never released
-    pub holders: Kept<BTreeMap<BlobId, BTreeSet<ProgramId>>>,
-    pub lines: Kept<BTreeMap<(ProgramId, Vec<u8>), BlobId>>,
+    pub holders: Kept<BlobId, BTreeSet<ProgramId>>,
+    pub lines: Kept<(ProgramId, Vec<u8>), BlobId>,
     /// What the programs of a chain put or hold, each on a host of its own.
-    pub(crate) held_on_the_chain: Kept<BTreeSet<BlobId>>,
+    pub(crate) held_on_the_chain: Rc<Vec<Holding>>,
     /// What this host let go of since its chain last looked.
     pub(crate) went: BTreeSet<BlobId>,
     /// The kinds each program says no block of its reads.
@@ -181,14 +181,28 @@ pub struct MockHost(Rc<RefCell<MockState>>);
 
 #[derive(Clone)]
 pub(crate) struct Written {
-    state: Kept<BTreeMap<Vec<u8>, Vec<u8>>>,
+    state: Rows,
     blobs: Blobs,
-    holders: Kept<BTreeMap<BlobId, BTreeSet<ProgramId>>>,
-    lines: Kept<BTreeMap<(ProgramId, Vec<u8>), BlobId>>,
+    holders: Kept<BlobId, BTreeSet<ProgramId>>,
+    lines: Kept<(ProgramId, Vec<u8>), BlobId>,
     unread: BTreeSet<(ProgramId, String)>,
     stowed: BTreeMap<BlobId, Stowed>,
     sent: (Vec<u8>, Vec<Message>, Vec<Vec<u8>>),
     waits: (Vec<Called>, bool, Vec<Resumed>),
+}
+
+/// What a host's programs put, and what stands on their lines.
+#[derive(Clone, Default)]
+pub(crate) struct Holding {
+    holders: Kept<BlobId, BTreeSet<ProgramId>>,
+    lines: Kept<(ProgramId, Vec<u8>), BlobId>,
+}
+
+impl Holding {
+    pub(crate) fn holds(&self, id: &BlobId) -> bool {
+        let put = self.holders.get(id).is_some_and(|by| !by.is_empty());
+        put || self.lines.values().any(|held| held == id)
+    }
 }
 
 thread_local! {
@@ -863,8 +877,11 @@ impl MockHost {
             Err(error) => return HostReply::Refused(crate::kernel::refusal_from(error)),
         };
         let mut mock = self.borrow_mut();
-        let is_known = mock.holders.contains_key(&id) || mock.held_on_the_chain.contains(&id);
-        let unknown = mock.blobs.contains_key(&id) && !is_known;
+        let is_known = || {
+            let mut chain = mock.held_on_the_chain.iter();
+            mock.holders.contains_key(&id) || chain.any(|holding| holding.holds(&id))
+        };
+        let unknown = mock.blobs.contains_key(&id) && !is_known();
         let blob = Blob {
             kind: put.kind.to_owned(),
             body: put.body.to_vec(),
@@ -952,9 +969,11 @@ impl MockState {
         }
     }
 
-    pub(crate) fn put_or_held_on_a_line(&self) -> impl Iterator<Item = BlobId> {
-        let put = (self.holders.iter()).filter(|(_, holders)| !holders.is_empty());
-        put.map(|(id, _)| *id).chain(self.lines.values().copied())
+    pub(crate) fn holding(&self) -> Holding {
+        Holding {
+            holders: self.holders.clone(),
+            lines: self.lines.clone(),
+        }
     }
 
     fn let_go(&mut self, id: &BlobId) {
@@ -979,12 +998,12 @@ impl MockState {
         }
     }
 
-    fn committed(&self) -> &BTreeMap<Vec<u8>, Vec<u8>> {
+    fn committed(&self) -> &Rows {
         (self.committed_before_the_prediction.as_ref()).unwrap_or(&self.state)
     }
 }
 
-fn scanned(state: &BTreeMap<Vec<u8>, Vec<u8>>, range: &Range) -> Vec<Entry> {
+fn scanned(state: &Rows, range: &Range) -> Vec<Entry> {
     let ends_before_it_starts = range.end.as_ref().is_some_and(|end| *end < range.start);
     if ends_before_it_starts {
         return Vec::new();
@@ -994,7 +1013,7 @@ fn scanned(state: &BTreeMap<Vec<u8>, Vec<u8>>, range: &Range) -> Vec<Entry> {
         .end
         .as_deref()
         .map_or(Bound::Unbounded, Bound::Excluded);
-    let admitted = state.range::<[u8], _>((start, end));
+    let admitted = state.range::<_, [u8]>((start, end));
     let taken_before_the_limit_is_checked = range
         .limit
         .map_or(usize::MAX, |limit| limit.max(1) as usize);

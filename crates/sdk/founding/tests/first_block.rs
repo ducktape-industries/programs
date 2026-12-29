@@ -9,7 +9,7 @@ use abi::protocol::{Beginning, Founding};
 use abi::version::Version;
 use borsh::BorshSerialize;
 use program::schema::WALKED;
-use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles};
+use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles, Rows};
 
 #[path = "no_account/mod.rs"]
 mod no_account;
@@ -306,8 +306,6 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
     }
 }
 
-type Rows = BTreeMap<Vec<u8>, Vec<u8>>;
-
 const SAID_ONCE_BY_A_FOUNDING: [(&str, &str); 4] = [
     (scheduler::PROGRAM, ""),
     (conversations::PROGRAM, "switches/"),
@@ -316,13 +314,13 @@ const SAID_ONCE_BY_A_FOUNDING: [(&str, &str); 4] = [
 ];
 
 fn rows_of(chain: &MockChain, programs: &[String]) -> Vec<Rows> {
-    let kept = |program: &String| Rows::clone(&chain.host(program).borrow().state);
+    let kept = |program: &String| chain.host(program).borrow().state.clone();
     programs.iter().map(kept).collect()
 }
 
 fn puts_back(chain: &MockChain, programs: &[String], rows: &[Rows]) {
     for (program, rows) in programs.iter().zip(rows) {
-        chain.host(program).borrow_mut().state = rows.clone().into();
+        chain.host(program).borrow_mut().state = rows.clone();
     }
 }
 

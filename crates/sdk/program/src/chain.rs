@@ -10,7 +10,7 @@ use abi::role::{self, reads};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::awaiting::{self, Answer, Awaiting, Step, Suspended};
-use crate::mock::{Blobs, Keeper, Kept};
+use crate::mock::{Blobs, Keeper, Rows};
 use crate::{
     AccountNumber, Blob, BlobId, Called, Cause, Emitted, EntryId, Env, Error, ExecCtx, FrameId,
     HashKind, MessageId, MockHost, Need, Origin, Outcome, Principal, Program, ProgramId, QueryCtx,
@@ -270,7 +270,7 @@ fn identity_answer(
     )))
 }
 
-fn recorded_along(records: &BTreeMap<Vec<u8>, Vec<u8>>, program: &str, key: &[u8]) -> bool {
+fn recorded_along(records: &Rows, program: &str, key: &[u8]) -> bool {
     let mut program = program.to_owned();
     let mut seen = std::collections::BTreeSet::new();
     loop {
@@ -1717,32 +1717,32 @@ impl MockChain {
     }
 
     fn gather_blobs(&self) {
-        let mut every = self.held.borrow().clone();
-        let mut held = Kept::<BTreeSet<BlobId>>::default();
-        let mut went = BTreeSet::new();
+        let of_the_chain = self.held.borrow();
+        let mut every = Blobs::default();
+        let mut holding = Vec::new();
+        let mut went = self.let_go.borrow().clone();
         for seat in self.seats.values() {
             let mut host = seat.host.borrow_mut();
-            held.extend(host.put_or_held_on_a_line());
-            went.append(&mut host.went);
+            let gone = std::mem::take(&mut host.went).into_iter();
+            went.extend(gone.filter(|id| !of_the_chain.contains_key(id)));
+            holding.push(host.holding());
+            every.take_in(&host.blobs);
         }
-        went.retain(|id| !every.contains_key(id));
-        went.extend(self.let_go.borrow().iter());
-        let mut gathered: Option<Blobs> = None;
-        for seat in self.seats.values() {
-            let blobs = seat.host.borrow().blobs.clone();
-            if gathered.as_ref().is_some_and(|last| last.is(&blobs)) {
-                continue;
+        for (id, blob) in &*of_the_chain {
+            if !every.contains_key(id) {
+                every.insert(*id, blob.clone());
             }
-            every.extend(blobs.iter().map(|(id, blob)| (*id, blob.clone())));
-            gathered = Some(blobs);
         }
-        for id in went.difference(&held) {
-            every.remove(id);
+        for id in &went {
+            if !holding.iter().any(|holding| holding.holds(id)) {
+                every.remove(id);
+            }
         }
+        let holding = Rc::new(holding);
         for seat in self.seats.values() {
             let mut host = seat.host.borrow_mut();
             host.blobs = every.clone();
-            host.held_on_the_chain = held.clone();
+            host.held_on_the_chain = holding.clone();
         }
         *self.shared.borrow_mut() = every;
     }

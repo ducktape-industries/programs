@@ -3,6 +3,7 @@
 //! them in memory. As in halo, a head hands each follow what moved and what a run left open, and a
 //! run is cut once its stream's far end ends.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::rc::Rc;
 
 use abi::prove::{Changes, Prove};
 use abi::role::{self, halo};
@@ -152,7 +153,7 @@ fn seated(id: NetworkId) -> MockChain {
     chain
 }
 
-type State = BTreeMap<Vec<u8>, Vec<u8>>;
+type State = program::Rows;
 
 const BEFORE_LETTERS_WERE_SAID_ONCE: usize = 2;
 
@@ -178,7 +179,7 @@ struct Side {
     closed: State,
     proven: u64,
     height: u64,
-    blobs: Kept<BTreeMap<BlobId, Kept<Blob>>>,
+    blobs: Kept<BlobId, Rc<Blob>>,
     bundles: Vec<BlobId>,
     locks: BTreeMap<(Vec<u8>, Vec<u8>), usize>,
     holding: BTreeMap<Vec<u8>, usize>,
@@ -221,22 +222,26 @@ impl Side {
     }
 
     fn followed(&self, ask: &halo::FollowAsk) -> State {
-        let under = |key: &[u8]| ask.prefixes.iter().any(|prefix| key.starts_with(prefix));
         let program = ask.program.as_str();
         let codes = self.speaks.iter();
         let codes = codes.map(|(role, spoken)| (role.clone().into_bytes(), abi::encode(spoken)));
         match program {
             programs_contract::PROGRAM => codes.collect(),
-            halo_contract::PROGRAM => State::clone(&self.chain.host(program).borrow().state),
+            halo_contract::PROGRAM => self.chain.host(program).borrow().state.clone(),
             _ => {
-                let rows = State::clone(&self.chain.host(program).borrow().state);
-                rows.into_iter().filter(|(key, _)| under(key)).collect()
+                let host = self.chain.host(program).borrow();
+                let under = |prefix: &Vec<u8>| {
+                    let (rows, prefix) = (host.state.range(prefix.clone()..), prefix.clone());
+                    rows.take_while(move |(key, _)| key.starts_with(&prefix))
+                };
+                let asked = ask.prefixes.iter().flat_map(under);
+                asked.map(|(key, row)| (key.clone(), row.clone())).collect()
             }
         }
     }
 
     fn state(&self) -> State {
-        State::clone(&self.chain.host(CROSSPOND).borrow().state)
+        self.chain.host(CROSSPOND).borrow().state.clone()
     }
 
     fn ask(&self, query: &Query) -> Reply {
@@ -736,7 +741,7 @@ impl Rig {
             others: Vec::new(),
             chain: seated(id),
             log,
-            closed: State::new(),
+            closed: State::default(),
             proven: 0,
             height: 1,
             blobs: Kept::default(),
@@ -803,13 +808,8 @@ impl Rig {
         side.height = opening;
         let now = side.state();
         let mut writes = Writes::new();
-        for (key, value) in &now {
-            if side.closed.get(key) != Some(value) {
-                writes.insert(key.clone(), Some(value.clone()));
-            }
-        }
-        for key in side.closed.keys().filter(|key| !now.contains_key(*key)) {
-            writes.insert(key.clone(), None);
+        for (key, value) in side.closed.changed(&now) {
+            writes.insert(key.clone(), value.cloned());
         }
         for other in 0..others {
             let key = format!("zz/{opening}/{other}").into_bytes();
