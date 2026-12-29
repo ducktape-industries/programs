@@ -217,6 +217,24 @@ impl NeedsOf {
     }
 }
 
+/// Which of `turns` stand together on what runs. One that cannot takes along whoever stands only
+/// beside it, so what is left is judged again until nothing falls.
+fn standing<'t>(
+    next: &Schedule,
+    mut turns: Vec<&'t BTreeSet<At>>,
+    cannot_stand: &impl Fn(&Schedule) -> Result<BTreeSet<At>, Error>,
+) -> Result<Vec<&'t BTreeSet<At>>, Error> {
+    loop {
+        let mut changes = next.clone();
+        changes.retain(|at, _| turns.iter().any(|turn| turn.contains(at)));
+        let cannot = cannot_stand(&changes)?;
+        if cannot.is_empty() {
+            return Ok(turns);
+        }
+        turns.retain(|turn| turn.is_disjoint(&cannot));
+    }
+}
+
 /// How the changes that wait rest on each other.
 pub(crate) struct Order<'a> {
     waiting: &'a Schedule,
@@ -298,9 +316,9 @@ impl<'a> Order<'a> {
     /// The changes of `next` that leave this block to another. The block that lands a code reads it
     /// from the disk, and nobody gets a block before it is done, so each lands one new code, with
     /// all that takes its turn with it: the first that stands on what runs, without the others.
-    /// Where none does, those come together that stand so. What stands not even then lacks what the
-    /// kernel has wait, and comes behind it. What brings no code comes with the last code, since a
-    /// program may be taken off for what the others bring.
+    /// Where none does, the fewest come together that stand so. What stands not even with all the
+    /// others lacks what the kernel has wait, and comes behind it. What brings no code comes with the
+    /// last code, since a program may be taken off for what the others bring.
     /// `cannot_stand` names those of some changes that no roster may hold.
     pub(crate) fn later(
         &self,
@@ -324,29 +342,30 @@ impl<'a> Order<'a> {
         if nothing_to_choose {
             return Ok(Vec::new());
         }
-        let standing = |turns: &[&BTreeSet<At>]| -> Result<BTreeSet<At>, Error> {
-            let mut changes = next.clone();
-            changes.retain(|at, _| turns.iter().any(|turn| turn.contains(at)));
-            let cannot = cannot_stand(&changes)?;
-            let stand = turns.iter().filter(|turn| turn.is_disjoint(&cannot));
-            Ok(stand.copied().flatten().cloned().collect())
-        };
-        let mut comes = BTreeSet::new();
+        let mut comes = Vec::new();
         for turn in &codes {
-            comes = standing(&[*turn])?;
+            comes = standing(next, vec![*turn], &cannot_stand)?;
             if !comes.is_empty() {
                 break;
             }
         }
         if comes.is_empty() {
-            comes = standing(&codes)?;
+            comes = standing(next, codes.clone(), &cannot_stand)?;
+            for turn in codes.iter().rev() {
+                let mut without = comes.clone();
+                without.retain(|other| other != turn);
+                let left = standing(next, without, &cannot_stand)?;
+                if !left.is_empty() {
+                    comes = left;
+                }
+            }
         }
-        let is_last = codes.iter().all(|turn| turn.is_subset(&comes));
+        let is_last = codes.iter().all(|turn| comes.contains(turn));
         let nothing_to_wait_for = comes.is_empty() && !some_wait;
         if is_last || nothing_to_wait_for {
             return Ok(Vec::new());
         }
-        let later = new.iter().filter(|turn| !turn.is_subset(&comes));
+        let later = new.iter().filter(|turn| !comes.contains(turn));
         Ok(later.flatten().cloned().collect())
     }
 

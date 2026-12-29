@@ -542,6 +542,13 @@ impl Found {
         }
         self
     }
+
+    fn with_each(&self, made: &[(Scheduled, Admitted)]) -> Found {
+        made.iter()
+            .fold(self.clone(), |found, (scheduled, admitted)| {
+                found.and(scheduled, admitted)
+            })
+    }
 }
 
 fn at_of(scheduled: &Scheduled) -> At {
@@ -1146,6 +1153,8 @@ pub(crate) fn schedule_together(
     Ok(())
 }
 
+/// The changes of one op that it leaves out, each with why: one the op may not make, one that names a
+/// change left out as what it needs, and one that could land neither alone nor beside the others.
 fn left_out_of(
     ctx: &ExecCtx,
     codes: &Codes,
@@ -1154,11 +1163,47 @@ fn left_out_of(
     changes: &[Step],
 ) -> Result<BTreeMap<ProgramId, Error>, Error> {
     let mut left_out = BTreeMap::new();
+    let mut made = Vec::new();
     for step in changes {
-        if let Err(refusal) = could_be_placed(ctx, codes, found, height, step) {
-            left_out.insert(step.change.program().to_owned(), refusal);
+        if waits_already(ctx, &step.change)?.is_some() {
+            continue;
+        }
+        let change = step.change.clone();
+        let scheduled = Scheduled { height, change };
+        match admit(ctx, codes, found, &scheduled, step.expected) {
+            Ok(admitted) => made.push((scheduled, admitted)),
+            Err(why) => {
+                left_out.insert(step.change.program().to_owned(), why);
+            }
         }
     }
+    loop {
+        leave_out_what_needs_one(changes, &mut left_out);
+        made.retain(|(scheduled, _)| !left_out.contains_key(scheduled.change.program()));
+        let beside = found.with_each(&made);
+        let made_at: Vec<At> = made.iter().map(|(made, _)| at_of(made)).collect();
+        let fail = brought(ctx, codes, found, &beside.waiting, &made_at)?;
+        if fail.is_empty() {
+            return Ok(left_out);
+        }
+        let mut fails_alone = BTreeMap::new();
+        for one in &made {
+            let alone = found.with_each(std::slice::from_ref(one));
+            let at = at_of(&one.0);
+            let fails = brought(ctx, codes, found, &alone.waiting, std::slice::from_ref(&at))?;
+            let same = (fails.into_iter()).find(|alone| fail.iter().any(|all| all.at == alone.at));
+            if let Some(Fault { why, .. }) = same {
+                fails_alone.insert(at.1, why);
+            }
+        }
+        if fails_alone.is_empty() {
+            return Ok(left_out);
+        }
+        left_out.extend(fails_alone);
+    }
+}
+
+fn leave_out_what_needs_one(changes: &[Step], left_out: &mut BTreeMap<ProgramId, Error>) {
     loop {
         let of_one_left_out = changes.iter().find_map(|step| {
             let name = step.change.program();
@@ -1168,26 +1213,11 @@ fn left_out_of(
             Some((name.to_owned(), needed.clone()))
         });
         let Some((name, needed)) = of_one_left_out else {
-            return Ok(left_out);
+            return;
         };
         let why = format!("it needs the change of {needed}, which was left out");
         left_out.insert(name, wrong_state(why));
     }
-}
-
-fn could_be_placed(
-    ctx: &ExecCtx,
-    codes: &Codes,
-    found: &Found,
-    height: u64,
-    step: &Step,
-) -> Result<(), Error> {
-    if waits_already(ctx, &step.change)?.is_some() {
-        return Ok(());
-    }
-    let change = step.change.clone();
-    let scheduled = Scheduled { height, change };
-    judged(ctx, codes, found, &scheduled, step.expected).map(drop)
 }
 
 /// Lists a change that was never scheduled with why. Nothing is announced: a change of the same program
@@ -1968,33 +1998,39 @@ fn holds_together(
     wanted: &Schedule,
     made: &[At],
 ) -> Result<(), Error> {
+    let first = brought(ctx, codes, found, wanted, made)?.into_iter().next();
+    first.map_or(Ok(()), |fault| Err(fault.why))
+}
+
+// What keeps the schedule `wanted` from holding together: the changes of `made` that could not land
+// or, where each could, those that waited already and would have landed without them.
+fn brought(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    found: &Found,
+    wanted: &Schedule,
+    made: &[At],
+) -> Result<Vec<Fault>, Error> {
     let Found { live, waiting } = found;
     let mut over = made_over(live.clone(), waiting);
     for made in made {
         over.remove(made);
     }
-    let mut faulty = faults(ctx, codes, live.clone(), wanted, &over)?;
-    if faulty.is_empty() {
-        return Ok(());
-    }
-    let its_own = faulty.iter().position(|fault| made.contains(&fault.at));
-    if let Some(its_own) = its_own {
-        return Err(faulty.swap_remove(its_own).why);
+    let faulty = faults(ctx, codes, live.clone(), wanted, &over)?;
+    let (own, mut others): (Vec<Fault>, Vec<Fault>) =
+        (faulty.into_iter()).partition(|fault| made.contains(&fault.at));
+    if !own.is_empty() || others.is_empty() {
+        return Ok(own);
     }
     let already = faults(ctx, codes, live.clone(), waiting, &over)?;
-    let brought = faulty
-        .into_iter()
-        .find(|fault| !already.iter().any(|known| known.at == fault.at));
-    match brought {
-        None => Ok(()),
-        Some(Fault { at, why }) => Err(Error::new(
-            why.code,
-            format!(
-                "the change of {} waiting at {} could then not land: {}. Cancel that one first",
-                at.1, at.0, why.message
-            ),
-        )),
+    others.retain(|fault| !already.iter().any(|known| known.at == fault.at));
+    for Fault { at, why } in &mut others {
+        why.message = format!(
+            "the change of {} waiting at {} could then not land: {}. Cancel that one first",
+            at.1, at.0, why.message
+        );
     }
+    Ok(others)
 }
 
 // Every change of `schedule` that could not land over `roster`, each left out of what the ones

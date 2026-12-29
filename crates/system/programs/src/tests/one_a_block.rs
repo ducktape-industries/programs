@@ -1,16 +1,19 @@
 // A block lands one new code, with what takes its turn with it: the others that came due with it land
 // in the blocks after, whichever of them the kernel has wait. None lands before what it stands on.
 
-use ::program::{BlobId, MockHost, Origin};
+use ::program::crosspond::{SECTION, Spoken};
+use ::program::implements::Asks;
+use ::program::requires::{self, Stated};
+use ::program::section::MODULE;
+use ::program::{BlobId, MockHost, Program as _};
 
 use super::landed::{
-    all_landed, founded_told, landed, next_landing, tell, to_come, unlanded, waiting, wanted,
+    all_landed, founded_told, landed, next_landing, runs, tell, to_come, unlanded, waiting, wanted,
 };
 use super::protocols::{BELLS, asking, speaking_in};
 use super::since::upgrading;
-use super::{View, entry, env, founded_with_blobs, publish, readable, schedule};
-use crate::Change;
-use crate::rules::SCHEDULE;
+use super::{View, authority, entry, founded_with_blobs, module, publish, readable, schedule};
+use crate::{Change, Op, Programs, Step};
 
 const DUE: u64 = 10;
 const IDS: [&str; 3] = ["acme/a", "acme/b", "acme/c"];
@@ -138,38 +141,130 @@ fn what_lacks_a_code_the_kernel_has_wait_comes_behind_it() {
     }
 }
 
-/// Neither may be scheduled alone, so only a build from before that was judged let the two wait.
+const CHIMES: &str = "chimes";
+const CHIMES_FILLER: &str = "acme/chimes";
+
+fn speaks((store, blobs): &(MockHost, MockHost), role: &str, version: [u8; 32]) -> Change {
+    let code = speaking_in(store, blobs, role, &[version]);
+    publish(&format!("acme/{role}"), code, &[role])
+}
+
+fn asks(
+    (store, blobs): &(MockHost, MockHost),
+    name: &str,
+    role: &str,
+    version: [u8; 32],
+) -> Change {
+    Change::Set(entry(name, asking(store, blobs, role, &[version])))
+}
+
+/// Which of `changes` still wait after each block that lands some of them, as one vote brings them all
+/// to a network that runs `running`.
+fn left_after_each_block(
+    (store, _): &(MockHost, MockHost),
+    running: Vec<Change>,
+    changes: Vec<Change>,
+) -> Vec<Vec<String>> {
+    upgrading(store, abi::version::Version::Told as u64);
+    for change in running {
+        schedule(store, 5, change).unwrap();
+    }
+    tell(store, 5, all_landed());
+    let now = 7;
+    let changes = changes.into_iter().map(|change| Step {
+        expected: runs(store, now, change.program()),
+        change,
+        after: Vec::new(),
+    });
+    let set = Op::ScheduleTogether {
+        blocks: DUE - now,
+        changes: changes.collect(),
+    };
+    Programs::execute(&store.exec(authority(now)), set).unwrap();
+    let left_out: Vec<String> = abi::decode(&store.borrow().output).unwrap();
+    assert_eq!(left_out, Vec::<String>::new());
+    let mut left = Vec::new();
+    let mut height = DUE;
+    while next_landing(store, height) == Some(height) {
+        tell(store, height, all_landed());
+        let still = to_come(store, height).into_iter();
+        left.push(still.map(|(_, name)| name).collect());
+        height += 1;
+    }
+    assert!(unlanded(store, height).is_empty());
+    left
+}
+
 #[test]
-fn codes_that_stand_only_together_land_together_once_no_other_is_left() {
-    let (store, blobs) = founded_with_blobs();
-    upgrading(&store, abi::version::Version::Told as u64);
-    let both = |version: [u8; 32]| {
-        let speaks = speaking_in(&store, &blobs, BELLS, &[version]);
-        let asks = asking(&store, &blobs, BELLS, &[version]);
-        [
-            publish(FILLER, speaks, &[BELLS]),
-            Change::Set(entry(ASKERS[0], asks)),
+fn codes_that_stand_only_together_land_together_and_what_asks_one_of_them_behind_them() {
+    let network = founded_with_blobs();
+    let [asker, later] = ASKERS;
+    let running = vec![
+        speaks(&network, BELLS, OLD),
+        asks(&network, asker, BELLS, OLD),
+    ];
+    let alone = readable(&network.0, &network.1, b"wasm");
+    let changes = vec![
+        asks(&network, later, BELLS, NEW),
+        asks(&network, asker, BELLS, NEW),
+        speaks(&network, BELLS, NEW),
+        Change::Set(entry("acme/z", alone)),
+    ];
+    let left = left_after_each_block(&network, running, changes);
+    assert_eq!(left, [vec![asker, FILLER, later], vec![later], vec![]]);
+}
+
+#[test]
+fn two_pairs_that_have_nothing_to_do_with_each_other_land_a_block_each() {
+    let network = founded_with_blobs();
+    let listener = "acme/listener";
+    let both = |version| {
+        vec![
+            speaks(&network, BELLS, version),
+            asks(&network, ASKERS[0], BELLS, version),
+            speaks(&network, CHIMES, version),
+            asks(&network, listener, CHIMES, version),
         ]
     };
-    for change in both(OLD) {
-        schedule(&store, 5, change).unwrap();
-    }
-    tell(&store, 5, all_landed());
-    tell(&store, 6, all_landed());
-    let alone = readable(&store, &blobs, b"wasm");
-    schedule(&store, DUE, Change::Set(entry("acme/z", alone))).unwrap();
-    let ctx = store.exec(env(7, Origin::Root));
-    for change in both(NEW) {
-        SCHEDULE.put(&ctx, &(DUE, change.program().to_owned()), &change);
-    }
-    tell(&store, DUE, all_landed());
-    assert_eq!(landed(&store, DUE).len(), 3);
-    assert!(
-        wanted(&store, DUE, "acme/z").is_some(),
-        "the one that stands"
-    );
-    assert_eq!(next_landing(&store, DUE + 1), Some(DUE + 1));
-    tell(&store, DUE + 1, all_landed());
-    assert_eq!(landed(&store, DUE + 1).len(), 5);
-    assert!(to_come(&store, DUE + 1).is_empty() && unlanded(&store, DUE + 1).is_empty());
+    let left = left_after_each_block(&network, both(OLD), both(NEW));
+    assert_eq!(left, [vec![CHIMES_FILLER, listener], vec![]]);
+}
+
+#[test]
+fn what_rests_on_a_pair_through_another_lands_behind_that_one_whatever_its_name() {
+    let network = founded_with_blobs();
+    let (store, blobs) = &network;
+    let first_by_name = "acme/a-caller";
+    let between = {
+        let spoken: Spoken = vec![(CHIMES.to_owned(), vec![NEW])];
+        let asks = vec![Asks {
+            of: BELLS.to_owned(),
+            versions: vec![NEW],
+        }];
+        let stated = requires::write(&Stated {
+            asks,
+            ..Stated::default()
+        });
+        let mut code = module(SECTION, &abi::encode(&spoken));
+        code.extend_from_slice(&module(requires::SECTION, &stated)[MODULE.len()..]);
+        publish(CHIMES_FILLER, readable(store, blobs, &code), &[CHIMES])
+    };
+    let running = vec![
+        speaks(&network, BELLS, OLD),
+        asks(&network, ASKERS[0], BELLS, OLD),
+        speaks(&network, CHIMES, OLD),
+    ];
+    let changes = vec![
+        asks(&network, first_by_name, CHIMES, NEW),
+        asks(&network, ASKERS[0], BELLS, NEW),
+        speaks(&network, BELLS, NEW),
+        between,
+    ];
+    let left = left_after_each_block(&network, running, changes);
+    let behind = [
+        vec![first_by_name, CHIMES_FILLER],
+        vec![first_by_name],
+        vec![],
+    ];
+    assert_eq!(left, behind);
 }

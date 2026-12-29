@@ -5,7 +5,8 @@ use ::program::crosspond::{SECTION, Spoken};
 use ::program::{Error, section};
 use abi::version::Version;
 
-use super::landed::{all_landed, runs, tell};
+use super::landed::{all_landed, runs, tell, unlanded};
+use super::protocols::{BELLS, asking, speaking_in};
 use super::since::upgrading;
 use super::*;
 use crate::{Pending, Step};
@@ -127,4 +128,134 @@ fn changes_that_cannot_stand_beside_each_other_are_refused_whole_before_any_is_m
         let (store, _) = founded();
         store.refused(|| set_together(&store, 1, pair.to_vec()));
     }
+}
+
+const ASKER: &str = "acme/asker";
+const FILLER: &str = "acme/filler";
+const OTHER: &str = "acme/other";
+
+/// Codes that ask the bells role by a trait, speak it, or neither.
+struct Bells {
+    asks: BlobId,
+    speaks: BlobId,
+    silent: BlobId,
+}
+
+fn bells(running: impl Fn(&Bells) -> Vec<Change>) -> (MockHost, MockHost, Bells) {
+    let (store, blobs) = founded_with_blobs();
+    upgrading(&store, Version::AsOne as u64);
+    let bells = Bells {
+        asks: asking(&store, &blobs, BELLS, &[[1; 32]]),
+        speaks: speaking_in(&store, &blobs, BELLS, &[[1; 32]]),
+        silent: readable(&store, &blobs, b"wasm"),
+    };
+    for change in running(&bells) {
+        schedule(&store, NOW - 1, change).unwrap();
+    }
+    fold_to(&store, NOW - 1);
+    (store, blobs, bells)
+}
+
+fn filled_by_the_silent(bells: &Bells) -> Vec<Change> {
+    vec![publish(FILLER, bells.silent, &[BELLS])]
+}
+
+fn becomes(store: &MockHost, name: &str, code: BlobId) -> Step {
+    Step {
+        change: Change::Set(entry(name, code)),
+        expected: runs(store, NOW, name),
+        after: Vec::new(),
+    }
+}
+
+fn names_waiting(store: &MockHost) -> Vec<String> {
+    let waiting = waiting(store, NOW).into_iter();
+    waiting.map(|one| one.change.program().to_owned()).collect()
+}
+
+fn why_left_out(store: &MockHost, name: &str) -> String {
+    let left_out = unlanded(store, NOW).into_iter();
+    let why = left_out.filter(|one| one.program == name);
+    format!("{:?}", why.map(|one| one.why).collect::<Vec<_>>())
+}
+
+#[test]
+fn one_op_brings_a_trait_and_the_programs_that_ask_by_it() {
+    for filler_first in [true, false] {
+        let (store, _, bells) = bells(filled_by_the_silent);
+        let mut changes = vec![
+            becomes(&store, FILLER, bells.speaks),
+            becomes(&store, ASKER, bells.asks),
+        ];
+        if !filler_first {
+            changes.reverse();
+        }
+        let left_out = set_together(&store, NOW, changes).unwrap();
+        assert_eq!(left_out, Vec::<String>::new());
+        tell(&store, LANDS, all_landed());
+        assert_eq!(runs(&store, LANDS, FILLER), Some(bells.speaks));
+        assert_eq!(runs(&store, LANDS, ASKER), None, "a block behind the trait");
+        tell(&store, LANDS + 1, all_landed());
+        assert_eq!(runs(&store, LANDS + 1, ASKER), Some(bells.asks));
+    }
+}
+
+#[test]
+fn who_asks_a_program_whose_change_is_left_out_is_left_out_with_it_and_the_rest_goes() {
+    let (store, _, bells) = bells(filled_by_the_silent);
+    let moved = Step {
+        expected: Some(bells.asks),
+        ..becomes(&store, FILLER, bells.speaks)
+    };
+    let changes = vec![
+        becomes(&store, ASKER, bells.asks),
+        moved,
+        becomes(&store, OTHER, bells.silent),
+    ];
+    let left_out = set_together(&store, NOW, changes).unwrap();
+    assert_eq!(left_out, [ASKER, FILLER]);
+    assert_eq!(names_waiting(&store), [OTHER]);
+    let why = [ASKER, FILLER].map(|name| why_left_out(&store, name));
+    assert!(
+        why[0].contains("acme/filler implements it first"),
+        "{why:?}"
+    );
+    assert!(why[1].contains("not the expected"), "{why:?}");
+}
+
+#[test]
+fn one_that_asks_by_a_trait_nobody_brings_leaves_out_none_of_the_others() {
+    let (store, blobs, bells) = bells(filled_by_the_silent);
+    let asks_unlike = asking(&store, &blobs, BELLS, &[[2; 32]]);
+    let changes = vec![
+        becomes(&store, ASKER, bells.asks),
+        becomes(&store, FILLER, bells.speaks),
+        becomes(&store, OTHER, asks_unlike),
+    ];
+    let left_out = set_together(&store, NOW, changes).unwrap();
+    assert_eq!(left_out, [OTHER]);
+    assert_eq!(names_waiting(&store), [ASKER, FILLER]);
+}
+
+#[test]
+fn a_trait_goes_in_one_op_with_the_last_that_asks_by_it_and_not_before() {
+    let (store, _, bells) = bells(|bells| {
+        vec![
+            publish(FILLER, bells.speaks, &[BELLS]),
+            Change::Set(entry(ASKER, bells.asks)),
+        ]
+    });
+    let gives_up = becomes(&store, FILLER, bells.silent);
+    let left_out = set_together(&store, NOW, vec![gives_up.clone()]).unwrap();
+    assert_eq!(left_out, [FILLER]);
+    let why = why_left_out(&store, FILLER);
+    assert!(why.contains("acme/asker asks bells by a trait"), "{why}");
+    let asks_no_more = becomes(&store, ASKER, bells.silent);
+    let left_out = set_together(&store, NOW, vec![gives_up, asks_no_more]).unwrap();
+    assert_eq!(left_out, Vec::<String>::new());
+    tell(&store, LANDS, all_landed());
+    let run = [ASKER, FILLER].map(|name| runs(&store, LANDS, name));
+    assert_eq!(run, [Some(bells.silent), Some(bells.speaks)]);
+    tell(&store, LANDS + 1, all_landed());
+    assert_eq!(runs(&store, LANDS + 1, FILLER), Some(bells.silent));
 }

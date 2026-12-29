@@ -556,8 +556,8 @@ A block lands one new code (`Order::later`), with all that takes its turn with i
 other, or what shares a program or a role with it at one height. The rest of what is due comes in the blocks
 after, by height and then by name, but for a code that could not stand on what runs yet, as one that asks a
 role by a trait which another of them brings: that one comes once it can. Where none stands without the
-others, those that stand together come together, and what lacks a code the kernel has wait comes behind that
-one. A node reads the compiled image of what it lands from its disk inside the block, a few megabytes for a
+others, the fewest that stand together come together, and what lacks a code the kernel has wait comes behind
+that one. A node reads the compiled image of what it lands from its disk inside the block, a few megabytes for a
 program, and nobody has a block until it is done. Sixty at once held a busy computer for 11 seconds; a block
 each, nobody there waited longer for one than before them. So what a network has to catch up on may be as
 much as it likes, and it goes on meanwhile, the old code beside the new as after any other change. A code
@@ -579,22 +579,23 @@ on they take their turns. It is the op of one vote for several updates: votes ta
 it names no height, and in the meantime another vote may have changed one of the programs. Only the
 validators' vote sends it.
 An account sends `ScheduleAfter` for each change and hears at once of one it may not make, where this op
-would list it as left out. So a change that could not be
-taken alone, since its program no longer runs `expected` or for any other reason, is left out, and
-with it each that names a change left out in `after`; the others are scheduled. `Unlanded` lists one left
-out in the block that carries the op, with its reason. No end is announced for it, since it was never
-scheduled: a change of the same program that waits for the same block still comes. The op returns the names of all of them, for whoever sends something more that
-only the new code needs. An op that changes one name twice is refused whole, and so is one whose
-changes would each be taken alone and cannot stand beside each other, since nobody judged which of
-them should go. What each needs is kept once all of them are placed, so no step is taken to have lost what
-the next one brings.
+would list it as left out. So a change is left out whose program no longer runs `expected`, or that could
+land neither alone nor beside the others, and with it each that names a change left out in `after`; the
+others are scheduled. One that asks a role by a trait which another of them brings, or that takes off what
+another replaces, stands beside that one alone: it goes with it, and is left out with it. `Unlanded` lists
+one left out in the block that carries the op, with its reason. No end is announced for it, since it was
+never scheduled: a change of the same program that waits for the same block still comes. The op returns the
+names of all of them, for whoever sends something more that only the new code needs. An op that changes one
+name twice is refused whole, and so is one whose changes would each be taken alone and cannot stand beside
+each other, since nobody judged which of them should go. What each needs is kept once all of them are
+placed, so no step is taken to have lost what the next one brings.
 
 One such op may change every program a network runs, since the network furthest behind has the most to
 change and no other way than its vote. So it is judged whole before anything is written, over one reading
-of what runs and what waits: each change alone, then all that stay in together, once. What it costs grows
-with how many programs change and not with how often each is judged, since a run walks a code once
-however many ask (`Codes` in `src/laid.rs`): a run pays for the whole piece of a code that each read lies
-in, and that is most of what a change costs. Landing holds to the same.
+of what runs and what waits: all of it together, and each change alone only where something could not land
+so. What it costs grows with how many programs change and not with how often each is judged, since a run
+walks a code once however many ask (`Codes` in `src/laid.rs`): a run pays for the whole piece of a code
+that each read lies in, and that is most of what a change costs. Landing holds to the same.
 
 ## The code that ran before
 
