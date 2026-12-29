@@ -163,12 +163,6 @@ pub enum Op {
         state: CheckState,
         url: Option<String>,
     } = 19,
-    #[tool_op(ends = at_once, description = "One-time backfill of owners for forge's rows with no owner record, or left on their owner's built-in Open, linked as the access program enforces them now. It walks on by itself, one page a block from after; returns the key the next page starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::adopt)]
-    AdoptOwners {
-        kind: String,
-        after: Option<Vec<u8>>,
-        limit: u64,
-    } = 23,
     // An archived repository leaves `Repos`, refuses every op but this one and still answers
     // every read and clone; `archived: false` restores it.
     #[tool_op(ends = at_once, description = "Make a repository read only, as for a project that is over: it leaves Repos and refuses every op but this one, while every read and clone still answers. archived false brings it back; one that stands so already changes nothing. Whoever may change the repository's settings.", example = crate::examples::archive)]
@@ -344,7 +338,6 @@ impl Op {
             | Op::Prune { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
             Op::DropWatch
-            | Op::AdoptOwners { .. }
             | Op::SetFileLimit { .. }
             | Op::Transferred { .. }
             | Op::Unstage { .. }

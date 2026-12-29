@@ -177,7 +177,7 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::Adopt { items } => (
-            "Record owners from before the guard".into(),
+            "Record the owners of its own items".into(),
             vec![field("items", Value::count(items.len() as u64))],
         ),
         Op::Moved { from_key, to_key } => (

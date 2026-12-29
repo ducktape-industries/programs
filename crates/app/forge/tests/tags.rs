@@ -5,7 +5,7 @@ use common::*;
 
 const REPO: &str = "project";
 
-const LIVE_OPS: [(&str, i64); 18] = [
+const LIVE_OPS: [(&str, i64); 17] = [
     ("Create", 0),
     ("Configure", 1),
     ("Push", 4),
@@ -21,7 +21,6 @@ const LIVE_OPS: [(&str, i64); 18] = [
     ("DeleteBranch", 14),
     ("Protect", 15),
     ("Status", 19),
-    ("AdoptOwners", 23),
     ("Archive", 24),
     ("Dispatch", 25),
 ];

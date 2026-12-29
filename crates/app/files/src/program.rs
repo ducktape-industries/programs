@@ -93,9 +93,6 @@ impl Program for Files {
                 crate::sealed::unguarded(ctx, &path)?;
                 crate::guards::unguard(ctx, path)
             }
-            Op::AdoptOwners { kind, after, limit } => {
-                crate::adopt::adopt_owners(ctx, &kind, after, limit)
-            }
             Op::Vacate { paths } => crate::guards::vacate(ctx, paths),
             Op::OpenLanes => Ok(()),
             Op::SweepRemoved => Ok(()),

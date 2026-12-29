@@ -26,7 +26,6 @@
 //!   `spine.rs`: histories read by those places; `made_from.rs`: read as a merge reads them
 //! - `description.rs`: [`describe()`], an op in a person's words
 mod admits;
-mod adopt;
 mod already;
 mod announced;
 mod apart;

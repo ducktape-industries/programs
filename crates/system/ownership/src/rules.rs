@@ -1013,7 +1013,7 @@ pub(crate) fn adopt(ctx: &ExecCtx, items: Vec<Adopted>) -> Result<(), Error> {
         let at = (program.clone(), item.key);
         let stale = kept_at(ctx, &at)?;
         let kept = match &stale {
-            Some(record) => !adopts_again(ctx, &itself, record, &item.owner)?,
+            Some(record) => !is(ctx, &itself, &record.owner)?,
             None => false,
         };
         if kept {
@@ -1044,19 +1044,6 @@ pub(crate) fn adopt(ctx: &ExecCtx, items: Vec<Adopted>) -> Result<(), Error> {
         RECORDS.put(ctx, &at, &record);
     }
     Ok(())
-}
-
-fn adopts_again(
-    ctx: &QueryCtx,
-    itself: &Party,
-    record: &Record,
-    owner: &Party,
-) -> Result<bool, Error> {
-    if is(ctx, itself, &record.owner)? {
-        return Ok(true);
-    }
-    let left_open = OPEN.get(ctx, &key(ctx, &record.owner)?)? == Some(record.policy);
-    Ok(left_open && record.owner == *owner)
 }
 
 fn only_me(ctx: &ExecCtx, owner: &Party) -> Result<PolicyId, Error> {

@@ -70,12 +70,6 @@ pub enum Op {
     Guard { path: String } = 5,
     #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits. A path with no guard of its own is left as it is.", example = examples::unguard)]
     Unguard { path: String },
-    #[tool_op(ends = at_once, description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
-    AdoptOwners {
-        kind: String,
-        after: Option<Vec<u8>>,
-        limit: u64,
-    },
     #[tool_op(ends = at_once, description = "Sent by files itself alone: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
     Vacate { paths: Vec<String> } = 8,
     #[tool_op(ends = at_once, description = "Sent by a person's device, through Files or ducktape-sealed, never by an agent. Seal an empty folder that keeps a guard of its own, for good: its readers are the people of its read and recover policies (ownership policies: their owner and listed accounts, a group's members; none may let anyone in or name a program), who keep its files' keys in an MLS group. The device whose key signs this frame, a reader's with a live files entry in identity, becomes leaf 0 at epoch 0; the other readers count as seated, so the folder takes no write until a CommitFolder adds their devices. The folder's write policy decides who seals it, as it decides who writes it; audit names who reads the fetch records. No sealed folder may be above or below it.", example = examples::seal_folder)]
@@ -772,7 +766,7 @@ fn op_variants_only_append() {
             "-",
             "Guard",
             "Unguard",
-            "AdoptOwners",
+            "-",
             "Vacate",
             "-",
             "-",

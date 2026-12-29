@@ -102,9 +102,6 @@ impl Program for Chat {
                 value,
                 over,
             } => crate::ops::set_meta_over(ctx, &channel_id, key, value, over),
-            Op::AdoptOwners { kind, after, limit } => {
-                crate::adopt::adopt_owners(ctx, &kind, after, limit)
-            }
             Op::SetPostPolicy {
                 channel_id,
                 post_policy,

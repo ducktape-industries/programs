@@ -150,10 +150,9 @@ The program fills the ownership role. The kernel asks it once per run that wrote
 policy its owner's defaults choose, and admits a change or delete only where the key's policy admits the actor. That comes after the run returns, so a
 program asks about a row it has just made in a later run of its own.
 
-A program sends `Adopt` to record owners for owned rows of its own that no claim recorded: those it kept before
-the guard, each on the policy matching what the access program enforces for it today (its one-time
-`AdoptOwners`), and those it writes with no claim (a plain `set`) since who writes them is not the owner's
-default to say. Each item's `rule` picks its policy: `Open` the owner's open one, `OwnerOnly` their `Only me`, `List`
+A program sends `Adopt` to record owners for the owned rows it writes with no claim (a plain `set`), since who
+writes those is not the owner's default to say. A row recorded already stays as it is unless the program itself
+holds it. Each item's `rule` picks its policy: `Open` the owner's open one, `OwnerOnly` their `Only me`, `List`
 one policy per list, under the name the program gives it and owned by the party it names.
 
 ## An item's key

@@ -131,12 +131,6 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![field("key", Value::text(key))],
         ),
-        Op::AdoptOwners { kind, .. } => {
-            return Description {
-                title: format!("Record the owners of {kind} items"),
-                fields: vec![field("kind", Value::text(kind))],
-            };
-        }
         Op::SetPostPolicy {
             channel_id,
             post_policy,

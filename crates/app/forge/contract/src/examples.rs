@@ -791,14 +791,6 @@ pub(crate) fn link_ends() -> Query {
     })
 }
 
-pub fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "forge.change".into(),
-        after: None,
-        limit: 100,
-    }
-}
-
 pub(crate) fn link_things() -> Query {
     Query::LinkThings(::store::things::LinkThings {
         paths: vec![vec!["programs".into(), "change".into(), "7".into()]],

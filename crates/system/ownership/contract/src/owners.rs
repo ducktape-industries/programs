@@ -1,10 +1,20 @@
 //! What a program asks the ownership role about its own keys: what ownership records of a key (none
 //! where no ownership program runs or the key has no record), to be told when one is handed over,
-//! whether an account acts for a party, and every account that does.
+//! whether an account acts for a party, and every account that does; and the party there that the
+//! owner a program's own row names is.
 use std::collections::BTreeSet;
 
 use crate::{Op, PageRequest, Party, Query, Record, Reply, acting_account};
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
+use ::program::{
+    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, code, unexpected_reply,
+};
+
+pub fn owner_of(principal: &Principal, program: &str) -> Party {
+    match principal {
+        Principal::Account(number) => Party::Account(*number),
+        Principal::Root => Party::Program(program.to_owned()),
+    }
+}
 
 fn answered(ctx: &QueryCtx, asked: &Query) -> Result<Option<(ProgramId, Reply)>, Error> {
     let Some(guardian) = ctx.env().role(abi::role::OWNERSHIP).ok().cloned() else {

@@ -1,7 +1,6 @@
 //! The `chat` program: rooms, direct rooms, their seats and the names the sidebar shows. Each
 //! room's messages are a conversation of the conversations program, which asks chat who reads
 //! and posts in it.
-mod adopt;
 mod arrivals;
 mod arriving;
 mod by_trait;

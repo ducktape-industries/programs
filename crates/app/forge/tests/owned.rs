@@ -1,9 +1,7 @@
 use crate::common;
 use common::*;
 
-use forge::tables::{
-    AUTHORSHIP, CUSTODY, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY,
-};
+use forge::tables::{AUTHORSHIP, CUSTODY, REPOS, REVIEWS, SETTINGS_CUSTODY};
 
 fn relink_open(sandbox: &MemorySandbox, who: &[u8], key: Vec<u8>) {
     let open = ownership::Op::Create {
@@ -276,86 +274,6 @@ fn a_repositorys_policy_decides_pushes_rules_and_closing_anothers_change() {
     act(&sandbox, OWNER, &delete).unwrap();
     act(&sandbox, OWNER, &protect).unwrap();
     act(&sandbox, WRITER, &close).unwrap();
-}
-
-#[test]
-fn adopt_owners_records_forges_rows_from_before_the_guard_as_access_enforces_them_today() {
-    let mut sandbox = founded();
-    create(&sandbox, "project", HashKind::Sha1);
-    let mut store = MemoryObjects::new(Hash::Sha1);
-    let main = file_commit(&mut store, &[], 1, &[("a", b"1\n")]);
-    let feature = file_commit(&mut store, &[main], 2, &[("a", b"2\n")]);
-    let zero = Hash::Sha1.zero();
-    let refs = [
-        (zero, main, "refs/heads/main"),
-        (zero, feature, "refs/heads/feature"),
-    ];
-    let pack = pack_of(&store, &all_ids(&store));
-    push(&sandbox, OWNER, "project", &refs, &pack).unwrap();
-    let open = Op::ChangeOpen {
-        repo: "project".into(),
-        from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
-        into: b"refs/heads/main".to_vec(),
-        title: "Teach a".into(),
-        body: String::new(),
-        reviewers: Vec::new(),
-    };
-    act(&sandbox, WRITER, &open).unwrap();
-    act(&sandbox, OWNER, &review(1, feature)).unwrap();
-    let change = AUTHORSHIP.key(&("project".to_owned(), 1u64));
-    let repo = CUSTODY.key(&"project".to_owned());
-    let defaulting = REPOS_DEFAULTING_TO_OWNER.key(&"project".to_owned());
-    for key in [&change, &repo, &defaulting] {
-        sandbox.forge.borrow_mut().state.remove(key);
-    }
-    sandbox
-        .chain
-        .seat::<ownership::Ownership>(ownership::PROGRAM);
-    sandbox
-        .chain
-        .seat::<scheduler::Scheduler>(scheduler::PROGRAM);
-    let adopt = |kind: &str, after: Option<Vec<u8>>, limit| -> Option<Vec<u8>> {
-        let op = Op::AdoptOwners {
-            kind: kind.into(),
-            after,
-            limit,
-        };
-        abi::decode(&act(&sandbox, STRANGER, &op).unwrap()).unwrap()
-    };
-    let next = adopt("forge.repo", None, 1);
-    assert_eq!(next, Some(REPOS.key(&"project".to_owned())), "a full batch");
-    assert_eq!(adopt("forge.repo", next, 1), None);
-    for kind in ["forge.review", "forge.change"] {
-        assert_eq!(adopt(kind, None, 10), None);
-    }
-    let policy = |key: &[u8]| {
-        let query = ownership::Query::Effective {
-            program: forge::PROGRAM.into(),
-            key: key.to_vec(),
-        };
-        let ownership::Reply::Policy(Some(policy)) =
-            sandbox.chain.query(ownership::PROGRAM, &query).unwrap()
-        else {
-            panic!("the row is recorded");
-        };
-        policy
-    };
-    let owner = |key: &[u8]| record_at(&sandbox, key).unwrap().owner;
-    assert_eq!(owner(&change), ownership::Party::Account(12));
-    assert_eq!(policy(&change).name, ownership::ONLY_ME);
-    assert_eq!(owner(&repo), ownership::Party::Account(11));
-    assert_eq!(policy(&repo).name, ownership::OPEN_POLICY);
-    let review = REVIEWS.key(&("project".to_owned(), 1u64, 1u64));
-    assert_eq!(owner(&review), ownership::Party::Account(11));
-    assert_eq!(policy(&review).name, ownership::OPEN_POLICY);
-    let before = [&change, &repo, &review].map(|key| record_at(&sandbox, key));
-    for kind in ["forge.review", "forge.change", "forge.repo"] {
-        adopt(kind, None, 10);
-    }
-    assert_eq!(
-        [&change, &repo, &review].map(|key| record_at(&sandbox, key)),
-        before
-    );
 }
 
 fn record_at(sandbox: &MemorySandbox, key: &[u8]) -> Option<ownership::Record> {

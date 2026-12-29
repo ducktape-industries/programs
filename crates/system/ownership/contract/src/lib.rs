@@ -8,10 +8,9 @@ pub mod signer;
 
 pub use abi::kernel::ownership::{Guard, Write, follows_key, record_key};
 pub use absent::{Amended, MembersSet};
-use access_contract::Party as Lister;
-pub use adopt::{adopt, owner_of, rule_of, writers_of};
+pub use adopt::adopt;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use owners::{accounts_of, acts_for, recorded, recorded_owner, watch};
+pub use owners::{accounts_of, acts_for, owner_of, recorded, recorded_owner, watch};
 use program::{AccountNumber, Error, ProgramId, QueryCtx, code, unexpected_reply};
 pub use rules::acting_account;
 use std::fmt;
@@ -286,26 +285,6 @@ pub enum KeyEvent {
     Transferred { key: Vec<u8> },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Rows {
-    Records {
-        first: Option<(ProgramId, Vec<u8>)>,
-        last: Option<(ProgramId, Vec<u8>)>,
-    },
-    Policies {
-        first: Option<PolicyId>,
-        last: Option<PolicyId>,
-    },
-    Defaults {
-        first: Option<(Party, Scope)>,
-        last: Option<(Party, Scope)>,
-    },
-    Converted {
-        first: Option<(ProgramId, String)>,
-        last: Option<(ProgramId, String)>,
-    },
-}
-
 #[derive(
     Clone,
     Debug,
@@ -443,15 +422,6 @@ pub enum Rule {
         write: Writers,
         by: Party,
     },
-}
-
-impl From<Lister> for Party {
-    fn from(party: Lister) -> Party {
-        match party {
-            Lister::Account(number) => Party::Account(number),
-            Lister::Program(program) => Party::Program(program),
-        }
-    }
 }
 
 pub const POLICIES: Map<PolicyId, Policy> = Map::new("policy/");

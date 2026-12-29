@@ -1498,21 +1498,9 @@ own key with its owner and policy, and the giver then deletes its keys, which no
 record guards any more (chat's history, through conversations' `Move`).
 
 Rows a program kept before the ownership role was seated have no record, and
-the guard leaves a key with no record alone. A program written now has no such
-rows, and adopts only what it writes unclaimed itself (above).
-chat, files and forge, which ran before that role, each keep a one-time open op
-until no network needs it, `AdoptOwners { kind, after, limit }`, that records them:
-any account sends it, it answers where the next batch starts and sends
-the program the same op, and that run sends the ownership role `Adopt` with
-each row's owner (from the row's own stored fields) and the policy matching
-what the access program enforces for it today. In chat and forge that run
-also books the next batch for the next block through the scheduler, so one
-call walks the kind to its end. A record already there is left as it is,
-unless it still sits on its owner's built-in Open policy, where the guard's
-old fallback linked every claim made with no default: then it moves to the
-policy access enforces, so no row is wider than access kept it. Running it
-again changes nothing. egress's services wait
-for access's own removal (its `Op` is the kernel's).
+the guard leaves a key with no record alone. A network founded now seats that
+role with its programs, so it has none, and a program adopts only what it
+writes unclaimed itself (above).
 
 ## 6. Talking to other programs
 

@@ -614,9 +614,6 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             };
             status(ctx, actor, &repo, report).map(|()| None)
         }
-        Op::AdoptOwners { kind, after, limit } => {
-            crate::adopt::adopt_owners(ctx, &kind, after, limit)
-        }
         Op::Archive { repo, archived } => crate::ops::archive(ctx, &repo, archived).map(|()| None),
         Op::Dispatch {
             repo,

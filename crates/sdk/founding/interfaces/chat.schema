@@ -2809,11 +2809,6 @@
               "Op__RemoveChannelMeta"
             ],
             [
-              17,
-              "AdoptOwners",
-              "Op__AdoptOwners"
-            ],
-            [
               31,
               "SetPostPolicy",
               "Op__SetPostPolicy"
@@ -2939,29 +2934,6 @@
               "TraitsByName"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__AdoptOwners",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "kind",
-                "String"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -6274,10 +6246,6 @@
               [
                 "CreateDmChannel",
                 "OpenedRoom"
-              ],
-              [
-                "AdoptOwners",
-                "Option<Vec<u8>>"
               ],
               [
                 "CreateForeignDm",

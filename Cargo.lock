@@ -8544,7 +8544,6 @@ name = "ownership"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access-contract",
  "borsh",
  "describe",
  "design",
@@ -8562,7 +8561,6 @@ name = "ownership-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access-contract",
  "borsh",
  "describe",
  "identity-contract",

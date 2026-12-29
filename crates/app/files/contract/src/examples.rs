@@ -607,14 +607,6 @@ pub(crate) fn link_contents() -> Query {
     })
 }
 
-pub fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "files.path".into(),
-        after: None,
-        limit: 100,
-    }
-}
-
 pub(crate) fn link_things() -> Query {
     Query::LinkThings(::store::things::LinkThings {
         paths: vec![vec!["shared".into(), "design".into(), "chat.html".into()]],

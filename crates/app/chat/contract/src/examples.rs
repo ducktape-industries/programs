@@ -501,14 +501,6 @@ pub(crate) fn heard_in() -> Query {
     }
 }
 
-pub(crate) fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "chat.channel".into(),
-        after: None,
-        limit: 100,
-    }
-}
-
 pub(crate) fn links_found() -> Query {
     Query::LinksFound(::store::found::LinksFound {
         text: "design".into(),

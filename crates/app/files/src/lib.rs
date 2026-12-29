@@ -1,7 +1,6 @@
 //! The `files` program: duckfs, the network's versioned filesystem. `program.rs` dispatches its
 //! wire types to `commit.rs`, which writes, and `queries.rs`, which reads. Who writes a
 //! path is the policy of its nearest guard at or above it (`guards.rs`), else anyone.
-mod adopt;
 mod budget;
 mod by_trait;
 mod commit;
@@ -71,7 +70,6 @@ pub fn describe(op: &Op) -> describe::Description {
         },
         Op::Guard { path } => (format!("Guard {path}"), Vec::new()),
         Op::Unguard { path } => (format!("Unguard {path}"), Vec::new()),
-        Op::AdoptOwners { kind, .. } => (format!("Record owners · {kind}"), Vec::new()),
         Op::Vacate { paths } => (
             "Drop moved guards".to_owned(),
             vec![field(

@@ -2,7 +2,9 @@
 //! `post`: who sets a list, what a reader reads, and how a rename carries a list along.
 
 use crate::{PolicyId, ReadList, Readable, Reader};
-use ownership_contract::{Query as OwnershipQuery, Record, Reply as OwnershipReply};
+use ownership_contract::{
+    Party as OwnershipParty, Query as OwnershipQuery, Record, Reply as OwnershipReply,
+};
 
 use super::*;
 
@@ -41,7 +43,7 @@ impl Program for Owners {
             }
             OwnershipQuery::Record { key, .. } => {
                 let record = Record {
-                    owner: Party::Account(ADA).into(),
+                    owner: OwnershipParty::Account(ADA),
                     policy: ADA_ALONE,
                     kind: None,
                 };

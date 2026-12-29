@@ -90,12 +90,6 @@ pub enum Op {
     } = 11,
     #[tool_op(ends = at_once, description = "Take one of a room's texts away. A key that is not there changes nothing. Its owner, or whom the owner lets write it; never a direct room.", example = examples::remove_meta)]
     RemoveChannelMeta { channel_id: String, key: String } = 12,
-    #[tool_op(ends = at_once, description = "Only for a network from before rooms had records at ownership: gives each such room one, a page a block by itself, and answers the key the next page starts after, or null. Anyone may; nobody has to.", returns = Option<Vec<u8>>, example = examples::adopt)]
-    AdoptOwners {
-        kind: String,
-        after: Option<Vec<u8>>,
-        limit: u64,
-    } = 17,
     #[tool_op(ends = at_once, description = "Say who may post in a room: open lets anyone, members_only its owner and the seated. It changes nothing of who reads, which is everyone, and closes no room (SetChannelArchived does). Going members-only ends the holds of whom it shuts out. Its owner, or whom the owner lets write it; never a direct room, and an encrypted room stays members-only.", example = examples::set_post_policy)]
     SetPostPolicy {
         channel_id: String,
@@ -701,7 +695,7 @@ fn op_variants_only_append() {
             "-",
             "-",
             "-",
-            "AdoptOwners",
+            "-",
             "-",
             "-",
             "-",
