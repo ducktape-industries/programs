@@ -1,8 +1,12 @@
 // Where the sections of each running program's code lie is kept, so a reader who asks what the
-// programs carry walks no code.
+// programs carry walks no code. What a code says that changes are judged by is kept while it runs or
+// waits to.
 
+use std::collections::BTreeSet;
+
+use super::protocols::{BELLS, asking};
 use super::*;
-use crate::laid::{ALL_LAID, LAID};
+use crate::laid::{ALL_DECLARED, ALL_LAID, DECLARES, LAID};
 use crate::{CodeSection, Section, SectionLayout};
 
 const VIEW: &str = "ducktape.view";
@@ -111,4 +115,68 @@ fn a_build_that_kept_nothing_has_what_it_left_running_kept_by_the_next() {
     forget();
     fold_to(&store, 6);
     assert_eq!(sections(&store, 6), (laid, 0));
+}
+
+fn codes_kept(store: &MockHost) -> BTreeSet<Vec<u8>> {
+    let ctx = store.query(env(1, Origin::Root));
+    let rows = DECLARES.all(&ctx).unwrap().into_iter();
+    rows.map(|((code, _), _)| code).collect()
+}
+
+#[test]
+fn what_a_code_says_is_kept_while_it_runs_or_waits_to() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] =
+        [[1; 32], [2; 32]].map(|version| asking(&store, &blobs, BELLS, &[version]));
+    let kept = |codes: &[BlobId]| codes.iter().map(abi::encode).collect::<BTreeSet<_>>();
+    schedule(&store, 5, Change::Set(entry("o/new", first))).unwrap();
+    schedule(&store, 6, Change::Set(entry("o/new", second))).unwrap();
+    schedule(&store, 7, Change::Set(entry("o/new", first))).unwrap();
+    assert_eq!(codes_kept(&store), kept(&[first, second]));
+    fold_to(&store, 5);
+    fold_to(&store, 6);
+    assert_eq!(
+        codes_kept(&store),
+        kept(&[first, second]),
+        "the first runs no more and waits to run again"
+    );
+    cancel(&store, 7, "o/new").unwrap();
+    assert_eq!(codes_kept(&store), kept(&[second]));
+    let renamed = Change::Rename {
+        from: "o/new".into(),
+        to: "o/newer".into(),
+    };
+    lands(&store, 8, renamed);
+    assert_eq!(codes_kept(&store), kept(&[second]));
+    lands(&store, 9, Change::Remove("o/newer".into()));
+    assert_eq!(codes_kept(&store), kept(&[]));
+}
+
+#[test]
+fn what_ran_and_waited_under_a_build_that_kept_nothing_is_kept_by_the_next() {
+    let (store, blobs) = founded_with_blobs();
+    let [runs, waits] = [[1; 32], [2; 32]].map(|version| asking(&store, &blobs, BELLS, &[version]));
+    lands(&store, 5, Change::Set(entry("o/new", runs)));
+    schedule(&store, 9, Change::Set(entry("o/new", waits))).unwrap();
+    let all = || {
+        let ctx = store.query(env(5, Origin::Root));
+        DECLARES.all(&ctx).unwrap()
+    };
+    let kept = all();
+    let forget = || {
+        let ctx = store.exec(env(5, Origin::Root));
+        for (row, _) in all() {
+            DECLARES.remove(&ctx, &row);
+        }
+        ctx
+    };
+
+    forget();
+    let upgraded = ::program::Upgrade::new(store.exec(env(5, Origin::Root)), runs);
+    Programs::upgraded(upgraded).unwrap();
+    assert_eq!(all(), kept);
+
+    ALL_DECLARED.remove(&forget());
+    fold_to(&store, 6);
+    assert_eq!(all(), kept);
 }

@@ -595,7 +595,10 @@ change and no other way than its vote. So it is judged whole before anything is 
 of what runs and what waits: all of it together, and each change alone only where something could not land
 so. What it costs grows with how many programs change and not with how often each is judged, since a run
 walks a code once however many ask (`Codes` in `src/laid.rs`): a run pays for the whole piece of a code
-that each read lies in, and that is most of what a change costs. Landing holds to the same.
+that each read lies in, and that is most of what a change costs. What a code asks for and what it speaks,
+which changes are judged by, is kept in the rows of `declares/` while it runs or waits to. So a block that
+picks whose turn it is among many reads none of their codes, nor any of those that run: it walks the one
+that lands, for where its sections lie, and no other.
 
 ## The code that ran before
 

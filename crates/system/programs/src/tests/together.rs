@@ -2,6 +2,8 @@
 // it changes, and what it refuses whole.
 
 use ::program::crosspond::{SECTION, Spoken};
+use ::program::implements::Asks;
+use ::program::requires::{self, Stated};
 use ::program::{Error, section};
 use abi::version::Version;
 
@@ -26,6 +28,14 @@ fn role(program: usize) -> String {
 fn build(store: &MockHost, blobs: &MockHost, program: usize, build: u8) -> BlobId {
     let speaks: Spoken = vec![(role(program), vec![[1; 32]])];
     let mut code = module(SECTION, &abi::encode(&speaks));
+    let asks = Stated {
+        asks: vec![Asks {
+            of: role((program + 1) % PROGRAMS_OF_A_NETWORK),
+            versions: vec![[1; 32]],
+        }],
+        ..Stated::default()
+    };
+    code.extend_from_slice(&module(requires::SECTION, &requires::write(&asks))[MODULE.len()..]);
     for other in ["ducktape.schema", "ducktape.tools", "ducktape.guide"] {
         code.extend_from_slice(&module(other, &[build])[MODULE.len()..]);
     }
@@ -49,7 +59,8 @@ fn waiting(store: &MockHost, height: u64) -> Vec<Pending> {
 }
 
 /// How often code is read as one walk of a new code does, as one op changes every program, and as those
-/// changes land, a block each.
+/// changes land, a block each. Every program asks the next one's role, so each that lands has those
+/// that ask it judged again.
 fn code_reads(programs: usize) -> [u64; 3] {
     let (store, blobs) = founded_with_blobs();
     upgrading(&store, Version::AsOne as u64);
@@ -88,9 +99,10 @@ fn code_reads(programs: usize) -> [u64; 3] {
 }
 
 #[test]
-fn one_op_that_changes_every_program_walks_each_new_code_once_and_so_does_its_landing() {
+fn one_op_that_changes_every_program_reads_each_new_code_once_and_a_block_only_the_one_it_lands() {
     let [walk, scheduled, landed] = code_reads(1);
-    assert_eq!(scheduled, walk);
+    let what_it_asks_and_what_it_speaks = 2;
+    assert_eq!(scheduled, walk + what_it_asks_and_what_it_speaks);
     assert_eq!(landed, walk);
     let programs = PROGRAMS_OF_A_NETWORK as u64;
     let [_, all_scheduled, all_landed] = code_reads(PROGRAMS_OF_A_NETWORK);
