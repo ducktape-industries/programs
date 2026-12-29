@@ -33,12 +33,19 @@ impl Checks {
     }
 
     fn fill_the_role(&self, cx: &TestAppContext) {
-        cx.host().handle::<ProgramQuery<programs::Programs>>(|_| {
-            Ok(programs::Reply::Roles(abi::Roles::from_iter([(
-                forge_ci_contract::ROLE,
-                RUNS_CHECKS_HERE,
-            )])))
-        });
+        cx.host()
+            .handle::<ProgramQuery<programs::Programs>>(|query| {
+                let filled = vec![programs::Filled {
+                    role: forge_ci_contract::ROLE.into(),
+                    program: RUNS_CHECKS_HERE.into(),
+                    office: true,
+                }];
+                Ok(match query {
+                    programs::Query::Filled => programs::Reply::Filled(filled),
+                    programs::Query::Roles => programs::Reply::Roles(programs::every_role(filled)),
+                    query => panic!("unexpected programs query: {query:?}"),
+                })
+            });
         let unstarted = self.unstarted.clone();
         cx.host().handle::<NamedQuery>(move |call| {
             assert_eq!(call.target, RUNS_CHECKS_HERE);

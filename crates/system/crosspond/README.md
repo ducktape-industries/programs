@@ -60,7 +60,7 @@ A link alone opens nothing. Each network opens single roles to it with `Port`, a
 | `crosspond/forge-sync` | copy any repository of this network, and keep a mirror of it | forge-sync's `Mirror` |
 | `crosspond/profile` | show this network's logo; needs no `Port` | by itself |
 | `push` | send their phone notices with the keys this network keeps for that | push's `SetRoute` |
-| another role programs' `Roles` names, such as `forge` | send that program every op that any account here may send, so take a role that starts `crosspond/` where there is one | their `Send` |
+| another role programs' `Filled` names, such as `forge` | send that program every op that any account here may send, so take a role that starts `crosspond/` where there is one | their `Send` |
 
 What a link never gives:
 

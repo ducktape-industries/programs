@@ -149,7 +149,7 @@ fn turns_the_web(op: &[u8]) -> Option<bool> {
     }
 }
 
-/// A change of a program, with a line more for the roles it fills from then on, since a role is a power.
+/// A change of a program, with a line more for the roles it fills from then on, since a role is the network's to give.
 pub fn changed(doing: Doing<'_>) -> Vec<Line> {
     let name = design::program_name(doing.program).to_owned();
     let code = doing.code;
@@ -285,7 +285,9 @@ pub async fn roles(
 ) -> Result<abi::Roles, Error> {
     let mut motions = votes.flat_map(open::Vote::motions);
     match motions.any(|motion| matches!(motion, Motion::Role { .. })) {
-        true => host.query(programs_contract::ask::Roles).await,
+        true => {
+            (host.query(programs_contract::ask::Filled).await).map(programs_contract::every_role)
+        }
         false => Ok(abi::Roles::default()),
     }
 }

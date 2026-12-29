@@ -1481,7 +1481,7 @@ fn a_programs_changes_land_one_after_another_each_over_the_one_before() {
     assert_eq!(next_landing(&store, 17), None);
 }
 
-fn roles_wanted(store: &MockHost, height: u64) -> ::program::Roles {
+pub(super) fn roles_wanted(store: &MockHost, height: u64) -> ::program::Roles {
     match kernel_reads(store, height, abi::kernel::programs::Read::Roles) {
         abi::kernel::programs::Reply::Roles(roles) => roles,
         other => panic!("{other:?}"),

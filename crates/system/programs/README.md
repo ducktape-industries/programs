@@ -365,10 +365,11 @@ What a program may send and who may use it is not changed by that; it is only ab
 # Inside programs
 
 `programs` fills the programs role (its `Op`,
-`Query`, `Reply`). It keeps the network's role table (`Query::Roles`): genesis fills it
+`Query`, `Reply`). It keeps the network's role table (`Query::Filled`; `Query::Roles` answers the offices
+in it alone, [roles.md](../../../docs/roles.md), "Offices and seats"): genesis fills it
 from the roles each founding program names, and the validators' vote changes it by
 publishing a program with the roles it fills (`Change::Publish`). The kernel asks
-`Query::At(height)` and runs what it answers, and on a roster change `Query::Roles`, each
+`Query::At(height)` and runs what it answers, and on a roster change the whole role table, each
 time it reads the roster again: after it starts, at the height `Query::Lands` names (the
 first height at or after the one asked where a scheduled change lands), and after a block
 writes anything its last read read; a client asks `Query::Roster`, what runs and is listed at the query's
@@ -983,7 +984,7 @@ the traits it asks other programs by (`Program::ASKS`), which a change is held t
 program that fills the role speaks none of the versions it knows, and an empty role takes only a program
 those that run can ask (`docs/roles.md`, "Traits"): the founding file a pack writes gives them,
 and an update or an add gives the ones no other program fills, always by a person's press, since a
-role is a power: release never gives one by itself. A program needs nothing sent by hand after its
+role is the network's to give: release never gives one by itself. A program needs nothing sent by hand after its
 first block: it opens its own lanes and registers its own hooks in `init`. The turns of a round
 nobody judged are read from here too, so every program its `init` or its `upgraded` sends an op is
 among its needs. A `Set` over running code runs no `init`, so a lane that code newly needs is opened by

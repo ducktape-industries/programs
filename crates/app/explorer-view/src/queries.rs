@@ -24,16 +24,16 @@ pub(crate) async fn validators(host: Host) -> Result<Vec<Vec<u8>>, Error> {
 pub(crate) async fn network(host: Host) -> Result<Network, Error> {
     let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
     let hooks = host.query(programs_contract::ask::Hooks(height));
-    let roles = host.query(programs_contract::ask::Roles);
+    let filled = host.query(programs_contract::ask::Filled);
     let changes = host.query_all(|page| programs_contract::ask::Scheduled { page });
-    let (hooks, roles, changes) = futures::try_join!(hooks, roles, changes)?;
+    let (hooks, filled, changes) = futures::try_join!(hooks, filled, changes)?;
     Ok(Network {
         height,
         programs,
         views,
         changes,
         hooks,
-        roles: Some(roles),
+        roles: Some(programs_contract::every_role(filled)),
     })
 }
 

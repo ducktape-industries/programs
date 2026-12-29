@@ -7,6 +7,7 @@ mod catalog;
 mod first_block;
 mod handed_over;
 mod lists;
+mod offices;
 mod pack;
 mod powers;
 mod rebase;

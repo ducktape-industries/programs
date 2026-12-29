@@ -8,9 +8,9 @@ use abi::{carrier, kernel};
 use crate::laid::Codes;
 use crate::readers::Shown;
 use crate::rules::{
-    Listed, as_one, at, before, cancel, carried, fold, held_namespace, holder_of, hooks_at, init,
-    landed_page, lands, let_update, lets_update, listed_views, name_label, needs, own,
-    own_namespace, preparations, prepared, program_at, renames_at, roles_at, running,
+    Listed, as_one, at, before, cancel, carried, filled_at, fold, held_namespace, holder_of,
+    hooks_at, init, landed_page, lands, let_update, lets_update, listed_views, name_label, needs,
+    offices_at, own, own_namespace, preparations, prepared, program_at, renames_at, running,
     schedule_after, schedule_over, schedule_over_in, schedule_together, schedule_told,
     scheduled_page, sections, signers, sources, standing, told, unlanded_page, upgraded,
     version_at, views_at, waiting, written,
@@ -160,7 +160,8 @@ impl Program for Programs {
                 height,
                 entry: program_at(ctx, height, asked)?,
             },
-            Query::Roles => Reply::Roles(roles_at(ctx, height)?),
+            Query::Roles => Reply::Roles(offices_at(ctx, height)?),
+            Query::Filled => Reply::Filled(filled_at(ctx, height)?),
             Query::Hooks(height) => Reply::Hooks(hooks_at(ctx, height)?),
             Query::Roster => {
                 let listed = Listed::at(ctx, height)?;

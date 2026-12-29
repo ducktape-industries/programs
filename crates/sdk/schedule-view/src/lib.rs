@@ -129,11 +129,16 @@ pub async fn offered(host: &Host) -> Result<Vec<Offered>, Error> {
     }
 }
 
-/// Each role the network has given, with the program that fills it.
+/// Each role the network has given, with the program that fills it. The Software page is where a network
+/// takes a newer `programs` too, so it reads one from before `Filled`, whose `Roles` is every role.
 pub async fn roles(host: &Host) -> Result<Vec<(String, String)>, Error> {
-    let roles = host.query(programs_contract::ask::Roles).await?;
-    let filled = roles.iter();
-    Ok(filled
+    let filled = host.query_where_known(programs_contract::ask::Filled);
+    let roles = match filled.await? {
+        Some(filled) => programs_contract::every_role(filled),
+        None => host.query(programs_contract::ask::Roles).await?,
+    };
+    let roles = roles.iter();
+    Ok(roles
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .collect())
 }

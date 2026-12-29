@@ -111,6 +111,10 @@ pub(crate) fn roles() -> Query {
     Query::Roles
 }
 
+pub(crate) fn filled() -> Query {
+    Query::Filled
+}
+
 pub(crate) fn hooks() -> Query {
     Query::Hooks(AT)
 }

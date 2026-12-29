@@ -598,11 +598,17 @@ fn programs_answer(net: &mut Net, query: programs::Query) -> Result<programs::Re
                 entry,
             }
         }
-        Ask::Roles => {
+        Ask::Filled => {
             let programs = (abi::role::PROGRAMS, programs::PROGRAM);
             let releases = net.releases.is_some();
             let releases = releases.then_some((release::ROLE, RELEASER));
-            Reply::Roles([programs].into_iter().chain(releases).collect())
+            let filled = [programs].into_iter().chain(releases);
+            let filled = filled.map(|(role, program)| programs::Filled {
+                role: role.to_owned(),
+                program: program.to_owned(),
+                office: true,
+            });
+            Reply::Filled(filled.collect())
         }
         Ask::Owner(name) => {
             let is_held = name == RELEASER && net.release().is_held;

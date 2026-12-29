@@ -17,7 +17,12 @@ fn speaking(store: &MockHost, blobs: &MockHost, versions: &[Version]) -> BlobId 
     speaking_in(store, blobs, ROLE, versions)
 }
 
-fn speaking_in(store: &MockHost, blobs: &MockHost, role: &str, versions: &[Version]) -> BlobId {
+pub(super) fn speaking_in(
+    store: &MockHost,
+    blobs: &MockHost,
+    role: &str,
+    versions: &[Version],
+) -> BlobId {
     let code = module(
         SECTION,
         &abi::encode::<Spoken>(&vec![(role.to_owned(), versions.to_vec())]),

@@ -14,6 +14,7 @@ pub use as_one::{all_needed, needing_each_other};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use core::fmt;
 use identity_contract::AsksAccount as _;
+use program::crosspond::is_protocol_role;
 pub use program::source::Source;
 use program::{AccountNumber, Error, QueryCtx, invalid, not_found, unexpected_reply};
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -206,6 +207,34 @@ const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 1] = [abi::role::CROSSPOND];
 pub fn the_votes_alone(roles: &Roles, program: &str) -> bool {
     let fills = |role: &&str| roles.get(role).is_some_and(|filled| filled == program);
     ROLES_THAT_SEND_AS_OTHER_ACCOUNTS.iter().any(fills)
+}
+
+const NAMED_BY_CORE: [&str; 14] = [
+    abi::role::PROGRAMS,
+    abi::role::VALIDATORS,
+    abi::role::IDENTITY,
+    abi::role::BLOBS,
+    abi::role::AWAITS,
+    abi::role::EGRESS,
+    abi::role::SCHEDULER,
+    abi::role::HALO,
+    abi::role::ACCESS,
+    abi::role::OWNERSHIP,
+    abi::role::CROSSPOND,
+    abi::role::SESSIONS,
+    abi::role::APPROVALS,
+    abi::role::FORGE,
+];
+
+/// The roles the apps in use find a program by in `Query::Roles`, beside core's: the frame they draw, the
+/// network's logo and the languages they colour.
+const NAMED_BY_APPS: [&str; 3] = ["sidebar", "profile", "languages"];
+
+/// Whether a role is an office or only a seat (`docs/roles.md`, "Offices and seats"). `is_spoken`: the
+/// code of the program that fills it answers there, by the trait or the protocol of the role's name.
+pub fn is_office(role: &str, is_spoken: bool) -> bool {
+    let is_named = NAMED_BY_CORE.contains(&role) || NAMED_BY_APPS.contains(&role);
+    !is_spoken || is_protocol_role(role) || is_named
 }
 
 pub fn role_bound(roles: &Roles, program: &str) -> bool {
@@ -587,7 +616,7 @@ pub enum Query {
     #[tool_query(description = "One program that runs now, with its code and params, or null, and the query's height. Read it before you change the program: the code is what your change expects there and what takes it back, and a set gives the params back whole. An id a rename moved away from answers the program under the name it has now. Code that waits for its block or for the validators is not here yet.", example = crate::examples::program)]
     Program(ProgramId),
     #[ask(Reply::Roles(abi::Roles))]
-    #[tool_query(description = "Which program fills each role now, a job the kernel or other programs ask for by its name instead of by a program's.", example = crate::examples::roles)]
+    #[tool_query(description = "Which program fills each office now: a role whose program people trust with more than its own rows. A person confirms what another program's page sends there as them, and an office's own page is trusted to send to the others. A role that programs only ask each other at is a seat, which means no such trust, and filled answers the two together.", example = crate::examples::roles)]
     Roles = 4,
     #[ask(Reply::Hooks(Vec<ProgramId>))]
     #[tool_query(description = "The programs the network tells of every op once it ran, at block height.", example = crate::examples::hooks)]
@@ -679,6 +708,9 @@ pub enum Query {
     #[ask(Reply::LandAsOne(bool))]
     #[tool_query(description = "Whether changes that need each other's new code (schedule_after) land in one block or not at all here. False where the network's rules do not know that yet: each then lands or is refused by itself.", example = crate::examples::land_as_one)]
     LandAsOne = 30,
+    #[ask(Reply::Filled(Vec<Filled>))]
+    #[tool_query(description = "Every role with the program that fills it now, offices and seats alike: a role is a job the kernel or other programs ask for by its name instead of by a program's. Ask it to learn whom a role's op goes to and which roles are still empty; roles answers the offices alone.", example = crate::examples::filled)]
+    Filled = 31,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -730,6 +762,21 @@ pub enum Reply {
     Needs(PageResponse<Needs>),
     Before(Vec<Option<Before>>),
     LandAsOne(bool),
+    Filled(Vec<Filled>),
+}
+
+/// A role and the program that fills it, and whether the role is an office ([`is_office`]).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Filled {
+    pub role: String,
+    pub program: ProgramId,
+    pub office: bool,
+}
+
+pub fn every_role(filled: Vec<Filled>) -> Roles {
+    (filled.into_iter())
+        .map(|filled| (filled.role, filled.program))
+        .collect()
 }
 
 // What a code says of itself in its `ducktape.requires` section.

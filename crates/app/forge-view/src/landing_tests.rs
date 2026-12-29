@@ -201,6 +201,7 @@ fn what_a_link_leads_to_comes_late(cx: &TestAppContext) {
     });
     cx.host().handle_or_hold::<Programs>(|query| match query {
         programs::Query::Roles => Some(Ok(programs::Reply::Roles(abi::Roles::default()))),
+        programs::Query::Filled => Some(Ok(programs::Reply::Filled(Vec::new()))),
         _ => None,
     });
 }

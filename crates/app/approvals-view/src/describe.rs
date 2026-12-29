@@ -246,9 +246,9 @@ impl Source {
     }
 
     async fn role_program(&self, role: &str) -> Result<String, String> {
-        let roles = self.host.query(programs_contract::ask::Roles).await;
-        let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
-        roles
+        let filled = self.host.query(programs_contract::ask::Filled).await;
+        let filled = filled.map_err(|refusal| design::sentence(&refusal))?;
+        programs_contract::every_role(filled)
             .get(role)
             .cloned()
             .ok_or_else(|| words::role_unbound(role))

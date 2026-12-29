@@ -223,10 +223,11 @@ fn programs_answer(
                     views: Vec::new(),
                 }
             }
-            programs::Query::Roles => {
-                let filled = [("identity".to_owned(), "identity".to_owned())];
-                programs::Reply::Roles(filled.into_iter().collect())
-            }
+            programs::Query::Filled => programs::Reply::Filled(vec![programs::Filled {
+                role: "identity".to_owned(),
+                program: "identity".to_owned(),
+                office: true,
+            }]),
             programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
             programs::Query::Scheduled { .. } => {
                 programs::Reply::Scheduled(one_page(chain.waiting.clone()))

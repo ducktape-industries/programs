@@ -674,6 +674,7 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host()
         .handle::<ProgramQuery<programs::Programs>>(|query| {
             Ok(match query {
+                programs::Query::Filled => programs::Reply::Filled(Vec::new()),
                 programs::Query::Roles => {
                     programs::Reply::Roles(abi::Roles::from_iter([(abi::role::ACCESS, "access")]))
                 }

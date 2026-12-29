@@ -96,6 +96,10 @@ impl Shown {
                     .map(|(role, program)| (role.to_owned(), program.clone()))
                     .collect(),
             ),
+            Reply::Filled(mut filled) => {
+                filled.retain(|filled| self.reads(&filled.program));
+                Reply::Filled(filled)
+            }
             Reply::Hooks(mut hooks) => {
                 hooks.retain(|hook| self.reads(hook));
                 Reply::Hooks(hooks)

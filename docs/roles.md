@@ -118,7 +118,8 @@ forge-ci's checks. The pairs that do, each with its reason, stand in
 
 The roles are a table, not a fixed set of fields: `abi::Roles` maps a role's
 name to its program, and the names core knows are constants in `abi::role`. A new
-role is a new row. The programs role keeps the table (its `ROLES` map) and answers it with `Query::Roles`. The roles in
+role is a new row. The programs role keeps the table (its `ROLES` map) and answers it with
+`Query::Filled`, and the offices in it alone with `Query::Roles` ("Offices and seats", below). The roles in
 `abi::role::REQUIRED` (programs, validators, identity, blobs, awaits and
 halo) are filled for the network's life: the kernel calls programs,
 validators, identity, blobs and awaits, and every node reads halo's lane
@@ -134,6 +135,35 @@ its name, `ctx.env().role(abi::role::IDENTITY)?`, never by a program id it
 assumes; chat's roster does this (`crates/app/chat/src/origin.rs`).
 `Env::role` refuses a role the network does not fill as `unsupported`;
 `env.roles.get(name)` answers `None` for one.
+
+### Offices and seats
+
+A role is one of two things, and what a person is asked depends on which.
+
+An **office** is a role whose program people trust with more than its own rows: who acts as whom
+(identity), what code runs (programs), what leaves the network (egress). The app asks the person before
+it signs an op that the page of a program in no office sends to one, and an office's own page sends to
+the others unasked (the app's `crates/host/src/runtime/consent.rs`).
+
+A **seat** is a role that is there so that programs can ask whoever fills it: `messaging`, `files`,
+`model`. It says nothing of trust. A post or a saved file that a page sends there is an ordinary act, and
+a person is asked only where the program itself says that the op takes something away
+(`describe::WARNING_SECTION`).
+
+`programs` tells the two apart by facts others state (`programs_contract::is_office`). The running code of
+the program that fills a role names the traits it answers (`ducktape.protocols`). Core has a name for
+each role that blocks and nodes act by (`abi::role`), and the apps in use find three programs more by their
+role: `sidebar`, `profile` and `languages`. A role whose program answers the trait of the role's name is a
+seat, unless it is one of those names. Every other role is an office, a protocol's
+(`crosspond/<name>`) and one whose program's code can't be read among them. So a new trait asks
+nobody anything, and a program whose op a person should confirm says so in that op's warning.
+
+`Query::Roles` answers the offices alone, since every app in use takes a role it finds there for one, and
+looks up there the ones it knows by name.
+`Query::Filled` answers each role with its program and which of the two it is: a page that shows roles,
+gives them, or looks up whom a role's op goes to asks that one. What the kernel reads, and so `Env.roles`,
+is the whole table. `crates/sdk/founding/offices.toml` lists the offices of the programs here, each
+with why, and `crates/sdk/founding/tests/offices.rs` holds the code to it.
 
 ## Who a frame acts as
 

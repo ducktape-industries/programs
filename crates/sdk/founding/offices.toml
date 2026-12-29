@@ -1,0 +1,27 @@
+# The roles of the programs here that are offices (docs/roles.md, "Offices and seats"), each with what a
+# person trusts its program with. Before a page of a program in none of them sends an op there, the app
+# asks the person. A role that programs only ask each other at is a seat: give it a trait of its name, and
+# it needs no line here.
+approvals = "what a person signs because somebody asked them to"
+awaits = "the answers that work which stopped goes on with"
+blobs = "what every validator keeps, code among it"
+chat = "who sits in a room, and who may write there"
+ci = "which checks let a change land"
+crosspond = "what the people of linked networks do here, as their accounts"
+egress = "what leaves the network"
+forge = "the code that what runs is built from"
+halo = "what programs may do on people's computers"
+identity = "who acts as whom"
+languages = "code the app draws every file with"
+ownership = "who may change what somebody made"
+profile = "the network's logo, and the words the app's own screens say"
+programs = "what code runs"
+push = "what rings the phones"
+scheduler = "what runs later, as whoever booked it"
+sessions = "which computer speaks for a live room"
+sidebar = "the frame the app draws around every page"
+validators = "the vote, and which computers take part in it"
+"crosspond/forge-sync" = "what a linked network copies of the code here"
+"crosspond/messaging" = "what a linked network's people write here"
+"crosspond/profile" = "what a linked network is shown of this one"
+"crosspond/release" = "the apps that pass between linked networks"

@@ -1224,7 +1224,7 @@ fn unfilled(port: &str) -> Refusal {
     Refusal::new(
         code::UNSUPPORTED,
         format!(
-            "no program fills the {port} role on this network: port names a role, as programs' Roles lists them, never a program"
+            "no program fills the {port} role on this network: port names a role, as programs' Filled lists them, never a program"
         ),
     )
 }

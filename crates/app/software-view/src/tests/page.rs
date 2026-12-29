@@ -793,6 +793,25 @@ fn entry(program: &str, params: u8) -> programs::Entry {
     }
 }
 
+fn filled(chain: &Chain) -> Vec<programs::Filled> {
+    let filled = [
+        ("identity", "identity"),
+        ("chat", CHAT),
+        (abi::role::VALIDATORS, valset::PROGRAM),
+    ];
+    let filled = filled.into_iter().chain(chain.fills.iter().copied());
+    let releases = chain.releases.as_ref();
+    let releases = releases.map(|releases| (release::ROLE, releases.program));
+    let filled = filled
+        .chain(releases)
+        .map(|(role, program)| programs::Filled {
+            role: role.to_owned(),
+            program: program.to_owned(),
+            office: true,
+        });
+    filled.collect()
+}
+
 fn programs_answer(cx: &TestAppContext, chain: Held) {
     cx.host().handle::<Asked<Programs>>(move |query| {
         let chain = chain.borrow();
@@ -838,19 +857,8 @@ fn programs_answer(cx: &TestAppContext, chain: Held) {
                 let held = |(from, to): (&str, &str)| (from.to_owned(), to.to_owned());
                 programs::Reply::Renames(renames.into_iter().map(held).collect())
             }
-            programs::Query::Roles => {
-                let filled = [
-                    ("identity", "identity"),
-                    ("chat", CHAT),
-                    (abi::role::VALIDATORS, valset::PROGRAM),
-                ];
-                let filled = filled.into_iter().chain(chain.fills.iter().copied());
-                let releases = chain.releases.as_ref();
-                let releases = releases.map(|releases| (release::ROLE, releases.program));
-                let filled = filled.chain(releases);
-                let filled = filled.map(|(role, program)| (role.to_owned(), program.to_owned()));
-                programs::Reply::Roles(filled.collect())
-            }
+            programs::Query::Roles => programs::Reply::Roles(programs::every_role(filled(&chain))),
+            programs::Query::Filled => programs::Reply::Filled(filled(&chain)),
             programs::Query::Owner(name) => programs::Reply::Owner {
                 height: chain.height,
                 holder: Some(match name.as_str() {

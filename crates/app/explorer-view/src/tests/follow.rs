@@ -290,15 +290,23 @@ fn a_change_the_head_reached_is_read_again_and_runs_once_programs_lists_it_no_mo
                 height: 1,
                 programs: Vec::new(),
             },
-            programs::Query::Roles => programs::Reply::Roles(abi::Roles::from_iter([
-                (abi::role::PROGRAMS, programs::PROGRAM),
-                (abi::role::VALIDATORS, valset::PROGRAM),
-                (abi::role::IDENTITY, identity::PROGRAM),
-                (abi::role::BLOBS, "blobs"),
-                (abi::role::AWAITS, "awaits"),
-                (abi::role::EGRESS, "egress"),
-                (abi::role::HALO, "halo"),
-            ])),
+            programs::Query::Filled => {
+                let filled = [
+                    (abi::role::PROGRAMS, programs::PROGRAM),
+                    (abi::role::VALIDATORS, valset::PROGRAM),
+                    (abi::role::IDENTITY, identity::PROGRAM),
+                    (abi::role::BLOBS, "blobs"),
+                    (abi::role::AWAITS, "awaits"),
+                    (abi::role::EGRESS, "egress"),
+                    (abi::role::HALO, "halo"),
+                ];
+                let filled = filled.map(|(role, program)| programs::Filled {
+                    role: role.to_owned(),
+                    program: program.to_owned(),
+                    office: true,
+                });
+                programs::Reply::Filled(filled.into())
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });

@@ -433,8 +433,8 @@ stateDiagram-v2
 - What release does not Set ends `ReadyToSet` and waits for the validators: every release with `auto`
   off, one whose publisher changed params, a name release may not Set, code that fills a role
   (`Stated::fills`) no program here fills, and every core and web release, whatever `auto` says: the
-  page runs with the keys of whoever opens it. A role is a power, and
-  release's Set keeps the roles as they are, so a person installs that one, its role with it; one
+  page runs with the keys of whoever opens it. A role is the network's to
+  give, and release's Set keeps the roles as they are, so a person installs that one, its role with it; one
   another program fills stays with it and holds nothing up.
 - Which change waits, landed or ended belongs to programs, and which web app and core the network
   took up to valset, so release asks neither at a block of its own: it subscribes to both at the

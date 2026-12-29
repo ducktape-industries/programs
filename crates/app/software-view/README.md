@@ -283,8 +283,8 @@ then that part of the screen is empty (`Judge::leaves_screens_for_later`).
 
 A role the offered code fills and nothing fills here is published with the roles the app fills already: the
 code states them (`Stated::fills`), and of code another network sent the view reads them itself once this
-network holds it (`channel::roles_filled`). A role is a power, so the pane names each one before the press
-and the note names it to whoever approves; release never asks for one by itself. A role a program of the
+network holds it (`channel::roles_filled`). A role is the network's to give, so the pane names each one before the
+press and the note names it to whoever approves; release never asks for one by itself. A role a program of the
 network's own fills stays with it.
 
 A role linked networks' packets come by (`crosspond/…`) starts closed to all of them, while they send by it as
@@ -474,7 +474,8 @@ The page is put together from these reads (`lib.rs`, `shelf.rs`):
 
 - what the node offers, its catalog (`tells::Catalog`) and the web app of its pack (`tells::Pack`), by the names
   of `node_wire::tells`;
-- what runs and what ran before it (programs `Roster`, `Before`, `Renames`, `Roles`);
+- what runs and what ran before it (programs `Roster`, `Before`, `Renames`, `Filled`, and
+  `Roles` where its programs is from before that);
 - what others sent (release `Latest`, `Follows`), and the roles its code fills where it is here;
 - what is planned over those three: what is scheduled and in which order, the open votes (valset `Waiting`,
   `Asked`), what release says of the codes that run (`Origins`), the protocol, the clock;

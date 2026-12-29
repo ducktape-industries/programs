@@ -18,14 +18,14 @@ use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set
 use crate::laid::Codes;
 use crate::turns::{self, NEEDS, NeedsOf, Order};
 use crate::{
-    Asked, Before, Built, Carried, Change, ChangeEnded, Entry, Founding, Genesis, Holder, Landed,
-    NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled, Section, Sectioned,
-    Source, Standing, Step, Unlanded, View, Why, Written, address_of, as_handed, held_code, holds,
-    name_in, role_bound, settled,
+    Asked, Before, Built, Carried, Change, ChangeEnded, Entry, Filled, Founding, Genesis, Holder,
+    Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
+    Sectioned, Source, Standing, Step, Unlanded, View, Why, Written, address_of, as_handed,
+    held_code, holds, name_in, role_bound, settled,
 };
 use crate::{announced, held, laid, readers::Shown};
 use programs_contract::tables::{PROGRAMS, ROLES};
-use programs_contract::the_votes_alone;
+use programs_contract::{every_role, is_office, the_votes_alone};
 use scheduler_contract::run_apart;
 
 pub(crate) const VIEWS: Map<ProgramId, View> = Map::new("v/");
@@ -2313,6 +2313,32 @@ fn table(roles: &BTreeMap<String, ProgramId>) -> Roles {
 
 pub(crate) fn roles_at(ctx: &QueryCtx, height: u64) -> Result<Roles, Error> {
     Listed::at(ctx, height)?.roles(ctx)
+}
+
+pub(crate) fn offices_at(ctx: &QueryCtx, height: u64) -> Result<Roles, Error> {
+    let mut filled = filled_at(ctx, height)?;
+    filled.retain(|filled| filled.office);
+    Ok(every_role(filled))
+}
+
+/// Every role as it is filled. One whose program's code can't be read stays an office.
+pub(crate) fn filled_at(ctx: &QueryCtx, height: u64) -> Result<Vec<Filled>, Error> {
+    let listed = Listed::at(ctx, height)?;
+    let runs = listed.programs(ctx)?.into_iter();
+    let runs: BTreeMap<ProgramId, Entry> =
+        runs.map(|entry| (entry.program.clone(), entry)).collect();
+    let codes = Codes::of(ctx);
+    let filled = listed.roles(ctx)?;
+    let filled = filled.iter().map(|(role, program)| {
+        let spoken = (runs.get(program)).map(|entry| spoken_by(&codes, entry, role));
+        let is_spoken = matches!(spoken, Some(Ok(versions)) if !versions.is_empty());
+        Filled {
+            role: role.to_owned(),
+            program: program.clone(),
+            office: is_office(role, is_spoken),
+        }
+    });
+    Ok(filled.collect())
 }
 
 pub(crate) fn scheduled_page(

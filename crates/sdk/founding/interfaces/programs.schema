@@ -442,6 +442,29 @@
       }
     ],
     [
+      "Filled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "office",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Holder",
       {
         "enum": {
@@ -1737,6 +1760,11 @@
               30,
               "LandAsOne",
               "Query__LandAsOne"
+            ],
+            [
+              31,
+              "Filled",
+              "Query__Filled"
             ]
           ]
         }
@@ -1804,6 +1832,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Filled",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2283,6 +2319,11 @@
               27,
               "LandAsOne",
               "Reply__LandAsOne"
+            ],
+            [
+              28,
+              "Filled",
+              "Reply__Filled"
             ]
           ]
         }
@@ -2319,6 +2360,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Vec<Section>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Filled",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Filled>"
             ]
           }
         }
@@ -3254,6 +3307,19 @@
       {
         "sequence": {
           "elements": "Entry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Filled>",
+      {
+        "sequence": {
+          "elements": "Filled",
           "length_range": {
             "end": 4294967295,
             "start": 0

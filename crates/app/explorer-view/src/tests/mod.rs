@@ -645,15 +645,23 @@ pub(crate) fn programs_hooking(
                 height: 1,
                 programs: built(&programs),
             },
-            programs::Query::Roles => programs::Reply::Roles(abi::Roles::from_iter([
-                (abi::role::PROGRAMS, programs::PROGRAM),
-                (abi::role::VALIDATORS, valset::PROGRAM),
-                (abi::role::IDENTITY, identity::PROGRAM),
-                (abi::role::BLOBS, "blobs"),
-                (abi::role::AWAITS, "awaits"),
-                (abi::role::EGRESS, "egress"),
-                (abi::role::HALO, "halo"),
-            ])),
+            programs::Query::Filled => {
+                let filled = [
+                    (abi::role::PROGRAMS, programs::PROGRAM),
+                    (abi::role::VALIDATORS, valset::PROGRAM),
+                    (abi::role::IDENTITY, identity::PROGRAM),
+                    (abi::role::BLOBS, "blobs"),
+                    (abi::role::AWAITS, "awaits"),
+                    (abi::role::EGRESS, "egress"),
+                    (abi::role::HALO, "halo"),
+                ];
+                let filled = filled.map(|(role, program)| programs::Filled {
+                    role: role.to_owned(),
+                    program: program.to_owned(),
+                    office: true,
+                });
+                programs::Reply::Filled(filled.into())
+            }
             programs::Query::Program(name) => programs::Reply::Program {
                 height: 1,
                 entry: programs.iter().find(|entry| entry.program == name).cloned(),

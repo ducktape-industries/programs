@@ -590,8 +590,9 @@ pub(crate) fn role_vote(
 }
 
 async fn voters(host: &Host, role: &str) -> Result<(String, String), String> {
-    let roles = host.query(programs_contract::ask::Roles).await;
-    let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
+    let filled = host.query(programs_contract::ask::Filled).await;
+    let filled = filled.map_err(|refusal| design::sentence(&refusal))?;
+    let roles = programs_contract::every_role(filled);
     let bound = |role: &str| (roles.get(role).cloned()).ok_or_else(|| words::role_unbound(role));
     Ok((bound(role)?, bound(abi::role::VALIDATORS)?))
 }
