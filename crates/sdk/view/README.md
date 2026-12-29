@@ -2456,7 +2456,7 @@ history. A view keeps none of its own: no trail, no record of where the reader c
 part is `view::Visits`, one field of its state:
 
 - **Name the place.** Each time the reader settles somewhere, call
-  `visits.settle(depth, place, cx)`: `place` is bytes only this view reads (the empty place is
+  `visits.settle((depth, place), cx)`: `place` is bytes only this view reads (the empty place is
   its root), `depth` how many pages it draws over its root. The place holds everything that makes
   the page that page and no other: its tab, the commit, file or folder open on it, the lines a
   link marked. A return shows only what those bytes hold, and two pages named by one place are
@@ -2466,13 +2466,14 @@ part is `view::Visits`, one field of its state:
   press, so what the reader wrote there and has not sent is kept under what it is about, never as the
   page's one form that the way in resets. A tab turned on the page
   itself renames its visit (`replaces()`); what is only the keyboard's or a side panel's stays out.
-  `Visits` sends `host.navigate` a `Visit` when the place moved. The first settle says where the
-  view opened, so make it as `attach` ends, before the reader can move: made at their first press
-  it says the view opened on the page they picked, and the list they picked it on is no visit.
-  A view opening on its root
+  `Visits` sends `host.navigate` a `Visit` when the place moved.
+- **Say where it opens.** `attach` makes the field: `self.visits = Visits::follow(cx, opens_on, ..)`,
+  where `opens_on` is the depth and place the view stands on as it opens, from the one function every
+  settle takes them from. Where `attach` itself opens again what was kept, follow after that. The
+  reader's first press is then a visit over the page they pressed it on. A view opening on its root
   sends nothing by it: the host reads a view that has named no place as on its root, so a link into a
-  view just opened has no root under it. A view opening elsewhere (its state restored) says
-  where it stands with a `Replace`.
+  view just opened has no root under it. A view opening elsewhere (its state restored) says where it
+  stands with a `Replace`.
 - **Say how the reader arrived**, before that settle: `routed()` when `host.route` or a link
   followed inside the view brought them (a visit even to the place already shown);
   `returned()` when `host.return` did; `replaces()` when the view popped a page, closed the
@@ -2486,9 +2487,8 @@ part is `view::Visits`, one field of its state:
   followed from there adds two. What it draws meanwhile has the depth of the page to come, or none
   (`Nav::arriving`) where that is what it reads: the app slides one page over another only where
   both have a depth and the two differ, so what was read is put where its reading stood.
-- **Return.** `Visits::follow(cx, |view| &mut view.visits, |view, place, cx| ..)` in `attach`
-  hands the view the place the window's Back or Forward leads to: show it and settle, marked
-  `returned()`.
+- **Return.** `Visits::follow` hands its last argument, `|view, place, cx| ..`, the place the window's
+  Back or Forward leads to: show it and settle, marked `returned()`.
   A place the view can no longer show settles on what it shows instead, and a place an earlier
   build of the view named still opens: a window's history outlives a view's code.
 - **Scroll.** The app stands each scroller of the page where it stood as the reader left that

@@ -221,8 +221,12 @@ impl View for Pulse {
         .detach();
         self.ui.accounts = Accounts::follow(cx, |v| &mut v.ui.accounts);
         cx.observe_self(Self::animate).detach();
-        self.stands(cx);
-        view::Visits::follow(cx, |v| &mut v.ui.visits, |v, _, cx| v.returned(cx));
+        self.ui.visits = view::Visits::follow(
+            cx,
+            self.where_it_stands(),
+            |v| &mut v.ui.visits,
+            |v, _, cx| v.returned(cx),
+        );
     }
 }
 
@@ -293,12 +297,15 @@ impl Pulse {
     }
 
     fn stands(&mut self, cx: &mut Context<Self>) {
-        let (depth, place) = match self.ui.stage {
-            Stage::Lobby => (0, ""),
-            Stage::Public { .. } => (1, "public"),
-            Stage::Practice(_) => (1, "solo"),
-        };
-        self.ui.visits.settle(depth, place.into(), cx);
+        self.ui.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        match self.ui.stage {
+            Stage::Lobby => (0, Vec::new()),
+            Stage::Public { .. } => (1, b"public".to_vec()),
+            Stage::Practice(_) => (1, b"solo".to_vec()),
+        }
     }
 
     fn show_lobby(&mut self, cx: &mut Context<Self>) {

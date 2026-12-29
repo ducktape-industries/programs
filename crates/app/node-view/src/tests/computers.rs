@@ -11,8 +11,9 @@ use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op};
 use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs::{Entry, Programs};
 use view::methods::{
-    BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostRoute, HostSession, InviteCreate,
-    InviteDevice, LinkPlace, OpBulk, ProgramDescribe, Sectioned, Session, Submit, Submitted,
+    BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostNavigate, HostRoute, HostSession,
+    InviteCreate, InviteDevice, LinkPlace, OpBulk, ProgramDescribe, Sectioned, Session, Submit,
+    Submitted,
 };
 
 use super::*;
@@ -782,6 +783,16 @@ fn a_reader_with_no_computer_is_offered_to_add_one_and_no_program_is_read_for_it
     assert_eq!(texts_of(&cx, "nodes-computers"), ["Your computers"]);
     assert!(cx.find("nodes-add-computer").is_some());
     assert!(cx.host().requests::<BlobSection>().is_empty());
+}
+
+#[test]
+fn kept_on_adding_a_computer_nodes_comes_back_on_its_list_and_says_no_other_place() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    click(&mut cx, "nodes-add-computer");
+    assert!(cx.find("nodes-adding").is_some(), "{:?}", cx.texts());
+    let restored = comes_back(&cx.snapshot().unwrap());
+    assert!(restored.find("nodes-adding").is_none());
+    assert!(restored.host().requests::<HostNavigate>().is_empty());
 }
 
 #[test]

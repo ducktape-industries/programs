@@ -36,11 +36,6 @@ impl Pages {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(
-            cx,
-            |view| &mut view.visits,
-            |view, place, cx| view.return_to(place, cx),
-        );
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = item_of(&ask.route);
@@ -150,13 +145,17 @@ impl Pages {
         self.close(cx);
     }
 
-    pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let number = self.visit.shown();
         let page = self.page_stood_at();
         let visit = page.map(|page| Visit { page, number });
         let depth = usize::from(visit.is_some());
-        let place = visit.map(Visit::place).unwrap_or_default();
-        self.visits.settle(depth, place, cx);
+        (depth, visit.map(Visit::place).unwrap_or_default())
+    }
+
+    pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        self.visits.settle(self.where_it_stands(), cx);
+        let page = self.page_stood_at();
         let title = match &self.doc {
             Some(doc) => Some(doc.called()),
             None => self.listed_title(),

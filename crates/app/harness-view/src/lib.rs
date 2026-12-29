@@ -480,8 +480,9 @@ impl View for Agents {
         })
         .detach();
         view::unsent::Records::follow(cx);
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| view.return_to(place, cx),
         );
@@ -1034,10 +1035,13 @@ impl Agents {
         let showing = self.route();
         let stays_where_it_was = self.routing.is_some() && self.arriving.is_none();
         if !stays_where_it_was {
-            let (depth, place) = (self.depth(), self.place().into_bytes());
-            self.visits.settle(depth, place, cx);
+            self.visits.settle(self.where_it_stands(), cx);
         }
         cx.set_showing(showing);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        (self.depth(), self.place().into_bytes())
     }
 
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {

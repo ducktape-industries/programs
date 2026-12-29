@@ -43,7 +43,7 @@ impl Forge {
             return told;
         };
         let place = |of: &str, is_read: bool| format!("forge-{of}-told-{key}-{is_read}");
-        let (is_read, stands) = self.where_it_stands();
+        let (is_read, stands) = self.how_the_change_stands();
         let change = telling.change.tells(place("change", is_read), stands, cx);
         let (is_read, ended) = self.how_checks_ended();
         let checks = telling.checks.tells(place("checks", is_read), ended, cx);
@@ -81,7 +81,7 @@ impl Forge {
         said.into_iter().find(|said| !said.is_empty())
     }
 
-    fn where_it_stands(&self) -> (bool, Option<Said>) {
+    fn how_the_change_stands(&self) -> (bool, Option<Said>) {
         let Some((change, ..)) = self.change() else {
             return (false, None);
         };

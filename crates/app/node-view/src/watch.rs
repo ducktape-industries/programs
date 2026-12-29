@@ -48,8 +48,6 @@ impl Nodes {
         self.read(cx);
         self.list_the_others(cx);
         self.read_storages(cx);
-        self.visits.replaces();
-        self.name_the_page(cx);
     }
 
     pub(crate) fn network_changed(&mut self, cx: &mut Context<Self>) {
@@ -64,6 +62,8 @@ impl Nodes {
             ..Nodes::default()
         };
         self.connect(cx);
+        self.visits.replaces();
+        self.name_the_page(cx);
         cx.notify();
     }
 

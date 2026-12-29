@@ -1221,6 +1221,15 @@ fn every_screen_fits_a_phone() {
 }
 
 #[test]
+fn a_block_picked_on_the_page_the_view_opened_on_is_a_visit_over_it() {
+    use view::methods::{HostNavigate, Navigation};
+    let mut cx = on_phone();
+    click(&mut cx, "explorer-block-11");
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps, [Navigation::Visit(b"block/11".to_vec())]);
+}
+
+#[test]
 fn a_linked_page_is_the_windows_to_leave_and_a_page_over_it_the_views() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let mut cx = opened("block/12");

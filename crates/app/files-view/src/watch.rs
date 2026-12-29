@@ -16,8 +16,9 @@ impl Files {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| view.return_to(place, cx),
         );

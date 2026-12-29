@@ -28,8 +28,9 @@ impl Explorer {
             view.read_more_suggestions(shown, cx);
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );

@@ -246,6 +246,8 @@ fn a_row_opens_its_canvas_and_the_bar_goes_back_to_the_list() {
     let (mut cx, asked, _routes) = shelved(two_pages);
     cx.simulate_click(&row(PLAN));
     cx.run_until_parked();
+    let over_the_list = Navigation::Visit(path_of(PLAN_ROOM).into_bytes());
+    assert_eq!(cx.host().requests::<HostNavigate>(), [over_the_list]);
     assert!(cx.find(PLAN_VIEWER).is_some());
     assert!(cx.find("canvas/heading").is_none());
     cx.simulate_click("canvas/list");

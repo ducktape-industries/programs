@@ -133,8 +133,9 @@ impl View for Forge {
         })
         .detach();
         self.hear_what_frames_it(cx);
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |forge| &mut forge.visits,
             |forge, place, cx| forge.return_to(place, cx),
         );
@@ -223,8 +224,12 @@ impl Forge {
         if !is_a_step {
             self.visits.replaces();
         }
-        self.visits.settle(depth, self.place(), cx);
+        self.visits.settle(self.where_it_stands(), cx);
         cx.set_showing(showing);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        (self.nav.depth(), self.place())
     }
 }
 

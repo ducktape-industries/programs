@@ -341,6 +341,12 @@ impl View for Pages {
             (None, Some(page)) => self.visit(page, None, cx),
             (None, None) => self.stand_pages(cx),
         }
+        self.visits = view::Visits::follow(
+            cx,
+            self.where_it_stands(),
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(place, cx),
+        );
         cx.observe_self(|view, _, _| view.look_over()).detach();
         view::unsent::Slots::follow(cx);
         cx.observe_self(Self::settle).detach();

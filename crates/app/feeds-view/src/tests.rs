@@ -10,7 +10,10 @@ use feeds_contract::{
     Address, Card, Clock, Confirmed, Contract, Feed, Field, Form, Held, Kept, Op, PageResponse,
     Parts, Query as Asks, Recipe, Reply, Sample, Sampled, Source, State, Thing, When, Why,
 };
-use view::methods::{ChainHeads, Head, HostRandom, HostRoute, HostSession, LinkPlace, Session};
+use view::methods::{
+    ChainHeads, Head, HostNavigate, HostRandom, HostRoute, HostSession, LinkPlace, Navigation,
+    Session,
+};
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, applied, refused};
 
@@ -243,6 +246,13 @@ fn hosting(world: World) -> (TestAppContext, Shared) {
 }
 
 fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext, Shared) {
+    let (mut cx, world) = seated(account, world);
+    cx.host().stream::<HostRoute>().send(route.into());
+    cx.run_until_parked();
+    (cx, world)
+}
+
+fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     let (mut cx, world) = hosting(world);
     cx.open::<Feeds>();
     cx.host().stream::<HostSession>().send(Session {
@@ -254,7 +264,6 @@ fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext
         time: NOW,
         ..Head::default()
     });
-    cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
     (cx, world)
 }
@@ -693,6 +702,19 @@ fn whoever_has_no_account_here_reads_and_changes_nothing() {
     for control in ["feeds-new", "feed-settings", "feed-address", "feed-read"] {
         assert!(cx.find(control).is_none(), "{control}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_feed_picked_on_the_list_the_view_opened_on_is_a_visit_over_it() {
+    let open_days = followed(3, "Hackland open days", State::Following { trouble: None });
+    let world = World {
+        feeds: vec![open_days],
+        ..World::default()
+    };
+    let (mut cx, _) = seated(Some(18), world);
+    press(&mut cx, "3");
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps, [Navigation::Visit(b"3".to_vec())]);
 }
 
 #[test]

@@ -10,7 +10,9 @@ use promises_contract::{
     Query as Asks, Reply, Share, Stamp, Tally, Terms,
 };
 use task_contract::{Status, TaskRow};
-use view::methods::{ChainHeads, Head, HostRandom, HostRoute, HostSession, Session};
+use view::methods::{
+    ChainHeads, Head, HostNavigate, HostRandom, HostRoute, HostSession, Navigation, Session,
+};
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, applied};
 
@@ -211,6 +213,13 @@ fn owned(world: &World, asked: ownership_contract::Query) -> ownership_contract:
 }
 
 fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext, Shared) {
+    let (mut cx, world) = seated(account, world);
+    cx.host().stream::<HostRoute>().send(route.into());
+    cx.run_until_parked();
+    (cx, world)
+}
+
+fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     let mut cx = TestAppContext::new();
     let world = Rc::new(RefCell::new(world));
     let host = cx.host();
@@ -253,7 +262,6 @@ fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext
         time: NOW,
         ..Head::default()
     });
-    cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
     (cx, world)
 }
@@ -308,6 +316,15 @@ fn the_list_says_how_each_stands_and_who_is_on_a_broken_one() {
     says(&cx, "Broken since 9:00 AM, ada is on it");
     says(&cx, say!(kept));
     says(&cx, say!(nothing_counted_yet));
+}
+
+#[test]
+fn a_promise_picked_on_the_list_the_view_opened_on_is_a_visit_over_it() {
+    let promises = vec![agreed(6, "The shelves are full every morning")];
+    let (mut cx, _) = seated(Some(ME), a_world(promises));
+    press(&mut cx, "6");
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps, [Navigation::Visit(b"6".to_vec())]);
 }
 
 #[test]

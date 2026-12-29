@@ -14,9 +14,9 @@ use rig::Network;
 use sha2::Digest;
 use view::design;
 use view::methods::{
-    ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostRandom,
-    HostRoute, HostSession, HostVisible, HostWidget, KeyState, LinkVisit, Picked, Session,
-    WatchKey,
+    ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostNavigate,
+    HostRandom, HostRoute, HostSession, HostVisible, HostWidget, KeyState, LinkVisit, Navigation,
+    Picked, Session, WatchKey,
 };
 use view::prelude::Query as Asks;
 use view::testing::{StreamSender, TestAppContext, sweep};
@@ -86,6 +86,13 @@ struct Desk {
 
 impl Desk {
     fn open() -> Desk {
+        let mut desk = Desk::comes_up();
+        desk.goes("");
+        desk
+    }
+
+    /// One nobody sent anywhere yet: Email stands where it opens.
+    fn comes_up() -> Desk {
         let net = network();
         let cx = TestAppContext::new();
         let host = cx.host();
@@ -115,7 +122,7 @@ impl Desk {
             ..self.net.session()
         });
         visible.send(true);
-        self.goes("");
+        self.cx.run_until_parked();
     }
 
     /// One whose address was added and has its key.
@@ -389,6 +396,14 @@ fn an_owner_who_reads_no_address_is_told_so_and_led_to_the_ones_there_are() {
     desk.sees("You have no address yet");
     desk.clicks("email-manage");
     desk.sees(ADDRESS);
+}
+
+#[test]
+fn a_page_picked_where_email_opened_is_a_visit_over_it() {
+    let mut desk = Desk::comes_up();
+    desk.clicks("email-add");
+    let steps = desk.cx.host().requests::<HostNavigate>();
+    assert_eq!(steps, [Navigation::Visit(b"add".to_vec())]);
 }
 
 #[test]

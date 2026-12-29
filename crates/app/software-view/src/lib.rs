@@ -188,8 +188,9 @@ impl View for Software {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, address, cx| {
                 view.visits.returned();
@@ -202,7 +203,6 @@ impl View for Software {
                 }
             },
         );
-        self.name_the_page(cx);
         self.read_again(cx);
     }
 }
@@ -668,10 +668,13 @@ impl Software {
     }
 
     fn name_the_page(&mut self, cx: &mut Context<Self>) {
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let opened = self.selected.as_ref().filter(|_| self.opened);
         let address = opened.map(Place::address).unwrap_or_default();
-        let address = address.as_bytes().to_vec();
-        self.visits.settle(usize::from(self.opened), address, cx);
+        (usize::from(self.opened), address.as_bytes().to_vec())
     }
 
     fn point(&mut self, place: Place, cx: &mut Context<Self>) {

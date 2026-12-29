@@ -197,8 +197,9 @@ impl View for Requests {
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| {
                 view.visits.returned();
@@ -255,7 +256,6 @@ impl View for Requests {
         })
         .detach();
         self.open_card(cx);
-        self.name_place(cx);
         cx.observe_self(Self::settle).detach();
     }
 }
@@ -404,6 +404,8 @@ impl Requests {
             let names = self.accounts.names();
             lists.update(cx, |lists, cx| lists.call_by(names, cx));
         }
+        let request = self.screen.request();
+        cx.set_showing(request.map(|n| n.to_string()).unwrap_or_default());
         self.settle_card(cx);
     }
 
@@ -440,16 +442,13 @@ impl Requests {
             self.arrives = false;
             self.open_card(cx);
         }
-        self.name_place(cx);
+        self.visits.settle(self.where_it_stands(), cx);
         cx.notify();
     }
 
-    fn name_place(&mut self, cx: &mut Context<Self>) {
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let depth = usize::from(self.screen != Screen::Lists);
-        let place = self.screen.place().into_bytes();
-        self.visits.settle(depth, place, cx);
-        let request = self.screen.request();
-        cx.set_showing(request.map(|n| n.to_string()).unwrap_or_default());
+        (depth, self.screen.place().into_bytes())
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {

@@ -239,8 +239,10 @@ impl View for Nodes {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(
+        self.connect(cx);
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, address, cx| {
                 view.visits.returned();
@@ -250,7 +252,6 @@ impl View for Nodes {
                 }
             },
         );
-        self.connect(cx);
     }
 }
 
@@ -438,12 +439,15 @@ impl Nodes {
     /// Names the picked page to the window's history, or the route that waits for one: a question or a
     /// page of the storages over it is the view's own to leave.
     pub(crate) fn name_the_page(&mut self, cx: &mut Context<Self>) {
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let led = self.led.map(|led| led.route().to_owned());
         let page = led.or_else(|| self.opened.then(|| self.pick.address()));
         let is_over_another = self.opened && self.above().is_some();
         let depth = usize::from(page.is_some()) + usize::from(is_over_another);
-        let address = page.unwrap_or_default().into_bytes();
-        self.visits.settle(depth, address, cx);
+        (depth, page.unwrap_or_default().into_bytes())
     }
 
     pub(crate) fn opens_as_led(&mut self, cx: &mut Context<Self>) {

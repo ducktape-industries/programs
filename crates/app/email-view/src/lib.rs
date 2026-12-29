@@ -152,8 +152,9 @@ impl View for Email {
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
@@ -614,8 +615,11 @@ impl Email {
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {
-        let place = self.route.path().into_bytes();
-        self.visits.settle(self.depth(), place, cx);
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        (self.depth(), self.route.path().into_bytes())
     }
 
     fn step_back(&mut self, cx: &mut Context<Self>) {

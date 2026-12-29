@@ -168,8 +168,9 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| {
                 view.visits.returned();
@@ -604,10 +605,17 @@ impl Quickchats {
             None => say!(quickchat).to_owned(),
         };
         cx.set_title(title);
-        let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
+        self.visits.settle(self.where_it_stands(), cx);
+        cx.set_showing(self.showing());
+    }
+
+    fn showing(&self) -> String {
+        self.opened.map(|id| id.to_string()).unwrap_or_default()
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let depth = usize::from(self.opened.is_some());
-        self.visits.settle(depth, showing.clone().into_bytes(), cx);
-        cx.set_showing(showing);
+        (depth, self.showing().into_bytes())
     }
 
     /// Who answers here: nothing while its name is being read, and its number once no name comes.

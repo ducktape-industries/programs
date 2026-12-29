@@ -237,7 +237,12 @@ impl View for Sketches {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(cx, |v| &mut v.visits, |v, place, cx| v.return_to(place, cx));
+        self.visits = view::Visits::follow(
+            cx,
+            self.where_it_stands(),
+            |v| &mut v.visits,
+            |v, place, cx| v.return_to(place, cx),
+        );
         cx.follow_running(
             self,
             quickchat_contract::PROGRAM,
@@ -558,12 +563,16 @@ impl Sketches {
         }
         cx.notify();
     }
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        let board = self.session.route.board;
+        let id = board.map(|id| id.to_string()).unwrap_or_default();
+        (usize::from(board.is_some()), id.into_bytes())
+    }
     fn showing(&mut self, cx: &mut Context<Self>) {
         self.editor.show();
         let board = self.session.route.board;
         let id = board.map(|id| id.to_string()).unwrap_or_default();
-        let depth = usize::from(board.is_some());
-        self.visits.settle(depth, id.clone().into_bytes(), cx);
+        self.visits.settle(self.where_it_stands(), cx);
         if self.session.ready {
             let read = self.editor.head.as_ref().map(|head| title(&head.board));
             let title = match board {

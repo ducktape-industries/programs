@@ -413,8 +413,9 @@ impl View for Members {
             Err(refusal) => cx.log_refused("the link", &refusal),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
@@ -600,8 +601,12 @@ impl Members {
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {
-        let place = place_of(*self.pages.top()).into_bytes();
-        self.visits.settle(self.pages.depth(), place, cx);
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        let place = place_of(*self.pages.top());
+        (self.pages.depth(), place.into_bytes())
     }
 
     /// The desktop's Close on a floating detail: the roster again.

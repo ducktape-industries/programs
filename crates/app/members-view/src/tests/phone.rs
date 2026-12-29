@@ -595,6 +595,16 @@ fn small_presses_44(cx: &TestAppContext, key: &str) {
 }
 
 #[test]
+fn a_member_picked_on_the_roster_the_view_opened_on_is_a_visit_over_it() {
+    use view::methods::{HostNavigate, Navigation};
+    let mut cx = phone();
+    cx.simulate_click("members-row-7");
+    cx.run_until_parked();
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps, [Navigation::Visit(b"7".to_vec())]);
+}
+
+#[test]
 fn a_linked_member_is_the_windows_to_leave_and_the_roster_is_returned_to() {
     use view::methods::{HostNavigate, HostReturn, HostRoute, Navigation};
     let mut cx = phone();

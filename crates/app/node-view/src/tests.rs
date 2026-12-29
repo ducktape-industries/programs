@@ -445,6 +445,22 @@ fn a_key_no_computer_has_is_said_so_once() {
     }
 }
 
+/// Nodes as it was kept, before anything answers it again.
+fn comes_back(kept: &[u8]) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<ChainStatus>();
+    cx.host().never::<Tells<tells::Network>>();
+    cx.host().never::<Tells<tells::Traffic>>();
+    cx.host().never::<Tells<tells::Storage>>();
+    cx.host().never::<Query<Valset>>();
+    cx.host().never::<Query<halo_contract::Contract>>();
+    cx.host().never::<Query<blobs_contract::Contract>>();
+    cx.host().never::<Query<identity::Identity>>();
+    cx.restore::<Nodes>(kept).unwrap();
+    cx.run_until_parked();
+    cx
+}
+
 fn here_on_a_phone(cx: &mut TestAppContext) {
     let routes = cx.host().stream::<view::methods::HostRoute>();
     cx.open::<Nodes>();
@@ -619,18 +635,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     cx.run_until_parked();
     assert!(shows(&cx, "10.9.9.9:4000") && !shows(&cx, "10.0.0.1:4000"));
 
-    let bytes = cx.snapshot().unwrap();
-    let mut restored = TestAppContext::new();
-    restored.host().never::<ChainStatus>();
-    restored.host().never::<Tells<tells::Network>>();
-    restored.host().never::<Tells<tells::Traffic>>();
-    restored.host().never::<Tells<tells::Storage>>();
-    restored.host().never::<Query<Valset>>();
-    restored.host().never::<Query<halo_contract::Contract>>();
-    restored.host().never::<Query<blobs_contract::Contract>>();
-    restored.host().never::<Query<identity::Identity>>();
-    restored.restore::<Nodes>(&bytes).unwrap();
-    restored.run_until_parked();
+    let restored = comes_back(&cx.snapshot().unwrap());
     assert!(shows(&restored, "10.9.9.9:4000") && restored.has_text("Workshop"));
     assert!(
         restored.find("nodes-this").is_some(),

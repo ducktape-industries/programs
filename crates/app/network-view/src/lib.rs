@@ -163,8 +163,9 @@ impl View for Operations {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, address, cx| {
                 view.visits.returned();
@@ -176,7 +177,6 @@ impl View for Operations {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        self.name_the_page(cx);
         self.read_again(cx);
     }
 }
@@ -323,8 +323,11 @@ impl Operations {
     }
 
     fn name_the_page(&mut self, cx: &mut Context<Self>) {
-        let address = self.address().into_bytes();
-        self.visits.settle(usize::from(self.opened), address, cx);
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+        (usize::from(self.opened), self.address().into_bytes())
     }
 
     /// The other of the two screens, a tab of the page more than a page of its own.

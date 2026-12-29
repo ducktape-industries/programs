@@ -32,11 +32,6 @@ impl Chat {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        view::Visits::follow(
-            cx,
-            |chat| &mut chat.visits,
-            |chat, place, cx| chat.return_to(place, cx),
-        );
         cx.follow_framing(|chat, framing, cx| match framing {
             Ok(framing) => {
                 let inline = view::Given::of(&framing.given).inline;

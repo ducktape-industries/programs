@@ -13,7 +13,7 @@ pub struct Visits {
     before: Option<bool>,
     depth: usize,
     landed: usize,
-    named: Option<Vec<u8>>,
+    named: Vec<u8>,
     arriving: Option<Arriving>,
     unsent: Vec<Navigation>,
 }
@@ -26,11 +26,15 @@ enum Arriving {
 }
 
 impl Visits {
+    /// The history of a view that opens on `place`, `depth` pages over its root: the reader's first
+    /// step from there is a visit over it.
+    #[must_use]
     pub fn follow<V: View>(
         cx: &mut Context<V>,
+        (depth, place): (usize, Vec<u8>),
         of: fn(&mut V) -> &mut Visits,
         mut returned: impl FnMut(&mut V, Vec<u8>, &mut Context<V>) + 'static,
-    ) {
+    ) -> Self {
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
             let hosted = hosted.await.unwrap_or_default();
@@ -60,6 +64,14 @@ impl Visits {
             });
         })
         .detach();
+        let is_its_root = place.is_empty();
+        let opens = (!is_its_root).then(|| Navigation::Replace(place.clone()));
+        Self {
+            depth,
+            named: place,
+            unsent: opens.into_iter().collect(),
+            ..Self::default()
+        }
     }
 
     fn answered<V: 'static>(&mut self, serves: bool, cx: &mut Context<V>) {
@@ -86,28 +98,26 @@ impl Visits {
         self.arriving = Some(Arriving::SteppingUnder);
     }
 
-    pub fn settle<V: 'static>(&mut self, depth: usize, place: Vec<u8>, cx: &mut Context<V>) {
-        let stood = self.named.replace(place.clone());
-        let moved = stood.as_deref().unwrap_or_default() != place.as_slice();
+    pub fn settle<V: 'static>(&mut self, (depth, place): (usize, Vec<u8>), cx: &mut Context<V>) {
+        let moved = std::mem::replace(&mut self.named, place.clone()) != place;
         let left = std::mem::replace(&mut self.depth, depth);
         let landed_there = left > 0 && self.landed >= left;
-        let step = match (self.arriving.take(), stood) {
-            (Some(Arriving::Routed), _) => {
+        let step = match self.arriving.take() {
+            Some(Arriving::Routed) => {
                 self.landed = depth;
                 Some(Navigation::Visit(place))
             }
-            (Some(Arriving::Returned), _) => {
+            Some(Arriving::Returned) => {
                 self.landed = depth;
                 Some(Navigation::Replace(place))
             }
-            (Some(Arriving::Replacing), _) => {
+            Some(Arriving::Replacing) => {
                 if landed_there {
                     self.landed = depth;
                 }
                 moved.then_some(Navigation::Replace(place))
             }
-            (None, None) => moved.then_some(Navigation::Replace(place)),
-            (Some(Arriving::SteppingUnder), _) | (None, Some(_)) => moved.then(|| {
+            Some(Arriving::SteppingUnder) | None => moved.then(|| {
                 self.landed = self.landed.min(depth);
                 Navigation::Visit(place)
             }),
@@ -190,8 +200,9 @@ mod tests {
         const NAME: &'static str = "Shelf";
         const CAPABILITIES: &'static [Capability] = &[Capability::Host];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-            Visits::follow(
+            self.visits = Visits::follow(
                 cx,
+                self.where_it_stands(),
                 |shelf| &mut shelf.visits,
                 |shelf, place, cx| {
                     shelf.visits.returned();
@@ -205,11 +216,14 @@ mod tests {
                 }
             })
             .detach();
-            self.settle(cx);
         }
     }
 
     impl Shelf {
+        fn where_it_stands(&self) -> (usize, Vec<u8>) {
+            (self.open.len(), self.open.join("/").into_bytes())
+        }
+
         fn show(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
             let place = String::from_utf8(place).unwrap_or_default();
             let pages = place.split('/').filter(|page| !page.is_empty());
@@ -240,8 +254,7 @@ mod tests {
         }
 
         fn settle(&mut self, cx: &mut Context<Self>) {
-            let place = self.open.join("/").into_bytes();
-            self.visits.settle(self.open.len(), place, cx);
+            self.visits.settle(self.where_it_stands(), cx);
             cx.notify();
         }
     }
@@ -325,9 +338,14 @@ mod tests {
         enter(&mut cx, &view, "a");
         let kept = cx.snapshot().unwrap();
         let mut restored = TestAppContext::new();
-        restored.restore::<Shelf>(&kept).unwrap();
+        let view = restored.restore::<Shelf>(&kept).unwrap();
         restored.run_until_parked();
-        assert_eq!(steps(&restored), [Navigation::Replace(place("a"))]);
+        enter(&mut restored, &view, "b");
+        let taken = [
+            Navigation::Replace(place("a")),
+            Navigation::Visit(place("a/b")),
+        ];
+        assert_eq!(steps(&restored), taken);
     }
 
     #[test]

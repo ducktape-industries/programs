@@ -126,8 +126,9 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the canvases opened here", &refusal),
         })
         .detach();
-        view::Visits::follow(
+        self.visits = view::Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
@@ -367,13 +368,16 @@ impl Canvas {
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {
+        self.visits.settle(self.where_it_stands(), cx);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let place = match (self.room.is_empty(), &self.frame) {
             (true, _) => String::new(),
             (false, Some(frame)) => format!("{}/{frame}", path_of(&self.room)),
             (false, None) => path_of(&self.room),
         };
-        let depth = usize::from(!self.room.is_empty());
-        self.visits.settle(depth, place.into_bytes(), cx);
+        (usize::from(!self.room.is_empty()), place.into_bytes())
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {

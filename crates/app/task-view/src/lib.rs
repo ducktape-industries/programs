@@ -256,8 +256,9 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
-        Visits::follow(
+        self.visits = Visits::follow(
             cx,
+            self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| {
                 view.visits.returned();
@@ -493,12 +494,15 @@ impl Tasks {
         };
         cx.set_title(title);
         let showing = self.shown().map(|id| id.to_string()).unwrap_or_default();
+        self.visits.settle(self.where_it_stands(), cx);
+        cx.set_showing(showing);
+    }
+
+    fn where_it_stands(&self) -> (usize, Vec<u8>) {
         let number = self.visit.shown();
         let visit = self.opened.map(|task| words::Visit { task, number });
         let depth = usize::from(visit.is_some());
-        let place = visit.map(words::Visit::place).unwrap_or_default();
-        self.visits.settle(depth, place, cx);
-        cx.set_showing(showing);
+        (depth, visit.map(words::Visit::place).unwrap_or_default())
     }
 
     fn see_who_works(&mut self, cx: &mut Context<Self>) {

@@ -315,6 +315,16 @@ fn an_ask_for_a_secret_with_no_value_takes_one_there_sealed_to_the_vault() {
 }
 
 #[test]
+fn a_secret_picked_on_the_list_the_view_opened_on_is_a_visit_over_it() {
+    let mut cx = hosting(answer);
+    cx.open::<Secrets>();
+    seat(&mut cx, ORTHORY);
+    press(&mut cx, "secret-github");
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps, [Navigation::Visit(b"secret/15/github".to_vec())]);
+}
+
+#[test]
 fn an_ask_is_a_place_of_the_windows_history_and_the_list_is_returned_to() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let mut cx = routed("ask/7");

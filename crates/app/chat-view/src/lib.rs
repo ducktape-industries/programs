@@ -116,6 +116,13 @@ impl View for Chat {
                 self.open_thread_beside(id, root, landing, Vec::new(), cx);
             }
         }
+        let opens_on = self.where_it_stands(cx);
+        self.visits = view::Visits::follow(
+            cx,
+            opens_on,
+            |chat| &mut chat.visits,
+            |chat, place, cx| chat.return_to(place, cx),
+        );
         cx.observe_self(Self::settle).detach();
     }
 }
