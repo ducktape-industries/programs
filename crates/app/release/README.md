@@ -43,8 +43,8 @@ validators' people asked for the rest, once, with valset `ask`:
 
 Before they say yes, a person should know what they give: from then on whoever publishes on that network changes the
 apps here with nobody looking first. What still waits for them is the part that can go wrong or gives somebody a power. That is
-the nodes' own core and the web app, a version that would misread what the app has kept, one that changes the app's settings or takes
-on a new role, and one that may be older than what runs. Code put up here by hand, or by an older founding, counts as that last kind the
+the nodes' own core and the web app, a version that would misread what the app has kept, one that changes the app's settings or fills
+a role nobody fills yet, and one that may be older than what runs. Code put up here by hand, or by an older founding, counts as that last kind the
 first time, so bring the network's apps up to date first.
 
 With `auto` false in the same request each batch is asked for in one vote as it comes. Off again: `settings_edit` with `auto`
@@ -90,8 +90,8 @@ code up itself, from the file (programs, `## Put up code you were handed`).
 1. **Have it run here first, and use it.** Others get no chance to try it before their people see it. Then read `subscribers`
    for who will be told. A network can follow you once you are linked and the link carries `crosspond/release`.
 2. **Hold the new code against the one they run** with `schema-diff` (programs, `### The next version`). What only grew goes in there
-   by itself. What reads old rows otherwise, changes `params` or takes on a role stops at every one of them and waits for a
-   person.
+   by itself. What reads old rows otherwise, changes `params` or takes on an office (programs, `Filled`) stops at every one of
+   them and waits for a person. A seat it takes on goes into the vote their network asks for by itself.
 3. **Publish**, with a note a stranger understands. "You can take back an order you entered by mistake" tells them whether they want it,
    and "refactored take()" tells them nothing. Say in it what people or agents there can no longer do, and whether the version before
    could still read what this one writes, since that decides if they can take it back. The note stands as you send it: the same code with
@@ -396,14 +396,15 @@ stateDiagram-v2
   fit then, release Sets them in one go, each after the others it needs, and programs lands them as one.
   programs refusing one of these Sets refuses that whole judging: none is Set without the rest. Where
   programs lands no changes as one (`Query::LandAsOne`), under older rules or in a build that does not know the
-  question, they stay held, and are judged again as newer rules begin and once as this code of release lands.
+  question, they stay held, and are judged again as newer rules begin and as new code of release lands.
   A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
   the code it was judged against). One that will not go in by itself alerts the ring account, so
   naming an agent as the ring account has an agent review it. Its account's `Go` is the review's
   answer: it Sets the release as it is over `over`, so code that moved since ends `SetRefused` rather
   than land unjudged. One held
   for a program it calls, whose own release had not arrived yet, is judged again (`Judge`) as a
-  change to that program is scheduled, lands or ends, whoever made it, so an
+  change to that program is scheduled, lands or ends, whoever made it, and one held for a role nobody
+  fills as the program that came to fill it lands, so an
   `auto` channel's releases install whatever order they arrive in, and a person's `Go` that met such a
   reason is carried out once the reason is gone, without another. One whose code needs newer rules than
   are in force (`ducktape.since`) is held in the same way under the program that fills the validators
@@ -434,7 +435,7 @@ stateDiagram-v2
   off, one whose publisher changed params, a name release may not Set, code that fills a role
   (`Stated::fills`) no program here fills, and every core and web release, whatever `auto` says: the
   page runs with the keys of whoever opens it. A role is the network's to
-  give, and release's Set keeps the roles as they are, so a person installs that one, its role with it; one
+  give, and release's own Set keeps the roles as they are, so the vote gives that one with the code; one
   another program fills stays with it and holds nothing up.
 - Which change waits, landed or ended belongs to programs, and which web app and core the network
   took up to valset, so release asks neither at a block of its own: it subscribes to both at the
@@ -499,7 +500,7 @@ stateDiagram-v2
     Gathering --> Gathering: another arrives, or one is fetched and judged
     Gathering --> Asked: the publisher's word is here and nothing is on its way
     Asked --> Gathering: a newer release arrives
-    Asked --> Asked: a program one was left out for moves, or newer rules begin, and it fits now
+    Asked --> Asked: a program one was left out for moves, newer rules begin or new code of release lands, and it fits now
     Asked --> Gathering: valset refuses to ask
     Gathering --> Asked: the program in valset's role changes after it refused
 ```
@@ -517,8 +518,15 @@ stateDiagram-v2
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
   that stays fits together. Left out too is one that needs newer rules, until those begin ("Newer rules"),
   and a release that may be older, one taken back here, one whose publisher changed params, one that takes
-  on a role, and a core that is older than the rules in force: each of these needs a person to choose it,
+  on an office, and a core that is older than the rules in force: each of these needs a person to choose it,
   on the page that shows updates.
+- A seat (`docs/roles.md`, "Offices and seats") that nobody fills and new code takes on goes into the vote
+  with that code (`Change::Publish`), and what asks there is judged beside it and lands after it. It is a
+  place where programs ask each other and gives nobody power over a person, and whoever approves the vote
+  reads there which role each program fills. Left out, it took with it every program that asks there: on a
+  network from before the seats of files, messaging, model and running, eleven of thirty-four, with nobody
+  told. A programs program from before seats takes each for an office, and the apps would ask people about
+  every file and post, so these wait until one runs that tells the two apart (`HELD_FOR`).
 - The motion is written by `updating::Update` (`crates/sdk/updating`), which that page uses too, so a vote
   asked for here and one asked for there for the same update are one vote. The judging of the page is its
   own, since it reads through a view and handles adding and undoing as well; both rest on
@@ -539,8 +547,9 @@ stateDiagram-v2
   itself and remembers who declined. A newer update takes the place of the one asked for before where it
   changes all that one does (valset README, "Several at once").
 - A release left out for a program it calls is judged again as that program moves (`HELD_FOR`), and one
-  that needed newer rules as those begin, which valset announces. A change a person took back is not
-  asked for again: that was their choice.
+  that needed newer rules as those begin, which valset announces. New code of release may take what the
+  code before left out, so as it lands it judges anew all that waits here (`judge_what_waits`), and asks where
+  the update then holds more. A change a person took back is not asked for again: that was their choice.
 - Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and any account may ask for the
   vote themselves from the page.
 
@@ -573,8 +582,10 @@ channel are judged again as a newer valset lands, too.
 `CarryOn` is the next page of what an upgrade began (`crates/sdk/moves`): the index of the codes
 published before by channel (`ISSUED`), which answers another network's `Origins`, what each channel
 brings (`COMING`) from the arrivals kept, and the end of the notices an earlier build kept of how many
-waited. What waited then is asked for with the publisher's next word. Then what each channel carries, in
+waited. Then what each channel carries, in
 order (`CARRIES`), and how far each follower was told (`TOLD_TO`), from how far that build had come with
 each release (`SENT_TO`, `BUNDLED_TO`). A release published before that is read could pass a follower
 by, so none is until then, and a link that begins to follow meanwhile waits in `CAUGHT_UP_TO`, where that
-build kept those it still brought up to date, and is told from the first place as the walk ends.
+build kept those it still brought up to date, and is told from the first place as the walk ends. The last
+walk judges anew all that waits here. It begins again with every upgrade, since each may judge otherwise than
+the code before it.

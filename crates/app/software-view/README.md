@@ -284,7 +284,8 @@ then that part of the screen is empty (`Judge::leaves_screens_for_later`).
 A role the offered code fills and nothing fills here is published with the roles the app fills already: the
 code states them (`Stated::fills`), and of code another network sent the view reads them itself once this
 network holds it (`channel::roles_filled`). A role is the network's to give, so the pane names each one before the
-press and the note names it to whoever approves; release never asks for one by itself. A role a program of the
+press and the note names it to whoever approves. release asks for a seat by itself, with the code that takes it
+on, and leaves an office to a person here (its README, "One vote for all that came"). A role a program of the
 network's own fills stays with it.
 
 A role linked networks' packets come by (`crosspond/…`) starts closed to all of them, while they send by it as

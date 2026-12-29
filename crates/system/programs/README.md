@@ -983,8 +983,9 @@ role its `Program::CROSSPOND` speaks and each role whose trait its `Program::IMP
 the traits it asks other programs by (`Program::ASKS`), which a change is held to: an asker is refused where the
 program that fills the role speaks none of the versions it knows, and an empty role takes only a program
 those that run can ask (`docs/roles.md`, "Traits"): the founding file a pack writes gives them,
-and an update or an add gives the ones no other program fills, always by a person's press, since a
-role is the network's to give: release never gives one by itself. A program needs nothing sent by hand after its
+and an update or an add gives the ones no other program fills, always by a vote, since a role is the
+network's to give: release has people asked for that vote where the role is a seat, and an office waits for one
+who chooses it. A program needs nothing sent by hand after its
 first block: it opens its own lanes and registers its own hooks in `init`. The turns of a round
 nobody judged are read from here too, so every program its `init` or its `upgraded` sends an op is
 among its needs. A `Set` over running code runs no `init`, so a lane that code newly needs is opened by

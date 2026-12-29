@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::schema::judge;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use halo_contract::{Capability, Grants};
-use programs_contract::{Change, Step};
+use programs_contract::{Change, Standing, Step};
 use release_protocol::{Code, Platform as Released, What};
 use updating::Update;
 use valset_contract::protocol::{Binary, Platform};
@@ -16,8 +16,8 @@ use crate::Arrival;
 use crate::codes::Codes;
 use crate::newer_rules::{ask_to_begin, waits_for_rules};
 use crate::rules::{
-    change_of, comes_after, held_under, in_force, may_be_older, met, of_valset, origin_of,
-    served_web, standing_of, was_undone, where_a_set_lands,
+    change_by_vote, change_of, comes_after, held_under, in_force, may_be_older, met, of_valset,
+    origin_of, served_web, standing_of, takes_seats_alone, was_undone, where_a_set_lands,
 };
 use crate::state::HELD_FOR;
 
@@ -37,8 +37,17 @@ enum Alone {
     StaysOut,
 }
 
+/// What an update puts in at the same time: the new code of programs, and which of them comes to fill
+/// each role nobody fills yet.
+#[derive(Default)]
+pub(crate) struct Beside {
+    pub(crate) codes: BTreeMap<ProgramId, BlobId>,
+    pub(crate) seats: BTreeMap<String, ProgramId>,
+}
+
 /// How new code meets a program it calls: by the code that runs, and by the code this update would
-/// put in its place, where it brings some.
+/// put in its place, where it brings some. The callee is the role it is called by where no program fills
+/// that, now or by this update.
 pub(crate) struct Met {
     pub(crate) callee: Option<ProgramId>,
     pub(crate) now: Option<judge::Reason>,
@@ -91,13 +100,20 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
                     archive: code.blob,
                 });
             }
-            What::Program { .. } | What::View { .. } => match proposes(codes, arrived)? {
-                Alone::Fits(one) => {
-                    proposed.insert(one.change.program().to_owned(), one);
+            what @ (What::Program { .. } | What::View { .. }) => {
+                if waits_for_newer_programs(codes, what)? {
+                    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+                    HELD_FOR.insert(ctx, &(programs, arrived.n));
+                    continue;
                 }
-                Alone::NeedsNewerRules => need_newer_rules.push(arrived),
-                Alone::StaysOut => {}
-            },
+                match proposes(codes, arrived, change_by_vote)? {
+                    Alone::Fits(one) => {
+                        proposed.insert(one.change.program().to_owned(), one);
+                    }
+                    Alone::NeedsNewerRules => need_newer_rules.push(arrived),
+                    Alone::StaysOut => {}
+                }
+            }
         }
     }
     ask_to_begin(ctx, codes, &need_newer_rules)?;
@@ -108,7 +124,7 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
             waits_for_its_callees(ctx, &proposed);
             continue;
         }
-        if let Some(code) = brought.get(&name) {
+        if let Some(code) = brought.codes.get(&name) {
             let powers = powers(codes, &name, *code)?;
             if !powers.is_empty() {
                 update.powers.insert(name.clone(), powers);
@@ -120,18 +136,28 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
     Ok(Composed { update, holds })
 }
 
-/// Reads how each of `proposed` meets what it calls beside the new code of the others, and answers
-/// that code.
+/// Each role this release takes on is only a seat, and the programs program that runs here would have
+/// people trust it as an office: the vote gives it once a newer one runs.
+fn waits_for_newer_programs(codes: &Codes<'_>, what: &What) -> Result<bool, Error> {
+    Ok(takes_seats_alone(codes, what) && !codes.programs_tells_seats()?)
+}
+
+/// Reads how each of `proposed` meets what it calls beside what the others bring, and answers that.
 fn meet_beside_each_other(
     codes: &Codes<'_>,
     proposed: &mut BTreeMap<ProgramId, Proposed>,
-) -> Result<BTreeMap<ProgramId, BlobId>, Error> {
-    let brought = proposed.iter().filter_map(|(name, proposed)| {
-        let runs = matches!(proposed.change, Change::Set(_));
-        let code = proposed.change.code().filter(|_| runs);
-        Some((name.clone(), code?))
-    });
-    let brought: BTreeMap<ProgramId, BlobId> = brought.collect();
+) -> Result<Beside, Error> {
+    let mut brought = Beside::default();
+    for (name, proposed) in proposed.iter() {
+        let (entry, roles) = match &proposed.change {
+            Change::Set(entry) => (entry, &[][..]),
+            Change::Publish { entry, roles } => (entry, roles.as_slice()),
+            _ => continue,
+        };
+        brought.codes.insert(name.clone(), entry.code);
+        let seats = roles.iter().map(|role| (role.clone(), name.clone()));
+        brought.seats.extend(seats);
+    }
     for proposed in proposed.values_mut() {
         if let Some(code) = proposed.change.code() {
             proposed.met = met(codes, code, &brought)?;
@@ -150,7 +176,7 @@ pub(crate) fn fit_only_together(
     let mut proposed = BTreeMap::new();
     let mut next = vec![arrived.clone()];
     while let Some(arrived) = next.pop() {
-        let Alone::Fits(one) = proposes(codes, &arrived)? else {
+        let Alone::Fits(one) = proposes(codes, &arrived, change_of)? else {
             continue;
         };
         let name = one.change.program().to_owned();
@@ -158,7 +184,7 @@ pub(crate) fn fit_only_together(
             continue;
         }
         if let Some(code) = one.change.code() {
-            let met = met(codes, code, &BTreeMap::new())?.into_iter();
+            let met = met(codes, code, &Beside::default())?.into_iter();
             for callee in met.filter_map(|met| met.now.and(met.callee)) {
                 next.extend(held_under(codes, &callee)?);
             }
@@ -207,10 +233,12 @@ fn core(
     }))
 }
 
-/// The change a release makes, unless something about it alone keeps it out of what is asked for:
-/// it may be older than what runs, was undone here, breaks what its callers were built against, needs
-/// newer rules, or is not the network's to put on without a person choosing it.
-fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
+type ChangeOf = fn(&Codes<'_>, Option<&Standing>, &What) -> Option<(Change, BlobId)>;
+
+/// The change a release makes (`change_of`), unless something about it alone keeps it out of what is
+/// asked for: it may be older than what runs, was undone here, breaks what its callers were built
+/// against, needs newer rules, or is not the network's to put on without a person choosing it.
+fn proposes(codes: &Codes<'_>, arrived: &Arrival, change_of: ChangeOf) -> Result<Alone, Error> {
     let ctx = codes.ctx;
     let what = &arrived.released.what;
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;

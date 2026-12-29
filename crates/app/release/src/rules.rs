@@ -1,13 +1,13 @@
 //! Each op's rule: publishing a channel's releases, which `telling` tells its followers, following
 //! another network's channels, and walking each arrived release to its end: installed by release
 //! where its channel is automatic, else by a person, and moved by what programs and valset announce.
-use ::program::schema::judge;
+use ::program::schema::{Callee, judge};
 use ::program::{
     AccountNumber, Error, ExecCtx, Interface, MessageId, NetworkId, Outcome, ProgramId, QueryCtx,
     Reply as Wanted, code, instead, invalid, is_name, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
@@ -31,8 +31,8 @@ use valset_contract::protocol::{Activation, Core};
 use valset_contract::{Adopted, Motion, web};
 
 use crate::checksum;
-use crate::codes::Codes;
-use crate::composing::Met;
+use crate::codes::{Call, Codes};
+use crate::composing::{Beside, Met};
 use crate::newer_rules::waits_for_rules;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
@@ -1374,6 +1374,12 @@ fn did_not_land(
 
 fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Result<(), Error> {
     let mut asked_again = BTreeSet::new();
+    let roles = &ctx.env().roles;
+    let moved = moved.flat_map(|program| {
+        let fills = roles.iter().filter(|(_, filled)| **filled == program);
+        let fills: Vec<String> = fills.map(|(role, _)| role.to_owned()).collect();
+        fills.into_iter().chain([program])
+    });
     for callee in moved {
         for held in HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&callee))? {
             HELD_FOR.remove(ctx, &held);
@@ -1392,9 +1398,8 @@ fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Resul
     Ok(())
 }
 
-/// What is held for newer rules, or for programs it calls, may install under those that begin, or by
-/// new code here.
-pub(crate) fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
+/// What is held for newer rules, or for programs it calls, may install under those that begin.
+fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
     let mut judged = BTreeSet::new();
     for held in HELD_FOR.all(ctx)? {
         if !coming::waits_for_the_vote(&arrival(ctx, held.1)?) {
@@ -1408,12 +1413,32 @@ pub(crate) fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+/// The code of release's own that runs may take what the one before held or left out, so each newest
+/// arrival held here is judged again, and what waits for the vote is asked for.
+pub(crate) fn judge_what_waits(
+    ctx: &ExecCtx,
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
+    let newest = LATEST.range(ctx, page)?;
+    for (_, n) in newest.items {
+        let arrived = arrival(ctx, n)?;
+        let is_held = matches!(arrived.state, State::Review { .. });
+        if is_held && installs_itself(ctx, &arrived) {
+            judge_next_block(ctx, n)?;
+        }
+    }
+    if newest.next.is_none() {
+        coming::ask_of_each_channel(ctx)?;
+    }
+    Ok(newest.next)
+}
+
 fn vote_adopted(ctx: &ExecCtx, adopted: &Adopted) -> Result<(), Error> {
     let subject = match adopted {
         Adopted::Web(_) => "web",
         Adopted::Core(_) => "core",
         Adopted::Rules(_) => {
-            coming::rules_began(ctx)?;
+            coming::ask_of_each_channel(ctx)?;
             return judge_the_held(ctx);
         }
     };
@@ -1637,7 +1662,8 @@ fn install_unasked(
 }
 
 /// Why a release is held for review, each reason with the program whose word has it judged again, a
-/// callee it is about or the validators' own for newer rules, and over what code.
+/// callee it is about, the role that one is yet to fill, or the validators' own for newer rules, and over
+/// what code.
 struct Unfit {
     reasons: Vec<Holds>,
     over: crate::BlobId,
@@ -1673,7 +1699,7 @@ fn apply_unless_held(
     let waits_only_for_others = reasons.iter().all(|holds| holds.whom.is_some());
     let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
     let goes_by_the_vote =
-        !is_releases_own && change_of(codes, standing, &arrived.released.what).is_some();
+        !is_releases_own && change_by_vote(codes, standing, &arrived.released.what).is_some();
     if waits_only_for_others && goes_by_the_vote {
         return waits_for_a_set(ctx, &mut arrived);
     }
@@ -1730,7 +1756,7 @@ fn review(
         }
     }
     if let What::Program { code, .. } | What::View { code, .. } = what {
-        let met = met(codes, code.blob, &BTreeMap::new())?.into_iter();
+        let met = met(codes, code.blob, &Beside::default())?.into_iter();
         reasons.extend(met.filter_map(|met| {
             Some(Holds {
                 whom: met.callee,
@@ -1758,12 +1784,12 @@ pub(crate) fn held_under(codes: &Codes<'_>, callee: &str) -> Result<Vec<Arrival>
     Ok(may_go)
 }
 
-/// How new code meets each program it calls, one it does not reach here left out. `brought` is the
-/// code an update puts in the place of others at the same time.
+/// How new code meets each program it calls, one it does not reach here left out, beside what an update
+/// brings at the same time.
 pub(crate) fn met(
     codes: &Codes<'_>,
     code: crate::BlobId,
-    brought: &BTreeMap<ProgramId, crate::BlobId>,
+    brought: &Beside,
 ) -> Result<Vec<Met>, Error> {
     let ctx = codes.ctx;
     let unmet = |why| Met {
@@ -1802,7 +1828,7 @@ pub(crate) fn met(
         let callee = match callee {
             Ok(callee) => callee,
             Err(why) => {
-                found.extend(stops.then(|| unmet(why)));
+                found.extend(at_an_empty_role(codes, call, stops.then_some(why), brought));
                 continue;
             }
         };
@@ -1815,7 +1841,7 @@ pub(crate) fn met(
             let meets = |code: Option<crate::BlobId>| codes.meets(call, &callee, code);
             let reason = |unmet: judge::Unmet| unmet.reason(runs_as);
             let now = meets(runs.map(|entry| entry.code));
-            let then = brought.get(runs_as).map(|code| meets(Some(*code)));
+            let then = brought.codes.get(runs_as).map(|code| meets(Some(*code)));
             found.push(Met {
                 callee: Some(runs_as.clone()),
                 ends_with_an_update: now.as_ref().is_some_and(judge::Unmet::ends_with_an_update),
@@ -1825,6 +1851,32 @@ pub(crate) fn met(
         }
     }
     Ok(found)
+}
+
+/// How new code meets a role nobody fills here. `now` is why it can't do without one that does, none
+/// where it can.
+fn at_an_empty_role(
+    codes: &Codes<'_>,
+    call: &Call,
+    now: Option<judge::Reason>,
+    brought: &Beside,
+) -> Option<Met> {
+    let Callee::Role(role) = &call.sent.callee else {
+        return None;
+    };
+    let filled_by = brought.seats.get(role);
+    let then = filled_by.and_then(|program| {
+        let code = brought.codes.get(program)?;
+        let unmet = codes.meets(call, program, Some(*code));
+        Some(unmet.map(|unmet| unmet.reason(program)))
+    });
+    let judged = now.is_some() || then.is_some();
+    judged.then(|| Met {
+        callee: Some(filled_by.unwrap_or(role).clone()),
+        now,
+        ends_with_an_update: false,
+        then,
+    })
 }
 
 pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<ProgramId>, Error> {
@@ -1869,16 +1921,48 @@ fn set_of(
 }
 
 /// The change that puts a release's code under what runs, and the code it goes over; none where it
-/// changes more than code, which a person has to choose.
+/// changes more than code, which release itself never does.
 pub(crate) fn change_of(
     codes: &Codes<'_>,
     standing: Option<&Standing>,
     what: &What,
 ) -> Option<(Change, crate::BlobId)> {
     let gives_a_role = !takes_on(codes, what).is_empty();
-    if gives_a_role {
-        return None;
+    match gives_a_role {
+        true => None,
+        false => code_alone(standing, what),
     }
+}
+
+/// As [`change_of`], for the validators to vote on: the seats its code takes on are given with it. An
+/// office is a person's to choose.
+pub(crate) fn change_by_vote(
+    codes: &Codes<'_>,
+    standing: Option<&Standing>,
+    what: &What,
+) -> Option<(Change, crate::BlobId)> {
+    if !takes_seats_alone(codes, what) {
+        return change_of(codes, standing, what);
+    }
+    let (Change::Set(entry), over) = code_alone(standing, what)? else {
+        return None;
+    };
+    let roles = &codes.ctx.env().roles;
+    let fills = roles.iter().filter(|(_, filled)| **filled == entry.program);
+    let fills = fills.map(|(role, _)| role.to_owned());
+    let roles = fills.chain(takes_on(codes, what)).collect();
+    Some((Change::Publish { entry, roles }, over))
+}
+
+pub(crate) fn takes_seats_alone(codes: &Codes<'_>, what: &What) -> bool {
+    let What::Program { code, .. } = what else {
+        return false;
+    };
+    let takes = takes_on(codes, what);
+    !takes.is_empty() && takes.iter().all(|role| codes.takes_a_seat(code.blob, role))
+}
+
+fn code_alone(standing: Option<&Standing>, what: &What) -> Option<(Change, crate::BlobId)> {
     let runs = standing.and_then(|standing| standing.program.as_ref());
     let lists = standing.and_then(|standing| standing.view.as_ref());
     match what {

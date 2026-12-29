@@ -5,7 +5,7 @@ use release_protocol::Op as Says;
 
 use super::*;
 use crate::state::{BUNDLED_TO, CARRIES, CAUGHT_UP_TO, IDLE_FOLLOWERS, SENT_TO, TOLD_TO, Told};
-use crate::upgrade::{HELD, MOVES};
+use crate::upgrade::{MOVES, WHAT_EACH_CARRIES};
 
 const PAGE: u64 = crate::rules::PAGE;
 
@@ -318,8 +318,8 @@ fn as_an_earlier_build_left_it(host: &MockHost) {
     for (follower, _) in TOLD_TO.all(&rows).unwrap() {
         crate::telling::keep_told(&rows, &follower, None).unwrap();
     }
-    let walks = MOVES.iter().skip_while(|each| each.name != HELD).skip(1);
-    for walk in walks {
+    let kept = |walk: &&moves::Move| walk.name != WHAT_EACH_CARRIES;
+    for walk in MOVES.iter().skip_while(kept) {
         moves::begin_again(&rows, MOVES, walk.name);
     }
     host.take_emitted();

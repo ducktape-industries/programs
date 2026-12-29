@@ -162,7 +162,9 @@ nobody anything, and a program whose op a person should confirm says so in that 
 looks up there the ones it knows by name.
 `Query::Filled` answers each role with its program and which of the two it is: a page that shows roles,
 gives them, or looks up whom a role's op goes to asks that one. What the kernel reads, and so `Env.roles`,
-is the whole table. `crates/sdk/founding/offices.toml` lists the offices of the programs here, each
+is the whole table. An update another network sent brings a seat its code takes on in the vote release has
+people asked for, and leaves an office to a person who chooses it on the Software page.
+`crates/sdk/founding/offices.toml` lists the offices of the programs here, each
 with why, and `crates/sdk/founding/tests/offices.rs` holds the code to it.
 
 ## Who a frame acts as

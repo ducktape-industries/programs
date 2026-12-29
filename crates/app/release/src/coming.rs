@@ -249,8 +249,8 @@ fn keep_refusal(ctx: &ExecCtx, key: Channel, why: String) -> Result<(), Error> {
     Ok(())
 }
 
-/// Newer rules began, and code that needed them was left out until now.
-pub(crate) fn rules_began(ctx: &ExecCtx) -> Result<(), Error> {
+/// What was left out of the votes asked for may fit now.
+pub(crate) fn ask_of_each_channel(ctx: &ExecCtx) -> Result<(), Error> {
     for (key, _) in FOLLOWS.all(ctx)? {
         ask_once_whole(ctx, key)?;
     }

@@ -5,7 +5,7 @@ use crosspond_trait::LinkId;
 use moves::Move;
 use store::{MoveReached, REACHED};
 
-use crate::rules::{gather_kept, index_published, judge_the_held, tell_no_more};
+use crate::rules::{gather_kept, index_published, judge_what_waits, tell_no_more};
 use crate::state::{
     BUNDLED_TO, BUNDLES, CARRIES, CAUGHT_UP_TO, COMING, IDLE_FOLLOWERS, ISSUED, NEWEST, NEXT_IN,
     Place, SENT_TO, SUBSCRIBERS, TOLD_TO, Told, WAITED, Waiting,
@@ -16,7 +16,9 @@ use crate::{Op, PROGRAM, PageRequest};
 const ROWS: u64 = 100;
 const FOLLOWERS: u64 = ROWS / 2;
 pub(crate) const CODES_BY_CHANNEL: &str = "codes by channel";
-pub(crate) const HELD: &str = "held for each other, judged again";
+pub(crate) const WHAT_EACH_CARRIES: &str = "what each channel carries, in order";
+/// Walked again as each new code of release's own lands.
+pub(crate) const WHAT_WAITS: &str = "what waits, judged by the code that runs";
 pub(crate) const THOSE_WHO_BEGAN: &str = "those who began to follow meanwhile";
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
@@ -44,11 +46,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(taken.next)
     })
     .out_of(&[WAITED]),
-    Move::new(HELD, |ctx, _| {
-        judge_the_held(ctx)?;
-        Ok(None)
-    }),
-    Move::new("what each channel carries, in order", put_in_order).refilling(&[CARRIES.table()]),
+    Move::new(WHAT_EACH_CARRIES, put_in_order).refilling(&[CARRIES.table()]),
     Move::new(
         "pages under way before older code ran",
         free_of_pages_before,
@@ -61,6 +59,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, TOLD_BY_RELEASE, after, ROWS))
     })
     .out_of(TOLD_BY_RELEASE),
+    Move::new(WHAT_WAITS, |ctx, after| judge_what_waits(ctx, &page(after))),
 ];
 
 const TOLD_BY_RELEASE: &[&str] = &[SENT_TO.prefix(), BUNDLED_TO.prefix()];

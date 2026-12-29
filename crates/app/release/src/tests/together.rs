@@ -16,6 +16,10 @@ const OF_NEWER_RULES: BlobId = BlobId::Sha256([22; 32]);
 const CALLS_THIS_BOARD: BlobId = BlobId::Sha256([23; 32]);
 const WORKS_FOR_OWNERS: BlobId = BlobId::Sha256([24; 32]);
 const OF_LATER_RULES: BlobId = BlobId::Sha256([25; 32]);
+const TAKES_A_SEAT: BlobId = BlobId::Sha256([26; 32]);
+const ASKS_THAT_SEAT: BlobId = BlobId::Sha256([27; 32]);
+/// Nobody fills it here. The code TAKES_A_SEAT answers its trait, and FILLS_A_NEW_ROLE none.
+const SEAT: &str = "gone";
 
 thread_local! {
     static HAS_A_ROW: Cell<bool> = const { Cell::new(false) };
@@ -59,7 +63,24 @@ fn follows() -> MockHost {
         custom(&mut code, ::program::since::SECTION, &abi::encode(&version));
         code
     };
+    let fills = requires::Stated {
+        fills: vec![SEAT.to_owned()],
+        ..requires::Stated::default()
+    };
+    let mut takes_a_seat = module_declaring(&ours, Some(Vec::new()), Some(fills));
+    custom(
+        &mut takes_a_seat,
+        answers::SECTION,
+        answers::routes::<Release>(),
+    );
+    let speaks: ::program::crosspond::Spoken = vec![(SEAT.to_owned(), vec![[1; 32]])];
+    let speaks = abi::encode(&speaks);
+    custom(&mut takes_a_seat, ::program::crosspond::SECTION, &speaks);
+    let asks_it = vec![(Callee::Role(SEAT.into()), &ours)];
+    let asks_that_seat = module_declaring(&ours, Some(asks_it), needs(&[], &[SEAT]));
     let bodies = [
+        (TAKES_A_SEAT, takes_a_seat),
+        (ASKS_THAT_SEAT, asks_that_seat),
         (LIVE_OLDER, module_declaring(&older, Some(Vec::new()), None)),
         (
             CALLS_THIS_CHAT,
@@ -158,6 +179,33 @@ fn step(program: &str, code: BlobId, over: BlobId, after: &[&str]) -> programs::
     }
 }
 
+/// The code TAKES_A_SEAT for chat, and the seat with it.
+fn seated(over: BlobId) -> programs::Step {
+    let Change::Set(entry) = sets(CHAT, TAKES_A_SEAT) else {
+        unreachable!("a Set of chat's code");
+    };
+    programs::Step {
+        change: Change::Publish {
+            entry,
+            roles: vec![SEAT.to_owned()],
+        },
+        expected: Some(over),
+        after: Vec::new(),
+    }
+}
+
+fn a_seat_and_who_asks_there(host: &MockHost) {
+    arrives(host, 1, board(ASKS_THAT_SEAT), ASKS_THAT_SEAT);
+    let takes = chat(TAKES_A_SEAT, Params::Kept);
+    arrives(host, 2, takes, TAKES_A_SEAT);
+}
+
+fn both_are_asked_for(host: &MockHost) {
+    let (motion, _) = the_one_ask(host);
+    let asks = step(BOARD, ASKS_THAT_SEAT, LIVE, &[CHAT]);
+    assert_eq!(programs_asked_for(&motion), [asks, seated(LIVE_OLDER)]);
+}
+
 fn programs_asked_for(motion: &Motion) -> Vec<programs::Step> {
     match motion {
         Motion::Role { role, op } => steps(role, op),
@@ -201,6 +249,68 @@ fn all_a_channel_brought_is_one_vote_with_each_program_after_the_one_it_needs() 
         step(CHAT, NEW, LIVE_OLDER, &[]),
     ];
     assert_eq!(steps(role, op), both);
+}
+
+#[test]
+fn a_seat_nobody_fills_is_given_by_the_same_vote_and_who_asks_there_lands_after_it() {
+    let host = follows();
+    a_seat_and_who_asks_there(&host);
+    hears_they_go_together(&host, "Rooms open faster.");
+    both_are_asked_for(&host);
+}
+
+#[test]
+fn an_office_nobody_fills_waits_for_a_person_with_who_asks_there() {
+    let host = follows();
+    arrives(&host, 1, board(ASKS_THAT_SEAT), ASKS_THAT_SEAT);
+    let takes = chat(FILLS_A_NEW_ROLE, Params::Kept);
+    arrives(&host, 2, takes, FILLS_A_NEW_ROLE);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+#[test]
+fn a_seat_is_given_only_once_a_programs_program_runs_that_tells_it_from_an_office() {
+    let host = follows();
+    PROGRAMS_IS_OLDER.set(true);
+    a_seat_and_who_asks_there(&host);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(asked_of_the_validators(&host), []);
+
+    PROGRAMS_IS_OLDER.set(false);
+    let ended = programs::ChangeEnded {
+        height: 1,
+        program: programs::PROGRAM.into(),
+        unlanded: None,
+    };
+    let lands = programs_says(programs::PROGRAM, ENDED_KIND, abi::encode(&ended));
+    release_hears(&host, lands);
+    both_are_asked_for(&host);
+}
+
+#[test]
+fn new_code_of_release_asks_for_what_the_code_before_it_left_out() {
+    let host = follows();
+    PROGRAMS_IS_OLDER.set(true);
+    a_seat_and_who_asks_there(&host);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(asked_of_the_validators(&host), []);
+    let rows = host.exec(base());
+    for held in crate::state::HELD_FOR.all(&rows).unwrap() {
+        crate::state::HELD_FOR.remove(&rows, &held);
+    }
+
+    PROGRAMS_IS_OLDER.set(false);
+    for asks_anew in [true, false] {
+        Release::upgraded(::program::Upgrade::new(host.exec(base()), LIVE)).unwrap();
+        for (_, payload) in booked(&host) {
+            run(&host, own_run(), decoded(&payload).unwrap()).unwrap();
+        }
+        match asks_anew {
+            true => both_are_asked_for(&host),
+            false => assert_eq!(asked_of_the_validators(&host), []),
+        }
+    }
 }
 
 const AS_ONE: u64 = Version::AsOne as u64;
@@ -271,6 +381,27 @@ fn releases_that_need_each_other_install_all_or_none_where_the_channel_is_automa
     chat_ends(&host, (at, CALLS_THIS_BOARD), Some(trapped()));
     let why = "its init trapped".to_owned();
     assert_eq!(stands(&host, 2), State::NotLanded { why });
+}
+
+#[test]
+fn who_asks_at_a_seat_installs_by_itself_once_the_vote_gave_it() {
+    let host = automatic();
+    a_seat_and_who_asks_there(&host);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    assert_eq!(stands(&host, 2), State::ReadyToSet);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), [seated(LIVE_OLDER)]);
+
+    let filled = Env {
+        roles: MockHost::roles_and(roles(), SEAT, CHAT),
+        ..base().from_program(SUBSCRIPTIONS, None)
+    };
+    run(&host, filled, chat_ended((1, TAKES_A_SEAT), None)).unwrap();
+    let Some(programs::Op::ScheduleAfter { scheduled, .. }) = set_sent(&host) else {
+        panic!("who asks there is put in");
+    };
+    assert_eq!(scheduled.change, sets(BOARD, ASKS_THAT_SEAT));
 }
 
 #[test]
@@ -386,7 +517,7 @@ fn releases_held_where_programs_was_older_are_judged_again_by_new_code_here() {
 
     PROGRAMS_IS_OLDER.set(false);
     let lands = host.exec(base());
-    moves::begin_again(&lands, crate::upgrade::MOVES, crate::upgrade::HELD);
+    moves::begin_again(&lands, crate::upgrade::MOVES, crate::upgrade::WHAT_WAITS);
     crate::upgrade::carry_on(&lands).unwrap();
     assert_eq!(booked(&host), [judges(1), judges(2)]);
 }

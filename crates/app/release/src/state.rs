@@ -53,6 +53,7 @@ pub const GOING: Several = Several::new("going/", "going_with/");
 pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
 pub const COMING: Map<(LinkId, String), Coming> = Map::new("coming/");
 pub const SAID_OF: Map<u64, String> = Map::new("said_of/");
+/// Each arrival that waits for a program to move, or for one to fill the role named in its place.
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
 /// The last arrival that needed the newer rules release had valset ask for last.
 pub const ASKED_TO_BEGIN_FOR: Item<u64> = Item::new("asked_to_begin_for");

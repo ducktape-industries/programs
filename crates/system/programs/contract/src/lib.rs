@@ -991,6 +991,14 @@ pub fn land_as_one(ctx: &QueryCtx) -> Result<bool, Error> {
     }
 }
 
+/// Whether the programs role tells a seat from an office ([`is_office`]). A build from before it did
+/// answers every role as one, and an app then asks a person about each op sent there.
+pub fn tells_seats(ctx: &QueryCtx) -> Result<bool, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let filled = ctx.query::<Query, Reply>(programs, &Query::Filled);
+    Ok(matches!(filled, Ok(Reply::Filled(_))))
+}
+
 pub fn may_update(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     match ctx.query::<Query, Reply>(programs.clone(), &Query::MayUpdate { account })? {

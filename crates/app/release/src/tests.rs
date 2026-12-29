@@ -245,6 +245,7 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
         Query::LandAsOne if !PROGRAMS_IS_OLDER.get() => {
             Reply::LandAsOne(RULES.get() >= abi::version::Version::AsOne as u64)
         }
+        Query::Filled if !PROGRAMS_IS_OLDER.get() => Reply::Filled(Vec::new()),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
     Ok(abi::encode(&reply))
