@@ -667,7 +667,6 @@ fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
         let unsealed = Read::Open {
             sealable: false,
             peer_live: false,
-            offered: Default::default(),
             direct: Some(Direct {
                 sealed_only: true,
                 afar: None,

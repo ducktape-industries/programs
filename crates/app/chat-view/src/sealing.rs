@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat_sealed::{Direct, Offered};
+use chat_sealed::Direct;
 pub(crate) use conversations_sealed::Entering;
 use mls_view::ready;
 use view::prelude::*;
@@ -23,7 +23,6 @@ pub(crate) struct Seals {
     pub(crate) moved: BTreeMap<String, u64>,
     pub(crate) read: BTreeMap<String, u64>,
     pub(crate) direct: BTreeMap<String, Direct>,
-    pub(crate) tried: BTreeMap<String, Offered>,
     pub(crate) begun: BTreeSet<Vec<u8>>,
     pub(crate) following: BTreeMap<String, Task<()>>,
     // the one read out of a room no read follows: a newer one takes its place
@@ -248,7 +247,6 @@ impl Chat {
         let just_within = self.seals.device != entering && entering == Entering::Within;
         self.seals.device = entering;
         if just_enrolled {
-            self.seals.tried.clear();
             self.read_waiting_seals(cx);
         }
         if just_within {
@@ -294,7 +292,6 @@ impl Chat {
         }
     }
 
-    // The next reader holds other keys: nothing the last one's opened, tried or read stands.
     pub(crate) fn seals_replaced(&mut self) {
         let last = std::mem::take(&mut self.seals);
         self.seals.slot = last.slot;
@@ -357,10 +354,7 @@ impl Chat {
         *self.seals.read.entry(id.clone()).or_default() += 1;
         match read {
             Ok(Read::Open {
-                sealable,
-                offered,
-                direct,
-                ..
+                sealable, direct, ..
             }) => {
                 self.seals.rooms.remove(&id);
                 self.seal_landed(&id, false, cx);
@@ -368,12 +362,10 @@ impl Chat {
                     self.seals.unsealed.insert(id);
                     return cx.notify();
                 };
-                let as_a_post_goes = direct.afar.is_some() || !direct.sealed_only;
+                let may_go = sealable || direct.afar.is_some() || !direct.sealed_only;
                 self.seals.direct.insert(id.clone(), direct);
-                if as_a_post_goes {
+                if may_go {
                     self.send_waiting(&id, cx);
-                } else if sealable {
-                    self.seal_offered(id, offered, cx);
                 }
             }
             Ok(Read::Sealed(seal)) => {
@@ -397,13 +389,6 @@ impl Chat {
             }
         }
         cx.notify();
-    }
-
-    fn seal_offered(&mut self, id: String, offered: Offered, cx: &mut Context<Self>) {
-        let tried = self.seals.tried.insert(id.clone(), offered.clone());
-        if tried != Some(offered) {
-            self.seal_conversation(id, cx);
-        }
     }
 
     fn commit_owed(&mut self, id: String, cx: &mut Context<Self>) {

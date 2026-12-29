@@ -18,8 +18,8 @@ mod tests;
 
 pub use opening::{Shown, kept, shown};
 pub use reading::{
-    Direct, Offered, Read, RoomSeal, Shared, commit, enter, is_sealed, read_room, restart,
-    seal_room, seals_as_a_group, send_archives, settled,
+    Direct, Read, RoomSeal, Shared, commit, enter, is_sealed, read_room, restart, seal_room,
+    seals_as_a_group, send_archives, settled,
 };
 pub use sending::{Awaits, Route, Sent, Through, Unsent, seal_for, send};
 

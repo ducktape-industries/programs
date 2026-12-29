@@ -9,7 +9,7 @@ use conversations_sealed::{Afar, Client, PeerKeys, Sealed};
 use error::Error;
 use identity_contract::DeviceKind;
 use mls_keys::{Keys, Store};
-use mls_view::{Device, Program, mine_live, ready, targets_of};
+use mls_view::{Device, mine_live, ready, targets_of};
 
 use crate::{Holder, Rooms, Slot, opening, sealed_only, seated};
 
@@ -68,16 +68,12 @@ pub struct Direct {
     pub afar: Option<Afar>,
 }
 
-/// The key packages a room's devices offered: which package each device's next group takes.
-pub type Offered = Vec<(Vec<u8>, Vec<u8>)>;
-
 /// A room read: unsealed still, or sealed.
 #[derive(Clone, PartialEq)]
 pub enum Read<S: Holder> {
     Open {
         sealable: bool,
         peer_live: bool,
-        offered: Offered,
         direct: Option<Direct>,
     },
     Sealed(RoomSeal<S>),
@@ -275,7 +271,6 @@ async fn read_open<S: Holder>(
         return Ok(Read::Open {
             sealable: false,
             peer_live: false,
-            offered: Vec::new(),
             direct: is_direct.then_some(Direct {
                 sealed_only: false,
                 afar: None,
@@ -298,23 +293,9 @@ async fn read_open<S: Holder>(
     };
     let mine = mine_live(host, &held, &targets).await?;
     let sealable = accounts.contains(&me) && mine && peer_live;
-    let seals_as_it_opens = sealable && afar.is_none();
-    let devices: Vec<Vec<u8>> = (targets.values().flatten())
-        .filter(|_| seals_as_it_opens)
-        .map(|target| target.device.clone())
-        .collect();
-    let offered = match devices.is_empty() {
-        true => Vec::new(),
-        false => <Sealed<Rooms<S>> as Program>::key_packages(host, devices)
-            .await?
-            .into_iter()
-            .map(|offer| (offer.device, offer.key_package))
-            .collect(),
-    };
     Ok(Read::Open {
         sealable,
         peer_live,
-        offered,
         direct: Some(Direct {
             sealed_only: true,
             afar,

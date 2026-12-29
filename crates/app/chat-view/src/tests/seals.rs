@@ -96,7 +96,6 @@ fn a_persons_direct_room_has_no_line_of_its_seal_while_it_is_read_nor_once_it_re
                 let unsealed = Read::Open {
                     sealable: false,
                     peer_live: false,
-                    offered: Vec::new(),
                     direct: Some(Direct {
                         sealed_only: true,
                         afar: None,

@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 
 use ::chat::SealsAcross;
 use abi::Refusal;
+use chat_sealed::Direct;
 use conversations::frame::{
     self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, FilesHere,
     POST, Piece, PostAsk, Posted, Slot,
@@ -17,7 +18,7 @@ use view::methods::KeyMls;
 use super::frame::{answered, asked, given, told};
 use super::*;
 use crate::frame::Waits;
-use crate::sealing::Entering;
+use crate::sealing::{Entering, Read};
 use crate::words;
 
 const ROOM: &str = "dm-7-3@5";
@@ -462,6 +463,36 @@ fn a_direct_room_here_goes_by_what_chat_answers_and_not_by_the_other_ones_face()
     let answer = asked(&mut cx, 41, POST, post).expect("answered");
     assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
     assert_eq!(sent(&cx, is_plain), 1);
+}
+
+#[test]
+fn a_direct_room_is_sealed_for_a_post_and_opening_it_sends_nothing() {
+    let network = Network::new();
+    let (mut cx, view) = network.opened_at(WITH_AN_AGENTS_FACE);
+    let can_be_sealed = |chat: &mut Chat, cx: &mut Context<Chat>| {
+        let read = Read::Open {
+            sealable: true,
+            peer_live: true,
+            direct: Some(Direct {
+                sealed_only: true,
+                afar: None,
+            }),
+        };
+        chat.seal_read(WITH_AN_AGENTS_FACE.into(), Ok(read), cx);
+    };
+    cx.update(&view, |chat, _, cx| can_be_sealed(chat, cx));
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.notice, "", "nothing was sent to be refused"));
+
+    cx.update(&view, |chat, _, cx| {
+        chat.send_post(vec![40], hello_in(WITH_AN_AGENTS_FACE), false, cx);
+    });
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.frames.posts.len(), 1, "it waits"));
+    cx.update(&view, |chat, _, cx| {
+        can_be_sealed(chat, cx);
+        assert!(chat.frames.posts.is_empty(), "it goes");
+    });
 }
 
 #[test]
