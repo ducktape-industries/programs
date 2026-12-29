@@ -362,7 +362,7 @@ pub mod op {
         },
         #[tool_op(
             ends = at_once,
-            description = "From harness itself only: hears what it kept at block height, place in that block, for an agent (a post, a change, work it was given, that it has room for more) while it read the files that agent runs by. One heard already is nothing to hear."
+            description = "From harness itself only: hears what it took down at block height, place in that block, for an agent (a post, a change, work it was given or that is over, that it has room for more), with the copies it has of the files that agent runs by. One heard already is nothing to hear."
         )]
         HearKept { height: u64, place: u64 },
         #[tool_op(ends = at_once, description = "Set what a provider charges for one of its models from a time on, in milliseconds since Unix epoch (0 where it was never another): price is in millionths of a US dollar for a million tokens, input the tokens no cache held, output, cache_read those a cache held and cache_write those put in one for as long as harness's requests ask (an hour at anthropic). source is where the price was read, the provider's own page. The row at that model and time is replaced, and price null takes it off. An hour costs what the newest row from no later than it says, so set a change of price as a row of its own and leave the one before. The row keeps who set it and when. Any account may.", example = examples::set_price)]
@@ -382,6 +382,11 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Answer text back to whoever sends it, and do nothing else: it is posted nowhere and notifies nobody, so it reminds you and no one else (to remind a person, book the post that reaches them), but anyone can read it on chain (Bookings, Frames), so put no secret in it. Booked for later (schedule_run, Book, BookAt), it is how an agent wakes itself with words of its own, such as what to look up and post then. Empty text is refused. Any account may.", returns = String, example = examples::note_to_self)]
         NoteToSelf { text: String },
+        #[tool_op(
+            ends = at_once,
+            description = "From harness itself only: takes a copy of the files that what it took down at block height, place in that block, is heard by, where it has none of them as they are now, then hears it as HearKept does. A file that does not come leaves the hearing to the copy there is. One heard already is nothing to hear."
+        )]
+        HearOnceRead { height: u64, place: u64 },
     }
 
     impl Op {
@@ -2347,6 +2352,7 @@ fn op_variants_only_append() {
             "SetPrice",
             "BookAt",
             "NoteToSelf",
+            "HearOnceRead",
         ]
     );
 }

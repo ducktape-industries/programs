@@ -2,11 +2,9 @@
 //! each, what each is called, how an account takes one away and which take in what is said
 //! elsewhere; to hear of what happened at an address it subscribed to, what it tells people reads
 //! as, and whether a task is one account's alone, which may then keep it for itself.
-use notifier_trait::{Panel, PanelRow, PanelsFor};
-use std::future::Future;
-
-use ::program::{AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use abi::open::Open;
+use notifier_trait::{Panel, PanelRow, PanelsFor};
 use resource_trait::{
     Access, Address, Between, Described, Linking, Removal, Resource, Resources, To, What,
 };
@@ -16,11 +14,8 @@ use crate::program::Task;
 use crate::{PageRequest, PageRows};
 
 impl Subscriber for Task {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(crate::heard::announced(ctx, activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        crate::heard::announced(ctx, activity)
     }
 }
 

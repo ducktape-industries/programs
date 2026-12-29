@@ -247,6 +247,8 @@ pub enum Op {
     RouteThrough { network: NetworkId, key: Key },
     #[tool_op(ends = at_once, description = "What the network RouteThrough named answered, as crosspond hands it over. Not for people or agents.", example = relay_said_example)]
     RelaySaid { delivery: Delivery },
+    #[tool_op(ends = at_once, description = "From this program itself alone, once it heard that link is open: ask the network RouteThrough named for its relay over it. Where no route waits for a link any more it asks nothing.", example = ask_over_example)]
+    AskOver { link: LinkId },
 }
 
 #[derive(
@@ -337,6 +339,10 @@ fn relay_said_example() -> Op {
             result: Ok(Vec::new()),
         },
     }
+}
+
+fn ask_over_example() -> Op {
+    Op::AskOver { link: 1 }
 }
 
 fn route_asked_example() -> Query {

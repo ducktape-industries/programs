@@ -1011,11 +1011,14 @@ read is told with the reason. A run that waited for a file may find its work ano
 tool call runs only while it is still the call that run was booked for, and a run that records a
 reply an update cut off after it streamed whole claims it before it waits. An update cuts a waiting
 run off as it does any other, and the new code goes on with it: a conversation's wait is noted
-(`looking/`), which wakes it, and what an agent is to hear and nobody tells it twice (a change, a
-post, work it was given, that it has room for more) is kept while the files are read (`unheard/`,
-`src/unheard.rs`) and then heard in a frame of its own (`HearKept`, from harness alone), a post as it
-stands by then. A refusal after a wait undoes only what came after it, so a run that keeps such a row
-refuses nothing.
+(`looking/`), which wakes it. What an agent is to hear and nobody tells it twice (a change, a post,
+work it was given or that is over, that it has room for more) is taken down (`unheard/`,
+`src/unheard.rs`), and whoever brings it waits for no more than that: harness hears it in a run of its
+own (`HearKept`, from harness alone), a post as it stands by then. Were the turn to run in the delivery
+itself, an update in the middle of it would have subscriptions list as refused what the agent did hear.
+Where harness has no copy yet of a file that hearing reads, `HearOnceRead` takes it first, and what an
+update cuts off there the new code hears. A refusal after a wait undoes only what came after it, so a
+run that waits with such a row kept refuses nothing.
 Each turn harness records names the files snapshot it read. A conversation keeps the system blocks
 (opening files, prompt, manual, program list, tool-file notes) and the tools (harness's own and the tool
 files') its first call after each summary sent, so its cached context stays valid. When the blocks read

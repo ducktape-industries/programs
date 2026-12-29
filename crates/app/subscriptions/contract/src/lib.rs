@@ -100,7 +100,7 @@ pub enum Query {
     #[tool_query(description = "The programs subscribed to exactly this address, a page at a time, and with the first page those that asked for it by a role its program fills now, whichever program fills it. Those subscribed above it hear it too, so ask the addresses above as well.", example = examples::subscribers)]
     Subscribers { address: String, page: PageRequest } = 0,
     #[ask(Reply::Undelivered(PageResponse<Undelivered>))]
-    #[tool_query(description = "The activities a subscriber refused, oldest first, a page at a time, each with its refusal; none is sent again. One that only some may read says its number, its kind, its block and the refusal alone.", example = examples::undelivered)]
+    #[tool_query(description = "The activities a subscriber refused, oldest first, a page at a time, each with its refusal; none is sent again. One whose refusal says that the subscriber changed code while its frame awaited did reach it, and an update of it cut its work on that off: look at what it did before you tell it again. One that only some may read says its number, its kind, its block and the refusal alone.", example = examples::undelivered)]
     Undelivered {
         subscriber: ProgramId,
         page: PageRequest,

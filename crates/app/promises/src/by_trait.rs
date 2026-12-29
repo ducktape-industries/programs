@@ -1,8 +1,6 @@
 //! What the other programs of the network ask promises by a trait: of a promise as a thing people talk
 //! about, and to hear what was announced where one is measured.
-use std::future::{Future, ready};
-
-use ::program::{Ctx, Error, QueryCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use resource_trait::{Access, Described, Resources, What};
 use subscriber_trait::{Announcement, Subscriber};
 
@@ -19,10 +17,7 @@ impl Resources for Promises {
 }
 
 impl Subscriber for Promises {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        ready(hearing::announced(ctx, activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        hearing::announced(ctx, activity)
     }
 }

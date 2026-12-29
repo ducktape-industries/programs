@@ -7015,6 +7015,11 @@
               "Op__NoteToSelf"
             ],
             [
+              112,
+              "HearOnceRead",
+              "Op__HearOnceRead"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -7458,6 +7463,25 @@
     ],
     [
       "Op__HearKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "place",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__HearOnceRead",
       {
         "struct": {
           "fields": {
@@ -21389,6 +21413,11 @@
               3,
               "Rest",
               "Unheard__Rest"
+            ],
+            [
+              4,
+              "Over",
+              "Unheard__Over"
             ]
           ]
         }
@@ -21423,6 +21452,21 @@
               [
                 "by",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ]
             ]
           }

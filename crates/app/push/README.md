@@ -86,11 +86,12 @@ The relay is the app publisher's HTTPS daemon (`pushd`). No notice travels throu
   travel on it, and the new grant's sequence if one was sent: a peer still holds a revoked key until the revocation
   or its own link's end. Only a crosspond delivery proven to come from the peer's push role sets or clears the key
   kept for that link.
-- `RouteThrough` needs none of the relay's values. Once a link to that network is open, of which push hears at
-  crosspond's address, the role sends the same `Delegated`, which answers `RelaySaid`: the relay that network's own
-  sender uses, by the URL another network reaches it at (one it names as an egress service, by the base egress answers
-  for that service), or why it has none to say. That answer is the route from then on, as if `SetRoute` had named it,
-  and until it comes the route that stood keeps standing.
+- `RouteThrough` needs none of the relay's values. Once a link to that network is open, the role sends the same
+  `Delegated`, which answers `RelaySaid`: the relay that network's own sender uses, by the URL another network reaches
+  it at (one it names as an egress service, by the base egress answers for that service), or why it has none to say.
+  That answer is the route from then on, as if `SetRoute` had named it, and until it comes the route that stood keeps
+  standing. push hears of a new link at crosspond's address and asks over it in a run of its own (`AskOver`), since
+  asking waits for the packet's number and a delivery waits for nothing.
 - A network keeps the key it is told, whatever it answers. One that named no relay is told the key of the route that
   goes over the link, or that none does.
 - An answer counts only for the asking it answers. `SetRoute` or another `RouteThrough` in between ends the first, whose

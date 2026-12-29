@@ -1,11 +1,9 @@
 //! subscriptions on a `MockChain`: what a stand-in forge announces handed, one frame each in the
 //! same block, to every stand-in subscribed to its address, above it or to a related address.
-use std::future::Future;
-
 use ::program::within::Sealed;
 use ::program::{
-    Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx,
-    Reply as Wanted, Work, code,
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, Reply as Wanted,
+    Work, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
@@ -67,11 +65,8 @@ impl Program for Standin {
 }
 
 impl subscriber_trait::Subscriber for Standin {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(hears(ctx, activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        hears(ctx, activity)
     }
 }
 

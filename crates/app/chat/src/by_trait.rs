@@ -1,19 +1,14 @@
 //! What other programs of the network ask chat by a trait: of its rooms and how an account takes one
 //! away, and to hear of what happened at an address it subscribed to.
-use std::future::Future;
-
-use ::program::{AccountNumber, Ctx, Error, Principal, QueryCtx};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use resource_trait::{Access, Described, Removal, Resources, To, What};
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::program::Chat;
 
 impl Subscriber for Chat {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(crate::newcomers::announced(ctx, activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        crate::newcomers::announced(ctx, activity)
     }
 }
 

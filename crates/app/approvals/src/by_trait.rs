@@ -1,9 +1,7 @@
 //! What a program of the network asks through the `approvals` trait: a choice of its own, kept as
 //! the request the `ask` op opens, and how it ended; an op of another program for somebody to sign, kept
 //! as the request `ask_from` opens; and what approvals hears of a vote a request waits on.
-use std::future::Future;
-
-use ::program::{Ctx, Error, ExecCtx, Origin, QueryCtx, unauthorized};
+use ::program::{Error, ExecCtx, Origin, QueryCtx, unauthorized};
 use approvals_trait::{Choice, Settled, ToSign};
 use notifier_trait::{Change, Drawn, Panel, PanelRow, PanelsFor};
 use subscriber_trait::Announcement;
@@ -77,10 +75,7 @@ impl notifier_trait::Notifier for Approvals {
 }
 
 impl subscriber_trait::Subscriber for Approvals {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(rules::heard(ctx, &activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        rules::heard(ctx, &activity)
     }
 }

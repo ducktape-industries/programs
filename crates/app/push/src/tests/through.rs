@@ -302,6 +302,7 @@ fn a_route_through_a_linked_network_is_the_relay_its_push_answers() {
 fn asked_before_a_link_is_open_it_is_asked_over_the_first_to_that_network() {
     let chain = founded(&[]);
     through(&chain, KEY);
+    assert!(by_the_holder(&chain, Op::AskOver { link: LINK }).is_err());
     assert_eq!(stands(&chain), Some(Asking::ForALink));
     is_linked(&chain, LINK, [9; 32]);
     assert_eq!(told(), []);

@@ -4,8 +4,9 @@
 //! (given.rs) and room for more work (at_work.rs). One of them is asked at a time, since what it is
 //! asked with is its next input and it rests no more. Nothing asks it whether it did all that its
 //! posts told of: models asked so came back to people over nothing, and each short answer cost a turn.
-use ::program::{Ctx, Error, QueryCtx, Reply};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply};
 
+use crate::agents::thread;
 use crate::state::THREADS;
 use crate::{HarnessNotice, Op, ThreadRow, Wake, wakes};
 
@@ -53,10 +54,13 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
+pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     ctx.sent_by(&ctx.env().program)?;
     crate::given::rested(ctx, id)?;
-    crate::unheard::hear(ctx, crate::unheard::Unheard::Rest { thread: id }).await
+    match crate::at_work::may_have_room(ctx, &thread(ctx, id)?)? {
+        true => crate::unheard::hear(ctx, crate::unheard::Unheard::Rest { thread: id }),
+        false => Ok(()),
+    }
 }
 
 // what comes along with a message for the model to know, and gives it no turn of its own

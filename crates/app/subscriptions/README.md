@@ -24,7 +24,10 @@ A task did not go on, a room said nothing, though the thing did happen:
 1. `subscribers` with the thing's address, then with each address above it: is the program that should have
    heard it there? If not, nobody asked it to listen: link the thing to the task, or have the room hear it.
 2. `undelivered` with that program as `subscriber`: an activity it refused is there with its refusal, and
-   is not sent again. Mend what the refusal says, and do by hand what it missed.
+   is not sent again. Mend what the refusal says, and do by hand what it missed. Where the refusal says that
+   the program `changed code while its frame awaited`, it had the activity and was at work on it as an
+   update cut it off, and what it had done by then stands: look at what it did before you do any of it again.
+   An agent's conversation, say, has the message, and telling it once more makes the agent hear it twice.
 3. In neither, its program announced nothing there. Its guide says which kinds it announces, and where.
 
 ## What was asked for
@@ -75,7 +78,8 @@ The trait `subscriptions` (the `subscriptions-trait` crate) is how it announces 
 Whoever hears you spends the fuel of your op. Where your op has to stand whatever they spend, announce
 from a run of its own. To hear another program, `subscribe` to its address: the op's description says what you are
 handed. A refusal of yours undoes nothing of theirs and is not sent again, so take down what you heard and
-do the work in a run of your own.
+do the work in a run of your own: an op you `emit` to yourself with `Reply::None`. `heard` waits for nothing,
+so a delivery is over in its block, and no update of yours makes one you heard read as refused.
 
 ## Links
 

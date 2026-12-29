@@ -156,7 +156,7 @@ impl Awaiting for Push {
             Op::LowerCard { address } => cards::lower(&ctx, &address),
             Op::Announced(activity) => {
                 subscriber_trait::handed(&ctx)?;
-                heard(&ctx, activity).await
+                heard(&ctx, activity)
             }
             Op::DropCards { cards } => cards::dropped(&ctx, &cards),
             Op::DropDevices { devices } => devices::dropped(&ctx, &devices),
@@ -166,12 +166,13 @@ impl Awaiting for Push {
             Op::Waited { waits } => seen::waited(&ctx, &waits),
             Op::RouteThrough { network, key } => through::route_through(&ctx, network, key).await,
             Op::RelaySaid { delivery } => through::relay_said(&ctx, delivery).await,
+            Op::AskOver { link } => through::ask_over(&ctx, link).await,
         }
     }
 }
 
-async fn heard(ctx: &Ctx, activity: subscriber_trait::Announcement) -> Result<(), Error> {
-    through::heard(ctx, &activity).await?;
+fn heard(ctx: &ExecCtx, activity: subscriber_trait::Announcement) -> Result<(), Error> {
+    through::heard(ctx, &activity)?;
     cards::announced(ctx, activity)
 }
 

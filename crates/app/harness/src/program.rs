@@ -563,7 +563,7 @@ impl Awaiting for Harness {
             Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::EndReadCustody { from, to } => crate::read_custody::end(&ctx, from, to).await,
             Op::Give { .. } | Op::TakeBack { .. } | Op::Covers { .. } => Ok(()),
-            Op::Attributed(change) => attributed(ctx, change).await,
+            Op::Attributed(change) => attributed(&ctx, change),
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
             Op::StreamedBatch { thread, events } => {
                 crate::streams::batch(&ctx, thread, events).await
@@ -584,7 +584,7 @@ impl Awaiting for Harness {
             } => crate::carried::carried(&ctx, thread, call, carried).await,
             Op::Announced(activity) => {
                 subscriber_trait::handed(&ctx)?;
-                crate::posted::announced(ctx, activity).await
+                crate::posted::announced(&ctx, activity)
             }
             Op::Tell {
                 resource,
@@ -596,7 +596,7 @@ impl Awaiting for Harness {
                 let agent = ctx.sender_account()?;
                 crate::owed::marked(&ctx, agent, &at, seq)
             }
-            Op::Rested { thread } => crate::resting::rested(&ctx, thread).await,
+            Op::Rested { thread } => crate::resting::rested(&ctx, thread),
             Op::Book {
                 height,
                 target,
@@ -632,6 +632,9 @@ impl Awaiting for Harness {
             Op::LetGoClosed => crate::leaving::let_go_closed(&ctx).await,
             Op::HearKept { height, place } => {
                 crate::unheard::hear_kept(&ctx, (height, place)).await
+            }
+            Op::HearOnceRead { height, place } => {
+                crate::unheard::hear_once_read(&ctx, (height, place)).await
             }
             Op::Brought {
                 waiter,

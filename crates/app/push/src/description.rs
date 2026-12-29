@@ -67,6 +67,10 @@ pub fn describe(op: &Op) -> Description {
             "Take a linked network's answer about its relay",
             vec![field("link", Value::count(delivery.to))],
         ),
+        Op::AskOver { link } => (
+            "Ask a linked network for its relay",
+            vec![field("link", Value::count(*link))],
+        ),
         Op::SendBatch { wakes, .. } => (
             "Hand the push relay a batch",
             vec![field("wakes", Value::count(wakes.len() as u64))],

@@ -48,29 +48,29 @@ pub(crate) fn watch_posts(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Error> {
+pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
     let program = activity.program().unwrap_or_default();
-    if notifications_trait::seated(&ctx).is_some_and(|seat| seat == program) {
+    if notifications_trait::seated(ctx).is_some_and(|seat| seat == program) {
         let concerns = borsh::from_slice(&activity.event)
             .map_err(|_| invalid("what concerns an account carries the notifier trait's Change"))?;
-        return crate::agents::concerned(ctx, Box::new(concerns)).await;
+        return crate::agents::concerned(ctx, Box::new(concerns));
     }
-    let of_the_keeper = messaging_trait::seated(&ctx).is_some_and(|seat| seat == program);
+    let of_the_keeper = messaging_trait::seated(ctx).is_some_and(|seat| seat == program);
     if !of_the_keeper {
         return Ok(());
     }
     if activity.kind == ACCESS_KIND {
         let changed: AccessChanged = borsh::from_slice(&activity.event)
             .map_err(|_| invalid("an access activity carries messaging's borsh AccessChanged"))?;
-        return crate::given::place_changed(&ctx, changed.resource).await;
+        return crate::given::place_changed(ctx, changed.resource);
     }
     if activity.kind != POSTED_KIND {
         return Ok(());
     }
     let posted: Posted = borsh::from_slice(&activity.event)
         .map_err(|_| invalid("a post's activity carries the messaging trait's borsh Posted"))?;
-    match passed(&ctx, posted)? {
-        Some(passed) => hear(&ctx, Unheard::Post(Box::new(passed))).await,
+    match passed(ctx, posted)? {
+        Some(passed) => hear(ctx, Unheard::Post(Box::new(passed))),
         None => Ok(()),
     }
 }

@@ -40,6 +40,18 @@ fn unheard(chain: &MockChain) -> usize {
     UNHEARD.all(&ctx).unwrap().len()
 }
 
+fn refused_deliveries(chain: &MockChain) -> Vec<String> {
+    let asked = ::subscriptions::Query::Undelivered {
+        subscriber: PROGRAM.into(),
+        page: PageRequest::every(),
+    };
+    let said = chain.query(::subscriptions::PROGRAM, &asked).unwrap();
+    let ::subscriptions::Reply::Undelivered(page) = said else {
+        panic!("{said:?}");
+    };
+    page.items.into_iter().map(|row| row.refusal).collect()
+}
+
 fn rested(world: &World) -> u64 {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     world.chain.at(3, 0);
@@ -115,6 +127,50 @@ fn a_post_whose_hearing_an_update_cut_off_while_it_waited_is_heard_once() {
     assert_eq!(heard(chain, thread, "are you there?"), 1);
     assert_eq!(unheard(chain), 0);
     assert_eq!(called(chain).len(), 1, "the model is asked");
+    assert_eq!(refused_deliveries(chain), Vec::<String>::new());
+}
+
+#[test]
+fn a_post_whose_turn_an_update_cut_off_is_heard_once_and_listed_as_refused_nowhere() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = rested(&world);
+    let asks = format!("<@{}> are you there?", world.agent);
+    world.post_owing(ADA, "general", "m2", &asks);
+    assert_eq!(called(chain).len(), 1, "its turn waits on the model");
+    updated(chain, 5);
+    chain.cancel_parked(PROGRAM);
+    resumed(chain, thread);
+    chain.at(8, 0);
+    assert_eq!(heard(chain, thread, "are you there?"), 1);
+    assert_eq!(refused_deliveries(chain), Vec::<String>::new());
+}
+
+#[test]
+fn a_place_that_is_over_closes_every_conversation_there_before_any_of_them_is_waited_for() {
+    let world = world();
+    let chain = &world.chain;
+    let opener = rested(&world);
+    room(&world, "j-a");
+    world.post_owing(ADA, "j-a", "m2", "The build goes here.");
+    let resource = ::conversations::Resource::new(chat::PROGRAM, "room", "j-a");
+    let works = [None, Some(1)].map(|root| -> u64 {
+        let place = Place::Resource {
+            resource: resource.clone(),
+            root,
+        };
+        let open = Op::OpenWork {
+            thread: opener,
+            place,
+            handoff: "Fix the build there.".into(),
+        };
+        let by = signed(&key_of(world.agent));
+        abi::decode(&chain.submit(by, PROGRAM, &open).unwrap()).unwrap()
+    });
+    let its_own = ::program::Origin::Program(resource.program.as_str().into());
+    let close = Op::CloseBound { resource };
+    chain.submit(its_own, PROGRAM, &close).unwrap();
+    assert_eq!(works.map(|work| thread_row(chain, work).closed), [true; 2]);
 }
 
 #[test]

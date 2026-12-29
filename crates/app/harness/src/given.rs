@@ -3,7 +3,7 @@
 //! back or says that nobody works there any more, and a turn there that ends with nothing left
 //! to wake it is told so once, unless the program says the work is held by something else, and again
 //! only after the conversation hears something new.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
 use messaging_trait::Resource;
 use notifier_trait::{Actor, Change, Kind, Reason, Source};
@@ -30,7 +30,7 @@ pub(crate) fn given(ctx: &ExecCtx, conversation: u64, place: &str) {
 
 /// What a report of whom an object concerns says of work: given with an assignment by an account,
 /// and taken back with it, unless the work is over, which its place itself tells.
-pub(crate) async fn reported(ctx: &Ctx, change: &Change) -> Result<(), Error> {
+pub(crate) fn reported(ctx: &ExecCtx, change: &Change) -> Result<(), Error> {
     let agent = change.recipient;
     if crate::agents::running(ctx, agent)?.is_none() {
         return Ok(());
@@ -51,7 +51,7 @@ pub(crate) async fn reported(ctx: &Ctx, change: &Change) -> Result<(), Error> {
                     agent,
                     by,
                 };
-                crate::unheard::hear(ctx, given).await
+                crate::unheard::hear(ctx, given)
             }
             None => Ok(()),
         },
@@ -67,13 +67,13 @@ pub(crate) async fn reported(ctx: &Ctx, change: &Change) -> Result<(), Error> {
 
 /// Who may read and post at a place changed: once the work there is over, the conversations bound
 /// there end with it, whoever the work was.
-pub(crate) async fn place_changed(ctx: &Ctx, named: Resource) -> Result<(), Error> {
+pub(crate) fn place_changed(ctx: &ExecCtx, named: Resource) -> Result<(), Error> {
     let resource = crate::place_names::resource(ctx, named)?;
     let Some(agent) = an_agent_there(ctx, &resource)? else {
         return Ok(());
     };
     match is_over(ctx, agent, &resource)? {
-        Some(true) => crate::agents::over(ctx, resource).await,
+        Some(true) => crate::unheard::hear(ctx, Unheard::Over { resource }),
         Some(false) | None => Ok(()),
     }
 }

@@ -30,20 +30,33 @@ pub(crate) async fn route_through(ctx: &Ctx, network: NetworkId, key: Key) -> Re
 }
 
 /// What an announcement of the program that keeps the links says to a route that waits for one.
-pub(crate) async fn heard(ctx: &Ctx, activity: &Announcement) -> Result<(), Error> {
+pub(crate) fn heard(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
     let announcer = activity.program();
     let is_a_link = activity.kind == crosspond_trait::LINKED_KIND;
     if !is_a_link || crosspond_trait::seated(ctx) != announcer {
         return Ok(());
     }
     let Known { link, network } = crosspond_trait::known(&activity.event)?;
-    let waits = |asked: &RouteAsked| asked.network == network && asked.stands == Asking::ForALink;
-    let Some(asked) = ASKED.get(ctx)?.filter(waits) else {
+    if waiting(ctx)?.is_some_and(|asked| asked.network == network) {
+        let asks = Op::AskOver { link };
+        ctx.emit(&ctx.env().program, &asks, program::Reply::None);
+    }
+    Ok(())
+}
+
+pub(crate) async fn ask_over(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
+    ctx.sent_by(&ctx.env().program)?;
+    let Some(RouteAsked { network, key, .. }) = waiting(ctx)? else {
         return Ok(());
     };
-    let stands = ask(ctx, link, asked.key).await;
-    keep(ctx, network, asked.key, stands);
+    let stands = ask(ctx, link, key).await;
+    keep(ctx, network, key, stands);
     Ok(())
+}
+
+fn waiting(ctx: &QueryCtx) -> Result<Option<RouteAsked>, Error> {
+    let asked = ASKED.get(ctx)?;
+    Ok(asked.filter(|asked| asked.stands == Asking::ForALink))
 }
 
 pub(crate) async fn relay_said(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {

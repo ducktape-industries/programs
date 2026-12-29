@@ -1265,6 +1265,11 @@
               "Op__RelaySaid"
             ],
             [
+              19,
+              "AskOver",
+              "Op__AskOver"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1280,6 +1285,21 @@
           "fields": {
             "unnamed_fields": [
               "Announcement"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
             ]
           }
         }

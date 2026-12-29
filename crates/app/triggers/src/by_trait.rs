@@ -1,9 +1,7 @@
 //! What the other programs of the network ask triggers by a trait: of one time a trigger was met as a thing
 //! people talk about, to hear that a figure was read, and which figure of its own shows that some trigger is
 //! judged no more. Its notices are worded by who keeps them.
-use std::future::{Future, ready};
-
-use ::program::{Ctx, Error, ExecCtx, QueryCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use figures_trait::{Definition, Figures, Of, Own, Source, Takes, Tongue, Unit};
 use resource_trait::{Access, Described, Resources, What};
 use sentence::say;
@@ -35,11 +33,8 @@ fn heard(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
 }
 
 impl Subscriber for Triggers {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        ready(heard(ctx, &activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        heard(ctx, &activity)
     }
 }
 

@@ -449,6 +449,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Hear what was kept for an agent at block {height}"),
             vec![field("height", Value::count(*height))],
         ),
+        Op::HearOnceRead { height, .. } => (
+            format!("Read the files that what was kept for an agent at block {height} is heard by"),
+            vec![field("height", Value::count(*height))],
+        ),
         Op::Brought { brought, .. } => (
             format!(
                 "What came of call {} to {}",

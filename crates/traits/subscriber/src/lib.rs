@@ -1,13 +1,10 @@
 //! The `subscriber` trait: hearing what happened at another program's resources. A program that asks
 //! the `subscriptions` role to be told of an address implements it, and is handed each activity
 //! announced there.
-use std::future::Future;
-
 use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::awaiting::Root;
 use program::within::Nothing;
-use program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized};
+use program::{Error, ExecCtx, QueryCtx, unauthorized};
 
 program::within!("subscriber", of_an_address);
 
@@ -58,19 +55,15 @@ pub enum Op {
 pub type Query = Nothing;
 pub type Reply = Nothing;
 
+/// Takes down what it heard and waits for nothing: what takes longer goes on in an op of its own.
 pub trait Subscriber {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static;
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error>;
 }
 
-pub fn take<S: Subscriber>(ctx: &Ctx, op: Op) -> Root {
+pub fn take<S: Subscriber>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    handed(ctx)?;
     let Op::Heard(activity) = op;
-    match handed(ctx) {
-        Ok(()) => Box::pin(S::heard(ctx, activity)),
-        Err(refused) => Box::pin(std::future::ready(Err(refused))),
-    }
+    S::heard(ctx, activity)
 }
 
 pub fn answer<S: Subscriber>(_: &QueryCtx, query: Query) -> Result<Reply, Error> {

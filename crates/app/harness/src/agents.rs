@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
-    BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, code, not_found, unauthorized,
+    BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, all, code, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -441,10 +441,11 @@ pub(crate) async fn close_bound(ctx: &Ctx, resource: Resource) -> Result<(), Err
     if crate::gate::from_its_program(ctx, &resource)? {
         return over(ctx, resource).await;
     }
-    for id in crate::conversations::bound_in_resource(ctx, &resource)? {
-        close(ctx, id).await?;
+    let bound = crate::conversations::bound_in_resource(ctx, &resource)?;
+    for id in &bound {
+        closes(ctx, &thread(ctx, *id)?)?;
     }
-    Ok(())
+    shut_each(ctx, bound).await
 }
 
 pub(crate) async fn over(ctx: &Ctx, resource: Resource) -> Result<(), Error> {
@@ -453,12 +454,13 @@ pub(crate) async fn over(ctx: &Ctx, resource: Resource) -> Result<(), Error> {
         root: None,
     };
     crate::given::ended(ctx, &place.key())?;
+    let mut ending = Vec::new();
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
         if !crate::given::goes_on_after(ctx, id, &resource)? {
-            shut(ctx, id).await?;
+            ending.push(id);
         }
     }
-    Ok(())
+    shut_each(ctx, ending).await
 }
 
 pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -466,18 +468,54 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if row.closed {
         return Ok(());
     }
-    if !crate::gate::sent_by_agent(ctx, row.agent) {
-        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
-    }
+    closes(ctx, &row)?;
     shut(ctx, id).await
 }
 
-// a closed conversation withdraws the model call it waits on, and its turn ends once that call
-// answers withdrawn
+fn closes(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
+    match crate::gate::sent_by_agent(ctx, row.agent) {
+        true => Ok(()),
+        false => crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run),
+    }
+}
+
 pub(crate) async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    shut_each(ctx, vec![id]).await
+}
+
+async fn shut_each(ctx: &Ctx, ids: Vec<u64>) -> Result<(), Error> {
+    let mut shut = Vec::new();
+    for id in ids {
+        shut.extend(shut_down(ctx, id)?);
+    }
+    let ended = all(shut.into_iter().map(|one| one.wound_down(ctx))).await;
+    ended.into_iter().collect()
+}
+
+/// A conversation closed already, whose turn has yet to end.
+struct Shut {
+    id: u64,
+    was_asking: bool,
+    told: Option<u64>,
+}
+
+impl Shut {
+    async fn wound_down(self, ctx: &Ctx) -> Result<(), Error> {
+        if self.was_asking {
+            crate::resume::withdraw(ctx, self.id).await?;
+        }
+        converse(ctx, self.id).await;
+        if let Some(told) = self.told {
+            converse(ctx, told).await;
+        }
+        Ok(())
+    }
+}
+
+fn shut_down(ctx: &ExecCtx, id: u64) -> Result<Option<Shut>, Error> {
     let mut thread = thread(ctx, id)?;
     if thread.closed {
-        return Ok(());
+        return Ok(None);
     }
     let told = crate::conversations::work_closed(ctx, &thread)?;
     crate::conversations::vacate(ctx, &thread)?;
@@ -489,19 +527,16 @@ pub(crate) async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::given::shut(ctx, thread.id)?;
     crate::owed::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
-    let asking = thread.asking != crate::Asking::Idle;
-    if !asking {
+    let was_asking = thread.asking != crate::Asking::Idle;
+    if !was_asking {
         crate::turns::let_go(ctx, &mut thread)?;
     }
     THREADS.put(ctx, &id, &thread);
-    if asking {
-        crate::resume::withdraw(ctx, id).await?;
-    }
-    converse(ctx, id).await;
-    if let Some(told) = told {
-        converse(ctx, told).await;
-    }
-    Ok(())
+    Ok(Some(Shut {
+        id,
+        was_asking,
+        told,
+    }))
 }
 
 pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -1066,24 +1101,24 @@ fn named_by_notice(
     }))
 }
 
-pub(crate) async fn attributed(ctx: Ctx, change: Box<Change>) -> Result<(), Error> {
-    let seat = notifications_trait::seated(&ctx);
+pub(crate) fn attributed(ctx: &ExecCtx, change: Box<Change>) -> Result<(), Error> {
+    let seat = notifications_trait::seated(ctx);
     let from_the_role = seat.is_some_and(|seat| ctx.sent_by(&seat).is_ok());
     if !from_the_role {
         return Err(unauthorized(
             "only the program at the notifications role delivers a change",
         ));
     }
-    concerned(ctx, change).await
+    concerned(ctx, change)
 }
 
 /// Hears of a change that concerns an account, from the program at the notifications role.
-pub(crate) async fn concerned(ctx: Ctx, change: Box<Change>) -> Result<(), Error> {
-    crate::given::reported(&ctx, &change).await?;
-    if heeded(&ctx, &change)?.is_none() {
+pub(crate) fn concerned(ctx: &ExecCtx, change: Box<Change>) -> Result<(), Error> {
+    crate::given::reported(ctx, &change)?;
+    if heeded(ctx, &change)?.is_none() {
         return Ok(());
     }
-    crate::unheard::hear(&ctx, crate::unheard::Unheard::Change(change)).await
+    crate::unheard::hear(ctx, crate::unheard::Unheard::Change(change))
 }
 
 pub(crate) async fn changed(ctx: &Ctx, change: Change) -> Result<(), Error> {

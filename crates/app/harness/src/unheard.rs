@@ -1,10 +1,9 @@
-//! What an agent is to hear and nobody tells it twice (a change, a post, work it was given, that it
-//! has room for more), kept while the files its hearing reads are taken. An update of harness that
-//! cuts that run off leaves it to the new code (`cut_off.rs`). It is heard in a frame of its own
-//! (`Op::HearKept`), so a refusal there undoes the hearing and not that it was let go.
+//! What an agent is to hear and nobody tells it twice: taken down for whoever brings it, then heard
+//! in a run of its own (`Op::HearKept`), once the files that hearing reads are here
+//! (`Op::HearOnceRead`). An update that cuts that wait off leaves it to the new code (`cut_off.rs`).
 use std::collections::BTreeSet;
 
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, all};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use messaging_trait::Resource;
@@ -14,11 +13,12 @@ use store::Map;
 use crate::posted::Passed;
 use crate::{Op, copies};
 
-// the block it was kept at and its place there, which no other row ever takes
+/// The block it was kept at and its place among those kept there.
 type At = (u64, u64);
 
 pub(crate) const UNHEARD: Map<At, Unheard> = Map::new("unheard/");
 
+/// What was taken down, by what it tells.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Unheard {
     Change(Box<Change>),
@@ -31,6 +31,9 @@ pub enum Unheard {
     Rest {
         thread: u64,
     },
+    Over {
+        resource: Resource,
+    },
 }
 
 impl Unheard {
@@ -42,6 +45,7 @@ impl Unheard {
             Unheard::Rest { thread } => {
                 BTreeSet::from([crate::agents::thread(ctx, *thread)?.agent])
             }
+            Unheard::Over { .. } => BTreeSet::new(),
         })
     }
 
@@ -70,19 +74,19 @@ impl Unheard {
                 Ok(())
             }
             Unheard::Rest { thread } => crate::at_work::rested(ctx, thread),
+            Unheard::Over { resource } => crate::agents::over(ctx, resource).await,
         }
     }
 }
 
-pub(crate) async fn hear(ctx: &Ctx, what: Unheard) -> Result<(), Error> {
-    let files = what.files(ctx)?;
-    if copies::unread(ctx, files.iter().cloned())?.is_empty() {
-        return what.reach(ctx).await;
-    }
-    // before it is kept, so that only the code after this one takes it as left
-    crate::cut_off::switched(ctx).await?;
-    let at = keep(ctx, &what)?;
-    once_taken(ctx, at, files).await;
+pub(crate) fn hear(ctx: &ExecCtx, what: Unheard) -> Result<(), Error> {
+    let unread = copies::unread(ctx, what.files(ctx)?)?;
+    let (height, place) = keep(ctx, &what)?;
+    let run = match unread.is_empty() {
+        true => Op::HearKept { height, place },
+        false => Op::HearOnceRead { height, place },
+    };
+    ctx.emit(&ctx.env().program, &run, Reply::None);
     Ok(())
 }
 
@@ -92,6 +96,17 @@ fn keep(ctx: &ExecCtx, what: &Unheard) -> Result<At, Error> {
     let at = (height, here.last().map_or(0, |((_, place), _)| place + 1));
     UNHEARD.put(ctx, &at, what);
     Ok(at)
+}
+
+pub(crate) async fn hear_once_read(ctx: &Ctx, at: At) -> Result<(), Error> {
+    ctx.sent_by(&ctx.env().program)?;
+    let Some(what) = UNHEARD.get(ctx, &at)? else {
+        return Ok(());
+    };
+    let files = what.files(ctx)?;
+    crate::cut_off::switched(ctx).await?;
+    once_taken(ctx, at, files).await;
+    Ok(())
 }
 
 // a refusal of this run after its wait would leave the row for a later update to hear again, so

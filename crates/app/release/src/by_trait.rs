@@ -1,19 +1,14 @@
 //! What other programs of the network ask release by a trait: to hear of what happened at an address it
 //! subscribed to, and what it tells people reads as.
-use ::program::{Ctx, Error, QueryCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use notifier_trait::{Change, Drawn};
-use std::future::Future;
-
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::program::Release;
 
 impl Subscriber for Release {
-    fn heard(
-        ctx: &Ctx,
-        activity: Announcement,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(crate::rules::announced(ctx, &activity))
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        crate::rules::announced(ctx, &activity)
     }
 }
 
