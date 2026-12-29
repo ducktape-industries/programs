@@ -158,6 +158,32 @@ fn heard_to_speak(chain: &MockChain, versions: Option<&[Version]>) {
     };
 }
 
+fn ported(chain: &MockChain, from: Vec<LinkId>) {
+    let port = role::Op::Port {
+        role: messaging_role(),
+        from,
+    };
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain.submit(vote, crosspond::PROGRAM, &port).unwrap();
+}
+
+fn let_in_by_the_door(chain: &MockChain) {
+    let key = store::Map::<LinkId, Vec<String>>::new("joined-roles/").key(&LINK);
+    let rows = &mut chain.host(crosspond::PROGRAM).borrow_mut().state;
+    rows.insert(key, abi::encode(&vec![messaging_role()]));
+}
+
+fn opened_by(chain: &MockChain) -> Option<role::OpenedBy> {
+    let asked = role::Query::OpenedBy {
+        link: LINK,
+        role: messaging_role(),
+    };
+    match chain.query(crosspond::PROGRAM, &asked).unwrap() {
+        role::Reply::OpenedBy(opened_by) => opened_by,
+        other => panic!("OpenedBy answers what opened the role, not {other:?}"),
+    }
+}
+
 fn handed(via: Option<&str>, op: &Wire) -> Delivered {
     let envelope = Envelope {
         version: *Wire::VERSIONS.last().expect("messaging has a version"),
@@ -995,9 +1021,81 @@ fn a_direct_room_with_a_person_there_takes_nothing_in_the_clear_from_either_side
     assert_eq!(code_of(by_an_account_alone), code::UNAUTHORIZED);
 }
 
+fn is_open(chain: &MockChain, channel_id: &str) -> bool {
+    let key = crate::state::CHANNELS.key(&channel_id.to_owned());
+    chain.host(crate::PROGRAM).borrow().state.contains_key(&key)
+}
+
+#[test]
+fn a_network_the_door_let_in_has_the_shared_room_and_opens_no_direct_one() {
+    let chain = chain();
+    let_in_by_the_door(&chain);
+    assert_eq!(opened_by(&chain), Some(role::OpenedBy::Door));
+    let dm = crate::foreign_dm_channel_id(2, 18, LINK);
+    let ask_for_keys = Wire::News {
+        room: dm.clone(),
+        news: conversations::News::Asked { package: None },
+    };
+    let refusals = [
+        afar(&chain, CHIEF, &from_afar(&dm, "c1", "hi Bo")),
+        their_chat(&chain, &ask_for_keys),
+    ];
+    for refused in refusals {
+        let refused = refused.expect_err("no direct room opens from there");
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        for said in ["from there yet", "the room the two networks share", "Port"] {
+            assert!(refused.message.contains(said), "{refused:?}");
+        }
+    }
+    assert!(!is_open(&chain, &dm));
+    assert!(!held(&chain, &copy_id(LINK, "c1")));
+
+    let pond = crate::pond_channel_id(LINK);
+    afar(&chain, CHIEF, &pond_post("w1", "anyone here?")).unwrap();
+    assert!(lands_in(&by_id(&chain, &copy_id(LINK, "w1")), &pond));
+    write(&chain, ADA, &post(&pond, "a1", "yes", None)).unwrap();
+    let packets = outbound(&chain);
+    let [answer] = packets.as_slice() else {
+        panic!("one answer sends one packet, not {}", packets.len());
+    };
+    assert_eq!(room_there(answer), crate::pond_channel_id(THERE_LINK));
+}
+
+#[test]
+fn a_direct_room_opened_here_takes_the_answers_of_a_network_the_door_let_in() {
+    let chain = chain();
+    let_in_by_the_door(&chain);
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &foreign_dm(CHIEF))
+        .unwrap();
+    let with_ada = crate::foreign_dm_channel_id(1, 18, LINK);
+    afar(&chain, CHIEF, &from_afar(&with_ada, "c1", "hi Ada")).unwrap();
+    assert!(lands_in(&by_id(&chain, &copy_id(LINK, "c1")), &with_ada));
+    let with_bo = crate::foreign_dm_channel_id(2, 18, LINK);
+    let to_bo = afar(&chain, CHIEF, &from_afar(&with_bo, "c2", "hi Bo"));
+    assert_eq!(code_of(to_bo), code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_network_named_for_messaging_opens_direct_rooms_until_its_name_is_taken_off() {
+    let chain = chain();
+    let_in_by_the_door(&chain);
+    ported(&chain, vec![LINK]);
+    let with_bo = crate::foreign_dm_channel_id(2, 18, LINK);
+    afar(&chain, CHIEF, &from_afar(&with_bo, "c1", "hi Bo")).unwrap();
+    ported(&chain, Vec::new());
+    assert_eq!(opened_by(&chain), Some(role::OpenedBy::Door));
+    afar(&chain, CHIEF, &from_afar(&with_bo, "c2", "still here?")).unwrap();
+    assert!(lands_in(&by_id(&chain, &copy_id(LINK, "c2")), &with_bo));
+    let with_ada = crate::foreign_dm_channel_id(1, 18, LINK);
+    let to_ada = afar(&chain, CHIEF, &from_afar(&with_ada, "c3", "hi Ada"));
+    assert_eq!(code_of(to_ada), code::UNAUTHORIZED);
+}
+
 #[test]
 fn the_first_write_from_another_network_opens_the_direct_room_here() {
     let chain = chain();
+    ported(&chain, vec![LINK]);
     let dm = crate::foreign_dm_channel_id(2, 18, LINK);
     afar(&chain, CHIEF, &from_afar(&dm, "c1", "hi Bo")).unwrap();
     let row = by_id(&chain, &copy_id(LINK, "c1"));
@@ -1934,6 +2032,7 @@ fn two_files_of_one_name_in_one_write_each_land_at_a_path_of_their_own() {
 #[test]
 fn a_file_in_a_direct_room_with_a_user_there_lands_in_that_rooms_files() {
     let chain = chain();
+    ported(&chain, vec![LINK]);
     let dm = crate::foreign_dm_channel_id(2, 18, LINK);
     let (block, file) = their_file();
     let chunk = file.chunks[0].clone();

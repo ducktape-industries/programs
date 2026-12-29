@@ -118,6 +118,7 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Untold", 44),
     ("Called", 45),
     ("LinkedAs", 46),
+    ("OpenedBy", 47),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
@@ -158,6 +159,7 @@ const LIVE_REPLIES: &[(&str, i64)] = &[
     ("EveryLink", 40),
     ("Reaching", 41),
     ("Called", 42),
+    ("OpenedBy", 43),
 ];
 
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {

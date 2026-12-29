@@ -3323,6 +3323,68 @@
       }
     ],
     [
+      "OpenedBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "OpenedBy__Name"
+            ],
+            [
+              1,
+              "Door",
+              "OpenedBy__Door"
+            ],
+            [
+              2,
+              "Program",
+              "OpenedBy__Program"
+            ],
+            [
+              255,
+              "Other",
+              "OpenedBy__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "OpenedBy__Door",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OpenedBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OpenedBy__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OpenedBy__Program",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Option<Accepted>",
       {
         "enum": {
@@ -3537,6 +3599,26 @@
               1,
               "Some",
               "Link"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<OpenedBy>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "OpenedBy"
             ]
           ]
         }
@@ -4239,6 +4321,11 @@
               46,
               "LinkedAs",
               "Query__LinkedAs"
+            ],
+            [
+              47,
+              "OpenedBy",
+              "Query__OpenedBy"
             ]
           ]
         }
@@ -4651,6 +4738,25 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OpenedBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "role",
+                "String"
               ]
             ]
           }
@@ -5269,6 +5375,11 @@
               42,
               "Called",
               "Reply__Called"
+            ],
+            [
+              43,
+              "OpenedBy",
+              "Reply__OpenedBy"
             ]
           ]
         }
@@ -5582,6 +5693,18 @@
                 "next",
                 "Option<BlobId>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OpenedBy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<OpenedBy>"
             ]
           }
         }

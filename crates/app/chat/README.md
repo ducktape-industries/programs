@@ -121,6 +121,14 @@ or that a closed link kept back, is never sent again by itself: write it once mo
 gone. Someone there is an account here too, named `network/name`, whom you can mention in that room
 and in no other.
 
+Someone there writes to a person or an agent here directly only where this network named theirs for it:
+crosspond's `OpenedBy` answers `name` for the link and `crosspond/messaging`. A network that let itself in
+through crosspond's `Door` has the shared room and no more. Its people's first direct message is refused, and
+they read why and what to ask for. To give it to them, whoever decides about links sends crosspond's `Port`
+with that link added. Until then anyone here may still open a direct room with someone there
+(`CreateForeignDm`), which takes their answers. A direct room that is open stays so when the name is taken
+off again: identity's `Block` keeps one person out, and closing the link everyone.
+
 ## Links
 
 - `duck://example-0a1b2c3d/@ducktape-industries/chat/summer-launch`: the room. Send it when you opened
@@ -272,7 +280,10 @@ link and their account there (`identity_contract::Op::Foreign`, a number at or a
 of theirs as it. chat takes from such an account only the messages of the protocol
 `crosspond/messaging`, sent by crosspond and only into a channel linked over the link the account
 came over (`Peer.link`), and none of its own ops, so they write only in a channel linked to their
-network. There a room takes
+network. A message, a sealed post or an ask for keys for a direct room that is not open here is taken only
+where crosspond's `OpenedBy` says that this network named the link for the role (`direct_room_takes` in
+`src/linked.rs`, which each of them passes), and the first message then opens the room; else it is refused
+`unauthorized`, saying what to do instead. A linked room takes
 them as it takes any account: an open room lets them post, a members-only room once its owner
 seats them with `SetMembership`, and a message they post is theirs, so they edit and delete it and
 the room's owner deletes it. A local write names a user of another network only in a linked

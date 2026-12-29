@@ -100,6 +100,7 @@ impl Program for Heard {
             | role::Query::Hosts { .. }
             | role::Query::EveryLink { .. }
             | role::Query::Reaching { .. }
+            | role::Query::OpenedBy { .. }
             | role::Query::Untold { .. }
             | role::Query::Takes { .. } => {
                 return Err(Error::new(code::UNSUPPORTED, "not here"));

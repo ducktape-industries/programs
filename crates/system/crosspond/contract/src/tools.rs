@@ -160,7 +160,7 @@ impl Described for Ops {
             ),
             op(
                 "Port",
-                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write to each other), crosspond/release (apps and their updates), crosspond/forge-sync (mirrors of repositories), or any other role programs' Roles names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list, so read Ported first and keep its links; an empty one shuts the role to all. It opens this side alone: the other network opens its own. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for a closed link, and for shutting a link out of such a role.",
+                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write in the shared room, and to people and agents here directly, which the Door alone doesn't give), crosspond/release (apps and their updates), crosspond/forge-sync (mirrors of repositories), or any other role programs' Roles names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list, so read Ported first and keep its links; an empty one shuts the role to all. It opens this side alone: the other network opens its own. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for a closed link, and for shutting a link out of such a role.",
                 Op::Port {
                     role: "crosspond/messaging".into(),
                     from: vec![LINK],
@@ -279,7 +279,7 @@ impl Described for Ops {
             ),
             op(
                 "Door",
-                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets, as Port gives them: crosspond/messaging alone lets its people write to people here. welcome, null for none, is the start of an op of the program that fills welcome.role, which crosspond sends with the new link's number added. {\"door\": null} shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Whoever decides about links (Holder), or the validators' vote.",
+                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging from the door is the one room the two networks share: its people write to nobody here directly until a Port names their link for the role too. welcome, null for none, is the start of an op of the program that fills welcome.role, which crosspond sends with the new link's number added. {\"door\": null} shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Door {
                     door: Some(Door {
                         roles: vec!["crosspond/messaging".into()],
@@ -759,7 +759,7 @@ impl Described for Queries {
             ),
             query(
                 "Ported",
-                "The roles opened with Port, each with its whole list of links: read it before you send Port, which replaces that list. A role that came with the Door or that takes every link stands only in Links' roles. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
+                "The roles opened with Port, each with its whole list of links: read it before you send Port, which replaces that list. A role that came with the Door or that takes every link stands only in Links' roles, and OpenedBy tells which. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Ported {
                     after: None,
                     limit: Some(8),
@@ -1019,6 +1019,14 @@ impl Described for Queries {
                     called: "harbor-5b82d975".into(),
                     after: None,
                     limit: Some(8),
+                },
+            ),
+            query(
+                "OpenedBy",
+                "What lets a linked network use one role here: name, this network named it for the role (Port, or as it opened the link); door, it came in by itself through the Door, which gives the role to every newcomer; program, the role's program takes every link (EveryLink). The first of these that holds, so name where a Port names a link the door let in. null where the role is not open to the link, the link is closed, or there is none. A program that fills a role may give a newcomer less than a network named for it: chat opens direct rooms only by name.",
+                Query::OpenedBy {
+                    link: LINK,
+                    role: "crosspond/messaging".into(),
                 },
             ),
         ]

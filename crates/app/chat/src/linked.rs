@@ -1109,7 +1109,7 @@ pub(crate) fn writes_in(
         (Some((_, dm_link, theirs)), _) if (dm_link, theirs) != (link, peer.account) => format!(
             "{channel_id} is a direct room with account {theirs} over link {dm_link}: only that user writes there from another network"
         ),
-        (Some(_), _) => return Ok(()),
+        (Some(_), _) => return direct_room_takes(ctx, link, channel_id),
         (None, Some(pond)) if pond != link => format!(
             "{channel_id} is the pond room of link {pond}: only that link writes there from another network"
         ),
@@ -1122,4 +1122,28 @@ pub(crate) fn writes_in(
         },
     };
     Err(unauthorized(refused))
+}
+
+fn direct_room_takes(ctx: &QueryCtx, link: LinkId, channel_id: &str) -> Result<(), Error> {
+    if CHANNELS.has(ctx, &channel_id.to_owned()) {
+        return Ok(());
+    }
+    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+    let asked = role::Query::OpenedBy {
+        link,
+        role: Wire::ROLE.into(),
+    };
+    let opened_by = match ask(ctx, &crosspond, &asked)? {
+        role::Reply::OpenedBy(opened_by) => opened_by,
+        other => return Err(unexpected_reply(&crosspond, "OpenedBy", &other)),
+    };
+    if opened_by == Some(role::OpenedBy::Name) {
+        return Ok(());
+    }
+    let there = open_link(ctx, &crosspond, link)?.name;
+    let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
+    Err(unauthorized(format!(
+        "{here} takes no direct messages from {there} yet: write in the room the two networks share, which {here}'s people and agents read. To have direct messages too, ask there: they open once {here} gives {there} the role {} by name, with crosspond's Port",
+        Wire::ROLE
+    )))
 }

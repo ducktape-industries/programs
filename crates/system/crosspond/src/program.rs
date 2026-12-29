@@ -216,6 +216,9 @@ impl Program for Crosspond {
                 let (links, next) = crate::called::linked_as(ctx, &called, after, limit)?;
                 Ok(Reply::Linked { links, next })
             }
+            Query::OpenedBy { link, role } => Ok(Reply::OpenedBy(crate::queries::opened_by(
+                ctx, link, &role,
+            )?)),
         }
     }
 }

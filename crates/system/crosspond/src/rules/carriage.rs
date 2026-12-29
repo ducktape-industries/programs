@@ -23,7 +23,8 @@ use crate::state::{
     TELLING, UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
-    Carriage, Carried, Carrying, EveryLink, LinkId, Relay, Stood, Version, Way, is_protocol_role,
+    Carriage, Carried, Carrying, EveryLink, LinkId, OpenedBy, Relay, Stood, Version, Way,
+    is_protocol_role,
 };
 use crate::{announced, hosts};
 use abi::BlobId;
@@ -306,11 +307,24 @@ pub(crate) fn unspoken(ctx: &ExecCtx, link: LinkId, role: String) -> Result<(), 
 }
 
 pub(crate) fn open_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, Error> {
+    Ok(opened_by(ctx, link, role)?.is_some())
+}
+
+pub(crate) fn opened_by(
+    ctx: &QueryCtx,
+    link: LinkId,
+    role: &str,
+) -> Result<Option<OpenedBy>, Error> {
     let ported = PORTS
         .get(ctx, &role.to_owned())?
         .is_some_and(|links| links.contains(&link));
-    let named = ported || joined_to(ctx, link, role)?;
-    Ok(named || to_every_link(ctx, role)?.is_some())
+    if ported {
+        return Ok(Some(OpenedBy::Name));
+    }
+    if joined_to(ctx, link, role)? {
+        return Ok(Some(OpenedBy::Door));
+    }
+    Ok(to_every_link(ctx, role)?.map(|_| OpenedBy::Program))
 }
 
 fn to_every_link(ctx: &QueryCtx, role: &str) -> Result<Option<EveryLink>, Error> {

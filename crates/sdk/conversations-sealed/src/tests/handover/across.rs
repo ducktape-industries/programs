@@ -214,7 +214,11 @@ fn linked(chain: &MockChain, home: NetworkId, other: NetworkId) {
     let held = role::Op::Hold {
         holder: role::Holder::Account(ONE),
     };
-    for vote in [open, held] {
+    let by_name = role::Op::Port {
+        role: Wire::ROLE.into(),
+        from: vec![LINK],
+    };
+    for vote in [open, held, by_name] {
         let validators = by(&MockHost::role(abi::role::VALIDATORS));
         chain.submit(validators, crosspond::PROGRAM, &vote).unwrap();
     }

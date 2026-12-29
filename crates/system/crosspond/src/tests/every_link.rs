@@ -37,6 +37,17 @@ fn takes(chain: &MockChain) -> Vec<LinkId> {
     })
 }
 
+fn opened_by(chain: &MockChain) -> Option<OpenedBy> {
+    let asked = Query::OpenedBy {
+        link: LINK,
+        role: PROTOCOL.into(),
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::OpenedBy(opened_by) => Some(opened_by),
+        _ => None,
+    })
+}
+
 fn roles_of(chain: &MockChain) -> Vec<Vec<String>> {
     let asked = Query::Links {
         after: None,
@@ -79,6 +90,7 @@ fn a_role_taken_from_every_link_opens_with_no_port_and_its_program_is_told_once(
 
     runs(&mut chain, taken_from_every_link());
     assert_eq!(takes(&chain), [LINK]);
+    assert_eq!(opened_by(&chain), Some(OpenedBy::Program));
     assert_eq!(roles_of(&chain), [[PROTOCOL.to_owned()]]);
     assert_eq!(told(&chain), ["linked None"]);
     let role = PROTOCOL.into();

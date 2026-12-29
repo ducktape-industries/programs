@@ -246,6 +246,30 @@ fn a_role_the_door_names_is_open_to_a_joined_link_as_to_a_ported_one() {
 }
 
 #[test]
+fn a_role_a_link_was_named_for_is_told_apart_from_one_the_door_gave_it() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    join(&chain, &built(Vec::new())).unwrap();
+    let opened_by = |link: LinkId, role: &str| {
+        let role = role.into();
+        let asked = Query::OpenedBy { link, role };
+        ask(&chain, &asked, |reply| match reply {
+            Reply::OpenedBy(opened_by) => Some(opened_by),
+            _ => None,
+        })
+    };
+    assert_eq!(opened_by(LINK, PORT), Some(OpenedBy::Door));
+    assert_eq!(opened_by(LINK, "crosspond/elsewhere"), None);
+    assert_eq!(opened_by(LINK + 1, PORT), None);
+    open_port(&chain, PORT, vec![LINK]);
+    assert_eq!(opened_by(LINK, PORT), Some(OpenedBy::Name));
+    open_port(&chain, PORT, Vec::new());
+    assert_eq!(opened_by(LINK, PORT), Some(OpenedBy::Door));
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    assert_eq!(opened_by(LINK, PORT), None);
+}
+
+#[test]
 fn a_page_of_the_links_a_role_takes_is_empty_only_at_the_end() {
     let chain = chain();
     let [closed, unported, ported] = [(); 3]

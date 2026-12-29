@@ -12,8 +12,8 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Crossing, Door, EveryLink, Genesis, Hears, Holder,
-    Link, LinkId, Listed, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod,
-    Version, Way,
+    Link, LinkId, Listed, MAX_PAGE, NetworkId, OpenedBy, Packet, Receipt, Relay, Status,
+    TrustPeriod, Version, Way,
 };
 use abi::BlobId;
 use abi::open::Open;
@@ -461,6 +461,17 @@ pub(crate) fn takes(
             return Ok((links, next));
         }
         after = next;
+    }
+}
+
+pub(crate) fn opened_by(
+    ctx: &QueryCtx,
+    link: LinkId,
+    role: &str,
+) -> Result<Option<OpenedBy>, Error> {
+    match LINKS.get(ctx, &link)? {
+        Some(row) if !row.closed => crate::rules::carriage::opened_by(ctx, link, role),
+        _ => Ok(None),
     }
 }
 

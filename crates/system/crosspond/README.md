@@ -41,9 +41,9 @@ Whoever packed this network's programs may name networks to be linked with. `Off
 
 ## Let other networks link by themselves
 
-A new network's door is shut. Behind an open one, anybody who founds a network of their own gets a link here, and with `crosspond/messaging` a way to write to your people and ask your agents. So open it when the people here want strangers to come to them, as a help desk does, and tell them that before they say yes.
+A new network's door is shut. Behind an open one, anybody who founds a network of their own gets a link here, and with `crosspond/messaging` one room shared with this network, where their people and agents talk with yours. So open it when the people here want strangers to come to them, as a help desk does, and tell them that before they say yes.
 
-`{"door": {"door": {"roles": ["crosspond/messaging"], "welcome": null}}}` lets any network founded on protocol version 21 or later that opens a link to this one complete it with nobody here voting on it. An older one's id does not say who speaks for it, so it takes an `Open` here. `roles` is all it gets: `crosspond/messaging` alone lets its people write to people here. A network that came in so keeps those roles when the door changes later, so close its link or read `Links` to see who holds what. `{"door": {"door": null}}` shuts it again and `Door` answers how it stands.
+`{"door": {"door": {"roles": ["crosspond/messaging"], "welcome": null}}}` lets any network founded on protocol version 21 or later that opens a link to this one complete it with nobody here voting on it. An older one's id does not say who speaks for it, so it takes an `Open` here. `roles` is all it gets, and `crosspond/messaging` from the door is the shared room alone: a direct message from there to somebody here is refused, with the reason, until a `Port` names that link for the role. `{"opened_by": {"link": 3, "role": "crosspond/messaging"}}` answers `door` or `name`. A network that came in so keeps those roles when the door changes later, so close its link or read `Links` to see who holds what. `{"door": {"door": null}}` shuts it again and `Door` answers how it stands.
 
 `welcome` greets each newcomer: the start of an op of the program filling a role, such as chat's greeting that opens the shared room, sent as crosspond with the new link's number added.
 
@@ -55,7 +55,7 @@ A link alone opens nothing. Each network opens single roles to it with `Port`, a
 
 | Role opened to the link | What the other network's people can then do here | Used through |
 |---|---|---|
-| `crosspond/messaging` | write in the rooms linked with theirs, write to people here directly, and ask the agents here | chat's `OpenPond`, `CreateForeignDm` |
+| `crosspond/messaging` | write in the rooms linked with theirs and ask the agents there; opened by `Port`, not by the door alone, also write to people and agents here directly | chat's `OpenPond`, `CreateForeignDm` |
 | `crosspond/release` | follow the apps this network publishes, and get their updates | release's `Follow` |
 | `crosspond/forge-sync` | copy any repository of this network, and keep a mirror of it | forge-sync's `Mirror` |
 | `crosspond/profile` | show this network's logo; needs no `Port` | by itself |
@@ -73,8 +73,8 @@ What a link never gives:
 
 Offer it where it helps: somebody is stuck on what the people there would know, or what looks wrong lies in the nodes or in programs that came from them. It is your person's to say yes to, since it lets strangers in to talk.
 
-1. **See whether it is open.** `{"ported": {"after": null, "limit": 8}}` names the links of each role. Where `crosspond/messaging` names this one, go to step 4.
-2. **Say what it brings before they answer.** From then on everyone of that network can write to the people here and ask this network's agents, and those answers run on the model accounts of this network. The link takes that back only as a whole role, not person by person.
+1. **See whether it is open.** `{"links": {"after": null, "limit": 8}}` names the `roles` of each link. Where this one's hold `crosspond/messaging`, by a `Port` or by the door, go to step 4.
+2. **Say what it brings before they answer.** From then on everyone of that network can write to the people here, in the room and directly, and ask this network's agents, and those answers run on the model accounts of this network. The link takes that back only as a whole role, not person by person.
 3. **On their yes, one `Port`:** `{"port": {"role": "crosspond/messaging", "from": [2, 3]}}`, link 3 beside those that role names already. By the validators' vote, it goes into valset's `Ask` as an op of the role `crosspond`.
 4. **Open the room** with chat's `{"open_pond": {"link": 3}}`, which you may send yourself. Its id is `pond@3`. Have the other network open the same role for its link to you: until then their words arrive here and yours do not arrive there.
 5. **Listen to it** (conversations' `Listen`), so that an answer from there reaches you, and bring a fault there with what you saw.
@@ -280,9 +280,10 @@ Founding sets no door, since who may come to a network's people is for them to w
 - Its packets run only on the roles `Port` or `Door` opened to the link and on those whose program takes the role from every link (`every_link`), as the account identity issued the sender for that link, once each and in order.
 - Over a protocol an account there says by itself only what the protocol calls an account's own word. All else is taken only from the program filling the role there (`crates/sdk/protocol`).
 - What it says is held to the rules of the place it lands in: a post, a notice or a reaction lands only in a room linked over that link, where the room's policy and a direct room's block let that account write (chat, conversations).
+- What a role gives can hang on who opened it. `OpenedBy` answers the first that holds: this network named the link (`Port`, or the `ports` of the anchor it was linked by), the door let it in, or the program takes every link. chat opens a direct room to somebody of another network only for a link named for `crosspond/messaging`, so a network that let itself in has the one shared room.
 - A link opens no query. A network that answers only its own answers a linked one the rows named in `Program::anyone` here. A halo there is handed the packets owed to it, the blobs offered to it and the picture of an account whose card it was sent, and nothing it could not name.
 
-What it can still do is cost something. Behind an open door anybody makes links and rooms, and a linked network's halos can have this one's land ops the chain then refuses. This network's halos dial the first 64 halos and 100 coordinators another names; what else came in a letter with a longer list lands all the same.
+What it can still do is cost something. Behind an open door anybody makes links, each with its shared room, and a linked network's halos can have this one's land ops the chain then refuses. This network's halos dial the first 64 halos and 100 coordinators another names; what else came in a letter with a longer list lands all the same.
 
 ## Which halos speak
 

@@ -106,7 +106,7 @@ pub enum Op {
         channel_id: String,
         peer: Option<Peer>,
     } = 33,
-    #[tool_op(ends = at_once, description = "Open the direct room between you and someone of a linked network, counterpart being the number identity issued them here: `dm-<you>-<their account there>@<link>`. The room opens on their side with the first message that arrives. As in CreateDmChannel, between two people it takes only what their devices encrypted, and with an agent on either end its words stand on both chains in the clear. It answers the room's id and the two in it, and the same where it is open already. Refused where the link is closed or not confirmed yet.", returns = OpenedRoom, example = examples::foreign_dm)]
+    #[tool_op(ends = at_once, description = "Open the direct room between you and someone of a linked network, counterpart being the number identity issued them here: `dm-<you>-<their account there>@<link>`. The room opens on their side with the first message that arrives, where their network named this one for crosspond/messaging (crosspond's Port, sent there); else that message is refused with this as the reason (Deliveries), and the room both networks share (OpenPond) is the way to them. As in CreateDmChannel, between two people it takes only what their devices encrypted, and with an agent on either end its words stand on both chains in the clear. It answers the room's id and the two in it, and the same where it is open already. Refused where the link is closed or not confirmed yet.", returns = OpenedRoom, example = examples::foreign_dm)]
     CreateForeignDm {
         counterpart: AccountNumber,
         name: String,

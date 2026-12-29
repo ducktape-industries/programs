@@ -924,6 +924,8 @@ pub enum Query {
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 46,
+    #[ask(Reply::OpenedBy(Option<OpenedBy>))]
+    OpenedBy { link: LinkId, role: String } = 47,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1001,6 +1003,19 @@ pub enum Reply {
     EveryLink(Option<EveryLink>) = 40,
     Reaching(Option<Reaching>) = 41,
     Called(Option<String>) = 42,
+    OpenedBy(Option<OpenedBy>) = 43,
+}
+
+abi::words! {
+    /// What opened a role to a link. Of several, the first in this order.
+    pub enum OpenedBy {
+        /// This network named the link for the role: with `Port`, or in the anchor it was linked by.
+        Name = 0,
+        /// The door the other network came in through gives the role to every newcomer.
+        Door = 1,
+        /// The program that fills the role takes it from every link (`EveryLink`).
+        Program = 2,
+    }
 }
 
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code

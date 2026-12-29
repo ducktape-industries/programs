@@ -67,12 +67,7 @@ fn beside_identity() -> MockChain {
 fn arrived(packet: Packet) -> MockChain {
     Clocked::default().start(|context| async move {
         let chain = beside_identity();
-        let port = role::Op::Port {
-            role: messaging_role(),
-            from: vec![LINK],
-        };
-        let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
-        chain.submit(vote, crosspond::PROGRAM, &port).unwrap();
+        ported(&chain, vec![LINK]);
         let mut there = Network::founded(&context, "there", &SEATED, EPOCH_LENGTH).await;
         let key = commitment_key(packet.source, packet.seq);
         let row = abi::encode(&packet);
