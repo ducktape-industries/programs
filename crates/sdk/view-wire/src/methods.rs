@@ -4797,6 +4797,9 @@ pub mod refusal {
         /// The method needs a person's input (a press or a key) in the view, and
         /// there was none, or it was spent on an earlier request.
         NEEDS_GESTURE = "needs_gesture";
+        /// This host makes no such invite, however often it is asked: it holds no access info to put in
+        /// one (`invite.device`), or runs no validator of the network (`invite.create`). What may pass
+        /// has a code of its own; an older host says this one of an `invite.create` that failed once too.
         INVITE_UNSUPPORTED = "invite_unsupported";
         /// The host closed the request with no answer; written on the view's
         /// side, by the SDK.

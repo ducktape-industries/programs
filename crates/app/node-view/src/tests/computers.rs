@@ -539,7 +539,7 @@ fn valset_answers(world: &World, query: valset::Query) -> valset::Reply {
     }
 }
 
-fn agent(number: u64, name: &str, manager: u64, acts: bool) -> identity::Profile {
+pub(super) fn agent(number: u64, name: &str, manager: u64, acts: bool) -> identity::Profile {
     identity::Profile {
         number,
         name: name.into(),
@@ -822,30 +822,31 @@ fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
     assert_eq!(invites, [mine]);
 }
 
-#[test]
-fn a_line_that_cannot_be_made_says_why_and_is_made_on_a_retry() {
-    let (mut cx, _) = opens(&THIS, Vec::new());
-    cx.host()
-        .refuse::<InviteDevice>("unauthorized", "Only the app on a computer makes a line.");
-    click(&mut cx, "nodes-add-computer");
-    assert!(shows(&cx, "Only the app on a computer makes a line."));
+fn invites_a_device(cx: &TestAppContext) {
     cx.host().handle::<InviteDevice>(|()| {
         Ok(DeviceInvite {
             key: vec![5; 32],
             text: TEXT.into(),
         })
     });
-    click(&mut cx, "nodes-line-retry");
-    assert!(cx.find("nodes-line-copy").is_some());
 }
 
-#[test]
-fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_asks_here() {
-    let (mut cx, world) = opens(&THIS, Vec::new());
-    let halo = cx.host().stand::<Halo>();
-    let browser = "A browser can't make an invite.";
+fn invites_a_node(cx: &TestAppContext) {
+    cx.host().handle::<InviteCreate>(|asked| {
+        assert_eq!(asked.ttl_days, 7);
+        Ok(view::methods::Invite {
+            invite: "NODE-INVITE".into(),
+            notes: Vec::new(),
+        })
+    });
+}
+
+const BROWSER: &str = "A browser can't make an invite.";
+
+/// The app makes no device's invite, as in a browser, so the network makes the whole line.
+fn the_network_makes_the_line(cx: &TestAppContext) {
     cx.host()
-        .refuse::<InviteDevice>(view::methods::refusal::INVITE_UNSUPPORTED, browser);
+        .refuse::<InviteDevice>(view::methods::refusal::INVITE_UNSUPPORTED, BROWSER);
     cx.host().handle::<Submit<identity::Identity>>(|op| {
         let whole = identity::Op::InviteNode {
             key: None,
@@ -859,8 +860,68 @@ fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_
         };
         Ok(applied(abi::encode(&made)))
     });
+}
+
+/// That nothing says to paste a line, how often one works or whose the computer that runs it becomes.
+fn says_nothing_of_a_line(cx: &TestAppContext) -> bool {
+    let of_a_line = [
+        say!(open_terminal_on_computer_you),
+        say!(paste_this_line_on_computer_that),
+        say!(nothing_runs_on_that_computer),
+        words::works_once(false, false),
+        words::works_once(false, true),
+        words::works_once(true, false),
+        words::works_once(true, true),
+    ];
+    !of_a_line.iter().any(|words| shows(cx, words))
+}
+
+#[test]
+fn until_the_line_is_there_nothing_says_to_paste_it_or_whose_its_computer_becomes() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    cx.host().never::<InviteDevice>();
     click(&mut cx, "nodes-add-computer");
-    assert!(!shows(&cx, browser), "{:?}", cx.texts());
+    assert!(cx.find("nodes-line-making").is_some());
+    assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
+    assert!(
+        cx.find("nodes-full").is_none(),
+        "the line would push it down"
+    );
+    invites_a_device(&cx);
+    cx.host().answer_held::<InviteDevice>();
+    cx.run_until_parked();
+    assert!(shows(&cx, say!(open_terminal_on_computer_you)));
+    assert!(shows(&cx, say!(line_works_once_first_computer)));
+    assert!(cx.find("nodes-full").is_some());
+}
+
+#[test]
+fn a_line_that_cannot_be_made_says_why_and_is_made_on_a_retry() {
+    const REFUSED: &str = "Only the app on a computer makes a line.";
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    cx.host().refuse::<InviteDevice>("unauthorized", REFUSED);
+    click(&mut cx, "nodes-add-computer");
+    assert!(shows(&cx, REFUSED));
+    assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
+    assert!(shows(&cx, say!(for_computer_you_are_using)));
+    cx.host().never::<InviteDevice>();
+    click(&mut cx, "nodes-line-retry");
+    assert!(shows(&cx, REFUSED), "it stands until the answer lands");
+    assert!(cx.find("nodes-line-making").is_none());
+    invites_a_device(&cx);
+    cx.host().answer_held::<InviteDevice>();
+    cx.run_until_parked();
+    assert!(!shows(&cx, REFUSED));
+    assert!(cx.find("nodes-line-copy").is_some());
+}
+
+#[test]
+fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_asks_here() {
+    let (mut cx, world) = opens(&THIS, Vec::new());
+    let halo = cx.host().stand::<Halo>();
+    the_network_makes_the_line(&cx);
+    click(&mut cx, "nodes-add-computer");
+    assert!(!shows(&cx, BROWSER), "{:?}", cx.texts());
     assert!(shows(&cx, say!(line_works_once_and_asks)));
     assert!(!shows(&cx, say!(line_works_once_first_computer)));
     click(&mut cx, "nodes-line-copy");
@@ -899,13 +960,7 @@ fn where_no_server_leads_a_computer_here_no_line_is_made_until_the_vote_named_on
 fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
-    cx.host().handle::<InviteCreate>(|asked| {
-        assert_eq!(asked.ttl_days, 7);
-        Ok(view::methods::Invite {
-            invite: "NODE-INVITE".into(),
-            notes: Vec::new(),
-        })
-    });
+    invites_a_node(&cx);
     click(&mut cx, "nodes-add-computer");
     click(&mut cx, "nodes-full");
     assert!(
@@ -916,6 +971,8 @@ fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
         &cx,
         "A full node keeps a copy of everything in Workshop"
     ));
+    assert!(shows(&cx, say!(paste_this_line_on_computer_that)));
+    assert!(shows(&cx, say!(line_works_once_in_next)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
     world.borrow_mut().machines.push(shed());
@@ -925,18 +982,50 @@ fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
 }
 
 #[test]
-fn where_a_full_nodes_line_is_made_is_said_before_the_press_and_a_refusal_leaves_no_invite() {
+fn a_full_nodes_line_the_network_makes_says_that_its_computer_asks() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    the_network_makes_the_line(&cx);
+    invites_a_node(&cx);
+    click(&mut cx, "nodes-add-computer");
+    click(&mut cx, "nodes-full");
+    assert!(shows(&cx, say!(line_works_once_in_next_and_asks)));
+    assert!(!shows(&cx, say!(line_works_once_in_next)));
+    click(&mut cx, "nodes-line-copy");
+    assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
+}
+
+#[test]
+fn a_full_node_whose_line_this_app_cannot_make_says_where_to_add_it_and_not_to_paste_or_try_again()
+{
     let (mut cx, _) = opens(&THIS, Vec::new());
     let here = "Only the machine running this node can mint its invites.";
     cx.host().refuse::<InviteCreate>("invite_unsupported", here);
     click(&mut cx, "nodes-add-computer");
     let kept = cx.host().requests::<Submit<identity::Identity>>().len();
-    assert!(shows(&cx, say!(its_line_is_made_in)));
+    assert!(shows(&cx, &words::full_node_keeps("Workshop")));
     click(&mut cx, "nodes-full");
-    assert!(shows(&cx, say!(its_line_is_made_in)));
+    assert!(shows(&cx, say!(this_app_cant_make_its_line)));
     assert!(shows(&cx, here), "{:?}", cx.texts());
+    assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
+    assert!(cx.find("nodes-line-retry").is_none(), "it can't succeed");
     let after = cx.host().requests::<Submit<identity::Identity>>().len();
     assert_eq!(after, kept, "an invite nobody will use is not made");
+}
+
+#[test]
+fn a_full_nodes_line_refused_for_what_may_pass_is_tried_again() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    let busy = "The node could not be asked.";
+    cx.host()
+        .refuse::<InviteCreate>(view::methods::refusal::NODE_FAILED, busy);
+    click(&mut cx, "nodes-add-computer");
+    click(&mut cx, "nodes-full");
+    assert!(shows(&cx, busy), "{:?}", cx.texts());
+    assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
+    invites_a_node(&cx);
+    click(&mut cx, "nodes-line-retry");
+    click(&mut cx, "nodes-line-copy");
+    assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
 }
 
 #[test]

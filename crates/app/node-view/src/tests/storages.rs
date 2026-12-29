@@ -21,6 +21,7 @@ use view::methods::{
     NamedSubmit, Submit, Submitted,
 };
 
+use super::computers::agent;
 use super::voting::{connected_to, sheet_over, submitted};
 use super::*;
 
@@ -799,7 +800,8 @@ fn taking_out_the_last_one_says_what_stops_opening_and_one_beside_a_full_one_tha
     click(&mut cx, "nodes-storage-r2");
     click(&mut cx, "nodes-storage-out");
     assert!(cx.has_text(&words::taken_out_safe(Some("home"))));
-    assert!(cx.has_text(&words::fewer(1, 2)));
+    let fewer = "Validators will delete a file once 1 storage has it, instead of 2.";
+    assert!(cx.has_text(fewer), "{:?}", cx.texts());
     click(&mut cx, "nodes-storage-yes");
     assert_eq!(voted(&cx), [out, BlobsOp::Copies { copies: 1 }]);
 }
@@ -847,6 +849,55 @@ fn bringing_every_file_back_is_asked_first_and_shows_them_come() {
 
     let (cx, _) = shown(listing(0, 10, 4));
     assert!(cx.has_text(say!(giving_files_back)) && cx.has_text(say!(only_in_storage)));
+}
+
+/// Each of `keys` is on an account of that name, as the list of the reader's computers then has it.
+fn are_called(cx: &mut TestAppContext, keys: &[Vec<u8>], name: &str) {
+    let halo = cx.host().stand::<halo::Contract>();
+    let keys = keys.iter().map(|key| (key.clone(), 40)).collect();
+    serve_identity(cx, keys, vec![agent(40, name, 3, false)]);
+    halo.moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_storage_runs_on_the_computer_by_the_name_the_list_has_for_it() {
+    let (mut cx, _) = shown(listing(1, 10, 10));
+    are_called(&mut cx, &[node_key()], "shed");
+    let row = texts_of(&cx, "nodes-storage-r2");
+    assert!(
+        row.contains(&"Bucket (R2, S3), run by shed".into()),
+        "{row:?}"
+    );
+    click(&mut cx, "nodes-storage-r2");
+    assert_eq!(texts_of(&cx, "nodes-storage-runs-on"), ["shed"]);
+
+    let (mut cx, _) = shown(empty());
+    are_called(&mut cx, &[node_key()], "shed");
+    click(&mut cx, "nodes-storage-add");
+    assert!(texts_of(&cx, "nodes-storage-node").contains(&"shed".into()));
+}
+
+#[test]
+fn two_computers_of_one_name_are_told_by_their_keys_where_a_storage_runs() {
+    let (mut cx, _) = shown(World {
+        nodes: vec![SEED, SECOND],
+        ..listing(1, 10, 10)
+    });
+    are_called(&mut cx, &[node_key(), key_of(&SECOND)], "shed");
+    click(&mut cx, "nodes-storage-r2");
+    let key = design::short_hex(&abi::hex(&node_key()));
+    assert_eq!(
+        texts_of(&cx, "nodes-storage-runs-on"),
+        [say!(node_node, node = key)]
+    );
+}
+
+#[test]
+fn when_validators_delete_a_file_is_answered_by_a_time() {
+    let (cx, _) = shown(listing(1, 10, 10));
+    assert!(cx.has_text("When validators delete a file"));
+    assert!(texts_of(&cx, "nodes-storage-copies").contains(&"Once 1 storage has it".into()));
 }
 
 #[test]

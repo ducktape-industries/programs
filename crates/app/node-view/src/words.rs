@@ -140,7 +140,7 @@ pub(crate) fn keep_them_open(other: Option<&str>) -> String {
 pub(crate) fn fewer(left: u32, now: u32) -> String {
     match left {
         0 => say!(validators_keep_every_file_from).to_owned(),
-        left => say!(validators_will_delete_file_once, left = once(left), now),
+        left => say!(validators_will_delete_file_once, left, now),
     }
 }
 
@@ -292,16 +292,18 @@ pub(crate) fn full_node_keeps(network: &str) -> String {
     say!(it_keeps_copy_of_everything, network)
 }
 
-pub(crate) fn makes_none(refused: &Error) -> String {
-    format!(
-        "{} {}",
-        say!(its_line_is_made_in),
-        design::sentence(refused)
-    )
+pub(crate) fn full_node(network: &str) -> String {
+    say!(full_node_keeps_copy_of_everything, network)
 }
 
-pub(crate) fn full_node_line(network: &str) -> String {
-    say!(full_node_keeps_copy_of, network)
+/// How often a line works and whose the computer that runs it becomes.
+pub(crate) fn works_once(full: bool, asks: bool) -> &'static str {
+    match (full, asks) {
+        (false, false) => say!(line_works_once_first_computer),
+        (false, true) => say!(line_works_once_and_asks),
+        (true, false) => say!(line_works_once_in_next),
+        (true, true) => say!(line_works_once_in_next_and_asks),
+    }
 }
 
 pub(crate) fn runs(count: usize) -> String {

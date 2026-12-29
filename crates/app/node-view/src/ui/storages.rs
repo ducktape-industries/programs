@@ -176,6 +176,12 @@ fn stored(
         ladder,
         theme,
     ));
+    if view.reads_the_storages() {
+        let id = "nodes-storages-loading";
+        let kept = design::coming(id, say!(reading_where_files_are_kept), ladder, theme).inset();
+        let kept = kept.rows(design::Lead::Nothing, design::placeholder::ROWS);
+        return Some(section.child(kept.build()));
+    }
     match &*view.storages.kept {
         Loadable::Ready(kept) | Loadable::Reloading(kept, _) => {
             let kept = kept.as_ref()?;
@@ -189,13 +195,7 @@ fn stored(
             let retry = clicked(cx, |view, cx| view.read_storages(cx));
             Some(section.child(design::refused("nodes-storages", why, ladder, theme, retry)))
         }
-        Loadable::Idle | Loadable::Loading(_) => {
-            let id = "nodes-storages-loading";
-            let kept =
-                design::coming(id, say!(reading_where_files_are_kept), ladder, theme).inset();
-            let kept = kept.rows(design::Lead::Nothing, design::placeholder::ROWS);
-            Some(section.child(kept.build()))
-        }
+        Loadable::Idle | Loadable::Loading(_) => None,
     }
 }
 
@@ -376,21 +376,25 @@ fn state(doing: &Doing) -> Option<(&'static str, Tone)> {
     }
 }
 
-fn node_words(view: &Nodes, node: &[u8]) -> String {
+/// What the list calls a computer too: this node, or one of the reader's by its name.
+fn node_named(view: &Nodes, node: &[u8]) -> Option<String> {
     match view.stowed().is_told_by(node) {
-        true => say!(this_node_in_text).to_owned(),
-        false => say!(node_node, node = design::short_hex(&abi::hex(node))),
+        true => Some(say!(this_node_in_text).to_owned()),
+        false => view.owned()?.told_by_name(node),
     }
 }
 
+fn node_words(view: &Nodes, node: &[u8]) -> String {
+    let key = || say!(node_node, node = design::short_hex(&abi::hex(node)));
+    node_named(view, node).unwrap_or_else(key)
+}
+
 fn node_heard(view: &Nodes, node: &[u8]) -> String {
-    match view.stowed().is_told_by(node) {
-        true => say!(this_node_in_text).to_owned(),
-        false => {
-            let key = design::short_hex(&abi::hex(node));
-            say!(node_by_key, key = design::spelled(&key))
-        }
-    }
+    let key = || {
+        let key = design::short_hex(&abi::hex(node));
+        say!(node_by_key, key = design::spelled(&key))
+    };
+    node_named(view, node).unwrap_or_else(key)
 }
 
 fn whereabouts(kept: &Kept, storage: &Storage, node: String) -> String {

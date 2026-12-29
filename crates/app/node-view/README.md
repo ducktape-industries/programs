@@ -98,7 +98,11 @@ starts anything there, and both pages say so: the computer's own page then stand
 
 Once Remove or Turn away is done the page closes. One whose computer left otherwise says so, as any key's does.
 
-Add a computer (`src/computers.rs`) makes one line to paste on the other computer. It is an invite this
+Add a computer (`src/computers.rs`) makes one line to paste on the other computer. Until the line is there
+the page has only its title, for a full node what one is, and that the line is being made, or why it could
+not be and which computer needs none. What to do with the line, how often it works, whose the computer that
+runs it becomes and the way to a full node come with it: whose that computer becomes only the line's own
+answer says, and nothing that stands is pushed down. The line is an invite this
 device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
 computer runs the line first is the reader's at once and no person comes in by it. Nothing of it is this
 page's alone: `ducktape invite-computer` makes the same line, and whoever sends `InviteNode` with no key of
@@ -113,7 +117,10 @@ The computer that comes while the page is open opens by itself. The line for a f
 node's invite (`invite.create`), by which the network takes it as a member; its own halo uses the first
 one, so a full node is one of the reader's computers too. Only an app beside a validator's node is given
 one, which no view can tell before the press, so the words over it say so; it is asked for first, and a
-refusal leaves no invite behind.
+refusal leaves no invite behind. An app that makes none (`invite_unsupported`) makes none on another try
+either, so the page then says where to add the full node, with the app's own reason, and offers no Try
+again. Any other refusal does. An older app says that code of a failure that may pass too: its reason, which
+stands there, names the failure, and the same way in asks anew.
 
 ### Other computers
 
@@ -212,7 +219,9 @@ the app connects to the next.
   pass over the files from before the first storage ended (`Stowing::Done`). One storage alone says
   that losing it loses the files. A `List` other validators still vote on shows as a gathering row,
   read from valset `Waiting`.
-- The rule, Validators delete a file once…, is Never or a number of storages, up to those listed.
+- A storage's computer goes by the name the list of the reader's computers has for it, and by its key
+  where it has none there or two go by one, so the rows wait for that list.
+- When validators delete a file is Never, or once a number of storages have it, up to those listed.
   Never asks first, with what this node fetches and the room it has.
 
 Each press of the block opens a page in its place or closes one, so what was pressed is drawn no more

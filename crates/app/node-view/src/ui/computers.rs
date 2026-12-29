@@ -267,35 +267,37 @@ pub(super) fn called(view: &Nodes, accounts: &[u64]) -> Vec<String> {
     names.collect()
 }
 
-fn line(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
-    if let Loadable::Failed(refusal) = &*view.owned.read {
-        let retry = moves(None, cx, |view, cx| view.read_computers(cx));
-        let why = design::sentence(refusal);
-        let refused = design::refused("nodes-line", why, ladder, theme, retry);
-        return vec![refused.into_any_element()];
+/// Why there is no line and the way to try again. While it is tried the sentence stands as it stood.
+fn no_line(
+    why: String,
+    is_tried: bool,
+    again: Click,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    match is_tried {
+        true => design::refused_again("nodes-line", why, ladder, theme),
+        false => design::refused("nodes-line", why, ladder, theme, again),
     }
-    let (made, notes) = match &view.owned.line {
-        Line::Made { line, notes, .. } if view.owned().is_some() => (line.clone(), notes.clone()),
-        Line::Refused { why, full } => {
-            let full = *full;
-            let retry = moves(None, cx, move |view, cx| view.make_line(full, cx));
-            let refused = design::refused("nodes-line", why.clone(), ladder, theme, retry);
-            return vec![refused.into_any_element()];
-        }
-        Line::None | Line::Waits { .. } | Line::Making { .. } | Line::Made { .. } => {
-            let making = design::under_way("nodes-line-making", say!(making_line), theme);
-            return vec![making.into_any_element()];
-        }
-    };
+}
+
+/// The line as it is shown, the press that copies it whole and the wait for its computer.
+fn made(
+    view: &Nodes,
+    line: String,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> [AnyElement; 3] {
     let shown = div()
         .id("nodes-line")
         .p(design::space::MD)
         .bg(theme.surface)
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.secondary)
-        .child(drawn_short(&made));
+        .child(drawn_short(&line));
     let copies = cx.listener(move |_: &mut Nodes, _: &ClickEvent, _, cx| {
-        design::copies(made.clone(), COPY, |view: &mut Nodes| &mut view.answers, cx);
+        design::copies(line.clone(), COPY, |view: &mut Nodes| &mut view.answers, cx);
     });
     let copy = design::button(COPY, say!(copy_line), ladder, theme, copies)
         .kind(Kind::Primary)
@@ -304,13 +306,11 @@ fn line(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -
         true => say!(waiting_for_computer_it_shows_up),
         false => say!(waiting_for_computer_it_shows),
     };
-    let mut parts = vec![
+    [
         shown.into_any_element(),
         verbs([copy.into_any_element()]).into_any_element(),
         design::under_way("nodes-line-waiting", comes, theme).into_any_element(),
-    ];
-    parts.extend((notes.into_iter()).map(|note| design::quiet(note, theme).into_any_element()));
-    parts
+    ]
 }
 
 pub(super) fn adding(
@@ -321,7 +321,6 @@ pub(super) fn adding(
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     let network = network(view);
-    let full = view.owned.line.is_full();
     let title = (!one_page).then(|| head("nodes-adding-title", adding_title(view), ladder));
     let page = div().id("nodes-adding").flex().flex_col();
     let shown = meeting_view::ui::Shown {
@@ -336,28 +335,54 @@ pub(super) fn adding(
         return page.child(instead);
     }
     let quiet = |words: &'static str| design::quiet(words, theme);
-    if full {
-        let lead = design::section(theme)
-            .children(title)
-            .child(design::quiet(words::full_node_line(&network), theme))
-            .children(line(view, ladder, theme, cx));
-        let notes = design::section(theme)
-            .child(quiet(say!(nothing_runs_on_that_computer)))
-            .child(quiet(say!(line_works_once_in_next)));
-        return page.child(lead).child(notes);
+    let is_full = view.owned.line.is_full();
+    let what = is_full.then(|| design::quiet(words::full_node(&network), theme));
+    let lead = design::section(theme).children(title).children(what);
+    let needs_none = (!is_full).then(|| quiet(say!(for_computer_you_are_using)));
+    let read = &view.owned.read;
+    if let Some(refusal) = read.unread() {
+        let again = moves(None, cx, |view, cx| view.read_computers(cx));
+        let why = design::sentence(refusal);
+        let refused = no_line(why, read.is_tried(), again, ladder, theme);
+        return page.child(lead.child(refused));
     }
-    let lead = design::section(theme)
-        .children(title)
-        .child(quiet(say!(open_terminal_on_computer_you)))
-        .children(line(view, ladder, theme, cx));
-    let once = match view.owned.line.asks() {
-        true => say!(line_works_once_and_asks),
-        false => say!(line_works_once_first_computer),
+    let (line, asks, notes) = match &view.owned.line {
+        Line::Made {
+            line, asks, notes, ..
+        } if view.owned().is_some() => (line.clone(), *asks, notes),
+        Line::Refused { why, .. }
+        | Line::Making {
+            again: Some(why), ..
+        } => {
+            let is_tried = matches!(view.owned.line, Line::Making { .. });
+            let again = moves(None, cx, move |view, cx| view.make_line(is_full, cx));
+            let refused = no_line(why.clone(), is_tried, again, ladder, theme);
+            let needs_none = needs_none.map(|words| design::section(theme).child(words));
+            return page.child(lead.child(refused)).children(needs_none);
+        }
+        Line::Elsewhere { why } => {
+            let goes = say!(this_app_cant_make_its_line);
+            let goes = toned("nodes-line-elsewhere", goes, theme.foreground, ladder);
+            let lead = lead.child(design::announced(goes));
+            return page.child(lead.child(design::quiet(why.clone(), theme)));
+        }
+        Line::None | Line::Waits { .. } | Line::Making { .. } | Line::Made { .. } => {
+            let making = design::under_way("nodes-line-making", say!(making_line), theme);
+            return page.child(lead.child(making));
+        }
     };
+    let paste = match is_full {
+        true => say!(paste_this_line_on_computer_that),
+        false => say!(open_terminal_on_computer_you),
+    };
+    let lead = lead
+        .child(quiet(paste))
+        .children(made(view, line, ladder, theme, cx))
+        .children(notes.iter().map(|note| design::quiet(note.clone(), theme)));
     let notes = design::section(theme)
         .child(quiet(say!(nothing_runs_on_that_computer)))
-        .child(quiet(once))
-        .child(quiet(say!(for_computer_you_are_using)));
+        .child(quiet(words::works_once(is_full, asks)))
+        .children(needs_none);
     let above = match one_page {
         true => "nodes-picked-back",
         false => list::ADD_ROW,
@@ -371,9 +396,8 @@ pub(super) fn adding(
         ladder,
         theme,
     );
-    page.child(lead)
-        .child(notes)
-        .child(design::section(theme).child(instead))
+    let instead = (!is_full).then(|| design::section(theme).child(instead));
+    page.child(lead).child(notes).children(instead)
 }
 
 pub(super) fn adding_title(view: &Nodes) -> &'static str {

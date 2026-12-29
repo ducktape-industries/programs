@@ -208,7 +208,7 @@
     "복사됨"
   ],
   "copies_storages_have_it": [
-    "{copies} storages have it",
+    "Once {copies} storages have it",
     "스토리지 {copies}곳이 가졌을 때"
   ],
   "copy_line": [
@@ -399,9 +399,9 @@
     "full in {lasts} at that rate",
     "이 속도면 {lasts} 뒤 가득 참"
   ],
-  "full_node_keeps_copy_of": [
-    "A full node keeps a copy of everything in {network}, and can help run the network. Paste this line on a computer that stays on.",
-    "풀 노드는 {network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다. 늘 켜 두는 컴퓨터에 이 줄을 붙여 넣으세요."
+  "full_node_keeps_copy_of_everything": [
+    "A full node keeps a copy of everything in {network}, and can help run the network.",
+    "풀 노드는 {network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다."
   ],
   "give_it_name": [
     "Give it a name.",
@@ -535,10 +535,6 @@
     "Its key is on no account. Once it is a validator, nobody is asked for its votes until someone takes them on, on this page.",
     "이 컴퓨터의 키는 어느 계정에도 없습니다. 검증인이 되면, 누군가 이 화면에서 표를 맡을 때까지 아무에게도 투표를 묻지 않습니다."
   ],
-  "its_line_is_made_in": [
-    "Its line is made in the app on a computer that already runs one of the network's validators.",
-    "추가하는 줄은 이미 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 만듭니다."
-  ],
   "its_storage_and_traffic": [
     "Its storage and traffic.",
     "저장 공간과 통신량입니다."
@@ -631,6 +627,10 @@
     "The line works once, in the next 7 days. The first computer that runs it becomes yours, so give it to nobody else.",
     "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 처음 실행한 컴퓨터가 내 것이 되니 아무에게도 주지 마세요."
   ],
+  "line_works_once_in_next_and_asks": [
+    "The line works once, in the next 7 days. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
+    "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 줄을 실행한 컴퓨터는 여기에 내 컴퓨터가 되겠다고 요청합니다. 여기에 보이는 키가 그 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
+  ],
   "live_block_stream_ended": [
     "The live block stream ended",
     "실시간 블록 전송이 끝났습니다"
@@ -692,7 +692,7 @@
     "{ms}초"
   ],
   "n1_storage_has_it": [
-    "1 storage has it",
+    "Once 1 storage has it",
     "스토리지 1곳이 가졌을 때"
   ],
   "name": [
@@ -1059,6 +1059,10 @@
     "Out",
     "보냄"
   ],
+  "paste_this_line_on_computer_that": [
+    "Paste this line on a computer that stays on.",
+    "늘 켜 두는 컴퓨터에 이 줄을 붙여 넣으세요."
+  ],
   "path": [
     "Path",
     "경로"
@@ -1399,6 +1403,10 @@
     "Taking files",
     "파일을 받는 중"
   ],
+  "this_app_cant_make_its_line": [
+    "This app can't make its line. Open Nodes in the app on a computer that runs one of the network's validators, and add the full node there.",
+    "이 앱에서는 그 줄을 만들 수 없습니다. 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 ‘노드’를 열고, 거기서 풀 노드를 추가하세요."
+  ],
   "this_command": [
     "this command",
     "이 명령"
@@ -1588,8 +1596,8 @@
     "이제부터 검증인이 모든 파일을 보관합니다."
   ],
   "validators_will_delete_file_once": [
-    "Validators will delete a file once {left}, instead of {now}.",
-    "검증인이 파일을 지우는 때가 바뀝니다: {now} → {left}."
+    "Validators will delete a file once {left, plural, one {# storage has it} other {# storages have it}}, instead of {now}.",
+    "검증인이 파일을 지우는 때가 바뀝니다: 스토리지 {now}곳이 가졌을 때 → {left}곳이 가졌을 때."
   ],
   "value_at_height": [
     "{value} at {height, number}",
@@ -1684,7 +1692,7 @@
     "내가 허락하는 것"
   ],
   "when_validators_delete_file": [
-    "Validators delete a file once",
+    "When validators delete a file",
     "검증인이 파일을 지우는 때"
   ],
   "who_has_every_file_so": [

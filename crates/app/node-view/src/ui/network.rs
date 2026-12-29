@@ -42,7 +42,7 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
         .child(summary(ladder, theme, cx))
         .child(pulse::strip(ladder, theme, cx))
         .children(storages::block(view, ladder, theme, cx));
-    if !is_answered(&view.storages.kept) {
+    if view.reads_the_storages() {
         return div().child(above);
     }
     let above = above.child(history(ladder, theme, cx));

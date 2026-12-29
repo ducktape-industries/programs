@@ -14,7 +14,7 @@ use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice, refusal};
 use view::prelude::*;
 
 use crate::whom::Picking;
-use crate::{Nodes, Pick, words};
+use crate::{Nodes, Pick};
 
 const FULL_NODE_DAYS: u64 = 7;
 
@@ -61,6 +61,8 @@ pub(crate) enum Line {
     },
     Making {
         full: bool,
+        /// Why it could not be made before, while a person has it tried again.
+        again: Option<String>,
         _made: Task<()>,
     },
     Made {
@@ -72,6 +74,10 @@ pub(crate) enum Line {
     },
     Refused {
         full: bool,
+        why: String,
+    },
+    /// A full node's line, which this app has no way to make, and why in the app's own words.
+    Elsewhere {
         why: String,
     },
 }
@@ -137,15 +143,12 @@ impl Line {
     pub(crate) fn is_full(&self) -> bool {
         match self {
             Line::None => false,
+            Line::Elsewhere { .. } => true,
             Line::Waits { full }
             | Line::Making { full, .. }
             | Line::Made { full, .. }
             | Line::Refused { full, .. } => *full,
         }
-    }
-
-    pub(crate) fn asks(&self) -> bool {
-        matches!(self, Line::Made { asks: true, .. })
     }
 }
 
@@ -175,6 +178,14 @@ impl Read {
         let keys = self.keys();
         let mut others = keys.iter().filter(|other| *other != key);
         others.any(|other| self.name(other) == name)
+    }
+
+    /// The name of the reader's computer that `key` is of, its node's too, where no other of theirs
+    /// goes by it.
+    pub(crate) fn told_by_name(&self, key: &[u8]) -> Option<String> {
+        let own = self.own(key)?;
+        let is_named = self.names.iter().any(|(named, _)| *named == own);
+        (is_named & !self.shares_its_name(&own)).then(|| self.name(&own))
     }
 
     pub(crate) fn day(&self, key: &[u8]) -> Option<&str> {
@@ -318,19 +329,33 @@ struct Made {
     notes: Vec<String>,
 }
 
-async fn line(host: Host, full: bool) -> Result<Made, String> {
+enum Unmade {
+    Refused(String),
+    Elsewhere(String),
+}
+
+/// An app that is not beside a validator's node makes no node's invite, however often it is asked.
+fn no_node_invite(refused: Error) -> Unmade {
+    let why = design::sentence(&refused);
+    match refused.code == refusal::INVITE_UNSUPPORTED {
+        true => Unmade::Elsewhere(why),
+        false => Unmade::Refused(why),
+    }
+}
+
+async fn line(host: Host, full: bool) -> Result<Made, Unmade> {
     if !full {
         return Ok(Made {
-            invite: invite(&host).await?,
+            invite: invite(&host).await.map_err(Unmade::Refused)?,
             notes: Vec::new(),
         });
     }
     let node = host.ask::<InviteCreate>(CreateInvite {
         ttl_days: FULL_NODE_DAYS,
     });
-    let node = node.await.map_err(|refused| words::makes_none(&refused))?;
+    let node = node.await.map_err(no_node_invite)?;
     let notes = node.notes.iter().map(design::sentence).collect();
-    let mut invite = invite(&host).await?;
+    let mut invite = invite(&host).await.map_err(Unmade::Refused)?;
     invite.line = format!("{} '{}'", invite.line, node.invite);
     Ok(Made { invite, notes })
 }
@@ -414,7 +439,9 @@ impl Nodes {
         self.choose(Pick::Adding, cx);
         let stands = match &self.owned.line {
             Line::Making { full: made, .. } | Line::Made { full: made, .. } => *made == full,
-            Line::None | Line::Waits { .. } | Line::Refused { .. } => false,
+            Line::None | Line::Waits { .. } | Line::Refused { .. } | Line::Elsewhere { .. } => {
+                false
+            }
         };
         if !stands {
             self.owned.line = Line::Waits { full };
@@ -424,6 +451,14 @@ impl Nodes {
 
     pub(crate) fn make_line(&mut self, full: bool, cx: &mut Context<Self>) {
         self.answers.rest();
+        let again = match &self.owned.line {
+            Line::Refused { why, .. } => Some(why.clone()),
+            Line::None
+            | Line::Waits { .. }
+            | Line::Making { .. }
+            | Line::Made { .. }
+            | Line::Elsewhere { .. } => None,
+        };
         let made = cx.hear(line(cx.host(), full), move |view, made, cx| {
             let before = view.owned().map(Read::keys);
             view.owned.line = match made {
@@ -434,11 +469,16 @@ impl Nodes {
                     notes,
                     before,
                 },
-                Err(why) => Line::Refused { full, why },
+                Err(Unmade::Refused(why)) => Line::Refused { full, why },
+                Err(Unmade::Elsewhere(why)) => Line::Elsewhere { why },
             };
             cx.notify();
         });
-        self.owned.line = Line::Making { full, _made: made };
+        self.owned.line = Line::Making {
+            full,
+            again,
+            _made: made,
+        };
         cx.notify();
     }
 

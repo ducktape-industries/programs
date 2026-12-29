@@ -335,6 +335,14 @@ impl Nodes {
         !(is_answered(&self.nodes) & self.tip().is_answered())
     }
 
+    /// Whether where files are kept is still being read. The row of a storage names the computer it
+    /// runs on, one of the reader's as their list does, so storages wait for that list.
+    pub(crate) fn reads_the_storages(&self) -> bool {
+        let has_rows = self.kept().is_some_and(|kept| !kept.each.is_empty());
+        let may_name = has_rows & self.storages.reader.is_some();
+        !is_answered(&self.storages.kept) | (may_name & !is_answered(&self.owned.read))
+    }
+
     pub(crate) fn member(&self, key: &[u8]) -> Option<&Node> {
         self.nodes.ready()?.iter().find(|node| node.is(key))
     }
