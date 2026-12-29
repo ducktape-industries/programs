@@ -1,4 +1,5 @@
 //! Call membership, private admission, and the starts and arrivals on their way.
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use huddle_contract::Lent;
@@ -120,10 +121,11 @@ pub(crate) struct Call {
     /// Everyone else in the room, by account: in while their microphone
     /// track is up.
     pub(crate) people: BTreeMap<u64, Person>,
-    /// Everyone whose camera's track is up, in the room or not yet: the
-    /// room lists tracks in no set order, so a camera heard before its
-    /// microphone still shows once its person is in.
-    pub(crate) cameras: BTreeSet<u64>,
+    /// Everyone whose camera's track is up, in the room or not yet, with
+    /// what their picture's piece last told: the room lists tracks in no set
+    /// order, so a camera heard before its microphone still shows once its
+    /// person is in, and goes on while that microphone is opened anew.
+    pub(crate) cameras: BTreeMap<u64, MediaState>,
     pub(crate) screens: BTreeMap<u64, Watched>,
     pub(crate) sounds: BTreeMap<u64, MediaState>,
     pub(crate) key_held_to_talk: Option<Keystroke>,
@@ -188,8 +190,6 @@ pub(crate) struct Person {
     /// What their voice's piece last told: whether they speak, and how its
     /// track stands.
     pub(crate) voice: MediaState,
-    /// What their picture's piece last told.
-    pub(crate) picture: MediaState,
 }
 
 /// You at the door of a call you were not asked into: which, whose, and where you stand, followed
@@ -253,7 +253,7 @@ impl Call {
     fn piece(&mut self, who: u64, piece: Piece) -> Option<&mut MediaState> {
         match piece {
             Piece::Voice => Some(&mut self.people.get_mut(&who)?.voice),
-            Piece::Picture => Some(&mut self.people.get_mut(&who)?.picture),
+            Piece::Picture => self.cameras.get_mut(&who),
             Piece::Screen => Some(&mut self.screens.get_mut(&who)?.told),
             Piece::Sound => self.sounds.get_mut(&who),
             Piece::Agent => Some(&mut self.voices.get_mut(&who)?.heard),
@@ -288,7 +288,7 @@ impl Call {
         Self {
             id,
             people: BTreeMap::new(),
-            cameras: BTreeSet::new(),
+            cameras: BTreeMap::new(),
             screens: BTreeMap::new(),
             sounds: BTreeMap::new(),
             key_held_to_talk: None,
@@ -1543,18 +1543,20 @@ impl Huddle {
             self.titles_the_room(cx);
         } else if announce.name == huddle_contract::camera_track(who) {
             match announce.up {
-                true => call.cameras.insert(who),
-                false => call.cameras.remove(&who),
-            };
-            if let Some(person) = call.people.get_mut(&who) {
-                // a picture placed anew starts over
-                person.picture = MediaState::default();
+                true => {
+                    call.cameras.entry(who).or_default();
+                }
+                false => {
+                    call.cameras.remove(&who);
+                }
             }
         } else if announce.name == huddle_contract::screen_track(who) {
             match announce.up {
                 true => {
-                    call.screens.insert(who, Watched::default());
-                    call.moves(who, Move::Shares);
+                    if let Entry::Vacant(shared) = call.screens.entry(who) {
+                        shared.insert(Watched::default());
+                        call.moves(who, Move::Shares);
+                    }
                 }
                 false => {
                     if call.screens.remove(&who).is_some() {
@@ -1565,9 +1567,13 @@ impl Huddle {
             }
         } else if announce.name == huddle_contract::sound_track(who) {
             match announce.up {
-                true => call.sounds.insert(who, MediaState::default()),
-                false => call.sounds.remove(&who),
-            };
+                true => {
+                    call.sounds.entry(who).or_default();
+                }
+                false => {
+                    call.sounds.remove(&who);
+                }
+            }
         } else if announce.name == huddle_contract::voice_track(who) {
             let since = self.ticks;
             let heard = MediaState::default();

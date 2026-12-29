@@ -315,19 +315,16 @@ pub(crate) fn tile(
     theme: &Theme,
 ) -> Stateful<Div> {
     let person = view.call.as_ref().and_then(|call| call.people.get(&who));
-    let camera = view
-        .call
-        .as_ref()
-        .is_some_and(|call| call.cameras.contains(&who));
+    let camera = view.call.as_ref().and_then(|call| call.cameras.get(&who));
     let speaking = person.is_some_and(|person| person.voice.speaking);
-    let shown = camera && person.is_some_and(|person| unseen(&person.picture).is_none());
+    let shown = person.is_some() && camera.is_some_and(|told| unseen(told).is_none());
     let name = view.name(who);
     let wearer = view.accounts.faces().of(who);
     let track = |name: String| {
         let room = view.call.as_ref().map(|call| call.id.clone())?;
         Some(LiveTrack { room, name })
     };
-    let picture = track(huddle_contract::camera_track(who)).filter(|_| camera);
+    let picture = track(huddle_contract::camera_track(who)).filter(|_| camera.is_some());
     let speaks = speaking.then(|| Speaks {
         voice: track(huddle_contract::microphone_track(who)),
     });
@@ -376,8 +373,8 @@ fn under(ladder: &Ladder, theme: &Theme) -> Div {
 pub(crate) fn missing(view: &Huddle, who: u64) -> Option<&'static str> {
     let call = view.call.as_ref()?;
     let person = call.people.get(&who)?;
-    let picture = (call.cameras.contains(&who)).then(|| unseen(&person.picture));
-    unheard(&person.voice).or(picture.flatten())
+    let picture = call.cameras.get(&who).and_then(unseen);
+    unheard(&person.voice).or(picture)
 }
 
 pub(crate) fn chip(view: &Huddle, who: u64, ladder: &Ladder) -> Div {

@@ -1357,6 +1357,29 @@ fn a_tile_says_what_of_a_person_does_not_reach_you_and_shows_their_face() {
     );
 }
 
+#[test]
+fn whoever_opens_another_microphone_is_seen_all_along() {
+    let (mut line, tracks, key) = in_adas_call(false);
+    line.tell(&key, up());
+    line.arrives(&tracks, ADA);
+    line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
+    line.tell("huddle-picture-2", up());
+    let shows_her_picture = |line: &Line| {
+        assert_eq!(line.pieces().pictures, ["cam/2"]);
+        assert!(
+            !line.cx.has_text(say!(no_picture_yet)),
+            "{:?}",
+            line.cx.texts()
+        );
+    };
+    shows_her_picture(&line);
+    line.announce(&tracks, huddle::microphone_track(ADA), ADA, false);
+    line.arrives(&tracks, ADA);
+    shows_her_picture(&line);
+    line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
+    shows_her_picture(&line);
+}
+
 /// A person's track says so in the network row until it comes through.
 #[test]
 fn a_track_not_through_yet_says_connecting() {
