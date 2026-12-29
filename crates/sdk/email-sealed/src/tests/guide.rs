@@ -2,7 +2,9 @@
 //! there as they are, and its worked example comes out here.
 use abi::{encode, hex};
 use conversations_contract::group_id;
-use email_contract::{Bound, ENVELOPE, ID, Keyring, PART, PROGRAM, Person, SCHEME};
+use email_contract::{
+    Bound, ENVELOPE, File, ID, Keyring, PART, PROGRAM, Person, SCHEME, file_weighs, words_weigh,
+};
 use mail::sealing::{KEY, Kept, RANDOM, WRAP, public_of};
 use sha2::{Digest as _, Sha256};
 
@@ -62,6 +64,19 @@ fn the_guide_says_what_every_piece_is_and_how_large() {
     says(&format!("at most {FIRST_WORDS} characters"));
     says(&format!("cut in parts of {} bytes", grouped(PART as u64)));
     says(&format!("at most {} bytes", grouped(LARGEST)));
+
+    let nothing = file_weighs(0);
+    says(&format!(
+        "{} for each of `text` and its files",
+        grouped(nothing)
+    ));
+    let [file, words] = [file_weighs(1), words_weigh(1)].map(|weighs| weighs - nothing);
+    assert_eq!(
+        [file_weighs(57), words_weigh(25)],
+        [nothing + file, nothing + words]
+    );
+    says(&format!("{file} for every 57 bytes of a file"));
+    says(&format!("{words} for every 25 bytes of `text`"));
 }
 
 #[test]
@@ -120,4 +135,9 @@ fn the_guides_example_comes_out_here() {
     says(&format!("`sealed.envelope`: `{sealed}`"));
     let parts: Vec<String> = made.parts.iter().map(|part| hex(part)).collect();
     says(&format!("part of its body: `{}`", parts.join("` `")));
+
+    let page = "<p>It is in your <b>account</b>.</p>";
+    says(&format!("Laid out as the page `{page}`"));
+    let files = encode(&vec![File::page(page.into())]);
+    says(&format!("where it had an empty one: `{}`", hex(&files)));
 }

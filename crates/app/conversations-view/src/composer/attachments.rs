@@ -463,35 +463,13 @@ mod tests {
             text,
             cursor,
             ..
-        }) = draft.paste("c/editor", "there\r\n")
+        }) = draft.field.paste("c/editor", "there\r\n")
         else {
             panic!("one edit")
         };
         let replaced = (range.range(), text.as_str(), cursor.start as usize);
         assert_eq!(replaced, (3..6, "there\n", 9));
-        assert!(draft.paste("c/editor", "").is_none());
-    }
-
-    #[test]
-    fn cells_pasted_stand_as_a_table_on_lines_of_their_own_and_in_code_as_they_are() {
-        const CELLS: &str = "Item\tPrice\r\nTape\t3\r\n";
-        const TABLE: &str = "| Item | Price |\n| --- | --- |\n| Tape | 3 |\n";
-        let pastes = |body: &str, at: usize| {
-            let draft = Draft::from_body(body, &[]);
-            host::selects(&draft.field, at..at);
-            match draft.paste("c/editor", CELLS) {
-                Some(wire::WidgetCommand::Replace { text, cursor, .. }) => {
-                    (text, cursor.start as usize)
-                }
-                other => panic!("one edit: {other:?}"),
-            }
-        };
-        assert_eq!(pastes("", 0), (TABLE.to_owned(), TABLE.len()));
-        assert_eq!(pastes("so:\n", 4), (TABLE.to_owned(), 4 + TABLE.len()));
-        let beside = format!("\n{TABLE}");
-        assert_eq!(pastes("so: this", 4), (beside, 5 + TABLE.len()));
-        let (in_code, _) = pastes("```\n\n```", 4);
-        assert_eq!(in_code, "Item\tPrice\nTape\t3\n");
+        assert!(draft.field.paste("c/editor", "").is_none());
     }
 
     #[test]

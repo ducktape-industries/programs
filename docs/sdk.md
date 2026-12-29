@@ -24,6 +24,9 @@ than writing it twice.
   blocks of its own. conversations-view reads its tables (`| … |` lines under a `|---|` row) and
   `#` headings out of a conversation's paragraphs this way (`conversations-view/src/markup.rs`) and
   links no parser.
+- **The document itself.** `Block`, `Text` and `Marks` are `crates/lib/prose`'s, which draws nothing and
+  links nothing, so what makes or reads a document with no screen takes it from there: a message's blocks
+  (`conversations_contract::document`), a mail's page (`mail::page`).
 - The crate's [README](../crates/sdk/markdown/README.md) is its contract.
 
 ## Elsewhere in the SDK
@@ -40,6 +43,9 @@ than writing it twice.
 - `view-wire`: every method a view may ask of the host (`view_wire::methods`). Its
   [README](../crates/sdk/view-wire/README.md) says what each does and what may be added.
 - `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
+- `writing-view`: the field words are written in with their formatting, Chat's composer's and a letter's: its marks
+  while they are written, the presses that format, and what Enter and a paste make of it. Its
+  [README](../crates/sdk/writing-view/README.md) says what the view around it does.
 - `proof-view`: "Encryption details": the bytes the network holds of something sealed and the public keys of who is in its conversation now, for a view that seals something.
 - `trust-view`: reporting a message or an account, blocking and suspending someone: the dialogs, their words and their ops.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id

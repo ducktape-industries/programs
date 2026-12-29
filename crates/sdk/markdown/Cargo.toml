@@ -5,8 +5,8 @@ version.workspace = true
 license.workspace = true
 publish = false
 
-# Markdown as a document every view draws the same way: the block model, the
-# highlighter, and both designs' drawing, over `view`.
+# Markdown as a document every view draws the same way: its parser and both
+# designs' drawing, over `view`.
 [features]
 # The pulldown-cmark parser (`parse`, `desktop::render`). A view that reads
 # markdown text turns it on; one that keeps blocks of its own (chat-view)
@@ -15,6 +15,8 @@ parse = ["dep:pulldown-cmark"]
 
 [dependencies]
 view = { path = "../view" }
+# the document it draws
+prose = { path = "../../lib/prose" }
 # a relative link's path segments, read as the `duck://` grammar reads them
 ducklink = { workspace = true }
 typed-link = { path = "../../lib/typed-link" }

@@ -58,7 +58,7 @@ fn unsealed(why: &Unsealed) -> String {
     match why {
         Unsealed::NoKey => say!(this_address_has_no_lock).to_owned(),
         Unsealed::NoCarrier(domain) => words::no_carrier(domain),
-        Unsealed::TooLarge => say!(these_files_are_too_large).to_owned(),
+        Unsealed::TooLarge => say!(this_letter_is_too_large).to_owned(),
         Unsealed::Shut => say!(this_device_cant_open_this_mail).to_owned(),
         Unsealed::OnItsWay => say!(this_letter_is_on_its).to_owned(),
         Unsealed::NotSealed => say!(it_could_not_be_sealed).to_owned(),

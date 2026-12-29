@@ -8,7 +8,7 @@ use email_contract::{
 };
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use mail::reading::{Read, envelope, read, top_header};
+use mail::reading::{Read, envelope, glance, top_header};
 use mail::sealing::{KEY, Kept, Mailbox, RANDOM, public_of};
 use sha2::{Digest, Sha256};
 
@@ -172,7 +172,7 @@ impl Carrier {
         let address =
             address(arrival.address).ok_or_else(|| format!("{} is no address", arrival.address))?;
         let (shown, place) = {
-            let read = read(&arrival.raw).unwrap_or_default();
+            let read = glance(&arrival.raw).unwrap_or_default();
             let sender = vouched(&read.from.address, arrival.confirmed.as_deref());
             (envelope(&read, sender), self.place(&address, &read))
         };

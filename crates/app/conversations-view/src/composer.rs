@@ -4,10 +4,7 @@
 //! `binding`.
 pub(crate) mod attachments;
 mod binding;
-mod cells;
-mod code;
 mod draft;
-mod preview;
 
 pub use attachments::{Attaching, Upload, Waiting};
 pub(crate) use binding::{

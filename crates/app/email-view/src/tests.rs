@@ -5,18 +5,21 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::Email;
+use crate::words;
 use email_contract::{
-    BODY, Carrier, File, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place,
-    Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way, What,
+    BODY, Carrier, File, Goes, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place,
+    Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way, What, file_fits,
+    letter_weighs,
 };
+use mail::page::Piece;
 use mail::sealing::{KEY, Kept, RANDOM, public_of};
 use rig::Network;
 use sha2::Digest;
 use view::design;
 use view::methods::{
-    ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostNavigate,
-    HostRandom, HostRoute, HostSession, HostVisible, HostWidget, KeyState, LinkVisit, Navigation,
-    Picked, Session, WatchKey,
+    ChainHeads, ClipboardFiles, ClipboardWrite, FilePick, FileRead, FileRelease, FileSaveBytes,
+    Head, HostBefore, HostNavigate, HostRandom, HostRoute, HostSession, HostVisible, HostWidget,
+    KeyState, LinkVisit, Navigation, Pasted, Picked, Session, WatchKey,
 };
 use view::prelude::Query as Asks;
 use view::testing::{StreamSender, TestAppContext, sweep};
@@ -36,6 +39,23 @@ const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
     \r\n\
     Hello,\r\n\
     Where do I find my invoice?\r\n";
+
+/// A picture as far as its header says it, 200 by 200.
+pub(crate) fn chart() -> File {
+    File {
+        name: "chart.gif".to_owned(),
+        content_type: "image/gif".to_owned(),
+        bytes: b"GIF89a\xc8\0\xc8\0".to_vec(),
+    }
+}
+
+pub(crate) fn pdf() -> File {
+    File {
+        name: "invoice.pdf".to_owned(),
+        content_type: "application/pdf".to_owned(),
+        bytes: vec![5; 3],
+    }
+}
 
 fn network() -> Network {
     let net = Network::new();
@@ -280,6 +300,26 @@ impl Desk {
             sealed: made.sealed,
             place: Place::default(),
         });
+    }
+
+    /// Files a person's hand holds, each read by its place among them.
+    fn holds_files(&self, files: Vec<File>) -> Vec<Picked> {
+        let picked = files.iter().zip(1..).map(|(file, number)| Picked {
+            name: file.name.clone(),
+            size: file.bytes.len() as u64,
+            file: number,
+        });
+        let picked = picked.collect();
+        let host = self.cx.host();
+        host.handle::<FileRead>(move |asked| Ok(files[asked.file as usize - 1].bytes.clone()));
+        picked
+    }
+
+    fn pastes(&mut self, field: &str, pasted: Pasted) {
+        let host = self.cx.host();
+        host.handle::<ClipboardFiles>(move |()| Ok(pasted.clone()));
+        self.cx.simulate_field_key(field, "ctrl-v");
+        self.cx.run_until_parked();
     }
 
     /// A letter as its carrier opens it.
@@ -609,32 +649,188 @@ fn an_answer_leaves_out_the_others_on_the_mail_until_its_reader_says_so() {
 fn a_picked_file_goes_out_with_its_answer_and_one_too_large_is_never_read() {
     let mut desk = Desk::with_a_mail_open();
     let host = desk.cx.host();
-    let picks = |size: u64| {
-        host.handle::<FilePick>(move |_| {
-            let name = "invoice.pdf".to_owned();
-            Ok(vec![Picked {
-                name,
-                size,
-                file: 7,
-            }])
-        });
-    };
-    host.handle::<FileRead>(|asked| Ok(vec![5; asked.len as usize]));
-    picks(LARGEST + 1);
+    let mut picked = desk.holds_files(vec![pdf()]);
+    let picks = |picked: Vec<Picked>| host.handle::<FilePick>(move |_| Ok(picked.clone()));
+    picks(vec![Picked {
+        size: LARGEST + 1,
+        ..picked[0].clone()
+    }]);
     desk.clicks("email-attach");
-    desk.sees("These files are too large: a mail takes 25 MB at most.");
+    let room = LARGEST - letter_weighs("", []);
+    desk.sees(&words::too_large(file_fits(room)));
     assert!(host.requests::<FileRead>().is_empty());
-    assert_eq!(host.requests::<FileRelease>(), [vec![7]]);
+    assert_eq!(host.requests::<FileRelease>(), [vec![1]]);
 
-    picks(3);
+    picks(std::mem::take(&mut picked));
     desk.clicks("email-attach");
+    desk.sees("invoice.pdf · 3 bytes");
     desk.clicks("email-send");
-    let sent = File {
-        name: "invoice.pdf".to_owned(),
-        content_type: "application/pdf".to_owned(),
-        bytes: vec![5; 3],
+    assert_eq!(desk.handed(2).files, [pdf()]);
+}
+
+fn page_of(letter: &Letter) -> Vec<Piece> {
+    let page = letter.files.iter().find(|file| file.goes() == Goes::Page);
+    let page = std::str::from_utf8(&page.unwrap().bytes).unwrap();
+    mail::page::read([page]).unwrap().own
+}
+
+fn said(piece: &Piece) -> String {
+    match piece {
+        Piece::Said(prose::Block::Paragraph(words)) => words.text.clone(),
+        Piece::Said(other) => panic!("{other:?}"),
+        Piece::Picture { id, .. } => id.clone(),
+    }
+}
+
+#[test]
+fn a_letter_goes_out_with_the_formatting_its_writer_gave_it() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.cx.simulate_select("email-text", 6..14);
+    desk.clicks("email-format-bold");
+    assert_eq!(
+        desk.cx.field_text("email-text").as_deref(),
+        Some("It is **attached**.")
+    );
+    desk.cx.simulate_field_key("email-text", "ctrl-enter");
+    desk.cx.run_until_parked();
+    let letter = desk.handed(2);
+    assert_eq!(letter.text, "It is attached.");
+    let page = page_of(&letter);
+    let [Piece::Said(prose::Block::Paragraph(words))] = page.as_slice() else {
+        panic!("one paragraph: {page:?}");
     };
-    assert_eq!(desk.handed(2).files, [sent]);
+    let bold = words.runs.iter().filter(|(_, marks)| marks.bold);
+    let bold: Vec<_> = bold.map(|(range, _)| &words.text[range.clone()]).collect();
+    assert_eq!(bold, ["attached"]);
+}
+
+#[test]
+fn a_pasted_picture_stands_in_the_words_and_goes_out_there() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "Look here:");
+    let files = desk.holds_files(vec![chart()]);
+    let text = String::new();
+    desk.pastes("email-text", Pasted { files, text });
+    assert!(desk.cx.find("put-picture-0").is_some());
+    desk.cx.simulate_input("email-text-1", "What do you think?");
+    desk.clicks("email-send");
+    let letter = desk.handed(2);
+    let page: Vec<String> = page_of(&letter).iter().map(said).collect();
+    assert_eq!(page, ["Look here:", "picture-1", "What do you think?"]);
+    let goes: Vec<Goes> = letter.files.iter().map(File::goes).collect();
+    assert_eq!(goes, [Goes::Page, Goes::Picture("picture-1")]);
+    assert!(
+        desk.cx.find("mail-2-own-1").is_some(),
+        "its thread draws it where it stands: {:?}",
+        desk.cx.texts()
+    );
+}
+
+#[test]
+fn the_formats_shown_are_those_of_the_field_the_caret_comes_to() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "**Look here**");
+    let files = desk.holds_files(vec![chart()]);
+    let text = String::new();
+    desk.pastes("email-text", Pasted { files, text });
+    let is_bold = |desk: &Desk| {
+        let bold = desk.cx.interactivity("email-format-bold");
+        bold.aria.toggled == Some(view::Toggled::True)
+    };
+    desk.cx.simulate_focus("email-text");
+    desk.cx.simulate_select("email-text", 2..11);
+    desk.cx.run_until_parked();
+    assert!(is_bold(&desk));
+    desk.cx.simulate_focus("email-text-1");
+    desk.cx.run_until_parked();
+    assert!(!is_bold(&desk), "nothing is written under the picture");
+}
+
+#[test]
+fn words_pasted_with_a_picture_of_them_are_pasted_as_words() {
+    let mut desk = Desk::with_a_mail_open();
+    let files = desk.holds_files(vec![chart()]);
+    let text = "Two cells".to_owned();
+    desk.pastes("email-text", Pasted { files, text });
+    assert_eq!(
+        desk.cx.field_text("email-text").as_deref(),
+        Some("Two cells")
+    );
+    assert!(desk.cx.find("put-picture-0").is_none());
+    let released = desk.cx.host().requests::<FileRelease>();
+    assert_eq!(released, [vec![1]]);
+}
+
+#[test]
+fn files_dropped_on_a_letter_stand_in_it_or_hang_under_it_and_leave_by_a_key_or_a_press() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "Look here:");
+    let files = desk.holds_files(vec![pdf(), chart()]);
+    desk.cx.simulate_file_drop("email-letter", files);
+    desk.cx.run_until_parked();
+    desk.sees("invoice.pdf · 3 bytes");
+    assert!(desk.cx.find("put-picture-0").is_some());
+    desk.cx.simulate_field_key("email-text-1", "backspace");
+    desk.cx.run_until_parked();
+    assert!(desk.cx.find("put-picture-0").is_none());
+    assert!(desk.cx.find("email-text-1").is_none());
+    desk.clicks("leave-out");
+    desk.clicks("email-send");
+    let letter = desk.handed(2);
+    assert_eq!(letter.text, "Look here:");
+    let goes: Vec<Goes> = letter.files.iter().map(File::goes).collect();
+    assert_eq!(goes, [Goes::Page]);
+}
+
+#[test]
+fn a_picture_is_picked_into_the_words_and_enter_goes_on_with_a_list() {
+    let mut desk = Desk::with_an_address();
+    desk.goes("1/new");
+    desk.cx.simulate_input("email-to", "mina@example.com");
+    desk.cx.simulate_input("email-text", "- the first");
+    desk.cx.simulate_field_key("email-text", "enter");
+    desk.cx.run_until_parked();
+    assert_eq!(
+        desk.cx.field_text("email-text").as_deref(),
+        Some("- the first\n- ")
+    );
+    let picked = desk.holds_files(vec![chart()]);
+    let host = desk.cx.host();
+    host.handle::<FilePick>(move |_| Ok(picked.clone()));
+    desk.clicks("email-picture");
+    assert!(desk.cx.find("put-picture-0").is_some());
+    desk.clicks("leave-picture-0");
+    assert!(desk.cx.find("put-picture-0").is_none());
+}
+
+#[test]
+fn a_mail_is_read_with_its_formatting_and_the_pictures_it_carries() {
+    let written = "From: Mina Park <mina@example.com>\r\n\
+        MIME-Version: 1.0\r\n\
+        Content-Type: multipart/related; boundary=b\r\n\r\n\
+        --b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+        <p>Look <b>here</b>:</p><img src=\"cid:chart@mina\" alt=\"The chart\"><p>Bye.</p>\
+        <img src=\"https://example.com/seen.gif\">\r\n\
+        --b\r\nContent-Type: image/gif; name=chart.gif\r\nContent-ID: <chart@mina>\r\n\
+        Content-Disposition: inline; filename=chart.gif\r\n\
+        Content-Transfer-Encoding: base64\r\n\r\nR0lGODlhyADIAA==\r\n--b--\r\n";
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, written);
+    desk.goes("1/1");
+    desk.sees("Look here:");
+    desk.sees("Bye.");
+    assert!(desk.cx.find("mail-1-own-1").is_some());
+    assert!(desk.cx.find("file-0").is_none(), "it hangs nowhere else");
+    let host = desk.cx.host();
+    host.handle::<FileSaveBytes>(|_| Ok(true));
+    desk.clicks("save-0");
+    let saved = host.requests::<FileSaveBytes>();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(
+        (&saved[0].name, &saved[0].bytes),
+        (&chart().name, &chart().bytes)
+    );
 }
 
 #[test]
@@ -701,15 +897,15 @@ fn a_web_address_in_a_mail_opens_as_it_is_read_and_so_does_one_it_quotes() {
     let written = "From: Mina Park <mina@example.com>\r\n\
         Content-Type: text/html; charset=utf-8\r\n\r\n\
         <p>See <a href=\"https://example.com/invoice?n=7&amp;k=2\">my invoice</a>.</p>\
-        <p>&gt; It is at HTTPS://example.org/bills.</p>";
+        <blockquote>It is at HTTPS://example.org/bills.</blockquote>";
     let mut desk = Desk::with_an_address();
     desk.comes(1, written);
     desk.goes("1/1");
-    desk.sees("See my invoice <https://example.com/invoice?n=7&k=2>.");
-    desk.cx.simulate_rich_click("mail-1-own", 0);
+    desk.sees("See my invoice example.com.");
+    desk.cx.simulate_rich_click("mail-1-own-0-0", 0);
     desk.clicks("quoted");
-    desk.sees("> It is at HTTPS://example.org/bills.");
-    desk.cx.simulate_rich_click("mail-1-quoted-0", 0);
+    desk.sees("It is at HTTPS://example.org/bills.");
+    desk.cx.simulate_rich_click("mail-1-quoted-0-0-0", 0);
     let visits = desk.cx.host().requests::<LinkVisit>();
     let opened: Vec<_> = visits.iter().map(|visit| visit.link.as_str()).collect();
     assert_eq!(
@@ -807,8 +1003,10 @@ fn every_page_fits_a_phone() {
         }
         route.send("1/1".to_owned());
         cx.run_until_parked();
-        cx.simulate_click("proof-1");
-        cx.run_until_parked();
+        for press in ["email-show-formats", "proof-1"] {
+            cx.simulate_click(press);
+            cx.run_until_parked();
+        }
     });
 }
 

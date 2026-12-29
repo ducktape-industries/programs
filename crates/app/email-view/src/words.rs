@@ -1,4 +1,5 @@
 //! What Email says.
+use view::design;
 
 pub(crate) const TO_HINT: &str = "name@example.com";
 
@@ -91,6 +92,19 @@ pub(crate) fn save_named(file: &str) -> String {
 
 pub(crate) fn leave_out_named(file: &str) -> String {
     say!(leave_file_out, file)
+}
+
+pub(crate) fn too_large(room: u64) -> String {
+    let size = design::byte_size(room);
+    say!(there_is_room_for_size, size)
+}
+
+pub(crate) fn room_for(size: &str) -> String {
+    say!(room_for_size_more, size)
+}
+
+pub(crate) fn too_large_by(size: &str) -> String {
+    say!(this_letter_is_size_too, size)
 }
 
 pub(crate) fn ending_hint(domain: &str) -> String {

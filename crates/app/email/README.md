@@ -122,6 +122,12 @@ once the plan has changed: it keeps the limit it was put up with.
 7. **See it.** Write to the address from outside, answer it from Email, and look that the answer arrives as part of the
    same conversation.
 
+A new version of email does not change the Worker: that is its owner's to put up. Where a version changes `cloudflare` or
+what `## Build a carrier` says, build the Worker from the same commit and put it up again by the first three lines of
+step 2, close to when that version goes in. Nothing is lost between the two: mail that a newer Worker hands to an older
+email waits at its sender, and a letter that a newer email hands to an older Worker goes out with what is new in it as
+attached files.
+
 ## Who sees what
 
 People ask this before they give an address to customers, so answer it as it is.
@@ -138,8 +144,9 @@ People ask this before they give an address to customers, so answer it as it is.
   under an ending is one of those from its first mail on.
 - The computer with the door opens no mail. One that was changed to cheat could give the carrier a key of its own and
   read what comes from then on, which is why step 1 says whom to trust.
-- The app shows a mail as text and fetches nothing it names, writes each link's address out after its words, and says
-  where the domain of the sender it shows does not vouch for the mail.
+- The app shows a mail with its headings, lists, tables and links and the pictures it carries, and none of its other
+  looks. It fetches nothing the mail names, says after a link's words which site it opens, opens `https` addresses alone,
+  and says where the domain of the sender it shows does not vouch for the mail.
 
 It drops no spam, keeps no copy outside the network and never forgets by itself, so an address that draws a great
 deal of mail fills the network's disks with it.
@@ -162,7 +169,15 @@ What only somebody who changes this program, or writes another carrier for it, n
 `## A client of a mailbox` is what a third client needs. The carrier kept beside it is `cloudflare/`, and email names none: whatever speaks what
 `## Build a carrier` says is one. A reader is a person because conversations seals no conversation an agent reads. The
 marks that turn the direction of writing are left out where a link's address is shown, so what opens is what is read.
-A mail of more than `LARGEST` bytes goes neither way.
+A mail of more than `LARGEST` bytes goes neither way, and a letter is counted as the mail it becomes
+(`Letter::weight`), where a file takes a third more than it does here.
+
+What a mail says is a `Page` (`crates/lib/mail/src/page.rs`): the blocks every view draws (`crates/lib/prose`), with the
+pictures the mail carries between them. One that came is read into it, a letter is written from it, and both clients
+make a letter of what its writer typed by `formatted` (`crates/sdk/email-sealed/src/formatted.rs`): words in the markup of
+a message, with the pictures between them. The view writes them in the field a message is written in
+(`crates/sdk/writing-view`), one before and one after each picture (`crates/app/email-view/src/body.rs`). `Page::drawn` is
+what a screen draws, each link with the place it leads to.
 
 ## A mailbox's key
 
@@ -296,7 +311,8 @@ for it, mail sealed to a key it lacks stays shut.
    `sealed.envelope`, which is all that a list shows, so a list fetches no body.
 3. For the body, read each blob of `sealed.body` from a node, open them in that order and join them. In a mail whose
    `way` is `In` that is the mail as it arrived, and in one that went `Out` a `Letter`. The same key opens why a
-   letter was `Refused`.
+   letter was `Refused`. What it says was written by a stranger: fetch nothing it names, show of the pictures it names
+   only those that come with it, say where each link leads, and press none whose words name another place.
 4. Once the newest mail that came was shown, send `Seen` with its number (`newest_in`), so the notice goes. Do not where it
    did not open.
 
@@ -306,7 +322,8 @@ for it, mail sealed to a key it lacks stays shut.
    `Reply-To` names, else to whoever wrote it. Its `answers` is the mail's Message-ID, and its `refers` the ones that mail
    refers to with that Message-ID after them. In a thread where no mail came yet it goes to whom the newest letter went,
    and its `answers` is none. The mail it answers is the one its writer read: another that came to the thread meanwhile
-   changes nobody it goes to.
+   changes nobody it goes to. A letter that is laid out carries its words twice, as `text` and as a page among its files
+   (`## Seal a mail`). Tell its writer while they write how much room is left, by what it weighs as a mail.
 2. Seal it to the mailbox's `key` as it stands, and its content key to `opens` of the address's domain too (`Carriers`).
 3. Put each part of the body on the network as a blob of kind `mail` (the blobs program's `Put`), then send `Send` with
    the thread it belongs to, or none for a new one. It answers the letter's number.
@@ -345,13 +362,21 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
   *what* and then zeros up to 24. The nonce is not written, since a content key seals each piece once.
 - `sealed.envelope` is an `Envelope` so sealed, at most 16,384 bytes: `person from`, the byte 0 where the domain of
   `from` vouches for it, 1 where nothing does and 2 for a letter written here, `list of person to`, `text subject`,
-  `text first_words`, at most 200 characters, and `u32 files`, how many come with it. A `person` is `text name, text
-  address`. Each text in it is cut to 1,024 bytes, and people are left off the end of `to` until it fits.
+  `text first_words`, at most 200 characters, and `u32 files`, how many hang on it, the pictures its page shows left
+  out. A `person` is `text name, text address`. Each text in it is cut to 1,024 bytes, and people are left off the end of
+  `to` until it fits.
 - The body is cut in parts of 1,048,560 bytes, each sealed into a blob of kind `mail`. Whole it is at most 26,214,400 bytes.
   The body of a mail that came is the mail byte for byte as it arrived.
 - The body of a letter is a `Letter`: `person from, list of person to, list of person cc, text subject, text text, option
   text answers, list of text refers`, then a list of files, each `text name, text content_type, bytes`. Message-IDs stand
   without their angle brackets.
+- A file of a letter whose `content_type` ends in `; cid=` and an id stands in the letter; any other hangs under it.
+  `text/html; cid=letter` is its words as a web page, named `letter.html`, and `text` says the same for whoever reads no
+  page. `image/png; cid=picture-1` is a picture that the page shows where it names `cid:picture-1`. An id is of letters,
+  digits, `-`, `_` and `.`. Whoever knows none of this shows them all as files, and loses nothing.
+- What a letter weighs is counted as the mail it becomes, and is at most 26,214,400 bytes too: 16,384 for its headers, 2,048
+  for each of `text` and its files, 78 for every 57 bytes of a file, begun ones too, and 78 for every 25 bytes of `text`
+  and of its page.
 
 ### A worked example
 
@@ -370,6 +395,8 @@ answers the mail `a1@example.com`. Its id is 32 bytes of `01` and its content ke
   `ec0b505ef8268a34dcc43a949d2f8e71d3cc9b585ebddb891dcdf5bec832576c`
 - `sealed.envelope`: `416649ec8eab425db0ce5e95d137921b50fa2f3b89198c597117463bab4f40bb6e7af000004c23ae06f469af1fa96f413ecba78b03fa0afc0511edf601dcde6c6405431d1763f90c977fbbdd3184b8edaf53cf092c37ac356a206373f7e8a0299a618852be7444c4133ec37b29ba3638f707b2b3afd7dc0faf7f62f868ce`
 - The one part of its body: `20279cf4b1233b5c050b1ea667f71811dc1cf08205f6b090f94e1e681879d197e46c282a898610fd8c5d143ae075462d7e5ceb307a32cbf92c2ea2fb64960b8360c2d61e5d6cf176cacc30c72650cae562e3176eba379b5e61a09a6c6f613b2d1c92cb2f4b33c175701458e5b4f6ac828cc733f4ae176407b685f0cd0ce1cbb609e563b1de5676047fa77eaa54af4726ccd5c25151b5f8ff1941cfe40c5d2951514cf5262be8f4cfb623`
+- Laid out as the page `<p>It is in your <b>account</b>.</p>`, the same letter ends in this list of files, where it had an empty
+  one: `010000000b0000006c65747465722e68746d6c15000000746578742f68746d6c3b206369643d6c6574746572240000003c703e497420697320696e20796f7572203c623e6163636f756e743c2f623e2e3c2f703e`
 
 ## Build a carrier
 
@@ -394,10 +421,14 @@ program, so it counts nowhere else.
 - `CameTo`: the id must be the same each time one mail is sent again and another for any other mail, and no one but
   the carrier may foretell it. The one here is a keyed hash of the address, the Message-ID, From, Date and Subject
   the writer wrote, and the body, and leaves out what servers on the way add.
+- `CameTo` counts in its envelope's `files` what hangs on the mail, and no picture its page names by `cid:`.
 - `CameTo` names a sender as confirmed only where the domain that was found to have sent the mail is the one of the
   address in `from`, since a mail may name several writers.
 - `Took`, when `POST /letter/<mail>/<attempt>` comes to the carrier's own address, from anyone. Send a letter
   only after the door answered it with the letter, and only one that is written as the address it was handed
   over for. From then on the letter is the carrier's to finish, whether or not whoever asked still waits.
+- A letter with a page goes out with both, the text for whoever reads no page (`multipart/alternative`), each picture
+  beside the page under its id as `Content-ID` (`multipart/related`), and every other file attached. The part of
+  `content_type` from `; cid=` on is for the clients here, and goes into no mail.
 - `Went`, before the answer to that request. Say `Refused` or `NotOpened` only where it is sure that nothing
   went out, and say nothing where it is not.

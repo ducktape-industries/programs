@@ -5,7 +5,7 @@
 
 /// `text` as a table with its first row for a header, where it is two rows or more of as many
 /// cells, two or more. Lines that all begin with a tab are indented words.
-pub(super) fn table(text: &str) -> Option<String> {
+pub(crate) fn table(text: &str) -> Option<String> {
     let rows = rows(text.strip_suffix('\n').unwrap_or(text));
     let columns = rows[0].len();
     let are_cells = (rows.len() > 1) & (columns > 1) & rows.iter().all(|row| row.len() == columns);

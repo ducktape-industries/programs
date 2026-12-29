@@ -1,15 +1,29 @@
-//! A mail as it arrived (RFC 5322 and MIME), read for a person: who, when and what it says as text
-//! alone, its files, and how many pictures of it stand elsewhere. Nothing in it is fetched or run.
+//! A mail as it arrived (RFC 5322 and MIME), read for a person: who, when, what it says as text and
+//! as a page, the pictures in it and its files. Nothing in it is fetched or run.
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use email_contract::{Envelope, FIRST_WORDS, File, Person, Sender};
-use mail_parser::{Address, HeaderValue, Message, MessageParser, MimeHeaders, PartType};
+use mail_parser::decoders::html::html_to_text;
+use mail_parser::{
+    Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
+};
 
-use crate::page::{self, begins};
+use crate::page::{self, Page, begins};
 
 pub const HTTPS: &str = "https://";
 /// The marks that may end a web address in a sentence; a run of more is no address.
 const MARKS_AFTER: usize = 16;
+/// The kinds of picture that are shown in a mail; one of another kind is a file of it.
+const SHOWN: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// A picture that stands in a page, under the id the page names it by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub id: String,
+    pub file: File,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Read {
@@ -25,15 +39,58 @@ pub struct Read {
     /// The Message-IDs it refers to, oldest first.
     pub refers: Vec<String>,
     pub text: String,
+    /// What it says as it is laid out; a carrier, which shows nobody a mail, reads none.
+    pub page: Page,
+    pub pictures: Vec<Picture>,
     pub files: Vec<File>,
     /// Pictures it would have had fetched from elsewhere.
     pub pictures_elsewhere: u32,
 }
 
+impl Read {
+    /// Has it say this page, and the text of it where there is none. The pictures that stand in the
+    /// page are its pictures, and any other is a file of it.
+    pub fn laid_out(mut self, page: Option<Page>) -> Read {
+        let page = page.unwrap_or_else(|| Page::of(&self.text));
+        let carried: BTreeSet<&str> = self.pictures.iter().map(|one| one.id.as_str()).collect();
+        self.page = page.carrying(&carried);
+        let named: BTreeSet<&str> = self.page.pictures().collect();
+        let (shown, unshown): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pictures)
+            .into_iter()
+            .partition(|one| named.contains(one.id.as_str()));
+        self.pictures = shown;
+        self.files.extend(unshown.into_iter().map(|one| one.file));
+        self
+    }
+
+    /// All it carries: its files, then its pictures.
+    pub fn carried(&self) -> impl Iterator<Item = &File> {
+        let pictures = self.pictures.iter().map(|one| &one.file);
+        self.files.iter().chain(pictures)
+    }
+}
+
+/// Whether a file of this type is shown where it stands in a mail.
+pub fn is_a_picture(kind: &str) -> bool {
+    SHOWN.contains(&kind)
+}
+
+/// A mail as a list and its thread's place need it, which is all a carrier does: its page is not laid
+/// out.
+pub fn glance(mail: &[u8]) -> Option<Read> {
+    MessageParser::default().parse(mail).map(glanced)
+}
+
 pub fn read(mail: &[u8]) -> Option<Read> {
     let message = MessageParser::default().parse(mail)?;
+    let page = page_of(&message);
+    Some(glanced(message).laid_out(page))
+}
+
+fn glanced(message: Message) -> Read {
     let from = message.from().map(people).unwrap_or_default();
-    Some(Read {
+    let named = named_pictures(&message);
+    let read = Read {
         from: from.into_iter().next().unwrap_or_default(),
         reply_to: message.reply_to().map(people).unwrap_or_default(),
         to: message.to().map(people).unwrap_or_default(),
@@ -44,8 +101,14 @@ pub fn read(mail: &[u8]) -> Option<Read> {
         refers: refers(&message),
         text: text(&message),
         pictures_elsewhere: pictures_elsewhere(&message),
-        files: files(message),
-    })
+        ..Read::default()
+    };
+    let (pictures, files) = files(message, named);
+    Read {
+        pictures,
+        files,
+        ..read
+    }
 }
 
 /// The topmost header of a name, which the last server that took the mail in wrote.
@@ -58,7 +121,7 @@ pub fn top_header(mail: &[u8], name: &str) -> Option<String> {
 
 /// Whether a character is drawn where it is read: no control one, and none of the marks that turn
 /// the direction of the words after them, which would draw an address or a file's name as another.
-fn stays_in_place(c: char) -> bool {
+pub(crate) fn stays_in_place(c: char) -> bool {
     let turns = matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     !(c.is_control() | turns)
 }
@@ -130,6 +193,21 @@ fn text(message: &Message) -> String {
     text
 }
 
+/// What a mail with a web page says, laid out; none for one that is text alone, or too full to be.
+fn page_of(message: &Message) -> Option<Page> {
+    let parts = message.html_body.iter();
+    let parts = parts.filter_map(|id| message.parts.get(*id as usize));
+    let is_a_page = |part: &MessagePart| matches!(part.body, PartType::Html(_));
+    if !parts.clone().any(is_a_page) {
+        return None;
+    }
+    page::read(parts.filter_map(|part| match &part.body {
+        PartType::Html(html) => Some(Cow::Borrowed(html.as_ref())),
+        PartType::Text(text) => Some(Cow::Owned(page::lines(text))),
+        _ => None,
+    }))
+}
+
 fn bytes(body: PartType) -> Vec<u8> {
     match body {
         PartType::Text(text) | PartType::Html(text) => text.into_owned().into_bytes(),
@@ -139,28 +217,38 @@ fn bytes(body: PartType) -> Vec<u8> {
     }
 }
 
-fn files(mut message: Message) -> Vec<File> {
-    let named = |part: &mut mail_parser::MessagePart, at: usize| File {
-        name: (part.attachment_name())
-            .map(file_name)
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| format!("file {}", at + 1)),
-        content_type: part.content_type().map_or_else(
-            || "application/octet-stream".to_owned(),
-            |kind| {
-                format!(
-                    "{}/{}",
-                    kind.ctype(),
-                    kind.subtype().unwrap_or("octet-stream")
-                )
-            },
-        ),
-        bytes: bytes(std::mem::take(&mut part.body)),
-    };
-    let attached = message.attachments.iter().enumerate();
-    attached
-        .filter_map(|(at, id)| Some(named(message.parts.get_mut(*id as usize)?, at)))
-        .collect()
+fn kind(part: &MessagePart) -> String {
+    let kind = part.content_type().map(|kind| {
+        let within = kind.subtype().unwrap_or("octet-stream");
+        format!("{}/{within}", kind.ctype()).to_ascii_lowercase()
+    });
+    kind.unwrap_or_else(|| "application/octet-stream".to_owned())
+}
+
+/// The pictures that stand in its page, by the ids `named` there, and its files.
+fn files(mut message: Message, mut named: BTreeSet<String>) -> (Vec<Picture>, Vec<File>) {
+    let (mut pictures, mut files) = (Vec::new(), Vec::new());
+    let attached = std::mem::take(&mut message.attachments);
+    for (at, id) in attached.into_iter().enumerate() {
+        let Some(part) = message.parts.get_mut(id as usize) else {
+            continue;
+        };
+        let content_type = kind(part);
+        let id = part.content_id().and_then(|id| named.take(id));
+        let id = id.filter(|_| is_a_picture(&content_type));
+        let name = part.attachment_name().map(file_name);
+        let name = name.filter(|name| !name.is_empty());
+        let file = File {
+            name: name.unwrap_or_else(|| format!("file {}", at + 1)),
+            content_type,
+            bytes: bytes(std::mem::take(&mut part.body)),
+        };
+        match id {
+            Some(id) => pictures.push(Picture { id, file }),
+            None => files.push(file),
+        }
+    }
+    (pictures, files)
 }
 
 /// A file's own name: no folder of the reader's computer is the sender's to name.
@@ -173,12 +261,23 @@ fn file_name(written: &str) -> String {
     }
 }
 
-fn pictures_elsewhere(message: &Message) -> u32 {
-    let pages = message.parts.iter().filter_map(|part| match &part.body {
+fn pages<'a>(message: &'a Message) -> impl Iterator<Item = &'a str> {
+    message.parts.iter().filter_map(|part| match &part.body {
         PartType::Html(html) => Some(html.as_ref()),
         _ => None,
-    });
-    pages.map(fetched_pictures).sum()
+    })
+}
+
+fn pictures_elsewhere(message: &Message) -> u32 {
+    pages(message).map(fetched_pictures).sum()
+}
+
+/// The ids by which its pages name what the mail carries.
+fn named_pictures(message: &Message) -> BTreeSet<String> {
+    let after_each = pages(message).flat_map(|html| after(html, page::CID));
+    let ends = |c: char| c.is_whitespace() | matches!(c, '"' | '\'' | '>' | ')');
+    let written = after_each.filter_map(|rest| rest.split(ends).next());
+    written.map(|id| page::named(&html_to_text(id))).collect()
 }
 
 /// What follows each place where `with` stands in `text`, in capitals or not, up to the next one.

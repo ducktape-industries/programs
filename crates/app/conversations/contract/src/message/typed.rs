@@ -29,7 +29,7 @@ pub fn typed_text(blocks: &[Block]) -> String {
         .join("\n")
 }
 
-fn typed_spans(spans: &[Span]) -> String {
+pub(crate) fn typed_spans(spans: &[Span]) -> String {
     spans
         .iter()
         .map(|span| {

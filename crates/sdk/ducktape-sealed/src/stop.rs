@@ -333,7 +333,10 @@ fn unsealed(unsealed: &Unsealed, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             f,
             "nothing carries mail for {domain}; an owner of the network connects a domain"
         ),
-        Unsealed::TooLarge => f.write_str("it takes more than 25 MB, which no mail server takes"),
+        Unsealed::TooLarge => f.write_str(
+            "it would be a mail of more than 25 MB, which no mail server takes: a file grows by a \
+             third on its way",
+        ),
         Unsealed::Shut => f.write_str("this computer does not open that letter"),
         Unsealed::OnItsWay => f.write_str(
             "that letter is on its way or went out already, and would arrive twice",

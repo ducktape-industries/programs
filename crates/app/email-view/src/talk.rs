@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use email_contract::{Envelope, Letter, Mail, MailId, MailboxId, Op, Person, ThreadId, Way};
-use email_sealed::{Answered, Held, Opens};
+use email_sealed::{Answered, Held, Opens, Says};
 use view::prelude::*;
 
 use crate::draft::Draft;
@@ -278,7 +278,8 @@ impl Talk {
         let (mail, opened) = opened.ok_or(say!(mail_you_are_answering_is))?;
         let answered = Answered::of(mail, &opened.read, from);
         let to_others = draft.goes_to(&answered.others);
-        Ok(answered.letter(from, to_others, draft.text.text(), draft.files.clone()))
+        let Says { text, files } = draft.text.goes_with(&draft.files);
+        Ok(answered.letter(from, to_others, text, files))
     }
 
     pub(crate) fn asks_to_delete(&mut self, asks: bool, cx: &mut Context<Self>) {

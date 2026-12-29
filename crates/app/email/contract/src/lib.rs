@@ -3,6 +3,7 @@
 mod carrier;
 mod discussed;
 pub mod examples;
+mod letter;
 mod sealed;
 
 pub use ::program::{AccountNumber, BlobId, Principal};
@@ -10,6 +11,7 @@ use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use carrier::*;
 pub use discussed::{MAILBOX, resource};
+pub use letter::{File, Goes, Letter, file_fits, file_weighs, letter_weighs, words_weigh};
 pub use sealed::*;
 pub use store::{PageRequest, PageResponse};
 

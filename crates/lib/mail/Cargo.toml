@@ -12,4 +12,6 @@ ducklink = { workspace = true }
 email-contract = { path = "../../app/email/contract" }
 # reads a mail as it arrived, in the character sets mail is still written in
 mail-parser = { version = "0.11.3", features = ["full_encoding"] }
+# the document a page is read into and a letter is written from
+prose = { path = "../prose" }
 seal = { path = "../seal" }

@@ -17,12 +17,14 @@ doctest = false
 [dependencies]
 abi.workspace = true
 # a mailbox's sealed conversation, which carries its key to its readers' devices
-conversations-contract = { path = "../conversations/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
 conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
 ducklink = { workspace = true }
 email-contract = { path = "../email/contract" }
 # a mailbox's key, its mails opened and its letters sealed
 email-sealed = { path = "../../sdk/email-sealed" }
+# what a paste holds: words, or files its words only name
+file-reads = { path = "../../lib/file-reads" }
 futures.workspace = true
 # whom a mailbox may be opened to: the people of this network
 identity-contract = { path = "../../system/identity/contract" }
@@ -32,10 +34,14 @@ markdown = { path = "../../sdk/markdown" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # whether the reader is one of the network's owners, who open mailboxes and say who reads them
 ownership-contract = { path = "../../system/ownership/contract" }
+# the document a mail and a letter are
+prose = { path = "../../lib/prose" }
 # what "Encryption details" shows of a mail
 proof-view = { path = "../../sdk/proof-view" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
+# the field a letter is written in, the one of a message
+writing-view = { path = "../../sdk/writing-view" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -49,6 +55,7 @@ halo = { path = "../../system/halo" }
 ownership = { path = "../../system/ownership" }
 rig = { path = "../../sdk/rig" }
 scheduler = { path = "../../system/scheduler" }
+serde_json.workspace = true
 # what "Encryption details" says a mail hashes to
 sha2.workspace = true
 valset-contract = { path = "../../system/valset/contract" }

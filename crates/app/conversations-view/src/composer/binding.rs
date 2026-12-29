@@ -2,10 +2,9 @@
 //! refusal's notice, the Restore banner and the toolbar. Every press and key goes through
 //! [`Draft::handle`], which asks the host for the edits.
 
-use super::code;
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place, pictured};
-use crate::shortcuts::MARKS;
+use crate::shortcuts::FORMATS;
 use crate::threads_open::Share;
 use crate::words;
 use conversations_contract::message::Attachment;
@@ -15,6 +14,7 @@ use view::design::Ladder;
 use view::pictures::Picture;
 use view::prelude::*;
 use view::{Deferred, Div, MouseButton, Rems, Stateful, wire};
+use writing_view::{Format, FormatButton};
 
 // What the composer hears: the host's text moved, a key it claimed went
 // down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
@@ -78,13 +78,7 @@ impl Draft {
         let tag = match event {
             Event::Changed(change) => {
                 if let Some(asked) = self.changed(&change) {
-                    let editor = format!("{key}/editor");
-                    let code::Rewrite {
-                        range,
-                        text,
-                        cursor,
-                    } = asked;
-                    window.dispatch(self.field.replace(editor, range, text, None, cursor));
+                    window.dispatch(self.field.asks(format!("{key}/editor"), asked));
                 }
                 return match self.drawn_as == Some(self.drawn(key)) {
                     true => Outcome::Unchanged,
@@ -106,54 +100,14 @@ impl Draft {
     }
 }
 
-/// Each format control: its tag, which names its icon too, and its label.
-const FORMATS: [(&str, Words); 5] = [
-    ("bold", crate::sentences::bold),
-    ("italic", crate::sentences::italic),
-    ("code", crate::sentences::code),
-    ("link", crate::sentences::link),
-    ("quote", crate::sentences::quote),
+/// The formats that stand over a selection, in this order.
+const BAR: [Format; 5] = [
+    Format::Bold,
+    Format::Italic,
+    Format::Code,
+    Format::Link,
+    Format::Quote,
 ];
-
-#[derive(IntoElement)]
-struct Mark {
-    id: ElementId,
-    tag: &'static str,
-    label: SharedString,
-    pressed: bool,
-    ladder: Ladder,
-    on_click: Option<Click>,
-}
-
-impl RenderOnce for Mark {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let (toggled, color) = match self.pressed {
-            true => (view::Toggled::True, theme.foreground),
-            false => (view::Toggled::False, theme.muted),
-        };
-        let mut mark = div()
-            .id(self.id)
-            .role(Role::Button)
-            .aria_label(self.label)
-            .aria_toggled(toggled)
-            .aria_disabled(self.on_click.is_none())
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(self.ladder.control)
-            .text_color(color)
-            .when(self.pressed, |mark| mark.bg(theme.surface_raised))
-            .child(design::icon(self.tag, self.ladder.icon));
-        if let Some(on_click) = self.on_click {
-            mark = mark
-                .hover(move |style| style.bg(theme.surface_raised).text_color(theme.foreground))
-                .focusable()
-                .on_click(on_click);
-        }
-        mark
-    }
-}
 
 /// How a composer lets its words go: a message at the arrow, an edit at Save beside its Cancel.
 pub enum Commit {
@@ -279,15 +233,15 @@ fn format_bar<V: 'static>(
     cx: &Context<V>,
     ladder: &Ladder,
 ) -> Div {
-    let pressed = draft.formats();
+    let pressed = draft.field.formats();
     let presses = presses(editable, editor_id, handle, cx);
     let mut bar = div().flex().items_center().gap(design::space::HAIR);
-    for (tag, label) in FORMATS {
-        bar = bar.child(Mark {
+    for format in BAR {
+        let tag = format.tag();
+        bar = bar.child(FormatButton {
             id: ElementId::Name(format!("{key}/{tag}").into()),
-            tag,
-            label: label.into(),
-            pressed: pressed.contains(&tag),
+            format,
+            is_pressed: pressed.contains(&format),
             ladder: *ladder,
             on_click: presses.as_ref().map(|presses| picks(presses, tag.into())),
         });
@@ -377,36 +331,29 @@ pub(crate) fn editor<V: 'static>(
 ) -> Textarea {
     let changed = handle.clone();
     let keyed = handle.clone();
-    let mut area = Textarea::new(ElementId::Name(key.to_owned().into()), &draft.field, label)
-        .quiet()
-        .caret_only()
+    let id = ElementId::Name(key.to_owned().into());
+    let mut area = writing_view::area(id, &draft.field, label)
         .placeholder(placeholder)
         .read_only(!editable)
-        .autocorrect(!draft.writes_code())
-        .autocapitalize(match draft.writes_code() {
-            true => Autocapitalize::None,
-            false => Autocapitalize::Sentences,
-        })
         .on_change(
             cx.listener(move |view, change: &wire::TextChange, window, cx| {
                 changed(view, Event::Changed(change.clone()), window, cx);
             }),
         );
     if editable {
-        let marks = MARKS.iter().flat_map(|(mark, _)| mark.claims(cx));
+        let formats = writing_view::claims(&FORMATS, cx);
         area = area
-            .claims(draft.claims(choices, touch).into_iter().chain(marks))
+            .claims(draft.claims(choices, touch).into_iter().chain(formats))
             .on_key(cx.listener(move |view, key: &KeyDownEvent, window, cx| {
                 let state = wire::keyboard::KeyState::from(&key.keystroke);
-                let mark = MARKS.iter().find(|(mark, _)| mark.is_claimed(&state, cx));
-                let event = match mark {
-                    Some((_, tag)) => Event::Action((*tag).to_owned()),
+                let event = match writing_view::pressed(&FORMATS, &state, cx) {
+                    Some(format) => Event::Action(format.tag().to_owned()),
                     None => Event::Key(state, key.is_held),
                 };
                 keyed(view, event, window, cx);
             }));
     }
-    area.w_full().whitespace_normal()
+    area
 }
 
 pub(crate) fn with_tokens(area: Textarea, tokens: Vec<(String, Div)>) -> Textarea {
@@ -537,7 +484,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         controls = controls.child(control);
     }
     controls = controls.children(pieces.tools);
-    let selects = !draft.field.selection().is_empty();
+    let selects = draft.field.selects();
     let formats = (selects & draft.note.is_empty()).then(|| {
         let theme = cx.global::<Theme>();
         format_bar(draft, key, editable, &editor_id, &handle, cx, &ladder)

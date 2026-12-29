@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-document = ["dep:markdown"]
+document = ["dep:prose"]
 
 [dependencies]
 abi = { workspace = true }
@@ -20,7 +20,8 @@ identity-contract = { path = "../../../system/identity/contract" }
 design = { path = "../../../sdk/design" }
 notifications-contract = { path = "../../attribution/contract" }
 mls-groups = { path = "../../../lib/mls-groups" }
-markdown = { path = "../../../sdk/markdown", optional = true }
+# the document a view draws a message as (`document`)
+prose = { path = "../../../lib/prose", optional = true }
 resource-path = { path = "../../../lib/resource-path" }
 sha2.workspace = true
 # `Said`, what became of a voice's words, as `Voices` answers it

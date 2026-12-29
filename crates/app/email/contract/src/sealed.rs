@@ -85,30 +85,8 @@ pub struct Envelope {
     pub to: Vec<Person>,
     pub subject: String,
     pub first_words: String,
+    /// How many files hang on it, the pictures that stand in its page left out.
     pub files: u32,
-}
-
-/// The body of a letter written here; the body of a mail that came is the mail itself, byte for
-/// byte as it arrived (RFC 5322).
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Letter {
-    pub from: Person,
-    pub to: Vec<Person>,
-    pub cc: Vec<Person>,
-    pub subject: String,
-    pub text: String,
-    /// The Message-ID it answers, without its angle brackets.
-    pub answers: Option<String>,
-    /// The Message-IDs of the thread before it, oldest first.
-    pub refers: Vec<String>,
-    pub files: Vec<File>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct File {
-    pub name: String,
-    pub content_type: String,
-    pub bytes: Vec<u8>,
 }
 
 /// What a mailbox's conversation carries, sealed to its group: every secret half its writer knows of

@@ -1,13 +1,15 @@
-//! What the field draws of the draft's markdown: a mark over each formatted run, and its
+//! What the field draws of its markdown: a mark over each formatted run, and its
 //! markup hidden while the caret is outside the run.
 use conversations_contract::message::{Markup, MarkupKind, markup};
 use std::ops::Range;
 use view::wire::{Mark, TextConceal, TextHidden, TextMark, TextToken};
 
+use crate::Format;
+
 const QUOTE_BAR: &str = "┃ ";
 const DIVIDER: &str = "────────────";
 
-/// The marks and the hidden markup of a draft's text.
+/// The marks and the hidden markup of a field's text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Look {
     pub(crate) marks: Vec<TextMark>,
@@ -114,16 +116,26 @@ fn mark_of(text: &str, run: &Markup, boxes: bool) -> Option<TextMark> {
     })
 }
 
-pub(crate) fn formats_at(text: &str, selection: Range<usize>) -> Vec<&'static str> {
+pub(crate) fn parts_at(text: &str, selection: Range<usize>) -> Range<usize> {
+    let runs = markup(text);
+    let is_within = |run: &Markup, at: usize| (run.span.start < at) & (at < run.span.end);
+    let cut = runs
+        .iter()
+        .filter(|run| is_within(run, selection.start) | is_within(run, selection.end));
+    let behind = cut.map(|run| run.span.end).max();
+    behind.map_or(selection, |end| end..end)
+}
+
+pub(crate) fn formats_at(text: &str, selection: Range<usize>) -> Vec<Format> {
     (runs_at(text, selection))
         .filter_map(|run| format_of(&run.kind))
         .collect()
 }
 
-pub(crate) fn pressed_run(text: &str, selection: Range<usize>, tag: &str) -> Option<Markup> {
-    let format = match tag {
-        "code-block" => "code",
-        tag => tag,
+pub(crate) fn pressed_run(text: &str, selection: Range<usize>, format: Format) -> Option<Markup> {
+    let format = match format {
+        Format::CodeBlock => Format::Code,
+        format => format,
     };
     runs_at(text, selection).find(|run| format_of(&run.kind) == Some(format))
 }
@@ -135,13 +147,15 @@ fn runs_at(text: &str, selection: Range<usize>) -> impl Iterator<Item = Markup> 
     })
 }
 
-fn format_of(kind: &MarkupKind) -> Option<&'static str> {
+fn format_of(kind: &MarkupKind) -> Option<Format> {
     match kind {
-        MarkupKind::Bold => Some("bold"),
-        MarkupKind::Italic => Some("italic"),
-        MarkupKind::Code | MarkupKind::CodeLine | MarkupKind::CodeBlock { .. } => Some("code"),
-        MarkupKind::Link(_) => Some("link"),
-        MarkupKind::Quote => Some("quote"),
+        MarkupKind::Bold => Some(Format::Bold),
+        MarkupKind::Italic => Some(Format::Italic),
+        MarkupKind::Code | MarkupKind::CodeLine | MarkupKind::CodeBlock { .. } => {
+            Some(Format::Code)
+        }
+        MarkupKind::Link(_) => Some(Format::Link),
+        MarkupKind::Quote => Some(Format::Quote),
         MarkupKind::Divider => None,
     }
 }
@@ -282,10 +296,13 @@ mod tests {
 
     #[test]
     fn the_pressed_formats_are_the_runs_the_caret_is_in() {
-        assert_eq!(formats_at("a **b _c_** d", 7..7), ["bold", "italic"]);
-        assert_eq!(formats_at("a **b** d", 8..8), Vec::<&str>::new());
-        let bold = pressed_run("a **b _c_** d", 4..5, "bold").map(|run| run.markers);
+        assert_eq!(
+            formats_at("a **b _c_** d", 7..7),
+            [Format::Bold, Format::Italic]
+        );
+        assert_eq!(formats_at("a **b** d", 8..8), Vec::new());
+        let bold = pressed_run("a **b _c_** d", 4..5, Format::Bold).map(|run| run.markers);
         assert_eq!(bold, Some(vec![2..4, 9..11]));
-        assert_eq!(pressed_run("a **b** d", 4..5, "italic"), None);
+        assert_eq!(pressed_run("a **b** d", 4..5, Format::Italic), None);
     }
 }

@@ -255,10 +255,8 @@ impl<N: Net> Person<N> {
         let mail = self.one(mail).await?;
         let at = self.in_mailbox(mail.mailbox, false).await?;
         let read = self.body(&at, &mail).await.map_err(Stop::Unread)?;
-        let file = number
-            .checked_sub(1)
-            .and_then(|at| read.files.into_iter().nth(at));
-        file.map(|file| file.bytes).ok_or(Stop::NoSuchFile {
+        let file = number.checked_sub(1).and_then(|at| read.carried().nth(at));
+        file.map(|file| file.bytes.clone()).ok_or(Stop::NoSuchFile {
             mail: mail.id,
             number,
         })

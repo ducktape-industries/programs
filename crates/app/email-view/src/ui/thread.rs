@@ -2,20 +2,20 @@
 //! and the box an answer is written in.
 use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
 use email_sealed::{Held, also_sent_to};
-use markdown::{Block, OnLink};
+use markdown::OnLink;
 use proof_view::ENCRYPTION_DETAILS;
 use view::design::placeholder::{Lead, ROWS};
 use view::design::{self, Tone};
-use view::picture::{fit, in_its_shape};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{Cx, Look, coming, framed, icon_button, quiet, refused, verb, write};
-use crate::opens::{Opened, Picture};
+use super::{
+    Cx, Look, coming, framed, holds_a_control, icon_button, picture_drawn, picture_with, quiet,
+    refused, verb, write,
+};
+use crate::opens::{Opened, Picture, Stretch};
 use crate::talk::{Body, Talk};
 use crate::{Email, words};
-
-const PICTURE_ROOM: (f32, f32) = (420., 320.);
 
 /// What a person outside is called: by the name they write, else by their address.
 pub(crate) fn called(person: &Person) -> String {
@@ -372,17 +372,57 @@ fn copy(view: &Email, mail: MailId, look: &Look, cx: Cx) -> AnyElement {
     design::icon_button(id, glyph, named, ladder, theme, copy).into_any_element()
 }
 
-/// A mail's words, whose web addresses open where they are pressed.
-fn said(key: String, words: &Block, look: &Look) -> AnyElement {
+/// What a mail says, its links opened where they are pressed and its pictures where they stand.
+fn said(
+    view: &Email,
+    (mail, key): (MailId, &str),
+    stretches: &[Stretch],
+    look: &Look,
+    cx: Cx,
+) -> Vec<AnyElement> {
     let Look { ladder, theme, .. } = look;
     let on_link = OnLink::new(|address: &String, _: &mut Window, cx: &mut App| {
         cx.host().open_link(address);
     });
     let plain = &mut markdown::as_code;
-    match ladder.touch {
-        true => markdown::phone::block(&key, words, &on_link, plain, ladder, theme),
-        false => markdown::desktop::block(&key, words, theme, &on_link, plain),
+    let drawn = stretches.iter().enumerate().map(|(at, stretch)| {
+        let key = format!("mail-{mail}-{key}-{at}");
+        match stretch {
+            Stretch::Said(blocks) => match ladder.touch {
+                true => markdown::phone::markdown(&key, blocks, &on_link, plain, ladder, theme),
+                false => markdown::desktop::render_blocks(&key, blocks, theme, &on_link, plain),
+            },
+            Stretch::Pictured {
+                file,
+                words,
+                picture,
+            } => pictured(view, (mail, *file), (key, words, picture), look, cx),
+        }
+    });
+    drawn.collect()
+}
+
+/// A picture that stands in a mail, with a press that saves it where it is no mere sign.
+fn pictured(
+    view: &Email,
+    (mail, file): (MailId, usize),
+    (id, words, picture): (String, &str, &Picture),
+    look: &Look,
+    cx: Cx,
+) -> AnyElement {
+    if !holds_a_control(picture) {
+        return picture_drawn(id, words, picture).into_any_element();
     }
+    let save = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.save(mail, file, cx);
+    });
+    let named = match words.is_empty() {
+        true => say!(save_picture).to_owned(),
+        false => words::save_named(words),
+    };
+    let save = icon_button(format!("save-{file}"), "download", named, look, save);
+    let save = save.enabled(view.out.is_none());
+    picture_with((id, words, picture), save, look).into_any_element()
 }
 
 fn opened_body(
@@ -408,16 +448,16 @@ fn opened_body(
         let left_out = words::pictures_left_out(read.pictures_elsewhere);
         parts.push(quiet(left_out, look).into_any_element());
     }
-    parts.push(match &opened.own {
-        None => quiet(say!(this_mail_has_no_text), look).into_any_element(),
-        Some(own) => said(format!("mail-{id}-own"), own, look),
-    });
+    if opened.own.is_empty() {
+        parts.push(quiet(say!(this_mail_has_no_text), look).into_any_element());
+    }
+    parts.extend(said(view, (id, "own"), &opened.own, look, cx));
     let mut presses = Vec::new();
     if look.ladder.touch & !read.text.is_empty() {
         presses.push(copy(view, id, look, cx));
     }
     let is_shown = talk.shows_quoted(id);
-    if opened.quoted.is_some() {
+    if !opened.quoted.is_empty() {
         let said = match is_shown {
             true => say!(hide_what_it_quotes),
             false => say!(show_what_it_quotes),
@@ -435,12 +475,13 @@ fn opened_body(
         let row = div().flex().items_center().gap(design::space::XS);
         parts.push(row.children(presses).into_any_element());
     }
-    let quoted = opened.quoted.as_ref().filter(|_| is_shown);
-    parts.extend(quoted.map(|quoted| said(format!("mail-{id}-quoted"), quoted, look)));
+    if is_shown {
+        parts.extend(said(view, (id, "quoted"), &opened.quoted, look, cx));
+    }
     let files = read.files.iter().enumerate();
     let pictures = files.clone().filter_map(|(at, file)| {
         let picture = opened.pictures.get(&at)?;
-        Some(picture_drawn(at, &file.name, picture))
+        Some(picture_drawn(format!("picture-{at}"), &file.name, picture))
     });
     parts.extend(pictures.map(IntoElement::into_any_element));
     let chips = files.map(|(at, file)| {
@@ -459,14 +500,6 @@ fn opened_body(
         parts.push(row.children(chips).into_any_element());
     }
     parts
-}
-
-fn picture_drawn(at: usize, name: &str, picture: &Picture) -> Stateful<Div> {
-    let size = fit(picture.size, PICTURE_ROOM);
-    in_its_shape(img(picture.image.clone()), size)
-        .id(SharedString::from(format!("picture-{at}")))
-        .role(Role::Image)
-        .aria_label(name.to_owned())
 }
 
 /// How far a letter of ours got, and what its writer can do about one that did not go out.

@@ -1,0 +1,8 @@
+[package]
+name = "prose"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The document every view draws and every mail is written as: its blocks and their marked words, with
+# no drawing and no parser.

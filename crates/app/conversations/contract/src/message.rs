@@ -11,6 +11,8 @@ mod markup;
 mod typed;
 pub use fence::{closes_code, code_left_open, code_opening, fence_for};
 pub use markup::{Markup, MarkupKind, markup};
+#[cfg(feature = "document")]
+pub(crate) use typed::typed_spans;
 pub use typed::typed_text;
 
 #[derive(
@@ -402,7 +404,8 @@ fn list_indent(block: &Block) -> Option<usize> {
     Some(first.len() - first.trim_start().len())
 }
 
-fn list_marker(text: &str) -> Option<(ListMarker, &str)> {
+/// The marker a line of a list opens with, once its indent is off, and the words after it.
+pub fn list_marker(text: &str) -> Option<(ListMarker, &str)> {
     let bullet = text.strip_prefix("- ").or_else(|| text.strip_prefix("* "));
     if let Some(rest) = bullet {
         return Some((ListMarker::Bullet, rest));

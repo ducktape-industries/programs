@@ -10,7 +10,7 @@ use view::{
 
 use view::wire::{Mark, TextMark};
 
-use crate::{Block, DrawFence, Marker, OnLink, Text, id};
+use crate::{Block, DrawFence, Marker, OnLink, Text, id, marker_sign};
 
 // A list item's marker column: room for a two-digit number and its dot.
 const LIST_MARKER_W: Pixels = px(18.);
@@ -207,7 +207,7 @@ fn item(
                 .text_color(theme.muted)
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::SECONDARY)
-                .child(marker.drawn(theme)),
+                .child(marker_sign(marker, theme)),
         )
         .child(
             column(key, said, theme, on_link, fence)

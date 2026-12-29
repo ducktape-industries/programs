@@ -46,6 +46,8 @@ harness-contract = { path = "../harness/contract" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
 working-view = { path = "../../sdk/working-view" }
+# the field a message is written in, its formats and what Enter and a paste make of it
+writing-view = { path = "../../sdk/writing-view" }
 # a found word's ranges in a message, as every view's find marks them
 words = { path = "../../lib/words" }
 program = { path = "../../sdk/program", features = ["serde"] }

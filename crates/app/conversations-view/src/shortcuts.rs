@@ -2,20 +2,21 @@
 //! the pointer, else the one the keys are on; Delete opens the usual confirmation. Shift with an arrow takes
 //! the messages it passes, as a click with Shift does, and Copy copies them, which no person moves.
 use view::{Keystroke, Shortcut};
+use writing_view::Format;
 
 use crate::message::ChatMessage;
 use crate::{Conversation, Mode, Pane};
 
 pub(crate) const SHORTCUTS: &[Shortcut] = &[
     Shortcut::FIND,
-    Shortcut::BOLD,
-    Shortcut::ITALIC,
-    Shortcut::CODE,
+    Format::Bold.shortcut(),
+    Format::Italic.shortcut(),
+    Format::Code.shortcut(),
     EDIT,
     DELETE,
-    LINK,
-    CODE_BLOCK,
-    QUOTE,
+    Format::Link.shortcut(),
+    Format::CodeBlock.shortcut(),
+    Format::Quote.shortcut(),
     ZOOM_IN,
     ZOOM_OUT,
     FIT,
@@ -31,16 +32,6 @@ pub(crate) const DELETE: Shortcut = Shortcut::new(
 )
 .while_not_typing()
 .in_part(MESSAGES);
-const LINK: Shortcut =
-    Shortcut::new("write/link", crate::sentences::link, &["secondary-shift-k"]).while_typing();
-const CODE_BLOCK: Shortcut = Shortcut::new(
-    "write/code-block",
-    crate::sentences::code_block,
-    &["secondary-shift-c"],
-)
-.while_typing();
-const QUOTE: Shortcut =
-    Shortcut::new("write/quote", crate::sentences::quote, &["secondary-("]).while_typing();
 pub(crate) const ZOOM_IN: Shortcut = Shortcut::new(
     "picture/zoom-in",
     crate::sentences::zoom_in_on_picture,
@@ -56,13 +47,14 @@ pub(crate) const FIT: Shortcut =
     Shortcut::new("picture/fit", crate::sentences::fit_picture, &["0"])
         .while_not_typing()
         .in_part(PICTURE);
-pub(crate) const MARKS: [(Shortcut, &str); 6] = [
-    (Shortcut::BOLD, "bold"),
-    (Shortcut::ITALIC, "italic"),
-    (Shortcut::CODE, "code"),
-    (LINK, "link"),
-    (CODE_BLOCK, "code-block"),
-    (QUOTE, "quote"),
+/// The formats whose keys a composer hears.
+pub(crate) const FORMATS: [Format; 6] = [
+    Format::Bold,
+    Format::Italic,
+    Format::Code,
+    Format::Link,
+    Format::CodeBlock,
+    Format::Quote,
 ];
 const MESSAGES: &str = "messages";
 const PICTURE: &str = "picture";

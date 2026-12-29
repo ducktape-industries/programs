@@ -10,7 +10,7 @@ publish = false
 # client that holds a device's member (email-view and ducktape-sealed are two).
 [dependencies]
 abi.workspace = true
-conversations-contract = { path = "../../app/conversations/contract" }
+conversations-contract = { path = "../../app/conversations/contract", features = ["document"] }
 conversations-sealed = { path = "../conversations-sealed" }
 email-contract = { path = "../../app/email/contract" }
 error = { path = "../error" }
@@ -19,6 +19,7 @@ mail = { path = "../../lib/mail" }
 mls-check = { path = "../../lib/mls-check" }
 mls-view = { path = "../mls-view" }
 program = { path = "../program" }
+prose = { path = "../../lib/prose" }
 store = { path = "../store" }
 
 [dev-dependencies]

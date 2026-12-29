@@ -5,7 +5,7 @@ files and change bodies; files-view's `.md` files; chat-view's `text` widgets; c
 code blocks, tables and headings). It links `view` and, with
 its `parse` feature, pulldown-cmark. It reads nothing from a network and writes nothing.
 
-- The model: `Block` (`Heading(level, Text)`, `Paragraph(Text)`, `Item(marker, body)`,
+- The model, which is `crates/lib/prose` and named here as this crate's: `Block` (`Heading(level, Text)`, `Paragraph(Text)`, `Item(marker, body)`,
   `Code(lang, text)`, `Quote(body)`, `Rule`, `Table(rows)`, its header row first) and `Text`, a
   run of prose with its marked ranges (`Marks`: bold, italic, strike, code, quiet, link).
   `Text::push` adds words with their marks; `Text::trimmed` drops the whitespace either side and
@@ -42,7 +42,7 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   in the repository, files-view in the network's files; chat-view opens a link or a mention as it
   opens one in a paragraph. `OnLink::drawing` draws a div of the caller's over a link's words, as
   conversations-view does over a mention's.
-- Labels: `labels::bare_links(blocks)` lists the links drawn as their own address, and
+- Labels (`crates/lib/prose/src/labels.rs`): `labels::bare_links(blocks)` lists the links drawn as their own address, and
   `labels::labelled(blocks, label)` draws each of them as the label `label` gives it (a view's
   `view::labels::Labels::label`), pressed to its address as before; a `[text](url)` link keeps
   its text, and code is left as it is. `labels::redrawn(blocks, drawn)` is what it is made of, for any

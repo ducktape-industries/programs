@@ -5,8 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# `document`: the blocks read into the SDK's markdown document, for a view's build; it links
-# the view runtime, so a program's build never turns it on.
+# `document`: the blocks read into the document every view draws (`crates/lib/prose`), which the
+# program itself has no use for.
 document = ["conversations-contract/document"]
 
 [dependencies]

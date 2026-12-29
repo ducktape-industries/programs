@@ -2,7 +2,7 @@
 //! `send_email` binding takes it.
 use std::collections::BTreeMap;
 
-use email_contract::{Letter, Person};
+use email_contract::{Goes, Letter, Person};
 use mail::reading::top_header;
 use serde::Serialize;
 
@@ -55,6 +55,9 @@ pub struct Attachment {
     #[serde(rename = "type")]
     content_type: String,
     disposition: &'static str,
+    /// The id the page names a picture by, where it stands in it.
+    #[serde(rename = "contentId", skip_serializing_if = "Option::is_none")]
+    content_id: Option<String>,
     size: usize,
 }
 
@@ -66,6 +69,8 @@ pub struct Message {
     cc: Vec<Party>,
     subject: String,
     text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    html: Option<String>,
     headers: BTreeMap<&'static str, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
@@ -97,28 +102,36 @@ fn references(ours: &str, before: &[String]) -> String {
 /// A letter as `send` takes it, and the bytes of its files one after another.
 pub fn message(letter: Letter, ours: &str) -> (Message, Vec<u8>) {
     let mut headers = BTreeMap::from([("References", references(ours, &letter.refers))]);
-    if let Some(answered) = letter.answers.filter(|id| is_an_id(id)) {
+    if let Some(answered) = letter.answers.as_ref().filter(|id| is_an_id(id)) {
         headers.insert("In-Reply-To", format!("<{answered}>"));
     }
-    let attached = |file: &email_contract::File| Attachment {
-        filename: file.name.clone(),
-        content_type: file.content_type.clone(),
-        disposition: "attachment",
-        size: file.bytes.len(),
-    };
+    let html = letter.page().map(str::to_owned);
+    let mut files = letter.files;
+    files.retain(|file| file.goes() != Goes::Page);
+    let attachments = files.iter().map(|file| {
+        let (disposition, content_id) = match file.goes() {
+            Goes::Picture(id) => ("inline", Some(id.to_owned())),
+            Goes::Attached | Goes::Page => ("attachment", None),
+        };
+        Attachment {
+            filename: file.name.clone(),
+            content_type: file.kind().to_owned(),
+            disposition,
+            content_id,
+            size: file.bytes.len(),
+        }
+    });
     let message = Message {
         from: letter.from.into(),
         to: letter.to.into_iter().map(Party::from).collect(),
         cc: letter.cc.into_iter().map(Party::from).collect(),
         subject: letter.subject,
         text: letter.text,
+        html,
         headers,
-        attachments: letter.files.iter().map(attached).collect(),
+        attachments: attachments.collect(),
     };
-    let mut files = Vec::with_capacity(letter.files.iter().map(|file| file.bytes.len()).sum());
-    letter
-        .files
-        .into_iter()
-        .for_each(|file| files.extend(file.bytes));
-    (message, files)
+    let mut bytes = Vec::with_capacity(files.iter().map(|file| file.bytes.len()).sum());
+    files.into_iter().for_each(|file| bytes.extend(file.bytes));
+    (message, bytes)
 }

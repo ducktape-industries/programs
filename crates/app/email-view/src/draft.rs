@@ -1,13 +1,16 @@
 //! A letter as it is written, before anything of it leaves this device: an answer under its thread,
 //! or a new letter with whom it goes to.
-use email_contract::{File, LARGEST, Letter, Op, Person, ThreadId};
-use email_sealed::{people, written};
+use std::collections::BTreeMap;
+
+use email_contract::{File, LARGEST, Letter, Op, Person, ThreadId, file_fits};
+use email_sealed::{Says, people, written};
 use mail::reading::Read;
 use serde::{Deserialize, Serialize};
 use view::file_preview::content_type;
 use view::methods::{FileRead, Picked, ReadFile};
 use view::prelude::*;
 
+use crate::body::{self, Body};
 use crate::words;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -15,33 +18,62 @@ use crate::words;
 pub(crate) struct Draft {
     pub(crate) to: TextField,
     pub(crate) subject: TextField,
-    pub(crate) text: TextField,
+    pub(crate) text: Body,
     /// The thread it goes in, for one written over a letter that did not go out.
     pub(crate) thread: Option<ThreadId>,
     /// The Message-IDs of that thread before it, oldest first.
     refers: Vec<String>,
     /// The others on the mail it answers whom its reader has it go to as well.
     also: Vec<String>,
+    /// What hangs under its words.
     #[serde(skip)]
     pub(crate) files: Vec<File>,
     #[serde(skip)]
     pub(crate) refused: Option<String>,
-    /// Files being picked and read, which its letter waits for.
+    /// The files its writer is asked for on this device.
     #[serde(skip)]
-    pub(crate) attaching: Option<Task<()>>,
+    pub(crate) picking: Option<Task<()>>,
+    /// Files on their way into it, by the first of them, which it waits for.
+    #[serde(skip)]
+    pub(crate) coming: BTreeMap<u64, Coming>,
     #[serde(skip)]
     pub(crate) out: Option<Task<()>>,
     /// The letter sent last and its op, while nobody knows whether a block took it.
     #[serde(skip)]
     pub(crate) in_doubt: Option<(Letter, Op)>,
+    /// Whether the controls of its formats are out, where they wait behind one.
+    #[serde(skip)]
+    pub(crate) shows_formats: bool,
+    /// What its box was last drawn as.
+    #[serde(skip)]
+    drawn: Option<Shown>,
 }
 
-/// The files picked, read whole, where a letter that holds `put` bytes of others has room for them.
-pub(crate) async fn files(host: &Host, picked: Vec<Picked>, put: u64) -> Result<Vec<File>, Error> {
-    let sizes = picked.iter().map(|picked| picked.size);
-    if sizes.fold(put, u64::saturating_add) > LARGEST {
-        return Err(Error::new("invalid_input", say!(these_files_are_too_large)));
-    }
+/// Files being read, and what they will weigh in the letter.
+pub(crate) struct Coming {
+    pub(crate) weight: u64,
+    #[expect(dead_code, reason = "dropped, the reading ends")]
+    pub(crate) reading: Task<()>,
+}
+
+/// What is drawn of a letter's words beside what the host shows by itself.
+#[derive(PartialEq, Eq)]
+struct Shown {
+    words: body::Shown,
+    weighs: Weighs,
+}
+
+/// What its writer is told of a letter's weight.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Weighs {
+    /// Nothing, while it is words alone.
+    Little,
+    RoomFor(String),
+    /// By how much it is too large.
+    TooMuch(String),
+}
+
+pub(crate) async fn files(host: &Host, picked: Vec<Picked>) -> Result<Vec<File>, Error> {
     let mut files = Vec::new();
     for Picked { name, size, file } in picked {
         let whole = ReadFile {
@@ -59,10 +91,47 @@ pub(crate) async fn files(host: &Host, picked: Vec<Picked>, put: u64) -> Result<
 }
 
 impl Draft {
-    /// How many bytes its files take.
-    pub(crate) fn put(&self) -> u64 {
-        let sizes = self.files.iter().map(|file| file.bytes.len() as u64);
-        sizes.sum()
+    /// The most bytes it is as a mail, with the files on their way into it.
+    fn weight(&self) -> u64 {
+        let files = self.files.iter().map(File::weight);
+        let coming = self.coming.values().map(|coming| coming.weight);
+        self.text.weight() + files.chain(coming).sum::<u64>()
+    }
+
+    pub(crate) fn room(&self) -> u64 {
+        LARGEST.saturating_sub(self.weight())
+    }
+
+    /// How many bytes too many it is as a mail, so that leaving a file of as many out always helps.
+    pub(crate) fn is_over_by(&self) -> Option<u64> {
+        let over = self.weight().saturating_sub(LARGEST);
+        (over > 0).then_some(over)
+    }
+
+    pub(crate) fn weighs(&self) -> Weighs {
+        if let Some(over) = self.is_over_by() {
+            return Weighs::TooMuch(design::byte_size(over));
+        }
+        match self.text.has_pictures() || !self.files.is_empty() {
+            true => Weighs::RoomFor(design::byte_size(file_fits(self.room()))),
+            false => Weighs::Little,
+        }
+    }
+
+    fn shown(&self) -> Shown {
+        Shown {
+            words: self.text.shown(),
+            weighs: self.weighs(),
+        }
+    }
+
+    pub(crate) fn is_drawn(&mut self, boxes_code: bool) {
+        self.text.begins(boxes_code);
+        self.drawn = Some(self.shown());
+    }
+
+    pub(crate) fn stands_as_drawn(&self) -> bool {
+        self.drawn.as_ref() == Some(&self.shown())
     }
 
     /// A letter to write over one that did not go out.
@@ -71,7 +140,7 @@ impl Draft {
         Draft {
             to: TextField::new(to.join(", ")),
             subject: TextField::new(read.subject.clone()),
-            text: TextField::new(read.text.clone()),
+            text: Body::over(read),
             thread: Some(thread),
             refers: read.refers.clone(),
             files: read.files.clone(),
@@ -80,14 +149,22 @@ impl Draft {
     }
 
     pub(crate) fn is_untouched(&self) -> bool {
-        let lines = [&self.to, &self.subject, &self.text];
-        let is_blank = lines.into_iter().all(TextField::is_blank);
-        is_blank && self.files.is_empty() && !self.is_busy()
+        let lines = [&self.to, &self.subject];
+        let is_blank = lines.into_iter().all(TextField::is_blank) && self.says_nothing();
+        is_blank && !self.is_busy()
+    }
+
+    pub(crate) fn says_nothing(&self) -> bool {
+        self.text.is_blank() && self.files.is_empty()
     }
 
     /// Whether it is going out, or a file is still on its way into it.
     pub(crate) fn is_busy(&self) -> bool {
-        self.out.is_some() || self.attaching.is_some()
+        self.out.is_some() || self.takes_files_in()
+    }
+
+    pub(crate) fn takes_files_in(&self) -> bool {
+        self.picking.is_some() || !self.coming.is_empty()
     }
 
     pub(crate) fn letter(&self, from: &str) -> Result<Letter, String> {
@@ -95,6 +172,7 @@ impl Draft {
         if to.is_empty() {
             return Err(say!(say_whom_it_goes_to).to_owned());
         }
+        let Says { text, files } = self.text.goes_with(&self.files);
         Ok(Letter {
             from: Person {
                 name: String::new(),
@@ -103,10 +181,10 @@ impl Draft {
             to,
             cc: Vec::new(),
             subject: self.subject.text().trim().to_owned(),
-            text: self.text.text(),
+            text,
             answers: self.refers.last().cloned(),
             refers: self.refers.clone(),
-            files: self.files.clone(),
+            files,
         })
     }
 
@@ -169,6 +247,7 @@ mod tests {
             refers: vec!["a1@example.org".to_owned(), "b2@example.org".to_owned()],
             ..Read::default()
         };
+        let read = read.laid_out(None);
         let draft = Draft::over(&read, 41);
         let letter = draft.letter("support@example.com").unwrap();
         assert_eq!(draft.thread, Some(41));

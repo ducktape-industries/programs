@@ -1,6 +1,7 @@
 //! email's mailboxes on any device: the sealed conversation each has (`Mailboxes`), its key and what
-//! its readers' devices owe it (`keys`), its mails opened (`Opens`) and its letters sealed
-//! (`sealing`). What holds the device's member and reaches the network is the client's (`Mailer`).
+//! its readers' devices owe it (`keys`), its mails opened (`Opens`), and its letters made of what
+//! their writers typed (`formatted`) and sealed (`sealing`). What holds the device's member and
+//! reaches the network is the client's (`Mailer`).
 use std::marker::PhantomData;
 
 use abi::BlobId;
@@ -11,12 +12,14 @@ use error::Error;
 use mls_view::{Device, ready};
 
 mod answers;
+mod formatted;
 mod keys;
 mod listing;
 mod opening;
 mod sealing;
 
 pub use answers::{Answered, also_sent_to, people, says_nothing, written};
+pub use formatted::{Part, Says, formatted, parts};
 pub use keys::{Act, Secrets, Stands, pay, read, settled};
 pub use listing::{Held, carriers, mailboxes, names, thread};
 pub use opening::{Opens, Unread};

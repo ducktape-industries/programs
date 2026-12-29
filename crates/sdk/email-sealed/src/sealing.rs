@@ -16,7 +16,7 @@ pub enum Unsealed {
     NoKey,
     /// Nothing carries mail for this domain.
     NoCarrier(String),
-    /// It takes more than [`LARGEST`] bytes.
+    /// It would be a mail of more than [`LARGEST`] bytes.
     TooLarge,
     /// No secret this device holds opens the letter that is to go once more.
     Shut,
@@ -57,7 +57,7 @@ fn envelope(letter: &Letter) -> Envelope {
         to: letter.to.iter().chain(&letter.cc).cloned().collect(),
         subject: letter.subject.clone(),
         first_words: first_words.chars().take(FIRST_WORDS).collect(),
-        files: letter.files.len() as u32,
+        files: letter.attached().count() as u32,
     }
 }
 
@@ -68,8 +68,7 @@ pub async fn letter<S: Mailer>(
     letter: &Letter,
 ) -> Result<Op, Unsealed> {
     let key = mailbox.key.as_ref().ok_or(Unsealed::NoKey)?;
-    let body = abi::encode(letter);
-    if body.len() as u64 > LARGEST {
+    if letter.weight() > LARGEST {
         return Err(Unsealed::TooLarge);
     }
     let carrier = carrier(host, &opens.address).await?;
@@ -79,7 +78,7 @@ pub async fn letter<S: Mailer>(
         public: &key.public,
     };
     let (random, wrap) = (drawn(host).await?, drawn(host).await?);
-    let made = kept.mail(to, &envelope(letter), body, &random);
+    let made = kept.mail(to, &envelope(letter), abi::encode(letter), &random);
     let made = made.map_err(|_| Unsealed::NotSealed)?;
     let to_carrier = kept.wrap(&carrier.opens, What::ToCarrier, &made.content, wrap);
     let to_carrier = to_carrier.map_err(|_| Unsealed::NotSealed)?;

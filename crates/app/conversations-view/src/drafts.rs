@@ -38,7 +38,7 @@ impl Drafts {
     pub(crate) fn box_code(&mut self, boxes_code: bool) {
         self.boxes_code = boxes_code;
         for mut draft in self.values_mut() {
-            draft.boxes_code(boxes_code);
+            draft.field.boxes_code(boxes_code);
         }
     }
 
@@ -103,7 +103,7 @@ impl Drafts {
 fn follow(key: &str, draft: &Entity<Draft>, boxes_code: bool, cx: &mut Context<Conversation>) {
     let key = key.to_owned();
     draft.update(cx, |draft, cx| {
-        draft.begins(boxes_code);
+        draft.field.begins(boxes_code);
         cx.observe_self(move |draft, _, cx| {
             draft.box_focus.get_or_insert_with(|| cx.focus_handle());
             draft.drawn_as = Some(draft.drawn(&key));

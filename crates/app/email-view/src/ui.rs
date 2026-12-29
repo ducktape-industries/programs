@@ -14,7 +14,9 @@ use crate::route::Route;
 use crate::{Email, people};
 
 pub(crate) use list::row_id;
-pub(crate) use parts::{coming, framed, icon_button, quiet, refused, verb};
+pub(crate) use parts::{
+    coming, framed, holds_a_control, icon_button, picture_drawn, picture_with, quiet, refused, verb,
+};
 pub(crate) use thread::{addresses, called, copy_id};
 
 const LIST_W: Rems = design::rem(320.);

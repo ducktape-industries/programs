@@ -1,11 +1,17 @@
 //! What several pages of Email draw alike.
 use view::design::placeholder::Coming;
 use view::design::{self, IconButton};
+use view::picture::{fit, in_its_shape};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::Look;
+use crate::opens::Picture;
 use crate::words;
+
+const PICTURE_ROOM: (f32, f32) = (420., 320.);
+/// The least width and height of a picture that has a control on its corner.
+const HOLDS_A_CONTROL: f32 = 120.;
 
 pub(crate) fn refused(
     id: &str,
@@ -69,4 +75,47 @@ where
 {
     let glyph = design::icon(glyph, look.ladder.icon);
     design::icon_button(id, glyph, name, &look.ladder, &look.theme, click)
+}
+
+pub(crate) fn holds_a_control(picture: &Picture) -> bool {
+    let (width, height) = fit(picture.size, PICTURE_ROOM);
+    width.min(height) >= HOLDS_A_CONTROL
+}
+
+pub(crate) fn picture_drawn(id: String, words: &str, picture: &Picture) -> Stateful<Div> {
+    let size = fit(picture.size, PICTURE_ROOM);
+    in_its_shape(img(picture.image.clone()), size)
+        .id(SharedString::from(id))
+        .role(Role::Image)
+        .aria_label(words.to_owned())
+}
+
+/// A picture with a control of its own: on its corner, or beside one that is too small to hold it.
+pub(crate) fn picture_with(
+    (id, words, picture): (String, &str, &Picture),
+    control: impl IntoElement,
+    look: &Look,
+) -> Div {
+    let drawn = picture_drawn(id, words, picture);
+    let control = div()
+        .flex_none()
+        .border_1()
+        .border_color(look.theme.border)
+        .bg(look.theme.background)
+        .child(control);
+    let both = div().self_start().max_w_full();
+    match holds_a_control(picture) {
+        true => both.relative().child(drawn).child(
+            control
+                .absolute()
+                .top(design::space::XS)
+                .right(design::space::XS),
+        ),
+        false => both
+            .flex()
+            .items_start()
+            .gap(design::space::XS)
+            .child(drawn.min_w_0())
+            .child(control),
+    }
 }

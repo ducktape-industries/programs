@@ -379,7 +379,7 @@ impl Conversation {
         release_all(&pasted.files, cx);
         let key = target.key();
         let blocks = conversations_contract::parse_message(pasted.text.trim());
-        let writes_code = (self.drafts.get(&key)).is_some_and(|draft| draft.writes_code());
+        let writes_code = (self.drafts.get(&key)).is_some_and(|draft| draft.field.writes_code());
         let may_quote = matches!(target, Target::Post { .. }) && !writes_code;
         let pasted_quote = may_quote && blocks.len() == 1;
         let quoted = pasted_quote
@@ -397,7 +397,7 @@ impl Conversation {
         let edit = self
             .drafts
             .get(&key)
-            .and_then(|draft| draft.paste(&editor_id(&key), &pasted.text));
+            .and_then(|draft| draft.field.paste(editor_id(&key), &pasted.text));
         if let Some(edit) = edit {
             window.dispatch(edit);
         }

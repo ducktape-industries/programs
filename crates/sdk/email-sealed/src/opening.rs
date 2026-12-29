@@ -1,9 +1,10 @@
 //! Mail opened on this device with a mailbox's secrets: an envelope for a list, a body for its
 //! thread, and why a letter was refused.
-use email_contract::{Envelope, Letter, Mail, PROGRAM, Sealed, Way, What};
+use email_contract::{Envelope, File, Goes, Letter, Mail, PROGRAM, Sealed, Way, What};
 use error::Error;
 use futures::future::try_join_all;
-use mail::reading::{Read, drawn_as_read};
+use mail::page;
+use mail::reading::{Picture, Read, drawn_as_read, is_a_picture};
 use mail::sealing::{KEY, Kept};
 
 use crate::{Mailer, Secrets};
@@ -26,17 +27,37 @@ pub enum Unread {
     Failed(Error),
 }
 
-fn written_here(letter: Letter) -> Read {
-    Read {
+pub(crate) fn written_here(letter: Letter) -> Read {
+    let page = letter.page().and_then(|html| page::read([html]));
+    let (mut pictures, mut files) = (Vec::new(), Vec::new());
+    for file in letter.files {
+        let content_type = file.kind().to_owned();
+        let id = match file.goes() {
+            Goes::Page => continue,
+            Goes::Picture(id) => is_a_picture(&content_type).then(|| id.to_owned()),
+            Goes::Attached => None,
+        };
+        let file = File {
+            content_type,
+            ..file
+        };
+        match id {
+            Some(id) => pictures.push(Picture { id, file }),
+            None => files.push(file),
+        }
+    }
+    let read = Read {
         from: letter.from,
         to: letter.to,
         cc: letter.cc,
         subject: letter.subject,
         refers: letter.refers,
         text: drawn_as_read(letter.text),
-        files: letter.files,
+        pictures,
+        files,
         ..Read::default()
-    }
+    };
+    read.laid_out(page)
 }
 
 impl Opens {

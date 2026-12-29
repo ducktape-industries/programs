@@ -103,6 +103,74 @@ fn a_page_reads_as_text_and_its_pictures_elsewhere_are_counted() {
     assert_eq!(mail.pictures_elsewhere, 1);
 }
 
+const CHART: &str = "From: a@example.com\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=b\r\n\
+\r\n\
+--b\r\n\
+Content-Type: text/html; charset=utf-8\r\n\
+\r\n\
+<p>Before</p><img src=\"cid:chart&amp;1%40example.com\" alt=\"The chart\"><img src=cid:none alt=None>\
+<div style=display:none><img src=cid:unseen></div><img src=cid:drawing>\r\n\
+--b\r\n\
+Content-Type: image/PNG; name=chart.png\r\n\
+Content-ID: <chart&1@example.com>\r\n\
+Content-Disposition: inline\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+YSxiCg==\r\n\
+--b\r\n\
+Content-Type: image/png; name=unseen.png\r\n\
+Content-ID: <unseen>\r\n\
+\r\n\
+b\r\n\
+--b\r\n\
+Content-Type: image/svg+xml; name=drawing.svg\r\n\
+Content-ID: <drawing>\r\n\
+\r\n\
+c\r\n\
+--b--\r\n";
+
+#[test]
+fn a_picture_the_page_shows_stands_in_it_and_any_other_is_a_file() {
+    let mail = read(CHART.as_bytes()).unwrap();
+    let [picture] = mail.pictures.as_slice() else {
+        panic!("{:?}", mail.pictures)
+    };
+    assert_eq!(picture.id, "chart&1@example.com");
+    assert_eq!(picture.file.name, "chart.png");
+    assert_eq!(picture.file.content_type, "image/png");
+    assert_eq!(picture.file.bytes, b"a,b\n");
+    let mut files: Vec<_> = mail.files.iter().map(|file| file.name.as_str()).collect();
+    files.sort_unstable();
+    assert_eq!(files, ["drawing.svg", "unseen.png"]);
+    let shown: Vec<_> = mail.page.pictures().collect();
+    assert_eq!(shown, ["chart&1@example.com"]);
+    assert_eq!(mail.page.own.len(), 3, "{:?}", mail.page);
+}
+
+#[test]
+fn a_carrier_lays_no_page_out_and_counts_the_files_alone() {
+    let mail = glance(CHART.as_bytes()).unwrap();
+    assert_eq!(mail.page, Page::default());
+    assert_eq!(envelope(&mail, Sender::Us).files, 1);
+}
+
+#[test]
+fn a_mail_of_words_alone_is_laid_out_as_it_is_written() {
+    let mail = read(REVIEW.as_bytes()).unwrap();
+    assert_eq!(mail.page, Page::of(&mail.text));
+}
+
+#[test]
+fn a_page_too_full_to_lay_out_is_its_text() {
+    let page = "<p>a</p>".repeat(20_000);
+    let mail = format!("From: a@example.com\r\nContent-Type: text/html\r\n\r\n{page}");
+    let mail = read(mail.as_bytes()).unwrap();
+    assert_eq!(mail.page.own.len(), 1);
+    assert_eq!(mail.page, Page::of(&mail.text));
+}
+
 #[test]
 fn a_tag_that_never_ends_is_looked_through_up_to_the_next_one() {
     assert_eq!(

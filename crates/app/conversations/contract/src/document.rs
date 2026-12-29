@@ -1,9 +1,13 @@
-//! A message's blocks read into the SDK's markdown document, as a view draws them: mentions by
-//! roster name, list and quote lines grouped, and GFM tables and headings read as one block. A
-//! view's build turns it on (feature `document`).
+//! A message's blocks read into a document (`prose`), as a view draws them and a letter is written:
+//! mentions by roster name, list and quote lines grouped, and GFM tables and headings read as one
+//! block; and a document as the markdown a person types it in (`typed`). Whoever needs it turns it on
+//! (feature `document`).
+use crate::message::{fence_for, typed_spans};
 use crate::view::Names;
 use crate::{Block, ListMarker, Mark, Principal, Span, list_depths, list_item};
-use markdown::{Marks, Text};
+use prose::{Marks, Text};
+
+const BULLET: &str = "•";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mentions {
@@ -11,13 +15,13 @@ pub enum Mentions {
     NameOnly,
 }
 
-pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown::Block> {
-    let mut document: Vec<markdown::Block> = Vec::new();
+pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<prose::Block> {
+    let mut document: Vec<prose::Block> = Vec::new();
     let depths = list_depths(blocks);
     let mut at = 0;
     while at < blocks.len() {
         if let Some((rows, taken)) = table(&blocks[at..], names, mentions) {
-            document.push(markdown::Block::Table(rows));
+            document.push(prose::Block::Table(rows));
             at += taken;
             continue;
         }
@@ -25,31 +29,31 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
         let depth = depths[at];
         at += 1;
         if let Some((level, title)) = heading(block, names, mentions) {
-            document.push(markdown::Block::Heading(level, title));
+            document.push(prose::Block::Heading(level, title));
             continue;
         }
         let drawn = match block {
             Block::Paragraph(spans) => match list_item(spans) {
                 Some((marker, item)) => {
-                    let paragraph = markdown::Block::Paragraph(text(&item, names, mentions));
-                    let item = markdown::Block::Item(list_marker(marker), vec![paragraph]);
+                    let paragraph = prose::Block::Paragraph(text(&item, names, mentions));
+                    let item = prose::Block::Item(list_marker(marker), vec![paragraph]);
                     nest(&mut document, depth, item);
                     continue;
                 }
-                None => markdown::Block::Paragraph(text(spans, names, mentions)),
+                None => prose::Block::Paragraph(text(spans, names, mentions)),
             },
             Block::Quote(spans) => {
-                let line = markdown::Block::Paragraph(text(spans, names, mentions));
-                if let Some(markdown::Block::Quote(lines)) = document.last_mut() {
+                let line = prose::Block::Paragraph(text(spans, names, mentions));
+                if let Some(prose::Block::Quote(lines)) = document.last_mut() {
                     lines.push(line);
                     continue;
                 }
-                markdown::Block::Quote(vec![line])
+                prose::Block::Quote(vec![line])
             }
             Block::Code { lang, text: code } => {
-                markdown::Block::Code(lang.clone().unwrap_or_default(), code.clone())
+                prose::Block::Code(lang.clone().unwrap_or_default(), code.clone())
             }
-            Block::Divider => markdown::Block::Rule,
+            Block::Divider => prose::Block::Rule,
             Block::Attachment(file) => plain(&file.name),
             Block::Notice(notice) => plain(&crate::notice_text(notice)),
             Block::Citations(citations) => plain(&crate::citations::text(citations)),
@@ -58,7 +62,7 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
                 blocks: folded,
             } => {
                 if !summary.is_empty() {
-                    document.push(markdown::Block::Paragraph(text(summary, names, mentions)));
+                    document.push(prose::Block::Paragraph(text(summary, names, mentions)));
                 }
                 document.extend(read(folded, names, mentions));
                 continue;
@@ -69,9 +73,80 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
     document
 }
 
+/// A document as a person types it, an empty line between two of its blocks that are not of one list.
+pub fn typed(document: &[prose::Block]) -> String {
+    let is_item = |block: &prose::Block| matches!(block, prose::Block::Item(..));
+    let lists = document.chunk_by(|one, next| is_item(one) & is_item(next));
+    let lists = lists.map(|list| list.iter().map(typed_block).collect::<Vec<_>>().join("\n"));
+    lists.collect::<Vec<_>>().join("\n\n")
+}
+
+fn typed_block(block: &prose::Block) -> String {
+    match block {
+        prose::Block::Heading(level, text) => {
+            format!("{} {}", "#".repeat(*level), typed_line(text))
+        }
+        prose::Block::Paragraph(text) => typed_line(text),
+        prose::Block::Item(marker, body) => {
+            let body: Vec<String> = body.iter().map(typed_block).collect();
+            led(&body.join("\n"), &typed_marker(marker), "  ")
+        }
+        prose::Block::Code(lang, code) => {
+            let fence = fence_for(code);
+            format!("{fence}{lang}\n{code}\n{fence}")
+        }
+        prose::Block::Quote(body) => led(&typed(body), "> ", "> "),
+        prose::Block::Rule => "---".to_owned(),
+        prose::Block::Table(rows) => {
+            let row = |cells: Vec<String>| format!("| {} |", cells.join(" | "));
+            let cell = |text: &Text| typed_line(text).replace('\n', " ").replace('|', "\\|");
+            let mut rows = rows.iter();
+            let head: Vec<String> = rows.next().into_iter().flatten().map(cell).collect();
+            let rule = vec!["---".to_owned(); head.len()];
+            let under = rows.map(|cells| cells.iter().map(cell).collect());
+            let lines = [head, rule].into_iter().chain(under).map(row);
+            lines.collect::<Vec<_>>().join("\n")
+        }
+    }
+}
+
+fn typed_marker(marker: &prose::Marker) -> String {
+    match marker {
+        prose::Marker::Sign(sign) if sign == BULLET => "- ".to_owned(),
+        prose::Marker::Sign(sign) => format!("{sign} "),
+        prose::Marker::Task { done: true } => "- [x] ".to_owned(),
+        prose::Marker::Task { done: false } => "- [ ] ".to_owned(),
+    }
+}
+
+fn led(words: &str, first: &str, under: &str) -> String {
+    let lines = words.split('\n').enumerate().map(|(at, line)| {
+        let leads = if at == 0 { first } else { under };
+        format!("{leads}{line}").trim_end().to_owned()
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+fn typed_line(text: &Text) -> String {
+    let spans = text.pieces().into_iter().map(|(words, marks)| {
+        let link = marks.link.filter(|link| link != words);
+        let marks = [
+            marks.bold.then_some(Mark::Bold),
+            marks.italic.then_some(Mark::Italic),
+            marks.code.then_some(Mark::Code),
+            link.map(Mark::Link),
+        ];
+        Span {
+            text: words.to_owned(),
+            marks: marks.into_iter().flatten().collect(),
+        }
+    });
+    typed_spans(&spans.collect::<Vec<_>>())
+}
+
 /// A document another program keeps as markdown, with each mention in it drawn by name.
-pub fn mentions_named(document: &[markdown::Block], names: &Names) -> Vec<markdown::Block> {
-    markdown::labels::redrawn(document, &|shown, marks| {
+pub fn mentions_named(document: &[prose::Block], names: &Names) -> Vec<prose::Block> {
+    prose::labels::redrawn(document, &|shown, marks| {
         let holds_one = !marks.code && shown.contains("<@");
         holds_one.then(|| named(shown, names))
     })
@@ -107,10 +182,10 @@ pub struct Lead {
 
 pub fn lead(blocks: &[Block], names: &Names) -> Lead {
     let document = read(blocks, names, Mentions::NameOnly);
-    let is_prose = |block: &markdown::Block| {
+    let is_prose = |block: &prose::Block| {
         matches!(
             block,
-            markdown::Block::Heading(..) | markdown::Block::Paragraph(_)
+            prose::Block::Heading(..) | prose::Block::Paragraph(_)
         )
     };
     let first_other = document.iter().position(|block| !is_prose(block));
@@ -129,7 +204,7 @@ pub fn lead(blocks: &[Block], names: &Names) -> Lead {
 }
 
 /// The words of a document already read, on one line.
-pub fn on_one_line(document: &[markdown::Block]) -> String {
+pub fn on_one_line(document: &[prose::Block]) -> String {
     let mut words = Vec::new();
     for block in document {
         words_of(block, &mut words);
@@ -141,27 +216,27 @@ pub fn on_one_line(document: &[markdown::Block]) -> String {
         .join(" ")
 }
 
-fn words_of(block: &markdown::Block, words: &mut Vec<String>) {
+fn words_of(block: &prose::Block, words: &mut Vec<String>) {
     match block {
-        markdown::Block::Heading(_, text) | markdown::Block::Paragraph(text) => {
+        prose::Block::Heading(_, text) | prose::Block::Paragraph(text) => {
             words.push(text.text.clone());
         }
-        markdown::Block::Item(marker, body) => {
-            if let markdown::Marker::Sign(sign) = marker {
+        prose::Block::Item(marker, body) => {
+            if let prose::Marker::Sign(sign) = marker {
                 words.push(sign.clone());
             }
             for block in body {
                 words_of(block, words);
             }
         }
-        markdown::Block::Quote(body) => {
+        prose::Block::Quote(body) => {
             for block in body {
                 words_of(block, words);
             }
         }
-        markdown::Block::Code(_, code) => words.push(code.clone()),
-        markdown::Block::Rule => {}
-        markdown::Block::Table(rows) => {
+        prose::Block::Code(_, code) => words.push(code.clone()),
+        prose::Block::Rule => {}
+        prose::Block::Table(rows) => {
             words.extend(rows.iter().flatten().map(|cell| cell.text.clone()));
         }
     }
@@ -302,9 +377,9 @@ fn run(span: &Span, names: &Names, mentions: Mentions) -> (String, Marks) {
     (words, marks)
 }
 
-fn nest(blocks: &mut Vec<markdown::Block>, depth: usize, item: markdown::Block) {
+fn nest(blocks: &mut Vec<prose::Block>, depth: usize, item: prose::Block) {
     let parent = match blocks.last_mut() {
-        Some(markdown::Block::Item(_, body)) if depth > 0 => Some(body),
+        Some(prose::Block::Item(_, body)) if depth > 0 => Some(body),
         _ => None,
     };
     match parent {
@@ -313,17 +388,17 @@ fn nest(blocks: &mut Vec<markdown::Block>, depth: usize, item: markdown::Block) 
     }
 }
 
-fn list_marker(marker: ListMarker) -> markdown::Marker {
-    markdown::Marker::Sign(match marker {
-        ListMarker::Bullet => "•".into(),
+fn list_marker(marker: ListMarker) -> prose::Marker {
+    prose::Marker::Sign(match marker {
+        ListMarker::Bullet => BULLET.into(),
         ListMarker::Ordered(number) => format!("{number}."),
     })
 }
 
-fn plain(words: &str) -> markdown::Block {
+fn plain(words: &str) -> prose::Block {
     let mut text = Text::default();
     text.push(words, Marks::default());
-    markdown::Block::Paragraph(text)
+    prose::Block::Paragraph(text)
 }
 
 #[cfg(test)]
@@ -339,9 +414,9 @@ mod tests {
         }])
     }
 
-    fn paragraph(block: &markdown::Block) -> &Text {
+    fn paragraph(block: &prose::Block) -> &Text {
         match block {
-            markdown::Block::Paragraph(text) => text,
+            prose::Block::Paragraph(text) => text,
             other => panic!("not a paragraph: {other:?}"),
         }
     }
@@ -392,7 +467,7 @@ mod tests {
             let blocks = crate::parse_message(source);
             (read(&blocks, &roster(), Mentions::NameOnly).iter())
                 .map(|block| {
-                    let markdown::Block::Table(rows) = block else {
+                    let prose::Block::Table(rows) = block else {
                         panic!("not a table: {block:?}")
                     };
                     let words =
@@ -431,12 +506,12 @@ mod tests {
             ..Marks::default()
         };
         assert_eq!(line.runs, vec![(0..5, bold), (12..14, code)]);
-        let markdown::Block::Item(marker, item) = &document[1] else {
+        let prose::Block::Item(marker, item) = &document[1] else {
             panic!("not an item: {:?}", document[1]);
         };
-        assert_eq!(marker, &markdown::Marker::Sign("•".into()));
+        assert_eq!(marker, &prose::Marker::Sign("•".into()));
         assert_eq!(paragraph(&item[0]).text, "one");
-        let markdown::Block::Quote(lines) = &document[2] else {
+        let prose::Block::Quote(lines) = &document[2] else {
             panic!("not a quote: {:?}", document[2]);
         };
         let quoted: Vec<_> = lines
@@ -457,13 +532,13 @@ mod tests {
         };
         line.push("<@56>", code.clone());
         line.push(" <@7", Marks::default());
-        let fence = markdown::Block::Code("text".into(), "<@56>".into());
+        let fence = prose::Block::Code("text".into(), "<@56>".into());
         let written = [
-            markdown::Block::Quote(vec![markdown::Block::Paragraph(line)]),
+            prose::Block::Quote(vec![prose::Block::Paragraph(line)]),
             fence.clone(),
         ];
         let document = mentions_named(&written, &roster());
-        let markdown::Block::Quote(quoted) = &document[0] else {
+        let prose::Block::Quote(quoted) = &document[0] else {
             panic!("not a quote: {:?}", document[0]);
         };
         let line = paragraph(&quoted[0]);
@@ -481,28 +556,20 @@ mod tests {
         assert_eq!(crate::plain_text(&blocks[4..]), "plain stays trimmed");
         let document = read(&blocks, &roster(), Mentions::NameOnly);
         let [
-            markdown::Block::Item(first, fixed),
-            markdown::Block::Item(second, _),
-            markdown::Block::Paragraph(plain),
+            prose::Block::Item(first, fixed),
+            prose::Block::Item(second, _),
+            prose::Block::Paragraph(plain),
         ] = document.as_slice()
         else {
             panic!("two items and a line: {document:?}");
         };
-        assert_eq!(first, &markdown::Marker::Sign("1.".into()));
-        assert_eq!(second, &markdown::Marker::Sign("2.".into()));
+        assert_eq!(first, &prose::Marker::Sign("1.".into()));
+        assert_eq!(second, &prose::Marker::Sign("2.".into()));
         assert_eq!(plain.text, "plain stays trimmed");
-        let [
-            markdown::Block::Paragraph(_),
-            markdown::Block::Item(_, same),
-        ] = fixed.as_slice()
-        else {
+        let [prose::Block::Paragraph(_), prose::Block::Item(_, same)] = fixed.as_slice() else {
             panic!("fixed holds its item: {fixed:?}");
         };
-        let [
-            markdown::Block::Paragraph(said),
-            markdown::Block::Item(_, shape),
-        ] = same.as_slice()
-        else {
+        let [prose::Block::Paragraph(said), prose::Block::Item(_, shape)] = same.as_slice() else {
             panic!("the item holds its own: {same:?}");
         };
         assert_eq!(said.text, "same name, same id");
@@ -516,14 +583,27 @@ mod tests {
     }
 
     #[test]
+    fn a_document_is_typed_as_the_markdown_that_reads_as_it() {
+        let written = "## Results\n\n**All** of `it` _is_ [here](https://example.com/7), so https://example.org/ too\n\n\
+            1. fixed\n  - same *name*\n    - shape\n2. random\n\n> Which?\n\n---\n\n\
+            ```rust\nfn a() {}\n\n```\n\n| a \\| b | c |\n| --- | --- |\n| **1** | 2 |";
+        let read = |typed: &str| {
+            let blocks = crate::parse_message(typed);
+            read(&blocks, &Names::empty(), Mentions::NameOnly)
+        };
+        let document = read(written);
+        assert_eq!(document.len(), 8, "{document:?}");
+        let again = typed(&document);
+        assert_eq!(read(&again), document, "{again}");
+        assert!(again.contains("so https://example.org/ too"), "{again}");
+    }
+
+    #[test]
     fn a_table_and_a_heading_read_as_one_and_a_mention_presses_through_only_when_asked() {
         let blocks =
             crate::parse_message("## Results\n| who | verdict |\n| --- | --- |\n| <@56> | clean |");
         let pressed = read(&blocks, &roster(), Mentions::PressThroughToAccount);
-        let [
-            markdown::Block::Heading(2, title),
-            markdown::Block::Table(rows),
-        ] = pressed.as_slice()
+        let [prose::Block::Heading(2, title), prose::Block::Table(rows)] = pressed.as_slice()
         else {
             panic!("a heading and a table: {pressed:?}");
         };
@@ -532,7 +612,7 @@ mod tests {
         assert_eq!(rows[1][0].text, "@crosshash");
         assert_eq!(rows[1][0].runs[0].1.link.as_deref(), Some("56"));
         let named = read(&blocks, &roster(), Mentions::NameOnly);
-        let [_, markdown::Block::Table(rows)] = named.as_slice() else {
+        let [_, prose::Block::Table(rows)] = named.as_slice() else {
             panic!("a heading and a table: {named:?}");
         };
         assert_eq!(rows[1][0].text, "@crosshash");

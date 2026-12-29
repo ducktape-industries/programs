@@ -1,4 +1,4 @@
-//! What Enter and an edit do at the edges of code in a draft. Enter on ticks opens a block of lines, inside it goes on
+//! What Enter and an edit do at the edges of code in a field. Enter on ticks opens a block of lines, inside it goes on
 //! to the next line, and on the last of two blank ones leaves it; an edit of the writer's own that broke a block's edge
 //! (its first line joined to the ticks, lines pasted beside them, his own closing ticks) is finished as he meant it, and
 //! the lines under any edit stay what they were, words or code. Where code stands is read off the text by `markup`, as
@@ -9,18 +9,28 @@ use conversations_contract::message::{
 use std::ops::Range;
 use view::wire::changed_span;
 
+use crate::lines_of;
+
 const TICKS: &str = "```";
 
 /// `text` in place of `range`, the caret then at `cursor` of what the whole reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Rewrite {
-    pub(super) range: Range<usize>,
-    pub(super) text: String,
-    pub(super) cursor: usize,
+pub struct Rewrite {
+    pub(crate) range: Range<usize>,
+    pub(crate) text: String,
+    pub(crate) cursor: usize,
 }
 
 impl Rewrite {
-    fn caret(cursor: usize) -> Rewrite {
+    pub(crate) fn new(range: Range<usize>, text: String, cursor: usize) -> Rewrite {
+        Rewrite {
+            range,
+            text,
+            cursor,
+        }
+    }
+
+    pub(crate) fn caret(cursor: usize) -> Rewrite {
         Rewrite {
             range: cursor..cursor,
             text: String::new(),
@@ -40,7 +50,7 @@ impl Rewrite {
         }
     }
 
-    fn makes(&self, text: &str) -> String {
+    pub(crate) fn makes(&self, text: &str) -> String {
         [
             &text[..self.range.start],
             &self.text,
@@ -50,20 +60,20 @@ impl Rewrite {
     }
 }
 
-/// The draft's text and its selection as the host told them.
+/// The field's text and its selection as the host told them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Told {
-    pub(super) text: String,
-    pub(super) selection: Range<usize>,
+pub(crate) struct Told {
+    pub(crate) text: String,
+    pub(crate) selection: Range<usize>,
 }
 
 impl Told {
-    pub(super) fn new(text: String, selection: Range<usize>) -> Told {
+    pub(crate) fn new(text: String, selection: Range<usize>) -> Told {
         Told { text, selection }
     }
 }
 
-/// An edit: `taken` of what the draft read, `put` of what it reads now in its place, and the caret then `at`.
+/// An edit: `taken` of what the field read, `put` of what it reads now in its place, and the caret then `at`.
 struct Edit<'a> {
     was: &'a str,
     text: String,
@@ -226,7 +236,7 @@ fn blocks(text: &str) -> Vec<Block> {
 }
 
 /// Whether what is typed at `at` is code, or the name of its language.
-pub(super) fn is_code(text: &str, at: usize) -> bool {
+pub(crate) fn is_code(text: &str, at: usize) -> bool {
     if !text.contains('`') {
         return false;
     }
@@ -239,8 +249,8 @@ pub(super) fn is_code(text: &str, at: usize) -> bool {
         })
 }
 
-/// What Enter makes of `selection`; nothing where it is no code's Enter, but the draft's.
-pub(super) fn enter(text: &str, selection: Range<usize>) -> Option<Rewrite> {
+/// What Enter makes of `selection`; nothing where it is no code's Enter, but the field's.
+pub(crate) fn enter(text: &str, selection: Range<usize>) -> Option<Rewrite> {
     let entered = breaks_the_line(text, selection)?;
     let edit = Edit::of(text, &entered);
     Some(match keeps_what_is_under(&edit) {
@@ -407,7 +417,7 @@ fn opens_after_words(text: &str, selection: Range<usize>) -> Option<Rewrite> {
 }
 
 /// `text` put in place of `selection` of `was`, finished in the same edit.
-pub(super) fn puts_in(was: &str, selection: Range<usize>, text: &str) -> Rewrite {
+pub(crate) fn puts_in(was: &str, selection: Range<usize>, text: &str) -> Rewrite {
     let put = Rewrite {
         text: text.to_owned(),
         cursor: selection.start + text.len(),
@@ -421,7 +431,7 @@ pub(super) fn puts_in(was: &str, selection: Range<usize>, text: &str) -> Rewrite
 }
 
 /// What finishes the edit, or the caret's move, by which the writer turned `told` into `now`.
-pub(super) fn finishes(told: &Told, now: &Told) -> Option<Rewrite> {
+pub(crate) fn finishes(told: &Told, now: &Told) -> Option<Rewrite> {
     let (text, at) = (now.text.as_str(), now.selection.start);
     if !(told.text.contains(TICKS) | text.contains(TICKS)) {
         return None;
@@ -439,7 +449,7 @@ pub(super) fn finishes(told: &Told, now: &Told) -> Option<Rewrite> {
 
 /// What the writer's own closing ticks come to, which no undo reads as: all that is finished where the host does not say
 /// who made a change.
-pub(super) fn closes(told: &Told, now: &Told) -> Option<Rewrite> {
+pub(crate) fn closes(told: &Told, now: &Told) -> Option<Rewrite> {
     closes_by_hand(&Edit::between(told, now)?)
 }
 
@@ -743,7 +753,7 @@ fn off_the_closer(text: &str, at: usize, leaves: impl Fn(&Block) -> bool) -> Opt
 
 /// The two pieces that make `selection` a block of lines of its own, each at its place, and where the first leaves
 /// the caret. A caret takes the words of its line in.
-pub(super) fn wraps(text: &str, selection: Range<usize>) -> [(usize, String); 2] {
+pub(crate) fn wraps(text: &str, selection: Range<usize>) -> [(usize, String); 2] {
     let lines = match selection.is_empty() {
         true => line_at(text, selection.start),
         false => selection,
@@ -759,9 +769,7 @@ pub(super) fn wraps(text: &str, selection: Range<usize>) -> [(usize, String); 2]
 }
 
 fn line_at(text: &str, at: usize) -> Range<usize> {
-    let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
-    let end = text[at..].find('\n').map_or(text.len(), |len| at + len);
-    start..end
+    lines_of(text, at..at)
 }
 
 fn is_blank(line: &str) -> bool {

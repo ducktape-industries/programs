@@ -297,6 +297,43 @@ fn a_letter_is_what_was_written_and_its_answer_names_its_thread() {
 }
 
 #[test]
+fn a_letter_with_a_page_goes_as_one_with_its_pictures_in_it() {
+    let picture = File {
+        name: "chart.png".into(),
+        content_type: "image/png".into(),
+        bytes: b"chart".to_vec(),
+    };
+    let page = "<p>Here it is.</p><img src=\"cid:picture-1\">";
+    let mut letter = written();
+    letter.files.push(File::page(page.into()));
+    letter.files.push(picture.standing("picture-1"));
+    let handed = handed(&letter, &connected().opens);
+    let opened = asks(json!({ "does": "letter" }), handed);
+    let message = &opened.words["message"];
+    assert_eq!(message["text"], "Here it is.");
+    assert_eq!(message["html"], page);
+    assert_eq!(
+        message["attachments"],
+        json!([
+            {
+                "filename": "account.txt",
+                "type": "text/plain",
+                "disposition": "attachment",
+                "size": 4,
+            },
+            {
+                "filename": "chart.png",
+                "type": "image/png",
+                "disposition": "inline",
+                "contentId": "picture-1",
+                "size": 5,
+            },
+        ])
+    );
+    assert_eq!(opened.bytes, b"demochart");
+}
+
+#[test]
 fn why_a_letter_was_refused_opens_to_its_readers() {
     let handed = handed(&written(), &connected().opens);
     let went = json!({

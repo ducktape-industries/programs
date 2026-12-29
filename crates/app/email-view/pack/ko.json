@@ -15,6 +15,10 @@
     "Add one, like support@example.org. Its mail comes here, sealed to the people you pick.",
     "support@example.org 같은 주소를 추가하세요. 그 주소로 온 메일은 고른 사람만 읽을 수 있게 봉인되어 여기로 옵니다."
   ],
+  "add_picture": [
+    "Add a picture",
+    "사진 넣기"
+  ],
   "add_someone": [
     "Add someone",
     "사람 추가"
@@ -106,6 +110,10 @@
   "every_address_of_this_network": [
     "Every address on this network. Open one to say who reads it.",
     "이 네트워크의 모든 주소입니다. 하나를 열면 누가 읽을지 정할 수 있습니다."
+  ],
+  "format": [
+    "Format",
+    "서식"
   ],
   "goes_out_from_address": [
     "Goes out from {address}",
@@ -279,9 +287,17 @@
     "Reading older mail",
     "지난 메일을 불러오는 중"
   ],
+  "room_for_size_more": [
+    "Room for {size} more",
+    "{size} 더 넣을 수 있습니다"
+  ],
   "save_file": [
     "Save {file}",
     "{file} 저장"
+  ],
+  "save_picture": [
+    "Save the picture",
+    "사진 저장"
   ],
   "say_whom_it_goes_to": [
     "Say whom it goes to.",
@@ -351,9 +367,9 @@
     "Take {who} off this address?",
     "{who, particle, 을/를} 이 주소에서 뺄까요?"
   ],
-  "these_files_are_too_large": [
-    "These files are too large: a mail takes 25 MB at most.",
-    "파일이 너무 큽니다. 메일 하나에 최대 25 MB까지 넣을 수 있습니다."
+  "there_is_room_for_size": [
+    "These files are too large. There is room for {size} more.",
+    "파일이 너무 큽니다. {size}까지 더 넣을 수 있습니다."
   ],
   "they_open_nothing_that_comes": [
     "They open nothing that comes from now on. New mail waits outside until one of you who stays opens Email.",
@@ -402,6 +418,14 @@
   "this_letter_is_on_its": [
     "This letter is on its way, or went out already.",
     "이 메일은 보내는 중이거나 이미 보냈습니다."
+  ],
+  "this_letter_is_size_too": [
+    "This letter is {size} too large. Leave out a file or some words.",
+    "메일이 허용 크기를 {size} 넘었습니다. 파일이나 글을 덜어 내세요."
+  ],
+  "this_letter_is_too_large": [
+    "This letter is too large: a mail takes 25 MB at most.",
+    "메일이 너무 큽니다. 메일 하나는 25 MB까지 보낼 수 있습니다."
   ],
   "this_mail_did_not_open": [
     "This mail did not open",

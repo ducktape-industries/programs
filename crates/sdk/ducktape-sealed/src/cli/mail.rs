@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use email_contract::{File, LARGEST, Mailbox, Name, Sender, Standing, Taking, ThreadId, Way};
-use email_sealed::{Answered, Unread, Unsealed, also_sent_to, written};
+use email_sealed::{Answered, Says, Unread, Unsealed, also_sent_to, formatted, parts, written};
 use mail::reading::Read;
 
 use super::{here, print, print_or_write, shown, text_or_stdin, time};
@@ -101,6 +101,11 @@ pub enum Verb {
 const ADDRESS: &str = "the address, like support@example.org";
 const THREAD: &str = "the thread, by its number";
 const TEXT: &str = "what it says [default: read from stdin]";
+const FORMATTED: &str = "send the text laid out as it is marked: **bold**, *italic*, `code`, \
+                         lines after - or 1. as a list, after > as a quote, after # as a heading, \
+                         [words](https://example.com) as a link; and a line that is only \
+                         ![what it shows](chart.png) as the picture of that name given with \
+                         --attach, which then stands there";
 
 #[derive(Args)]
 pub struct With {
@@ -110,9 +115,21 @@ pub struct With {
         help = "a file of this computer that goes with it; more than one with --attach again"
     )]
     attach: Vec<PathBuf>,
+    #[arg(long, help = FORMATTED)]
+    formatted: bool,
 }
 
 impl With {
+    fn says(self, text: Option<String>) -> Result<Says, Stop> {
+        let is_formatted = self.formatted;
+        let files = self.read()?;
+        let text = text_or_stdin(text)?;
+        Ok(match is_formatted {
+            true => formatted(&parts(&text, &files), files),
+            false => Says { text, files },
+        })
+    }
+
     fn read(self) -> Result<Vec<File>, Stop> {
         let size = |path: &PathBuf| match std::fs::metadata(path) {
             Ok(file) => Ok(file.len()),
@@ -239,7 +256,7 @@ fn above(opened: &Opened, read: &Read, ours: &str) -> Vec<String> {
             lines.push(format!("an answer goes to: {}", people(&to)));
         }
     }
-    let files = read.files.iter().zip(1..);
+    let files = read.carried().zip(1..);
     lines.extend(files.map(|(file, number)| {
         let (name, size) = (line(&file.name), file.bytes.len());
         format!("file {number}: {name} ({size} bytes)")
@@ -340,8 +357,7 @@ impl Verb {
                 all,
                 with,
             } => {
-                let files = with.read()?;
-                let text = text_or_stdin(text)?;
+                let Says { text, files } = with.says(text)?;
                 went(person.answer(mail, all, text, files).await?)
             }
             Verb::Write {
@@ -351,11 +367,11 @@ impl Verb {
                 subject,
                 with,
             } => {
-                let files = with.read()?;
+                let Says { text, files } = with.says(text)?;
                 let new = New {
                     to,
                     subject,
-                    text: text_or_stdin(text)?,
+                    text,
                     files,
                 };
                 went(person.write(&address, new).await?)

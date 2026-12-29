@@ -5,6 +5,7 @@
 #[macro_use(say)]
 extern crate view as _;
 
+mod body;
 mod draft;
 mod inbox;
 mod keys;
@@ -20,6 +21,7 @@ mod talk;
 mod tests;
 mod ui;
 mod words;
+mod writing;
 
 use std::collections::BTreeMap;
 
@@ -31,8 +33,8 @@ use mls_view::ready;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
 use view::methods::{
-    ChainHeads, FilePick, FileRelease, FileSaveBytes, HostRoute, HostVisible, KeyState, Pick,
-    SaveBytes, WatchKey, refusal,
+    ChainHeads, FileSaveBytes, HostRoute, HostVisible, Hosted, KeyState, SaveBytes, WatchKey,
+    refusal,
 };
 use view::nobody::Nobody;
 use view::prelude::*;
@@ -74,6 +76,9 @@ pub struct Email {
     visits: view::Visits,
     #[serde(skip)]
     is_visible: bool,
+    /// Whether this app draws code with lines of its own as one box.
+    #[serde(skip)]
+    boxes_code: bool,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
@@ -129,7 +134,7 @@ impl View for Email {
         Capability::Link,
         // the parts of a mail's sealed body
         Capability::Blob,
-        // a mail's text copied whole on a phone
+        // a mail's text copied whole on a phone, and what is pasted in a letter
         Capability::Clipboard,
         // files put with a letter, and those that came with a mail saved
         Capability::File,
@@ -140,6 +145,7 @@ impl View for Email {
         Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+    const SHORTCUTS: &'static [view::Shortcut] = writing::SHORTCUTS;
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
@@ -183,6 +189,12 @@ impl View for Email {
         .detach();
         cx.observe_self(|view, _, cx| view.look_for_whom(cx))
             .detach();
+        let hosted = cx.host().hosted();
+        cx.hear(hosted, |view, hosted, cx| {
+            view.boxes_code = hosted.as_ref().is_some_and(Hosted::draws_code_blocks);
+            cx.notify();
+        })
+        .detach();
         self.read(cx);
     }
 }
@@ -209,6 +221,7 @@ impl Email {
                 whose: std::mem::take(&mut self.whose),
                 key: self.key.take(),
                 is_visible: self.is_visible,
+                boxes_code: self.boxes_code,
                 ..Self::default()
             };
         }
@@ -756,7 +769,8 @@ impl Email {
         let (Some(draft), Some(opens)) = (self.drafts.get(&path), self.opens(mailbox.id)) else {
             return;
         };
-        if draft.is_busy() {
+        let waits = draft.is_busy() || draft.is_over_by().is_some();
+        if waits {
             return;
         }
         let written = self.written(draft, &mailbox.address);
@@ -848,43 +862,6 @@ impl Email {
         self.go(route, cx);
     }
 
-    fn attach_files(&mut self, cx: &mut Context<Self>) {
-        let (host, path) = (cx.host(), self.route.path());
-        let Some(draft) = self.drafts.get_mut(&path).filter(|draft| !draft.is_busy()) else {
-            return;
-        };
-        draft.refused = None;
-        let put = draft.put();
-        let picked = host.ask::<FilePick>(Pick { multiple: true });
-        let read = async move {
-            let picked = picked.await?;
-            let handles = picked.iter().map(|picked| picked.file).collect();
-            let read = draft::files(&host, picked, put).await;
-            host.notify::<FileRelease>(handles);
-            read
-        };
-        draft.attaching = Some(cx.hear(read, move |view, read, cx| {
-            let Some(draft) = view.drafts.get_mut(&path) else {
-                return;
-            };
-            draft.attaching = None;
-            match read {
-                Ok(files) => draft.files.extend(files),
-                Err(refusal) => draft.refused = Some(design::sentence(&refusal)),
-            }
-            cx.notify();
-        }));
-        cx.notify();
-    }
-
-    fn leave_file_out(&mut self, at: usize, cx: &mut Context<Self>) {
-        let draft = self.drafts.get_mut(&self.route.path());
-        if let Some(draft) = draft.filter(|draft| at < draft.files.len()) {
-            draft.files.remove(at);
-        }
-        cx.notify();
-    }
-
     /// Has the answer being written go to these others on the mail too, or to who wrote it alone.
     fn turn_others(&mut self, others: &[Person], cx: &mut Context<Self>) {
         if let Some(draft) = self.drafts.get_mut(&self.route.path()) {
@@ -908,8 +885,8 @@ impl Email {
             return;
         };
         let talk = talk.get();
-        let files = talk.opened(mail).map(|opened| &opened.read.files);
-        let Some(file) = files.and_then(|files| files.get(file)) else {
+        let opened = talk.opened(mail);
+        let Some(file) = opened.and_then(|opened| opened.read.carried().nth(file)) else {
             return;
         };
         let saved = cx.host().ask::<FileSaveBytes>(SaveBytes {
@@ -932,6 +909,7 @@ impl Email {
 
 impl Render for Email {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.letter_is_drawn();
         ui::render(self, window, cx)
     }
 }

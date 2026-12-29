@@ -139,10 +139,6 @@
     "block {height}",
     "블록 {height}"
   ],
-  "bold": [
-    "Bold",
-    "굵게"
-  ],
   "break_": [
     "Break",
     "‘답하는 중’ 해제"
@@ -198,14 +194,6 @@
   "closed_messages_above_open_once": [
     "Closed messages above open once a device of yours that had them is back.",
     "위에서 열리지 않는 메시지는 해당 메시지가 저장된 내 기기가 다시 연결되면 열립니다."
-  ],
-  "code": [
-    "Code",
-    "코드"
-  ],
-  "code_block": [
-    "Code block",
-    "코드 블록"
   ],
   "code_copied": [
     "Code copied",
@@ -559,10 +547,6 @@
     "It leaves the room for everyone.",
     "대화방에서 누구도 이 메시지를 볼 수 없게 됩니다."
   ],
-  "italic": [
-    "Italic",
-    "기울임"
-  ],
   "joined_channel": [
     "joined the channel",
     "채널에 들어왔습니다"
@@ -582,10 +566,6 @@
   "light_skin_tone": [
     "Light skin tone",
     "밝은 피부색"
-  ],
-  "link": [
-    "Link",
-    "링크"
   ],
   "link_answered_status": [
     "The link answered {status}",

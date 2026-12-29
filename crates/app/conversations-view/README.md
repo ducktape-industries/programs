@@ -1160,7 +1160,7 @@ opens this device's files at once, since the network cannot list which files its
 same chunks, so it too is kept once.
 
 **Words win over a picture that came with them.** Cells copied from a sheet bring a picture of
-themselves, and a paste writes them as a table (`composer/cells.rs`), on lines of its own over the
+themselves, and a paste writes them as a table (`crates/sdk/writing-view/src/cells.rs`), on lines of its own over the
 caret's: a field sets the tab between two cells hardly apart, and a message lines up no columns by it.
 One row, rows of unequal length and indented lines stay the words they are, as does all that goes into
 code. Files are attached where the clipboard holds no words, or only where the files stand, as a
@@ -1214,7 +1214,7 @@ draft alike (`parse_message`, `markup`): ticks closed on their own line are one 
 what is under them words; ticks alone, or with a language's name, open a block of lines, which as many
 ticks alone on a line close. Ticks with nothing after them are still words. In the field a block is one
 box where the host draws one (`Mark::CodeBlock`, `Hosted::draws_code_blocks`), its ticks hidden but on the
-line the caret stands on, and its first line reads as its language. `composer/code.rs` says what a key
+line the caret stands on, and its first line reads as its language. `crates/sdk/writing-view/src/code.rs` says what a key
 does at its edges:
 
 - Enter on the ticks opens the block and closes it under the caret, so no words below are taken in; in
