@@ -72,14 +72,21 @@ impl Reading<'_> {
         self.result(Tree::parse(&object.body, self.hash))
     }
     pub fn tree_id(&self, at: &str) -> Result<Oid, Error> {
-        let id = self.oid(at)?;
-        match self.link(&id)? {
-            Link::Tree => Ok(id),
-            Link::Commit(commit) => Ok(commit.tree),
-            _ => Err(invalid("tree endpoint must be a commit or tree")),
+        let mut id = self.oid(at)?;
+        loop {
+            match self.link(&id)? {
+                Link::Tag(object) => id = object,
+                Link::Tree => return Ok(id),
+                Link::Commit(commit) => return Ok(commit.tree),
+                Link::Blob => {
+                    return Err(invalid(
+                        "this id is a file's: folders are read at a commit, a tree or a tag of one, and Blob reads a file by its id",
+                    ));
+                }
+            }
         }
     }
-    // The directory at `path` under the commit or tree `at`.
+    // The directory at `path` under the commit, the tree or the tag of one `at`.
     pub fn folder(&self, at: &str, path: &[u8]) -> Result<Oid, Error> {
         crate::changes::check_path(path, true)?;
         let root = self.tree_id(at)?;
@@ -259,7 +266,7 @@ pub fn log(
     })
 }
 
-/// A page of the directory at `path` under the commit or tree `at`.
+/// A page of the directory at `path` under the commit, the tree or the tag of one `at`.
 pub fn tree(
     ctx: &QueryCtx,
     height: u64,

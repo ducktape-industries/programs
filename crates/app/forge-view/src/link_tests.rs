@@ -598,6 +598,7 @@ fn a_link_to_a_ref_that_is_not_there_says_so_and_offers_the_default_branch() {
             follow(&mut cx, &a_ref(name));
             assert!(cx.has_text(why), "{:?}", cx.texts());
             assert!(!cx.has_text("No commits yet"), "{:?}", cx.texts());
+            assert!(cx.find("forge-tree-search").is_none(), "no file to filter");
             let showing = cx.host().requests::<view::methods::HostShowing>().pop();
             assert_eq!(showing, Some(a_ref(name)));
             press(&mut cx, "forge-gone-open");
@@ -607,6 +608,26 @@ fn a_link_to_a_ref_that_is_not_there_says_so_and_offers_the_default_branch() {
                 assert_eq!(forge.nav().tab, RepoTab::Code);
             });
         }
+    }
+}
+
+#[test]
+fn a_file_is_edited_on_a_branch_and_only_read_on_a_tag_or_a_commit() {
+    let (mut cx, view) = desktop();
+    for (link, is_a_branch) in [
+        (a_ref("refs/heads/feature"), true),
+        (a_ref("refs/tags/j-177"), false),
+        (format!("project/tree/{COMMIT}"), false),
+    ] {
+        follow(&mut cx, &link);
+        cx.update(&view, |forge, _, cx| {
+            let file = b"src/config.rs".to_vec();
+            forge.open_file(file, screen_tests::RUST_OID.to_owned(), cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.find("forge-editor-find").is_some(), "{link} is read");
+        let offered = cx.find("forge-editor-edit").is_some();
+        assert_eq!(offered, is_a_branch, "{link}");
     }
 }
 

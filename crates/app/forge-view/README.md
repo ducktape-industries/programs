@@ -248,7 +248,8 @@ ran in and its name. A merge that waited in its line is asked about by the block
   a commit that lands then moves nobody. Each file edited stands by itself
   (`Editor::edits`), under its account, repository and the ref it began on: its
   tab stays open until it is committed or cancelled. Binary and oversize files
-  have no Edit. A commit is dated by the newest block (`view::block_clock`).
+  have no Edit, nor has a file read on a tag or a commit, since an edit goes onto
+  a branch or into a change of one (`browses_a_branch`). A commit is dated by the newest block (`view::block_clock`).
 - Whether the reader could come to write at all: where no key opens here (`only_reads`, from `WatchKey`)
   what writes is left out on both layouts, the reply box, a line's comment and the words that say how
   to begin included, and what it shows of the repository stays. A key with no account, or one still

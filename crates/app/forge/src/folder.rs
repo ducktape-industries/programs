@@ -93,7 +93,8 @@ fn merged(
         return held(reading, ours);
     }
     let reach = crate::ops::reach(reading.bounds);
-    let (source, target) = (reading.oid(at)?, reading.oid(into)?);
+    let source = reading.commit_id(reading.oid(at)?)?;
+    let target = reading.commit_id(reading.oid(into)?)?;
     let store = reading.store.without_a_page();
     let history = ThroughSquashes::between(store, &[source], &[target], reach.walk);
     let history = reading.result(history)?;

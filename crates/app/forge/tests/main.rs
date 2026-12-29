@@ -55,6 +55,7 @@ mod spaces;
 mod squash;
 mod status_gate;
 mod suggested;
+mod tagged;
 mod tags;
 mod told;
 mod tool_names;

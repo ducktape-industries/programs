@@ -517,7 +517,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Tree { height: u64, tree: String, page: PageResponse<TreeInfo> })]
-    #[tool_query(description = "The entries of a directory at a commit or tree oid; path [] is the root.", example = crate::examples::tree)]
+    #[tool_query(description = "The entries of a directory at the oid of a commit, a tree or a tag of one; path [] is the root.", example = crate::examples::tree)]
     Tree {
         repo: String,
         at: String,
@@ -647,7 +647,7 @@ pub enum Query {
         first_entry_from: u64,
     },
     #[ask(Reply::Lines { height: u64, page: PageResponse<(LineRead, Option<FileLines>)> })]
-    #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, a commit or tree at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
+    #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, the oid of a commit, a tree or a tag of one as at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
     Lines {
         reads: Vec<LineRead>,
         page: PageRequest,
@@ -740,7 +740,7 @@ pub enum Query {
         right: Right,
     },
     #[ask(Reply::Folder { height: u64, page: PageResponse<Open<FolderFile>> })]
-    #[tool_query(description = "A page of the files directly in the folder path of repo at the commit at, in name order, each with its text; with into, a commit too, the files merging at into it would leave there, merged three ways from their merge base, one that does not merge saying so. Folders and symbolic links in it are left out, and a folder that is not there has no files.", example = crate::examples::folder)]
+    #[tool_query(description = "A page of the files directly in the folder path of repo at the oid at of a commit, a tree or a tag of one, in name order, each with its text; with into, the files merging at into it would leave there, merged three ways from their merge base, one that does not merge saying so, and at and into are then each the oid of a commit or of a tag of one. Folders and symbolic links in it are left out, and a folder that is not there has no files.", example = crate::examples::folder)]
     Folder {
         repo: String,
         at: String,

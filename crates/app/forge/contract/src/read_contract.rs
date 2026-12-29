@@ -89,7 +89,8 @@ pub enum Content {
     Oversize,
     Gitlink,
 }
-/// One read of a `Lines` batch: the file at `path` in the commit or tree `at`, lines `first..=last`.
+/// One read of a `Lines` batch: the file at `path` in the commit, the tree or the tag of one `at`,
+/// lines `first..=last`.
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
 )]

@@ -263,7 +263,8 @@ pub(crate) fn toolbar(
                 toggle.bg(theme.surface_raised).text_color(theme.foreground)
             }),
         );
-    if !is_text | forge.only_reads() {
+    let takes_an_edit = is_text && forge.browses_a_branch() && !forge.only_reads();
+    if !takes_an_edit {
         return bar;
     }
     bar.child(

@@ -581,7 +581,14 @@ impl Forge {
         self.nav.revision(&self.default_head())
     }
 
-    /// The commit the browsed ref points at, once refs have landed.
+    /// Whether the reader browses a branch. An edit goes onto one, or into a change of one; a tag and a
+    /// commit stay what they are.
+    pub(crate) fn browses_a_branch(&self) -> bool {
+        self.head_name().starts_with(BRANCHES)
+    }
+
+    /// What the browsed ref points at, once refs have landed: a commit, or an annotated tag, which forge
+    /// reads as the commit it names.
     pub(crate) fn head_oid(&self) -> Option<String> {
         let name = self.head_name();
         if !name.starts_with(b"refs/") {

@@ -205,18 +205,18 @@ pub(super) fn folder_body(
     )
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(say!(filter_files));
+    let filter = div()
+        .p(design::space::BLOCK)
+        .pb(design::space::SM)
+        .child(design::field(filter, ladder, theme).lead("search"));
+    let has_files = forge.lost_ref().is_none();
     let recent = dir
         .is_empty()
         .then(|| recent(forge, cx, ladder, theme))
         .flatten();
     let page = body("forge-code", ladder)
         .child(bar)
-        .child(
-            div()
-                .p(design::space::BLOCK)
-                .pb(design::space::SM)
-                .child(design::field(filter, ladder, theme).lead("search")),
-        )
+        .children(has_files.then_some(filter))
         .children(recent);
     let (element_id, said) = ("forge-tree", words::READING_TREE);
     if let Some(state) = unresolved(forge, (element_id, said), cx, ladder, theme) {
