@@ -78,16 +78,21 @@ fn answers_held(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn seal_moves_to(cx: &mut TestAppContext, seal: u64) {
+fn embedded_at(seal: u64) -> Framing {
     let given = Given {
         seal,
         ..Given::default()
     };
-    cx.host().stream::<FramingGiven>().send(Framing {
+    Framing {
         given: borsh::to_vec(&given).expect("a given encodes"),
         hears: true,
         ..Framing::default()
-    });
+    }
+}
+
+fn seal_moves_to(cx: &mut TestAppContext, seal: u64) {
+    let framing = cx.host().stream::<FramingGiven>();
+    framing.send(embedded_at(seal));
     cx.run_until_parked();
 }
 
@@ -96,12 +101,15 @@ pub(super) fn on_a(
     talk: Talk,
     embedder: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>, Talk) {
-    let (mut cx, view, talk) = open_on(talk, embedder);
+    let (mut cx, view, talk) = open_on(talk, |cx| {
+        embedder(cx);
+        cx.host().stream::<FramingGiven>().hold(embedded_at(1));
+    });
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 640.);
     }
-    seal_moves_to(&mut cx, 1);
+    cx.run_until_parked();
     (cx, view, talk)
 }
 

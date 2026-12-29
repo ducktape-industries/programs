@@ -683,7 +683,7 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) speakers: Reread<Option<Vec<u64>>>,
     #[serde(skip)]
-    pub(crate) seal_followed: Option<view::Task<()>>,
+    pub(crate) seal_followed: Option<crate::seals::Followed>,
     #[serde(skip)]
     pub(crate) restarts: Vec<u64>,
     #[serde(skip)]

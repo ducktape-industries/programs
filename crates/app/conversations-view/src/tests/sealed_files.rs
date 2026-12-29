@@ -91,18 +91,17 @@ fn seals(cx: &TestAppContext) {
     let _ = host.stream::<OpPut>();
 }
 
-fn told(cx: &mut TestAppContext, files: FilesHere) {
+fn embedded_taking(files: FilesHere) -> Framing {
     let given = Given {
         seal: 1,
         files,
         ..Given::default()
     };
-    cx.host().stream::<FramingGiven>().send(Framing {
+    Framing {
         given: borsh::to_vec(&given).expect("a given encodes"),
         hears: true,
         ..Framing::default()
-    });
-    cx.run_until_parked();
+    }
 }
 
 fn on(
@@ -116,11 +115,13 @@ fn on(
         embeds(cx, &handed);
         seals(cx);
         prepare(cx);
+        let framing = cx.host().stream::<FramingGiven>();
+        framing.hold(embedded_taking(files));
     });
     if touch {
         on_a_phone(&mut cx);
     }
-    told(&mut cx, files);
+    cx.run_until_parked();
     Composing {
         cx,
         view,

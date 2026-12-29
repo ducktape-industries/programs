@@ -185,7 +185,10 @@ impl Conversation {
             Ok(framing) => chat.framed_by(framing, cx),
             Err(refusal) => {
                 cx.log_refused("what the embedder hands", &refusal);
-                chat.framing.get_or_insert_default();
+                if chat.framing.is_none() {
+                    chat.framing = Some(Framing::default());
+                    chat.goes_on(cx);
+                }
                 cx.notify();
             }
         })
@@ -196,6 +199,7 @@ impl Conversation {
         if self.framing.as_ref() == Some(&framing) {
             return;
         }
+        let was_untold = self.framing.is_none();
         self.a_cards_own = view::Given::of(&framing.given).inline;
         let given = match self.a_cards_own {
             true => Given::a_cards_message(),
@@ -203,9 +207,15 @@ impl Conversation {
         };
         self.framed = !framing.given.is_empty() || framing.hears;
         self.frame_layout = framing.layout;
+        self.reads.hears = framing.hears && !given.close_only;
+        self.posts = given.posts;
+        self.files_here = given.files;
         if given.hidden {
             self.framing = Some(framing);
             self.sighted(true, cx);
+            if was_untold {
+                self.goes_on(cx);
+            }
             cx.notify();
             return;
         }
@@ -213,7 +223,6 @@ impl Conversation {
         self.composer_keyboard = self.composer_keyboard.framed(given.compose);
         self.to_write.asked = given.write;
         self.take_handed_root(&given.root_row);
-        self.reads.hears = framing.hears && !given.close_only;
         self.reads.whole = given.whole;
         self.reads.followed_beside = given.followed_beside;
         self.reads.boundary = given.entry.unwrap_or(0);
@@ -229,8 +238,6 @@ impl Conversation {
         self.inline = given.inline;
         self.in_a_card = given.in_a_card;
         self.intro = given.intro.clone();
-        self.posts = given.posts;
-        self.files_here = given.files;
         self.opens_latest = given.latest | given.inline;
         self.tells = given.story;
         self.said_alone = given.said_alone;
@@ -240,7 +247,10 @@ impl Conversation {
         self.sighted(false, cx);
         self.show_visit(given.visit, cx);
         self.tell_landing(cx);
-        self.hand_on(cx);
+        match was_untold {
+            true => self.goes_on(cx),
+            false => self.hand_on(cx),
+        }
         cx.notify();
     }
 

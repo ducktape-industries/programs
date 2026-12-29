@@ -12,7 +12,7 @@ use view::testing::TestAppContext;
 use identity::Identity;
 use program::preview::{Preview, PreviewBody};
 use view::methods::Query as Ask;
-use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
+use view::methods::{Framing, FramingGiven, HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod accessories;
 mod account_drafts;
@@ -145,6 +145,8 @@ struct Talk {
     held_unlisted: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     seal_unread: Rc<std::cell::Cell<bool>>,
+    // no node answers whether a place is sealed
+    seal_unheard: Rc<std::cell::Cell<bool>>,
     seals_alone: Rc<std::cell::Cell<bool>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
     busy: Option<conversations::Holder>,
@@ -186,6 +188,7 @@ impl Talk {
             held_unlisted: Rc::default(),
             sealing: Rc::default(),
             seal_unread: Rc::default(),
+            seal_unheard: Rc::default(),
             seals_alone: Rc::default(),
             posted: Rc::default(),
             busy: None,
@@ -681,9 +684,14 @@ fn configure(cx: &mut TestAppContext, talk: &Talk) {
     cx.host()
         .handle::<Ask<::conversations::Conversations>>(move |query| {
             let asks_the_seal = matches!(query, conversations::Query::Sealing { .. });
-            match asks_the_seal & answering.seal_unread.get() {
-                true => Err(view::host::Error::new("unavailable", "no node answered")),
-                false => Ok(answering.answer(query)),
+            let failure = match asks_the_seal {
+                true if answering.seal_unheard.get() => Some(view::methods::refusal::RPC_CLIENT),
+                true if answering.seal_unread.get() => Some("unavailable"),
+                _ => None,
+            };
+            match failure {
+                Some(code) => Err(view::host::Error::new(code, "no node answered")),
+                None => Ok(answering.answer(query)),
             }
         });
     let posting = talk.clone();
@@ -717,15 +725,24 @@ fn opened_with(
     open_on(Talk::new(), prepare)
 }
 
+/// As a host answers a view in a pane, where a test's own embedder says nothing else.
+fn stands_in_a_pane(cx: &TestAppContext) {
+    let framing = cx.host().stream::<FramingGiven>();
+    framing.hold(Framing::default());
+}
+
+/// The view opened in a pane. New code taken in its place hears its embedder only once a test speaks for it.
 fn open_on(
     talk: Talk,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>, Talk) {
     let mut cx = TestAppContext::new();
     configure(&mut cx, &talk);
+    stands_in_a_pane(&cx);
     prepare(&mut cx);
     let view = cx.open::<Conversation>();
     cx.run_until_parked();
+    cx.host().stream::<FramingGiven>().unhold();
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
     cx.host().stream::<HostRoute>().send(route());

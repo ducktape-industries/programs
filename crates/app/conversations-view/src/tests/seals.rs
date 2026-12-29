@@ -1,9 +1,10 @@
 //! What a person writes leaves the device only once the place is known to be open to all, and what
 //! is written where it is not lies in no snapshot.
 use super::*;
+use crate::delivery::Stage;
 use view::methods::{
-    Changes, FileRelease, FrameLayout, Framing, FramingGiven, OpPut, Picked, StoreGet, StoreList,
-    StoreSet,
+    ChainHeads, Changes, FileRelease, FrameLayout, Framing, FramingGiven, Head, OpPut, Picked,
+    StoreGet, StoreList, StoreSet,
 };
 
 const SAID: &str = "the offer is 40";
@@ -27,6 +28,21 @@ pub(super) fn reread(cx: &mut TestAppContext) {
         .stream::<Changes<conversations::Conversations>>()
         .send(None);
     cx.run_until_parked();
+}
+
+fn block(cx: &mut TestAppContext, height: u64) {
+    cx.host().stream::<ChainHeads>().send(Head {
+        height,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+}
+
+fn stage(view: &Entity<Conversation>) -> Option<Stage> {
+    view.read(|chat| {
+        let draft = chat.drafts.get(&a_draft().key())?;
+        Some(draft.waiting.first()?.stage.clone())
+    })
 }
 
 fn a_draft() -> crate::composer::Target {
@@ -55,7 +71,7 @@ fn a_post_whose_seal_was_not_read_stays_on_the_device_until_it_is() {
     assert_eq!(posts(&talk), 0, "nothing leaves before the seal is known");
     let attempt = view.read(|chat| {
         let post = &chat.drafts.get(&a_draft().key()).unwrap().waiting[0];
-        let failed = crate::delivery::Stage::Failed(words::SEAL_UNREAD.to_owned());
+        let failed = Stage::Failed(words::SEAL_UNREAD.to_owned());
         assert_eq!(post.stage, failed);
         post.attempt()
     });
@@ -65,6 +81,72 @@ fn a_post_whose_seal_was_not_read_stays_on_the_device_until_it_is() {
     });
     cx.run_until_parked();
     assert_eq!(posts(&talk), 1, "the person's second try sends it once");
+}
+
+#[test]
+fn a_post_no_node_was_there_to_read_the_seal_for_goes_out_by_itself_once_one_is() {
+    for is_left in [false, true] {
+        let talk = Talk::new();
+        talk.seal_unheard.set(true);
+        let (mut cx, view, talk) = open_on(talk, |_| {});
+        cx.simulate_input(&editor(), SAID);
+        cx.simulate_click(&send());
+        cx.run_until_parked();
+        if is_left {
+            lands(&mut cx, &another_page());
+        }
+        block(&mut cx, 2);
+        assert_eq!(posts(&talk), 0, "nothing leaves before the seal is known");
+        assert_eq!(stage(&view), Some(Stage::Minting));
+        talk.seal_unheard.set(false);
+        block(&mut cx, 3);
+        assert_eq!(posts(&talk), 1, "is_left {is_left}");
+        block(&mut cx, 4);
+        assert_eq!(posts(&talk), 1, "it goes once");
+    }
+}
+
+#[test]
+fn a_post_goes_out_by_itself_from_a_room_left_before_its_seal_was_answered() {
+    let talk = Talk::new();
+    let is_out = Rc::new(std::cell::Cell::new(true));
+    let (held, answering) = (is_out.clone(), talk.clone());
+    let (mut cx, view, talk) = open_on(talk, |cx| {
+        cx.host()
+            .handle_or_hold::<Ask<::conversations::Conversations>>(move |query| {
+                let asks_the_seal = matches!(query, conversations::Query::Sealing { .. });
+                let answers = !(held.get() && asks_the_seal);
+                answers.then(|| Ok(answering.answer(query)))
+            });
+    });
+    cx.simulate_input(&editor(), SAID);
+    cx.simulate_click(&send());
+    cx.run_until_parked();
+    lands(&mut cx, &another_page());
+    assert_eq!(stage(&view), Some(Stage::Minting));
+    is_out.set(false);
+    block(&mut cx, 2);
+    assert_eq!(
+        posts(&talk),
+        1,
+        "the read that ended with the room is no longer out"
+    );
+    block(&mut cx, 3);
+    assert_eq!(posts(&talk), 1, "it goes once");
+}
+
+#[test]
+fn a_post_that_waited_for_its_seal_goes_nowhere_open_where_the_place_is_sealed() {
+    let talk = Talk::new();
+    talk.seal_unheard.set(true);
+    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    cx.simulate_input(&editor(), SAID);
+    cx.simulate_click(&send());
+    cx.run_until_parked();
+    talk.sealing.borrow_mut().push(at().resource);
+    talk.seal_unheard.set(false);
+    block(&mut cx, 2);
+    assert_eq!(posts(&talk), 0);
 }
 
 #[test]
@@ -93,11 +175,10 @@ fn a_refused_read_does_not_take_back_a_seal_in_hand() {
 
 #[test]
 fn a_sealed_place_come_back_to_is_sealed_before_it_is_read_again_and_an_open_one_is_not_known() {
-    let another_page = Address::of_root_key("ducktape-industries/pages page 8\0block:5").unwrap();
     for (is_sealed, talk) in [(true, sealed_here()), (false, Talk::new())] {
         let (mut cx, view, talk) = open_on(talk, |_| {});
         view.read(|chat| assert_eq!(chat.unsealed(&place()), !is_sealed));
-        lands(&mut cx, &another_page);
+        lands(&mut cx, &another_page());
         talk.seal_unread.set(true);
         lands(&mut cx, &at());
         view.read(|chat| {
@@ -153,6 +234,11 @@ pub(super) fn restarted(cx: &mut TestAppContext) {
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
     hears(cx);
+}
+
+/// A place whose seal is its own, where [`elsewhere`] has the seal of the page both stand on.
+fn another_page() -> Address {
+    Address::of_root_key("ducktape-industries/pages page 8\0block:5").expect("a block's address")
 }
 
 pub(super) fn elsewhere() -> Address {

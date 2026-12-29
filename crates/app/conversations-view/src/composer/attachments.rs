@@ -135,7 +135,12 @@ impl Went {
 
 impl Attaching {
     pub fn is_unfinished(&self) -> bool {
-        matches!(self.upload, Upload::Putting { .. } | Upload::Held(_))
+        matches!(self.upload, Upload::Putting { .. }) || self.is_held()
+    }
+
+    /// Its bytes are up, and it waits to be put where the message will name it.
+    pub fn is_held(&self) -> bool {
+        matches!(self.upload, Upload::Held(_))
     }
 
     pub fn is_picture(&self, shows: view::file_preview::Shows) -> bool {

@@ -71,6 +71,7 @@ impl Device {
         let link = Rc::new(Cell::new(Link::Up));
         let mut cx = TestAppContext::new();
         configure(&mut cx, &talk);
+        stands_in_a_pane(&cx);
         let host = cx.host();
         let mut run = 0;
         if let Some(store) = store {

@@ -99,6 +99,12 @@ impl Waiting {
         is_handed_on && !self.counts_as_sent()
     }
 
+    /// It is whole on this device and was handed to nobody yet.
+    pub fn waits_to_leave(&self) -> bool {
+        let is_going = matches!(self.stage, Stage::Uploading | Stage::Minting);
+        is_going && self.files.iter().all(|file| file.landed().is_some())
+    }
+
     fn is_asked_for_by_its_id(&self) -> bool {
         self.stage == Stage::Embedded || self.unsettled().is_some()
     }
@@ -139,7 +145,7 @@ impl Waiting {
     }
 
     pub fn waits_for_its_seal(&self) -> bool {
-        let is_waiting = self.stage == Stage::Minting || self.goes_again();
+        let is_waiting = (self.here && self.stage == Stage::Minting) || self.goes_again();
         is_waiting && self.message_id.is_some()
     }
 
@@ -202,10 +208,13 @@ impl Waiting {
         self.lost_its_embedder |= comes_here & (self.stage == Stage::Embedded);
     }
 
+    /// One that never left goes on under the id it has, by which the network takes it once.
     fn cut_off(&mut self) {
         self.checking = false;
+        let goes_on = self.message_id.is_some() && self.waits_to_leave();
         self.stage = match &self.stage {
             Stage::Direct(_) | Stage::Held => Stage::Recover,
+            Stage::Uploading | Stage::Minting if goes_on => Stage::Uploading,
             Stage::Uploading | Stage::Replacing | Stage::Minting => {
                 for file in &mut self.files {
                     if file.landed().is_none() {
@@ -515,7 +524,8 @@ impl Conversation {
             return;
         };
         let seal = self.seal_wanted(&channel, cx);
-        if seal == Seal::Unknown {
+        let is_framed = self.framing.is_some();
+        if (seal == Seal::Unknown) | !is_framed {
             return self.project(cx);
         }
         let is_sealed = seal == Seal::Sealed;
@@ -720,18 +730,27 @@ impl Conversation {
 
     pub(crate) fn reader_changed(&mut self, cx: &mut Context<Self>) {
         self.project(cx);
-        let waiting: Vec<_> = self
-            .drafts
-            .values()
-            .filter_map(|draft| {
-                let post = draft.waiting.iter().find(|post| {
-                    post.here && matches!(post.stage, Stage::Uploading | Stage::Replacing)
-                })?;
-                Some(post.target.clone())
-            })
-            .collect();
-        for target in waiting {
+        self.goes_on(cx);
+    }
+
+    /// Goes on with each post of the reader that is not over, wherever it stood as it was last left.
+    pub(crate) fn goes_on(&mut self, cx: &mut Context<Self>) {
+        let (mut going, mut minted) = (Vec::new(), Vec::new());
+        for draft in self.drafts.values() {
+            for post in draft.waiting.iter().filter(|post| post.here) {
+                match post.stage {
+                    Stage::Uploading | Stage::Replacing => going.push(post.target.clone()),
+                    Stage::Minting => minted.push(post.attempt()),
+                    _ => (),
+                }
+            }
+        }
+        going.dedup();
+        for target in going {
             self.advance(&target, cx);
+        }
+        for attempt in minted {
+            self.post_minted(attempt, cx);
         }
         self.check_deliveries(cx);
         self.hand_on(cx);

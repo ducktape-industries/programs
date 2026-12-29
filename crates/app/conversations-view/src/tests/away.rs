@@ -150,6 +150,18 @@ fn a_post_written_while_the_network_is_away_says_when_it_goes_out_until_the_netw
 }
 
 #[test]
+fn a_post_that_waits_for_its_places_seal_says_when_it_goes_out() {
+    let talk = Talk::new();
+    talk.seal_unheard.set(true);
+    let (mut cx, view, _) = open_on(talk, |_| {});
+    network(&mut cx, true);
+    post_at(&mut cx, &view, &place(), None, "see you at nine");
+    assert_eq!(times_said(&cx), 1, "{:?}", cx.texts());
+    let dots = format!("delivery-{}-sending", waiting_id(&view));
+    assert!(cx.find(&dots).is_none(), "nothing goes anywhere yet");
+}
+
+#[test]
 fn a_post_that_waits_heads_its_run_so_its_words_stand_beside_a_name() {
     let talk = Talk::new();
     talk.rows.replace(vec![MsgRow {

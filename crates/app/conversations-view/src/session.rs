@@ -151,6 +151,7 @@ impl Conversation {
     /// A node told a block, so what no node was there to answer is asked again.
     pub(crate) fn retry_unreached(&mut self, cx: &mut Context<Self>) {
         self.retry_reads(view::host::unreached, cx);
+        self.retry_seals(cx);
     }
 
     fn retry_reads(&mut self, again: impl Fn(&Error) -> bool, cx: &mut Context<Self>) {

@@ -424,8 +424,7 @@ impl Conversation {
             }
             if is_changed {
                 chat.project(cx);
-                chat.check_deliveries(cx);
-                chat.hand_on(cx);
+                chat.goes_on(cx);
             }
             chat.settle_kept_drafts(cx);
         });
@@ -462,8 +461,7 @@ impl Conversation {
                 chat.hears_words(&key, cx);
             }
             chat.project(cx);
-            chat.check_deliveries(cx);
-            chat.hand_on(cx);
+            chat.goes_on(cx);
             chat.settle_kept_drafts(cx);
         });
         self.records.reading.insert(of, read);

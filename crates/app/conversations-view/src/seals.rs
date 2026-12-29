@@ -1,14 +1,15 @@
 //! Whether a place is sealed, as conversations last answered: nothing written in a place leaves the
 //! device before it answers, a refused read never takes back an answer in hand, and a place that was
-//! open to all is read again once it is left, for each thing about to leave the device.
-use std::collections::BTreeMap;
+//! open to all is read again once it is left, for each thing about to leave the device. Where no node's
+//! answer came the place is read again at the next block, and a post waits for that.
+use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::frame::FilesHere;
 use view::prelude::*;
 
 use crate::Conversation;
 use crate::attach::Incoming;
-use crate::composer::{Attaching, Target};
+use crate::composer::{Attaching, Target, Waiting};
 use crate::delivery::{Attempt, Stage};
 use crate::words;
 
@@ -19,9 +20,17 @@ pub(crate) enum Seal {
     Sealed,
 }
 
+/// The seal of the open place, read for as long as the place is open.
+pub(crate) struct Followed {
+    /// its first answer is still to come
+    is_out: bool,
+    _heard: view::Task<()>,
+}
+
 #[derive(Default)]
 pub(crate) struct Seals {
     known: BTreeMap<String, Seal>,
+    /// the newest read of each place that is still out, but for the open place's, which ends with its room
     out: BTreeMap<String, u64>,
     asked: u64,
     picked: Vec<(Target, Vec<Incoming>)>,
@@ -50,8 +59,16 @@ impl Conversation {
     pub(crate) fn room_seal_is_coming(&self) -> bool {
         self.room.as_ref().is_some_and(|room| {
             let resource = crate::place::resource(&room.id).key();
-            self.seal(&room.id) == Seal::Unknown && self.seals.out.contains_key(&resource)
+            self.seal(&room.id) == Seal::Unknown && self.seal_is_out(&resource)
         })
+    }
+
+    /// Whether an answer to whether `resource` is sealed is still to come.
+    fn seal_is_out(&self, resource: &str) -> bool {
+        let opened = (self.room.as_ref())
+            .filter(|room| crate::place::resource(&room.id).key() == resource)
+            .and_then(|room| room.seal_followed.as_ref());
+        opened.is_some_and(|followed| followed.is_out) || self.seals.out.contains_key(resource)
     }
 
     pub(crate) fn follow_seal(&mut self, place: &str, cx: &mut Context<Self>) {
@@ -62,20 +79,34 @@ impl Conversation {
         self.forget_seals();
         let resource = crate::place::resource(place);
         let key = resource.key();
-        self.asking_seal(&key);
-        let following = cx.keep(
+        self.seals.out.remove(&key);
+        let heard = cx.keep(
             move |_, reading| seal_of(reading.host(), resource.clone()),
-            move |chat, read, cx| chat.seal_landed(&key, read, cx),
+            move |chat, read, cx| {
+                let followed = chat
+                    .room
+                    .as_mut()
+                    .and_then(|room| room.seal_followed.as_mut());
+                if let Some(followed) = followed {
+                    followed.is_out = false;
+                }
+                chat.seal_landed(&key, read, cx);
+            },
         );
         if let Some(room) = &mut self.room {
-            room.seal_followed = Some(following);
+            room.seal_followed = Some(Followed {
+                is_out: true,
+                _heard: heard,
+            });
         }
     }
 
     fn read_seal(&mut self, place: &str, cx: &mut Context<Self>) {
         let resource = crate::place::resource(place);
         let key = resource.key();
-        let number = self.asking_seal(&key);
+        self.seals.asked += 1;
+        let number = self.seals.asked;
+        self.seals.out.insert(key.clone(), number);
         cx.land(seal_of(cx.host(), resource), move |chat, read, cx| {
             let is_the_newest = chat.seals.out.get(&key) == Some(&number);
             if is_the_newest {
@@ -85,15 +116,10 @@ impl Conversation {
         .detach();
     }
 
-    fn asking_seal(&mut self, resource: &str) -> u64 {
-        self.seals.asked += 1;
-        (self.seals.out).insert(resource.to_owned(), self.seals.asked);
-        self.seals.asked
-    }
-
     fn seal_landed(&mut self, resource: &str, read: Result<Seal, Error>, cx: &mut Context<Self>) {
         self.seals.out.remove(resource);
         let held = self.seals.known.get(resource).copied();
+        let is_unheard = read.as_ref().is_err_and(view::host::unheard);
         match read {
             Ok(seal) => {
                 self.seals.known.insert(resource.to_owned(), seal);
@@ -104,7 +130,7 @@ impl Conversation {
         if still_held {
             return;
         }
-        self.seal_read(resource, cx);
+        self.seal_read(resource, is_unheard, cx);
         self.forget_seals();
         cx.notify();
     }
@@ -118,8 +144,7 @@ impl Conversation {
     pub(crate) fn seal_wanted(&mut self, place: &str, cx: &mut Context<Self>) -> Seal {
         let seal = self.seal(place);
         let resource = crate::place::resource(place).key();
-        let is_asked = self.seals.out.contains_key(&resource);
-        if (seal == Seal::Unknown) & !is_asked {
+        if (seal == Seal::Unknown) & !self.seal_is_out(&resource) {
             self.read_seal(place, cx);
         }
         seal
@@ -129,7 +154,24 @@ impl Conversation {
         self.seals.picked.push((target.clone(), files));
     }
 
-    fn seal_read(&mut self, resource: &str, cx: &mut Context<Self>) {
+    /// Reads again whether each place is sealed that a post, or a file of one, waits to leave for.
+    pub(crate) fn retry_seals(&mut self, cx: &mut Context<Self>) {
+        let mut places: BTreeSet<String> = BTreeSet::new();
+        for draft in self.drafts.values() {
+            let waits = |post: &&Waiting| {
+                let has_a_file_to_leave = post.files.iter().any(Attaching::is_held);
+                let is_going = post.here && (post.waits_to_leave() || has_a_file_to_leave);
+                is_going || post.waits_for_its_seal()
+            };
+            let waiting = draft.waiting.iter().filter(waits);
+            places.extend(waiting.map(|post| post.target.channel().to_owned()));
+        }
+        for place in places {
+            self.seal_wanted(&place, cx);
+        }
+    }
+
+    fn seal_read(&mut self, resource: &str, is_unheard: bool, cx: &mut Context<Self>) {
         let here = |target: &Target| crate::place::resource(target.channel()).key() == resource;
         let mut targets: Vec<Target> = Vec::new();
         let mut minted: Vec<Attempt> = Vec::new();
@@ -150,7 +192,7 @@ impl Conversation {
             for (target, files) in landed {
                 self.refuse_files(&target, &files, &words::SEAL_UNREAD, cx);
             }
-            return self.fail_unsent(resource, cx);
+            return self.fail_unsent(resource, is_unheard, cx);
         }
         let mut composing = self.composing();
         composing.retain(here);
@@ -180,7 +222,8 @@ impl Conversation {
             .collect()
     }
 
-    fn fail_unsent(&mut self, resource: &str, cx: &mut Context<Self>) {
+    /// What waits whole on this device waits on where nothing was heard: [`Conversation::retry_seals`] asks again.
+    fn fail_unsent(&mut self, resource: &str, is_unheard: bool, cx: &mut Context<Self>) {
         for mut draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 let here = crate::place::resource(post.target.channel()).key() == resource;
@@ -188,7 +231,8 @@ impl Conversation {
                     post.stage,
                     Stage::Uploading | Stage::Replacing | Stage::Minting
                 );
-                if here & unsent {
+                let waits_on = is_unheard && post.waits_to_leave();
+                if here & unsent & !waits_on {
                     post.stage = Stage::Failed(words::SEAL_UNREAD.to_owned());
                 }
             }

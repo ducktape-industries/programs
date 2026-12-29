@@ -54,7 +54,7 @@ impl Conversation {
 
     /// Whether `post` waits on this device for its network, to go out by itself once it is back.
     pub(crate) fn waits_for_the_network(&self, post: &Waiting) -> bool {
-        self.network_is_away && post.is_held()
+        self.network_is_away && (post.is_held() || post.waits_to_leave())
     }
 
     pub(crate) fn follow_the_network(&mut self, cx: &mut Context<Self>) {

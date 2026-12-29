@@ -9,8 +9,8 @@ use conversations::frame::{Given, POST, PostAsk, Posted};
 use std::cell::Cell;
 use view::methods::refusal::SESSION_LOCKED;
 use view::methods::{
-    FrameAsk, Framing, FramingGiven, Held, OpHeld, OpPut, Putting, StoreChanges, StoreGet,
-    StoreSecretGet, StoreSet,
+    ChainHeads, FrameAsk, Framing, FramingGiven, Head, Held, OpHeld, OpPut, Putting, StoreChanges,
+    StoreGet, StoreSecretGet, StoreSet,
 };
 
 const SAID: &str = "a question";
@@ -267,6 +267,42 @@ fn a_post_another_pane_still_sends_is_shown_as_it_goes_and_once_it_went() {
     }
 }
 
+fn posted(talk: &Talk) -> Vec<String> {
+    let ops = talk.posted.borrow();
+    let id_of = |op: &conversations::Op| match op {
+        conversations::Op::Post { message_id, .. } => Some(message_id.clone()),
+        _ => None,
+    };
+    ops.iter().filter_map(id_of).collect()
+}
+
+#[test]
+fn a_post_written_with_no_node_reached_goes_out_once_after_the_app_was_closed_and_opened() {
+    for is_back in [false, true] {
+        let talk = Talk::new();
+        talk.seal_unheard.set(true);
+        let (mut one, view, talk) = open_on(talk, |_| {});
+        typed(&mut one, SAID);
+        sent(&mut one);
+        let id = waiting_id(&view);
+        one.close();
+        talk.seal_unheard.set(!is_back);
+        let (mut next, there, talk) = another_pane(&one, talk, 1);
+        if !is_back {
+            shows_it_going(&next);
+            assert_eq!(waiting_id(&there), id);
+            assert!(posted(&talk).is_empty());
+            talk.seal_unheard.set(false);
+            next.host().stream::<ChainHeads>().send(Head {
+                height: 2,
+                ..Head::default()
+            });
+            next.run_until_parked();
+        }
+        assert_eq!(posted(&talk), [id], "is_back {is_back}");
+    }
+}
+
 #[test]
 fn a_post_whose_pane_is_gone_is_taken_up_by_the_pane_that_waited_for_it() {
     let (mut one, view, talk) = opened();
@@ -486,6 +522,52 @@ fn a_post_its_embedder_held_as_the_app_closed_is_handed_to_it_again_under_its_id
     assert_eq!(handed(&next), [held]);
     let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
     assert_eq!(stage, Stage::Registered);
+}
+
+#[test]
+fn a_post_cut_off_before_it_left_waits_for_the_embedder_to_be_heard_and_goes_by_it() {
+    for (is_sealed, is_put_away) in [(false, false), (true, false), (false, true), (true, true)] {
+        let talk = Talk::new();
+        talk.seal_unheard.set(true);
+        let (mut first, view, talk) = open_on(talk, |cx| cx.host().never::<FrameAsk>());
+        posts_go_to_the_embedder(&mut first);
+        typed(&mut first, SAID);
+        sent(&mut first);
+        assert!(handed(&first).is_empty());
+        let id = waiting_id(&view);
+        first.close();
+        talk.seal_unheard.set(false);
+        if is_sealed {
+            talk.sealing.borrow_mut().push(at().resource);
+        }
+        let (mut next, view, talk) = open_on(talk, |cx| {
+            cx.host().share_store(&first.host());
+            cx.host().mints(1);
+            cx.host().stream::<FramingGiven>().unhold();
+            cx.host().handle::<FrameAsk>(|_| {
+                Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes"))
+            });
+        });
+        let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
+        assert_eq!(stage, Stage::Minting, "nobody said yet who sends it");
+        let given = Given {
+            posts: true,
+            hidden: is_put_away,
+            ..Given::default()
+        };
+        next.host().stream::<FramingGiven>().send(Framing {
+            given: borsh::to_vec(&given).expect("a given encodes"),
+            hears: true,
+            ..Framing::default()
+        });
+        next.run_until_parked();
+        let handed: Vec<String> = handed(&next)
+            .into_iter()
+            .map(|ask| ask.message_id)
+            .collect();
+        assert_eq!(handed, [id], "{is_sealed} {is_put_away}");
+        assert!(posted(&talk).is_empty(), "it goes past no embedder");
+    }
 }
 
 #[test]

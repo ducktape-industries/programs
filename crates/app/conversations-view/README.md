@@ -30,7 +30,8 @@ post is under way (sent, its files uploading, or its outcome still being checked
 three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
 that continues its author's run, where an embedder's own delivery mark sits. While the app says that
 the network is away (`host.network_away`), a post under way says there instead that it goes out once
-the network opens again, in a sealed place too. The first post that waits opens a run of its own
+the network opens again, in a sealed place too, whether the app has it already or it still waits to
+leave the view (`Waiting::waits_to_leave`). The first post that waits opens a run of its own
 (`mark_message_groups`), so those words have the line a time stands on. In a sealed place a
 lock stands there instead (`ui/proof.rs`): open while the post is under way, dropping shut
 (`design::closing_lock`) with "Sent · Encrypted" once the network has it, until a newer message
@@ -1309,8 +1310,12 @@ only when it goes left and no scroller inside, a code block or a line of picture
 before its first group (`SealedOnly`), so its first message's file goes up locked too. A post, an edit, a put of a picked file and a
 read that sends part of a message (a quote, a link, a card) go out only where the place is known
 open; unknown is never read as open. The composer stays while it is unknown, and a send waits with
-the row it drew. If the read is refused, what waited says the seal could not be checked and offers
-Send again, which reads it once more; a refused read never takes back an answer in hand. A place
+the row it drew. Where no node's answer came (`host::unheard`), a post whose files are up waits on and the
+place is read again at each block the node tells (`retry_seals`), so what is written in a place opened
+while the network is away goes out by itself, also where the place was left before anything answered: the
+read that follows the open place (`Followed`) ends with its room, and is then no longer out. If a node
+refuses the read, what waited says the seal could not be checked and offers Send again, which reads it
+once more; a refused read never takes back an answer in hand. A place
 known sealed still counts as sealed when the reader comes back to it, until it is read again; one
 known open is unknown again once it is left. A file picked before the answer is put once the place
 is known, locked where it is sealed. Where a place turns out sealed after a file of its draft went up open, or the other
@@ -1329,8 +1334,10 @@ show is one record: what one of them changes, sends or clears, the others show t
 (`store.changes`), one whose composer holds nothing takes up what another begins, except a pane that
 is sending it, was typed in since, or holds the only copy of a recording: a voice being said is in
 no record, nor is the sound of one whose upload broke (`Draft::is_busy`). A post taken up from a
-record goes on as one a former view left: it is looked for in the place, dropped where the place has
-it, and otherwise offered again under the same message id. Only a post whose view is gone is taken up so. A view goes on
+record goes on as one a former view left: one that had not left the device goes out by itself
+(`goes_on`), under the message id it has, so the place takes it once, but not before the view is told
+who embeds it, since that says who sends it (`framed_by`); any other is looked for in the
+place, dropped where the place has it, and otherwise offered again under that id. Only a post whose view is gone is taken up so. A view goes on
 sending when its pane closed, so the place may be open again before the post went: while a view sends
 or uploads for a record it stands in its place's line (`store.turn`), asked for before the record says
 so. Whoever reads or hears such a record leaves the whole of it to that view, what was typed in its
