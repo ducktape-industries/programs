@@ -172,8 +172,10 @@ fn what_came_changed_or_went_is_all_the_device_says_after() {
     assert!(!cx.has_text("ada replied") & !cx.has_text("kevin replied"));
 }
 
+/// The device marks a notice read as it opens one, so it hears of every press on one, and reads the key
+/// held at it by itself.
 #[test]
-fn a_press_opens_it_here_and_with_the_secondary_key_in_a_window() {
+fn a_press_with_the_key_held_or_without_asks_the_device_for_the_notice() {
     let (mut cx, _device) = under_the_bell(&[notice(7, "ada replied", NOON)]);
     cx.simulate_click("notice-7");
     cx.simulate_command_keys(true);
@@ -185,9 +187,12 @@ fn a_press_opens_it_here_and_with_the_secondary_key_in_a_window() {
         },
     );
     cx.run_until_parked();
-    let places = [LinkPlace::Here, LinkPlace::Window];
-    let opened = places.map(|place| OpenHeld { id: 7, place });
-    assert_eq!(cx.host().requests::<NotifyOpen>(), opened);
+    let asked = || OpenHeld {
+        id: 7,
+        place: LinkPlace::Here,
+    };
+    assert_eq!(cx.host().requests::<NotifyOpen>(), [asked(), asked()]);
+    assert!(cx.opened_by_the_host().is_empty(), "it would stay unread");
 }
 
 #[test]

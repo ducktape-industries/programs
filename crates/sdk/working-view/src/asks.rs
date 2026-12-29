@@ -48,8 +48,8 @@ pub fn icon_of(program: &str) -> &'static str {
 pub enum Pressed {
     /// Lay them all out, or gather them again.
     Lay,
-    /// Open the one told, in a window of its own where the second is held.
-    Open(usize, bool),
+    /// Open the one told.
+    Open(usize),
     /// Go where its answer is given.
     Answer(usize),
     /// Another is told, or the one told takes its own room again as the hand goes.
@@ -314,9 +314,8 @@ fn words<V: 'static>(
     });
     let words = [Words::Title, Words::Said];
     let words = words.map(|words| rolled(words, (ask, was), shown.hand, hears, look, cx));
-    let open = cx.listener(move |view: &mut V, click: &ClickEvent, window, cx| {
-        let in_a_new_window = window.secondary_held(click.modifiers());
-        (hears.pressed)(view, Pressed::Open(at, in_a_new_window), cx);
+    let open = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| {
+        (hears.pressed)(view, Pressed::Open(at), cx);
     });
     let told = div()
         .id(TOLD)

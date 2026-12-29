@@ -313,27 +313,26 @@ fn pressing_a_row_opens_its_task_beside_the_list() {
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
     assert!(
-        cx.host().visited(LinkPlace::Window).is_empty(),
-        "a plain press turns this frame and opens no window"
+        cx.opened_by_the_host().is_empty(),
+        "a plain press turns this frame and opens nothing beside it"
     );
 }
 
 #[test]
-fn a_secondary_press_on_a_row_opens_its_task_in_a_new_window_and_leaves_this_frame_as_it_was() {
+fn a_row_pressed_with_the_key_held_is_the_hosts_to_open_and_this_frame_stays_as_it_was() {
     let secondaries = [
         (true, view::Modifiers::command()),
         (false, view::Modifiers::control()),
     ];
     for (command_keys, secondary) in secondaries {
         let mut cx = opened_with(false, false);
-        cx.host().handle::<LinkVisit>(|_| Ok(()));
         cx.simulate_command_keys(command_keys);
         cx.simulate_resize(1600., 900.);
         cx.run_until_parked();
         cx.simulate_click_with("task-1111", secondary);
         cx.run_until_parked();
         let link = ducklink::mint("example-0a1b2c3d", ::task::PROGRAM, &["1111"]);
-        assert_eq!(cx.host().visited(LinkPlace::Window), Vec::from_iter(link));
+        assert_eq!(cx.opened_by_the_host(), Vec::from_iter(link));
         assert!(!shows_task(&cx), "this frame opens no task");
         let showing = cx.host().requests::<HostShowing>();
         assert!(

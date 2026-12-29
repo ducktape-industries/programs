@@ -887,6 +887,8 @@ impl Pages {
         }
     }
 
+    /// A press on a link with the key held is the app's to place, a link to another page's too: this one is
+    /// what the person reads, and it stays.
     pub(crate) fn clicked(&mut self, row: u64, opens: bool, cx: &mut Context<Self>) {
         let under = self
             .open_page
@@ -894,7 +896,7 @@ impl Pages {
             .clone()
             .filter(|(at, _)| opens & (*at == row));
         if let Some((_, url)) = under {
-            self.follow(url, cx);
+            cx.host().open_link(&self.leads_to(&url));
         }
     }
 

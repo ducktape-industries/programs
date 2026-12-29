@@ -109,6 +109,7 @@ pub struct TestAppContext {
     focused_within: Vec<Vec<wire::ElementIdWire>>,
     undrawn: bool,
     command_keys: bool,
+    host_opened: Vec<String>,
     shortcuts: Vec<wire::shortcuts::Keyed>,
     keys_unsaid: bool,
     languages: Vec<String>,
@@ -1030,11 +1031,18 @@ impl TestAppContext {
         let Some(chain) = button(self.root(), name) else {
             panic!("no button {name:?} in {:?}", self.texts());
         };
-        let events = clicks(&chain, &click);
+        let opened = opens_by_itself(&chain, &click, self.command_keys);
+        let events = clicks(&chain, &click, opened.as_ref().map(|(at, _)| *at));
         let pressed = focus::pressed(&chain);
+        self.host_opened.extend(opened.map(|(_, link)| link));
         self.by_key = matches!(click, gpui::ClickEvent::Keyboard(_));
         self.press(pressed);
         self.run(events);
+    }
+    /// What the host opened by itself, in order: the address of what was pressed with the secondary key
+    /// held, where the element that hears the click says one. The view heard nothing of the press.
+    pub fn opened_by_the_host(&self) -> &[String] {
+        &self.host_opened
     }
     /// A press of a mouse button other than the primary on `key`.
     pub fn simulate_aux_click(&mut self, key: &str) {
@@ -1881,7 +1889,7 @@ fn press_of(root: &Node, hears: &[&Node], under: &[&Node]) -> (Option<Focus>, Ve
     let up = gpui::MouseUpEvent::default();
     events.extend(ups(root, hears, up_stops_at(hears), &up));
     let click = clicked_by_hand(1, gpui::Modifiers::default());
-    events.extend(clicks(hears, &click));
+    events.extend(clicks(hears, &click, None));
     (focus::pressed(hears), events)
 }
 
@@ -1951,11 +1959,33 @@ fn clicked_by_hand(click_count: usize, modifiers: gpui::Modifiers) -> gpui::Clic
     })
 }
 
-fn clicks(chain: &[&Node], click: &gpui::ClickEvent) -> Vec<Event> {
-    let reaches_from = match click.is_keyboard() {
+/// The press on `chain` the host takes with the secondary key held: the deepest node the click reaches that
+/// hears one and says its address, and that address.
+fn opens_by_itself(
+    chain: &[&Node],
+    click: &gpui::ClickEvent,
+    command_keys: bool,
+) -> Option<(usize, String)> {
+    let held = click.modifiers();
+    let is_held = match command_keys {
+        true => held.platform,
+        false => held.control,
+    };
+    let reached = (click_stops_at(chain)..chain.len()).rev();
+    reached.filter(|_| is_held).find_map(|at| {
+        let own = chain[at].interactivity()?;
+        let link = own.on_click.and(own.resource.as_ref())?;
+        Some((at, link.to_string()))
+    })
+}
+
+/// The click at each node that hears it, from the deepest out to the one inside `taken_at`.
+fn clicks(chain: &[&Node], click: &gpui::ClickEvent, taken_at: Option<usize>) -> Vec<Event> {
+    let goes_out_to = match click.is_keyboard() {
         true => chain.len() - 1,
         false => click_stops_at(chain),
     };
+    let reaches_from = taken_at.map_or(goes_out_to, |at| at + 1);
     along(
         chain,
         reaches_from,

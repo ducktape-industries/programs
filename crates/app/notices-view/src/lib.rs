@@ -178,11 +178,8 @@ impl Notices {
         cx.notify();
     }
 
-    fn open(&mut self, id: u64, click: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let place = match window.secondary_held(click.modifiers()) {
-            true => LinkPlace::Window,
-            false => LinkPlace::Here,
-        };
+    fn open(&self, id: u64, cx: &Context<Self>) {
+        let place = LinkPlace::Here;
         cx.host().notify::<NotifyOpen>(OpenHeld { id, place });
     }
 

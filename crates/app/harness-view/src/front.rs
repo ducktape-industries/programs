@@ -474,7 +474,7 @@ impl Front {
                 cx.notify();
             }
             Pressed::Told => cx.notify(),
-            Pressed::Open(at, _) => {
+            Pressed::Open(at) => {
                 if let Some(key) = key(at) {
                     self.leaves_by_the_ask(&key);
                     cx.emit(Wants::Open(key));

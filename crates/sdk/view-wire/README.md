@@ -166,8 +166,8 @@ Only the app can open a window, a pane or the browser, and it does so for a pers
 
 | Name | What it does |
 |---|---|
-| `link.visit` | Opens a link: here, or in a pane of its own where ⌘ is held; in a pane beside; or in a window. Wherever it was asked to open, a program whose view is in a live room (it sends a track or plays one) is handed it there, since a second view of the program would take the call from the first. |
-| `link.press` | What a view built to preview the links in its text asks at a press on one: opened in a pane of its own with ⌘ held, else left for that view to preview. A new view opens it with `link.visit`. |
+| `link.visit` | Opens a link: here, in a pane beside, or in a window. A press with ⌘ held (Ctrl off a Mac) says more than the place named: the link opens to the right of the view, which stays and keeps the keys. Wherever it was asked to open, a program whose view is in a live room (it sends a track or plays one) is handed it there, since a second view of the program would take the call from the first. |
+| `link.press` | What a view built to preview the links in its text asks at a press on one: opened to the right of the view with ⌘ held, else left for that view to preview. A new view opens it with `link.visit`. |
 | `link.read` | The bytes a `duck://` link names, from the node that serves them. |
 | `link.catch` | Opens a page in the browser and answers the address on this computer it came back to. |
 | `link.page` | What a web page the person linked says of itself: its title, what it is about, its picture. |
@@ -1125,10 +1125,19 @@ sends no `typing`, which reads false, and skips the keys, so their listeners hea
 `Interactivity.resource` (wire level 106) is the `duck://` address of what a node stands for: a row of
 a file says the file, a card of a page the page, a song in a music player the song. A host that shows
 more than one thing at once lets the person take hold of the node and let it go where that thing should
-open, and shows by itself where it may land. The view hears none of it. A press that does not move is
-the view's as before, a node with a press of its own inside this one keeps it, and an address this
-network cannot open is not taken hold of. Words inside a paragraph or a field say theirs with
-`Mark::Link`, which a host reads the same way. A node that follows the pointer itself, hearing both
+open, and shows by itself where it may land. The view hears none of it. A node with a press of its own
+inside this one keeps it, and an address this network cannot open is not taken hold of. Words inside a
+paragraph or a field say theirs with `Mark::Link`, which a host reads the same way.
+
+A press that does not move is the view's, save one with the secondary key held (⌘ on a Mac, Ctrl
+elsewhere). Where the node pressed says its address and hears the click, or the words pressed are a link
+that `on_click` of their text hears, such a host opens the address by itself, to the right of what the
+person reads, and the view hears no press. So one click means one thing in every view, and a view reads
+the key for none of its own. An address on a node that hears no click is only taken hold of: put it on
+the press that opens it. A host without this rule hands the view the press with the key in it, whose
+`link.visit` it opens in a pane of its own.
+
+A node that follows the pointer itself, hearing both
 `on_mouse_move` and `on_mouse_up`, goes on carrying its own rows while the pointer is over it. A host
 below 106 skips the field.
 

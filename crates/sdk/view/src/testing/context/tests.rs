@@ -160,6 +160,7 @@ impl Render for Card {
             .child("Delete");
         crate::div()
             .id("card")
+            .resource("duck://chat/general")
             .role(Role::Group)
             .aria_label("Card")
             .focusable()
@@ -203,6 +204,33 @@ fn a_click_reaches_the_nodes_around_it_until_one_consumes_it() {
         cx.run_until_parked();
         cx.simulate_click("delete");
         card.read(|view| assert_eq!(view.heard, heard));
+    }
+}
+
+#[test]
+fn a_press_with_the_key_held_on_what_says_its_address_is_the_hosts() {
+    let keys = [
+        (true, crate::Modifiers::command()),
+        (false, crate::Modifiers::control()),
+    ];
+    for (command_keys, held) in keys {
+        let mut cx = TestAppContext::new();
+        let card = cx.open::<Card>();
+        cx.simulate_command_keys(command_keys);
+        cx.simulate_click_with("card", held);
+        assert_eq!(cx.opened_by_the_host(), ["duck://chat/general"]);
+        card.read(|view| assert!(view.heard.is_empty(), "{:?}", view.heard));
+        cx.simulate_click_with("delete", held);
+        assert_eq!(cx.opened_by_the_host().len(), 2, "it goes on to the card");
+        cx.update(&card, |view, _, cx| {
+            view.stop = Stop::Consumes;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_click_with("delete", held);
+        assert_eq!(cx.opened_by_the_host().len(), 2, "a control keeps its own");
+        cx.simulate_click_with("card", crate::Modifiers::shift());
+        card.read(|view| assert_eq!(view.heard, ["delete", "delete", "card"]));
     }
 }
 

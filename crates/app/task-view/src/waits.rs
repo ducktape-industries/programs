@@ -6,7 +6,7 @@ use view::prelude::*;
 use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 
 use crate::answering::{Answering, QuestionId};
-use crate::list::{List, Says};
+use crate::list::{List, Picked, Says};
 use crate::read::{Pictured, Question, read_pictures, read_yours};
 use crate::words::{change_named, is_within_the_task, on_one_line};
 use crate::{Row, Tasks, Wait, Word};
@@ -267,13 +267,13 @@ impl List {
                 cx.notify();
             }
             Pressed::Told => cx.notify(),
-            Pressed::Open(at, in_a_new_window) => {
+            Pressed::Open(at) => {
                 if let Some(task) = row(at).map(|row| row.id) {
-                    self.pick(task, in_a_new_window, cx);
+                    cx.emit(Picked(task));
                 }
             }
             Pressed::Answer(at) if row(at).is_some_and(|row| self.asks_within_itself(row)) => {
-                self.pressed_yours(Pressed::Open(at, false), cx);
+                self.pressed_yours(Pressed::Open(at), cx);
             }
             Pressed::Answer(at) => {
                 if let Some(wait) = row(at).and_then(|row| row.wait.as_ref()) {

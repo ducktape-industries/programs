@@ -241,6 +241,16 @@ fn leads_to(cx: &TestAppContext, key: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_repository_pressed_with_the_key_held_is_the_hosts_to_open_and_the_list_stays() {
+    let (mut cx, _view) = desktop();
+    cx.simulate_click_with("forge-repo-project-open", view::Modifiers::control());
+    cx.run_until_parked();
+    let project = "duck://testnet-0a1b2c3d/@ducktape-industries/forge/project";
+    assert_eq!(cx.opened_by_the_host(), [project]);
+    assert!(cx.find("forge-repo-project-open").is_some());
+}
+
+#[test]
 fn a_file_carried_off_a_page_names_the_commit_where_its_copied_link_does() {
     let (mut cx, view) = desktop();
     route(&mut cx, &view, "project/tree/feature");
@@ -302,24 +312,28 @@ fn a_document_s_link_leads_to_the_file_at_the_commit_where_a_ref_would_take_its_
     );
 }
 
-#[test]
-fn a_listed_tag_a_branch_shares_its_name_with_is_carried_by_its_commit() {
+fn on_the_refs() -> TestAppContext {
     let (mut cx, view) = desktop();
     route(&mut cx, &view, "project");
     press(&mut cx, "forge-tab-refs");
-    let listed = view.read(|forge| forge.refs[&forge.refs_query()].rows().to_vec());
-    let rows = cx.find("forge-refs-rows").expect("the refs").children();
-    let mut carried = std::collections::BTreeMap::new();
-    for (info, slot) in listed.iter().zip(rows) {
-        let row = slot.children().first().expect("a drawn ref");
-        let address = row.interactivity().and_then(|own| own.resource.clone());
-        let (_, tail) = address
-            .as_deref()
-            .and_then(|address| address.split_once("/forge/"))
-            .expect("an address");
-        carried.insert(info.name.clone(), tail.to_owned());
-    }
-    let of = |name: &str| carried[name.as_bytes()].as_str();
+    cx
+}
+
+#[test]
+fn a_branch_pressed_with_the_key_held_is_the_hosts_to_open_and_the_list_stays() {
+    let mut cx = on_the_refs();
+    let pressed = "forge-ref-row-refs/heads/feature/src-open";
+    cx.simulate_click_with(pressed, view::Modifiers::control());
+    cx.run_until_parked();
+    let branch = "duck://testnet-0a1b2c3d/@ducktape-industries/forge/project/tree/feature/src";
+    assert_eq!(cx.opened_by_the_host(), [branch]);
+    assert!(cx.find(pressed).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_listed_tag_a_branch_shares_its_name_with_is_carried_by_its_commit() {
+    let cx = on_the_refs();
+    let of = |name: &str| carries(&cx, &format!("forge-ref-row-{name}-open")).expect("an address");
     assert_eq!(of("refs/heads/main"), "project");
     assert_eq!(of("refs/heads/feature/src"), "project/tree/feature/src");
     assert_eq!(of("refs/heads/v1"), "project/tree/v1");

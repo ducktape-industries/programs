@@ -74,9 +74,10 @@ impl Sketches {
                 let address = self.session.link(&Address::Board(board.id));
                 k.line(&made, at, id, title(board), |row| {
                     let opens = design::chevron(&k.l, &k.t);
-                    row.child(k.named(title(board))).child(opens)
+                    row.when_some(address, |row, address| row.resource(address))
+                        .child(k.named(title(board)))
+                        .child(opens)
                 })
-                .when_some(address, |line, address| line.resource(address))
             });
             pane = pane.child(list.flex().flex_col().children(lines));
         }

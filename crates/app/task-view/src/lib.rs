@@ -54,8 +54,8 @@ use view::accounts::{Accounts, Found};
 use view::design::{Moves, Said as Tells};
 use view::faces::Faces;
 use view::methods::{
-    AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkPlace, LinkVisit,
-    Session, Visit, WatchCreateAsks, WatchItemAsks, refusal,
+    AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, Session, WatchCreateAsks,
+    WatchItemAsks, refusal,
 };
 use view::prelude::*;
 use view::{Cards, VisitNumber, Visits, Whose};
@@ -308,8 +308,8 @@ impl View for Tasks {
         let hands = cx.new(|cx| Hands::of(&at_work, cx));
         let list = self.list.get_or_insert_with(|| cx.new(|_| List::default()));
         list.update(cx, |list, cx| list.start(hands.clone(), cx));
-        cx.subscribe(&*list, |view: &mut Tasks, _, picked: &Picked, cx| {
-            view.pick(picked, cx)
+        cx.subscribe(&*list, |view: &mut Tasks, _, Picked(task): &Picked, cx| {
+            view.go(Some(*task), None, cx)
         })
         .detach();
         cx.subscribe(&*list, |view: &mut Tasks, _, _: &Began, cx| {
@@ -446,28 +446,6 @@ impl Tasks {
 
     fn link_of(&self, task: u32) -> Option<String> {
         task_link(self.chain.as_ref()?, task)
-    }
-
-    fn pick(&mut self, picked: &Picked, cx: &mut Context<Self>) {
-        match picked.in_a_new_window {
-            true => self.open_in_a_new_window(picked.task, cx),
-            false => self.go(Some(picked.task), None, cx),
-        }
-    }
-
-    fn open_in_a_new_window(&mut self, task: u32, cx: &mut Context<Self>) {
-        let Some(link) = self.link_of(task) else {
-            return;
-        };
-        let opened = cx
-            .host()
-            .ask::<LinkVisit>(Visit::to(link, LinkPlace::Window));
-        cx.land(opened, |_, opened, cx| {
-            if let Err(refusal) = opened {
-                cx.log_refused("the task's window", &refusal);
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn open_apart(&mut self, cx: &mut Context<Self>) {

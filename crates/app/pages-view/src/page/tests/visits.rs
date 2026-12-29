@@ -104,6 +104,23 @@ fn back_to(cx: &mut TestAppContext, visit: Navigation) {
     cx.run_until_parked();
 }
 
+/// In words a person writes, a link opens at a press with the key held, and the page they read stays.
+#[test]
+fn a_link_to_another_page_pressed_with_the_key_held_is_the_hosts_to_place() {
+    let (mut cx, pages) = reading_page_one();
+    cx.update(&pages, |view, _, cx| {
+        view.open_page.link_under = Some((20, link_to(2)));
+        view.clicked(20, true, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().visited(view::methods::LinkPlace::Here),
+        [link_to(2)]
+    );
+    assert_eq!(shown(&mut cx, &pages).1, Some(1));
+    assert_eq!(stands_at(&pages), (9, 4.));
+}
+
 #[test]
 fn a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
     let (mut cx, pages) = reading_page_one();

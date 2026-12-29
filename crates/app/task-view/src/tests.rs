@@ -10,7 +10,7 @@ use abi::open::Open;
 use conversations::frame::{Given, ROWS, Rows, RowsAsk};
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
-    LinkPlace, LinkVisit, NodeStatus, Session,
+    LinkPlace, NodeStatus, Session,
 };
 use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;

@@ -497,8 +497,8 @@ narrower than that, a phone's too, gives it all of its width.
 ## A press on a link
 
 A link or a mention in a message's words opens at the press, on a desktop and a phone
-(`Conversation::open_link`, the host's `link.visit`), and the app decides where: in a pane of its own
-with the secondary key held, else where it opens any link. The view puts nothing in between, since the
+(`Conversation::open_link`, the host's `link.visit`), and the app decides where: to the right of
+the room with the secondary key held, else where it opens any link. The view puts nothing in between, since the
 link's card says what it holds. Copying the message copies an address its words write out; one under
 other words is copied from what it opened.
 

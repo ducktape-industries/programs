@@ -318,6 +318,16 @@ fn new_board_stands_beside_the_words_and_a_press_on_a_board_opens_it() {
 }
 
 #[test]
+fn a_board_pressed_with_the_key_held_is_the_hosts_to_open_and_the_list_stays() {
+    let mut cx = on_my_boards();
+    cx.simulate_click_with("board-9", view::Modifiers::control());
+    cx.run_until_parked();
+    let board = "duck://example-0a1b2c3d/@ducktape-industries/sketch/9";
+    assert_eq!(cx.opened_by_the_host(), [board]);
+    assert!(cx.find("boards-list").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn at_the_largest_letters_every_tool_is_slid_to() {
     let (mut cx, _) = open(false, true);
     cx.simulate_touch(true);

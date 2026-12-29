@@ -25,9 +25,7 @@ pub(crate) fn presses(view: &Notices, ladder: &Ladder, cx: &mut Context<Notices>
     let clears = ui::clears_in_the_last_row(view, ladder);
     let presses = lines.iter().enumerate().map(|(at, line)| {
         let id = rows[line.at].id;
-        let open = cx.listener(move |view: &mut Notices, click: &ClickEvent, window, cx| {
-            view.open(id, click, window, cx);
-        });
+        let open = cx.listener(move |view: &mut Notices, _: &ClickEvent, _, cx| view.open(id, cx));
         let key = rows[line.named_by()].id;
         let presses = Presses::of(key.to_string()).press(open);
         let presses = match line.stands {

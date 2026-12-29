@@ -2344,6 +2344,8 @@ pub enum Pressed {
     Preview { at: Option<(f32, f32)> },
 }
 /// Where a [`Visit`] opens its link, unless a view of its program is in a live room: that one is handed it.
+/// A press with the secondary key held (⌘ on a Mac, Ctrl elsewhere) says more than the place named: it
+/// opens to the right of the view, which stays and keeps the keys, and with Shift too in front of it.
 #[derive(
     Clone,
     Copy,
@@ -2358,8 +2360,7 @@ pub enum Pressed {
 )]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum LinkPlace {
-    /// Where the view stands. A press holding ⌘ (Ctrl off a Mac) opens it in a new pane beside the
-    /// view, behind it; with Shift too, in front of it.
+    /// Where the view stands.
     #[default]
     Here,
     /// In a new pane beside the view and in front (a phone: over it, Back returning to it).
@@ -2805,7 +2806,7 @@ methods! {
     FilePreview, "file.preview", 8, PreviewFiles, bool;
     ClipboardImage, "clipboard.image", 17, SaveFile, ();
     /// `link.press`: a press on a link in a view's text. With the secondary modifier held (⌘ on a
-    /// Mac) the host opens it in a pane as a `link.visit` would and answers [`Pressed::Opened`];
+    /// Mac) the host opens it beside the view as a `link.visit` would and answers [`Pressed::Opened`];
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
     LinkPress, "link.press", 31, String, Pressed;
     /// `voice.lend`: a subscription that IS the lend of this view's room to one voice call that a

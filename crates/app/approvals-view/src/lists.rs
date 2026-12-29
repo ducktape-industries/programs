@@ -561,13 +561,15 @@ fn waiting_row(
         .children(stopped)
         .child(ui::by_in_a_row(view, first.asker, from, ladder, theme));
     let words = design::pressed(words, ladder)
+        .when_some(alone(view, n, group), |words, address| {
+            words.resource(address)
+        })
         .aria_label(said.clone())
         .aria_description(rest)
         .when(opened, |words| words.aria_current(AriaCurrent::True));
     let place = usize::from(tick.is_some());
     let row = div()
         .id(format!("approval-row-{n}"))
-        .when_some(alone(view, n, group), |row, address| row.resource(address))
         .when(ladder.touch, Stateful::detent)
         .w_full()
         .flex()
@@ -857,12 +859,11 @@ fn answered_row(
         )
         .child(ui::by(view, asker, &format!(" · {when}"), ladder, theme));
     let row = design::pressed_row(row, ladder)
+        .when_some(alone(view, n, group), |row, address| row.resource(address))
         .aria_label(named.clone())
         .aria_description(rest)
         .when(opened, |row| row.aria_current(AriaCurrent::True));
-    let place = div()
-        .id(format!("approval-answered-row-{n}-at-{height}"))
-        .when_some(alone(view, n, group), |row, address| row.resource(address));
+    let place = div().id(format!("approval-answered-row-{n}-at-{height}"));
     let place = place.w_full().child(made.press(at, 0, row, Role::Button));
     made.row(at, named, place)
 }

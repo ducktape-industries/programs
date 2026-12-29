@@ -31,11 +31,8 @@ pub(crate) struct Around {
     pub(crate) opened: Option<u32>,
 }
 
-/// A row pressed: its task opens beside the list, or in a window of its own.
-pub(crate) struct Picked {
-    pub(crate) task: u32,
-    pub(crate) in_a_new_window: bool,
-}
+/// The row of this task pressed: it opens beside the list.
+pub(crate) struct Picked(pub(crate) u32);
 
 impl EventEmitter<Picked> for List {}
 
@@ -248,20 +245,12 @@ impl List {
         cx.notify();
     }
 
-    pub(crate) fn press(&mut self, press: &Press, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn press(&mut self, press: &Press, cx: &mut Context<Self>) {
         let is_by_keys = matches!(press.click, ClickEvent::Keyboard(_));
         self.laid.stand_on(press.index, is_by_keys);
         cx.notify();
         if let Some(task) = self.laid.task(press.index).map(|row| row.id) {
-            let in_a_new_window = window.secondary_held(press.click.modifiers());
-            self.pick(task, in_a_new_window, cx);
+            cx.emit(Picked(task));
         }
-    }
-
-    pub(crate) fn pick(&mut self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {
-        cx.emit(Picked {
-            task,
-            in_a_new_window,
-        });
     }
 }

@@ -94,6 +94,18 @@ fn a_request_that_leaves_moves_no_row_that_stays_and_asks_nothing_of_them_again(
 }
 
 #[test]
+fn a_request_pressed_with_the_key_held_is_the_hosts_to_open_and_the_list_stays() {
+    let mut cx = wide(&of(3));
+    cx.simulate_resize(480., 700.);
+    cx.run_until_parked();
+    cx.simulate_click_with("approval-waiting-2", view::Modifiers::control());
+    cx.run_until_parked();
+    let request = ducklink::mint("example-0a1b2c3d", approvals::PROGRAM, &["2"]);
+    assert_eq!(cx.opened_by_the_host(), Vec::from_iter(request));
+    assert!(shows(&cx, LINES), "{:?}", cx.texts());
+}
+
+#[test]
 fn back_from_a_request_returns_to_where_the_list_was_left() {
     let mut cx = wide(&of(100));
     cx.simulate_resize(480., 700.);

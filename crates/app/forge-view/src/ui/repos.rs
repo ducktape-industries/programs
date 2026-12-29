@@ -127,6 +127,9 @@ fn repo_row(
     let wearer = forge.faces().by(&info.repo.owner);
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
+        .when_some(forge.whole_link(&name), |press, address| {
+            press.resource(address)
+        })
         .size_full()
         .aria_label(name.clone())
         .aria_description(repo_said(info, &owner));
@@ -138,9 +141,6 @@ fn repo_row(
         .aria_label(name.clone())
         .child(items.cell(index, 0, press, Role::Button));
     design::table_row(id(format!("forge-repo-{name}")), ladder, theme)
-        .when_some(forge.whole_link(&name), |row, address| {
-            row.resource(address)
-        })
         .relative()
         .mx(design::space::BLOCK)
         .min_h(ladder.row_tall)

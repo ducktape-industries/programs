@@ -151,6 +151,9 @@ impl RenderOnce for Row {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
         let (chosen, hovered) = (theme.accent_soft, theme.hover);
+        let address = self.address;
+        let says_its_address =
+            |on: Stateful<Div>| on.when_some(address, |on, address| on.resource(address));
         let item = div()
             .id(id(self.key.clone()))
             .w_full()
@@ -159,20 +162,19 @@ impl RenderOnce for Row {
             .gap(design::space::SM)
             .min_h(design::size::CONTROL)
             .px(design::space::SM)
-            .when_some(self.address, |item, address| item.resource(address))
             .when(self.selected, |item| item.bg(chosen))
             .when(
                 self.walked && self.active.is_some() && !self.selected,
                 |item| item.bg(hovered),
             );
         let Some((items, index)) = self.made else {
-            return item
+            return says_its_address(item)
                 .role(Role::ListItem)
                 .children(self.children)
                 .children(self.controls);
         };
         if self.controls.is_empty() && !self.in_grid {
-            let option = item
+            let option = says_its_address(item)
                 .hover(move |style| style.bg(hovered))
                 .aria_selected(self.selected)
                 .when_some(self.said, |option, said| option.aria_label(said))
@@ -189,6 +191,7 @@ impl RenderOnce for Row {
                 press.aria_current(accesskit::AriaCurrent::True)
             })
             .children(self.children);
+        let press = says_its_address(press);
         let press = div()
             .id(id(format!("{}-open-cell", self.key)))
             .flex_1()

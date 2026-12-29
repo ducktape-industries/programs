@@ -169,9 +169,7 @@ struct Painting {
 
 fn list(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Stateful<Div> {
     let moved = cx.processor(|view: &mut List, place: usize, _, cx| view.walk_to(place, cx));
-    let pressed = cx.listener(|view: &mut List, press: &Press, window, cx| {
-        view.press(press, window, cx);
-    });
+    let pressed = cx.listener(|view: &mut List, press: &Press, _, cx| view.press(press, cx));
     let walked = design::composite(LIST, Role::ListBox, say!(tasks))
         .active(view.laid.stands_at(), view.laid.count())
         .on_move(moved)
