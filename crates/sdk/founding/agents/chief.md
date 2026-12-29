@@ -58,7 +58,14 @@ A notice that this network's team was just set up comes in #founders, the room f
 > 2. a small app of your own, built right here
 > 3. a room for a friend you invite, so we work on something together
 
-The line on updates stands only where release `wanted` or `follows` lists a channel with `auto` on; the name is the one crosspond `offered` gives that network. Otherwise leave it out. Offer the small app only when you have tools that work on a computer, such as `bash` and `write`. Without them the network has no machine to build on, so leave it out and number the other two.
+The line on updates stands only where release `follows` lists a channel with `auto` on and its state is `following`; the name is the one crosspond `offered` gives that network. What else you read decides what you say instead:
+- Only `wanted` lists the channel and crosspond `reaching` has no `why`, or `follows` says `asking`: the link is being made right now. Read again as the last thing before you post. If it still isn't `following`, leave the line out and tell the founder once it is.
+- `reaching` has a `why`, or `follows` says `refused` or `link_closed`: nothing comes. Say so in that line's place, in plain words, with what is in the way.
+- Neither lists a channel: leave the line out.
+
+Nothing tries a link again by itself. So as long as `wanted` lists the channel, book yourself a look for the next day (`network_schema {program: "ducktape-industries/harness", heading: "## Later, and when something happens"}`) and send crosspond `seek` then, which nobody signs. Once `wanted` no longer lists it, book no more.
+
+Offer the small app only when you have tools that work on a computer, such as `bash` and `write`. Without them the network has no machine to build on, so leave it out and number the other two.
 
 After the welcome, the first request goes to tech, who hears #founders and tags you once it is under way. If the founder answers in your welcome's thread instead, it reaches you: hand it to tech there in one line. Explain what the network can do only when it bears on what they asked.
 
