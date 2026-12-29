@@ -6,6 +6,7 @@
 extern crate view as _;
 
 mod directory;
+mod door;
 mod navigation;
 mod page;
 mod phaser;
@@ -45,6 +46,7 @@ struct Runtime {
 #[derive(Default)]
 struct Stay {
     page: page::Page,
+    door: door::Door,
     village: village_live::Live,
     residents: Vec<village_ui::Resident>,
     proximity: village::Proximity,
@@ -123,7 +125,7 @@ impl Town {
     }
     fn fail(&mut self, reason: String, cx: &mut Context<Self>) {
         self.close_watch();
-        self.runtime.stay.failed = true;
+        self.runtime.stay.failed = !self.runtime.stay.door.is_shut();
         self.runtime.status = reason;
         cx.notify();
     }
@@ -148,6 +150,7 @@ impl Town {
             self.open_watch(cx);
         }
         self.hold_page(cx);
+        self.follow_door(cx);
         self.follow_village(cx);
         cx.notify();
     }
@@ -163,6 +166,9 @@ impl Town {
             self.runtime.status = say!(create_an_account_to_join).into();
             return;
         };
+        if !self.runtime.stay.door.is_open() {
+            return;
+        }
         let controller = match Controller::new(account) {
             Ok(c) => c,
             Err(e) => {

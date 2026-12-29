@@ -59,6 +59,10 @@
     "Input refused: {why}",
     "입력이 거부됐습니다: {why}"
   ],
+  "it_opens_here_by_itself": [
+    "It opens here by itself.",
+    "여기서 저절로 열립니다."
+  ],
   "joining_town": [
     "Joining Town…",
     "타운에 들어가는 중…"
@@ -67,9 +71,21 @@
     "More",
     "기타"
   ],
+  "network_refused_to_save_town": [
+    "The network refused to save Town",
+    "네트워크가 타운 저장을 거부했습니다"
+  ],
   "no_effective_resident_policy": [
     "No effective resident policy",
     "주민에게 적용되는 정책이 없습니다"
+  ],
+  "open_it_once_and_everyone": [
+    "Open it once, and everyone on this network can come in and walk.",
+    "한 번 열면 이 네트워크의 누구나 들어올 수 있습니다."
+  ],
+  "open_town": [
+    "Open Town",
+    "타운 열기"
   ],
   "open_your_conversation_with_name": [
     "Open your conversation with {name}.",
@@ -131,13 +147,29 @@
     "this network does not hold it yet. Create an account, and Town puts it there.",
     "이 네트워크에는 아직 없습니다. 계정을 만들면 타운이 넣습니다."
   ],
+  "this_network_no_longer_holds": [
+    "This network no longer holds Town's code",
+    "이 네트워크에 타운 코드가 더는 없습니다"
+  ],
   "town": [
     "Town",
     "타운"
   ],
+  "town_could_not_open": [
+    "Town could not open",
+    "타운을 열 수 없었습니다"
+  ],
   "town_folder_owner_mismatch": [
     "Town folder owner mismatch",
     "타운 폴더의 소유자가 맞지 않습니다"
+  ],
+  "town_grew_too_large_to": [
+    "Town grew too large to save",
+    "타운이 너무 커져 저장할 수 없습니다"
+  ],
+  "town_is_not_open_yet": [
+    "Town is not open yet",
+    "아직 타운이 열리지 않았습니다"
   ],
   "town_paused": [
     "Town paused: {why}",
@@ -146,6 +178,10 @@
   "town_unavailable": [
     "Town unavailable: {why}",
     "타운을 쓸 수 없습니다: {why}"
+  ],
+  "towns_code_cannot_run": [
+    "Town's code cannot run",
+    "타운 코드를 실행할 수 없습니다"
   ],
   "towns_page_could_not_be": [
     "Town's page could not be opened: {why}",
@@ -166,6 +202,10 @@
   "visibility_why": [
     "Visibility: {why}",
     "보이기: {why}"
+  ],
+  "waiting_for_computer_to_run": [
+    "Waiting for a computer to run Town",
+    "타운을 열어 줄 컴퓨터를 기다리는 중"
   ],
   "walk_down": [
     "Walk down",

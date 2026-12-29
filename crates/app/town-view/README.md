@@ -8,6 +8,25 @@ HostMethods wire 26 or newer supplies the served presentation socket and event t
 
 The leader's rows are the truth: town-session-client applies them as they come and passes over a row it does not know, so town may add rows, fields and rules without stopping an open view. The shared town model only predicts one's own walker between them. What one person holds in Town on one network (`Stay`: the watch, the walker, what is being sent, the village and who is near) is dropped whole when the account, the key or the network changes, and what was still under way with it. The page names the turn its input answers, and input for an earlier turn is dropped. A draw only reads: who is near, the menu, the frames asked for and the scene the page is sent are worked out once after each update (`settle`).
 
+## The door
+
+There is nothing to walk in until a computer of the network runs the field, so the view asks that first
+(`src/door.rs`): town's `room` for the program and the room it is, then sessions' `session` and, where nobody leads
+it, `failure`. They are standing answers, so the door opens by itself for everyone who waits at it.
+
+- Nobody opened Town: the screen says so with Open Town, one press that sends town's `prepare`. Two people who press at
+  once both go in, since `prepare` sent again changes nothing.
+- Opened, and no computer runs it yet: the screen says what it waits for.
+- A computer failed at it: the screen says why, and Try again sends `prepare` once more.
+- A computer was named to run it: the field is drawn, with nothing to press. That computer still has to start the
+  field, so the page says it is joining until the first state comes; `session.watch` waits for it.
+
+A field on screen stays for as long as its state keeps coming. Where its computer goes, the watch says `Reopening` and
+goes on, holding whoever stays as a player who waits, which is what brings another computer to an empty room; the door
+says meanwhile why nobody walks, and the field comes back by itself. An app whose `session.watch` ends there instead
+offers Reconnect, which lets the person in once the computer has started.
+Someone without an account is told to create one, and is not asked to open anything.
+
 ## Without seeing it
 
 The field is walked by eye, and its name says so first. Each time the walker stands still the page

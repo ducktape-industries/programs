@@ -21,6 +21,7 @@ ducklink = { workspace = true }
 harness-contract = { path = "../harness/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 files-contract = { path = "../files/contract" }
+sessions-contract = { path = "../sessions/contract" }
 store = { path = "../../sdk/store" }
 file-reads = { path = "../../lib/file-reads" }
 ownership-contract = { path = "../../system/ownership/contract" }

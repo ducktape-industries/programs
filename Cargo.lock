@@ -13058,6 +13058,7 @@ dependencies = [
  "sentences",
  "serde",
  "serde_json",
+ "sessions-contract",
  "store",
  "town",
  "town-contract",

@@ -8,7 +8,7 @@ write in nor a call. Where anyone walked is not kept.
 
 Anyone sends `prepare` once, and from then on everyone on the network can come in at
 `duck://example-0a1b2c3d/@ducktape-industries/town`, with this network's name in it. Sent again it changes nothing and moves
-nobody.
+nobody. A person does it in the app by opening Town: while nobody has, the screen offers Open Town.
 
 You see that it is open where sessions' `session`, asked with the program and room that `room` answers, names a leader. No
 leader, or people who say it does not let them in: sessions' guide, `## Nobody gets into a room`. There `prepare` is the

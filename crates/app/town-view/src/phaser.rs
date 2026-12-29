@@ -237,8 +237,15 @@ impl Town {
 
     // Opens the page where it is held, and tells an open one the scene once it reads otherwise.
     pub(crate) fn present(&mut self, cx: &App) {
+        let draws_no_page = self.is_outside();
         let url = (self.runtime.stay.page).url(&self.runtime.session.chain_id);
         let bridge = &mut self.runtime.phaser;
+        if draws_no_page {
+            bridge.socket = None;
+            bridge.ready = false;
+            bridge.sent.clear();
+            return;
+        }
         if let Ok(url) = url
             && bridge.page_url != url
         {
@@ -464,6 +471,9 @@ impl Town {
         design::refused("town-page", why, &window.ladder(), theme, again).into_any_element()
     }
     pub(crate) fn render_phaser(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.is_outside() {
+            return self.door(window, cx);
+        }
         let url = match self.runtime.stay.page.url(&self.runtime.session.chain_id) {
             Ok(url) => url,
             Err(why) => return self.away(why, window, cx),

@@ -2017,9 +2017,9 @@ pub enum SessionItem {
     /// What the host could not take: an object that failed its check, or a
     /// `session.send` that did not reach the track. The subscription goes on.
     Rejected { reason: String },
-    /// The host is opening the state track again (the connection dropped, or the node
-    /// opened it anew): nothing is told until the `Reset` that follows. The watch and its
-    /// sends go on.
+    /// The host is opening the state track again (the connection dropped, the node opened it
+    /// anew, or its leader went off air): nothing is told until the `Reset` that follows. The
+    /// watch and its sends go on.
     Reopening,
 }
 
@@ -2757,11 +2757,15 @@ methods! {
     /// track that was up went down, then announces again what is up.
     LiveTracks, "live.tracks", 1, String, Watching;
     /// `session.watch`: a subscription to a room's session (`abi::session`), the room's
-    /// program being this view's own; items [`SessionItem`], a `Reset` first. While it
+    /// program being this view's own; items [`SessionItem`], a `Reset` first. The node the
+    /// sessions role names its leader is on air only once it has started the room: the watch
+    /// waits for it, and for the next leader where one goes off air (`Reopening`). A host from
+    /// before that ends the watch there, with `unknown_track` or `publisher_gone`. While it
     /// lives the host keeps this account's input track up, so the session's leader stamps
     /// it `Joined`; it drops the track as the subscription ends, and the leader stamps it
     /// `Left`. One per room per view: a second is refused `duplicate_track`. Ends with
-    /// [`refusal::NO_SESSION`] where the sessions role holds none for the room.
+    /// [`refusal::NO_SESSION`] where the sessions role holds none for the room or it ended,
+    /// and with why its last leader could not run it where nobody leads it.
     SessionWatch, "session.watch", 18, String, SessionItem;
     /// `session.send`: one input to a room this view watches. The host numbers it past the
     /// last tick it heard from the leader and past the input before it, signs it as this view's
