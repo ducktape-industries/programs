@@ -315,6 +315,9 @@ pub enum Adopted {
     Rules(Activation),
 }
 
+/// The kind under which valset announces an `Adopted`; a `VoteEnd` goes out as `voted`.
+pub const ADOPTED_KIND: &str = "adopted";
+
 /// What came of a vote on an op for a role's program, announced at the link it is read under,
 /// valset/vote/<the motion's sha256 in hex>, in a run of its own in the block after.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

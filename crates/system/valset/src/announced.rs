@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx};
 use scheduler_contract::run_apart;
 use store::ends::WaitEnd;
 use subscriptions_trait::{Announced, announcement, seated};
-use valset_contract::{Adopted, VoteCame, VoteEnd};
+use valset_contract::{ADOPTED_KIND, Adopted, VoteCame, VoteEnd};
 
 use crate::rules::named;
 use crate::{Motion, OBJECT, schedule};
@@ -45,7 +45,7 @@ pub(crate) fn announce(ctx: &ExecCtx, adopted: &Adopted) {
         Adopted::Rules(_) => (RULES, "newer rules began"),
     };
     let event = abi::encode(adopted);
-    say(ctx, &[below], "adopted", text.to_owned(), event);
+    say(ctx, &[below], ADOPTED_KIND, text.to_owned(), event);
 }
 
 pub(crate) fn vote_end(ctx: &ExecCtx, motion: &Motion, came: VoteCame) {

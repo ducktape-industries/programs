@@ -92,7 +92,7 @@ impl<'c> Codes<'c> {
         let section = self.section(code, crosspond::SECTION).ok().flatten();
         let spoken = section.and_then(|section| abi::decode::<Spoken>(&section).ok());
         let versions = crosspond::versions_in(spoken.unwrap_or_default(), role);
-        !programs_contract::is_office(role, !versions.is_empty())
+        !programs_contract::is_office(role, || !versions.is_empty())
     }
 
     pub(crate) fn programs_tells_seats(&self) -> Result<bool, Error> {

@@ -2330,8 +2330,10 @@ pub(crate) fn filled_at(ctx: &QueryCtx, height: u64) -> Result<Vec<Filled>, Erro
     let codes = Codes::of(ctx);
     let filled = listed.roles(ctx)?;
     let filled = filled.iter().map(|(role, program)| {
-        let spoken = (runs.get(program)).map(|entry| spoken_by(&codes, entry, role));
-        let is_spoken = matches!(spoken, Some(Ok(versions)) if !versions.is_empty());
+        let is_spoken = || {
+            let spoken = (runs.get(program)).map(|entry| spoken_by(&codes, entry, role));
+            matches!(spoken, Some(Ok(versions)) if !versions.is_empty())
+        };
         Filled {
             role: role.to_owned(),
             program: program.clone(),

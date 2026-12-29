@@ -28,7 +28,7 @@ use store::{KeyCodec, PageRequest, PageResponse, Set};
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Hears, Place};
 use valset_contract::protocol::{Activation, Core};
-use valset_contract::{Adopted, Motion, web};
+use valset_contract::{ADOPTED_KIND, Adopted, Motion, web};
 
 use crate::checksum;
 use crate::codes::{Call, Codes};
@@ -1282,7 +1282,7 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
     if fills(abi::role::PROGRAMS) {
         return change_moved(ctx, activity);
     }
-    if fills(abi::role::VALIDATORS) {
+    if fills(abi::role::VALIDATORS) && activity.kind == ADOPTED_KIND {
         return vote_adopted(ctx, &event_of(activity)?);
     }
     if fills(abi::role::CROSSPOND) && activity.kind == LINKED_KIND {

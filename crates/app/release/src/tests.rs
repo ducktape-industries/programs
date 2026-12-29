@@ -25,7 +25,9 @@ use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, Issued};
 use subscriber_trait::Announcement;
 use valset_contract::protocol::{Activation, Binary, Core, Platform};
-use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
+use valset_contract::{
+    ADOPTED_KIND, Adopted, CoreUpdate, Later, Motion, VoteCame, VoteEnd, web::Web,
+};
 
 use ::program::asks::Asked;
 use ::program::schema::{Callee, part};
@@ -654,7 +656,7 @@ fn release_hears(host: &MockHost, op: Op) {
 }
 
 fn hears_adopted(host: &MockHost, adopted: &Adopted) {
-    let op = announced("valset".to_owned(), "adopted", abi::encode(adopted));
+    let op = announced("valset".to_owned(), ADOPTED_KIND, abi::encode(adopted));
     release_hears(host, op);
 }
 
@@ -1824,6 +1826,20 @@ fn a_core_the_vote_chose_waits_no_more_and_another_one_leaves_it_waiting() {
     };
     assert_eq!(runs(NEW, LIVE), State::Requesting);
     assert_eq!(runs(NEW, OTHER), State::Landed);
+}
+
+#[test]
+fn what_came_of_a_vote_on_a_programs_op_is_none_of_releases_and_is_heard_out() {
+    let host = host();
+    let end = VoteEnd {
+        role: abi::role::PROGRAMS.to_owned(),
+        op: vec![4],
+        came: VoteCame::Applied,
+    };
+    release_hears(
+        &host,
+        announced("valset/vote/ab".to_owned(), "voted", abi::encode(&end)),
+    );
 }
 
 fn a_core_comes(host: &MockHost, protocol: u64) {

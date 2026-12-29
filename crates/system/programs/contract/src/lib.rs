@@ -231,10 +231,11 @@ const NAMED_BY_CORE: [&str; 14] = [
 const NAMED_BY_APPS: [&str; 3] = ["sidebar", "profile", "languages"];
 
 /// Whether a role is an office or only a seat (`docs/roles.md`, "Offices and seats"). `is_spoken`: the
-/// code of the program that fills it answers there, by the trait or the protocol of the role's name.
-pub fn is_office(role: &str, is_spoken: bool) -> bool {
+/// code of the program that fills it answers there, by the trait or the protocol of the role's name. It
+/// is asked only where the role's name doesn't settle it.
+pub fn is_office(role: &str, is_spoken: impl FnOnce() -> bool) -> bool {
     let is_named = NAMED_BY_CORE.contains(&role) || NAMED_BY_APPS.contains(&role);
-    !is_spoken || is_protocol_role(role) || is_named
+    is_named || is_protocol_role(role) || !is_spoken()
 }
 
 pub fn role_bound(roles: &Roles, program: &str) -> bool {

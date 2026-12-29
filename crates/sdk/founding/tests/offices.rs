@@ -15,7 +15,7 @@ fn a_role_is_an_office_only_where_it_is_listed_with_why() {
         let fills = founding::requires(program).unwrap().fills;
         fills.into_iter().filter(move |role| {
             let is_spoken = spoken.iter().any(|(spoken, _)| spoken == role);
-            programs::is_office(role, is_spoken)
+            programs::is_office(role, || is_spoken)
         })
     });
     assert_eq!(
