@@ -8,7 +8,7 @@ pub(super) fn hear(app: &mut App, root: u64, events: Vec<wire::Event>) -> Vec<wi
     app.update(|app| {
         let mut is_moved = false;
         for event in events {
-            is_moved |= learn(app, event, &mut others);
+            is_moved |= learn(app, root, event, &mut others);
         }
         if is_moved {
             app.notified(root);
@@ -17,7 +17,7 @@ pub(super) fn hear(app: &mut App, root: u64, events: Vec<wire::Event>) -> Vec<wi
     others
 }
 
-fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bool {
+fn learn(app: &mut App, root: u64, event: wire::Event, others: &mut Vec<wire::Event>) -> bool {
     match event {
         wire::Event::Theme {
             dark,
@@ -53,7 +53,7 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             crate::design::set_utc_offset(minutes);
             app.inner.forget_kept();
         }
-        wire::Event::Locale { tags } => app.is_read_in(tags),
+        wire::Event::Locale { tags } => app.is_read_in(root, tags),
         wire::Event::Keys {
             command,
             shortcuts,

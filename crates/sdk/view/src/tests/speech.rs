@@ -76,6 +76,11 @@ struct Letters {}
 impl View for Letters {
     const NAME: &'static str = "Letters";
     const PACK: Option<&'static Pack> = Some(&OURS);
+    const CAPABILITIES: &'static [methods::Capability] = &[methods::Capability::Host];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_self(|_, _, cx| cx.set_title(CLOSE.said()))
+            .detach();
+    }
 }
 
 impl Render for Letters {
@@ -286,4 +291,9 @@ fn a_line_the_network_puts_is_said_at_once_and_only_what_moved_is_read() {
     stands.moved();
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "닫기"]);
+    assert_eq!(
+        cx.host().requests::<methods::HostTitle>(),
+        ["닫기", "접기", "닫기"],
+        "what the app shows of the view elsewhere is said again too"
+    );
 }

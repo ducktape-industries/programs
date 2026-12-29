@@ -27,6 +27,8 @@ pub(crate) struct Answer {
 /// One reader of a view: the languages they read, and what their network puts for the view in them.
 pub(crate) struct Reader {
     kept_as: String,
+    /// The view that says the words. It hears of others as of its own notify.
+    view: u64,
     answer: Answer,
     /// Whether the reader's first language is none the view brings, and the network has not answered.
     waits: bool,
@@ -42,18 +44,19 @@ fn brings(pack: &Pack) -> impl Iterator<Item = &'static str> {
 }
 
 impl App {
-    /// The reader reads `languages`, the most wanted first.
-    pub(crate) fn is_read_in(&mut self, languages: Vec<String>) {
+    /// The reader of `view` reads `languages`, the most wanted first.
+    pub(crate) fn is_read_in(&mut self, view: u64, languages: Vec<String>) {
         let own: Vec<&str> = self.inner.pack.get().into_iter().flat_map(brings).collect();
         let speech = Speech::brought(locale::pick(&languages, ENGLISH, &own));
-        self.speaks(speech);
+        self.speaks(view, speech);
         let pack = self
             .inner
             .pack
             .get()
             .filter(|_| self.inner.asks_its_network.get());
         let said_in = self.inner.said_in.take();
-        let opens = |pack| self.new(|cx| Reader::opens(pack, &own, languages.clone(), said_in, cx));
+        let read = languages.clone();
+        let opens = |pack| self.new(|cx| Reader::opens(view, pack, &own, read, said_in, cx));
         let reader = pack.map(opens);
         self.inner.reader.replace(reader);
         self.inner.locale.replace(languages);
@@ -66,11 +69,11 @@ impl App {
         answer.spoken.is_some().then_some(answer)
     }
 
-    fn speaks(&self, speech: Speech) {
+    fn speaks(&self, view: u64, speech: Speech) {
         speech.speak();
         self.inner.speech.replace(speech);
         self.inner.forget_kept();
-        self.notify();
+        self.notified(view);
     }
 
     /// Whether the network has yet to say if it has the reader's first language, which is none the view brings. Any answer
@@ -104,6 +107,7 @@ impl App {
 
 impl Reader {
     fn opens(
+        view: u64,
         pack: &'static Pack,
         own: &[&str],
         languages: Vec<String>,
@@ -130,6 +134,7 @@ impl Reader {
         };
         let mut reader = Self {
             kept_as,
+            view,
             answer,
             waits,
             _opens: opens,
@@ -218,7 +223,7 @@ impl Reader {
             }
             None => Speech::brought(&spoken.language),
         };
-        cx.app.speaks(speech);
+        cx.app.speaks(self.view, speech);
     }
 }
 

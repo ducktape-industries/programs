@@ -1469,9 +1469,9 @@ with no test sending it one.
   drawing asks `is_on_its_way()`, in a view that lays its card out before it shows: what bounds a read, such
   as the list a view lays, stands before the card opens as it does after, or the card waits for every page
   there is.
-- The theme, the text size, a touch screen, the reader's offset, the languages they read and a window
-  that moves what a draw measured (`cx.measure`, a list's rows), or that is told before there was a
-  draw, notify the view, so what follows from them follows in `cx.observe_self` too. All that a tick
+- The theme, the text size, a touch screen, the reader's offset, the languages they read, the words their
+  network puts and a window that moves what a draw measured (`cx.measure`, a list's rows), or that is told
+  before there was a draw, notify the view, so what follows from them follows in `cx.observe_self` too. All that a tick
   says of the window is taken in before anything is heard of it, so a view that opens on a phone, or
   comes back on one from its snapshot, is never settled as if it stood on a desk.
 - A list the host scrolls renders when it needs rows it does not hold.
@@ -1910,7 +1910,8 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   does not compile without it. The view then speaks the first of its reader's languages, as the host tells them, that its
   pack has or its network has put, and English where there is none (`src/speech.rs`). The language stands for the whole tick,
   and nothing hands it along: a helper ten calls down from a render says its words as the render does. When the language or
-  a line moves, the view is drawn again whole, with nothing `cx.memo` or a child kept.
+  a line moves, the view is drawn again whole, with nothing `cx.memo` or a child kept, and `cx.observe_self` hears it: the
+  title a view says there (`cx.set_title(say!(tasks))`) is said again in the new words.
 - **The network's lines are asked for by the kit.** A view with a pack reaches `program` and `store` for them without
   declaring either. It asks `profile` which of the crates it said sentences of have lines, reads those whose revision moved,
   and keeps them on the device, so it opens the next time in the words it closed in. A sentence with no line of the network's

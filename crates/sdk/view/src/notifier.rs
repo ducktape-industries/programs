@@ -99,7 +99,7 @@ impl<N: Notifier> NotifierDriver<N> {
             if N::PACK.is_some() {
                 cx.follow::<HostLocale>((), |_: &mut N, languages, cx| {
                     if let Ok(languages) = languages {
-                        cx.app.is_read_in(languages);
+                        cx.app.is_read_in(cx.entity.id, languages);
                     }
                 })
                 .detach();
