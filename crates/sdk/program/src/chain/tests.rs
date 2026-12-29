@@ -732,3 +732,61 @@ fn an_op_runs_unchecked_where_no_program_fills_the_access_role() {
     );
     assert!(logged(&bound, "needy").is_empty());
 }
+
+/// Answers its first two rows of a range, and what `b` holds in one of its own.
+struct Reader;
+
+impl Program for Reader {
+    const NAME: &'static str = "reader";
+    type Op = Vec<(String, Option<String>)>;
+    type Query = ();
+    type Reply = (Vec<Vec<u8>>, Option<Vec<u8>>);
+
+    fn execute(ctx: &ExecCtx, rows: Self::Op) -> Result<(), Error> {
+        for (key, value) in rows {
+            match value {
+                Some(value) => ctx.set(key, value),
+                None => ctx.delete(key),
+            }
+        }
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Self::Reply, Error> {
+        let first_two = ctx.scan(crate::Range::prefix("row/").limit(2));
+        let keys = first_two.into_iter().map(|row| row.key).collect();
+        Ok((keys, ctx.query("b", &"theirs".to_owned())?))
+    }
+}
+
+#[test]
+fn a_question_stands_on_the_rows_read_for_it_and_on_none_beside_them() {
+    let mut chain = chain();
+    chain.seat::<Reader>("reader");
+    let writes = |rows: &[(&str, Option<&str>)]| {
+        let owned = |text: &str| text.to_owned();
+        let rows = rows
+            .iter()
+            .map(|(key, value)| (owned(key), value.map(owned)));
+        let rows: Vec<(String, Option<String>)> = rows.collect();
+        chain.submit(ada(), "reader", &rows).unwrap();
+    };
+    let ask = || chain.query::<(), <Reader as Program>::Reply>("reader", &());
+    writes(&[
+        ("row/1", Some("a")),
+        ("row/3", Some("a")),
+        ("other", Some("a")),
+    ]);
+    let (_, standing) = chain.stand(|| ask().unwrap());
+    let nothing = Vec::<String>::new();
+    writes(&[("row/1", Some("a")), ("row/2", Some("a")), ("row/2", None)]);
+    assert_eq!(chain.moved(&standing), nothing, "each row is as it was");
+    writes(&[("row/4", Some("a")), ("other", Some("b"))]);
+    chain.submit(ada(), "b", &vec![put("mine", "b")]).unwrap();
+    assert_eq!(chain.moved(&standing), nothing, "it read none of these");
+    writes(&[("row/2", Some("a")), ("row/1", None)]);
+    chain.submit(ada(), "b", &vec![put("theirs", "b")]).unwrap();
+    let mut moved = chain.moved(&standing);
+    moved.sort();
+    assert_eq!(moved, ["b theirs", "reader row/1", "reader row/2"]);
+}

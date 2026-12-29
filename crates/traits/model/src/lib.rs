@@ -113,10 +113,17 @@ pub enum Query {
         provider: String,
         needs: Option<Capability>,
     } = 0,
+    Waiting {
+        deliveries: Vec<Delivery>,
+    } = 4,
     /// Whether the asking program's request, delivered so, is open and no account has it yet.
-    Waits { delivery: Delivery } = 1,
+    Waits {
+        delivery: Delivery,
+    } = 1,
     /// Where the asking program's request, delivered so, is heard as its answer forms.
-    Feed { delivery: Delivery } = 2,
+    Feed {
+        delivery: Delivery,
+    } = 2,
     /// `talk` is the asker's own name for the conversation, the one its requests carry. A program
     /// built before this query refuses it, and answers with `Turns::Replies`.
     Turns {
@@ -131,6 +138,8 @@ pub enum Query {
 #[repr(u8)]
 pub enum Reply {
     Answering(Answering) = 0,
+    /// Those of the requests asked about that wait, each named as it was asked.
+    Waiting(Vec<Delivery>) = 4,
     Waits(bool) = 1,
     Feed(Option<Feed>) = 2,
     Turns(Turns) = 3,
@@ -150,6 +159,20 @@ pub trait Model {
     ) -> Result<Answering, Error>;
 
     fn waits(ctx: &QueryCtx, asker: ProgramId, delivery: Delivery) -> Result<bool, Error>;
+
+    fn waiting(
+        ctx: &QueryCtx,
+        asker: ProgramId,
+        deliveries: Vec<Delivery>,
+    ) -> Result<Vec<Delivery>, Error> {
+        let mut waiting = Vec::new();
+        for delivery in deliveries {
+            if Self::waits(ctx, asker.clone(), delivery.clone())? {
+                waiting.push(delivery);
+            }
+        }
+        Ok(waiting)
+    }
 
     /// None where nobody may hear it, or nothing says it as it forms.
     fn feed(ctx: &QueryCtx, asker: ProgramId, delivery: Delivery) -> Result<Option<Feed>, Error>;
@@ -173,6 +196,10 @@ pub fn answer<T: Model>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Answering { provider, needs } => {
             T::answering(ctx, provider, needs).map(Reply::Answering)
+        }
+        Query::Waiting { deliveries } => {
+            let asker = ctx.env().sending_program()?.clone();
+            T::waiting(ctx, asker, deliveries).map(Reply::Waiting)
         }
         Query::Waits { delivery } => {
             let asker = ctx.env().sending_program()?.clone();

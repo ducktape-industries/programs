@@ -14,6 +14,7 @@ use crate::post_input;
 use crate::public_activity::Does;
 use crate::sight::{Seen, Sight};
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
+use crate::threads::lasting;
 use crate::tools::{self, Answer, Known, file};
 use crate::{
     Asked, Body, CallState, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, PageRows,
@@ -167,7 +168,7 @@ impl<'a> Toolbox<'a> {
             ctx,
             seen: Some(sight.of_conversation(thread)),
             thread,
-            agent: THREADS.get(ctx, &thread)?.map(|row| row.agent),
+            agent: lasting(ctx, thread)?.map(|one| one.agent),
             kept: OnceCell::new(),
             known: BTreeMap::new(),
             runs_as: BTreeMap::new(),

@@ -7,7 +7,7 @@ use super::network::served;
 use super::*;
 use crate::schema::tests::listed;
 use crate::state::{CURRENT, EVERY_THREAD_SWEPT, OPEN_BY_AGENT, TOPICS, newest_first};
-use crate::threads::{ASKING_KEPT, MOVED, STORED};
+use crate::threads::{ASKING_KEPT, MOVED, NOW};
 
 pub(super) fn bind(world: &World, channel: &str) -> u64 {
     let room = chat::Op::CreateChannel {
@@ -91,9 +91,9 @@ fn from_before_the_index(chain: &MockChain, agent: AccountNumber, threads: &[u64
 
 fn miscounted(chain: &MockChain, thread: u64, open_calls: u32) {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let mut row = STORED.get(&ctx, &thread).unwrap().unwrap();
-    row.thread.as_mut().unwrap().open_calls = open_calls;
-    STORED.put(&ctx, &thread, &row);
+    let mut now = NOW.get(&ctx, &thread).unwrap().unwrap();
+    now.reached.as_mut().unwrap().open_calls = open_calls;
+    NOW.put(&ctx, &thread, &now);
 }
 
 #[test]

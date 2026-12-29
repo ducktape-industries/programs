@@ -12,7 +12,8 @@ use workspace::{Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
 use crate::CarriedOp;
 use crate::calls::{refusal, written};
 use crate::let_go::OWN;
-use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT, THREADS};
+use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
+use crate::threads::lasting;
 use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
 
@@ -154,7 +155,7 @@ pub(crate) async fn carried(
 }
 
 fn agents_conversation(ctx: &QueryCtx, thread: u64, agent: AccountNumber) -> Result<(), Error> {
-    let owner = THREADS.get(ctx, &thread)?.map(|row| row.agent);
+    let owner = lasting(ctx, thread)?.map(|one| one.agent);
     if owner != Some(agent) {
         return Err(unauthorized(format!(
             "conversation {thread} is not agent {agent}'s, so nothing its commands send is carried under it"

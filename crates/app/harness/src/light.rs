@@ -12,7 +12,8 @@ use store::Map;
 use crate::agents::{Agent, listed};
 use crate::config::Light;
 use crate::owed::{RECORDS, Record, held_by, owed_in, waited_for};
-use crate::state::{CALLS, FRAMES, THREADS};
+use crate::state::{CALLS, FRAMES};
+use crate::threads::lasting;
 use crate::{Body, CallState, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
 
 /// What a light agent's conversation was last asked with: its newest frame then, the tools the agent
@@ -369,9 +370,7 @@ pub(crate) fn names(
     let Some((thread, call)) = its_call.filter(|(_, call)| is_answer(call)) else {
         return Ok(None);
     };
-    let is_its_own = THREADS
-        .get(ctx, &thread)?
-        .is_some_and(|row| row.agent == agent);
+    let is_its_own = lasting(ctx, thread)?.is_some_and(|one| one.agent == agent);
     let post = CALLS.get(ctx, &(thread, call.to_owned()))?;
     let post = post.filter(|_| is_its_own);
     Ok(post.map(|post| owed_in(&post.input)))

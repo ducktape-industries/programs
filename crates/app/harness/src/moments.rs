@@ -128,11 +128,20 @@ pub(crate) fn when_noted<T>(
     thread: u64,
     answer: impl FnOnce() -> Result<T, Error>,
 ) -> Result<WhenNoted<T>, Error> {
-    let row = THREADS.get(ctx, &thread)?;
-    match row.map_or(Ok(true), |row| are_noted(ctx, &row))? {
+    match is_every_one_noted(ctx)? || is_noted(ctx, thread)? {
         true => Ok(WhenNoted::Noted(answer()?)),
         false => Ok(WhenNoted::NotYet),
     }
+}
+
+fn is_every_one_noted(ctx: &QueryCtx) -> Result<bool, Error> {
+    let reached = store::REACHED.get(ctx, &WALK.to_owned())?;
+    Ok(matches!(reached, Some(store::MoveReached::End)))
+}
+
+fn is_noted(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    let row = THREADS.get(ctx, &thread)?;
+    row.map_or(Ok(true), |row| are_noted(ctx, &row))
 }
 
 pub(crate) fn are_noted(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {

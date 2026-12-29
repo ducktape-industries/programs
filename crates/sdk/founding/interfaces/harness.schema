@@ -5590,6 +5590,45 @@
       }
     ],
     [
+      "Lasting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "manager",
+                "u64"
+              ],
+              [
+                "place",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "opened",
+                "u64"
+              ],
+              [
+                "closed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Later<Option<String>>",
       {
         "tuple": {
@@ -6592,6 +6631,93 @@
               [
                 "before",
                 "BTreeSet<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Now",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reached",
+                "Option<Reached>"
+              ],
+              [
+                "ask",
+                "Option<ModelAsk>"
+              ],
+              [
+                "calls",
+                "Vec<OpenCall>"
+              ],
+              [
+                "live",
+                "Vec<LiveCall>"
+              ],
+              [
+                "streams",
+                "Vec<Streaming>"
+              ],
+              [
+                "lane",
+                "Option<Lane>"
+              ],
+              [
+                "thinking",
+                "Option<Thinking>"
+              ],
+              [
+                "pick",
+                "Option<Pick>"
+              ],
+              [
+                "preferred",
+                "Option<(String, String)>"
+              ],
+              [
+                "route",
+                "Option<Route>"
+              ],
+              [
+                "tally",
+                "Option<Tally>"
+              ],
+              [
+                "noted",
+                "Option<Noted>"
+              ],
+              [
+                "last_turn",
+                "Option<u64>"
+              ],
+              [
+                "replies",
+                "Option<u64>"
+              ],
+              [
+                "model_calls",
+                "u64"
+              ],
+              [
+                "purpose",
+                "Option<String>"
+              ],
+              [
+                "clocks",
+                "Vec<Clock>"
+              ],
+              [
+                "input",
+                "Option<(u64, Place)>"
+              ],
+              [
+                "origin",
+                "Option<Place>"
               ]
             ]
           }
@@ -8987,6 +9113,26 @@
               1,
               "Some",
               "Ran"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Reached>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Reached"
             ]
           ]
         }
@@ -14869,6 +15015,77 @@
       }
     ],
     [
+      "Reached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "frames",
+                "u64"
+              ],
+              [
+                "last_input",
+                "u64"
+              ],
+              [
+                "seen",
+                "u64"
+              ],
+              [
+                "last_stop",
+                "Option<Stop>"
+              ],
+              [
+                "asking",
+                "Asking"
+              ],
+              [
+                "open_calls",
+                "u32"
+              ],
+              [
+                "held",
+                "u64"
+              ],
+              [
+                "sealed",
+                "u64"
+              ],
+              [
+                "base",
+                "u64"
+              ],
+              [
+                "tail_from",
+                "u64"
+              ],
+              [
+                "summary",
+                "Option<u64>"
+              ],
+              [
+                "context",
+                "Context"
+              ],
+              [
+                "compact_before",
+                "Option<u64>"
+              ],
+              [
+                "last_height",
+                "u64"
+              ],
+              [
+                "last_time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ReadsALongerRow<GroupHead>",
       {
         "struct": {
@@ -18692,6 +18909,18 @@
               [
                 "last/",
                 "(Source, u64)"
+              ],
+              [
+                "conversation-lasting/",
+                "Lasting"
+              ],
+              [
+                "conversation-now/",
+                "Now"
+              ],
+              [
+                "conversation-turn/",
+                "Turn"
               ],
               [
                 "conversation/",
@@ -24236,7 +24465,7 @@
                 "()"
               ],
               [
-                "conversations in one row",
+                "conversations apart by what moves them",
                 "()"
               ],
               [

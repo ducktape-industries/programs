@@ -14,7 +14,8 @@ use store::Map;
 use crate::bookings::NOT_DELIVERED;
 use crate::calls::ANSWERED_LATE;
 use crate::gists::Toolbox;
-use crate::state::{BOOKINGS, CALLS, FRAMES, THREADS, WORK};
+use crate::state::{BOOKINGS, CALLS, FRAMES, WORK};
+use crate::threads::lasting;
 use crate::{
     Body, Booking, EndOf, Frame, HarnessNotice, Place, ThreadRow, Waiter, end_told, said_in,
 };
@@ -84,8 +85,7 @@ pub(crate) fn place_till_noted(ctx: &QueryCtx, thread: u64) -> Result<Option<Res
     if work.is_some_and(|work| work.walked.is_none()) {
         return Ok(None);
     }
-    let row = THREADS.get(ctx, &thread)?;
-    let named = row.and_then(|row| Place::of_key(&row.place));
+    let named = lasting(ctx, thread)?.and_then(|one| Place::of_key(&one.place));
     Ok(named.map(|place| place.address().resource))
 }
 
@@ -174,7 +174,7 @@ impl PrivateWork {
     fn of(ctx: &QueryCtx, row: &ThreadRow) -> PrivateWork {
         let kept_at = match crate::external::is_external(ctx, row.id) {
             true => Place::of_key(&row.place),
-            false => crate::channels::opened_bound(row),
+            false => crate::channels::opened_bound(&row.place, &row.title),
         };
         let home = kept_at.map(|place| place.address().resource);
         let home = home.filter(|at| is_private(ctx, at));
@@ -559,7 +559,7 @@ fn unnoted(ctx: &ExecCtx, row: &ThreadRow, limit: u64) -> Result<Vec<Frame>, Err
         return Ok(Vec::new());
     };
     let works_for_all = work.ever.is_empty()
-        && crate::channels::opened_bound(row).is_some()
+        && crate::channels::opened_bound(&row.place, &row.title).is_some()
         && crate::moments::are_noted(ctx, row)?;
     let next = match works_for_all {
         true => crate::moments::asked_after(ctx, row.id, walked, limit)?,
@@ -680,9 +680,7 @@ fn note_handoff(ctx: &ExecCtx, row: &ThreadRow, frame: &Frame) -> Result<(), Err
     let Some(opened) = opened else {
         return Ok(());
     };
-    let stood = THREADS
-        .get(ctx, &opened)?
-        .is_some_and(|work| row.opened <= work.opened);
+    let stood = lasting(ctx, opened)?.is_some_and(|work| row.opened <= work.opened);
     if stood {
         HANDOFF_FROM.put(ctx, &opened, &row.id);
     }

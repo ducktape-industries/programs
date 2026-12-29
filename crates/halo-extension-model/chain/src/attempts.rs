@@ -48,7 +48,7 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
         turn,
         account,
     };
-    let since = readings::revision(ctx, &key)?;
+    let since = readings::rows::revision(ctx, &key)?;
     let target = ask.head.target.split('?').next().unwrap_or_default();
     let consumes = matches!(target, model_wire::TURN | model_wire::SUMMARY);
     let assignment = Assignment {

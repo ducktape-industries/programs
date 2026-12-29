@@ -16,6 +16,7 @@ use crate::state::{
     PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK,
 };
 use crate::state::{ANSWERED, LANES};
+use crate::threads::Lasting;
 use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
 
 pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
@@ -26,11 +27,27 @@ pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<Thr
     Ok((!row.closed).then_some(row))
 }
 
+pub(crate) fn is_current(ctx: &QueryCtx, one: &Lasting) -> Result<bool, Error> {
+    Ok(!one.closed && CURRENT.get(ctx, &one.agent)? == Some(one.id))
+}
+
 pub(crate) fn binding(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<Place>, Error> {
-    let bound = BOUND.get(ctx, &(row.agent, row.place.clone()))?;
-    Ok(bound
-        .filter(|bound| bound.thread == row.id)
-        .map(|bound| bound.place))
+    bound_as(ctx, row.id, row.agent, &row.place)
+}
+
+pub(crate) fn binding_of(ctx: &QueryCtx, one: &Lasting) -> Result<Option<Place>, Error> {
+    bound_as(ctx, one.id, one.agent, &one.place)
+}
+
+fn bound_as(
+    ctx: &QueryCtx,
+    id: u64,
+    agent: AccountNumber,
+    place: &str,
+) -> Result<Option<Place>, Error> {
+    let bound = BOUND.get(ctx, &(agent, place.to_owned()))?;
+    let its_own = bound.filter(|bound| bound.thread == id);
+    Ok(its_own.map(|bound| bound.place))
 }
 
 pub(crate) fn is_bound(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
@@ -583,7 +600,7 @@ pub(crate) fn work_closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<Option<u64>,
     }
     let notice = crate::HarnessNotice::WorkClosed {
         conversation: row.id,
-        place: crate::channels::opened_bound(row),
+        place: crate::channels::opened_bound(&row.place, &row.title),
         height: ctx.env().height,
         topic: TOPICS.get(ctx, &row.id)?,
     };
@@ -637,7 +654,7 @@ pub(crate) fn hand(ctx: &ExecCtx, from: u64, to: u64, text: String) -> Result<()
     }
     let notice = crate::HarnessNotice::Handed {
         from,
-        place: crate::channels::opened_bound(&sender),
+        place: crate::channels::opened_bound(&sender.place, &sender.title),
         height: ctx.env().height,
         text,
     };

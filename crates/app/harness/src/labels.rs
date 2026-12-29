@@ -5,9 +5,9 @@ use ::program::{Error, QueryCtx};
 use identity_contract::face_of;
 use store::labels::{Labels, LinkPreviews};
 
-use crate::ThreadRow;
-use crate::queries::thread_at;
 use crate::sight::Sight;
+use crate::state::PLACES;
+use crate::threads::{Lasting, lasting};
 
 pub(crate) fn link_previews(
     ctx: &QueryCtx,
@@ -19,8 +19,7 @@ pub(crate) fn link_previews(
 
 fn label(ctx: &QueryCtx, sight: &Sight, path: &[String]) -> Result<Option<String>, Error> {
     if let Some((agent, conversation)) = crate::conversation_of(path) {
-        let thread = crate::state::THREADS.get(ctx, &conversation)?;
-        let its_own = thread.filter(|thread| thread.agent == agent);
+        let its_own = lasting(ctx, conversation)?.filter(|one| one.agent == agent);
         return titled(ctx, sight, agent, its_own);
     }
     let (agent, place) = match path {
@@ -31,24 +30,25 @@ fn label(ctx: &QueryCtx, sight: &Sight, path: &[String]) -> Result<Option<String
     let Ok(agent) = agent.parse() else {
         return Ok(None);
     };
-    let thread = match place.is_empty() {
+    let conversation = match place.is_empty() {
         true => None,
-        false => thread_at(ctx, agent, place.join("/"))?,
+        false => PLACES.get(ctx, &(agent, place.join("/")))?,
     };
-    titled(ctx, sight, agent, thread)
+    let there = conversation.map(|id| lasting(ctx, id)).transpose()?;
+    titled(ctx, sight, agent, there.flatten())
 }
 
 fn titled(
     ctx: &QueryCtx,
     sight: &Sight,
     agent: u64,
-    thread: Option<ThreadRow>,
+    conversation: Option<Lasting>,
 ) -> Result<Option<String>, Error> {
-    if let Some(thread) = thread {
+    if let Some(one) = conversation {
         let titled = sight
-            .topic(thread.id)?
+            .topic(one.id)?
             .filter(|topic| !topic.trim().is_empty())
-            .unwrap_or(thread.title);
+            .unwrap_or(one.title);
         if !titled.trim().is_empty() {
             return Ok(Some(titled));
         }

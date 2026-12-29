@@ -10,7 +10,7 @@ use crate::respelled::{RESPELLING, Respelling};
 use crate::state::{
     ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
 };
-use crate::threads::STORED;
+use crate::threads::{LASTING, NOW, TURNS};
 use crate::{Op, apart, channels, usage};
 
 pub(crate) const ASKS: &[&str] = &[
@@ -42,10 +42,10 @@ pub(crate) const MOVES: &[Move] = &[
         crate::waits::cleared_page(ctx, moves::row(after), 64)
     })
     .out_of(crate::waits::TABLES),
-    Move::new("conversations in one row", |ctx, after| {
+    Move::new("conversations apart by what moves them", |ctx, after| {
         apart::joined_page(ctx, moves::row(after), 8)
     })
-    .into(&[STORED.table()])
+    .into(&[LASTING.table(), NOW.table(), TURNS.table()])
     .out_of(apart::PREFIXES),
     Move::new("every agent that handed a turn", |ctx, after| {
         crate::posted::handers_page(ctx, after, 64)

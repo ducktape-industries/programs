@@ -36,6 +36,12 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["reports"], after, 1))
     })
     .out_of(&["reports"]),
+    Move::new(
+        "what each window says apart from how it became known",
+        crate::readings::rows::moved_apart,
+    )
+    .out_of(&[crate::readings::rows::TOGETHER.prefix()])
+    .part_of_landing(),
 ];
 
 const SIGN_INS: &str = "sign-in/";

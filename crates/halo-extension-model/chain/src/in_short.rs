@@ -16,18 +16,20 @@ pub(super) struct Left {
     pub fills: Option<u64>,
 }
 
-pub(super) fn left(status: &AccountStatus) -> Option<Left> {
-    let now = status.as_of;
+pub(super) fn left<'a>(
+    windows: impl Iterator<Item = &'a UsageWindow>,
+    restricted_until: Option<u64>,
+    now: u64,
+) -> Option<Left> {
     let used = |window: &UsageWindow| match window.reset {
         reset if reset > 0 && reset <= now => 0,
         _ => window.used.min(FULL_IN_MILLIONTHS),
     };
-    let windows = status.observations.periods.iter().map(|seen| &seen.window);
     let fullest = windows
         .filter(|window| account_wide(window))
         .max_by_key(|window| (used(window), window.reset));
     let known = |at: u64| Some(at).filter(|at| *at > now && *at < u64::MAX);
-    match (status.restricted_until, fullest) {
+    match (restricted_until, fullest) {
         (Some(until), _) => Some(Left {
             part: 0,
             fills: known(until),
@@ -49,7 +51,8 @@ fn in_short(status: AccountStatus) -> AccountInShort {
         (State::Failed(_), _) => Standing::Failed,
     };
     let is_ready = status.account.state == State::Ready;
-    let left = left(&status).filter(|_| is_ready);
+    let windows = status.observations.periods.iter().map(|seen| &seen.window);
+    let left = left(windows, status.restricted_until, status.as_of).filter(|_| is_ready);
     AccountInShort {
         account: format!("{}/{}", status.account.provider, status.account.name),
         state,

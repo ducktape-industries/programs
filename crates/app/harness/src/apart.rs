@@ -1,5 +1,6 @@
-//! The tables a conversation was kept in before it was one row (`threads.rs`): the first write of a
-//! conversation brings what they hold of it into its row, and an upgrade brings the rest.
+//! The tables a conversation was kept in before the rows it has now (`threads.rs`): one row that every
+//! step wrote whole (`STORED`), and before that a table for each part of it. The first write of a
+//! conversation brings what they hold of it into its rows, and an upgrade brings the rest.
 use std::collections::BTreeSet;
 
 use ::program::schema::Table;
@@ -10,8 +11,66 @@ use store::{Map, Set};
 use crate::moments::Noted;
 use crate::public_activity::Does;
 use crate::state::{CALLS, LIVE, Lane, Pick, WATCHES};
-use crate::threads::{Clock, LiveCall, ModelAsk, OpenCall, STORED, Stored, Streaming, Turn, past};
+use crate::threads::{
+    Clock, LASTING, LiveCall, ModelAsk, Now, OpenCall, Rows, Streaming, Turn, parted, past,
+};
 use crate::{CallState, Place, Route, Tally, Thinking, ThreadRow, ToolKind};
+
+#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Stored {
+    pub thread: Option<ThreadRow>,
+    pub ask: Option<ModelAsk>,
+    pub calls: Vec<OpenCall>,
+    pub live: Vec<LiveCall>,
+    pub streams: Vec<Streaming>,
+    pub lane: Option<Lane>,
+    pub thinking: Option<Thinking>,
+    pub pick: Option<Pick>,
+    pub preferred: Option<(String, String)>,
+    pub route: Option<Route>,
+    pub tally: Option<Tally>,
+    pub noted: Option<Noted>,
+    pub last_turn: Option<u64>,
+    pub replies: Option<u64>,
+    pub model_calls: u64,
+    pub purpose: Option<String>,
+    pub clocks: Vec<Clock>,
+    pub turn: Option<Turn>,
+    pub input: Option<(u64, Place)>,
+    pub origin: Option<Place>,
+}
+
+impl Stored {
+    fn parted(self) -> Rows {
+        let (lasting, reached) = self.thread.map(parted).unzip();
+        let now = Now {
+            reached,
+            ask: self.ask,
+            calls: self.calls,
+            live: self.live,
+            streams: self.streams,
+            lane: self.lane,
+            thinking: self.thinking,
+            pick: self.pick,
+            preferred: self.preferred,
+            route: self.route,
+            tally: self.tally,
+            noted: self.noted,
+            last_turn: self.last_turn,
+            replies: self.replies,
+            model_calls: self.model_calls,
+            purpose: self.purpose,
+            clocks: self.clocks,
+            input: self.input,
+            origin: self.origin,
+        };
+        Rows {
+            lasting,
+            now,
+            turn: self.turn,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct AskKept {
@@ -34,6 +93,7 @@ pub(crate) struct TurnSoFar {
     pub latest: String,
 }
 
+pub(crate) const STORED: Map<u64, Stored> = Map::new("conversation/");
 pub(crate) const THREAD: Map<u64, ThreadRow> = Map::new("thread/");
 pub(crate) const ASKS: Map<u64, AskKept> = Map::new("model_ask/");
 pub(crate) const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
@@ -62,7 +122,8 @@ pub(crate) const ICONS: Map<u64, String> = Map::new("activity-icon/");
 pub(crate) const INPUTS: Map<u64, (u64, Place)> = Map::new("activity-input/");
 pub(crate) const ORIGINS: Map<u64, Place> = Map::new("activity-origin/");
 
-pub(crate) const TABLES: [Table; 27] = [
+pub(crate) const TABLES: [Table; 28] = [
+    STORED.table(),
     THREAD.table(),
     ASKS.table(),
     FLIGHTS.table(),
@@ -93,6 +154,7 @@ pub(crate) const TABLES: [Table; 27] = [
 ];
 
 pub(crate) const PREFIXES: &[&str] = &[
+    STORED.prefix(),
     THREAD.prefix(),
     ASKS.prefix(),
     FLIGHTS.prefix(),
@@ -132,16 +194,34 @@ pub(crate) fn at_work(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
     Ok(at_work)
 }
 
-/// Brings a conversation into its row, where it is not one yet.
 pub(crate) fn join(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    if let Some(stored) = gathered(ctx, id)? {
-        crate::threads::join(ctx, id, &stored);
+    if let Some(rows) = gathered(ctx, id)? {
+        let_go(ctx, id);
+        crate::threads::keep(ctx, id, rows);
     }
     Ok(())
 }
 
-/// What these tables hold of a conversation, none where it is a row of its own, or none at all.
-pub(crate) fn gathered(ctx: &QueryCtx, id: u64) -> Result<Option<Stored>, Error> {
+pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<Option<ThreadRow>, Error> {
+    match STORED.get(ctx, &id)? {
+        Some(stored) => Ok(stored.thread),
+        None => THREAD.get(ctx, &id),
+    }
+}
+
+pub(crate) fn key_of(key: &[u8]) -> Result<u64, Error> {
+    STORED.key_of(key).or_else(|_| THREAD.key_of(key))
+}
+
+pub(crate) fn gathered(ctx: &QueryCtx, id: u64) -> Result<Option<Rows>, Error> {
+    let stored = match STORED.get(ctx, &id)? {
+        Some(stored) => Some(stored),
+        None => stored(ctx, id)?,
+    };
+    Ok(stored.map(Stored::parted))
+}
+
+fn stored(ctx: &QueryCtx, id: u64) -> Result<Option<Stored>, Error> {
     let Some(thread) = THREAD.get(ctx, &id)? else {
         return Ok(None);
     };
@@ -259,8 +339,10 @@ fn clocks(ctx: &QueryCtx, id: u64) -> Result<Vec<Clock>, Error> {
     Ok(clocks)
 }
 
-/// Takes a conversation out of these tables, whose row now says all they did.
-pub(crate) fn let_go(ctx: &ExecCtx, id: u64) {
+fn let_go(ctx: &ExecCtx, id: u64) {
+    if STORED.has(ctx, &id) {
+        STORED.remove(ctx, &id);
+    }
     if !THREAD.has(ctx, &id) {
         return;
     }
@@ -319,7 +401,6 @@ pub(crate) fn let_go(ctx: &ExecCtx, id: u64) {
     }
 }
 
-/// The numbers of the conversations of both, in order.
 pub(crate) fn ids(
     ctx: &QueryCtx,
     after: Option<u64>,
@@ -331,10 +412,14 @@ pub(crate) fn ids(
         limit: Some(limit),
         ..Range::prefix(prefix)
     };
-    let kept = past(every(STORED.prefix()), after, |id| STORED.key(id));
+    let kept = past(every(LASTING.prefix()), after, |id| LASTING.key(id));
+    let stored = past(every(STORED.prefix()), after, |id| STORED.key(id));
     let apart = past(every(THREAD.prefix()), after, |id| THREAD.key(id));
     let mut ids = BTreeSet::new();
-    for entry in STORED.entries(ctx, kept)? {
+    for entry in LASTING.entries(ctx, kept)? {
+        ids.insert(LASTING.key_of(&entry.key)?);
+    }
+    for entry in STORED.entries(ctx, stored)? {
         ids.insert(STORED.key_of(&entry.key)?);
     }
     for entry in THREAD.entries(ctx, apart)? {
@@ -347,28 +432,24 @@ pub(crate) fn ids(
     })
 }
 
-/// Brings a page of conversations into their rows, then lets go of what no conversation claimed.
 pub(crate) fn joined_page(
     ctx: &ExecCtx,
     after: Option<Vec<u8>>,
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let every = Range::prefix(THREAD.prefix());
-    let left = match &after {
-        None => Some(every),
-        Some(joined) => every.admits(joined).then(|| every.after(joined)),
-    };
-    let entries = match left {
-        Some(left) => THREAD.entries(ctx, left.limit(limit))?,
-        None => Vec::new(),
-    };
-    let Some(last) = entries.last().map(|entry| entry.key.clone()) else {
-        return Ok(moves::clear(ctx, PREFIXES, after, limit));
-    };
-    for entry in entries {
-        join(ctx, THREAD.key_of(&entry.key)?)?;
+    let stored = STORED.batch(ctx, None, limit)?.rows.into_iter();
+    let mut left: Vec<u64> = stored.map(|(id, _)| id).collect();
+    if left.is_empty() {
+        let apart = THREAD.batch(ctx, None, limit)?.rows.into_iter();
+        left.extend(apart.map(|(id, _)| id));
     }
-    Ok(Some(last))
+    if left.is_empty() {
+        return Ok(moves::clear(ctx, PREFIXES, after, limit));
+    }
+    for id in left {
+        join(ctx, id)?;
+    }
+    Ok(moves::more(true))
 }
 
 #[cfg(test)]

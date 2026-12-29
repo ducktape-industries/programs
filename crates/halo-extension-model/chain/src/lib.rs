@@ -42,7 +42,6 @@ pub use contract::*;
 use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
 use model_trait::Answering;
-use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
 pub use renewals::{RENEWALS, is_under_way};
 use scheduler_contract::{Schedule, run_apart};
@@ -214,7 +213,9 @@ const OWN: &[Table] = &[
     VERIFIED.table(),
     LABELS.table(),
     ASSIGNMENTS.table(),
-    EVIDENCE.table(),
+    readings::rows::WINDOWS_READ.table(),
+    readings::rows::HEARD.table(),
+    readings::rows::TOGETHER.table(),
     CHECKS.table(),
     REASONS.table(),
     ARRIVED_FOR.table(),
@@ -724,7 +725,7 @@ fn register(
         WINDOWS.remove(ctx, &key);
         USAGE.remove(ctx, &key);
         VERIFIED.remove(ctx, &key);
-        EVIDENCE.remove(ctx, &key);
+        readings::rows::remove(ctx, &key);
         added.push(status::added(ctx, &key, existing)?);
         results.push(Registration::Added);
     }
@@ -811,7 +812,7 @@ fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
     VERIFIED.remove(ctx, &key);
     LABELS.remove(ctx, &key);
     CHECKS.remove(ctx, &(kept.node.clone(), key.clone()));
-    EVIDENCE.remove(ctx, &key);
+    readings::rows::remove(ctx, &key);
     ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
     SEALED.remove(ctx, &key);
     WAITING.remove(ctx, &(kept.node, key.clone()));
@@ -925,7 +926,7 @@ fn became(ctx: &ExecCtx, account: Registered, state: State) -> Result<(), Error>
     }
     SEALED.remove(ctx, &key);
     WAITING.remove(ctx, &(kept.node.clone(), key.clone()));
-    let first_ready = !matches!(kept.state, State::Ready) || EVIDENCE.get(ctx, &key)?.is_none();
+    let first_ready = !matches!(kept.state, State::Ready) || !readings::rows::HEARD.has(ctx, &key);
     let Registered { provider, name, .. } = &account;
     let outcome = match &state {
         State::Failed(why) => {
@@ -1751,6 +1752,19 @@ fn waited_for(ctx: &QueryCtx) -> Result<BTreeSet<String>, Error> {
         provider
     })?);
     Ok(providers)
+}
+
+fn waiting_calls(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
+    let arrived = ARRIVED.all(ctx)?.into_iter().map(|(_, id)| id);
+    let returned = RETURNED.all(ctx)?.into_iter().map(|(_, _, id)| id);
+    let arrived_for = ARRIVED_FOR.all(ctx)?.into_iter().map(|(_, _, id)| id);
+    let returned_for = RETURNED_FOR.all(ctx)?.into_iter();
+    let returned_for = returned_for.map(|(_, _, _, id)| id);
+    let for_any_answer = arrived.chain(returned);
+    Ok(for_any_answer
+        .chain(arrived_for)
+        .chain(returned_for)
+        .collect())
 }
 
 /// The provider each key begins with, passing over the rest of a provider's keys once one is read.

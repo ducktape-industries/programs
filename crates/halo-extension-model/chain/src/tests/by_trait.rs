@@ -104,3 +104,51 @@ fn an_op_of_its_own_sent_on_under_a_name_is_stopped_by_it() {
     raw(&chain, &pending_trait::withdrawal(Delivery::Named { name }));
     assert!(pending(&chain, NODE).is_empty());
 }
+
+#[test]
+fn which_requests_wait_is_asked_again_as_one_begins_or_ends_to_wait_and_not_as_another_is_answered()
+{
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    let named = |name: &str| Delivery::Events {
+        deliver: name.as_bytes().to_vec(),
+    };
+    let every = [named("taken"), named("waits"), named("never asked")];
+    let waiting = |asker: &str| {
+        let deliveries = every.to_vec();
+        let asked = model_trait::Query::Waiting { deliveries };
+        let asked = Sealed::of::<model_trait::Op>(&asked);
+        let asker = Origin::Program(asker.into());
+        chain.stand(|| match chain.query_as(asker, PROGRAM, &asked) {
+            Ok(model_trait::Reply::Waiting(waiting)) => waiting,
+            other => panic!("Waiting answers those that wait: {other:?}"),
+        })
+    };
+    let nothing = Vec::<String>::new();
+    let (waits, standing) = waiting(HARNESS);
+    assert!(waits.is_empty());
+    request(&chain, HARNESS, None, named("taken"), None);
+    assert_eq!(chain.moved(&standing), nothing, "an account has it at once");
+
+    unmatched(&chain, "a");
+    request(&chain, HARNESS, None, named("waits"), None);
+    assert_ne!(chain.moved(&standing), nothing);
+    let (waits, standing) = waiting(HARNESS);
+    assert_eq!(waits, [named("waits")]);
+    assert!(waiting("another").0.is_empty(), "it asked none of them");
+
+    let answered = Report::End {
+        events: 0,
+        end: End::Complete(answered_with(200)),
+        evidence: evidence(Use::Completed),
+    };
+    chain.at(4, 0);
+    node_says(&chain, NODE, &on_attempt(&chain, 1, answered)).unwrap();
+    assert_eq!(answers(&chain, HARNESS).len(), 1);
+    assert_eq!(chain.moved(&standing), nothing, "the other waits as before");
+
+    took(&chain, NODE, "anthropic", "a", State::Ready).unwrap();
+    assert_eq!(pending(&chain, NODE), [(2, "a".to_owned())]);
+    assert_ne!(chain.moved(&standing), nothing);
+    assert!(waiting(HARNESS).0.is_empty());
+}

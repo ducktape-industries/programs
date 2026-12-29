@@ -400,9 +400,13 @@ fn an_upgrade_tells_the_other_programs_all_that_its_founding_told_them() {
 
 /// The walks whose one page moves in the block their code lands in, by any rules
 /// (`Move::part_of_landing`): the new code can't answer a frame right before it.
-const PART_OF_LANDING: [(&str, &str); 2] = [
+const PART_OF_LANDING: [(&str, &str); 3] = [
     (compute::PROGRAM, "the block from which no offer is needed"),
     (harness::PROGRAM, "calls shown before their input was whole"),
+    (
+        model::PROGRAM,
+        "what each window says apart from how it became known",
+    ),
 ];
 
 fn part_of_landing(program: &str) -> Vec<&'static str> {

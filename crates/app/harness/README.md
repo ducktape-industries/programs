@@ -968,15 +968,22 @@ Light inputs are retired: an input either wakes the agent or is not delivered. `
 `#[deprecated]`: harness writes no light frame, and one a network stored before still reads as it
 was written.
 
-A conversation is one row (`conversation/<n>`, `src/threads.rs`): its `ThreadRow` and every small thing a
-step of it writes beside that, such as the model call it waits for, the tool calls it has open, the
-streams it hears, its lane, tally and clocks, and what its turn does now. A step so writes one row where
-each of those was once a row of its own. Code reads and writes each of them alone (`Part`), since a run
-may hold a copy of one while it writes another. A run reads the row many times over and decodes it only
-where its bytes are not the ones it read last, so a write undone, or another's while the run waited,
-is seen. A network that ran harness before has them in the tables
-they were kept in (`src/apart.rs`): such a conversation reads the same, moves into its row at its first
-write, and an upgrade's walk (`conversations in one row`) moves the rest.
+A conversation is kept apart by what moves it (`src/threads.rs`), since a standing question is answered
+again each time a row it read changes, whether its answer moves or not:
+
+- `conversation-lasting/<n>` holds what stands from its opening to its close: whose it is, its place, its title
+  and whether it is closed. What a screen keeps current of many conversations (`AtWork`, `WorkOf`, `LinksOf`,
+  `ThreadPlaces`) reads no other row of one, so no step asks it again (`src/tests/standing.rs`).
+- `conversation-now/<n>` holds the rest of its `ThreadRow` and every small thing a step of it writes beside that,
+  such as the model call it waits for, the tool calls it has open, the streams it hears, its lane, tally and
+  clocks. A step so writes one row where each of those was once a row of its own.
+- `conversation-turn/<n>` holds what its turn does now, and moves as the turn calls a tool (`TurnsNow`).
+
+Code reads and writes each part of the second row alone (`Part`), since a run may hold a copy of one while it
+writes another. A run reads that row many times over and decodes it only where its bytes are not the ones it read
+last, so a write undone, or another's while the run waited, is seen. A network that ran harness before has its
+conversations in the tables they were kept in (`src/apart.rs`): such a conversation reads the same, moves into
+its rows at its first write, and an upgrade's walk (`conversations apart by what moves them`) moves the rest.
 
 ## An agent and its model
 
@@ -1089,7 +1096,7 @@ or hear a stream (`asking-by-agent/`) and when any last moved (`moved-by-agent/`
 New harness code, at its first run, wakes each conversation whose turn, tool call or stream the
 code before it left under way (`cut_off.rs`): it goes through the conversations that ask their model, have
 a call open or hear a stream (`asking-by-agent/`), those being shown a picture or waiting for a voice
-(`hearing/`), and those the tables before the row still name, twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
+(`hearing/`), and those the tables before the rows still name, twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
 (`Op::PickUp`, harness's own scheduled run), so however many are under way no run grows with them.
 The last run hears what the code before left unheard (`unheard/`, above).
 A page that is refused is read again one conversation at a time, and one that cannot be woken even so
@@ -2536,7 +2543,8 @@ conversations it names, in the order named and at work or not, for a reader that
 
 `WaitsOnProvider { conversations }` answers which of those it names wait for an account of their provider, each with
 that provider: the ask failed and is asked again with nothing landed of its reply yet, or model holds it and has
-named it to no node, which model is asked, never supposed. One with some of its reply landed, or that asks its
+named it to no node, which model is asked, never supposed: of all the conversations at once, by the `model` trait's
+`Waiting`, so the question is asked again as one of model's requests begins or ends to wait and not at each answer. One with some of its reply landed, or that asks its
 model nothing, is left out. A reply in words alone lands as it ends where its node says it, so a screen that hears
 one form (`LiveFeeds`) knows before the chain does that an account answers it, and says no wait of it.
 Why no account of the provider answers, and who ends that, is model's `Standstill`, so whoever shows an agent at

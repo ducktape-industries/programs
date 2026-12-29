@@ -85,7 +85,7 @@ halo: nodes that ask for an owner
 halo: what each computer's owner lets a program do
 harness: calls shown before their input was whole
 harness: waits cleared
-harness: conversations in one row
+harness: conversations apart by what moves them
 harness: every agent that handed a turn
 harness: transcripts in blobs
 harness: watches of compute runs
@@ -156,6 +156,7 @@ model: last picks
 model: nodes passed over
 model: sign-ins that went by ops
 model: number of the last report let go
+model: what each window says apart from how it became known
 ownership: policies by the one switched to
 ownership: index of programs policies name let go
 ownership: walk of that index let go

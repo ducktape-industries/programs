@@ -7,6 +7,7 @@ use messaging_trait::Address;
 use store::{Item, KeyCodec as _, PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{ALSO, MODEL_KEPT, THREADS};
+use crate::threads::lasting;
 
 use crate::{Asking, Place, ThreadRow};
 
@@ -85,8 +86,8 @@ pub(crate) fn links_of(
     let network = crate::agents::network(ctx)?;
     let mut items = Vec::new();
     for conversation in selected.items {
-        let row = THREADS.get(ctx, &conversation)?;
-        let place = row.as_ref().and_then(opened_bound);
+        let opened = lasting(ctx, conversation)?;
+        let place = opened.and_then(|one| opened_bound(&one.place, &one.title));
         let link = place.and_then(|place| works_on(ctx, &network, &place));
         items.extend(link.map(|link| (conversation, link)));
     }
@@ -168,7 +169,7 @@ pub(crate) fn closed(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn reopened(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    if let Some(place) = opened_bound(row) {
+    if let Some(place) = opened_bound(&row.place, &row.title) {
         open_at(ctx, &place, row.id);
     }
     for (_, place) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
@@ -204,11 +205,10 @@ pub(crate) fn fill_open_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     }
 }
 
-pub(crate) fn opened_bound(row: &ThreadRow) -> Option<Place> {
-    Place::of_key(&row.place).filter(|place| {
-        row.title
-            .ends_with(&format!(", bound to {}", place.words()))
-    })
+pub(crate) fn opened_bound(place: &str, title: &str) -> Option<Place> {
+    let place = Place::of_key(place)?;
+    let is_bound = title.ends_with(&format!(", bound to {}", place.words()));
+    is_bound.then_some(place)
 }
 
 pub(crate) fn places(
@@ -220,11 +220,11 @@ pub(crate) fn places(
     let selected = listing.slice(&conversations)?;
     let mut items = Vec::new();
     for conversation in selected.items {
-        if let Some(row) = THREADS.get(ctx, &conversation)? {
+        if let Some(one) = lasting(ctx, conversation)? {
             items.push(ThreadPlace {
                 conversation,
-                agent: row.agent,
-                channel: opened_bound(&row).map(|place| place.room()),
+                agent: one.agent,
+                channel: opened_bound(&one.place, &one.title).map(|place| place.room()),
             });
         }
     }
@@ -246,7 +246,7 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     }
     let batch = THREADS.batch(ctx, INDEXED.get(ctx)?.as_deref(), limit)?;
     for (id, row) in batch.rows {
-        if let Some(place) = opened_bound(&row) {
+        if let Some(place) = opened_bound(&row.place, &row.title) {
             BY_CHANNEL.insert(ctx, &(place.room(), id));
         }
         for (_, place) in ALSO.scan(ctx, ALSO.prefix_of(&id))? {

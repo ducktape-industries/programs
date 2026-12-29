@@ -13,7 +13,7 @@ use pending_trait::Delivery;
 use store::{Counted, Item, Map, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PictureWords, ShownPicture};
-use crate::threads::{Lives, ModelAsk, Part, Threads, Turn, part};
+use crate::threads::{Lives, ModelAsk, Part, Threads, part};
 
 use crate::{
     Body, Booking, CallRow, Extension, FinalError, Gateway, ModelPrice, Partial, Place,
@@ -32,7 +32,6 @@ pub(crate) const ACTIVITY_INPUTS: Part<(u64, Place)> = part!(input);
 pub(crate) const ACTIVITY_ORIGINS: Part<Place> = part!(origin);
 pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
 pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
-pub(crate) const ACTIVITY_TURNS: Part<Turn> = part!(turn);
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
 pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
@@ -333,7 +332,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     EXTENSIONS.table(),
     SEALED_ANSWERS.table(),
     LAST.table(),
-    crate::threads::STORED.table(),
+    crate::threads::LASTING.table(),
+    crate::threads::NOW.table(),
+    crate::threads::TURNS.table(),
     crate::apart::TABLES[0],
     crate::apart::TABLES[1],
     crate::apart::TABLES[2],
@@ -361,6 +362,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::apart::TABLES[24],
     crate::apart::TABLES[25],
     crate::apart::TABLES[26],
+    crate::apart::TABLES[27],
     crate::threads::ASKING.table(),
     crate::threads::ASKING_KEPT.table(),
     crate::threads::MOVED.table(),

@@ -350,7 +350,7 @@ fn direct(chain: &MockChain, node: [u8; 32], entries: Vec<Used>) {
         .map(|entry| {
             let key = (entry.provider, entry.name);
             let account = registered(&key, number(&ctx, &key).unwrap());
-            let since = readings::revision(&ctx, &key).unwrap();
+            let since = readings::rows::revision(&ctx, &key).unwrap();
             Measurement {
                 account,
                 since,
@@ -2301,6 +2301,24 @@ fn a_page_of_waiting_image_calls_leaves_a_plain_call_its_turn_in_the_same_sweep(
 fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let chain = chain();
     kept_before(&chain, "anthropic", "fabric", BASE, None);
+    let told_together = Observations {
+        revision: 3,
+        periods: vec![Observation {
+            window: availability::window("five_hour", 10_000, 50),
+            source: OriginOfReading::Direct,
+            at: 1,
+            revision: 2,
+            disputed: false,
+            restricts: false,
+        }],
+        successful_uses: 7,
+        ..Observations::default()
+    };
+    {
+        let key = ("anthropic".into(), "fabric".into());
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        readings::rows::TOGETHER.put(&ctx, &key, &told_together);
+    }
     moves::walked(
         || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
         crate::upgrade::MOVES,
@@ -2308,6 +2326,8 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let held = held(&chain);
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].name, "fabric");
+    let status = availability::status_row(&chain);
+    assert_eq!(status.observations, told_together);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     assert!(USED.all(&ctx).unwrap().is_empty());
 }

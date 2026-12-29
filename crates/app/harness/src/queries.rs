@@ -207,10 +207,10 @@ pub(crate) fn bound_places(
     conversation: u64,
     page: &PageRequest,
 ) -> Result<Option<BoundPlaces>, Error> {
-    let Some(row) = THREADS.get(ctx, &conversation)? else {
+    let Some(one) = crate::threads::lasting(ctx, conversation)? else {
         return Ok(None);
     };
-    let opened = crate::conversations::binding(ctx, &row)?;
+    let opened = crate::conversations::binding_of(ctx, &one)?;
     let added = ALSO
         .range_of(ctx, &conversation, page)?
         .map(|(_, place)| place);

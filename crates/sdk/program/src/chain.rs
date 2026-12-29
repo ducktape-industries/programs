@@ -1857,8 +1857,9 @@ impl Seat {
 mod bulk;
 mod preparations;
 pub use preparations::OpenPreparation;
+mod standing;
+pub use standing::Standing;
 
-#[cfg(test)]
 #[cfg(test)]
 mod guarded;
 #[cfg(test)]

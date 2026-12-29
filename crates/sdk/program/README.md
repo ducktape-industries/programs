@@ -34,7 +34,10 @@ and its cancel), `defer` and `resolve` (how a called program answers later), `Er
 its constructors and `decoded` and `MockHost`, the native host the same contexts run
 over in a test, and `MockChain`, which seats several programs over their own `MockHost`s
 and runs a submission as one frame, its messages and replies as the kernel runs them, a `$bulk` too,
-and the scheduler role's due entries at the end of each block `at` moves past.
+and the scheduler role's due entries at the end of each block `at` moves past. `MockChain::stand` asks a
+question and answers what it stands on beside its answer, and `moved` names the rows read for it that are
+other than they were: a node answers a question that stands again for any one of them, so a test holds
+that an act which leaves an answer alone leaves those rows alone (`crates/app/harness/src/tests/standing.rs`).
 `src/kernel.rs` is the one place the kernel's names (`Refusal`, `ProgramId`, `ItemRef`,
 `Scan`, …) become the SDK's (`Error`, `ProgramId`, `MessageId`, `Range`, …), byte for
 byte; `kernel::error_from`/`refusal_from` convert an error. `examples/counter.rs` is a

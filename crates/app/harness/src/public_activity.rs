@@ -1,14 +1,14 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
-    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, CALL_POSITIONS, CALLS,
-    FINAL_ERRORS, POST_PLACES, RETRIES, THREADS,
+    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, CALL_POSITIONS, CALLS, FINAL_ERRORS,
+    POST_PLACES, RETRIES, THREADS,
 };
 pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
 };
 
 use crate::sight::Sight;
-use crate::threads::Turn;
+use crate::threads::{Turn, clear_turn, set_turn, turn};
 use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
@@ -142,12 +142,7 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
         ACTIVITY_CALLS.remove(ctx, &(conversation, call));
     }
     forget_posts(ctx, conversation, true)?;
-    clear_turn(ctx, conversation);
-    Ok(())
-}
-
-fn clear_turn(ctx: &ExecCtx, conversation: u64) {
-    ACTIVITY_TURNS.remove(ctx, &conversation);
+    clear_turn(ctx, conversation)
 }
 
 pub(crate) fn called(
@@ -161,15 +156,12 @@ pub(crate) fn called(
         return Ok(());
     }
     ACTIVITY_CALLS.insert(ctx, &key);
-    let before = ACTIVITY_TURNS
-        .get(ctx, &conversation)?
-        .map_or(0, |turn| turn.tools);
+    let before = turn(ctx, conversation)?.map_or(0, |turn| turn.tools);
     let turn = Turn {
         tools: before + 1,
         latest: does,
     };
-    ACTIVITY_TURNS.put(ctx, &conversation, &turn);
-    Ok(())
+    set_turn(ctx, conversation, &turn)
 }
 
 pub(crate) fn turns_now(
@@ -181,7 +173,7 @@ pub(crate) fn turns_now(
     let mut turns = Vec::new();
     for conversation in asked {
         let seen = sight.of_conversation(conversation);
-        let (tools, latest, is_seen) = match ACTIVITY_TURNS.get(ctx, &conversation)? {
+        let (tools, latest, is_seen) = match turn(ctx, conversation)? {
             Some(turn) => (turn.tools, turn.latest, seen.sees_now()?),
             None => {
                 let Some((call, does)) = streaming(ctx, conversation)? else {
@@ -468,7 +460,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
             ACTIVITY_CALLS.remove(ctx, &(row.id, call));
         }
         forget_posts(ctx, row.id, true)?;
-        clear_turn(ctx, row.id);
+        clear_turn(ctx, row.id)?;
     }
     Ok(())
 }

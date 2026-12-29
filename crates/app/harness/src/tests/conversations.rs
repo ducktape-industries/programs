@@ -1928,12 +1928,9 @@ fn only_a_row_opened_bound_names_its_channel() {
     let canonical = answered(&world, "m1", "hello from general");
     room(&world, "j-a");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
-    let bound = crate::channels::opened_bound(&thread_row(chain, a));
-    assert_eq!(bound, Some(in_room("j-a")));
-    assert_eq!(
-        crate::channels::opened_bound(&thread_row(chain, canonical)),
-        None
-    );
+    let opened_bound = |row: &ThreadRow| crate::channels::opened_bound(&row.place, &row.title);
+    assert_eq!(opened_bound(&thread_row(chain, a)), Some(in_room("j-a")));
+    assert_eq!(opened_bound(&thread_row(chain, canonical)), None);
     let mut in_a_thread = thread_row(chain, a);
     let place = Place::Thread {
         channel: "j-a".into(),
@@ -1941,17 +1938,14 @@ fn only_a_row_opened_bound_names_its_channel() {
     };
     in_a_thread.place = place.key();
     in_a_thread.title = crate::channels::bound_title(a, &place);
-    assert_eq!(
-        crate::channels::opened_bound(&in_a_thread),
-        Some(place.clone())
-    );
+    assert_eq!(opened_bound(&in_a_thread), Some(place.clone()));
     in_a_thread.title = format!(
         "conversation {a}, a branch of conversation 12, bound to {}",
         place.words()
     );
-    assert_eq!(crate::channels::opened_bound(&in_a_thread), Some(place));
+    assert_eq!(opened_bound(&in_a_thread), Some(place));
     in_a_thread.title = format!("conversation {a}, forked from conversation 12");
-    assert_eq!(crate::channels::opened_bound(&in_a_thread), None);
+    assert_eq!(opened_bound(&in_a_thread), None);
 }
 
 #[test]

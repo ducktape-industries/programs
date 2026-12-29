@@ -1,5 +1,5 @@
 //! What is left of the accounts, as a phone shows it.
-use super::availability::{report, window};
+use super::availability::{report, status_row, window};
 use super::*;
 use notifier_trait::{Panel, PanelFrame, PanelMark, PanelPiece, PanelsFor};
 
@@ -113,4 +113,35 @@ fn an_account_in_short_says_how_much_is_used_of_the_window_it_runs_out_of_first(
         ),
     ];
     assert_eq!(said, expected);
+}
+
+#[test]
+fn what_is_left_is_asked_again_as_a_window_says_otherwise_and_not_at_each_answer() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    chain.at(2, 10);
+    let of_five_hours = |used| vec![window("five_hour", used, 90)];
+    report(&chain, NODE, "a", of_five_hours(250_000));
+    let (_, standing) = chain.stand(|| panels(&chain));
+    let answered = |id: u64, windows: Vec<UsageWindow>| {
+        let deliver = id.to_be_bytes().to_vec();
+        request(&chain, HARNESS, None, Delivery::Events { deliver }, None);
+        let end = Report::End {
+            events: 0,
+            end: End::Complete(answered_with(200)),
+            evidence: Evidence {
+                windows,
+                ..evidence(Use::Completed)
+            },
+        };
+        chain.at(2 + id, 10);
+        node_says(&chain, NODE, &on_attempt(&chain, id, end)).unwrap();
+    };
+    answered(1, of_five_hours(250_000));
+    answered(2, Vec::new());
+    assert_eq!(status_row(&chain).observations.successful_uses, 2);
+    let moved = chain.moved(&standing);
+    assert!(moved.is_empty(), "each answer said the same: {moved:?}");
+    answered(3, of_five_hours(260_000));
+    assert!(!chain.moved(&standing).is_empty());
 }

@@ -963,7 +963,7 @@ fn file(
     limits: &::image::Limits,
 ) -> Result<(File, bool), String> {
     let unread = |error: Error| format!("files answered {}", refusal(&error));
-    let agent = match crate::state::THREADS.get(ctx, &thread) {
+    let agent = match crate::threads::lasting(ctx, thread) {
         Ok(Some(owner)) => owner.agent,
         Ok(None) => return Err(format!("conversation {thread} is no longer kept")),
         Err(error) => return Err(unread(error)),

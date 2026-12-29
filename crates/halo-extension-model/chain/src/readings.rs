@@ -3,7 +3,8 @@
 //! Identified periods persist independently, extra provider fields travel as one snapshot.
 use super::*;
 
-pub(super) const EVIDENCE: Map<Key, Observations> = Map::new("observations/");
+pub(super) mod rows;
+
 pub const CHECKS: Map<(Vec<u8>, Key), Check> = Map::new("measure/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -14,7 +15,7 @@ pub struct Check {
 }
 
 pub(super) fn observations(ctx: &QueryCtx, key: &Key) -> Result<Observations, Error> {
-    if let Some(record) = EVIDENCE.get(ctx, key)? {
+    if let Some(record) = rows::get(ctx, key)? {
         return Ok(record);
     }
     let window = Window::of(ctx, key)?;
@@ -47,8 +48,12 @@ pub(super) fn observations(ctx: &QueryCtx, key: &Key) -> Result<Observations, Er
     Ok(record)
 }
 
-pub(super) fn revision(ctx: &QueryCtx, key: &Key) -> Result<u64, Error> {
-    Ok(EVIDENCE.get(ctx, key)?.map_or(0, |record| record.revision))
+pub(super) fn windows(ctx: &QueryCtx, key: &Key) -> Result<Vec<UsageWindow>, Error> {
+    if let Some(windows) = rows::WINDOWS_READ.get(ctx, key)? {
+        return Ok(windows);
+    }
+    let periods = observations(ctx, key)?.periods.into_iter();
+    Ok(periods.map(|period| period.window).collect())
 }
 
 fn advance(record: &mut Observations) -> Result<u64, Error> {
@@ -69,7 +74,7 @@ pub(super) fn request(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error
 pub(super) fn request_begun_now(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
     let mut record = observations(ctx, key)?;
     record.needs_check = Some(advance(&mut record)?);
-    save(ctx, key, &mut record, None)?;
+    save(ctx, key, record, None)?;
     request(ctx, key, kept)
 }
 
@@ -83,7 +88,7 @@ fn check(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
     if CHECKS.get(ctx, &index)?.is_none() {
         let check = Check {
             account: registered(key, number(ctx, key)?),
-            since: revision(ctx, key)?,
+            since: rows::revision(ctx, key)?,
             height: ctx.env().height,
         };
         CHECKS.put(ctx, &index, &check);
@@ -222,7 +227,7 @@ fn covers(record: &Observations, inherited: u64) -> bool {
 fn save(
     ctx: &ExecCtx,
     key: &Key,
-    record: &mut Observations,
+    mut record: Observations,
     reported: Option<u64>,
 ) -> Result<(), Error> {
     let mut window = Window::of(ctx, key)?;
@@ -237,10 +242,10 @@ fn save(
         .max();
     record.inherited_full_until = record
         .inherited_full_until
-        .filter(|inherited| !covers(record, *inherited));
+        .filter(|inherited| !covers(&record, *inherited));
     window.full_until = until.max(record.inherited_full_until);
     WINDOWS.put(ctx, key, &window);
-    EVIDENCE.put(ctx, key, record);
+    rows::put(ctx, key, record);
     Ok(())
 }
 
@@ -283,7 +288,7 @@ pub(super) fn measured(ctx: &ExecCtx, readings: Vec<Measurement>) -> Result<(), 
             );
         }
         record.needs_check = None;
-        save(ctx, &key, &mut record, Some(ctx.env().height))?;
+        save(ctx, &key, record, Some(ctx.env().height))?;
         USAGE.put(ctx, &key, &observed);
         if again {
             request(ctx, &key, &kept(ctx, &key)?)?;
@@ -376,7 +381,7 @@ pub(super) fn heard(
     if check {
         record.needs_check = Some(revision);
     }
-    save(ctx, &key, &mut record, None)?;
+    save(ctx, &key, record, None)?;
     if check {
         request(ctx, &key, &kept)?;
     }

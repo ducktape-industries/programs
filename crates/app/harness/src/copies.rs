@@ -11,7 +11,8 @@ use store::Map;
 
 use crate::Op;
 use crate::agents::{Agent, harnessed_agent};
-use crate::state::{LOOKING, THREADS};
+use crate::state::LOOKING;
+use crate::threads::lasting;
 
 pub(crate) const COPIES: Map<String, Copy> = Map::new("file-copy/");
 
@@ -167,7 +168,7 @@ pub(crate) fn settings(
 // before it does anything, so an update that cuts it off here leaves nothing half done
 pub(crate) async fn before(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let of = |thread: &u64| -> Result<Option<AccountNumber>, Error> {
-        Ok(THREADS.get(ctx, thread)?.map(|row| row.agent))
+        Ok(lasting(ctx, *thread)?.map(|one| one.agent))
     };
     let agent = match op {
         Op::NewThread { agent }

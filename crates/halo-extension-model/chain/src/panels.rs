@@ -11,8 +11,8 @@ use notifier_trait::{
 
 use crate::in_short::{Left, left};
 use crate::sentences::PACK;
-use crate::status::AccountStatus;
-use crate::{ACCOUNTS, State, ordered, status};
+use crate::status::LABELS;
+use crate::{ACCOUNTS, Held, Kept, Key, Off, State, held, ordered, readings, status};
 
 const WHOLE: u32 = FULL_IN_MILLIONTHS as u32;
 const LOW: u32 = WHOLE / 5;
@@ -24,19 +24,23 @@ struct Seen {
 }
 
 impl Seen {
-    fn of(status: AccountStatus) -> Seen {
-        let named = status.label.clone().filter(|label| !label.is_empty());
-        let ready = status.account.state == State::Ready;
-        Seen {
-            mark: match (&status.account.state, status.restricted_until) {
+    fn of(ctx: &QueryCtx, off: &mut Off, key: Key, kept: Kept) -> Result<Seen, Error> {
+        let label = LABELS.get(ctx, &key)?.filter(|label| !label.is_empty());
+        let windows = readings::windows(ctx, &key)?;
+        let Held { account, limited } = held(ctx, off, key, kept)?;
+        let restricted_until = status::restricted_until(ctx, limited);
+        let ready = account.state == State::Ready;
+        let left = left(windows.iter(), restricted_until, ctx.env().time);
+        Ok(Seen {
+            mark: match (&account.state, restricted_until) {
                 (State::Lapsed(_), _) => PanelMark::Due,
                 (State::Ready, None) => PanelMark::Works,
                 (State::Ready, Some(_)) => PanelMark::Waits,
                 (State::Waiting | State::Failed(_), _) => PanelMark::Rests,
             },
-            left: left(&status).filter(|_| ready),
-            name: named.unwrap_or(status.account.name),
-        }
+            left: left.filter(|_| ready),
+            name: label.unwrap_or(account.name),
+        })
     }
 
     fn fills(&self) -> Option<u64> {
@@ -181,11 +185,11 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error>
             providers.push(provider);
         }
     }
-    let mut off = crate::Off::default();
+    let mut off = Off::default();
     let mut seen = Vec::new();
     for provider in providers {
         for (key, kept) in ordered(ctx, &provider)? {
-            seen.push(Seen::of(status::row(ctx, &mut off, key, kept)?));
+            seen.push(Seen::of(ctx, &mut off, key, kept)?);
         }
     }
     if seen.is_empty() {

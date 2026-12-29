@@ -113,7 +113,7 @@ async fn close_page(
 }
 
 fn quiet(ctx: &QueryCtx, row: &ThreadRow, before: u64) -> bool {
-    let opened_bound = crate::channels::opened_bound(row).is_some();
+    let opened_bound = crate::channels::opened_bound(&row.place, &row.title).is_some();
     let kept_by_harness = !crate::external::is_external(ctx, row.id);
     let idle = row.rests();
     let unmoved_since_before = row.last_height.max(row.opened) < before;

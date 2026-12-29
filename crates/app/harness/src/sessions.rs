@@ -15,7 +15,7 @@ use crate::state::{
     ASKED_IN, BY_AGENT, FINAL_ERRORS, HEARING, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES,
     Retry, TALLIES, THREADS, newest_first,
 };
-use crate::threads::{ASKING, MOVED, asking_kept};
+use crate::threads::{ASKING, Lasting, MOVED, asking_kept, lasting};
 
 use crate::tools::LISTED;
 use crate::{
@@ -143,9 +143,9 @@ pub(crate) fn at_work(
 ) -> Result<PageRows<Open<WorkNow>>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&"at-work"))?;
     let mut rows = BTreeMap::new();
-    for row in under_way(ctx, |retry| retry.until.is_none())? {
-        let key = ASKING.key(&(row.agent, newest_first(row.id)));
-        rows.insert(key, Open::of(&works_on(ctx, sight, &row)?));
+    for one in under_way(ctx, |retry| retry.until.is_none())? {
+        let key = ASKING.key(&(one.agent, newest_first(one.id)));
+        rows.insert(key, Open::of(&works_on(ctx, sight, &one)?));
     }
     Ok(listing.reply(rows).into())
 }
@@ -160,9 +160,9 @@ pub(crate) fn work_of(
     let selected = listing.slice(&conversations)?;
     let mut items = Vec::new();
     for conversation in selected.items {
-        let row = THREADS.get(ctx, &conversation)?;
-        if let Some(row) = row.filter(|row| !row.closed) {
-            items.push(Open::of(&works_on(ctx, sight, &row)?));
+        let open = lasting(ctx, conversation)?.filter(|one| !one.closed);
+        if let Some(one) = open {
+            items.push(Open::of(&works_on(ctx, sight, &one)?));
         }
     }
     Ok(PageRows {
@@ -171,13 +171,13 @@ pub(crate) fn work_of(
     })
 }
 
-fn works_on(ctx: &QueryCtx, sight: &Sight, row: &ThreadRow) -> Result<WorkNow, Error> {
+fn works_on(ctx: &QueryCtx, sight: &Sight, one: &Lasting) -> Result<WorkNow, Error> {
     Ok(WorkNow {
-        conversation: row.id,
-        agent: row.agent,
-        place: crate::conversations::binding(ctx, row)?,
-        topic: sight.topic(row.id)?,
-        asked: ASKED_IN.get(ctx, &row.id)?,
+        conversation: one.id,
+        agent: one.agent,
+        place: crate::conversations::binding_of(ctx, one)?,
+        topic: sight.topic(one.id)?,
+        asked: ASKED_IN.get(ctx, &one.id)?,
     })
 }
 
@@ -187,7 +187,7 @@ pub(crate) fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, 
         return Ok(None);
     }
     let at_work = under_way(ctx, |retry| retry.until.is_none())?;
-    let agents: BTreeSet<AccountNumber> = at_work.iter().map(|row| row.agent).collect();
+    let agents: BTreeSet<AccountNumber> = at_work.iter().map(|one| one.agent).collect();
     Ok((!agents.is_empty()).then(|| Glance {
         words: format!("{} at work", agents.len()),
         mark: GlanceMark::Works,
@@ -197,7 +197,7 @@ pub(crate) fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, 
 
 pub(crate) fn with_work_in_hand(ctx: &QueryCtx, agent: AccountNumber) -> Result<u64, Error> {
     let every = under_way(ctx, |_| true)?;
-    let of_the_agent = every.iter().filter(|row| row.agent == agent);
+    let of_the_agent = every.iter().filter(|one| one.agent == agent);
     Ok(of_the_agent.count() as u64)
 }
 
@@ -213,16 +213,26 @@ pub(crate) fn may_have_a_call_open(ctx: &QueryCtx) -> Result<BTreeSet<u64>, Erro
     Ok(maybe)
 }
 
-fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRow>, Error> {
+fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<Lasting>, Error> {
+    let at_work: BTreeSet<u64> = match asking_kept(ctx)? {
+        true => (ASKING.all(ctx)?.into_iter())
+            .map(|(_, key)| u64::MAX - key)
+            .collect(),
+        false => BTreeSet::new(),
+    };
     let mut maybe = may_have_a_call_open(ctx)?;
     maybe.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
     maybe.extend(HEARING.all(ctx)?.into_iter().map(|((id, _), _)| id));
     maybe.extend(RETRIES.all(ctx)?.into_iter().map(|(id, _)| id));
     let mut going = Vec::new();
     for id in maybe {
-        let row = named(ctx, id)?;
-        if goes_on(ctx, &row, retried)? {
-            going.push(row);
+        let one = lasting(ctx, id)?.ok_or_else(|| gone(id))?;
+        let goes_on = match at_work.contains(&id) {
+            true => !one.closed,
+            false => goes_on(ctx, &named(ctx, id)?, retried)?,
+        };
+        if goes_on {
+            going.push(one);
         }
     }
     Ok(going)
@@ -327,13 +337,15 @@ fn standing(ctx: &QueryCtx, session: Session) -> Result<SessionRow, Error> {
 }
 
 fn named(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
-    THREADS.get(ctx, &id)?.ok_or_else(|| {
-        corrupt(
-            "thread",
-            &id.to_be_bytes(),
-            "an agent names a thread that is gone",
-        )
-    })
+    THREADS.get(ctx, &id)?.ok_or_else(|| gone(id))
+}
+
+fn gone(id: u64) -> Error {
+    corrupt(
+        "thread",
+        &id.to_be_bytes(),
+        "an agent names a thread that is gone",
+    )
 }
 
 fn session(ctx: &QueryCtx, sight: &Sight, row: ThreadRow) -> Result<Session, Error> {

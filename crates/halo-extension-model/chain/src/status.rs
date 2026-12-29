@@ -97,6 +97,10 @@ pub(super) fn page(
         .try_map(|(key, kept)| row(ctx, &mut off, key, kept))
 }
 
+pub(super) fn restricted_until(ctx: &QueryCtx, limited: Option<u64>) -> Option<u64> {
+    limited.filter(|until| *until > ctx.env().time)
+}
+
 pub(super) fn row(
     ctx: &QueryCtx,
     off: &mut Off,
@@ -123,7 +127,7 @@ pub(super) fn row(
         last_check,
         checking,
         refusal_until: refusal.filter(|until| *until > as_of),
-        restricted_until: held.limited.filter(|until| *until > as_of),
+        restricted_until: restricted_until(ctx, held.limited),
         answered: counts.answered,
         limited: counts.limited,
     })

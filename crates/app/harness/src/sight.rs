@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use crate::gathered::{GATHER, calls_of};
 use crate::post_input::{self, Destination, PostInput};
 use crate::private_work::{self, HANDOFF_FROM, Places};
-use crate::state::{BOOKINGS, THREADS, TOPICS};
+use crate::state::{BOOKINGS, TOPICS};
+use crate::threads::lasting;
 use crate::tools;
 use crate::{
     Body, Booking, CallRow, CarriedOp, Frame, HarnessNotice, HeardInput, HeardWhy, Partial, Ran,
@@ -130,8 +131,8 @@ impl Seen<'_> {
             Reading::Chain => true,
             Reading::Account(None) => false,
             Reading::Account(Some(reader)) => {
-                let row = THREADS.get(self.sight.ctx, &self.thread);
-                row.is_ok_and(|row| row.is_some_and(|row| row.agent == reader))
+                let one = lasting(self.sight.ctx, self.thread);
+                one.is_ok_and(|one| one.is_some_and(|one| one.agent == reader))
             }
         })
     }
@@ -329,9 +330,9 @@ impl Seen<'_> {
         let Some(opener) = HANDOFF_FROM.get(ctx, &self.thread)? else {
             return Ok(true);
         };
-        let row = THREADS.get(ctx, &self.thread)?;
-        match row.filter(|row| *author == Principal::Account(row.agent)) {
-            Some(row) => self.sight.of_conversation(opener).sees_block(row.opened),
+        let one = lasting(ctx, self.thread)?;
+        match one.filter(|one| *author == Principal::Account(one.agent)) {
+            Some(one) => self.sight.of_conversation(opener).sees_block(one.opened),
             None => Ok(true),
         }
     }

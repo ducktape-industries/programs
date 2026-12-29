@@ -7,7 +7,8 @@ use store::{PageRequest, PageResponse};
 
 use crate::agents::{Agent, card, configured_file, configured_pinned, provided};
 use crate::config::Pin;
-use crate::state::{BY_AGENT, MODEL_KEPT, THREADS};
+use crate::state::{BY_AGENT, MODEL_KEPT};
+use crate::threads::lasting;
 use crate::{AgentSetup, Config, Configured, ConversationModel, ModelKept, ThreadRow, Window};
 
 fn of(configured: &Configured) -> Option<ModelKept> {
@@ -92,10 +93,10 @@ pub(crate) fn laid(
 }
 
 pub(crate) fn thread_card(ctx: &QueryCtx, id: u64) -> Result<Option<AgentSetup>, Error> {
-    let Some(row) = THREADS.get(ctx, &id)? else {
+    let Some(one) = lasting(ctx, id)? else {
         return Ok(None);
     };
-    let Some(mut setup) = card(ctx, row.agent)? else {
+    let Some(mut setup) = card(ctx, one.agent)? else {
         return Ok(None);
     };
     if let Some(kept) = MODEL_KEPT.get(ctx, &id)? {

@@ -145,6 +145,31 @@ pub(crate) fn waits(ctx: &QueryCtx, id: u64, delivery: Delivery) -> Result<bool,
     }
 }
 
+pub(crate) fn waiting(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    asked: Vec<(u64, Delivery)>,
+) -> Result<Vec<Delivery>, Error> {
+    let deliveries = asked.iter().map(|(_, delivery)| delivery.clone());
+    let deliveries = deliveries.collect();
+    match ask_of::<Op>(ctx, program.clone(), &Query::Waiting { deliveries }) {
+        Ok(Reply::Waiting(waiting)) => Ok(waiting),
+        Ok(other) => Err(unexpected_reply(program, "Waiting", &other)),
+        Err(refused) if refused.code == code::UNSUPPORTED => waiting_one_by_one(ctx, asked),
+        Err(refused) => Err(refused),
+    }
+}
+
+fn waiting_one_by_one(ctx: &QueryCtx, asked: Vec<(u64, Delivery)>) -> Result<Vec<Delivery>, Error> {
+    let mut waiting = Vec::new();
+    for (id, delivery) in asked {
+        if waits(ctx, id, delivery.clone())? {
+            waiting.push(delivery);
+        }
+    }
+    Ok(waiting)
+}
+
 pub(crate) fn feed(ctx: &QueryCtx, id: u64, delivery: Delivery) -> Result<Option<Feed>, Error> {
     let Some(program) = of_conversation(ctx, id)? else {
         return Ok(None);

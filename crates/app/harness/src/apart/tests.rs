@@ -1,10 +1,10 @@
-//! A conversation kept in the tables before its row reads as the row will, moves whole at its first
-//! write or by the walk, and keeps nothing behind.
+//! A conversation kept in the tables before its rows, in one row or in many, reads as its rows will,
+//! moves whole at its first write or by the walk, and keeps nothing behind.
 use ::program::MockHost;
 
 use super::*;
 use crate::state::{Live, THREADS};
-use crate::threads::{ASKING, listen, streams as streams_of};
+use crate::threads::{ASKING, NOW, lasting, listen, streams as streams_of, turn as turn_of};
 use crate::{Asking, Context, Usage};
 
 const AGENT: u64 = 9;
@@ -219,6 +219,22 @@ fn keep_apart(ctx: &ExecCtx, id: u64, stored: &Stored) {
     some(ORIGINS, ctx, id, &stored.origin);
 }
 
+fn keep_in_one_row(ctx: &ExecCtx, id: u64, stored: &Stored) {
+    STORED.put(ctx, &id, stored);
+    for call in stored.live.iter().filter(|call| call.ended) {
+        let key = (id, call.index);
+        LIVE.outcomes().put(ctx, &key, &outcome(call)).unwrap();
+    }
+}
+
+fn rows(ctx: &ExecCtx, id: u64) -> Rows {
+    Rows {
+        lasting: LASTING.get(ctx, &id).unwrap(),
+        now: NOW.get(ctx, &id).unwrap().expect("its row"),
+        turn: crate::threads::TURNS.get(ctx, &id).unwrap(),
+    }
+}
+
 fn left_apart(host: &MockHost) -> Vec<String> {
     let state = host.borrow();
     let apart = |key: &&Vec<u8>| {
@@ -231,63 +247,92 @@ fn left_apart(host: &MockHost) -> Vec<String> {
 }
 
 #[test]
-fn a_conversation_kept_apart_reads_as_its_row_and_moves_whole_at_its_first_write() {
-    let host = MockHost::default();
-    let ctx = host.exec(MockHost::env("harness"));
-    let kept = whole(1);
-    keep_apart(&ctx, 1, &kept);
-    assert_eq!(gathered(&ctx, 1).unwrap(), Some(kept.clone()));
-    assert_eq!(THREADS.get(&ctx, &1).unwrap(), kept.thread);
-    assert!(!STORED.has(&ctx, &1), "a read moves nothing");
-    let heard_again = Streaming {
-        made: 9,
-        ..kept.streams[0].clone()
-    };
-    listen(&ctx, 1, heard_again.clone());
-    let streams = vec![heard_again];
-    let after = Stored { streams, ..kept };
-    assert_eq!(STORED.get(&ctx, &1).unwrap(), Some(after));
-    assert_eq!(left_apart(&host), Vec::<String>::new());
-    let ended = LIVE.outcomes().get(&ctx, &(1, 1)).unwrap();
-    assert!(
-        ended.is_some(),
-        "how a live call ended stays beside the row"
-    );
-    assert!(ASKING.has(&ctx, &(AGENT, crate::state::newest_first(1))));
+fn a_conversation_kept_before_reads_as_its_rows_and_moves_whole_at_its_first_write() {
+    for keep in [keep_apart, keep_in_one_row] {
+        let host = MockHost::default();
+        let ctx = host.exec(MockHost::env("harness"));
+        let kept = whole(1);
+        let will_be = kept.clone().parted();
+        keep(&ctx, 1, &kept);
+        assert_eq!(gathered(&ctx, 1).unwrap(), Some(will_be.clone()));
+        assert_eq!(THREADS.get(&ctx, &1).unwrap(), kept.thread);
+        assert_eq!(lasting(&ctx, 1).unwrap(), will_be.lasting);
+        assert_eq!(turn_of(&ctx, 1).unwrap(), kept.turn);
+        assert!(!LASTING.has(&ctx, &1), "a read moves nothing");
+        let heard_again = Streaming {
+            made: 9,
+            ..kept.streams[0].clone()
+        };
+        listen(&ctx, 1, heard_again.clone());
+        let now = Now {
+            streams: vec![heard_again],
+            ..will_be.now
+        };
+        assert_eq!(rows(&ctx, 1), Rows { now, ..will_be });
+        assert_eq!(left_apart(&host), Vec::<String>::new());
+        let ended = LIVE.outcomes().get(&ctx, &(1, 1)).unwrap();
+        assert!(
+            ended.is_some(),
+            "how a live call ended stays beside the rows"
+        );
+        assert!(ASKING.has(&ctx, &(AGENT, crate::state::newest_first(1))));
+    }
 }
 
 #[test]
-fn the_walk_joins_every_conversation_and_a_second_walk_changes_nothing() {
+fn the_first_write_of_any_of_its_rows_brings_all_of_a_conversation() {
+    let writes: [fn(&ExecCtx, &Stored); 3] = [
+        |ctx, kept| THREADS.put(ctx, &1, kept.thread.as_ref().unwrap()),
+        |ctx, kept| crate::threads::set_turn(ctx, 1, kept.turn.as_ref().unwrap()).unwrap(),
+        |ctx, _| join(ctx, 1).unwrap(),
+    ];
+    for write in writes {
+        let host = MockHost::default();
+        let ctx = host.exec(MockHost::env("harness"));
+        let kept = whole(1);
+        keep_in_one_row(&ctx, 1, &kept);
+        write(&ctx, &kept);
+        assert_eq!(rows(&ctx, 1), kept.parted());
+        assert_eq!(left_apart(&host), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn the_walk_brings_every_conversation_and_a_second_walk_changes_nothing() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env("harness"));
-    let kept: Vec<(u64, Stored)> = (1..=5).map(|id| (id, whole(id))).collect();
+    let kept: Vec<(u64, Stored)> = (1..=7).map(|id| (id, whole(id))).collect();
     for (id, stored) in &kept {
-        keep_apart(&ctx, *id, stored);
+        match id % 2 {
+            0 => keep_in_one_row(&ctx, *id, stored),
+            _ => keep_apart(&ctx, *id, stored),
+        }
     }
     LANES.put(&ctx, &77, &kept[0].1.lane.clone().unwrap());
-    let walk_on = |mut after: Option<Vec<u8>>| {
+    let walk = || {
+        let mut after = joined_page(&ctx, None, 2).unwrap();
         while after.is_some() {
-            after = joined_page(&ctx, after, 2).unwrap();
+            after = joined_page(&ctx, moves::row(after), 2).unwrap();
         }
     };
-    let first = joined_page(&ctx, None, 2).unwrap();
-    assert_eq!(
-        first,
-        Some(THREAD.key(&2u64)),
-        "the next page goes on after the last conversation joined"
-    );
-    walk_on(first);
-    assert_eq!(STORED.all(&ctx).unwrap(), kept);
-    assert_eq!(left_apart(&host), Vec::<String>::new());
-    walk_on(joined_page(&ctx, None, 2).unwrap());
-    assert_eq!(STORED.all(&ctx).unwrap(), kept);
+    let brought = || {
+        for (id, stored) in &kept {
+            assert_eq!(rows(&ctx, *id), stored.clone().parted());
+        }
+        assert_eq!(left_apart(&host), Vec::<String>::new());
+    };
+    walk();
+    brought();
+    walk();
+    brought();
 }
 
 #[test]
-fn a_walk_over_the_conversations_reads_both_kinds_in_one_order() {
+fn a_walk_over_the_conversations_reads_every_kind_in_one_order() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env("harness"));
-    for id in [1, 3, 4] {
+    keep_in_one_row(&ctx, 1, &whole(1));
+    for id in [3, 4] {
         keep_apart(&ctx, id, &whole(id));
     }
     for id in [2, 5] {
@@ -302,11 +347,13 @@ fn a_walk_over_the_conversations_reads_both_kinds_in_one_order() {
     assert_eq!(paged(Order::Ascending, Some(3)), [4, 5]);
     assert_eq!(paged(Order::Descending, None), [5, 4, 3]);
     assert_eq!(paged(Order::Descending, Some(3)), [2, 1]);
-    let before = THREADS.batch(&ctx, Some(&THREAD.key(&3u64)), 3).unwrap();
-    let ids: Vec<u64> = before.rows.iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids, [4, 5], "a walk goes on from a key of the table before");
-    assert_eq!(before.next, None);
+    for before in [THREAD.key(&3_u64), STORED.key(&3_u64)] {
+        let batch = THREADS.batch(&ctx, Some(&before), 3).unwrap();
+        let ids: Vec<u64> = batch.rows.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, [4, 5], "a walk goes on from a key of a table before");
+        assert_eq!(batch.next, None);
+    }
     let at_work: BTreeSet<u64> = at_work(&ctx).unwrap().into_iter().collect();
-    assert_eq!(at_work, BTreeSet::from([1, 3, 4]));
+    assert_eq!(at_work, BTreeSet::from([3, 4]));
     assert_eq!(streams_of(&ctx, 2).unwrap(), []);
 }

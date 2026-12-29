@@ -40,6 +40,21 @@ impl model_trait::Model for Model {
         Ok(open.items.first().is_some_and(|call| call.node.is_none()))
     }
 
+    fn waiting(
+        ctx: &QueryCtx,
+        asker: ProgramId,
+        deliveries: Vec<Delivery>,
+    ) -> Result<Vec<Delivery>, Error> {
+        let mut waiting = Vec::new();
+        for id in crate::waiting_calls(ctx)? {
+            let call = halo_queue::waiting(ctx, id)?;
+            waiting.extend(call.filter(|call| call.requester == asker));
+        }
+        let mut asked = deliveries;
+        asked.retain(|asked| waiting.iter().any(|call| call.delivery == *asked));
+        Ok(asked)
+    }
+
     fn feed(ctx: &QueryCtx, asker: ProgramId, delivery: Delivery) -> Result<Option<Feed>, Error> {
         let heard = crate::feeds::live_feed(ctx, &asker, &delivery)?;
         Ok(heard.map(|LiveFeed { lane, node, ask }| Feed { lane, node, ask }))

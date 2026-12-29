@@ -31,6 +31,8 @@ pub use coded::{code_with, interface_code};
 mod kept;
 pub(crate) use kept::Blobs;
 pub use kept::{Kept, Rows};
+mod read;
+pub(crate) use read::RowsRead;
 
 /// A program another one queries: the env the host hands the answering
 /// program (the asker's chain, height, time and roles; `program` the one
@@ -100,6 +102,7 @@ pub struct MockState {
     pub owners: BTreeMap<ProgramId, Owners>,
     pub verifier: Option<Verifier>,
     pub work: Work,
+    pub(crate) read: Option<RowsRead>,
     pub decoded: Option<(BlobId, u64)>,
     pub client: Option<String>,
     pub replayed: Option<abi::Root>,
@@ -135,6 +138,21 @@ pub struct Work {
 const PIECE_BYTES: u64 = 1 << 20;
 
 impl MockState {
+    fn has_got(&mut self, key: Vec<u8>) {
+        self.work.gets += 1;
+        if let Some(read) = &mut self.read {
+            read.key(key);
+        }
+    }
+
+    fn has_scanned(&mut self, range: Range, entries: &[Entry]) {
+        self.work.scans += 1;
+        self.work.scanned += entries.len() as u64;
+        if let Some(read) = &mut self.read {
+            read.range(range, entries);
+        }
+    }
+
     fn decode(&mut self, id: BlobId, size: usize, offset: u64, len: u64) {
         let end = offset.saturating_add(len).min(size as u64);
         if offset >= end {
@@ -612,23 +630,25 @@ impl MockHost {
         }
         match op {
             HostOp::Get(key) => {
-                mock.work.gets += 1;
-                HostReply::Value(mock.state.get(&key).cloned())
+                let value = mock.state.get(&key).cloned();
+                mock.has_got(key);
+                HostReply::Value(value)
             }
             HostOp::CommittedGet(key) => {
-                mock.work.gets += 1;
-                HostReply::Value(mock.committed().get(&key).cloned())
+                let value = mock.committed().get(&key).cloned();
+                mock.has_got(key);
+                HostReply::Value(value)
             }
             HostOp::Scan(scan) => {
-                let entries = scanned(&mock.state, &scan.into());
-                mock.work.scans += 1;
-                mock.work.scanned += entries.len() as u64;
+                let range = scan.into();
+                let entries = scanned(&mock.state, &range);
+                mock.has_scanned(range, &entries);
                 HostReply::Entries(entries)
             }
             HostOp::CommittedScan(scan) => {
-                let entries = scanned(mock.committed(), &scan.into());
-                mock.work.scans += 1;
-                mock.work.scanned += entries.len() as u64;
+                let range = scan.into();
+                let entries = scanned(mock.committed(), &range);
+                mock.has_scanned(range, &entries);
                 HostReply::Entries(entries)
             }
             HostOp::BlobGet(_) | HostOp::BlobRead { .. } if in_a_block && apart.is_some() => {
