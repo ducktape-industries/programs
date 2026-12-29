@@ -114,3 +114,43 @@ fn a_dialog_whose_opener_went_leaves_the_keys_where_the_opener_stood() {
     cx.simulate_click("sure");
     assert_eq!(held(&cx), Some("row-2"));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Panes {
+    is_made: bool,
+}
+
+impl View for Panes {
+    const NAME: &'static str = "Panes";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+}
+
+impl Render for Panes {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl crate::IntoElement {
+        let make = cx.listener(|view: &mut Self, _: &ClickEvent, _, cx| {
+            view.is_made = true;
+            cx.notify();
+        });
+        let stop = |id: &'static str| {
+            let stop = crate::div().id(id).role(Role::Button);
+            stop.focusable().tab_stop(true).child(id)
+        };
+        let line = stop("line").role(Role::Splitter);
+        let line = line.aria_label("Resize the list").on_key_down(|_, _, _| {});
+        let list = stop("list").on_click(|_, _, _| {});
+        let make = (!self.is_made).then(|| stop("make").on_click(make));
+        crate::div()
+            .id("panes")
+            .child(list)
+            .child(line)
+            .children(make)
+    }
+}
+
+#[test]
+fn the_line_between_two_panes_is_left_no_keys() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Panes>();
+    cx.simulate_click("make");
+    assert_eq!(held(&cx), Some("list"));
+}

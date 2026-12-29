@@ -189,6 +189,11 @@ pub(super) fn order(root: &Node, styles: &Styles) -> Vec<Stand> {
     out
 }
 
+fn parts_panes(chain: &[&Node]) -> bool {
+    let itself = chain.last().and_then(|node| node.interactivity());
+    itself.is_some_and(|itself| itself.role == Some(Role::Splitter))
+}
+
 pub(super) fn left_to(
     stood: &[Stand],
     lost: &Focus,
@@ -197,9 +202,10 @@ pub(super) fn left_to(
 ) -> Option<Focus> {
     let at = stood.iter().position(|stand| stand.at == *lost)?;
     let dialog = stood[at].dialogs.last();
+    let takes_them = |chain: Vec<&Node>| tab_stop(&chain, styles) && !parts_panes(&chain);
     let stands = |stand: &&Stand| {
-        let stops = stand.at.chain(root).map(|chain| tab_stop(&chain, styles));
-        stand.dialogs.last() == dialog && stops == Some(true)
+        let heir = stand.at.chain(root).is_some_and(takes_them);
+        stand.dialogs.last() == dialog && heir
     };
     let next = stood[at + 1..]
         .iter()

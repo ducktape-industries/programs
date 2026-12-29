@@ -2742,8 +2742,9 @@ it gives it back to what held it as the dialog opened. Tab passes what is
 `invisible()` and what is in a row the arrows are not on ("Without a
 pointer"). What held it and is drawn no more (a row its own key removed, a
 fold that shut) leaves it to the list it was in a row of, else to the Tab stop
-that stood next after it, else to the one before it, in the same dialog,
-unless the view moved it itself: write no focus call for a removed row. A
+that stood next after it, else to the one before it, in the same dialog, never
+to a `design::divider`, and not where the view moved it itself: write no focus
+call for a removed row. A
 field takes it so only after a key. A control that stays drawn keeps it,
 disabled or busy too, and Tab goes on from there. A click goes out from the
 node pressed through every node around it with a click, as gpui passes it,
