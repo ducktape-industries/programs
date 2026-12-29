@@ -16,6 +16,7 @@ use task_contract::{Op as Tasks, Status, TaskRow};
 use crate::state::PROMISES;
 use crate::*;
 
+mod elsewhere;
 mod kept;
 mod lines;
 mod worked;
@@ -83,7 +84,8 @@ impl Program for Programs {
 
     fn query(ctx: &QueryCtx, asked: Read) -> Result<Roster, Error> {
         let Read::Program(program) = asked;
-        let runs = [PROGRAM, SHOP, task_contract::PROGRAM].contains(&program.as_str());
+        let running = [PROGRAM, SHOP, task_contract::PROGRAM, elsewhere::ERRANDS];
+        let runs = running.contains(&program.as_str());
         let code: BlobId = blob_id(HashKind::Sha256, CODE_KIND, &code_that_runs())?;
         let entry = abi::kernel::programs::Entry {
             program,
@@ -141,18 +143,24 @@ fn made(output: Result<Vec<u8>, Error>) -> u64 {
 }
 
 /// The roles a founded network fills: no program lists who may write, and nothing here is said.
-fn roles() -> Roles {
+fn roles(keeps_work: Option<&str>) -> Roles {
     let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let roles = MockHost::roles_and(roles, abi::role::CROSSPOND, CROSSPOND);
-    let left_out = [abi::role::ACCESS, "messaging"];
+    let left_out = [abi::role::ACCESS, "messaging", tasks_trait::NAME];
     let filled = roles.iter().filter(|(role, _)| !left_out.contains(role));
+    let keeps_work = keeps_work.map(|program| (tasks_trait::NAME.to_owned(), program.into()));
     filled
         .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain(keeps_work)
         .collect()
 }
 
 fn world() -> World {
-    let mut chain = MockChain::founded(roles());
+    founded(Some(task_contract::PROGRAM))
+}
+
+fn founded(keeps_work: Option<&str>) -> World {
+    let mut chain = MockChain::founded(roles(keeps_work));
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -161,6 +169,7 @@ fn world() -> World {
     chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<Crosspond>(CROSSPOND);
     chain.seat::<task::Task>(task_contract::PROGRAM);
+    chain.seat::<elsewhere::Errands>(elsewhere::ERRANDS);
     chain.seat::<Shop>(SHOP);
     chain.seat_awaiting::<Promises>(PROGRAM);
     chain.put_blob(CODE_KIND, code_that_runs()).unwrap();
@@ -184,6 +193,7 @@ fn world() -> World {
         SHOP,
         PROGRAM,
         task_contract::PROGRAM,
+        elsewhere::ERRANDS,
         identity::PROGRAM,
         subscriptions::PROGRAM,
         scheduler::PROGRAM,

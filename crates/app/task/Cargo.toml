@@ -22,6 +22,8 @@ messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 personal-trait = { path = "../../traits/personal" }
+# work another program opens here, keeps open and hears the end of
+tasks-trait = { path = "../../traits/tasks" }
 # a link's network, program and tail, to ask the program it names which resource it names
 ducklink = { workspace = true }
 describe = { path = "../../sdk/describe" }

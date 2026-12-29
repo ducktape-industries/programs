@@ -9892,6 +9892,7 @@ dependencies = [
  "subscriptions-trait",
  "task",
  "task-contract",
+ "tasks-trait",
 ]
 
 [[package]]
@@ -9935,12 +9936,14 @@ dependencies = [
  "harness-contract",
  "identity-contract",
  "ownership-contract",
+ "programs-contract",
  "promises-contract",
  "quickchat-ask",
  "quickchat-contract",
  "sentences",
  "serde",
  "task-contract",
+ "tasks-trait",
  "view",
 ]
 
@@ -12872,6 +12875,7 @@ dependencies = [
  "subscriber-trait",
  "subscriptions-trait",
  "task-contract",
+ "tasks-trait",
  "words",
 ]
 
@@ -12937,6 +12941,17 @@ dependencies = [
  "task-contract",
  "view",
  "working-view",
+]
+
+[[package]]
+name = "tasks-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
 ]
 
 [[package]]

@@ -10,7 +10,7 @@ use subscriptions_trait::{Hears, seated, subscribe, unsubscribe};
 use crate::state::{HEARD_AT, Heard, NAMES, Path, What, Work};
 use crate::{PromiseId, Which, counting};
 
-fn program_at(address: &str) -> Result<String, Error> {
+pub(crate) fn program_at(address: &str) -> Result<String, Error> {
     ducklink::program_of(address)
         .ok_or_else(|| invalid(format!("`{address}` is no address of this network")))
 }

@@ -1,6 +1,8 @@
 //! The promise that is open: how it stands, what was counted for it, when it broke, and the one it
 //! stands in place of or that stands in its place. Opening another drops it whole.
-use promises_contract::{Break, Card, Counted, Measure, Op, PageRequest, Promise, TaskId, ask};
+use promises_contract::{
+    Break, BreakOf, Card, Counted, Measure, Op, PageRequest, Promise, TaskId, ask,
+};
 use view::labels::Labels;
 use view::prelude::*;
 
@@ -36,13 +38,24 @@ impl Open {
         Some(&card.promise)
     }
 
-    pub(crate) fn tasks(&self) -> Vec<TaskId> {
-        let its_own = self.promise().and_then(|promise| promise.task);
+    pub(crate) fn breaks_with_a_task(&self) -> impl Iterator<Item = BreakOf> {
+        let promise = self.promise().map(|promise| promise.id);
         let breaks = self.breaks.ready().into_iter().flatten();
-        its_own
-            .into_iter()
-            .chain(breaks.filter_map(|broke| broke.task))
-            .collect()
+        let breaks = breaks.filter(|broke| broke.task.is_some());
+        let of = move |broke: &Break| {
+            Some(BreakOf {
+                promise: promise?,
+                n: broke.n,
+            })
+        };
+        breaks.filter_map(of)
+    }
+}
+
+pub(crate) fn break_whose_task_is_open(promise: &Promise) -> BreakOf {
+    BreakOf {
+        promise: promise.id,
+        n: promise.breaks,
     }
 }
 

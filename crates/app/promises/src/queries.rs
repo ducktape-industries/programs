@@ -8,8 +8,8 @@ use store::{Listing, Set};
 
 use crate::state::{BREAKS, CASES, COUNTED, ENDED, PROMISES, STANDING};
 use crate::{
-    BREAK, Break, Card, Case, Counted, Over, PageRequest, PageResponse, Promise, PromiseId, Query,
-    Reply, Stands, discussed, hearing,
+    BREAK, Break, BreakOf, Card, Case, Counted, Over, PageRequest, PageResponse, Promise,
+    PromiseId, Query, Reply, Stands, TaskAt, discussed, hearing, work,
 };
 
 pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -42,6 +42,7 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             let access = discussed::access(ctx, &kind, &id)?;
             Reply::Hearing(access.and_then(|access| access.hearing))
         }
+        Query::Tasks { breaks, page } => Reply::Tasks(tasks(ctx, &breaks, &page)?),
     })
 }
 
@@ -118,6 +119,26 @@ fn breaks(
     let rows = BREAKS.scan(ctx, backwards(BREAKS.prefix_of(&promise), &listing))?;
     let rows = rows.into_iter().map(|(at, broke)| (BREAKS.key(&at), broke));
     Ok(listing.reply_descending(rows).map(Open::from))
+}
+
+fn tasks(
+    ctx: &QueryCtx,
+    breaks: &[BreakOf],
+    page: &PageRequest,
+) -> Result<PageResponse<Open<TaskAt>>, Error> {
+    let asked = page
+        .listing(ctx, PageRequest::scope_of(&("tasks", breaks)))?
+        .slice(breaks)?;
+    let mut told = Vec::new();
+    for of in asked.items {
+        let address = work::task_at(ctx, of)?;
+        told.extend(address.map(|address| Open::from(TaskAt { of, address })));
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items: told,
+        next: asked.next,
+    })
 }
 
 /// The promise a path names, and the time it broke where the path names one.

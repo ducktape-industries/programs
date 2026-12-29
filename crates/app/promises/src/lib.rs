@@ -34,6 +34,7 @@ impl Program for Promises {
         programs: &[],
         roles: &[
             subscriptions_trait::NAME,
+            tasks_trait::NAME,
             abi::role::SCHEDULER,
             abi::role::OWNERSHIP,
         ],

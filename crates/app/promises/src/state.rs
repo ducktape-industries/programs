@@ -82,6 +82,7 @@ pub const ENDED: Set<PromiseId> = Set::new("ended/");
 pub const CASES: Map<(PromiseId, Path), Case> = Map::new("cases/");
 pub const COUNTED: Map<(PromiseId, u64), Counted> = Map::new("counted/");
 pub const BREAKS: Map<(PromiseId, u64), Break> = Map::new("breaks/");
+pub const TASK_AT: Map<(PromiseId, u64), Path> = Map::new("task-at/");
 
 /// Who listens at an address: a promise for its measure (none), or for this work of it.
 pub const HEARD_AT: Set<(Which, Path, PromiseId, Option<Work>)> = Set::new("heard-at/");
@@ -104,6 +105,7 @@ pub const TABLES: &[Table] = &[
     CASES.table(),
     COUNTED.table(),
     BREAKS.table(),
+    TASK_AT.table(),
     HEARD_AT.table(),
     WORK_AT.table(),
     NAMES.table(),

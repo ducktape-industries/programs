@@ -1,7 +1,7 @@
 //! The work on a promise: the task its breaking opened, which stays open until it is back, or, where
 //! its cases are work themselves, the task of each. Tend brings either in line with how things
 //! stand, whoever sends it and however often: opened where there is none, handed on where its holder
-//! acts no more, done where nobody holds what is over.
+//! acts no more, done where nobody holds what is over. Any program that fills the `tasks` role keeps it.
 use std::collections::BTreeSet;
 
 use ::program::{
@@ -9,15 +9,16 @@ use ::program::{
 };
 use identity_contract::Standing;
 use scheduler_contract::run_apart;
-use task_contract::{Op as Tasks, Status, TaskRow};
+use tasks_trait::{Over, Stands as TaskStands, Task};
 
-use crate::state::{BREAKS, CASES, PROMISES, Path, WORK_AT, Work, case, promise};
+use crate::state::{BREAKS, CASES, PROMISES, Path, TASK_AT, WORK_AT, Work, case, promise};
 use crate::{
-    Came, Case, Measure, Op, Promise, PromiseId, Stands, TaskId, Which, counting, hearing, telling,
+    Break, BreakOf, Came, Case, Measure, Op, Promise, PromiseId, Stands, TaskId, Which, counting,
+    hearing, telling,
 };
 
-const TASK: &str = task_contract::PROGRAM;
 const IDENTITY: &str = identity_contract::PROGRAM;
+const KEPT_EVERY_TASK_BEFORE_THE_TRAIT: &str = "ducktape-industries/task";
 
 pub(crate) fn tend_apart(ctx: &ExecCtx, promise: PromiseId, case: Work) {
     let tend = Op::Tend { promise, case };
@@ -61,11 +62,20 @@ fn who_takes_it(ctx: &QueryCtx, takers: &[AccountNumber]) -> Result<Option<Accou
     Ok(first(Standing::Active).or_else(|| first(Standing::Suspended)))
 }
 
-fn row(ctx: &QueryCtx, task: TaskId) -> Result<Option<TaskRow>, Error> {
-    match ctx.query(TASK, &task_contract::Query::Task { task })? {
-        task_contract::Reply::Task(row) => Ok(row),
-        other => Err(unexpected_reply(TASK, "Task", &other)),
-    }
+fn task_where_it_was_opened(
+    ctx: &QueryCtx,
+    promise: PromiseId,
+    work: &Work,
+    task: Option<TaskId>,
+) -> Result<Option<Task>, Error> {
+    let places = WORK_AT.get(ctx, &(promise, work.clone()))?;
+    let at = places.and_then(|places| places.into_iter().next());
+    let (Some(id), Some(at)) = (task, at) else {
+        return Ok(None);
+    };
+    let kept_by = hearing::program_at(&hearing::now(ctx, &at)?)?;
+    let is_kept = ctx.code_of(&kept_by)?.is_some();
+    Ok(is_kept.then_some(Task { kept_by, id }))
 }
 
 fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
@@ -80,18 +90,31 @@ fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNum
     }
 }
 
+fn address(ctx: &QueryCtx, program: &str, id: u64) -> Result<Path, Error> {
+    let address = ducklink::path(program, &[&id.to_string()]).unwrap_or_default();
+    hearing::kept(ctx, &address)
+}
+
+pub(crate) fn task_at(ctx: &QueryCtx, of: BreakOf) -> Result<Option<String>, Error> {
+    let of = (of.promise, of.n);
+    let Some(task) = BREAKS.get(ctx, &of)?.and_then(|broke| broke.task) else {
+        return Ok(None);
+    };
+    let at = match TASK_AT.get(ctx, &of)? {
+        Some(at) => at,
+        None => address(ctx, KEPT_EVERY_TASK_BEFORE_THE_TRAIT, task.into())?,
+    };
+    hearing::now(ctx, &at).map(Some)
+}
+
 /// Where the work on a promise is heard of: at its task, and at whoever holds it or may take it up,
 /// with each account above them that they would stop with.
 fn places(
     ctx: &QueryCtx,
     promise: &Promise,
-    task: TaskId,
+    task: &Task,
     holder: Option<AccountNumber>,
 ) -> Result<Vec<Path>, Error> {
-    let at = |program: &str, id: String| {
-        let address = ducklink::path(program, &[&id]).unwrap_or_default();
-        hearing::kept(ctx, &address)
-    };
     let mut accounts = BTreeSet::new();
     for account in promise.terms.takers.iter().copied().chain(holder) {
         let mut above = Some(account);
@@ -99,9 +122,9 @@ fn places(
             above = manager_of(ctx, account)?;
         }
     }
-    let mut places = vec![at(TASK, task.to_string())?];
+    let mut places = vec![address(ctx, &task.kept_by, task.id.into())?];
     for account in accounts {
-        places.push(at(IDENTITY, account.to_string())?);
+        places.push(address(ctx, IDENTITY, account)?);
     }
     Ok(places)
 }
@@ -111,7 +134,7 @@ fn listen(
     ctx: &ExecCtx,
     promise: &Promise,
     work: &Work,
-    task: TaskId,
+    task: &Task,
     holder: Option<AccountNumber>,
 ) -> Result<(), Error> {
     let kept_at = (promise.id, work.clone());
@@ -139,6 +162,19 @@ pub(crate) fn leave(ctx: &ExecCtx, promise: PromiseId, work: &Work) -> Result<()
     Ok(())
 }
 
+pub(crate) fn task_goes_on_under(
+    ctx: &ExecCtx,
+    before: PromiseId,
+    promise: PromiseId,
+) -> Result<(), Error> {
+    let places = WORK_AT.get(ctx, &(before, None))?.unwrap_or_default();
+    for place in &places {
+        hearing::hear(ctx, Which::Agreed, place, promise, Some(None))?;
+    }
+    WORK_AT.put(ctx, &(promise, None), &places);
+    leave(ctx, before, &None)
+}
+
 /// Something happened at the task of a piece of work, or at an account it may stop with.
 pub(crate) fn heard(ctx: &ExecCtx, id: PromiseId, work: &Work, time: u64) -> Result<(), Error> {
     let mut promise = promise(ctx, id)?;
@@ -146,11 +182,10 @@ pub(crate) fn heard(ctx: &ExecCtx, id: PromiseId, work: &Work, time: u64) -> Res
         Some(address) => case(ctx, &promise, address)?.and_then(|case| case.task),
         None => promise.task,
     };
-    let Some(task) = task else {
+    let Some(task) = task_where_it_was_opened(ctx, id, work, task)? else {
         return Ok(());
     };
-    let finished = row(ctx, task)?.filter(|row| row.status.is_finished());
-    let Some(finished) = finished else {
+    let Some(over) = task.stands(ctx)?.and_then(|stands| stands.over) else {
         tend_apart(ctx, id, work.clone());
         return Ok(());
     };
@@ -163,9 +198,9 @@ pub(crate) fn heard(ctx: &ExecCtx, id: PromiseId, work: &Work, time: u64) -> Res
             }
         }
         Some(case) => {
-            let came = match finished.status {
-                Status::Done => Came::At(time),
-                _ => Came::Off(time),
+            let came = match over {
+                Over::Done => Came::At(time),
+                Over::Dropped => Came::Off(time),
             };
             counting::over(ctx, &mut promise, case, came, time)?;
         }
@@ -182,10 +217,6 @@ pub(crate) fn is_each_case(promise: &Promise) -> bool {
 }
 
 pub(crate) async fn tend(ctx: &Ctx, id: PromiseId, case: Option<String>) -> Result<(), Error> {
-    let runs_tasks = ctx.code_of(TASK)?.is_some();
-    if !runs_tasks {
-        return Ok(());
-    }
     let promise = promise(ctx, id)?;
     match case {
         None => tend_a_break(ctx, promise).await,
@@ -199,35 +230,44 @@ pub(crate) async fn tend(ctx: &Ctx, id: PromiseId, case: Option<String>) -> Resu
 
 async fn tend_a_break(ctx: &Ctx, as_it_broke: Promise) -> Result<(), Error> {
     let id = as_it_broke.id;
+    let before = task_where_it_was_opened(ctx, id, &None, as_it_broke.task)?;
     let Some(n) = as_it_broke.broken else {
-        return let_go(ctx, as_it_broke.task).await;
+        return let_go(ctx, before).await;
     };
     let link = linked(ctx, telling::of_a_promise(ctx, id))?;
-    let still_open = match as_it_broke.task {
-        Some(task) => row(ctx, task)?.filter(|row| !row.status.is_finished()),
+    let still_open = match before {
+        Some(task) => unfinished(ctx, &task)?.map(|_| task),
         None => None,
     };
+    let goes_on = still_open.is_some();
     let task = match still_open {
-        Some(row) => row.id,
+        Some(task) => task,
+        None if is_nowhere_to_open(ctx) => return Ok(()),
         None => {
             let brief = brief_of_a_break(&as_it_broke, n, &link);
             let title = as_it_broke.terms.words.clone();
-            open(ctx, &as_it_broke, title, vec![link.clone()], brief).await?
+            let links = vec![link.clone()];
+            open_and_listen(ctx, &as_it_broke, &None, title, links, brief).await?
         }
     };
     let broke = BREAKS.get(ctx, &(id, n))?;
-    if let Some(mut broke) = broke.filter(|broke| broke.task != Some(task)) {
-        broke.task = Some(task);
+    let is_its_own = |broke: &Break| goes_on && broke.task == Some(task.id);
+    if let Some(mut broke) = broke.filter(|broke| !is_its_own(broke)) {
+        broke.task = Some(task.id);
         BREAKS.put(ctx, &(id, n), &broke);
+        TASK_AT.put(ctx, &(id, n), &address(ctx, &task.kept_by, task.id.into())?);
         let mut now = promise(ctx, id)?;
-        now.task = Some(task);
+        now.task = Some(task.id);
         PROMISES.put(ctx, &id, &now);
-        ctx.call::<_, ()>(TASK, &Tasks::Link { task, link }).await?;
-        let until = Some(linked(ctx, telling::of_a_break(ctx, id, n))?);
-        ctx.call::<_, ()>(TASK, &Tasks::KeepOpen { task, until })
-            .await?;
+        task.link(ctx, link).await?;
+        let until = linked(ctx, telling::of_a_break(ctx, id, n))?;
+        task.keep_open(ctx, until).await?;
     }
-    hand_on(ctx, &as_it_broke, &None, task).await
+    hand_on(ctx, &as_it_broke, &None, &task).await
+}
+
+fn is_nowhere_to_open(ctx: &QueryCtx) -> bool {
+    tasks_trait::seated(ctx).is_none()
 }
 
 fn linked(ctx: &QueryCtx, address: Option<String>) -> Result<String, Error> {
@@ -235,70 +275,69 @@ fn linked(ctx: &QueryCtx, address: Option<String>) -> Result<String, Error> {
     link.ok_or_else(|| invalid("this network has no name of its own, so nothing here has a link"))
 }
 
-async fn open(
+async fn open_and_listen(
     ctx: &Ctx,
     promise: &Promise,
+    work: &Work,
     title: String,
     links: Vec<String>,
     brief: String,
-) -> Result<TaskId, Error> {
-    let open = Tasks::Open {
+) -> Result<Task, Error> {
+    let owner = who_takes_it(ctx, &promise.terms.takers)?;
+    let asked = tasks_trait::Work {
         title,
-        owner: who_takes_it(ctx, &promise.terms.takers)?,
-        requester: None,
-        now: String::new(),
-        links,
         brief,
+        links,
+        owner,
     };
-    ctx.call(TASK, &open).await
+    let task = Task::open(ctx, asked).await?;
+    listen(ctx, promise, work, &task, owner)?;
+    Ok(task)
 }
 
-fn held(ctx: &QueryCtx, task: TaskId) -> Result<Option<(TaskRow, Option<Standing>)>, Error> {
-    let open = row(ctx, task)?.filter(|row| !row.status.is_finished());
-    let Some(row) = open else {
+fn unfinished(ctx: &QueryCtx, task: &Task) -> Result<Option<TaskStands>, Error> {
+    Ok(task.stands(ctx)?.filter(|stands| stands.over.is_none()))
+}
+
+fn standing_of(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<Option<Standing>, Error> {
+    let Some(account) = account else {
         return Ok(None);
     };
-    let holder = match row.owner {
-        Some(owner) => standings(ctx, &[owner])?.first().copied().flatten(),
-        None => None,
-    };
-    Ok(Some((row, holder)))
+    Ok(standings(ctx, &[account])?.first().copied().flatten())
 }
 
 /// A task stays with whoever holds it while they act, and goes to the next who does once they are
 /// suspended or revoked. One that somebody put down stays without a holder, and is seen so.
-async fn hand_on(ctx: &Ctx, promise: &Promise, work: &Work, task: TaskId) -> Result<(), Error> {
-    let Some((row, holder)) = held(ctx, task)? else {
+async fn hand_on(ctx: &Ctx, promise: &Promise, work: &Work, task: &Task) -> Result<(), Error> {
+    let Some(TaskStands { owner: holder, .. }) = unfinished(ctx, task)? else {
         return Ok(());
     };
-    listen(ctx, promise, work, task, row.owner)?;
+    let acts = standing_of(ctx, holder)?;
+    listen(ctx, promise, work, task, holder)?;
     let next = who_takes_it(ctx, &promise.terms.takers)?;
-    let owner = match (row.owner, holder) {
+    let owner = match (holder, acts) {
         (None, _) | (_, Some(Standing::Active)) => return Ok(()),
-        (Some(_), Some(Standing::Suspended)) => next.or(row.owner),
+        (Some(_), Some(Standing::Suspended)) => next.or(holder),
         (Some(_), Some(Standing::Revoked) | None) => next,
     };
-    if owner == row.owner {
+    if owner == holder {
         return Ok(());
     }
     listen(ctx, promise, work, task, owner)?;
-    ctx.call(TASK, &Tasks::Assign { task, owner }).await
+    task.assign(ctx, owner).await
 }
 
 /// What is over and nobody holds is done; whoever holds it was told, and finishes it.
-async fn let_go(ctx: &Ctx, task: Option<TaskId>) -> Result<(), Error> {
+async fn let_go(ctx: &Ctx, task: Option<Task>) -> Result<(), Error> {
     let Some(task) = task else {
         return Ok(());
     };
-    let Some((_, holder)) = held(ctx, task)? else {
+    let Some(TaskStands { owner: holder, .. }) = unfinished(ctx, &task)? else {
         return Ok(());
     };
-    match holder {
+    match standing_of(ctx, holder)? {
         Some(Standing::Active | Standing::Suspended) => Ok(()),
-        Some(Standing::Revoked) | None => {
-            let status = Status::Done;
-            ctx.call(TASK, &Tasks::SetStatus { task, status }).await
-        }
+        Some(Standing::Revoked) | None => task.finish(ctx).await,
     }
 }
 
@@ -308,8 +347,14 @@ async fn tend_a_case(ctx: &Ctx, promise: Promise, address: Path) -> Result<(), E
         return Ok(());
     };
     let work = Some(address.clone());
-    if let Some(task) = begun.task {
-        return hand_on(ctx, &promise, &work, task).await;
+    if begun.task.is_some() {
+        return match task_where_it_was_opened(ctx, id, &work, begun.task)? {
+            Some(task) => hand_on(ctx, &promise, &work, &task).await,
+            None => Ok(()),
+        };
+    }
+    if is_nowhere_to_open(ctx) {
+        return Ok(());
     }
     let of_it = linked(ctx, telling::of_a_promise(ctx, id))?;
     let there = linked(ctx, Some(hearing::now(ctx, &address)?))?;
@@ -318,12 +363,13 @@ async fn tend_a_case(ctx: &Ctx, promise: Promise, address: Path) -> Result<(), E
         "" => promise.terms.words.clone(),
         said => said.to_owned(),
     };
-    let task = open(ctx, &promise, title, vec![there, of_it], brief).await?;
+    let links = vec![there, of_it];
+    let task = open_and_listen(ctx, &promise, &work, title, links, brief).await?;
     if let Some(begun) = case(ctx, &promise, &address)? {
-        let task = Some(task);
+        let task = Some(task.id);
         CASES.put(ctx, &(id, address), &Case { task, ..begun });
     }
-    hand_on(ctx, &promise, &work, task).await
+    hand_on(ctx, &promise, &work, &task).await
 }
 
 fn why(promise: &Promise) -> String {

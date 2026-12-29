@@ -7,11 +7,12 @@ use std::rc::Rc;
 use harness_contract::AskableAgent;
 use promises_contract::{
     Break, Came, Card, Contract, Counted, Ended, Measure, Op, Over, PageResponse, Promise,
-    Query as Asks, Reply, Share, Stamp, Tally, Terms,
+    Query as Asks, Reply, Share, Stamp, Tally, TaskAt, Terms,
 };
 use task_contract::{Status, TaskRow};
 use view::methods::{
-    ChainHeads, Head, HostNavigate, HostRandom, HostRoute, HostSession, Navigation, Session,
+    ChainHeads, Head, HostNavigate, HostRandom, HostRoute, HostSession, LinkPlace, LinkVisit,
+    Navigation, Session, Visit,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, applied};
@@ -35,6 +36,8 @@ struct World {
     breaks: Vec<Break>,
     tasks: Vec<TaskRow>,
     owners: Vec<u64>,
+    fills_the_tasks_role: Option<&'static str>,
+    task_41_was_opened_at: &'static str,
 }
 
 type Shared = Rc<RefCell<World>>;
@@ -163,6 +166,8 @@ fn a_world(promises: Vec<Card>) -> World {
         breaks: vec![broke(None)],
         tasks: vec![a_task(Some(ADA))],
         owners: vec![ME],
+        fills_the_tasks_role: Some(task_contract::PROGRAM),
+        task_41_was_opened_at: task_contract::PROGRAM,
     }
 }
 
@@ -198,6 +203,13 @@ fn answer(world: &World, asked: Asks) -> Reply {
         }
         Asks::Counted { .. } => Reply::Counted(page(world.counted.clone()).map(From::from)),
         Asks::Breaks { .. } => Reply::Breaks(page(world.breaks.clone()).map(From::from)),
+        Asks::Tasks { breaks, .. } => {
+            let tasks = breaks.into_iter().map(|of| TaskAt {
+                of,
+                address: format!("@{}/41", world.task_41_was_opened_at),
+            });
+            Reply::Tasks(page(tasks.collect()).map(From::from))
+        }
         other => panic!("the view asks promises {other:?}"),
     }
 }
@@ -209,6 +221,31 @@ fn owned(world: &World, asked: ownership_contract::Query) -> ownership_contract:
         Query::Members { .. } => Reply::Members(page(world.owners.clone())),
         Query::InGroup { account, .. } => Reply::InGroup(world.owners.contains(&account)),
         other => panic!("the view asks ownership {other:?}"),
+    }
+}
+
+fn on_the_network(
+    keeps_work: Option<&str>,
+    asked: programs_contract::Query,
+) -> programs_contract::Reply {
+    use programs_contract::{Entry, Filled, Query, Reply};
+    let filled = keeps_work.map(|program| Filled {
+        role: tasks_trait::NAME.into(),
+        program: program.into(),
+        office: false,
+    });
+    match asked {
+        Query::Filled => Reply::Filled(filled.into_iter().collect()),
+        Query::Program(program) => Reply::Program {
+            height: 1,
+            entry: (program == quickchat_contract::PROGRAM).then(|| Entry {
+                program,
+                code: abi::BlobId::Sha256([1; 32]),
+                params: Vec::new(),
+            }),
+        },
+        Query::Views { .. } => view::testing::no_view_alone(),
+        other => panic!("the view asks programs {other:?}"),
     }
 }
 
@@ -251,7 +288,10 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     host.handle::<Submit<Tasks>>(|_| Ok(applied(Vec::new())));
     host.handle::<Submit<Quickchat>>(|_| Ok(applied(abi::encode(&9u64))));
     host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
-    host.runs(&[task_contract::PROGRAM, quickchat_contract::PROGRAM]);
+    let of = world.clone();
+    host.handle::<Asked<programs_contract::Contract>>(move |asked| {
+        Ok(on_the_network(of.borrow().fills_the_tasks_role, asked))
+    });
     cx.open::<Promises>();
     cx.host().stream::<HostSession>().send(Session {
         account,
@@ -385,6 +425,63 @@ fn a_task_nobody_holds_is_taken_from_the_promise() {
             owner: Some(ME),
         }]
     );
+}
+
+const ERRANDS: &str = "acme/errands";
+
+fn links_visited_by_pressing(cx: &mut TestAppContext, pressed: &str) -> Vec<Visit> {
+    press(cx, pressed);
+    cx.host().requests::<LinkVisit>()
+}
+
+#[test]
+fn work_opened_elsewhere_before_tasks_had_the_role_is_no_task_of_tasks_with_its_number() {
+    for owner in [Some(ADA), None] {
+        let mut world = a_world(vec![broken(7, "A paid order is sent within 20 minutes")]);
+        (world.task_41_was_opened_at, world.tasks) = (ERRANDS, vec![a_task(owner)]);
+        let mut cx = opened(world, "7");
+        says(&cx, "Broken since 9:00 AM");
+        assert!(!cx.has_text("ada"), "{:?}", cx.texts());
+        assert!(!cx.has_text(say!(nobody_is_on_it)), "{:?}", cx.texts());
+        assert!(cx.find("promise-take").is_none(), "nobody said who has it");
+        let there = Visit::to("duck://example-0a1b2c3d/@acme/errands/41", LinkPlace::Here);
+        assert_eq!(links_visited_by_pressing(&mut cx, "promise-task"), [there]);
+    }
+}
+
+#[test]
+fn work_opened_at_tasks_stays_there_once_another_program_has_the_role_or_none() {
+    let there = "duck://example-0a1b2c3d/@ducktape-industries/task/41";
+    let there = Visit::to(there, LinkPlace::Here);
+    for keeps_work in [Some(ERRANDS), None] {
+        let mut world = a_world(vec![broken(7, "A paid order is sent within 20 minutes")]);
+        world.fills_the_tasks_role = keeps_work;
+        let mut cx = opened(world, "7");
+        says(&cx, "ada");
+        assert_eq!(
+            links_visited_by_pressing(&mut cx, "promise-task"),
+            std::slice::from_ref(&there)
+        );
+
+        let mut world = a_world(vec![agreed(7, "A paid order is sent within 20 minutes")]);
+        world.breaks = vec![broke(Some(Over::Back { time: NOW - HOUR }))];
+        world.fills_the_tasks_role = keeps_work;
+        let mut cx = opened(world, "7");
+        assert_eq!(
+            links_visited_by_pressing(&mut cx, "break-1"),
+            std::slice::from_ref(&there)
+        );
+    }
+}
+
+#[test]
+fn a_network_where_no_program_keeps_tasks_says_that_nobody_is_told() {
+    let mut card = broken(7, "A paid order is sent within 20 minutes");
+    card.promise.task = None;
+    let mut world = a_world(vec![card]);
+    (world.breaks, world.fills_the_tasks_role) = (Vec::new(), None);
+    let cx = opened(world, "7");
+    says(&cx, say!(no_program_keeps_tasks_here));
 }
 
 #[test]

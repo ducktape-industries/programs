@@ -279,6 +279,10 @@ list, which says that the link opens nothing.
 One row per piece of work, and everything that happens to it a step, so its steps read as how the work
 went. This part is for whoever changes task's code or writes another client of it.
 
+## Work another program opens
+
+task answers the `tasks` trait (`crates/traits/tasks`), so it fills the role of that name: a program that needs work done opens it there, keeps it open until a link of its own is over, hands it on, finishes it and asks how it stands, and links no contract of task's. Each does what the op of that name does, as the account of the program that asks (`src/kept_for_others.rs`), so a task opened so is a task like any other: no requester, its owner told, its steps the same. Todo, active and waiting are all open to whoever asks; cancelled is `Dropped`.
+
 ## What lands as a step
 
 While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check ending on its head or on the commit it merged as, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step but a post sends a notice that concerns each agent involved in the task (among its owner, its requester and its participants) except whoever made it. A post is its own message, in its own conversation or a linked one, so task sends no notice of it. A person involved is sent none of them, a status change included, and reads every step on the task itself.

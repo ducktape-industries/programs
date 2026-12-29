@@ -175,6 +175,32 @@ pub struct Break {
     pub task: Option<TaskId>,
 }
 
+/// One of the times a promise broke, by its number.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
+pub struct BreakOf {
+    pub promise: PromiseId,
+    pub n: u64,
+}
+
+/// Where the task of a break is, as `@<program>/<number>`: at the program it was opened at,
+/// whichever keeps the network's tasks by now.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TaskAt {
+    pub of: BreakOf,
+    pub address: String,
+}
+
 /// A promise, and the time it broke that is not over.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Card {
@@ -305,7 +331,7 @@ pub enum Query {
         page: PageRequest,
     } = 4,
     #[ask(Reply::Breaks(PageResponse<Open<Break>>))]
-    #[tool_query(description = "Each time a promise broke, the last first: since when, how it was over, and the task it was taken up in.", example = crate::examples::breaks)]
+    #[tool_query(description = "Each time a promise broke, the last first: since when, how it was over, and the number of the task it was taken up in, which tasks says where to find.", example = crate::examples::breaks)]
     Breaks {
         promise: PromiseId,
         page: PageRequest,
@@ -328,6 +354,12 @@ pub enum Query {
     #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
     #[tool_query(description = "For conversations: whoever proposed a promise hears what is said of it.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 11,
+    #[ask(Reply::Tasks(PageResponse<Open<TaskAt>>))]
+    #[tool_query(description = "Where the task of each break given is, in their order, a page at a time: its address, @<program>/<number>. It stays at the program it was opened at, whichever keeps this network's tasks by now, so read a task and link to it by this and never by the number alone. A break that opened no task is left out.", example = crate::examples::tasks)]
+    Tasks {
+        breaks: Vec<BreakOf>,
+        page: PageRequest,
+    } = 12,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -345,6 +377,7 @@ pub enum Reply {
     Discussable(Option<resource_trait::before::Access>) = 8,
     Label(Option<resource_trait::Label>) = 9,
     Hearing(Option<resource_trait::Hearing>) = 10,
+    Tasks(PageResponse<Open<TaskAt>>) = 11,
 }
 
 pub fn resource(program: &str, promise: PromiseId) -> resource_trait::Resource {
@@ -393,7 +426,8 @@ fn variants_only_append() {
             "LinkEnds",
             "Discussable",
             "Label",
-            "Hearing"
+            "Hearing",
+            "Tasks"
         ]
     );
     assert_eq!(

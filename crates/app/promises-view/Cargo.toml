@@ -23,8 +23,10 @@ quickchat-ask = { path = "../../lib/quickchat-ask" }
 quickchat-contract = { path = "../quickchat/contract" }
 # who owns this network, and so agrees
 ownership-contract = { path = "../../system/ownership/contract" }
-# the task a broken promise opened, and who holds it
+# the program that keeps the task a broken promise opened, and, where that is Tasks, who holds it
+programs-contract = { path = "../../system/programs/contract" }
 task-contract = { path = "../task/contract" }
+tasks-trait = { path = "../../traits/tasks" }
 ducklink = { workspace = true }
 serde.workspace = true
 

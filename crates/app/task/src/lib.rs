@@ -11,6 +11,7 @@ mod finished;
 mod glance;
 mod heard;
 mod kept;
+mod kept_for_others;
 mod kept_open;
 mod nows;
 mod panels;

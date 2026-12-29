@@ -191,6 +191,10 @@
     "No agent here answers you yet.",
     "아직 여기에는 나에게 답하는 에이전트가 없습니다."
   ],
+  "no_program_keeps_tasks_here": [
+    "No program keeps this network's tasks, so nobody is told of it.",
+    "이 네트워크에는 작업을 관리하는 앱이 없어서, 약속이 깨져도 아무에게도 알림이 가지 않습니다."
+  ],
   "no_promise_is_here": [
     "No promise is here",
     "여기에는 약속이 없습니다"
@@ -358,10 +362,6 @@
   "task_number": [
     "Task {number}",
     "작업 {number}"
-  ],
-  "tasks_does_not_run_here": [
-    "Tasks does not run on this network, so nobody is told of it.",
-    "이 네트워크에서는 ‘할 일’ 앱이 실행되지 않아 약속이 지켜지지 않았다는 알림이 아무에게도 가지 않습니다."
   ],
   "tell_it_what_should_stay_true": [
     "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this network.",

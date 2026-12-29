@@ -139,7 +139,7 @@ const SYSTEM: [&str; 10] = [
 /// The programs that may know another by name, each with what the two share that no trait holds.
 /// Everything else a program asks of another goes by a trait (docs/roles.md, "Traits"), so that
 /// either can be replaced: a pair is added here only where one without the other is no use.
-const PAIRS: [(&str, &str, &str); 18] = [
+const PAIRS: [(&str, &str, &str); 17] = [
     (
         "compute",
         "forge-ci",
@@ -171,11 +171,6 @@ const PAIRS: [(&str, &str, &str); 18] = [
         "huddle",
         "chat",
         "its live shape names a call's place by a chat room's id",
-    ),
-    (
-        "promises",
-        "task",
-        "the work a broken promise opens and holds open until it is kept again",
     ),
     (
         "push",

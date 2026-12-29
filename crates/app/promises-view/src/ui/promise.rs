@@ -1,6 +1,6 @@
 //! A promise's page: how it stands, how the last few went, who is on it or takes it, those that were
 //! not kept, and what the reader may do about it.
-use promises_contract::{Break, Card, Counted, Over, Promise, Stands};
+use promises_contract::{Break, BreakOf, Card, Counted, Over, Promise, Stands};
 use view::design::{self, Kind};
 use view::prelude::*;
 
@@ -39,7 +39,7 @@ pub(super) fn page(
         .children(standing::on_it(view, promise, look, cx))
         .children(takers(view, promise, look))
         .children(missed(view, promise, look, cx))
-        .children(breaks(view, look, cx))
+        .children(breaks(view, promise, look, cx))
         .children(refused(view, look))
         .child(does(view, promise, look, cx));
     let page = match is_proposed {
@@ -121,7 +121,12 @@ fn missed(
 }
 
 /// The last few times it broke and was over, each with the way to its task.
-fn breaks(view: &Promises, look: Look, cx: &mut Context<Promises>) -> Option<AnyElement> {
+fn breaks(
+    view: &Promises,
+    promise: &Promise,
+    look: Look,
+    cx: &mut Context<Promises>,
+) -> Option<AnyElement> {
     let breaks = view.open.breaks.ready()?;
     let over: Vec<&Break> = breaks.iter().filter(|broke| broke.over.is_some()).collect();
     let times = over.first()?.n;
@@ -132,7 +137,11 @@ fn breaks(view: &Promises, look: Look, cx: &mut Context<Promises>) -> Option<Any
         });
         let since = broke.since;
         let when = cx.timed(move |now| words::from_to(since, until, now));
-        let link = broke.task.and_then(|task| view.link_to_task(task));
+        let of = BreakOf {
+            promise: promise.id,
+            n: broke.n,
+        };
+        let link = view.link_to_task(of);
         let press = link
             .clone()
             .map(|link| pressed(cx, move |_, cx| cx.host().open_link(&link)));

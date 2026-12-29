@@ -15,7 +15,9 @@ mod words;
 use std::future::Future;
 
 use harness_contract::AskableAgent;
-use promises_contract::{BREAK, Card, PROGRAM, PageRequest, PromiseId, TaskId, ask};
+use promises_contract::{
+    BREAK, BreakOf, Card, PROGRAM, PageRequest, PromiseId, TaskAt, TaskId, ask,
+};
 use quickchat_ask::Asking;
 use serde::{Deserialize, Serialize};
 use task_contract::TaskRow;
@@ -98,6 +100,28 @@ pub(crate) fn route_of(route: &str) -> Option<Route> {
     }
 }
 
+/// The task of a break: which program keeps it, and its number there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Kept {
+    of: BreakOf,
+    program: String,
+    number: TaskId,
+}
+
+impl Kept {
+    fn at(task: TaskAt) -> Option<Kept> {
+        let (program, tail) = ducklink::parts(&task.address)?;
+        let [number] = &tail[..] else {
+            return None;
+        };
+        Some(Kept {
+            of: task.of,
+            number: number.parse().ok()?,
+            program,
+        })
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Promises {
@@ -124,12 +148,15 @@ pub struct Promises {
     #[serde(skip)]
     runs_as: String,
     #[serde(skip)]
-    runs_tasks: Running,
+    task_runs_as: String,
+    #[serde(skip)]
+    does_a_program_keep_tasks: Reread<bool>,
     #[serde(skip)]
     promises: Option<Paged<Card, Promises>>,
     #[serde(skip)]
     stand: design::Stand,
-    /// The tasks of the promises shown, by which it is said who has one.
+    #[serde(skip)]
+    tasks_at: Reread<Vec<Kept>>,
     #[serde(skip)]
     tasks: Reread<Vec<TaskRow>>,
     #[serde(skip)]
@@ -201,10 +228,11 @@ impl View for Promises {
             |view| &mut view.quickchat,
             |_, _| {},
         );
-        cx.follow_running(
+        cx.stand(
             self,
-            task_contract::PROGRAM,
-            |view| &mut view.runs_tasks,
+            |view| &mut view.does_a_program_keep_tasks,
+            programs_contract::ask::Filled,
+            |filled| filled.iter().any(|filled| filled.role == tasks_trait::NAME),
             |_, _| {},
         );
         cx.stand(
@@ -215,7 +243,8 @@ impl View for Promises {
             |_, _| {},
         );
         cx.observe_self(|view, window, cx| {
-            view.read_tasks(cx);
+            view.read_where_tasks_are(cx);
+            view.read_who_has_what_task_keeps(cx);
             view.read_owners(cx);
             view.name_what_was_counted(cx);
             view.look_for_agents(window, cx);
@@ -250,15 +279,40 @@ impl Promises {
         listed.unwrap_or_default()
     }
 
-    /// Whom the broken promises shown are with now is their tasks' to say.
-    fn read_tasks(&mut self, cx: &mut Context<Self>) {
-        if !self.runs_tasks.runs() {
+    fn breaks_whose_task_is_shown(&self) -> Vec<BreakOf> {
+        let listed = self.listed().iter().map(|card| &card.promise);
+        let broken = listed.filter(|promise| promise.broken.is_some());
+        let promises = broken.chain(self.open.promise());
+        let with_a_task = promises.filter(|promise| promise.task.is_some());
+        let breaks = with_a_task.map(open::break_whose_task_is_open);
+        let mut breaks: Vec<BreakOf> = breaks.chain(self.open.breaks_with_a_task()).collect();
+        breaks.sort_unstable();
+        breaks.dedup();
+        breaks
+    }
+
+    fn read_where_tasks_are(&mut self, cx: &mut Context<Self>) {
+        let breaks = self.breaks_whose_task_is_shown();
+        if breaks.is_empty() {
             return;
         }
-        let of_the_open = self.open.tasks();
-        let listed = self.listed().iter();
-        let of_the_listed = listed.filter_map(|card| card.promise.broken.and(card.promise.task));
-        let mut tasks: Vec<TaskId> = of_the_listed.chain(of_the_open).collect();
+        let page = PageRequest::resume(None, breaks.len() as u64);
+        cx.stand(
+            self,
+            |view| &mut view.tasks_at,
+            ask::Tasks { breaks, page },
+            |tasks| {
+                let tasks = tasks.items.iter().filter_map(|task| task.read());
+                tasks.filter_map(Kept::at).collect()
+            },
+            |_, _| {},
+        );
+    }
+
+    fn read_who_has_what_task_keeps(&mut self, cx: &mut Context<Self>) {
+        let tasks = self.tasks_at.ready().into_iter().flatten();
+        let kept = tasks.filter(|task| task.program == self.task_runs_as);
+        let mut tasks: Vec<TaskId> = kept.map(|task| task.number).collect();
         tasks.sort_unstable();
         tasks.dedup();
         if tasks.is_empty() {
@@ -275,9 +329,20 @@ impl Promises {
         );
     }
 
-    pub(crate) fn task(&self, task: TaskId) -> Option<&TaskRow> {
-        let mut tasks = self.tasks.ready()?.iter();
-        tasks.find(|row| row.id == task)
+    fn task_of(&self, of: BreakOf) -> Option<&Kept> {
+        let mut tasks = self.tasks_at.ready()?.iter();
+        tasks.find(|task| task.of == of)
+    }
+
+    pub(crate) fn row_where_task_keeps_it(&self, of: BreakOf) -> Option<&TaskRow> {
+        let task = self.task_of(of)?;
+        let task_keeps_it = task.program == self.task_runs_as;
+        let mut tasks = self.tasks.ready().filter(|_| task_keeps_it)?.iter();
+        tasks.find(|row| row.id == task.number)
+    }
+
+    pub(crate) fn does_no_program_keep_tasks(&self) -> bool {
+        self.does_a_program_keep_tasks.ready() == Some(&false)
     }
 
     fn read_owners(&mut self, cx: &mut Context<Self>) {
@@ -314,6 +379,7 @@ impl Promises {
         }
         self.quickchat_runs_as = session.runs_as(quickchat_contract::PROGRAM).to_owned();
         self.runs_as = session.runs_as(PROGRAM).to_owned();
+        self.task_runs_as = session.runs_as(task_contract::PROGRAM).to_owned();
         self.chain = Some(session.chain_id);
         self.account = session.account;
         self.look_whether_it_was_asked(cx);
@@ -407,9 +473,10 @@ impl Promises {
         ducklink::mint(self.chain.as_ref()?, &self.runs_as, &tail)
     }
 
-    pub(crate) fn link_to_task(&self, task: TaskId) -> Option<String> {
-        let task = task.to_string();
-        ducklink::mint(self.chain.as_ref()?, task_contract::PROGRAM, &[&task])
+    pub(crate) fn link_to_task(&self, of: BreakOf) -> Option<String> {
+        let task = self.task_of(of)?;
+        let number = task.number.to_string();
+        ducklink::mint(self.chain.as_ref()?, &task.program, &[&number])
     }
 
     /// The conversation about a promise.

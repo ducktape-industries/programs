@@ -187,6 +187,31 @@ fn a_program_that_shows_what_is_done_there_is_told_who_reads_a_kept_task_and_nev
     assert!(matches!(title, Reply::Label(None)));
 }
 
+#[test]
+fn a_program_that_opened_work_here_hears_how_it_stands_and_nothing_of_a_kept_task() {
+    let host = host();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    send(&host, TECH, open(TECH, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    let stands = |task| {
+        let env = MockHost::env(PROGRAM).from_program("acme/shop", None);
+        <Task as tasks_trait::Tasks>::stands(&host.query(with_workspace(env)), task)
+    };
+    assert!(stands(1).is_err());
+    assert_eq!(stands(3).unwrap(), None);
+    let owner = Some(TECH);
+    let while_open = tasks_trait::Stands { owner, over: None };
+    assert_eq!(stands(2).unwrap(), Some(while_open));
+    for (status, over) in [
+        (Status::Waiting, None),
+        (Status::Done, Some(tasks_trait::Over::Done)),
+        (Status::Cancelled, Some(tasks_trait::Over::Dropped)),
+    ] {
+        send(&host, TECH, Op::SetStatus { task: 2, status }).unwrap();
+        assert_eq!(stands(2).unwrap().unwrap().over, over);
+    }
+}
+
 fn readers(host: &MockHost, task: TaskId) -> resource_trait::Readers {
     let query = Query::Discussable {
         kind: "task".into(),

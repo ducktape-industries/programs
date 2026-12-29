@@ -6,7 +6,7 @@ use store::ends::LinkEnds;
 use store::labels::LinkPreviews;
 use store::standings::LinkStandings;
 
-use crate::{Measure, Op, PROMISE, PromiseId, Query, Share, Terms, Which};
+use crate::{BreakOf, Measure, Op, PROMISE, PromiseId, Query, Share, Terms, Which};
 
 const LANDS: PromiseId = 1;
 const BACKUP: PromiseId = 2;
@@ -130,6 +130,16 @@ pub(crate) fn waiting() -> Query {
 pub(crate) fn breaks() -> Query {
     Query::Breaks {
         promise: LANDS,
+        page: page(),
+    }
+}
+
+pub(crate) fn tasks() -> Query {
+    Query::Tasks {
+        breaks: vec![BreakOf {
+            promise: LANDS,
+            n: 2,
+        }],
         page: page(),
     }
 }

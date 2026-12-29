@@ -127,7 +127,7 @@ fn row(view: &Promises, card: &Card, cx: &mut Context<Promises>) -> Row {
         Stands::Kept => words::quiet(say!(kept)),
         Stands::Broken => {
             let since = card.broken.map(|broke| broke.since).unwrap_or_default();
-            let holder = standing::holder(view, promise.task);
+            let holder = standing::holder(view, promise);
             let said = cx.timed(move |now| words::broken(since, &holder, now));
             words::bad(said.unwrap_or_default())
         }

@@ -158,6 +158,25 @@
       }
     ],
     [
+      "BreakOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "promise",
+                "u64"
+              ],
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Came",
       {
         "enum": {
@@ -1095,6 +1114,19 @@
       }
     ],
     [
+      "Open<TaskAt>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<WaitEnd>",
       {
         "sequence": {
@@ -1678,6 +1710,29 @@
       }
     ],
     [
+      "PageResponse<Open<TaskAt>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<TaskAt>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PassedOver",
       {
         "struct": {
@@ -1869,6 +1924,11 @@
               11,
               "Hearing",
               "Query__Hearing"
+            ],
+            [
+              12,
+              "Tasks",
+              "Query__Tasks"
             ]
           ]
         }
@@ -2051,6 +2111,25 @@
       }
     ],
     [
+      "Query__Tasks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "breaks",
+                "Vec<BreakOf>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Waiting",
       {
         "struct": {
@@ -2188,6 +2267,11 @@
               10,
               "Hearing",
               "Reply__Hearing"
+            ],
+            [
+              11,
+              "Tasks",
+              "Reply__Tasks"
             ]
           ]
         }
@@ -2308,6 +2392,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<Card>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tasks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<TaskAt>>"
             ]
           }
         }
@@ -2590,6 +2686,10 @@
                 "Break"
               ],
               [
+                "task-at/",
+                "String"
+              ],
+              [
                 "heard-at/",
                 "()"
               ],
@@ -2658,6 +2758,25 @@
               [
                 "broken",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TaskAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "BreakOf"
+              ],
+              [
+                "address",
+                "String"
               ]
             ]
           }
@@ -2817,6 +2936,19 @@
       }
     ],
     [
+      "Vec<BreakOf>",
+      {
+        "sequence": {
+          "elements": "BreakOf",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Break>>",
       {
         "sequence": {
@@ -2860,6 +2992,19 @@
       {
         "sequence": {
           "elements": "Open<Counted>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<TaskAt>>",
+      {
+        "sequence": {
+          "elements": "Open<TaskAt>",
           "length_range": {
             "end": 4294967295,
             "start": 0

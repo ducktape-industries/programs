@@ -22,7 +22,7 @@ store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 # the work a broken promise opens
-task-contract = { path = "../task/contract" }
+tasks-trait = { path = "../../traits/tasks" }
 
 [dev-dependencies]
 awaits = { path = "../../system/awaits" }
@@ -33,3 +33,4 @@ subscriptions = { path = "../subscriptions" }
 # who still listens at an address
 subscriptions-contract = { path = "../subscriptions/contract" }
 task = { path = "../task" }
+task-contract = { path = "../task/contract" }

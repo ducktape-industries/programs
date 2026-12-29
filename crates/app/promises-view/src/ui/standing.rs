@@ -13,8 +13,8 @@ use crate::{Promises, open};
 const SQUARE: Rems = design::rem(12.);
 
 /// Who has a promise's task, as far as it is read.
-pub(super) fn holder(view: &Promises, task: Option<TaskId>) -> Holder {
-    let row = task.and_then(|task| view.task(task));
+pub(super) fn holder(view: &Promises, promise: &Promise) -> Holder {
+    let row = view.row_where_task_keeps_it(open::break_whose_task_is_open(promise));
     match row.map(|row| row.owner) {
         Some(Some(owner)) => Holder::Who(view.named(owner)),
         Some(None) => Holder::Nobody,
@@ -160,22 +160,23 @@ pub(super) fn on_it(
     let part = div().flex().flex_col().gap(design::space::XS);
     let part = part.child(head("promise-on-it", say!(on_it), look));
     let Some(task) = promise.task else {
-        let said = match view.runs_tasks.runs() {
-            true => design::under_way(
+        let said = match view.does_no_program_keep_tasks() {
+            true => design::quiet(say!(no_program_keeps_tasks_here), look.theme).into_any_element(),
+            false => design::under_way(
                 "promise-opening",
                 say!(its_task_is_being_opened),
                 look.theme,
             )
             .into_any_element(),
-            false => design::quiet(say!(tasks_does_not_run_here), look.theme).into_any_element(),
         };
         return is_broken.then(|| part.child(said).into_any_element());
     };
-    let opens = view.link_to_task(task).map(|link| {
+    let of = open::break_whose_task_is_open(promise);
+    let opens = view.link_to_task(of).map(|link| {
         let id = "promise-task";
         design::open_button(id, words::task(task), link, look.ladder, look.theme).kind(Kind::Quiet)
     });
-    let row = view.task(task);
+    let row = view.row_where_task_keeps_it(of);
     let Some(owner) = row.and_then(|row| row.owner) else {
         let nobody = row.is_some().then(|| nobody(view, task, look, cx));
         let part = part.children(nobody);

@@ -102,7 +102,8 @@ A promise may be about promises: `@ducktape-industries/promises/*/break/*` with 
 
 It opens a task, titled with the sentence, for the first taker who acts. If that is you:
 
-1. Read `breaks` and `counted` of the promise: since when, and which ones were not kept.
+1. Read `breaks` and `counted` of the promise: since when, and which ones were not kept. `tasks` says where
+   the task of each earlier break is, with what was done then.
 2. Find what changed since the last one that was, and mend that. The next few are what bring the promise
    back, once `share.kept` of the last `share.of` since it broke were kept.
 3. Say in the task what had broken it. You are told when the promise is back, and finish the task then:
@@ -162,15 +163,17 @@ At one address the first clock of a beat starts with the promise itself, so one 
 
 ## What a break opens
 
-`Tend` brings the work in line with how the promise stands. Anyone may send it, as often as they like; promises books it itself after each thing that may have moved it.
+`Tend` brings the work in line with how the promise stands. Anyone may send it, as often as they like; promises books it itself after each thing that may have moved it. The work is asked by the `tasks` trait of whichever program fills that role, so promises knows no other's name.
 
-- Broken with no open task, it opens one: titled with the promise's words, linked to the promise, owned by the first taker who acts, or the first who is only suspended where none acts. It has no requester, so nobody is told but its owner. `KeepOpen` holds it until `<promise>/break/<n>` is over (task's README), so nobody finishes or cancels it by saying so. It can still be handed to someone else.
+- Broken with no open task, it opens one: titled with the promise's words, linked to the promise, owned by the first taker who acts, or the first who is only suspended where none acts. It has no requester, so nobody is told but its owner. The trait's `KeepOpen` names `<promise>/break/<n>`, and the program that keeps the task asks promises whether that is over as somebody tries to finish it, so nobody finishes or cancels it by saying so, and no second copy of the answer can go stale. It can still be handed to someone else.
 - Held by an account that is suspended or revoked, or that stopped with one above it the network suspended, it goes to the next taker who acts. promises hears that at identity's addresses, and there too that an account above it is another now.
 - Put down by whoever held it, it stays open with nobody on it and is shown so, until somebody takes it. It is not handed out again by itself, since that would give it back to who put it down.
 - Back, its holder is told and finishes it, having said what had broken it. Where nobody holds it, it is done.
 - Broken again before that task is finished, it is the same task, held until the new break is over.
 
-On a network that runs no task program a promise still breaks and says so, and opens nothing.
+A task stays with the program it was opened at, and is known by that program and its number, since the number alone would be somebody else's task at another. While it is open `work-at/` names the program, so once the vote gives the role to another, promises goes on asking the first of that task and opens the next one at the other. `task-at/` keeps the address of each break's task for good, and `tasks` answers it, under the id its program has now, to whoever links to a task or reads who has it. A break with a task and no row there is from before promises asked by the trait, when every task was opened at `ducktape-industries/task`.
+
+promises is installed only where a program fills `tasks`. Where the vote empties the role later, a promise still breaks and says so, and opens nothing until one fills it and `Tend` is sent.
 
 A promise never counts what is announced of itself.
 
@@ -192,8 +195,9 @@ A promise's conversation is at `promise/<n>`: everyone writes there, also once i
 | `cases/` | (promise, address) → `Case`: what began there and is not over |
 | `counted/` | (promise, n) → `Counted`: the last `share.of` alone |
 | `breaks/` | (promise, n) → `Break` |
+| `task-at/` | (promise, n) → the address of the task that break opened, or goes on in |
 | `heard-at/` | (line, address, promise, work): who listens there. The first subscribes at subscriptions and the last lets go |
-| `work-at/` | (promise, work) → the addresses its work is heard of at: its task, its holder, its takers and each account above them |
+| `work-at/` | (promise, work) → the addresses its work is heard of at: its task first, which names the program that keeps it, then its holder, its takers and each account above them |
 | `heard-name/` | the programs those addresses name, so a rename moves none |
 | `line/` | line → `Waiting`: its first and next number, how far the first was judged, and the block a count is booked for |
 | `taken/` | (line, number) → `Taken`: what was announced, reported or came due, and when |
@@ -203,4 +207,4 @@ Nothing here is owned in the ownership program: a promise is everyone's, and who
 
 ## Its view
 
-`promises-view` lists what is kept or proposed, and opens one: how it stands, a square for each of the last few, who is on it with a way to take it where nobody is, those that were not kept, and when it broke before. With nothing counted yet it says that it is neither kept nor broken, and it always says when the last one came, since silence is not the same as kept. An owner agrees there or ends one, asked twice; anyone else reads who may. A new promise, or a change of one, is one sentence: finding its measure is work, so the sentence goes to an agent in a quickchat, whom it asks to propose it here. What each counted one is called is its own program's to say (`LinkPreviews`), and who holds a task is task's.
+`promises-view` lists what is kept or proposed, and opens one: how it stands, a square for each of the last few, who is on it with a way to take it where nobody is, those that were not kept, and when it broke before. With nothing counted yet it says that it is neither kept nor broken, and it always says when the last one came, since silence is not the same as kept. An owner agrees there or ends one, asked twice; anyone else reads who may. A new promise, or a change of one, is one sentence: finding its measure is work, so the sentence goes to an agent in a quickchat, whom it asks to propose it here. What each counted one is called is its own program's to say (`LinkPreviews`). Where a break's task is comes from `tasks` alone: the link leads there, whichever program fills the role by now. Who holds it, and the way to take it, are read in task's own contract, so they show for a task that task keeps and for no other. That a network keeps no tasks at all is said as `programs` answers it.

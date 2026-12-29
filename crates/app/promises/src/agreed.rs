@@ -158,7 +158,7 @@ fn in_place_of(
     }
     let goes_on = promise.broken.and(before.task);
     if goes_on.is_some() {
-        work::leave(ctx, before.id, &None)?;
+        work::task_goes_on_under(ctx, before.id, promise.id)?;
         before.task = None;
     }
     ends(ctx, before, at, Some(promise.id))?;
