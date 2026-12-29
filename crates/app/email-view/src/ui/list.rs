@@ -608,7 +608,10 @@ fn drawn(
     ];
     let row = design::row(row_id(thread.id), ladder, theme)
         .aria_label(design::heard(heard.into_iter().flatten()))
-        .when_some(view.link_to(thread), |row, address| row.resource(address))
+        .when_some(
+            view.link_to(Some(thread.mailbox), Some(thread.id)),
+            |row, address| row.resource(address),
+        )
         .when(made.is_lit(at), |row| row.bg(theme.hover))
         .child(thread_row(&said, thread, look));
     let row = made.option(at, row, is_open);

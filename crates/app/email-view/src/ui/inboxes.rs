@@ -31,6 +31,8 @@ struct Shown {
     is_unfolded: Option<bool>,
     /// Whether its menu is open, and whether that still waits to be told where.
     opened: Option<bool>,
+    /// The list it stands for.
+    link: Option<String>,
     ladder: Ladder,
 }
 
@@ -69,6 +71,10 @@ fn shown(view: &Email, pick: &Pick, (is_picked, is_active): (bool, bool), look: 
     };
     let menu = view.menu.as_ref();
     let menu = menu.filter(|menu| Some(&menu.of) == pick.menu().as_ref());
+    let link = match pick {
+        Pick::More(_) => None,
+        _ => view.link_to(pick.mailbox(), None),
+    };
     Shown {
         pick: pick.clone(),
         said,
@@ -78,6 +84,7 @@ fn shown(view: &Email, pick: &Pick, (is_picked, is_active): (bool, bool), look: 
         is_active,
         is_unfolded,
         opened: menu.map(|menu| menu.at.is_none()),
+        link,
         ladder: look.ladder,
     }
 }
@@ -174,6 +181,7 @@ fn line(shown: &Shown, look: &Look, cx: Cx) -> Stateful<Div> {
         .when(is_under, |row| row.pl(LEAD))
         .when(shown.is_picked, |row| row.bg(theme.hover))
         .when(shown.is_here, |row| row.bg(theme.sidebar_raised))
+        .when_some(shown.link.clone(), |row, link| row.resource(link))
         .when_some(shown.is_unfolded, Stateful::aria_expanded)
         .aria_label(design::heard(heard))
         .aria_level(1 + usize::from(is_under))
@@ -378,6 +386,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .min_h_0()
         .overflow_y_scroll()
         .child(held);
+    let rows = design::carried_within(view, rows, cx).flex_1();
     div()
         .id("email-inboxes-pane")
         .size_full()

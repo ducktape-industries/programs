@@ -238,6 +238,49 @@ impl Desk {
             .collect()
     }
 
+    /// Takes one of `rows`, which stand under each other in that order, by the mouse to the top of
+    /// another and lets it go there.
+    fn drags<const N: usize>(&mut self, rows: [&str; N], (from, onto): (usize, usize)) {
+        const TALL: f32 = 40.;
+        let whole = (240., TALL * N as f32);
+        let at = |row: usize| view::Point {
+            x: view::px(100.),
+            y: view::px(TALL * row as f32 + 4.),
+        };
+        let cx = &mut self.cx;
+        for (place, row) in rows.iter().enumerate() {
+            let top = TALL * place as f32;
+            cx.simulate_bounds(&format!("bounds-{row}"), (0., top), (whole.0, TALL));
+        }
+        let press = view::MouseDownEvent {
+            button: view::MouseButton::Left,
+            position: at(from),
+            modifiers: view::Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        };
+        cx.simulate_mouse_down(rows[from], press);
+        let moved = view::MouseMoveEvent {
+            position: at(onto),
+            pressed_button: Some(view::MouseButton::Left),
+            modifiers: view::Modifiers::default(),
+        };
+        cx.simulate_mouse_move(rows[onto], moved);
+        cx.run_until_parked();
+        for told in ["carried-over", "email-inboxes-scrolled-seen"] {
+            cx.simulate_bounds(told, (0., 0.), whole);
+        }
+        cx.run_until_parked();
+        let release = view::MouseUpEvent {
+            button: view::MouseButton::Left,
+            position: at(onto),
+            modifiers: view::Modifiers::default(),
+            click_count: 1,
+        };
+        cx.simulate_mouse_up(rows[onto], release);
+        cx.run_until_parked();
+    }
+
     fn block_at(&mut self, time: u64) {
         let head = Head {
             time,
@@ -546,6 +589,32 @@ fn inboxes_stand_and_move_on_once_email_is_redeployed_while_it_is_open() {
     desk.clicks("mailbox-2-menu");
     desk.clicks("email-menu/up");
     assert_eq!(desk.inboxes(), on(["press", "billing", "support"]));
+}
+
+#[test]
+fn an_inbox_dragged_over_another_takes_its_place() {
+    let mut desk = desk_of(&["support", "billing", "press"]);
+    let on = |names: [&str; 3]| names.map(|name| format!("{name}@example.org"));
+    desk.clicks("email-page-open");
+    assert_eq!(desk.inboxes(), on(["support", "billing", "press"]));
+    desk.drags(["mailbox-1", "mailbox-2", "mailbox-3"], (2, 0));
+    assert_eq!(desk.inboxes(), on(["press", "support", "billing"]));
+}
+
+/// What stands for a thing is taken in hand by a drag; the words of what does not are chosen.
+#[test]
+fn a_line_of_the_pane_stands_for_the_list_it_opens() {
+    let mut desk = desk_of(&["support", "billing"]);
+    desk.moves_to("mill#0a1b2c3d");
+    desk.clicks("email-page-open");
+    for (row, leads) in [
+        ("mailbox-all", ""),
+        ("mailbox-1", "/1"),
+        ("mailbox-2", "/2"),
+    ] {
+        let link = format!("duck://mill-0a1b2c3d/@{PROGRAM}{leads}");
+        assert_eq!(desk.cx.interactivity(row).resource, Some(link.into()));
+    }
 }
 
 #[test]

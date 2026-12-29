@@ -804,10 +804,16 @@ impl Email {
         self.go(self.under(), cx);
     }
 
-    fn link_to(&self, thread: &Thread) -> Option<String> {
+    /// The address of an inbox, or of every inbox at once, and of a mail in it.
+    fn link_to(&self, mailbox: Option<MailboxId>, thread: Option<ThreadId>) -> Option<String> {
         let chain = &self.reader.as_ref()?.chain;
-        let (mailbox, thread) = (thread.mailbox.to_string(), thread.id.to_string());
-        ducklink::mint(chain, email_contract::PROGRAM, &[&mailbox, &thread])
+        let path: Vec<String> = [mailbox, thread]
+            .iter()
+            .flatten()
+            .map(u64::to_string)
+            .collect();
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(chain, email_contract::PROGRAM, &path)
     }
 
     fn named(&self, account: u64) -> String {
