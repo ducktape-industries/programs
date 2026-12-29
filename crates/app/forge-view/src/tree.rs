@@ -98,6 +98,16 @@ impl Forge {
         rows
     }
 
+    pub(crate) fn is_filtering_files(&self) -> bool {
+        !self.tree_search.text().trim().is_empty()
+    }
+
+    /// The filter keeps every folder, so where it finds no file among `rows` they alone don't say
+    /// so. A folder still read, or refused, may hold one.
+    pub(crate) fn has_filter_found_no_file(&self, rows: &[Row]) -> bool {
+        self.is_filtering_files() && rows.iter().all(|row| row.is_dir() && !row.is_reading)
+    }
+
     fn walk(&self, dir: Vec<u8>, depth: usize, needle: &str, rows: &mut Vec<Row>) {
         let Some(query) = self.tree_query(dir.clone()) else {
             return;

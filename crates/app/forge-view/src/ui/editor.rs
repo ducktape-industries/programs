@@ -488,7 +488,7 @@ pub(crate) fn code(
     let list = crate::ui::components::rows(
         "forge-blob-lines",
         count,
-        None,
+        Some(lines.widest),
         Some(&editor.scroll),
         move |index| {
             let row = &lines.rows[index];
@@ -610,6 +610,7 @@ pub(crate) fn code(
                         .id(id(format!("forge-blob-text-{}", index + 1)))
                         .flex_1()
                         .min_w(px(0.))
+                        .pr(space::BLOCK)
                         .font_family(design::fonts::FAMILY_MONO)
                         .text_size(design::text::SECONDARY)
                         .text_color(theme.foreground)
@@ -639,7 +640,7 @@ pub(crate) fn code(
         .min_h(px(0.))
         .flex()
         .flex_col()
-        .child(list)
+        .child(crate::list::lines_of(&name, list, forge))
         .into_any_element()
 }
 

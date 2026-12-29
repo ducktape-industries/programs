@@ -471,18 +471,6 @@
     "Committing {path} in {repo}",
     "{repo}의 {path, particle, 을/를} 커밋하는 중"
   ],
-  "compare": [
-    "Compare",
-    "비교"
-  ],
-  "compare_branch_from_refs_tab": [
-    "Compare a branch from the Refs tab to open one.",
-    "참조 탭에서 브랜치를 비교하면 변경을 열 수 있습니다."
-  ],
-  "compare_label": [
-    "Compare {label}",
-    "{label} 비교"
-  ],
   "comparing": [
     "comparing",
     "비교하는 중"
@@ -1039,6 +1027,14 @@
     "New change",
     "새 변경"
   ],
+  "new_change_from_label": [
+    "New change from {label}",
+    "{label}에서 새 변경"
+  ],
+  "new_change_opens_one": [
+    "New change opens one, here or beside a branch in Refs.",
+    "여기나 참조 탭의 브랜치 옆에서 새 변경을 누르면 변경을 열 수 있습니다."
+  ],
   "new_repository": [
     "New repository",
     "새 저장소"
@@ -1098,6 +1094,10 @@
   "no_diff": [
     "no diff",
     "비교 없음"
+  ],
+  "no_file_here_matches": [
+    "No file here matches. It may be in one of the folders.",
+    "여기에는 맞는 파일이 없습니다. 폴더 안에 있을 수 있습니다."
   ],
   "no_file_here_matches_what": [
     "No file here matches what is selected.",

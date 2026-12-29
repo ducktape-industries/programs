@@ -26,6 +26,7 @@ use super::parts::{self, Tint};
 use super::review;
 use crate::Forge;
 use crate::id;
+use crate::list::cells;
 use crate::select::{Published, path_of, reads_on};
 use crate::sources::SourceText;
 use crate::state::Anchor;
@@ -264,23 +265,6 @@ pub(super) fn file_lines(
             })
         })
         .collect()
-}
-
-fn cells(line: &str) -> usize {
-    line.chars()
-        .map(|ch| match ch as u32 {
-            0x1100..=0x115f
-            | 0x2e80..=0xa4cf
-            | 0xac00..=0xd7a3
-            | 0xf900..=0xfaff
-            | 0xfe30..=0xfe4f
-            | 0xff00..=0xff60
-            | 0xffe0..=0xffe6
-            | 0x1f300.. => 2,
-            0x09 => 4,
-            _ => 1,
-        })
-        .sum()
 }
 
 /// A page's rows, and what drawing them has to know of every one.

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use view::prelude::*;
-use view::{Div, ListAlignment, ListState, Stateful};
+use view::{Div, ListAlignment, ListHorizontalSizingBehavior, ListState, Stateful};
 
 use crate::{Forge, id};
 
@@ -88,6 +88,8 @@ pub(crate) fn list(
     (list, items)
 }
 
+/// Rows as wide as the list or, where `widest` names one, as that row: the list then moves sideways
+/// to its end.
 pub(crate) fn window(
     element_id: &str,
     count: usize,
@@ -95,10 +97,45 @@ pub(crate) fn window(
     scroll: Option<&UniformListScrollHandle>,
     paint: impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static,
 ) -> AnyElement {
-    let mut list =
-        uniform_list(id(element_id.to_owned()), count, paint).with_width_from_item(widest);
+    let sideways = match widest {
+        Some(_) => ListHorizontalSizingBehavior::Unconstrained,
+        None => ListHorizontalSizingBehavior::FitList,
+    };
+    let mut list = uniform_list(id(element_id.to_owned()), count, paint)
+        .with_width_from_item(widest)
+        .with_horizontal_sizing_behavior(sideways);
     if let Some(scroll) = scroll {
         list = list.track_scroll(scroll);
     }
     list.flex_1().min_h(px(0.)).into_any_element()
+}
+
+/// A list of the lines of what `of` names. The app keeps where a list stands by its name and those
+/// it is in, so another file's lines begin at their own start, down and sideways.
+pub(crate) fn lines_of(of: &str, list: AnyElement, forge: &Forge) -> Stateful<Div> {
+    div()
+        .id(id(format!("forge-lines-of-{}/{of}", forge.repo_name())))
+        .flex_1()
+        .min_h(px(0.))
+        .flex()
+        .flex_col()
+        .child(list)
+}
+
+/// How many columns `line` takes in the data face.
+pub(crate) fn cells(line: &str) -> usize {
+    line.chars()
+        .map(|ch| match ch as u32 {
+            0x1100..=0x115f
+            | 0x2e80..=0xa4cf
+            | 0xac00..=0xd7a3
+            | 0xf900..=0xfaff
+            | 0xfe30..=0xfe4f
+            | 0xff00..=0xff60
+            | 0xffe0..=0xffe6
+            | 0x1f300.. => 2,
+            0x09 => 4,
+            _ => 1,
+        })
+        .sum()
 }

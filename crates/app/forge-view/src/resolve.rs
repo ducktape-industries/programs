@@ -316,7 +316,7 @@ async fn resolve(
         };
         let text = String::from_utf8_lossy(&blob.bytes).into_owned();
         let rows: Vec<String> = text.split('\n').map(str::to_owned).collect();
-        let lines = Lines { rows };
+        let lines = Lines::of(rows);
         let items = symbols::items(&text);
         found.extend(definitions(
             file.as_bytes(),

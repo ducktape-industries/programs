@@ -159,7 +159,7 @@ const POINTED_AT: (f32, f32) = (700., 552.);
 
 pub(super) fn defined_twice() -> Vec<crate::editor::Definition> {
     let rows = RUST.split('\n').map(str::to_owned).collect();
-    let (lines, items) = (crate::blob::Lines { rows }, symbols::items(RUST));
+    let (lines, items) = (crate::blob::Lines::of(rows), symbols::items(RUST));
     let path = b"src/config.rs";
     crate::editor::definitions(path, RUST_OID, &lines, &items, "parse", true)
 }
@@ -192,7 +192,7 @@ pub(super) fn editor(state: &str) -> TestAppContext {
                 let opened = crate::resolve::Opened {
                     path: std::rc::Rc::from(&b"src/config.rs"[..]),
                     oid: std::rc::Rc::from(RUST_OID),
-                    lines: std::rc::Rc::new(crate::blob::Lines { rows }),
+                    lines: std::rc::Rc::new(crate::blob::Lines::of(rows)),
                     items: std::rc::Rc::new(symbols::items(RUST)),
                 };
                 let pointed = crate::editor::Pointed {

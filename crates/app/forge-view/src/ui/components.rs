@@ -139,7 +139,7 @@ impl Row {
         self.children.push(child.into_any_element());
         self
     }
-    /// A control of its own at the row's end (a ref's Compare), beside
+    /// A control of its own at the row's end (a ref's New change), beside
     /// the row's press rather than inside it: a cell of the grid row.
     pub fn control(mut self, child: impl IntoElement) -> Self {
         self.controls.push(child.into_any_element());

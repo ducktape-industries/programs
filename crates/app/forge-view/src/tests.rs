@@ -1515,6 +1515,12 @@ fn a_repo_opens_on_its_readme_and_code_holds_the_tree() {
         cx.find("forge-tree-README.md").is_none(),
         "the filter drops the row"
     );
+    assert!(cx.find("forge-tree-no-file").is_none());
+    cx.simulate_input("forge-tree-search", "nowhere");
+    cx.run_until_parked();
+    let said = cx.interactivity("forge-tree-no-file");
+    assert_eq!(said.role, Some(view::Role::Status));
+    assert!(cx.find("forge-tree-src").is_some(), "a folder stays");
     cx.simulate_input("forge-tree-search", "");
     cx.simulate_click("forge-tree-empty.txt");
     cx.run_until_parked();
@@ -1528,6 +1534,38 @@ fn a_repo_opens_on_its_readme_and_code_holds_the_tree() {
     cx.simulate_click("forge-editor-tab-close-0");
     cx.run_until_parked();
     view.read(|forge| assert!(forge.nav().blob.is_none()));
+}
+
+#[test]
+fn a_long_line_of_a_file_or_a_diff_is_reached_sideways() {
+    use wire::list::UniformListHorizontalSizing::Unconstrained;
+    let moves_sideways = |cx: &TestAppContext, list: &str| {
+        let Some(wire::Node::UniformList {
+            horizontal_sizing, ..
+        }) = cx.find(list)
+        else {
+            panic!("no list {list}: {:?}", cx.texts());
+        };
+        *horizontal_sizing == Unconstrained
+    };
+    let (mut cx, _) = opened("default");
+    cx.simulate_click("forge-tab-code");
+    cx.run_until_parked();
+    cx.simulate_click("forge-tree-empty.txt");
+    cx.run_until_parked();
+    assert!(moves_sideways(&cx, "forge-blob-lines"));
+    assert!(
+        cx.find("forge-lines-of-project/empty.txt").is_some(),
+        "another file's lines begin at their own start"
+    );
+    cx.simulate_click("forge-tab-changes");
+    cx.run_until_parked();
+    cx.simulate_click("forge-change-1");
+    cx.run_until_parked();
+    cx.simulate_click("forge-change-tab-files");
+    cx.run_until_parked();
+    assert!(moves_sideways(&cx, "forge-diff"));
+    assert!(!moves_sideways(&cx, "forge-file-tree-rows"));
 }
 
 #[test]

@@ -298,3 +298,19 @@ fn a_change_of_the_list_says_what_it_does_to_the_files() {
     let name = "nas".to_owned();
     assert_eq!(says(Op::Unlist { name }), "Take storage off the list · nas");
 }
+
+#[test]
+fn an_op_says_how_much_it_is_over_in_words() {
+    let says = |op: Op| crate::describe(&op).title;
+    let limit = |limit| says(Op::Index { limit });
+    assert_eq!(limit(1), "Index · 1 bundle");
+    assert_eq!(limit(2), "Index · 2 bundles");
+    let release = |from, to| {
+        let kind = "output".to_owned();
+        says(Op::Release { from, to, kind })
+    };
+    assert_eq!(release(0, u64::MAX), "Release · output · every bundle");
+    assert_eq!(release(3, u64::MAX), "Release · output · bundles from 3 on");
+    assert_eq!(release(12, 13), "Release · output · bundle 12");
+    assert_eq!(release(12, 15), "Release · output · bundles 12 up to 15");
+}

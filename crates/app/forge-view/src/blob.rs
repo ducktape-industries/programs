@@ -12,6 +12,17 @@ use crate::sources::SourceText;
 
 pub(crate) struct Lines {
     pub(crate) rows: Vec<String>,
+    pub(crate) widest: usize,
+}
+
+impl Lines {
+    pub(crate) fn of(rows: Vec<String>) -> Self {
+        let widest = (rows.iter().enumerate()).max_by_key(|(_, row)| crate::list::cells(row));
+        Self {
+            widest: widest.map_or(0, |(at, _)| at),
+            rows,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -40,7 +51,7 @@ impl BlobCache {
         }
         let text = String::from_utf8_lossy(bytes);
         let rows: Vec<String> = text.split('\n').map(str::to_owned).collect();
-        let lines = Rc::new(Lines { rows });
+        let lines = Rc::new(Lines::of(rows));
         *slot = Some((oid.to_owned(), name.to_owned(), lines.clone()));
         lines
     }
@@ -127,6 +138,13 @@ mod tests {
         let doc = cache.doc("a1", b"# Hi");
         assert!(Rc::ptr_eq(&doc, &cache.doc("a1", b"")));
         assert!(!Rc::ptr_eq(&doc, &cache.doc("b2", b"# Hi")));
+    }
+
+    #[test]
+    fn a_files_widest_line_is_the_one_that_takes_the_most_columns() {
+        let text = "a line of twenty-one\n가나다라마바사아자차카\n".as_bytes();
+        assert_eq!(BlobCache::default().lines("a1", "x.rs", text).widest, 1);
+        assert_eq!(BlobCache::default().lines("a1", "x.rs", b"").widest, 0);
     }
 
     #[test]

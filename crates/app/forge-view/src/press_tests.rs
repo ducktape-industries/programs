@@ -177,6 +177,11 @@ fn a_folder_that_could_not_be_read_is_read_again_from_its_row() {
     );
     press(&mut cx, "forge-tree-src");
     assert!(is_drawn(&cx, "forge-tree-src-refused"), "{:?}", cx.texts());
+    cx.simulate_input("forge-tree-search", "nowhere");
+    cx.run_until_parked();
+    let is_said = is_drawn(&cx, "forge-tree-no-file");
+    assert!(!is_said, "the folder nobody read may hold it");
+    cx.simulate_input("forge-tree-search", "");
     answers_all_but(&cx, |_| false);
     press(&mut cx, "forge-tree-src-retry");
     assert!(!is_drawn(&cx, "forge-tree-src-refused"), "{:?}", cx.texts());

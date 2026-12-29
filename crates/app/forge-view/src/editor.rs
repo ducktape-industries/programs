@@ -954,7 +954,7 @@ mod tests {
     fn a_name_finds_its_definitions_with_signature_and_doc() {
         let text = "/// The config.\n#[derive(Debug)]\npub struct Config {\n}\nimpl Config {\n    /// Makes one.\n    pub fn new() -> Config {\n        Config {}\n    }\n}\n";
         let rows: Vec<String> = text.split('\n').map(str::to_owned).collect();
-        let lines = Lines { rows };
+        let lines = Lines::of(rows);
         let items = symbols::items(text);
         let config = definitions(b"a.rs", "0", &lines, &items, "Config", true);
         assert_eq!(config.len(), 1);

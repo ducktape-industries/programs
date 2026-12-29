@@ -90,7 +90,14 @@ fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             ))
             .into_any_element();
     }
+    let no_file = forge.has_filter_found_no_file(&rows).then(|| {
+        let line = design::quiet(say!(no_file_here_matches), theme);
+        design::announced(line.id(id("forge-tree-no-file")))
+            .px(space::MD)
+            .pb(space::SM)
+    });
     column
+        .children(no_file)
         .child(tree_rows(forge, rows, cx, theme))
         .into_any_element()
 }

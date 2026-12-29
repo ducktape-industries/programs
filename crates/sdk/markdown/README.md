@@ -24,7 +24,9 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   and draws one (feature `parse`), `block(key, block, theme, on_link, fence)` draws one block, and
   `code(key, lang, text, theme)` a fenced block (a bordered panel scrolling sideways).
 - `phone`: the same at the touch ladder (the Expo app's forge Document): `markdown(name, blocks,
-  on_link, fence, ladder, theme)`, `block` and `code_box`.
+  on_link, fence, ladder, theme)`, `block` and `code_box`. Code there takes the panel's whole width, so
+  a line longer than it is cut by its edge and seen to go on; what `code_box_with` is given (a Copy)
+  lies over the end of the first line, which can be scrolled clear of it.
 - Between two rules (`ruled.rs`), for a view whose words take their whole width: each design's
   `ruled_table` draws a table whose columns share its width by their longest words, `ruled::code`
   draws code, and `ruled::source` its lines alone where a line stands round them already.

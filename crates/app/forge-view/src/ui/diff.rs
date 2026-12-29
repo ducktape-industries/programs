@@ -111,7 +111,7 @@ impl Rows {
         let Reply::Diff { page, .. } = &*reply else {
             return rows;
         };
-        let mut longest = 0;
+        let mut widest = 0;
         for (index, file) in page.items.iter().enumerate() {
             if only.is_some_and(|only| path_of(file).as_deref() != Some(only)) {
                 continue;
@@ -126,8 +126,10 @@ impl Rows {
             for hunk in &file.hunks {
                 laid.hunks.push((row, rows.lines));
                 for (at, line) in hunk.lines.iter().enumerate() {
-                    if line.text.bytes().len() > longest {
-                        longest = line.text.bytes().len();
+                    let text = String::from_utf8_lossy(line.text.bytes());
+                    let cells = crate::list::cells(text.trim_end_matches('\n'));
+                    if cells > widest {
+                        widest = cells;
                         rows.widest = Some(row + 1 + at);
                     }
                 }
@@ -638,6 +640,11 @@ pub(crate) fn render(
             }
         },
     );
+    let nav = forge.nav();
+    let on = nav.commit.clone().or(nav.change.map(|n| n.to_string()));
+    let file = path_text(nav.diff_path.as_deref().unwrap_or_default());
+    let of = format!("{}/{file}", on.unwrap_or_default());
+    let list = crate::list::lines_of(&of, list, forge).into_any_element();
     let list = match lines {
         0 => list,
         _ => grid

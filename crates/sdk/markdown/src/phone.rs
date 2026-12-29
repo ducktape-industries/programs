@@ -6,10 +6,11 @@ use std::ops::Range;
 use view::design::{Ladder, TextType};
 use view::prelude::*;
 use view::{
-    Div, FontStyle, FontWeight, HighlightStyle, InteractiveText, Stateful, StrikethroughStyle,
-    StyledText, UnderlineStyle,
+    Div, FontStyle, FontWeight, HighlightStyle, InteractiveText, Rems, Stateful,
+    StrikethroughStyle, StyledText, UnderlineStyle,
 };
 
+use view::wire::gpui::{linear_color_stop, linear_gradient};
 use view::wire::{Mark, TextMark};
 
 use crate::{Block, DrawFence, Marker, OnLink, Text, id, marker_sign};
@@ -18,6 +19,9 @@ use crate::{Block, DrawFence, Marker, OnLink, Text, id, marker_sign};
 // the body's first line (`Document.tsx` `item`).
 const MARKER_W: Pixels = px(18.);
 const MARKER_DROP: Pixels = px(2.);
+
+// Over how much of its end a line of code fades out before what stands there.
+const FADE_W: Rems = design::space::XL;
 
 // `blocks` drawn under the element `name`: blocks 10 apart in body text;
 // headings medium on the heading and title roles; lists with mono markers;
@@ -296,11 +300,14 @@ pub fn ruled_table(
 }
 
 // A fenced block (`CodeBox`): code on `surface_raised`, 12 in, in monospace
-// naming `lang` (a file name or a fence's language), scrolling sideways.
+// naming `lang` (a file name or a fence's language), scrolling sideways across
+// the whole panel, so a longer line is cut by its edge and seen to go on.
 pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
     code_box_with(key, lang, text, None, ladder, theme)
 }
 
+/// [`code_box`] with `end`, a press as wide as the ladder's, over the end of the first line, which
+/// can be scrolled clear of it.
 pub fn code_box_with(
     key: &str,
     lang: &str,
@@ -320,6 +327,7 @@ pub fn code_box_with(
         .flex_col()
         .items_start()
         .p(design::space::LG)
+        .when(end.is_some(), |code| code.pr(ladder.hit + FADE_W))
         .overflow_x_scroll()
         .child(
             div()
@@ -331,12 +339,36 @@ pub fn code_box_with(
         );
     div()
         .id(id(format!("{key}-panel")))
+        .relative()
         .flex()
         .items_start()
         .bg(theme.surface_raised)
+        .when(end.is_some(), |panel| panel.min_h(ladder.hit))
         .child(scrolled)
-        .children(end)
+        .children(end.map(|end| over_first_line(key, end, ladder, theme)))
         .into_any_element()
+}
+
+// `end` on the panel's ground at the first line's end, no taller than that line, the line fading
+// out before it: letters never run under it, and the second line is whole.
+fn over_first_line(key: &str, end: AnyElement, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let ground = theme.surface_raised;
+    let height = design::space::LG + ladder.code.line_h();
+    let faded = linear_gradient(
+        90.,
+        linear_color_stop(ground.opacity(0.), 0.),
+        linear_color_stop(ground, 1.),
+    );
+    let under = div().absolute().top_0().left_0().w_full().h(height);
+    div()
+        .id(id(format!("{key}-end")))
+        .absolute()
+        .top_0()
+        .right_0()
+        .flex()
+        .items_start()
+        .child(div().w(FADE_W).h(height).bg(faded))
+        .child(div().relative().child(under.bg(ground)).child(end))
 }
 
 // A run of prose (`Runs`): bold medium, italic, struck through, inline

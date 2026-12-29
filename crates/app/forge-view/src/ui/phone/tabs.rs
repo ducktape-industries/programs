@@ -210,8 +210,7 @@ pub(super) fn folder_body(
         .pb(design::space::SM)
         .child(design::field(filter, ladder, theme).lead("search"));
     let has_files = forge.lost_ref().is_none();
-    let recent = dir
-        .is_empty()
+    let recent = (dir.is_empty() && !forge.is_filtering_files())
         .then(|| recent(forge, cx, ladder, theme))
         .flatten();
     let page = body("forge-code", ladder)
@@ -241,7 +240,13 @@ pub(super) fn folder_body(
             ))
             .into_any_element();
     }
-    page.child(tree_list(forge, rows, cx, ladder, theme))
+    let no_file = forge.has_filter_found_no_file(&rows).then(|| {
+        let said = say!(no_file_here_matches);
+        let line = parts::quiet(id("forge-tree-no-file"), said, ladder, theme);
+        design::announced(line).py(design::space::SM)
+    });
+    page.children(no_file)
+        .child(tree_list(forge, rows, cx, ladder, theme))
         .into_any_element()
 }
 
@@ -918,12 +923,12 @@ fn ref_row(
         row = row.tail(
             design::button(
                 id(format!("forge-compare-{named}")),
-                say!(compare),
+                say!(new_change),
                 ladder,
                 theme,
                 start,
             )
-            .named(say!(compare_label, label))
+            .named(say!(new_change_from_label, label))
             .small()
             .enabled(routes.may_compare),
         );

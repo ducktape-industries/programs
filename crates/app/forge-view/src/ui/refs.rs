@@ -212,11 +212,12 @@ fn ref_row(
         line = line.control(
             button(
                 id(format!("forge-compare-{named}")),
-                say!(compare),
+                say!(new_change),
                 ladder,
                 theme,
                 press(start),
             )
+            .named(say!(new_change_from_label, label))
             .enabled(marks.may_write)
             .item(active == Some(1)),
         );

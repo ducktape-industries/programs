@@ -338,7 +338,9 @@ pub fn ruled_table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLin
 mod view_tests {
     use view::design;
     use view::testing::TestAppContext;
-    use view::{Context, IntoElement, ParentElement, Render, Styled, View, Window};
+    use view::{
+        Context, InteractiveElement, IntoElement, ParentElement, Render, Styled, View, Window,
+    };
 
     // A document that keeps each destination its `OnLink` is handed.
     #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -574,6 +576,45 @@ mod view_tests {
             assert_eq!(said("0-code").as_deref(), Some("Code, rust"));
             assert_eq!(said("1-quote").as_deref(), Some(view::say!(quote)));
         }
+    }
+
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Copied;
+
+    impl View for Copied {
+        const NAME: &'static str = "Copied";
+    }
+
+    impl Render for Copied {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = *cx.global::<view::Theme>();
+            let copy = view::div().id("copy").into_any_element();
+            let boxed = |key: &str, end| {
+                let touch = &view::design::TOUCH;
+                crate::phone::code_box_with(key, "rust", "fn a() {}", end, touch, &theme)
+            };
+            view::div()
+                .child(boxed("copied", Some(copy)))
+                .child(boxed("bare", None))
+        }
+    }
+
+    #[test]
+    fn a_phones_code_takes_the_panels_width_and_what_ends_its_first_line_lies_over_it() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Copied>();
+        cx.run_until_parked();
+        let over = cx.style("copied-end").position;
+        assert_eq!(over, view::div().absolute().style().position);
+        assert!(cx.find("copy").is_some());
+        assert!(cx.find("bare-end").is_none());
+        let after = |key: &str| {
+            let after = cx.style(key).padding.right;
+            view::testing::drawn_px(after.map(Into::into)).expect("in pixels")
+        };
+        let hit = view::design::TOUCH.hit.0 * view::design::ROOT as f32;
+        assert!(after("copied-code") > hit, "the line scrolls clear of it");
+        assert!(after("bare-code") < hit);
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]

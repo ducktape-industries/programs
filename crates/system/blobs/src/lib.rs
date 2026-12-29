@@ -17,7 +17,7 @@ pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
         Op::Put { blobs } => (
-            format!("Put · {} blobs", blobs.len()),
+            format!("Put · {}", counted(blobs.len() as u64, "blob")),
             blobs
                 .iter()
                 .map(|entry| field(&entry.kind, Value::Hash(entry.id.digest().to_vec())))
@@ -28,22 +28,22 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("bundle", Value::Text(bundle.to_string()))],
         ),
         Op::Taken { blobs } => (
-            format!("Taken · {} blobs", blobs.len()),
+            format!("Taken · {}", counted(blobs.len() as u64, "blob")),
             blobs
                 .iter()
                 .map(|id| field("blob", Value::Hash(id.digest().to_vec())))
                 .collect(),
         ),
         Op::Release { from, to, kind } => (
-            format!("Release · {kind} · bundles {from} to {to}"),
+            format!("Release · {kind} · {}", released(*from, *to)),
             vec![
                 field("from", Value::Text(from.to_string())),
-                field("to", Value::Text(to.to_string())),
+                field("to", Value::Text(up_to(*to))),
                 field("kind", Value::Text(kind.clone())),
             ],
         ),
         Op::Index { limit } => (
-            format!("Index · {limit} bundles"),
+            format!("Index · {}", counted(*limit, "bundle")),
             vec![field("limit", Value::Text(limit.to_string()))],
         ),
         Op::List { storage } => (
@@ -69,8 +69,8 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Stow { page } => (
             format!(
-                "Stow what was held before the first storage · {} blobs",
-                page.blobs.len()
+                "Stow what was held before the first storage · {}",
+                counted(page.blobs.len() as u64, "blob")
             ),
             page.after
                 .map(|id| field("past", Value::Hash(id.digest().to_vec())))
@@ -96,4 +96,28 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
+}
+
+fn counted(count: u64, one: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        _ => format!("{count} {one}s"),
+    }
+}
+
+/// The bundles of a `Release`, whose `to` is the first it leaves: `u64::MAX` leaves none.
+fn released(from: u64, to: u64) -> String {
+    match (from, to) {
+        (0, u64::MAX) => "every bundle".to_owned(),
+        (_, u64::MAX) => format!("bundles from {from} on"),
+        _ if from.checked_add(1) == Some(to) => format!("bundle {from}"),
+        _ => format!("bundles {from} up to {to}"),
+    }
+}
+
+fn up_to(to: u64) -> String {
+    match to {
+        u64::MAX => "the last".to_owned(),
+        _ => to.to_string(),
+    }
 }

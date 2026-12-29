@@ -305,10 +305,7 @@ pub(crate) fn no_changes(filter: Filter, is_searched: bool) -> (&'static str, St
             say!(nothing_waits_on_you),
             say!(no_change_asks_for_your).to_owned(),
         ),
-        _ => (
-            say!(no_changes_here),
-            say!(compare_branch_from_refs_tab).to_owned(),
-        ),
+        _ => (say!(no_changes_here), say!(new_change_opens_one).to_owned()),
     }
 }
 

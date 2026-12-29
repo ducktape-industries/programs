@@ -646,11 +646,13 @@ fn a_change_its_reader_may_not_merge_says_who_may() {
 }
 
 #[test]
-fn whoever_may_open_a_change_may_compare_a_branch() {
+fn whoever_may_open_a_change_may_open_one_from_a_branch() {
     let mut cx = phone_with(2, |cx| configure(cx, "default"));
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-refs");
     assert!(!disabled(&cx, "forge-compare-refs/heads/clean"));
+    let start = cx.interactivity("forge-compare-refs/heads/clean");
+    assert_eq!(start.aria.label.as_deref(), Some("New change from clean"));
 }
 
 #[test]
@@ -739,6 +741,28 @@ fn a_folder_opens_on_its_own_page_and_its_crumb_goes_back() {
         "Back pops the folder"
     );
     assert!(cx.find("forge-page-repo").is_some());
+}
+
+#[test]
+fn a_filter_that_finds_no_file_among_the_folders_it_keeps_says_so() {
+    let mut cx = repository("default");
+    press(&mut cx, "forge-tab-code");
+    press(&mut cx, "forge-tree-README.md");
+    cx.simulate_back();
+    cx.run_until_parked();
+    let is_said = |cx: &TestAppContext| cx.find("forge-tree-no-file").is_some();
+    assert!(cx.find("forge-recent").is_some(), "{:?}", cx.texts());
+    assert!(!is_said(&cx));
+    let mut type_in = |words: &str| {
+        cx.simulate_input("forge-tree-search", words);
+        cx.run_until_parked();
+        assert!(cx.find("forge-tree-src").is_some(), "a folder stays");
+        assert_eq!(cx.find("forge-recent").is_none(), !words.is_empty());
+        (is_said(&cx), cx.find("forge-tree-README.md").is_some())
+    };
+    assert_eq!(type_in("nowhere"), (true, false));
+    assert_eq!(type_in("read"), (false, true));
+    assert_eq!(type_in(""), (false, true));
 }
 
 fn nested() -> (TestAppContext, Entity<Forge>) {
@@ -963,10 +987,12 @@ fn edit_opens_the_form_filled_and_save_sends_the_edit() {
 }
 
 #[test]
-fn compare_opens_a_new_change_that_refuses_a_blank_title() {
+fn a_branch_opens_the_new_change_its_button_names_and_a_blank_title_is_refused() {
     let mut cx = repository("default");
     press(&mut cx, "forge-tab-refs");
+    assert!(cx.has_text("New change"));
     press(&mut cx, "forge-compare-refs/heads/clean");
+    assert!(cx.find("forge-change-title").is_some());
     assert!(cx.has_text("New change"));
     press(&mut cx, "forge-change-send");
     assert!(cx.has_text("A change needs a title"));
