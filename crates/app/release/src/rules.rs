@@ -32,7 +32,7 @@ use valset_contract::{ADOPTED_KIND, Adopted, Motion, web};
 
 use crate::checksum;
 use crate::codes::{Call, Codes};
-use crate::composing::{Beside, Met};
+use crate::composing::{Beside, Met, Together};
 use crate::newer_rules::waits_for_rules;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
@@ -1662,9 +1662,29 @@ fn waits_for_a_set(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     TOLD_GO.remove(ctx, &arrived.n);
     let was_held = matches!(arrived.state, State::Review { .. });
     match was_held && puts_code_alone(&arrived.released.what) {
-        true => coming::joins_what_waits(ctx, arrived),
+        true => coming::join_what_waits(ctx, std::slice::from_ref(arrived)),
         false => move_to(ctx, arrived, State::ReadyToSet),
     }
+}
+
+/// Leaves `arrivals` of one channel to one vote. What is held here for one of them is judged again,
+/// since it may be what that one needs.
+fn go_by_the_vote(ctx: &ExecCtx, codes: &Codes<'_>, arrivals: Vec<Arrival>) -> Result<(), Error> {
+    let mut brought = Vec::new();
+    let mut were_held = Vec::new();
+    for mut arrived in arrivals {
+        if coming::is_waiting(ctx, &arrived)? {
+            continue;
+        }
+        TOLD_GO.remove(ctx, &arrived.n);
+        brought.extend(composing::brings(codes, &arrived.released.what)?);
+        match arrived.state {
+            State::Review { .. } => were_held.push(arrived),
+            _ => move_to(ctx, &mut arrived, State::ReadyToSet)?,
+        }
+    }
+    coming::join_what_waits(ctx, &were_held)?;
+    judge_callers(ctx, brought.into_iter())
 }
 
 fn install_unasked(
@@ -1715,6 +1735,47 @@ impl From<judge::Reason> for Holds {
     }
 }
 
+/// How a release held only for others comes in beside those that wait here.
+enum WayIn {
+    /// release Sets them all in one go, in this order.
+    Itself(Vec<(Arrival, Step)>),
+    /// These need each other or are needed by those that do, and one vote brings them.
+    OneVote(Vec<Arrival>),
+    /// It would take one vote, which can't be asked for, for this reason.
+    NoOneVote(judge::Reason),
+    /// It stays held until one it waits for moves.
+    NotYet,
+}
+
+fn way_in(codes: &Codes<'_>, arrived: &Arrival) -> Result<WayIn, Error> {
+    let Together {
+        steps,
+        need_each_other,
+    } = composing::fit_only_together(codes, arrived)?;
+    if let Some(steps) = as_release_sets(codes, &steps)? {
+        return Ok(WayIn::Itself(steps));
+    }
+    let mut each_other = steps.clone();
+    each_other.retain(|(_, step)| need_each_other.contains(step.change.program()));
+    let none_needs_the_vote =
+        each_other.is_empty() || as_release_sets(codes, &each_other)?.is_some();
+    if none_needs_the_vote {
+        return Ok(WayIn::NotYet);
+    }
+    let came_the_same_way = |one: &Arrival| came_from(one) == came_from(arrived);
+    each_other.retain(|(one, _)| !came_the_same_way(one));
+    if !each_other.is_empty() {
+        let names = each_other.iter();
+        let names: Vec<&str> = names.map(|(_, step)| step.change.program()).collect();
+        return Ok(WayIn::NoOneVote(judge::Reason::says(format!(
+            "It goes in only together with {}, which another channel brings, and one vote is asked for what one channel brings. Somebody here has to say yes to each.",
+            names.join(" and ")
+        ))));
+    }
+    let arrivals = steps.into_iter().map(|(one, _)| one);
+    Ok(WayIn::OneVote(arrivals.filter(came_the_same_way).collect()))
+}
+
 fn apply_unless_held(
     ctx: &ExecCtx,
     codes: &Codes<'_>,
@@ -1725,18 +1786,19 @@ fn apply_unless_held(
     let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
     let goes_by_the_vote = !is_releases_own && puts_code_alone(&arrived.released.what);
     if goes_by_the_vote {
-        return waits_for_a_set(ctx, &mut arrived);
+        return go_by_the_vote(ctx, codes, vec![arrived]);
     }
     let unfit = review(codes, standing, &arrived.released.what, doubts)?;
-    let Some(Unfit { reasons, over }) = unfit else {
+    let Some(Unfit { mut reasons, over }) = unfit else {
         return apply(ctx, codes, standing, arrived, None);
     };
     let waits_only_for_others = reasons.iter().all(|holds| holds.whom.is_some());
-    let programs_lands_them_as_one = programs_contract::land_as_one(ctx).unwrap_or(false);
-    if waits_only_for_others && is_releases_own && programs_lands_them_as_one {
-        let together = composing::fit_only_together(codes, &arrived)?;
-        if !together.is_empty() {
-            return apply_together(ctx, together);
+    if waits_only_for_others && is_releases_own {
+        match way_in(codes, &arrived)? {
+            WayIn::Itself(steps) => return apply_together(ctx, steps),
+            WayIn::OneVote(arrivals) => return go_by_the_vote(ctx, codes, arrivals),
+            WayIn::NoOneVote(why) => reasons.push(Holds::from(why)),
+            WayIn::NotYet => {}
         }
     }
     if waits_only_for_others {
@@ -1797,19 +1859,20 @@ fn review(
     Ok((!reasons.is_empty()).then_some(Unfit { reasons, over }))
 }
 
-/// The releases for `callee` that are held here and that release may Set once they fit.
+/// The releases that bring `callee`, a program or a role nobody fills yet, and wait here for others:
+/// held until release can Set them, or for the vote.
 pub(crate) fn held_under(codes: &Codes<'_>, callee: &str) -> Result<Vec<Arrival>, Error> {
     let ctx = codes.ctx;
-    let mut held = newest_under(ctx, callee)?;
-    held.retain(|arrived| {
-        matches!(arrived.state, State::Review { .. }) && installs_itself(ctx, arrived)
-    });
     let mut may_go = Vec::new();
-    for arrived in held {
-        if is_releases_to_set(codes, &arrived)? {
+    for arrived in newest_under(ctx, callee)? {
+        let is_held =
+            matches!(arrived.state, State::Review { .. }) && installs_itself(ctx, &arrived);
+        let goes_in_itself = is_held && is_releases_to_set(codes, &arrived)?;
+        if goes_in_itself || coming::is_waiting(ctx, &arrived)? {
             may_go.push(arrived);
         }
     }
+    may_go.extend(coming::waits_to_fill(codes, callee)?);
     Ok(may_go)
 }
 
@@ -1951,7 +2014,7 @@ fn set_of(
 
 /// The change that puts a release's code under what runs, and the code it goes over; none where it
 /// changes more than code, which release itself never does.
-pub(crate) fn change_of(
+fn change_of(
     codes: &Codes<'_>,
     standing: Option<&Standing>,
     what: &What,
@@ -2032,7 +2095,7 @@ fn may_set(ctx: &QueryCtx, arrived: &Arrival, name: &str) -> Result<bool, Error>
     Ok(is_automatic(ctx, arrived) && programs_contract::may_set(ctx, name, own)?)
 }
 
-fn is_releases_to_set(codes: &Codes<'_>, arrived: &Arrival) -> Result<bool, Error> {
+pub(crate) fn is_releases_to_set(codes: &Codes<'_>, arrived: &Arrival) -> Result<bool, Error> {
     let ctx = codes.ctx;
     let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
     Ok(set_of(codes, standing.as_ref(), arrived)?.is_some())
@@ -2069,6 +2132,24 @@ fn apply(
     let id = ctx.emit(programs, &scheduled, Wanted::Wanted);
     PENDING.put(ctx, &id.seq, &Pending::Set { arrival: arrived.n });
     Ok(())
+}
+
+/// `together` in the order release Sets them in: none where there is nothing, where release may not Set
+/// each of them, where programs does not land them all or none, or where it takes them in no order.
+fn as_release_sets(
+    codes: &Codes<'_>,
+    together: &[(Arrival, Step)],
+) -> Result<Option<Vec<(Arrival, Step)>>, Error> {
+    let lands_them_as_one = programs_contract::land_as_one(codes.ctx).unwrap_or(false);
+    if together.is_empty() || !lands_them_as_one {
+        return Ok(None);
+    }
+    for (arrived, _) in together {
+        if !is_releases_to_set(codes, arrived)? {
+            return Ok(None);
+        }
+    }
+    Ok(composing::in_turn(codes, together))
 }
 
 /// Sets releases that need each other. None is Set without the rest: programs refusing one refuses

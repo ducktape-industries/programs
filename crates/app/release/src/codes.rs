@@ -5,7 +5,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use ::program::crosspond::{self, Spoken};
+use ::program::crosspond::{self, Spoken, Version};
 use ::program::requires::{self, Stated};
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{BlobId, Error, ProgramId, QueryCtx, answers, asks, section, since};
@@ -87,12 +87,16 @@ impl<'c> Codes<'c> {
         judge::since(self.section(code, since::SECTION), RELEASED)
     }
 
-    /// Whether `role`, once `code` fills it, is a seat, at which programs only ask each other.
-    pub(crate) fn takes_a_seat(&self, code: BlobId, role: &str) -> bool {
+    /// The versions of the protocol or trait of `role` that `code` implements.
+    pub(crate) fn speaks(&self, code: BlobId, role: &str) -> Vec<Version> {
         let section = self.section(code, crosspond::SECTION).ok().flatten();
         let spoken = section.and_then(|section| abi::decode::<Spoken>(&section).ok());
-        let versions = crosspond::versions_in(spoken.unwrap_or_default(), role);
-        !programs_contract::is_office(role, || !versions.is_empty())
+        crosspond::versions_in(spoken.unwrap_or_default(), role)
+    }
+
+    /// Whether `role`, once `code` fills it, is a seat, at which programs only ask each other.
+    pub(crate) fn takes_a_seat(&self, code: BlobId, role: &str) -> bool {
+        !programs_contract::is_office(role, || !self.speaks(code, role).is_empty())
     }
 
     pub(crate) fn programs_tells_seats(&self) -> Result<bool, Error> {

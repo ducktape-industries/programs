@@ -10,10 +10,11 @@ use release_protocol::{Bundled, What};
 use scheduler_contract::{RunRefused, When};
 use store::{PageRequest, PageResponse};
 
+use crate::codes::Codes;
 use crate::composing::{Asks, Composed, composed};
 use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
-    puts_code_alone, standing_of, where_a_set_lands,
+    puts_code_alone, standing_of, takes_on, where_a_set_lands,
 };
 use crate::state::{ARRIVALS, AUTO, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
 use crate::{Arrival, Coming, Op, State};
@@ -42,6 +43,23 @@ pub(crate) fn is_waiting(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Erro
     Ok(coming.waiting.contains(&arrived.n))
 }
 
+/// The releases that wait for the vote and whose code takes on `role`, which nobody fills yet.
+pub(crate) fn waits_to_fill(codes: &Codes<'_>, role: &str) -> Result<Vec<Arrival>, Error> {
+    let mut fills = Vec::new();
+    for (_, coming) in COMING.all(codes.ctx)? {
+        for n in coming.waiting {
+            let arrived = arrival(codes.ctx, n)?;
+            if takes_on(codes, &arrived.released.what)
+                .iter()
+                .any(|taken| taken == role)
+            {
+                fills.push(arrived);
+            }
+        }
+    }
+    Ok(fills)
+}
+
 /// A release came that its channel had not brought before, so its publisher may send more; one that
 /// speaks no version with that word never says it, and each of its releases stands by itself.
 pub(crate) fn begins(ctx: &ExecCtx, key: &Channel) -> Result<(), Error> {
@@ -58,12 +76,14 @@ pub(crate) fn begins(ctx: &ExecCtx, key: &Channel) -> Result<(), Error> {
     Ok(())
 }
 
-/// A release held while release was to Set it itself is judged for the vote from now on, with the rest that
-/// waits, and stays held until that says otherwise.
-pub(crate) fn joins_what_waits(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
-    let key = came_from(arrived);
+/// Releases of one channel held while release was to Set them itself are judged for the vote from now on,
+/// with the rest that waits, and stay held until that says otherwise.
+pub(crate) fn join_what_waits(ctx: &ExecCtx, held: &[Arrival]) -> Result<(), Error> {
+    let Some(key) = held.first().map(came_from) else {
+        return Ok(());
+    };
     let mut coming = kept(ctx, &key)?;
-    coming.waiting.insert(arrived.n);
+    coming.waiting.extend(held.iter().map(|arrived| arrived.n));
     COMING.put(ctx, &key, &coming);
     ask_once_whole(ctx, key)
 }

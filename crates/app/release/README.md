@@ -50,7 +50,8 @@ Before they say yes, a person should know what they give: from then on whoever p
 apps here with nobody looking first. What still waits for them is the part that can go wrong or gives somebody a power. That is
 the nodes' own core and the web app, a version that would misread what the app has kept, one that changes the app's settings or fills
 a role nobody fills yet, and one that may be older than what runs. Code put up here by hand, or by an older founding, counts as that last kind the
-first time, so bring the network's apps up to date first.
+first time, so bring the network's apps up to date first. Where one of these and another app each need the other's new version,
+both go into that vote. So do all apps that need each other while the network's rules are older than version 22.
 
 With `auto` false in the same request each batch is asked for in one vote as it comes, and what may be older than what runs in a
 second vote, which says so. `ring` is told once of each other version that a person has to choose. Off again: `settings_edit` with `auto`
@@ -402,11 +403,23 @@ stateDiagram-v2
   programs that it was judged.
   Releases of an `auto` channel that need each other each find the other's old code, so by themselves
   both would be held, each until the other moved. So a release held only for programs it calls is judged
-  once more beside the releases held here for those (`composing::fit_only_together`), and where all of them
-  fit then, release Sets them in one go, each after the others it needs, and programs lands them as one.
-  programs refusing one of these Sets refuses that whole judging: none is Set without the rest. Where
-  programs lands no changes as one (`Query::LandAsOne`), under older rules or in a build that does not know the
-  question, they stay held, and are judged again as newer rules begin and as new code of release lands.
+  once more beside the releases that wait here for those, held or for the vote
+  (`composing::fit_only_together`), and where all of them fit then, release Sets them in one go, each after the
+  others it needs, and programs lands them as one. programs takes these Sets one after another and refuses
+  one that asks a role by a trait which nobody there implements yet, so whoever fills the role is Set before
+  who asks there (`composing::in_turn`). programs refusing one of these Sets refuses that whole judging: none
+  is Set without the rest.
+  release cannot do that where only the vote may Set one of them (the program that fills the `crosspond` role,
+  or code that takes a seat), where two of them ask each other by traits that both only now implement, nor
+  where programs lands no changes as one (`Query::LandAsOne`), under older rules or in a build that does not
+  know the question. None of those that need each other (`programs_contract::needing_each_other`) can go
+  first, so there all of them wait for the vote (`go_by_the_vote`), with what they need, and are asked for with
+  the rest that waits for it. A release that needs such a set, or something else only the vote may Set, and
+  that nothing there needs is no part of that: it stays held, and goes in by itself once what it needs is
+  scheduled. The two may come in either order, so as one comes to wait for the vote, what is held here for it
+  is judged again. A vote is asked for what one channel brings, so where two channels brought releases that
+  only a vote could bring together, they stay held and the one judged last says so (`WayIn::NoOneVote`), which
+  alerts the ring account, for a person to say `Go` to each.
   A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
   the code it was judged against). One that will not go in by itself alerts the ring account, so
   naming an agent as the ring account has an agent review it. Its account's `Go` is the review's
@@ -424,7 +437,7 @@ stateDiagram-v2
   `ReadyToSet` whatever it meets: releases that wait for the vote are judged together as the validators are
   asked. What doesn't fit yet is left out and asked for later, and what only a person can choose becomes
   `Review` there (below). One in `Review` that release held to Set itself and may not Set any more stays so
-  and is judged with those (`coming::joins_what_waits`), so nobody is told of the same reason twice.
+  and is judged with those (`coming::join_what_waits`), so nobody is told of the same reason twice.
   A view, core or web release has no interface of its own and is not compared.
 - That the bytes are here and what becomes of them are two facts, and crosspond tells the first
   once. As the last blob arrives release keeps them, moves the arrival to `Held` and books `Judge`

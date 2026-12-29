@@ -15,12 +15,12 @@ use valset_contract::{CoreUpdate, Later, WebUpdate};
 use crate::codes::Codes;
 use crate::newer_rules::{ask_to_begin, waits_for_rules};
 use crate::rules::{
-    arrival, change_by_vote, change_of, code_under, comes_after, held_under, in_force,
+    arrival, change_by_vote, code_under, comes_after, held_under, in_force, is_releases_to_set,
     may_be_older, met, of_valset, origin_of, served_web, standing_of, takes_on, takes_seats_alone,
     was_undone, where_a_set_lands,
 };
 use crate::state::{HELD_FOR, LATEST};
-use crate::{Arrival, State};
+use crate::{Arrival, State, coming};
 
 /// A program or view whose release fits by itself, and how it meets each program it calls.
 struct Proposed {
@@ -159,7 +159,7 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
                     HELD_FOR.insert(ctx, &(programs, arrived.n));
                     continue;
                 }
-                match proposes(codes, arrived, change_by_vote)? {
+                match proposes(codes, arrived)? {
                     Alone::Fits(one) => {
                         proposed.insert(one.change.program().to_owned(), one);
                     }
@@ -244,7 +244,7 @@ fn what_waits_here_brings(codes: &Codes<'_>) -> Result<BTreeSet<String>, Error> 
 
 /// What a release changes as it is put in, for whoever is held until that changes: the names of the app
 /// here, and the roles its code takes on. Nothing where the app does not run here.
-fn brings(codes: &Codes<'_>, what: &What) -> Result<Vec<String>, Error> {
+pub(crate) fn brings(codes: &Codes<'_>, what: &What) -> Result<Vec<String>, Error> {
     let ctx = codes.ctx;
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
     let runs = code_under(ctx, what, standing.as_ref())?;
@@ -304,22 +304,34 @@ fn meet_beside_each_other(
     Ok(brought)
 }
 
-/// `arrived` and the releases held here that fit once all of them run, though by itself none does:
-/// nothing where it does not fit beside them either.
-pub(crate) fn fit_only_together(
-    codes: &Codes<'_>,
-    arrived: &Arrival,
-) -> Result<Vec<(Arrival, Step)>, Error> {
+/// Whether a release waits for the vote because release may not Set it itself.
+fn only_the_vote_sets(codes: &Codes<'_>, arrived: &Arrival) -> Result<bool, Error> {
+    Ok(coming::is_waiting(codes.ctx, arrived)? && !is_releases_to_set(codes, arrived)?)
+}
+
+/// A release and those that wait here which it fits only beside.
+#[derive(Default)]
+pub(crate) struct Together {
+    /// It and all it needs.
+    pub(crate) steps: Vec<(Arrival, Step)>,
+    /// It and those that need it in turn, so that none of these can go first; nobody where none does.
+    pub(crate) need_each_other: BTreeSet<ProgramId>,
+}
+
+/// `arrived` and the releases that wait here which fit once all of them run, though by itself it does
+/// not: nothing where it does not fit beside them either.
+pub(crate) fn fit_only_together(codes: &Codes<'_>, arrived: &Arrival) -> Result<Together, Error> {
     let mut arrivals = BTreeMap::new();
     let mut proposed = BTreeMap::new();
     let mut next = vec![arrived.clone()];
     while let Some(arrived) = next.pop() {
-        let Alone::Fits(one) = proposes(codes, &arrived, change_of)? else {
+        let Alone::Fits(one) = proposes(codes, &arrived)? else {
             continue;
         };
         let name = one.change.program().to_owned();
-        let is_in_or_older = proposed.contains_key(&name) | one.may_be_older.is_some();
-        if is_in_or_older {
+        let waits_for_a_person =
+            one.may_be_older.is_some() && !only_the_vote_sets(codes, &arrived)?;
+        if waits_for_a_person || proposed.contains_key(&name) {
             continue;
         }
         if let Some(code) = one.change.code() {
@@ -335,17 +347,62 @@ pub(crate) fn fit_only_together(
     let all = proposed.keys().cloned().collect();
     let stays = staying(&proposed, all, &BTreeSet::new());
     proposed.retain(|name, _| stays.contains(name));
-    let is_among_them = proposed.values().any(|one| one.arrival == arrived.n);
-    if !is_among_them {
-        return Ok(Vec::new());
-    }
-    let mut together = Vec::new();
+    let its_own = proposed.iter().find(|(_, one)| one.arrival == arrived.n);
+    let Some(name) = its_own.map(|(name, _)| name.clone()) else {
+        return Ok(Together::default());
+    };
+    let mut steps = Vec::new();
     for one in proposed.into_values() {
         if let Some(arrived) = arrivals.remove(&one.arrival) {
-            together.push((arrived, step(codes, one)?));
+            steps.push((arrived, step(codes, one)?));
         }
     }
-    Ok(together)
+    let needs = steps.iter().map(|(_, step)| {
+        let needs = step.after.iter().cloned().collect();
+        (step.change.program().to_owned(), needs)
+    });
+    let mut sets = programs_contract::needing_each_other(&needs.collect()).into_iter();
+    let its_set = sets.find(|set| set.contains(&name));
+    Ok(Together {
+        steps,
+        need_each_other: its_set.unwrap_or_default(),
+    })
+}
+
+/// `together` in an order in which programs takes one after another: whoever fills a role comes before
+/// those that ask there by a trait only its new code implements. None where two ask each other so.
+pub(crate) fn in_turn(
+    codes: &Codes<'_>,
+    together: &[(Arrival, Step)],
+) -> Option<Vec<(Arrival, Step)>> {
+    let mut left: Vec<&(Arrival, Step)> = together.iter().collect();
+    let mut in_turn = Vec::new();
+    while !left.is_empty() {
+        let next = left
+            .iter()
+            .position(|(_, step)| !asks_what_comes_later(codes, step, &left))?;
+        in_turn.push(left.remove(next).clone());
+    }
+    Some(in_turn)
+}
+
+fn asks_what_comes_later(codes: &Codes<'_>, step: &Step, left: &[&(Arrival, Step)]) -> bool {
+    let env = codes.ctx.env();
+    let code = step.change.code();
+    let stated = code.and_then(|code| codes.needs(code).ok().flatten());
+    stated.unwrap_or_default().asks.iter().any(|asks| {
+        let filled_by = env.roles.get(&asks.of);
+        let mut others = left.iter().map(|(_, other)| other);
+        let filler = others.find(|other| {
+            let program = other.change.program();
+            program != step.change.program() && filled_by.is_some_and(|filled| filled == program)
+        });
+        let runs = filler.and_then(|filler| filler.expected);
+        runs.is_some_and(|runs| {
+            let speaks = codes.speaks(runs, &asks.of);
+            !asks.versions.iter().any(|version| speaks.contains(version))
+        })
+    })
 }
 
 fn core(
@@ -373,11 +430,9 @@ fn core(
     }))
 }
 
-type ChangeOf = fn(&Codes<'_>, Option<&Standing>, &What) -> Option<(Change, BlobId)>;
-
-/// The change a release makes (`change_of`), unless something about it alone keeps it out of what is
-/// asked for: only a person can choose it, or it needs newer rules.
-fn proposes(codes: &Codes<'_>, arrived: &Arrival, change_of: ChangeOf) -> Result<Alone, Error> {
+/// The change a release makes, unless something about it alone keeps it out of what is asked for: only
+/// a person can choose it, or it needs newer rules.
+fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
     let ctx = codes.ctx;
     let what = &arrived.released.what;
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
@@ -394,7 +449,7 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival, change_of: ChangeOf) -> Result
         let why = may_be_older.into_iter().chain(for_a_person);
         return Ok(Alone::IsAPersons(review(why, over)));
     }
-    let Some((change, over)) = change_of(codes, standing, what) else {
+    let Some((change, over)) = change_by_vote(codes, standing, what) else {
         return Ok(Alone::StaysOut);
     };
     if waits_for_rules(codes, what)?.is_some() {
