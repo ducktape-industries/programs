@@ -1542,8 +1542,6 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
         | Op::NodeInvited { .. }
-        | Op::OpenOutside { .. }
-        | Op::CloseOutside { .. }
         | Op::Invite { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }

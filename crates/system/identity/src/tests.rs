@@ -21,7 +21,6 @@ mod looks;
 mod managers;
 mod nodes;
 mod operators;
-mod outside;
 mod post_quantum;
 mod readers;
 mod recovery;

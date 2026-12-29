@@ -1,7 +1,7 @@
 //! Pages under a pointer: with no page open, the search, the Shared and Mine trees and the pages
 //! deleted; else the open page with its state and actions, and beside it its history or its discussion
-//! (`across.rs`, `blocks.rs`, `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `outside.rs`,
-//! `phone.rs`, `removed.rs`, `tree.rs`).
+//! (`across.rs`, `blocks.rs`, `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`,
+//! `removed.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Point, Stateful};
@@ -22,7 +22,6 @@ pub(crate) mod history;
 mod light;
 mod linking;
 mod offer;
-mod outside;
 pub(crate) mod phone;
 mod reads;
 mod removed;
@@ -126,7 +125,6 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .flex()
         .flex_col()
         .child(header(view, cx, k))
-        .children(outside::line(view, cx, k))
         .children(removing(view, cx, k))
         .children(nobody(view, cx, k))
         .children(find::bar(view, cx, k))
@@ -363,38 +361,33 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         |view| &mut view.open_page.slid,
         |view, _, cx| view.remove_page(cx),
     );
-    let ids = ("pages-removing", "pages-remove-cancel");
-    let track = (track, is_on_its_way);
-    Some(asks_first(ids, words::DELETE_ASK, track, cancel, k))
-}
-
-/// What a slide would do, said before it is done, with the slide and a way back.
-fn asks_first(
-    (id, cancel_id): (&'static str, &'static str),
-    ask: Words,
-    (track, is_on_its_way): (AnyElement, bool),
-    cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    k: &Kit,
-) -> AnyElement {
-    let cancel = design::button(cancel_id, words::CANCEL, &k.ladder, &k.theme, cancel)
-        .kind(design::Kind::Quiet)
-        .enabled(!is_on_its_way);
-    div()
-        .id(id)
-        .px(space::BLOCK)
-        .py(space::SM)
-        .flex()
-        .gap(space::MD)
-        .when(k.ladder.touch, |asks| asks.flex_col())
-        .when(!k.ladder.touch, |asks| asks.items_center().flex_wrap())
-        .bg(k.theme.warning_soft)
-        .child(
-            div()
-                .when(!k.ladder.touch, |line| line.flex_1().min_w(ASK_W))
-                .child(ask),
-        )
-        .child(design::slide_verbs(track, cancel, &k.ladder))
-        .into_any_element()
+    let cancel = design::button(
+        "pages-remove-cancel",
+        words::CANCEL,
+        &k.ladder,
+        &k.theme,
+        cancel,
+    )
+    .kind(design::Kind::Quiet)
+    .enabled(!is_on_its_way);
+    Some(
+        div()
+            .id("pages-removing")
+            .px(space::BLOCK)
+            .py(space::SM)
+            .flex()
+            .gap(space::MD)
+            .when(k.ladder.touch, |asks| asks.flex_col())
+            .when(!k.ladder.touch, |asks| asks.items_center().flex_wrap())
+            .bg(k.theme.warning_soft)
+            .child(
+                div()
+                    .when(!k.ladder.touch, |ask| ask.flex_1().min_w(ASK_W))
+                    .child(words::DELETE_ASK),
+            )
+            .child(design::slide_verbs(track, cancel, &k.ladder))
+            .into_any_element(),
+    )
 }
 
 fn action(

@@ -12,10 +12,6 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # each account a note or a version mentions is told through the notifications role
 conversations-contract = { path = "../conversations/contract" }
-# whether a picture's link is of this network
-crosspond-trait = { path = "../../traits/crosspond" }
-# the pictures of a page, for whoever reads it with no account
-files-trait = { path = "../../traits/files" }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 ownership-contract = { path = "../../system/ownership/contract" }

@@ -68,8 +68,6 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Words { .. }
         | Query::Holds { .. }
         | Query::Alone { .. }
-        | Query::Outside { .. }
-        | Query::OutsidePicture { .. }
         | Query::Shapes { .. } => return Ok(()),
     };
     KEEPERS.reads(ctx, page)

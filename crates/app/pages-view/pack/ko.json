@@ -95,18 +95,6 @@
     "Close",
     "닫기"
   ],
-  "close_link": [
-    "Close link",
-    "링크 닫기"
-  ],
-  "close_link_nobody_opens_this": [
-    "Close the link? Nobody opens this page with it any more. What was read or copied stays with whoever has it.",
-    "링크를 닫을까요? 닫으면 그 링크로는 이 페이지가 열리지 않습니다. 이미 읽거나 복사한 내용은 받은 사람에게 남습니다."
-  ],
-  "closing": [
-    "Closing",
-    "닫는 중"
-  ],
   "code": [
     "Code",
     "코드"
@@ -575,10 +563,6 @@
     "Show others where I am",
     "내가 보는 부분 표시하기"
   ],
-  "slide_to_close": [
-    "Slide to close",
-    "밀어서 닫기"
-  ],
   "slide_to_delete": [
     "Slide to delete",
     "밀어서 지우기"
@@ -710,10 +694,6 @@
   "who_blocks_show_what_changed": [
     "{who}, {blocks}: show what changed",
     "{who}, {blocks}: 변경 사항 보기"
-  ],
-  "whoever_has_link_to_this": [
-    "Whoever has a link to this page reads it, without an account.",
-    "링크가 있으면 누구나 계정 없이 이 페이지를 읽습니다."
   ],
   "wide_page": [
     "Wide page",

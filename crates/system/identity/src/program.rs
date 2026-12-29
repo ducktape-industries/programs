@@ -218,8 +218,6 @@ impl Program for Identity {
             Op::Invite { key } => crate::invites::invite(ctx, key),
             Op::InviteNode { key, owner } => crate::invites::invite_node(ctx, key, owner),
             Op::WithdrawInvite { key } => crate::invites::withdraw(ctx, key),
-            Op::OpenOutside { place, key } => crate::outside::open(ctx, place, key),
-            Op::CloseOutside { key } => crate::outside::close(ctx, key),
             Op::CreateInvited {
                 name,
                 scheme,
@@ -545,10 +543,6 @@ impl Program for Identity {
             }
             Query::SentBy { ticket } => Reply::Number(crate::entrusted::had_it_sent(ctx, ticket)?),
             Query::HadSent { ops } => Reply::Sent(crate::entrusted::had_sent(ctx, ops)?),
-            Query::OutsideLink { key } => Reply::OutsideLink(crate::outside::link(ctx, key)?),
-            Query::OutsideLinks { place, page } => {
-                Reply::OutsideLinks(crate::outside::links(ctx, place, &page)?.into())
-            }
         })
     }
 }

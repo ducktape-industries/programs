@@ -459,20 +459,6 @@ fn read_from(path: &str, at: Option<Snapshot>, offset: usize) -> Query {
     }
 }
 
-/// What the file at a path held in a snapshot from an offset, as much as one answer carries, for a
-/// query that passes a file on part by part.
-pub fn read_part(ctx: &QueryCtx, path: &str, at: Snapshot, offset: u64) -> Result<Contents, Error> {
-    let read = Query::Read {
-        path: path.to_owned(),
-        at: Some(at),
-        offset,
-    };
-    match ask::<Op>(ctx, &read)? {
-        Reply::Contents(contents) => Ok(contents),
-        reply => Err(unread(ctx, "Read", &reply)),
-    }
-}
-
 /// Every byte of the file at a path and the snapshot they are of, for a query: an op asks
 /// `read_all`.
 pub fn read_here(

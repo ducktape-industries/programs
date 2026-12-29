@@ -1,7 +1,6 @@
 //! The program: every op acts as the account the host resolved, and every op and query is handed
 //! to its rule.
 use ::program::requires::Requires;
-use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
@@ -14,7 +13,6 @@ use crate::history::{
     authors, block_runs, changed_since, editing, editing_of, freeze, frozen, run_blocks, run_heads,
     runs, shapes, unseen, versions,
 };
-use crate::outside::{outside, picture};
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
     Found, blocks, bring_back, create_page, edit, page, pages, pages_of, remove_page,
@@ -56,13 +54,6 @@ impl Program for Pages {
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
-    }
-
-    fn anyone() -> Anyone {
-        Anyone {
-            queries: &["Outside", "OutsidePicture"],
-            rows: Vec::new(),
-        }
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
@@ -184,10 +175,6 @@ impl Program for Pages {
             Query::Presence { page, account } => {
                 let presence = presence(ctx, page, account)?;
                 Reply::Presence(presence.map(|presence| Open::of(&presence)))
-            }
-            Query::Outside { list } => Reply::Outside(Open::of(&outside(ctx, &list)?)),
-            Query::OutsidePicture { block, offset } => {
-                Reply::OutsidePicture(Open::of(&picture(ctx, block, offset)?))
             }
         };
         crate::kept::reply_shown(ctx, reply)

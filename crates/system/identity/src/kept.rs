@@ -7,7 +7,6 @@ use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
 use crate::groups::{COULD_OPEN, LEFT, SHARES};
 use crate::invites::{INVITES_OF, NODE_INVITES};
 use crate::line::LINES_MADE;
-use crate::outside::{LINKS_OF, OPENED};
 use crate::recovery::{KEYS, SEALS};
 use crate::rules::{
     BOUND_TO, FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, LOOKS, MANAGED, NAMES, NEXT,
@@ -46,8 +45,6 @@ const OWN: &[Table] = &[
     COULD_OPEN.table(),
     LEFT.table(),
     INVITES_OF.table(),
-    OPENED.table(),
-    LINKS_OF.table(),
     ASKING.table(),
     ASKING_AT.table(),
     ASKING_ANSWERS.table(),

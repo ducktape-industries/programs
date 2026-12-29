@@ -24,8 +24,6 @@
     "clear_search": "Clear search",
     "clipboard_gave_no_text_or": "The clipboard gave no text or picture to paste",
     "close": "Close",
-    "close_link": "Close link",
-    "closing": "Closing",
     "code": "Code",
     "comment": "Comment",
     "comments": "Comments",
@@ -177,12 +175,9 @@
     "written_by_name": "Written by {name}"
   },
   "no_network_may_word": {
-    "close_link_nobody_opens_this": "Close the link? Nobody opens this page with it any more. What was read or copied stays with whoever has it.",
     "delete_page": "Delete page",
     "delete_this_page_you_can": "Delete this page? You can bring it back later from Deleted pages. The pages under it are not deleted.",
-    "slide_to_close": "Slide to close",
-    "slide_to_delete": "Slide to delete",
-    "whoever_has_link_to_this": "Whoever has a link to this page reads it, without an account."
+    "slide_to_delete": "Slide to delete"
   },
   "the_manifest_says": {
     "page": "Page",

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use abi::kernel::identity::Read as Asked;
-use abi::open::{Later, Open};
+use abi::open::Later;
 use program::{
     Acts, Book, Cause, Env, Error, IdentityAnswers, MockChain, Origin, Principal, ProgramId,
 };
@@ -13,7 +13,7 @@ use store::{PageResponse, PageRows};
 
 use crate::{
     Account, AccountNumber, Card, Category, Control, Crossing, Face, Key, Kind, LinkId, Nature,
-    OutsideLink, Profile, Query, Reference, Reply, ResourceAddress, Sort, Standing, name,
+    Profile, Query, Reference, Reply, Sort, Standing, name,
 };
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
@@ -313,20 +313,9 @@ struct Moderated {
     operators: BTreeSet<AccountNumber>,
     natures: BTreeMap<AccountNumber, Nature>,
     homes: BTreeMap<LinkId, String>,
-    outside: BTreeMap<Vec<u8>, ResourceAddress>,
 }
 
 impl Moderated {
-    fn link(&self, key: &[u8]) -> Option<OutsideLink> {
-        let place = self.outside.get(key)?;
-        Some(OutsideLink {
-            key: key.to_vec(),
-            place: place.clone(),
-            by: None,
-            at: 0,
-        })
-    }
-
     fn face(&self, profile: Profile) -> Face {
         let home = match profile.kind {
             Kind::Foreign { link, .. } => self.homes.get(&link).cloned(),
@@ -450,9 +439,6 @@ fn answer(
             };
             Reply::Standings(accounts.into_iter().map(standing).collect())
         }
-        Query::OutsideLink { key } => {
-            Reply::OutsideLink(moderated.link(&key).map(|link| Open::of(&link)))
-        }
         Query::Operates { account } => Reply::Operates(moderated.operators.contains(&account)),
         Query::MayActFor { .. } => Reply::MayActFor(Vec::new()),
         Query::SentBy { .. } => Reply::Number(None),
@@ -571,13 +557,6 @@ pub trait HostIdentity {
 
     /// The frame of an op that `by` had sent as `account` (`ActFor`), on a host whose identity says so.
     fn sent_for(&self, account: AccountNumber, by: AccountNumber, env: Env) -> Env;
-
-    /// Beside the roster, each link's key and the place it opens to whoever holds it.
-    fn identity_opening(
-        &self,
-        roster: impl Into<Roster>,
-        links: impl IntoIterator<Item = (Vec<u8>, ResourceAddress)>,
-    );
 }
 
 impl HostIdentity for program::MockHost {
@@ -587,24 +566,18 @@ impl HostIdentity for program::MockHost {
         blocks: &[(AccountNumber, AccountNumber)],
         operators: &[AccountNumber],
     ) {
+        let roster = roster.into();
         let moderated = Moderated {
             blocks: blocks.iter().copied().collect(),
             operators: operators.iter().copied().collect(),
             ..Moderated::default()
         };
-        seat(self, roster.into(), moderated);
-    }
-
-    fn identity_opening(
-        &self,
-        roster: impl Into<Roster>,
-        links: impl IntoIterator<Item = (Vec<u8>, ResourceAddress)>,
-    ) {
-        let moderated = Moderated {
-            outside: links.into_iter().collect(),
-            ..Moderated::default()
-        };
-        seat(self, roster.into(), moderated);
+        let answer: program::Sibling = Box::new(move |_, request| {
+            answer(&roster.book(), &roster.profiles, &moderated, None, request)
+        });
+        self.borrow_mut()
+            .siblings
+            .insert(program::MockHost::role(abi::role::IDENTITY), answer);
     }
 
     fn sent_for(&self, account: AccountNumber, by: AccountNumber, env: Env) -> Env {
@@ -624,15 +597,6 @@ impl HostIdentity for program::MockHost {
             ..env
         }
     }
-}
-
-fn seat(host: &program::MockHost, roster: Roster, moderated: Moderated) {
-    let answer: program::Sibling = Box::new(move |_, request| {
-        answer(&roster.book(), &roster.profiles, &moderated, None, request)
-    });
-    host.borrow_mut()
-        .siblings
-        .insert(program::MockHost::role(abi::role::IDENTITY), answer);
 }
 
 pub fn answer_identity(chain: &MockChain) {

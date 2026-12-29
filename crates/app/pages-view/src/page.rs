@@ -565,7 +565,6 @@ mod tests {
     mod message_links;
     mod offer;
     mod opening;
-    mod outside;
     mod pictures;
     mod removed;
     mod sub_page;

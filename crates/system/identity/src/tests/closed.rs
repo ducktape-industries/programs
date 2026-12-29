@@ -6,10 +6,10 @@ use abi::kernel::validators::QueryPolicy;
 use super::invites::{INVITE, used_by};
 use super::*;
 
-pub(super) fn answers(store: &MockHost, policy: QueryPolicy) {
-    let valset = move |_: Env, asked: &[u8]| {
+fn closes(store: &MockHost) {
+    let valset = |_: Env, asked: &[u8]| {
         assert_eq!(abi::decode::<Read>(asked).unwrap(), Read::QueryPolicy);
-        Ok(abi::encode(&Policy::QueryPolicy(policy)))
+        Ok(abi::encode(&Policy::QueryPolicy(QueryPolicy::Closed)))
     };
     let role = MockHost::role(abi::role::VALIDATORS);
     let mut state = store.borrow_mut();
@@ -24,7 +24,7 @@ fn a_closed_network_makes_an_account_for_a_key_that_brings_an_invite_alone() {
         key: INVITE.to_vec(),
     };
     run(&store, &signed(&store, ALICE), invite).unwrap();
-    answers(&store, QueryPolicy::Closed);
+    closes(&store);
     let uninvited = Op::Create {
         name: "Bob".into(),
         scheme: Scheme::Ed25519,

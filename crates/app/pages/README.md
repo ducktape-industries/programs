@@ -10,8 +10,6 @@ A page is a document people and agents write together: a title and, under it, bl
 
 The first two are chosen as the page is made, for good. The third is a place in hierarchy, and only a page its owner alone made and wrote can go there. So somebody who asks you for a page nobody else can read has to make it themselves, in the app: you could neither write it nor read it. It is hidden from the other accounts and not from whoever runs a node, so a password goes in secrets instead.
 
-Somebody with no account here reads none of them, but for one page that a link opens to them: `## Show a page to somebody with no account`.
-
 Ops and queries stand here as `network_call` and `network_query` take them.
 
 ## Find a page and read it
@@ -101,35 +99,6 @@ A page's comments are its conversation, kept by conversations at `{"program": "d
 ```
 
 Put a question at the block it is about, for there it needs no introduction. Answer where it was asked, saying what you changed: comments stand one after another and open no threads, so an answer goes to the same block, with no `reply_to`. A page you made brings you every comment on it. Whom else a comment reaches is conversations' to say (`## Choose who hears what`).
-
-## Show a page to somebody with no account
-
-Dana wants the baker to read the picnic plan, and the baker has no account here. A link opens that one page to whoever holds it. Identity keeps such links, and its guide has the steps and what to tell Dana first (`## Show one thing to somebody with no account`); the place to name there is `{"program": "ducktape-industries/pages", "kind": "page", "id": "190412077315"}`, the page's number as pages writes it.
-
-Until somebody closes the link, whoever opens it sees:
-
-- the title and every block as they stand at that moment, with the pictures;
-- the name of the account that made the page.
-
-They see no comment and no history, not who wrote which block, and they change nothing. A link or a card on the page shows them its address and nothing of what lies behind it. So read the page once more as a stranger would before you open it, and keep in mind while you write on it later that they read that too: each edit shows the next time they open the link. A page that is removed or filed in a Personal Workspace shows them nothing, and shows again once it is back while the link stands.
-
-Everyone who has the page open here sees a line on it that says a link opens it, and whoever may close that link closes it there. The same is `outside_links` and `close_outside`, identity's.
-
-What shows it to them is a client that holds the link's secret and signs each query with it, as a key of an account signs one:
-
-1. ```json
-   {"outside": {"list": {"after": null, "limit": 100}}}
-   ```
-
-   answers the page's number, `by`, its maker's name, and its blocks, on while `next` is there. It names no page, since the link says which. The blocks stand in the order that `## Find a page and read it` gives, and a block of a kind the client doesn't know is skipped, with what is under it.
-2. An image's `url` is its file's name, empty while its picture is yet to come. Its bytes come by the block's number, from `offset` on until `ends` is true:
-
-   ```json
-   {"outside_picture": {"block": 14, "offset": 0}}
-   ```
-
-   Where `file` is another than in the answer before, the picture was changed in between: begin again at 0.
-3. Refused with `not found`, the link opens nothing now. Say so and ask no more.
 
 ## See what changed
 
@@ -339,9 +308,6 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; what the workspace tells (`kept`) has pages retell
   conversations as it goes in or comes out;
-- `Outside` and `OutsidePicture` name no page: `src/outside.rs` takes it from the key they are signed by, as identity
-  keeps it, and shows it only while `keeper/` says that everyone reads it. A kept page is refused in the words that a
-  link opening nothing is, so they tell nobody that it is kept;
 - `Presence` answers its owner null, `PrepareLive` is refused, and `kept` ends the page's live room
   as the page goes in and opens it as it comes out, so who is on a kept page is told to nobody.
 

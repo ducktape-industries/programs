@@ -384,19 +384,6 @@ pub(crate) fn links_found() -> Query {
     })
 }
 
-pub(crate) fn outside() -> Query {
-    Query::Outside {
-        list: PageRequest::first(100),
-    }
-}
-
-pub(crate) fn outside_picture() -> Query {
-    Query::OutsidePicture {
-        block: 14,
-        offset: 0,
-    }
-}
-
 pub(crate) fn link_things() -> Query {
     Query::LinkThings(::store::things::LinkThings {
         paths: vec![vec!["7".into(), "3".into()]],
