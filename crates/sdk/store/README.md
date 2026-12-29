@@ -38,7 +38,7 @@ hierarchy does what a folder holds by the folder's name), what the thing is call
 so called (the program's own words there, such as Direct message, are English whoever asks, like all a
 program answers, and a finder shows them as they came), and what holds the text (`FoundBy`: its name, or its words, where `name` is what it says from
 the first word found on, or the name of something put away, as an archived room is, which no list shows
-and which stands below all the rest; a finder from before that word reads it as found by its words). A finder
+and which a finder places as it sees fit; one from before that word reads it as found by its words). A finder
 asks every program whose schema has the query, so a program is found in by answering it and registers
 nowhere. The program gives every thing found by its name before any found by its words, and what is put away
 last, only what the reader may see, and reads both from an index of its own. A word of the name that starts

@@ -230,20 +230,20 @@ fn what_one_program_finds_of_another_stands_once_by_its_own_program_or_with_who_
 }
 
 #[test]
-fn what_is_put_away_stands_below_all_the_rest_however_well_it_is_called_that() {
+fn what_is_put_away_stands_with_the_names_where_it_begins_as_typed_and_else_below_all_the_rest() {
+    let away =
+        |item: &str, name: &str| found("guild/rooms", item, name, "Archived", FoundBy::NamePutAway);
     let mut held = harbors();
-    let old = found(
-        "guild/rooms",
-        "old",
-        "Harbor",
-        "Archived",
-        FoundBy::NamePutAway,
-    );
-    held[1].1[0].push(old.clone());
+    held[1].1[0].extend([away("was", "Harbor"), away("old", "The old harbor")]);
     let mut cx = looking_at(held);
     types(&mut cx, "Harb");
-    let called = [row("guild/rooms", "h"), row("guild/notes", "7")];
+    let called = [
+        row("guild/rooms", "h"),
+        row("guild/rooms", "was"),
+        row("guild/notes", "7"),
+    ];
     assert_eq!(rows_in(&cx, "found-names"), called);
+    assert!(cx.has_text("Rooms \u{b7} Archived"), "{:?}", cx.texts());
     let sections = rows_in(&cx, "phone-found");
     let sections: Vec<&str> = sections.iter().map(String::as_str).collect();
     let stand = [
@@ -252,16 +252,8 @@ fn what_is_put_away_stands_below_all_the_rest_however_well_it_is_called_that() {
         "found-in-guild/rooms",
     ];
     assert_eq!(sections, stand);
-    let away = [row("guild/rooms", "old")];
-    assert_eq!(rows_in(&cx, "found-in-guild/rooms"), away);
-    assert!(cx.has_text("Archived"), "{:?}", cx.texts());
-
-    let mut alone = harbors();
-    alone[1].1[0] = vec![old];
-    answers(&cx.host(), alone);
-    types(&mut cx, "Harbo");
-    assert_eq!(rows_in(&cx, "found-names"), [row("guild/notes", "7")]);
-    assert_eq!(rows_in(&cx, "found-in-guild/rooms"), away);
+    let below = rows_in(&cx, "found-in-guild/rooms");
+    assert_eq!(below, [row("guild/rooms", "old")]);
 }
 
 #[test]

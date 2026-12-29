@@ -1,7 +1,8 @@
 //! What is found on a network by the text a person typed. Each program whose interface has
 //! `links_found` is asked for it, all at once, and what they answer is one list: what is called
 //! that, the best fit first and each program's first before any one's second, then what says it, and
-//! last what is called that and put away.
+//! last what is put away and holds it somewhere in its name. What is put away and has a name that
+//! begins so is what the person is typing, so it stands with what is called that.
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -147,14 +148,16 @@ fn rows(chain: &str, text: &str, said: &BTreeMap<String, Said>) -> Vec<SlotFound
             let Some(address) = ducklink::on_chain(chain, &link.address) else {
                 continue;
             };
+            let fit = Fit::of(&typed, &link.name, "");
+            let is_put_away = link.by == FoundBy::NamePutAway;
             let part = match link.by {
-                FoundBy::Name => Stands::Called,
-                FoundBy::NamePutAway => Stands::PutAway,
+                FoundBy::NamePutAway if fit < Some(Fit::Start) => Stands::PutAway,
+                FoundBy::Name | FoundBy::NamePutAway => Stands::Called,
                 FoundBy::Words | FoundBy::Other(_) => Stands::Says,
             };
             let named = ducklink::program_of(&link.address).filter(|_| part != Stands::Says);
             let by_name = part == Stands::Called;
-            let fits = by_name.then(|| (Reverse(Fit::of(&typed, &link.name, "")), place));
+            let fits = by_name.then_some((Reverse(fit), is_put_away, place));
             let row = SlotFoundRow {
                 title: link.name.clone(),
                 meta: link.beside.clone(),

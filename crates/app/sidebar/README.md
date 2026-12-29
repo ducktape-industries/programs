@@ -26,8 +26,9 @@ What people ask most:
 - *"My Desk is a mess."* Tidy, beside Clear, asks an agent they pick to group the rows and take some off, in their own
   words if they give any, and Undo puts it back. A row's menu (right click, or a long press) has Put in a group.
 - *"Where did that room go?"* It was archived, most likely: that takes a room out of every list, with all that is
-  filed under it, and only a starred row of it stays. Search finds it by its name, below the rest, under Chat and
-  marked Archived. Whoever may change the room opens it again there with Unarchive, and it is back where it was.
+  filed under it, and only a starred row of it stays. Search finds it by its name, marked Archived: at the top for
+  whoever types how its name begins, below the rest under Chat for another word of it. Whoever may change the room
+  opens it again there with Unarchive, and it is back where it was.
 - *"Where did my page go? It was in Workspace."* The room or the task it was filed under was archived or finished, most
   likely, which takes everything under it out of Workspace. hierarchy's `trails` says what it is under. Search still finds
   the page by its name, and filed elsewhere it is listed again.
@@ -183,7 +184,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   as chat and pages are. The answers are one list: what is called that comes first, the best fit
   (`words::Fit`) leading and each program's first before any one's second, so that twenty tasks bury no
   room; what says it follows by the program that keeps the words, and last, under its own program too, what
-  is called that and put away (`FoundBy::NamePutAway`), as chat's archived rooms are. A thing stands once, where it
+  is put away (`FoundBy::NamePutAway`), as chat's archived rooms are, and has the text further on in its name. One whose
+  name begins so stands with what is called that, behind what fits as well and is not put away: twenty messages that
+  mention an archived room would hide it from whoever types its name. A thing stands once, where it
   fits best, and one found by a name is a row of the program its address names, whoever answered it: the
   hierarchy finds the room `all` by its folder, as `engineering / all`, and the row is Chat's. It tells
   what it has as each program answers, whether more may come, and whether one could not be asked, since

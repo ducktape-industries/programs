@@ -34,7 +34,7 @@ abi::words! {
         Name = 0,
         Words = 1,
         /// Its name, and it is put away: no list shows it, and it is found so that whoever wants it
-        /// back gets to it, as an archived room is. It stands below all the rest.
+        /// back gets to it, as an archived room is.
         NamePutAway = 2,
     }
 }
