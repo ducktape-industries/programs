@@ -21,6 +21,7 @@
     "keep_sealed_keys_there": "keep keys and sign-ins there sealed",
     "kept_until_voted_off_or_unseen": "It is deleted when the validators vote it off, or once none of those computers has been connected there for {days} days.",
     "move_the_mouse_and_type": "move the mouse and type",
+    "powers_and_last": "{powers} and {last}",
     "revoked": "revoked",
     "run_any_command_as_you": "run any command as you",
     "run_commands_in_a_sandbox": "run commands in a sandbox",

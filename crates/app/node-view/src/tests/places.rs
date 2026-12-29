@@ -6,6 +6,7 @@ use view::testing::laid::{Place, laid};
 
 const LIST: f32 = 300.;
 const PANE: f32 = 900.;
+const PHONE: f32 = 390.;
 
 fn tops(cx: &TestAppContext) -> [f32; 4] {
     let list = laid(cx.node("nodes-list"), cx.styles(), LIST);
@@ -176,4 +177,32 @@ fn older_stands_where_it_was_pressed_and_the_window_left_is_shown_until_the_next
     assert!(cx.has_text("Blocks 3,901–4,000"), "{:?}", cx.texts());
     assert!(cx.find("nodes-history-reading").is_none());
     assert_eq!(in_the_pane(&cx, "nodes-history-older"), older);
+}
+
+#[test]
+fn the_presses_of_history_stand_still_whatever_blocks_it_shows() {
+    let (mut cx, heads) = ready();
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            height: 10_050,
+            ..status()
+        })
+    });
+    heads.send(head());
+    cx.simulate_touch(true);
+    cx.simulate_resize(PHONE, 844.);
+    cx.run_until_parked();
+    click(&mut cx, "nodes-network");
+    let presses = |cx: &TestAppContext| {
+        let pane = laid(cx.node("nodes-network-pane"), cx.styles(), PHONE);
+        ["older", "newer", "live"].map(|press| {
+            let place = pane.place(&format!("nodes-history-{press}"));
+            place.expect("a press of History")
+        })
+    };
+    let before = presses(&cx);
+    assert!(cx.has_text("Blocks 9,951–10,050"), "{:?}", cx.texts());
+    click(&mut cx, "nodes-history-older");
+    assert!(cx.has_text("Blocks 9,851–9,950"), "{:?}", cx.texts());
+    assert_eq!(presses(&cx), before);
 }

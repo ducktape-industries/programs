@@ -193,12 +193,18 @@ pub fn section<V: 'static>(
         .children(problem)
 }
 
-fn opens(node: &Mine) -> Option<String> {
+/// What running an app on `node` asks its owner first, who has not said yes to it.
+pub fn asks_first(node: &Mine) -> Option<String> {
     let asks = design::powers(&node.refuses);
     (!asks.is_empty()).then(|| say!(running_it_there_asks_you, asks))
 }
 
-fn barred(node: &Mine) -> String {
+/// Why an app cannot run on `node`, whatever its owner says.
+pub fn barred(node: &Mine) -> Option<String> {
+    (!node.computer_lacks.is_empty()).then(|| cannot(node))
+}
+
+fn cannot(node: &Mine) -> String {
     if !node.cannot.is_empty() {
         let whys = node.cannot.join(". ");
         let whys = whys.trim_end_matches('.');
@@ -219,7 +225,7 @@ fn node_row<V: 'static>(
 ) -> Div {
     let which = named(node, shown.here);
     let row = div().flex().flex_col().gap(design::space::SM);
-    let (row, label, kind, does) = match (node.slot, node.computer_lacks.is_empty()) {
+    let (row, label, kind, does) = match (node.slot, barred(node)) {
         (Some(id), _) => {
             let for_whom = match &node.answers {
                 Some(Answers::Named(others)) if others.is_empty() => {
@@ -236,10 +242,10 @@ fn node_row<V: 'static>(
                 Press::Stop(id),
             )
         }
-        (None, true) => {
-            let opens = opens(node).map(|opens| design::quiet(opens, theme));
+        (None, None) => {
+            let asks = asks_first(node).map(|asks| design::quiet(asks, theme));
             let name = design::fact(say!(your_node), which.clone(), ladder, theme);
-            let row = row.child(name).children(opens);
+            let row = row.child(name).children(asks);
             (
                 row,
                 say!(run_it_on_your_node),
@@ -247,10 +253,10 @@ fn node_row<V: 'static>(
                 Press::Run(node.clone()),
             )
         }
-        (None, false) => {
+        (None, Some(why)) => {
             return row
                 .child(design::fact(say!(your_node), which, ladder, theme))
-                .child(wrong(barred(node), ladder, theme));
+                .child(wrong(why, ladder, theme));
         }
     };
     let is_pressed = shown.pressed.is_some_and(|pressed| pressed.is_on(node));

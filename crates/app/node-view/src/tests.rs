@@ -276,6 +276,10 @@ fn reads_aloud(node: &view::wire::Node, figure: &str) -> bool {
             .any(|child| reads_aloud(child, figure))
 }
 
+fn is_disabled(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.disabled == Some(true)
+}
+
 fn texts_of(cx: &TestAppContext, key: &str) -> Vec<String> {
     let node = cx.find(key).unwrap_or_else(|| panic!("no {key}"));
     let mut texts = Vec::new();

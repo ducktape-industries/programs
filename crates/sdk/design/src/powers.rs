@@ -21,7 +21,15 @@ fn power(grant: Capability) -> &'static str {
     }
 }
 
+/// Every one of them, however many: a person says yes to them all.
 pub fn powers(grants: &[Capability]) -> String {
     let each: Vec<&str> = grants.iter().copied().map(power).collect();
-    each.join(", ")
+    match each.as_slice() {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [powers @ .., last] => {
+            let powers = powers.join(", ");
+            say!(powers_and_last, powers, last)
+        }
+    }
 }

@@ -55,6 +55,10 @@
     "{name} (group)",
     "{name} (그룹)"
   ],
+  "powers_and_last": [
+    "{powers} and {last}",
+    "{powers}, {last}"
+  ],
   "program_program": [
     "Program · {program}",
     "프로그램 · {program}"

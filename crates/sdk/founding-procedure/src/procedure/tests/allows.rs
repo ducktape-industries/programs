@@ -32,12 +32,12 @@ fn each_app_is_asked_about_by_name_with_all_it_would_do_before_any_is_placed() {
             (ALL, "All of these", ""),
             (
                 MODEL,
-                "Models: use the internet, keep keys and sign-ins there sealed",
+                "Models: use the internet and keep keys and sign-ins there sealed",
                 ""
             ),
             (
                 WORKSPACE,
-                "Workspace: keep files in a folder of its own, run any command as you",
+                "Workspace: keep files in a folder of its own and run any command as you",
                 ""
             ),
             (EGRESS, "Egress: use the internet", ""),

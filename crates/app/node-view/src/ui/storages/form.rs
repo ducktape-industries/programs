@@ -278,13 +278,11 @@ fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) 
     let shown = (node_words(view, key), at.unwrap_or_default());
     let nodes = picker(view, Picked::Node, say!(runs_on), shown, ladder, theme, cx);
     parts.push(nodes.into_any_element());
-    if !own.node.refuses.is_empty() {
-        let refused = own.node.refuses.iter();
-        let refused = refused.map(|grant| halo_contract::asks_to(*grant).to_lowercase());
-        let refused = refused.collect::<Vec<_>>().join(", ");
-        let refused = words::refuses(&refused);
-        parts.push(told(refused, theme.danger, ladder).into_any_element());
-    }
+    let why = match hosting_view::barred(&own.node) {
+        Some(why) => Some(told(why, theme.danger, ladder)),
+        None => hosting_view::asks_first(&own.node).map(|asks| design::quiet(asks, theme)),
+    };
+    parts.extend(why.map(IntoElement::into_any_element));
     let members = view.nodes.ready().map_or(&[][..], Vec::as_slice);
     let validates = members
         .iter()
@@ -357,9 +355,9 @@ fn foot(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let refused = view
+    let runs_nowhere = view
         .draft_own()
-        .is_none_or(|own| !own.node.refuses.is_empty());
+        .is_none_or(|own| hosting_view::barred(&own.node).is_some());
     let label = if adds { say!(add_storage) } else { say!(save) };
     let press = clicked(cx, |view, cx| view.send_draft(cx));
     let send = super::button(
@@ -370,7 +368,7 @@ fn foot(
         ladder,
         theme,
     )
-    .enabled(!(adds && refused))
+    .enabled(!(adds && runs_nowhere))
     .busy(view.storages.draft.busy());
     let cancel = cancel(ladder, theme, cx).enabled(!view.storages.draft.voting);
     row_of([send.into_any_element(), cancel.into_any_element()])

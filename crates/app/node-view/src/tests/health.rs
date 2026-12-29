@@ -86,10 +86,6 @@ fn pointing_at_a_block_picks_it_on_every_chart() {
     assert!(detail(&cx).contains("Block 4,200 at") && shows(&cx, "peak "));
 }
 
-fn is_disabled(cx: &TestAppContext, id: &str) -> bool {
-    cx.interactivity(id).aria.disabled == Some(true)
-}
-
 #[test]
 fn a_history_window_stays_put_on_heads_and_can_return_to_the_latest_window() {
     let (mut cx, heads) = ready();

@@ -169,7 +169,7 @@ impl Nodes {
         };
         let owner = self.storages.reader.unwrap_or_default();
         let at = (owner, key.clone(), program);
-        let answers = hosting_view::answer(cx.host(), at, slot, now, then);
+        let answers = move |host| hosting_view::answer(host, at, slot, now, then);
         self.sends(key, None, answers, cx);
     }
 

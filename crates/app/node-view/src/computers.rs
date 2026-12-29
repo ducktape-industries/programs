@@ -27,9 +27,12 @@ pub(crate) struct Owned {
     pub(crate) asked: Option<Asked>,
     pub(crate) unfolds_the_others: bool,
     pub(crate) unfolds_what_asks: bool,
+    /// The programs let or not by a press since the page opened, each with whether it stood among
+    /// those let: its row stays there until the page is left.
+    stood: Vec<(String, bool)>,
     pub(crate) picking: Option<Picking>,
     pub(crate) people: Found,
-    pub(crate) sending: Option<Task<()>>,
+    sending: Sending,
     pub(crate) pressed: Option<Pressed>,
     pub(crate) refused: Option<Refused>,
 }
@@ -119,7 +122,22 @@ pub(crate) enum Switch {
     Lets(String),
 }
 
-/// A switch as it was pressed: it reads so until what the press changed is read.
+/// What the reader asked of a computer, one thing at a time: nothing else there takes a press until
+/// what it changed is read.
+#[derive(Default)]
+enum Sending {
+    #[default]
+    None,
+    Asked {
+        _ends: Task<()>,
+        _goes_out: Task<()>,
+    },
+    /// Done, and what stands there now is being read.
+    Landing,
+}
+
+/// A switch as it was pressed: it reads so from when the reader has nothing left to approve until what
+/// the press changed is read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pressed {
     key: Vec<u8>,
@@ -168,6 +186,37 @@ impl Owned {
         self.came = None;
         self.unfolds_the_others = false;
         self.unfolds_what_asks = false;
+    }
+
+    /// Whoever comes back to the page finds each program where its yes puts it.
+    pub(crate) fn rows_stand_anew(&mut self) {
+        self.stood.clear();
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        !matches!(self.sending, Sending::None)
+    }
+
+    /// Whether the row of `app` stands among the programs that are let, not in the fold under them.
+    pub(crate) fn stands_among_the_let(&self, app: &May) -> bool {
+        let stood = self.stood.iter().find(|(stood, _)| *stood == app.program);
+        stood.map_or(app.is_let(), |(_, was_let)| *was_let)
+    }
+
+    fn keeps_its_place(&mut self, app: &May) {
+        let stands = self.stands_among_the_let(app);
+        self.stood.retain(|(stood, _)| *stood != app.program);
+        self.stood.push((app.program.clone(), stands));
+    }
+
+    fn a_read_landed(&mut self) {
+        let is_read = !self.read.is_behind();
+        if is_read & matches!(self.sending, Sending::Landing) {
+            self.sending = Sending::None;
+        }
+        if !self.is_busy() {
+            self.pressed = None;
+        }
     }
 }
 
@@ -424,13 +473,11 @@ impl Nodes {
     }
 
     fn computers_landed(&mut self, cx: &mut Context<Self>) {
+        self.owned.a_read_landed();
         let Some(read) = self.owned.read.ready() else {
-            return;
+            return cx.notify();
         };
         let keys = read.keys();
-        if self.owned.sending.is_none() {
-            self.owned.pressed = None;
-        }
         if let Line::Made { before, asks, .. } = &mut self.owned.line {
             let before = before.get_or_insert_with(|| keys.clone());
             let mut new = keys.iter().filter(|key| !before.contains(key));
@@ -511,51 +558,68 @@ impl Nodes {
         cx.notify();
     }
 
-    pub(crate) fn sends(
+    pub(crate) fn sends<W>(
         &mut self,
         key: Vec<u8>,
         pressed: Option<(Switch, bool)>,
-        work: impl Future<Output = Done> + 'static,
+        work: impl FnOnce(Host) -> W,
         cx: &mut Context<Self>,
-    ) {
+    ) where
+        W: Future<Output = Done> + 'static,
+    {
         self.sends_then(key, pressed, work, |_, _, _| (), cx);
     }
 
-    fn sends_then(
+    fn sends_then<W>(
         &mut self,
         key: Vec<u8>,
         pressed: Option<(Switch, bool)>,
-        work: impl Future<Output = Done> + 'static,
+        work: impl FnOnce(Host) -> W,
         then: fn(&mut Self, &[u8], &mut Context<Self>),
         cx: &mut Context<Self>,
-    ) {
-        if self.owned.sending.is_some() {
+    ) where
+        W: Future<Output = Done> + 'static,
+    {
+        if self.owned.is_busy() {
             return;
         }
         self.owned.refused = None;
         let switch = pressed.as_ref().map(|(switch, _)| switch.clone());
-        self.owned.pressed = pressed.map(|(switch, is_on)| Pressed {
+        let pressed = pressed.map(|(switch, is_on)| Pressed {
             key: key.clone(),
             switch,
             is_on,
         });
-        let sent = cx.hear(work, move |view, done, cx| {
-            view.owned.sending = None;
+        let (host, goes_out) = cx.host().under_way();
+        let goes = pressed.clone();
+        let goes_out = cx.hear(goes_out, move |view, is_out, cx| {
+            view.owned.pressed = goes.filter(|_| is_out);
+            cx.notify();
+        });
+        let ends = cx.hear(work(host), move |view, done, cx| {
             match done {
                 Ok(()) => {
+                    view.owned.sending = Sending::Landing;
+                    view.owned.pressed = pressed;
                     view.owned.asked = None;
                     view.owned.picking = None;
                     then(view, &key, cx);
                     cx.haptic(Haptic::Done);
+                    view.owned.read.ask_anew();
+                    view.read_computers(cx);
                 }
                 Err(why) => {
+                    view.owned.sending = Sending::None;
                     view.owned.pressed = None;
                     view.owned.refused = Some(Refused { key, switch, why });
                 }
             }
             cx.notify();
         });
-        self.owned.sending = Some(sent);
+        self.owned.sending = Sending::Asked {
+            _ends: ends,
+            _goes_out: goes_out,
+        };
         cx.notify();
     }
 
@@ -569,16 +633,16 @@ impl Nodes {
         let Some(does) = computer.does(&program).cloned() else {
             return;
         };
-        let host = cx.host();
         let switch = Switch::Program(program);
         match does.stands {
             Stands::On { slot, .. } => {
-                let off = hosting_view::switch_off(host, slot);
+                let off = move |host| hosting_view::switch_off(host, slot);
                 self.sends(key, Some((switch, false)), off, cx);
             }
             Stands::Off => {
                 let agents = read.agents.iter().map(|agent| agent.account).collect();
-                let on = hosting_view::switch_on(host, self.reader(), key.clone(), does, agents);
+                let (reader, node) = (self.reader(), key.clone());
+                let on = move |host| hosting_view::switch_on(host, reader, node, does, agents);
                 self.sends(key, Some((switch, true)), on, cx);
             }
         }
@@ -590,16 +654,21 @@ impl Nodes {
             return;
         };
         let may = !computer.network_places;
-        let sets = hosting_view::let_network_place(cx.host(), key.clone(), may);
+        let node = key.clone();
+        let sets = move |host| hosting_view::let_network_place(host, node, may);
         self.sends(key, Some((Switch::NetworkPlaces, may)), sets, cx);
     }
 
     pub(crate) fn lets_or_takes_back(&mut self, key: Vec<u8>, app: May, cx: &mut Context<Self>) {
         let switch = Switch::Lets(app.program.clone());
+        if !self.owned.is_busy() {
+            self.owned.keeps_its_place(&app);
+        }
         match app.is_let() {
             true => {
                 let said = [app.may, app.waits].concat();
-                let back = hosting_view::takes_back(cx.host(), key.clone(), app.program, said);
+                let node = key.clone();
+                let back = move |host| hosting_view::takes_back(host, node, app.program, said);
                 self.sends(key, Some((switch, false)), back, cx);
             }
             false => self.lets(key, switch, app.asks, cx),
@@ -614,11 +683,11 @@ impl Nodes {
         asks: Vec<Capability>,
         cx: &mut Context<Self>,
     ) {
-        let (Switch::Program(program) | Switch::Lets(program)) = &switch else {
+        let (Switch::Program(program) | Switch::Lets(program)) = switch.clone() else {
             return;
         };
-        let (host, reader) = (cx.host(), self.reader());
-        let lets = hosting_view::lets(host, reader, key.clone(), program.clone(), asks);
+        let (reader, node) = (self.reader(), key.clone());
+        let lets = move |host| hosting_view::lets(host, reader, node, program, asks);
         self.sends(key, Some((switch, true)), lets, cx);
     }
 
@@ -651,17 +720,20 @@ impl Nodes {
     }
 
     pub(crate) fn take_computer(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        let take = hosting_view::take(cx.host(), key.clone());
+        let node = key.clone();
+        let take = move |host| hosting_view::take(host, node);
         self.sends(key, None, take, cx);
     }
 
     pub(crate) fn turn_away(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        let away = hosting_view::turn_away(cx.host(), key.clone());
+        let node = key.clone();
+        let away = move |host| hosting_view::turn_away(host, node);
         self.sends_then(key, None, away, Self::left, cx);
     }
 
     pub(crate) fn take_out(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        let out = hosting_view::take_out(cx.host(), key.clone());
+        let node = key.clone();
+        let out = move |host| hosting_view::take_out(host, node);
         self.sends_then(key, None, out, Self::left, cx);
     }
 

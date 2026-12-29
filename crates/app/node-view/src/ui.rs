@@ -281,11 +281,18 @@ fn subtitle(view: &Nodes, pick: &Pick) -> String {
     match pick {
         Pick::Network => say!(network).to_owned(),
         Pick::Adding => String::new(),
-        Pick::Computer(key) => match view.owned().filter(|read| read.own(key).is_some()) {
-            Some(read) if read.computers.asks(key).is_some() => say!(asks_to_be_yours).to_owned(),
-            Some(_) => say!(your_computer).to_owned(),
-            None => role_of(view, key),
-        },
+        Pick::Computer(key) => {
+            let read = view.owned();
+            let own = read.and_then(|read| Some((read, read.own(key)?)));
+            let Some((read, own)) = own else {
+                return role_of(view, key);
+            };
+            let whose = match read.computers.asks(&own) {
+                Some(_) => say!(asks_to_be_yours),
+                None => say!(your_computer),
+            };
+            format!("{whose} · {}", design::fingerprint(&own))
+        }
         Pick::Member(key) => role_of(view, key),
     }
 }

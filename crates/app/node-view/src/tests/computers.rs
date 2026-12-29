@@ -13,8 +13,8 @@ use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs::{Entry, Programs};
 use view::methods::{
     BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostNavigate, HostRoute, HostSession,
-    InviteCreate, InviteDevice, LinkPlace, OpBulk, ProgramDescribe, Sectioned, Session, Submit,
-    Submitted,
+    InviteCreate, InviteDevice, LinkPlace, OpBulk, OpOut, ProgramDescribe, Sectioned, Session,
+    Submit, Submitted, refusal,
 };
 
 use super::*;
@@ -913,7 +913,7 @@ fn a_line_that_cannot_be_made_says_why_and_is_made_on_a_retry() {
     click(&mut cx, "nodes-add-computer");
     assert!(shows(&cx, REFUSED));
     assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
-    assert!(shows(&cx, say!(for_computer_you_are_using)));
+    assert!(shows(&cx, say!(computer_with_the_app_needs_none)));
     cx.host().never::<InviteDevice>();
     click(&mut cx, "nodes-line-retry");
     assert!(shows(&cx, REFUSED), "it stands until the answer lands");
@@ -1479,6 +1479,57 @@ fn a_refused_press_says_why_and_the_switch_goes_back() {
     assert!(!is_on(&cx, "nodes-may-0"));
 }
 
+#[test]
+fn a_switch_moves_once_its_reader_has_approved_it() {
+    for agrees in [true, false] {
+        let (mut cx, _) = opens(&THIS, vec![lends_all()]);
+        click(&mut cx, &row(SHED));
+        cx.host().never::<Submit<Halo>>();
+        cx.host().never::<OpOut>();
+        click(&mut cx, "nodes-allow-network");
+        assert!(is_disabled(&cx, "nodes-allow-network"), "it took the press");
+        assert!(is_on(&cx, "nodes-allow-network"), "they are asked still");
+        cx.host().handle::<OpOut>(move |_| Ok(agrees));
+        cx.host().answer_held::<OpOut>();
+        cx.run_until_parked();
+        assert_eq!(is_on(&cx, "nodes-allow-network"), !agrees);
+    }
+}
+
+#[test]
+fn a_switch_its_reader_declines_takes_a_press_again_where_it_stood() {
+    let (mut cx, _) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    cx.host().handle::<OpOut>(|_| Ok(false));
+    cx.host()
+        .refuse::<Submit<Halo>>(refusal::CONSENT_REFUSED, "the person did not confirm");
+    click(&mut cx, "nodes-allow-network");
+    assert!(is_on(&cx, "nodes-allow-network"));
+    assert!(!is_disabled(&cx, "nodes-allow-network"));
+}
+
+#[test]
+fn nothing_there_takes_a_press_until_what_the_last_one_changed_is_read() {
+    let (mut cx, world) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    cx.host().never::<Query<Halo>>();
+    click(&mut cx, "nodes-may-0");
+    assert_eq!(sent(&cx), [Op::Unplace { id: 3 }]);
+    assert!(!is_on(&cx, "nodes-may-0"), "it reads as it was pressed");
+    for press in ["nodes-may-0", "nodes-may-0-change", "nodes-allow-network"] {
+        assert!(is_disabled(&cx, press), "{press}");
+    }
+    cx.host()
+        .handle::<Query<Halo>>(move |query| Ok(halo_answers(&world.borrow(), query)));
+    cx.host().answer_held::<Query<Halo>>();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-may-0-change").is_none(), "{:?}", cx.texts());
+    assert!(!is_on(&cx, "nodes-may-0"));
+    for press in ["nodes-may-0", "nodes-allow-network"] {
+        assert!(!is_disabled(&cx, press), "{press}");
+    }
+}
+
 fn lends_all() -> Machine {
     Machine {
         may: [SHELL, TESTS, LETTERS]
@@ -1544,7 +1595,7 @@ fn an_app_does_on_a_computer_only_what_the_reader_lets_that_app_do() {
         texts_of(cx, &format!("{}-row", allow(program)))[1].clone()
     };
     assert!(is_on(&cx, &allow(LETTERS)) && is_on(&cx, &allow(TESTS)));
-    let can = "It can run any command as you, use the internet.";
+    let can = "It can run any command as you and use the internet.";
     assert_eq!(says(&cx, LETTERS), can);
     assert_eq!(says(&cx, TESTS), "It can run commands in a sandbox.");
     assert!(cx.find(&allow(SHELL)).is_none(), "its own switch says it");
@@ -1556,15 +1607,37 @@ fn an_app_does_on_a_computer_only_what_the_reader_lets_that_app_do() {
         "another app that runs commands stays"
     );
     assert!(is_on(&cx, &allow(TESTS)));
-    click(&mut cx, "nodes-more-ask");
     assert!(!is_on(&cx, &allow(LETTERS)));
-    let asks = "It asks to run any command as you, use the internet.";
+    let asks = "It asks to run any command as you and use the internet.";
     assert_eq!(says(&cx, LETTERS), asks);
     click(&mut cx, &allow(LETTERS));
     assert_eq!(sent(&cx)[1..], [says_yes(LETTERS, &powers)]);
     assert!(is_on(&cx, &allow(LETTERS)));
-    let then = "Once it runs here, it can run any command as you, use the internet.";
+    let then = "Once it runs here, it can run any command as you and use the internet.";
     assert_eq!(says(&cx, LETTERS), then, "a yes starts nothing");
+}
+
+#[test]
+fn a_row_stays_where_it_was_pressed_until_its_page_is_left() {
+    let asks = |cx: &TestAppContext| texts_of(cx, "nodes-more-ask");
+    let (mut cx, _) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    let one = ["1 more app asks to do something here"];
+    assert_eq!(asks(&cx), one);
+    click(&mut cx, &allow(LETTERS));
+    assert!(!is_on(&cx, &allow(LETTERS)), "off, and still in sight");
+    assert_eq!(asks(&cx), one, "it went under no fold");
+    click(&mut cx, "nodes-more-ask");
+    click(&mut cx, &allow(SILENT));
+    assert!(is_on(&cx, &allow(SILENT)));
+    assert_eq!(asks(&cx), one, "nor did what was let leave it");
+    click(&mut cx, "nodes-more-ask");
+    assert!(is_on(&cx, &allow(SILENT)), "what is let is never folded");
+    click(&mut cx, "nodes-network");
+    click(&mut cx, &row(SHED));
+    assert!(cx.find(&allow(LETTERS)).is_none());
+    assert!(is_on(&cx, &allow(SILENT)));
+    assert_eq!(asks(&cx), one);
 }
 
 #[test]
@@ -1889,6 +1962,21 @@ fn a_readers_computer_shows_its_key_on_its_page_and_beside_another_of_its_name()
     }
 }
 
+/// The app asks for the reader's yes on "The computer is 9A12 CC00".
+#[test]
+fn a_readers_computer_shows_the_fingerprint_the_app_names_it_by() {
+    let (mut cx, _) = opens(&THIS, vec![shed(), studio()]);
+    for key in [SHED, STUDIO] {
+        let print = design::fingerprint(&key);
+        click(&mut cx, &row(key));
+        let shown = texts_of(&cx, "nodes-computer-key").concat();
+        assert!(shown.contains(&format!("Fingerprint {print}")), "{shown}");
+        let heard = cx.interactivity("nodes-computer-key").aria.label.clone();
+        let heard = heard.unwrap_or_default();
+        assert!(heard.contains(&design::spelled(&print)), "{heard}");
+    }
+}
+
 #[test]
 fn the_computer_in_use_asks_with_no_key_to_compare() {
     let the_apps_own = Machine {
@@ -1940,6 +2028,12 @@ fn on_a_phone_a_question_is_a_page_over_the_computers() {
     cx.run_until_parked();
     click(&mut cx, &row(SHED));
     assert_eq!(cx.interactivity("nodes-picked").page, Some(1));
+    let print = design::fingerprint(&SHED);
+    assert!(
+        shows(&cx, &format!("Your computer · {print}")),
+        "over the page however far it is scrolled: {:?}",
+        cx.texts()
+    );
     click(&mut cx, "nodes-more-apps");
     assert!(cx.find(&format!("nodes-app-{LETTERS}")).is_some());
     click(&mut cx, "nodes-computer-remove");

@@ -49,7 +49,9 @@ Above the members stand the reader's own computers (halo's `NodesOf`) and those 
 short form of its key while it has none, which one is this computer, and how many things run on it. It
 does not say whether the computer is reachable, since nothing on chain does. A computer set up anew
 comes with a new key under its old name, so where two of the rows share a name each says its key and
-the day it joined, as every computer's page does. One that is a validator or a resident too says so there, with
+the day it joined, as every computer's page does. That page says the key's fingerprint too, on a phone in
+its header, since the app names a computer by it where it asks for the reader's yes, and has no name for
+one. One that is a validator or a resident too says so there, with
 how far its vote is and, where it is this node, the meter of its disk.
 
 A computer's page has a switch for each program whose own code says it has one
@@ -68,15 +70,20 @@ says where it runs and runs it on one of the reader's. A program whose code says
 and one whose code has no part on a node any more is left out, whatever row halo still keeps for it.
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
-in between, as the one of a computer that has just arrived is, says that it has not said why. A press
-reads as pressed until the changed answer is read.
+in between, as the one of a computer that has just arrived is, says that it has not said why.
+
+A press takes every press of the page out of reach until what it changed is read (`Sending`), so none is
+offered on what no longer stands. The switch pressed moves only once its reader has nothing left to
+approve (`Host::under_way`): while the app asks them, and where they decline, it stands as it stood.
 
 Under those switches stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
 validators, and whoever they let place a program, place it there too (`Attach`), and then one switch for each
 program with no switch above, which says what it can do there or asks to. No program does anything on a
 computer beside speaking to the network before its owner says yes to that program and each of those powers
 (halo's `AllowProgram`), so this is where that yes is read and taken back. Those with no yes yet are one folded
-row. A program that was let do something and asks for more, as one may after an update, stays on with what it
+row. A row pressed stays where it stood until the page is left, whatever became of the yes: one turned off
+goes under no fold, and one let from the fold stands under it, folded or not. A program that was let do
+something and asks for more, as one may after an update, stays on with what it
 has, and one press allows the rest; so does one with a switch of its own. It is asked as soon as the code that runs
 needs more, whether or not the network lets it ask for that yet: that press brings the vote too where it passes with
 the reader's alone, and else the row says what waits for the network (hosting-view, `waits`). The app itself then asks with a card that
@@ -100,7 +107,8 @@ Once Remove or Turn away is done the page closes. One whose computer left otherw
 
 Add a computer (`src/computers.rs`) makes one line to paste on the other computer. Until the line is there
 the page has only its title, for a full node what one is, and that the line is being made, or why it could
-not be and which computer needs none. What to do with the line, how often it works, whose the computer that
+not be and that a computer with the app needs none. What to do with the line, how often it works, whose the
+computer that
 runs it becomes and the way to a full node come with it: whose that computer becomes only the line's own
 answer says, and nothing that stands is pushed down. The line is an invite this
 device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
@@ -151,7 +159,8 @@ measured intervals), Transactions per second over them, and Validators in sync: 
 window History shows. History
 reads lightweight `chain.facts` pages for block intervals, transactions per block and per second.
 The window starts with the network's epoch length, includes a predecessor when available, and is
-navigable with Older, Newer and Latest, which stay where they are and are off where they lead nowhere. A
+navigable with Older, Newer and Latest, which stay where they are, whatever blocks the line under them
+names, and are off where they lead nowhere. A
 press steps from the window asked for, so pressing one again and again goes on. The window drawn stands,
 named by its own blocks and with a bar running over it, until the one asked for is read; Latest needs no
 read. A window that was refused says so in the charts' place, also while Try again reads it. The
@@ -236,7 +245,8 @@ sent takes the keys, and why is said under it.
 
 Add storage asks any program that offers itself to `blobs` (`Offers`) for its form
 (`storage_words`), so a kind someone publishes later shows here with no change to this view. One
-press runs the program on the picked node of the reader's, where it does not run yet, sets its
+press brings the reader's yes to what the program asks for on the picked node of theirs, which the form
+says over it, runs it there where it does not run yet, sets its
 place, waits until the node wrote, read and deleted a file there, and only then votes `List`, and
 `Copies` where the rule changes. A place that fails, or a `List` that is refused, says why in the
 form; leaving the form then drops every place it had set and stops what it had started. Once `List`

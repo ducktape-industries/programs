@@ -80,6 +80,7 @@ struct Making {
     program: String,
     node: Vec<u8>,
     runs: Option<(Mine, String)>,
+    reader: Reader,
     settings: Vec<Typed>,
     lists: Option<Lists>,
     waits: Waits,
@@ -198,7 +199,7 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     let program = &making.program;
     let placed = slot(host, program, &node.key).await.map_err(said)?;
     if placed.is_some() {
-        return Ok(());
+        return lets_go_on(host, making, node).await;
     }
     let unvoted = hosting_view::unvoted(host, program, code).await;
     if let Some(row) = unvoted.map_err(said)? {
@@ -209,6 +210,16 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     let run = Press::Run(node.clone());
     let ran = hosting_view::send(host.clone(), program.clone(), run).await;
     ran.map_err(said)?.map_or(Ok(()), Err)
+}
+
+/// The owner's yes to what the program that stands there already asks them for since.
+async fn lets_go_on(host: &Host, making: &Making, node: &Mine) -> Result<(), String> {
+    if node.refuses.is_empty() {
+        return Ok(());
+    }
+    let (reader, program) = (making.reader.clone(), making.program.clone());
+    let asks = node.refuses.clone();
+    hosting_view::lets(host.clone(), reader, node.key.clone(), program, asks).await
 }
 
 async fn sealed(host: &Host, making: &Making, value: &str) -> Result<Setting, String> {
@@ -539,6 +550,7 @@ impl Nodes {
             runs: target
                 .runs
                 .map(|(node, code)| (node.clone(), code.to_owned())),
+            reader: self.reader(),
             settings,
             lists,
             waits: self.voting.shown(),

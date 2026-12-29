@@ -308,8 +308,8 @@ fn windowed(
         (None, Some(window)) => Some(window.range),
         _ => asked.range(),
     };
-    let blocks =
-        shown.map(|range| design::quiet(say!(blocks_range, range = from_to(range)), theme));
+    let shown = shown.map(|range| say!(blocks_range, range = from_to(range)));
+    let shown = super::list::caption_line(shown.unwrap_or_default(), ladder, theme);
     let coming = health.is_coming().then(|| {
         design::top_bar("nodes-history-reading", say!(reading_block_history), theme)
             .motion(design::shows_if_it_lasts())
@@ -328,13 +328,6 @@ fn windowed(
         .flex_wrap()
         .gap(design::space::XS)
         .children(steps);
-    let controls = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::MD)
-        .children(blocks)
-        .child(steps);
     let block = design::section(theme)
         .id("nodes-health")
         .child(design::section_bar(
@@ -342,8 +335,9 @@ fn windowed(
                 "nodes-history-title",
                 design::row_title(say!(history), ladder, theme),
             ),
-            controls,
+            steps,
         ))
+        .child(shown)
         .children(coming);
     if let Some(refusal) = asked.refusal() {
         let why = say!(

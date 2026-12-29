@@ -84,10 +84,6 @@ pub(crate) fn update_first(programs: &[String]) -> String {
     say!(names_still_reads_files_in, names, count = programs.len())
 }
 
-pub(crate) fn refuses(does: &str) -> String {
-    say!(this_node_does_not_allow, does)
-}
-
 pub(crate) fn only_one(name: &str) -> String {
     say!(only_name_has_these_files, name)
 }
@@ -518,4 +514,8 @@ pub(crate) fn asks_from_here(network: &str) -> String {
 
 pub(crate) fn key(short: &str) -> String {
     say!(key_short, short)
+}
+
+pub(crate) fn fingerprint(fingerprint: &str) -> String {
+    say!(fingerprint_fingerprint, fingerprint)
 }
