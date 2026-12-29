@@ -22,6 +22,7 @@ GUIDE = ROOT / "crates/system/programs/README.md"
 BLOCK = re.compile(r"^```(sh|diff) run\n(.*?)^```$", re.M | re.S)
 NETWORK = "duckpond-725bcad1"
 BUILT = ((ROOT, ("pack", "release")), (ROOT / "examples", ("tally", "tally-program", "tally-describe", "tally-view")))
+INTERFACES = pathlib.PurePosixPath("crates/sdk/founding/interfaces")
 PACKED = ("tally-1.wasm", "tally-2.wasm")
 PACK = "../programs/tools/pack.sh "
 CARGO = os.environ.get("CARGO", "cargo")
@@ -126,9 +127,10 @@ def linked():
 
 
 # Of what lies in no crate, the page's commands read the build's files and the tools, never prose or a workflow.
+# Of a crate these builds leave out, `pack` reads the interfaces of the programs the page's view asks.
 def unread(path, crates):
     path = pathlib.PurePosixPath(path)
-    if path.name in ("Cargo.toml", "Cargo.lock"):
+    if path.name in ("Cargo.toml", "Cargo.lock") or path.is_relative_to(INTERFACES):
         return False
     crate = next((folder for folder in path.parents if folder in crates), None)
     if crate is None:

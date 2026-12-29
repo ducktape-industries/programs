@@ -138,6 +138,18 @@ fn a_view_that_asks_a_program_whose_interface_nobody_gave_is_not_packed() {
     }
 }
 
+#[test]
+fn an_interface_that_does_not_read_is_named_as_the_view_that_asks_it_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    asking(folder, &[ASKS_THE_TOWER]);
+    fs::write(folder.join("interfaces/tower.schema"), []).unwrap();
+    let refused = pack(folder, &[&RIDING[..], &OF_THE_BELLS, &BUILT].concat());
+    assert!(!refused.status.success());
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.contains("interfaces/tower.schema"), "{said}");
+}
+
 fn names(whole: &BorshSchemaContainer, of: &str) -> Vec<String> {
     match whole.get_definition(of) {
         Some(Definition::Enum { variants, .. }) => {

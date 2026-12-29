@@ -2,6 +2,7 @@
 //! view needs, for the code it is packed as to say (`program::asks`).
 use std::path::{Path, PathBuf};
 
+use borsh::schema::BorshSchemaContainer;
 use program::asks;
 use program::schema::{Calls, asks_by_trait_alone, part};
 
@@ -61,26 +62,28 @@ impl View<'_> {
             !is_its_own && !called.contains(&&asked.callee)
         });
         let each = others.map(|asked| {
-            let whole = interface(&self.recorded(&asked.program)?)?;
-            let part = part::asked(&whole.schema, &asked)?;
+            let whole = self.recorded(&asked.program)?;
+            let part = part::asked(&whole, &asked)?;
             Ok((asked.callee, borsh::to_vec(&part)?))
         });
         each.collect()
     }
 
-    fn recorded(&self, program: &str) -> Result<Vec<u8>> {
+    fn recorded(&self, program: &str) -> Result<BorshSchemaContainer> {
         let (namespace, name) = program.rsplit_once('/').unwrap_or(("", program));
         let file = format!("{name}.schema");
         let of_it = self.interfaces.iter();
         let of_it = of_it.filter(|interfaces| interfaces.namespace == namespace);
         let mut kept = of_it.map(|interfaces| interfaces.folder.join(&file));
-        match kept.find(|path| path.is_file()) {
-            Some(path) => read(&path),
-            None => Err(format!(
+        let Some(path) = kept.find(|path| path.is_file()) else {
+            return Err(format!(
                 "the view asks {program}, and nobody gave the interface it was built against: name the \
                  folder that holds it as {file} with --interfaces {namespace}=FOLDER"
             )
-            .into()),
-        }
+            .into());
+        };
+        let whole = interface(&read(&path)?);
+        let whole = whole.map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(whole.schema)
     }
 }
