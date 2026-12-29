@@ -127,8 +127,9 @@ impl Laid {
         self.stand.is_by_keys && self.stand.place == place
     }
 
-    pub(crate) fn is_walked(&self) -> bool {
-        self.stand.on.is_some() && !self.tasks.is_empty()
+    pub(crate) fn place_of(&self, task: u32) -> Option<usize> {
+        let is_it = |row: Option<&Rc<Row>>| row.is_some_and(|row| row.id == task);
+        (0..self.count()).find(|place| is_it(self.task(*place)))
     }
 
     pub(crate) fn stand_on(&mut self, place: usize, is_by_keys: bool) {

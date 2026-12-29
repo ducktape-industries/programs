@@ -6,6 +6,7 @@ use view::methods::{
 };
 use view::testing::applied;
 
+use super::unseen::holds_the_keys;
 use super::*;
 
 type Sends = Submit<::task::Task>;
@@ -292,6 +293,21 @@ fn a_refused_task_comes_back_with_its_title_wherever_the_reader_went() {
     });
     let titles: Vec<&str> = titles.collect();
     assert_eq!(titles, ["Book the ferry", "Book the ferry"]);
+}
+
+#[test]
+fn a_task_sent_by_enter_keeps_its_keys_until_it_lands_and_a_refused_one_has_them_again() {
+    let mut cx = seated(false);
+    cx.host().handle_or_hold::<Sends>(|_| None);
+    press(&mut cx, "tasks-new");
+    type_in(&mut cx, "task-new-title", "Book the ferry");
+    cx.simulate_submit("task-new-title");
+    cx.run_until_parked();
+    assert_eq!(holds_the_keys(&cx), Some("task-new-title"));
+    refuses(&cx, "no room for another");
+    cx.host().answer_held::<Sends>();
+    cx.run_until_parked();
+    assert_eq!(holds_the_keys(&cx), Some("task-new-title"));
 }
 
 #[test]

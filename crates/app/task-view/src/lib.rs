@@ -427,8 +427,8 @@ impl Tasks {
     }
 
     pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window, cx: &App) {
-        let is_walked = self.list().get().laid.is_walked();
-        let takes_them = is_walked && self.draws_the_list(cx);
+        let has_tasks = self.list().get().laid.count() > 0;
+        let takes_them = has_tasks && self.draws_the_list(cx);
         if takes_them {
             window.focus(ui::LIST);
         }

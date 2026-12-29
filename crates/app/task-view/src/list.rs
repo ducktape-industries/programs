@@ -114,6 +114,14 @@ pub(crate) struct List {
     pub(crate) now: Option<u64>,
     #[serde(skip)]
     hands: Option<Entity<Hands>>,
+    #[serde(skip)]
+    made: Option<Made>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Made {
+    pub(crate) task: u32,
+    pub(crate) brings_the_keys: bool,
 }
 
 impl List {
@@ -130,6 +138,7 @@ impl List {
         }
         self.faces = faces.clone();
         let before = std::mem::replace(&mut self.around, around);
+        self.made = (self.made).filter(|made| self.around.opened == Some(made.task));
         if before.account != self.around.account {
             self.list_yours(cx);
         }
@@ -155,11 +164,31 @@ impl List {
         cx.notify();
     }
 
-    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_labels(cx);
         self.settle_yours(cx);
         self.settle_the_day(cx);
         self.lay();
+        self.stand_on_the_made(window);
+    }
+
+    pub(crate) fn goes_on_from(&mut self, made: Made, cx: &mut Context<Self>) {
+        self.made = Some(made);
+        cx.notify();
+    }
+
+    fn stand_on_the_made(&mut self, window: &mut Window) {
+        let Some(made) = self.made else {
+            return;
+        };
+        let Some(place) = self.laid.place_of(made.task) else {
+            return;
+        };
+        self.made = None;
+        self.laid.stand_on(place, false);
+        if made.brings_the_keys {
+            window.focus(crate::ui::LIST);
+        }
     }
 
     pub(crate) fn shown(&self, section: Section, row: &Rc<Row>) -> Shown {
@@ -241,6 +270,7 @@ impl List {
     }
 
     pub(crate) fn walk_to(&mut self, place: usize, cx: &mut Context<Self>) {
+        self.made = None;
         self.laid.walk_to(place);
         cx.notify();
     }

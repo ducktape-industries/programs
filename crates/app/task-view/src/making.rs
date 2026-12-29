@@ -10,6 +10,7 @@ use view::wire::TextChange;
 use view::{Div, TextField};
 
 use crate::Tasks;
+use crate::list::Made;
 use crate::whom;
 
 const TITLE: &str = "task-new-title";
@@ -177,6 +178,7 @@ impl Tasks {
         cx.notify();
         if refused.is_some() {
             making.stands = Stands::Typed { refused };
+            making.pointed = false;
             return;
         }
         let opens = !making.is_aside();
@@ -192,6 +194,11 @@ impl Tasks {
                 }
                 if opens {
                     self.go(Some(task), None, cx);
+                    let made = Made {
+                        task,
+                        brings_the_keys: self.draws_the_list(cx),
+                    };
+                    (self.list().clone()).update(cx, |list, cx| list.goes_on_from(made, cx));
                 }
             }
             Err(unread) => {
@@ -223,7 +230,7 @@ pub(crate) fn page(
     let submit = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.create(cx));
     let typed = cx.listener(|view: &mut Tasks, _: &TextChange, _, cx| view.titled(cx));
     let title = Input::new(TITLE, &making.title, say!(what_should_be_done))
-        .disabled(making.is_sent())
+        .read_only(making.is_sent())
         .quiet()
         .on_change(typed)
         .on_submit(submit);

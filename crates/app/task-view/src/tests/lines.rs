@@ -1,6 +1,7 @@
 //! The list of a network with thousands of tasks: which rows a draw builds, where its reader stands
 //! as tasks come and go and a page is read on, and what the arrows walk.
 use super::list::comes_in;
+use super::making::takes_as;
 use super::unseen::{holds_the_keys, is_met, keys};
 use super::*;
 
@@ -192,4 +193,45 @@ fn a_task_two_sections_hold_until_one_is_read_again_stands_in_both() {
     becomes(&mut cx, held);
     assert!(drawn(&cx, "active").contains(&FIRST));
     assert!(drawn(&cx, "waiting").contains(&FIRST));
+}
+
+fn listed_to_a_person(held: Held) -> TestAppContext {
+    let mut cx = listing(held, false);
+    cx.simulate_resize(1600., 900.);
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "example#0a1b2c3d".into(),
+        account: Some(15),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn a_task_made_by_enter_takes_the_list_with_it_and_the_arrows_go_on_from_it() {
+    let mut cx = listed_to_a_person(Held::of(3, 1));
+    let made = FIRST + 9;
+    takes_as(&cx, made);
+    cx.simulate_click("tasks-new");
+    cx.run_until_parked();
+    cx.simulate_input("task-new-title", "Book the ferry");
+    cx.simulate_submit("task-new-title");
+    cx.run_until_parked();
+    let mut held = Held::of(3, 1);
+    held.active.insert(1, made);
+    becomes(&mut cx, held);
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
+    assert!(is_met(&cx, &format!("task-{made}")));
+    keys(&mut cx, "tasks-list", &["down"]);
+    assert!(is_met(&cx, &format!("task-{}", FIRST + 1)));
+}
+
+#[test]
+fn a_new_task_let_go_gives_the_keys_to_a_list_no_arrow_has_walked() {
+    let mut cx = listed_to_a_person(Held::of(3, 1));
+    cx.simulate_click("tasks-new");
+    cx.run_until_parked();
+    cx.simulate_click("task-new-cancel");
+    cx.run_until_parked();
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
 }
