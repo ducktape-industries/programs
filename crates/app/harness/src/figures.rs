@@ -73,6 +73,7 @@ impl Figures for Harness {
         let failed = Tongue::each(&PACK, || (say!(failed), say!(failed_means)));
         let written = Tongue::each(&PACK, || (say!(tokens_out), say!(tokens_out_means)));
         let read = Tongue::each(&PACK, || (say!(tokens_in), say!(tokens_in_means)));
+        let kept = Tongue::each(&PACK, || (say!(tokens_kept), say!(tokens_kept_means)));
         let cached = Tongue::each(&PACK, || (say!(tokens_cached), say!(tokens_cached_means)));
         vec![
             at_work(),
@@ -81,6 +82,7 @@ impl Figures for Harness {
             how_long_an_answer_takes(),
             of_a_model("tokens-out", "usage/output", written),
             of_a_model("tokens-in", "usage/input", read),
+            of_a_model("tokens-kept", "usage/cache_write", kept),
             of_a_model("tokens-cached", "usage/cache_read", cached),
         ]
     }

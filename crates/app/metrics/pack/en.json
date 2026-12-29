@@ -11,7 +11,7 @@
     "block_time": "Time in blocks",
     "block_time_means": "How long blocks worked on each program. The more one takes, the longer everything else waits.",
     "blocks_a_minute": "Blocks a minute",
-    "blocks_a_minute_means": "How many blocks the network made each minute, by its computers' own clocks. Everything people and agents do waits for the next one.",
+    "blocks_a_minute_means": "How many blocks the network made each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
     "disk_free": "Free disk",
     "disk_free_means": "What is free on the disk a computer keeps the network's files on.",
     "links": "Connections",

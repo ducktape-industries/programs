@@ -44,12 +44,20 @@
     "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 둔 것입니다. 훨씬 쌉니다."
   ],
   "tokens_in": [
-    "Tokens read in full",
-    "새로 읽은 토큰"
+    "Tokens read and not kept",
+    "읽고 보관하지 않은 토큰"
   ],
   "tokens_in_means": [
-    "Tokens each model read that its provider had not kept from an earlier ask.",
-    "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 두지 않은 것입니다."
+    "Tokens each model read that its provider neither had kept from an earlier ask nor kept for a later one.",
+    "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 둔 것도 아니고 다음 물음에 쓰려고 보관하지도 않은 것입니다."
+  ],
+  "tokens_kept": [
+    "Tokens read and kept",
+    "읽고 보관한 토큰"
+  ],
+  "tokens_kept_means": [
+    "Tokens each model read that its provider kept for a later ask, which cost somewhat more.",
+    "모델마다 읽은 토큰 가운데, 제공자가 다음 물음에 쓰려고 보관한 것입니다. 조금 더 비쌉니다."
   ],
   "tokens_out": [
     "Tokens written",

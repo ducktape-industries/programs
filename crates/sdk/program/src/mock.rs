@@ -917,14 +917,11 @@ impl MockHost {
 }
 
 fn served_to_a_placed_run(op: &HostOp) -> bool {
-    matches!(
-        op,
-        HostOp::Output(_)
-            | HostOp::Query { .. }
-            | HostOp::Crypto(_)
-            | HostOp::BlobGet(_)
-            | HostOp::Await { .. }
-    )
+    match op {
+        HostOp::Query { request, .. } => abi::decode::<abi::Scan>(request).is_ok(),
+        HostOp::Output(_) | HostOp::Crypto(_) | HostOp::BlobGet(_) | HostOp::Await { .. } => true,
+        _ => false,
+    }
 }
 
 impl MockState {
@@ -1140,6 +1137,12 @@ mod tests {
         }));
         assert!(refused(HostOp::Client));
         assert!(refused(HostOp::Get(b"k".to_vec())));
+        let asks = |request: Vec<u8>| HostOp::Query {
+            program: "shop".into(),
+            request,
+        };
+        assert!(refused(asks(abi::encode(&"what it answers to a query"))));
+        assert!(!refused(asks(abi::encode(&abi::Scan::range("k", None)))));
         assert!(!refused(HostOp::BlobGet(id)));
         assert!(!refused(HostOp::Crypto(CryptoOp::Sha256(Vec::new()))));
     }

@@ -11,8 +11,10 @@
     "models": "AI models",
     "tokens_cached": "Tokens read from cache",
     "tokens_cached_means": "Tokens each model read that its provider had kept from an earlier ask, which cost far less.",
-    "tokens_in": "Tokens read in full",
-    "tokens_in_means": "Tokens each model read that its provider had not kept from an earlier ask.",
+    "tokens_in": "Tokens read and not kept",
+    "tokens_in_means": "Tokens each model read that its provider neither had kept from an earlier ask nor kept for a later one.",
+    "tokens_kept": "Tokens read and kept",
+    "tokens_kept_means": "Tokens each model read that its provider kept for a later ask, which cost somewhat more.",
     "tokens_out": "Tokens written",
     "tokens_out_means": "Tokens each model wrote in its answers."
   },

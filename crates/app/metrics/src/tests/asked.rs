@@ -235,7 +235,7 @@ fn a_source_that_went_silent_says_for_how_long() {
     let figure = &world.defines(waiting(true));
     let tell = tells(&[(None, None, Counted::DiskFree, 70)]);
     world.submit(HERE, &tell).unwrap();
-    let here = abi::hex(HERE);
+    let here = abi::hex(NODE_HERE);
     let unread = |rounds: u64| Some(rounds * EVERY * 1_000);
     world.rounds(1);
     let read = [(figure.clone(), unread(1)), (here.clone(), unread(1))];

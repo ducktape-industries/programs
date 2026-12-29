@@ -168,7 +168,7 @@ For the network and its computers:
 
 | figure | of | what it says |
 |---|---|---|
-| `blocks-a-minute` | the network | by the nodes' own clocks |
+| `blocks-a-minute` | the network | by the clock of one of its computers |
 | `signed-behind` | each validator | how many blocks its signature is behind the newest |
 | `work-a-block`, `behind-now` | each computer | how long its node works on a block, and how old its newest one is |
 | `blobs-kept`, `blobs-to-free`, `disk-free` | each computer | what files and code take there, what nobody uses any more, what is left |
@@ -178,7 +178,8 @@ For the network and its computers:
 | `unread-for` | each source | how long ago it was read last |
 
 A thing of a program is written with a space: `acme/orders place_order` is the op `place_order` of
-`acme/orders`. A computer is its key in hex.
+`acme/orders`. A computer is the key it is a member of the network with, in hex: its node's, or its halo's
+where it runs no node.
 
 The `subscriptions` program says figures of its own that hold for any program that announces how what was
 asked of it goes: how many things were asked of it, done, could not be done and were taken back.
@@ -187,7 +188,8 @@ A new network has all of these from its first five minutes. What the computers c
 that metrics is placed on and that is a member of the network, which every node of a new network is. On a
 network that added metrics later, the Software page offers to run it on your node, and so does a computer's own
 page. A computer that is no member, such as somebody's laptop, tells nothing: its silence would tell everybody
-when it is off.
+when it is off. A member that runs only a halo tells what that did, and what every node counts alike where no
+other computer tells it.
 
 An older node or halo does not count all of it yet. What it does not count is not there, and nothing says 0
 in its place.
@@ -222,8 +224,16 @@ A figure is counted where it is known, and metrics only keeps it.
 - **The computers** tell theirs with `Tell`, from metrics' own code placed there (`src/halo.rs`). It asks its
   node for `/v1/health` with the lists it needs (`health.counted`) and its halo for what that did
   (`halo.counted`), and takes a refusal of either for the answer of an older build, which it then asks for
-  what every build answers. It needs only `Submit`. `Tell` asks the validators' role whether the sender is a
+  what every build answers. It needs only `Submit`. `Tell` asks the validators' role whether the computer is a
   member, since what a computer says of itself its owner can change.
+- **Which computer tells** (`Computer` in `src/told.rs`) is asked of the halo role. A computer that keeps the
+  chain has two keys: its node is the member, and placed code runs and signs under the key of the halo beside it.
+  Both sides ask `Beside` for the node of the key that signs, and name the computer by that; a key with no node
+  beside it names a halo alone.
+- **Which node answered** is said in its health (`node`), since a halo asks whichever node it is linked with. What
+  that node counted of itself is told only where it is the node of the computer that tells (`src/halo/health.rs`);
+  what every node counts alike is told whichever answered. Of a node from before health named it nothing of its own
+  is told: the queries it answered, its blobs, its open requests, how long it works on a block.
 - **A program's answer** is read by the schema its running code carries (`src/asked.rs`, `src/place.rs`), as
   `network_query` reads it. So metrics names no other program anywhere in its code, and a figure goes on for
   as long as its place is there, whatever else the program changed.
@@ -237,8 +247,8 @@ Everything a computer tells is a total since it began to count, which it says be
 the contract says how the totals of several come together: `Its` is each computer's own; `Everyones` are parts
 of a whole, such as the queries each node answered, and are added up; `AnyOnes` are the same on every node,
 since every node runs the same blocks, so one tells them (`leads`) and another takes over once that one missed
-a round. A computer leads by telling them: one that has no node never does, nor one that held them back because
-another led as it looked, since its silence would read as a count that began anew.
+a round. A computer leads by telling them: one that held them back because another led as it looked does not,
+since its silence would read as a count that began anew.
 
 A placement tells only what is new, because an op's body stays in its block for good. A program of which
 nothing is new is named with no counts, which says that all of it stands as it did.
@@ -267,10 +277,11 @@ rows however long the time is, and a mean over a day is the sum of that day over
 means.
 
 What came since a teller said something last is told by two things, who it is and when its count `began`. The
-same count goes on, and what came is the difference. A count begun anew, as after a restart, came whole since
-then. Another teller, or the first one, has nothing to go on from: its first reading adds nothing, and the
-time before it is a gap. For a figure made of an answer nobody says when a count began, so one whose total fell
-goes on as if another teller had taken over, and says so in `trouble`.
+same count goes on, and what came is the difference. A count begun anew after that, as by a restart, came whole
+since then. Another teller, or the first one, has nothing to go on from: its first reading adds nothing, and the
+time before it is a gap. So it is with a count that began before what was told last, which is another node's: the
+halo asks that one now, and its total holds what was told already. For a figure made of an answer nobody says when
+a count began, so one whose total fell goes on as if another teller had taken over, and says so in `trouble`.
 
 Each row begins with how many rounds were read until then, by which a span that was read in part is told from
 one that was read whole.

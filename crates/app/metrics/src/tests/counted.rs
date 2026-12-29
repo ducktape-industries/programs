@@ -32,7 +32,7 @@ fn what_every_node_counts_alike_is_counted_once_and_the_rest_together() {
     let queries = Counted::Queries.name();
     assert_eq!(world.newest(queries), all(&[(SHOP, Some(5))]));
     let free = Counted::DiskFree.name();
-    let (here, there) = (abi::hex(HERE), abi::hex(THERE));
+    let (here, there) = (abi::hex(NODE_HERE), abi::hex(NODE_THERE));
     assert_eq!(world.newest(free), [(here, Some(60)), (there, Some(40))]);
 }
 
@@ -133,18 +133,35 @@ fn a_computer_that_started_again_adds_what_it_counted_since() {
 }
 
 #[test]
-fn a_halo_without_a_node_never_tells_what_nodes_count() {
+fn one_that_tells_nothing_of_what_all_count_does_not_lead() {
     let world = network();
     let runs = |total| tells(&[(OF, None, Counted::PlacedRuns, total)]);
     let tells = |key: &[u8], op: &Op| world.submit(key, op).unwrap();
-    tells(HERE, &runs(5));
+    tells(ALONE, &runs(5));
     tells(THERE, &told(400, 0, 1));
     world.rounds(1);
-    tells(HERE, &runs(8));
+    tells(ALONE, &runs(8));
     tells(THERE, &told(410, 0, 1));
     assert_eq!(world.newest(Counted::Ops.name()), [(placing(), Some(10))]);
     let placed = Counted::PlacedRuns.name();
     assert_eq!(world.newest(placed), all(&[(SHOP, Some(3))]));
+}
+
+#[test]
+fn a_total_that_began_before_the_last_one_told_is_another_nodes_and_counts_from_there() {
+    let world = network();
+    let ops = Counted::Ops.name();
+    let since = |began, placed| {
+        let tell = tells_since(began, &[(OF, PLACE, Counted::Ops, placed)]);
+        world.submit(HERE, &tell).unwrap();
+    };
+    for (began, placed) in [(DAY, 1_000), (DAY, 1_010), (HOUR, 500), (HOUR, 507)] {
+        since(START - began, placed);
+        world.rounds(1);
+    }
+    let last = world.now() - EVERY;
+    let line = world.line(ops, &placing(), last - 3 * EVERY, last, EVERY);
+    assert_eq!(line, [Some(10), None, Some(7)]);
 }
 
 #[test]
@@ -169,9 +186,14 @@ fn what_stands_still_is_none_came_and_what_was_not_told_is_no_value() {
             per: None,
         }],
     };
+    let itself = Told::itself(vec![Count {
+        of: Counted::OpenAsks,
+        total: 1,
+        per: None,
+    }]);
     let node = Some(Counts {
         began: START,
-        told: vec![signed, still],
+        told: vec![itself, signed, still],
     });
     tells_of(&Op::Tell { node, halo: None });
     let ops = Counted::Ops.name();

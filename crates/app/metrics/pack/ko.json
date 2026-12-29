@@ -44,8 +44,8 @@
     "블록 속도"
   ],
   "blocks_a_minute_means": [
-    "How many blocks the network made each minute, by its computers' own clocks. Everything people and agents do waits for the next one.",
-    "1분에 만들어진 블록 수입니다. 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 블록을 기다립니다."
+    "How many blocks the network made each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
+    "1분에 만들어진 블록 수입니다. 한 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 블록을 기다립니다."
   ],
   "disk_free": [
     "Free disk",

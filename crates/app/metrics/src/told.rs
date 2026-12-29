@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
+use halo_contract::{Query as Halo, Reply as FromHalo};
 use valset_contract::{Query as Valset, Reply as FromValset};
 
 use crate::shelf::{self, Reading, Shelf, Teller, read_as, slot_at};
@@ -12,10 +13,35 @@ use crate::{
     Count, Counted, Counter, Counts, Told, Whose, Work, part_of, program_in, telling, work,
 };
 
-pub(crate) fn is_a_member(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let asked = Valset::Membership { key: node.to_vec() };
-    match ctx.query(validators, &asked)? {
+/// A computer by the key it is a member of the network with. Placed code runs and signs under the key of
+/// its halo, and a computer that keeps the chain is a member with that of the node beside it.
+pub(crate) struct Computer(pub(crate) Vec<u8>);
+
+impl Computer {
+    pub(crate) fn of(halo: &[u8], node: Option<Vec<u8>>) -> Self {
+        Self(node.unwrap_or_else(|| halo.to_vec()))
+    }
+}
+
+pub(crate) fn beside_asked(key: &[u8]) -> Halo {
+    Halo::Beside { key: key.to_vec() }
+}
+
+pub(crate) fn beside_told(answer: FromHalo) -> Result<Option<Vec<u8>>, Error> {
+    match answer {
+        FromHalo::Beside(other) => Ok(other),
+        _ => Err(wrong_state(
+            "the halo role answered Beside with another reply",
+        )),
+    }
+}
+
+pub(crate) fn member_asked(Computer(key): &Computer) -> Valset {
+    Valset::Membership { key: key.clone() }
+}
+
+pub(crate) fn member_told(answer: FromValset) -> Result<bool, Error> {
+    match answer {
         FromValset::Membership(held) => Ok(held.is_some()),
         _ => Err(wrong_state(
             "the validators role answered Membership with another reply",
@@ -23,8 +49,24 @@ pub(crate) fn is_a_member(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
     }
 }
 
-pub(crate) fn tells(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    Ok(halo_queue::placed_on(ctx, node)?.is_some() && is_a_member(ctx, node)?)
+fn beside(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    beside_told(ctx.query(halo, &beside_asked(key))?)
+}
+
+fn computer(ctx: &QueryCtx, halo: &[u8]) -> Result<Option<Computer>, Error> {
+    if halo_queue::placed_on(ctx, halo)?.is_none() {
+        return Ok(None);
+    }
+    let computer = Computer::of(halo, beside(ctx, halo)?);
+    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let is_member = member_told(ctx.query(validators, &member_asked(&computer))?)?;
+    Ok(is_member.then_some(computer))
+}
+
+pub(crate) fn tells(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
+    let halo = beside(ctx, key)?.unwrap_or_else(|| key.to_vec());
+    Ok(computer(ctx, &halo)?.is_some())
 }
 
 pub(crate) fn thing_of(told: &Told, counted: Counted, by: &str) -> String {
@@ -63,31 +105,44 @@ fn tells_of_another(counts: &Counts) -> bool {
     counts.told.iter().any(is_of_another)
 }
 
-fn tells_for_all(node: &Counts) -> bool {
-    let mut counts = node.told.iter().flat_map(|told| &told.counts);
-    counts.any(|count| count.of.whose() == Whose::AnyOnes)
+fn says(told: &[Told], is_meant: impl Fn(Whose) -> bool) -> bool {
+    let mut counts = told.iter().flat_map(|told| &told.counts);
+    counts.any(|count| is_meant(count.of.whose()))
+}
+
+fn taken(told: &[Told], leads: bool) -> Vec<Whose> {
+    let mut taken = Vec::new();
+    if says(told, |whose| whose != Whose::AnyOnes) {
+        taken.extend([Whose::Its, Whose::Everyones]);
+    }
+    if leads {
+        taken.push(Whose::AnyOnes);
+    }
+    taken
 }
 
 fn by_shelf<'a>(
     told: &'a [Told],
     counter: Counter,
     by: &'a str,
-    leads: bool,
+    taken: &[Whose],
     now: u64,
 ) -> BTreeMap<Shelf<'a>, Vec<Reading>> {
     let mut shelves: BTreeMap<Shelf, Vec<Reading>> = BTreeMap::new();
     for told in told {
         if let Some(program) = &told.program {
-            shelves
-                .entry(Shelf::Together(program, counter))
-                .or_default();
-            if leads {
+            if taken.contains(&Whose::Everyones) {
+                shelves
+                    .entry(Shelf::Together(program, counter))
+                    .or_default();
+            }
+            if taken.contains(&Whose::AnyOnes) {
                 shelves.entry(Shelf::Alike(program)).or_default();
             }
         }
         for count in &told.counts {
-            let is_anothers = (count.of.whose() == Whose::AnyOnes) & !leads;
-            if is_anothers | (count.of.counter() != counter) {
+            let is_taken = taken.contains(&count.of.whose());
+            if !(is_taken & (count.of.counter() == counter)) {
                 continue;
             }
             let reading = Reading {
@@ -102,22 +157,20 @@ fn by_shelf<'a>(
     shelves
 }
 
-fn words_read(counter: Counter, leads: bool) -> impl Iterator<Item = String> {
-    let its = Counted::ALL.iter().filter(move |counted| {
-        let is_anothers = (counted.whose() == Whose::AnyOnes) & !leads;
-        (counted.counter() == counter) & !is_anothers
-    });
-    its.map(|counted| counted.name().to_owned())
+fn words_read(counter: Counter, taken: &[Whose]) -> impl Iterator<Item = String> {
+    let read = Counted::ALL
+        .iter()
+        .filter(move |counted| (counted.counter() == counter) & taken.contains(&counted.whose()));
+    read.map(|counted| counted.name().to_owned())
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, node: Option<Counts>, halo: Option<Counts>) -> Result<(), Error> {
     let env = ctx.env();
-    let key = env.signer()?;
-    if !tells(ctx, &key)? {
+    let Some(Computer(key)) = computer(ctx, &env.signer()?)? else {
         return Err(unauthorized(
             "only a member computer of the network that metrics is placed on tells what it counted, through metrics' own code there",
         ));
-    }
+    };
     let of_another = [&node, &halo].map(|counts| counts.as_ref().is_some_and(tells_of_another));
     if of_another.contains(&true) {
         return Err(invalid(
@@ -125,7 +178,9 @@ pub(crate) fn tell(ctx: &ExecCtx, node: Option<Counts>, halo: Option<Counts>) ->
         ));
     }
     let slot = slot_at(env.time);
-    let tells_for_all = node.as_ref().is_some_and(tells_for_all);
+    let tells_for_all = node
+        .as_ref()
+        .is_some_and(|node| says(&node.told, |whose| whose == Whose::AnyOnes));
     let leads = tells_for_all & leads(LEADS.get(ctx)?.as_ref(), &key, slot);
     if leads {
         LEADS.put(ctx, &(key.clone(), slot));
@@ -137,13 +192,13 @@ pub(crate) fn tell(ctx: &ExecCtx, node: Option<Counts>, halo: Option<Counts>) ->
             continue;
         };
         let teller = Teller { by: &key, began };
-        let leads = leads & (counter == Counter::Node);
+        let taken = taken(&told, leads & (counter == Counter::Node));
         let mut is_kept = false;
-        for (shelf, readings) in by_shelf(&told, counter, &by, leads, env.time) {
+        for (shelf, readings) in by_shelf(&told, counter, &by, &taken, env.time) {
             is_kept |= shelf::keep(ctx, shelf, teller, readings)?;
         }
         if is_kept {
-            read.extend(words_read(counter, leads));
+            read.extend(words_read(counter, &taken));
         }
     }
     telling::read(ctx, &read.into_iter().collect::<Vec<_>>())

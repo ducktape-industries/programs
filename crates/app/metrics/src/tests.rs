@@ -7,6 +7,7 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
     QueryCtx, Scheme, blob_id, code, interface_code,
 };
+use abi::role::halo::Placement;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use ownership_contract::{Op as Owning, Party};
 use programs_contract::{Change, Entry, Landed, PageRows, Running};
@@ -18,15 +19,19 @@ mod asked;
 mod counted;
 mod heard;
 mod own;
+mod placed;
 
 const SHOP: &str = "acme/orders";
 const HALOS: &str = "halo";
 const OWNER: &[u8] = b"owner-key";
 const MAKER: &[u8] = b"maker-key";
 const OTHER: &[u8] = b"other-key";
-const HERE: &[u8] = b"computer-1";
-const THERE: &[u8] = b"computer-2";
-const LAPTOP: &[u8] = b"computer-3";
+const HERE: &[u8] = b"halo-1";
+const THERE: &[u8] = b"halo-2";
+const LAPTOP: &[u8] = b"halo-3";
+const ALONE: &[u8] = b"halo-4";
+const NODE_HERE: &[u8] = b"node-1";
+const NODE_THERE: &[u8] = b"node-2";
 const START: u64 = 1_800_000_000_000;
 const CODE_KIND: &str = "program";
 const BLOCKS_A_ROUND: u64 = 12;
@@ -215,7 +220,7 @@ impl Program for Validators {
     fn query(_: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
         match asked {
             valset_contract::Query::Membership { key } => {
-                let is_one = [HERE, THERE].contains(&key.as_slice());
+                let is_one = [NODE_HERE, NODE_THERE, ALONE].contains(&key.as_slice());
                 let member = valset_contract::Membership {
                     key,
                     address: None,
@@ -234,7 +239,8 @@ impl Program for Validators {
     }
 }
 
-/// The computers metrics is placed on, one account's: two members of the network, and a laptop.
+/// The halos metrics is placed on, one account's: two beside a node that is a member of the network, one
+/// that is a member itself, and a laptop's.
 struct Halos;
 
 impl Program for Halos {
@@ -244,7 +250,7 @@ impl Program for Halos {
     type Reply = halo_contract::Reply;
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        let is_one = |node: &[u8]| [HERE, THERE, LAPTOP].contains(&node);
+        let is_one = |node: &[u8]| [HERE, THERE, LAPTOP, ALONE].contains(&node);
         match asked {
             halo_contract::Query::Node { key } => {
                 let node = is_one(&key).then_some(halo_contract::Node {
@@ -256,20 +262,33 @@ impl Program for Halos {
                 Ok(halo_contract::Reply::Node(node))
             }
             halo_contract::Query::SlotOf { program, node } => {
-                let slot = abi::role::halo::Placement {
-                    id: 1,
-                    node: node.clone(),
-                    program,
-                    code: blob_id(HashKind::Sha256, CODE_KIND, b"code")?,
-                    grants: Vec::new(),
-                    folder: None,
-                    by: 1,
-                    since: ctx.env().height,
-                };
+                let slot = slot_of(program, &node, ctx.env().height);
                 Ok(halo_contract::Reply::SlotOf(is_one(&node).then_some(slot)))
+            }
+            halo_contract::Query::Beside { key } => {
+                let pairs = [(HERE, NODE_HERE), (THERE, NODE_THERE)];
+                let other = pairs.into_iter().find_map(|(halo, node)| match key {
+                    _ if key == halo => Some(node),
+                    _ if key == node => Some(halo),
+                    _ => None,
+                });
+                Ok(halo_contract::Reply::Beside(other.map(<[u8]>::to_vec)))
             }
             other => panic!("metrics asks halo nothing else: {other:?}"),
         }
+    }
+}
+
+fn slot_of(program: String, halo: &[u8], since: u64) -> Placement {
+    Placement {
+        id: 1,
+        node: halo.to_vec(),
+        program,
+        code: blob_id(HashKind::Sha256, CODE_KIND, b"code").unwrap(),
+        grants: Vec::new(),
+        folder: None,
+        by: 1,
+        since,
     }
 }
 

@@ -13,8 +13,8 @@ type Source = (String, Slot);
 fn computers(ctx: &QueryCtx) -> Result<Vec<Source>, Error> {
     let mut computers = Vec::new();
     for (computer, last) in shelf::computers(ctx)? {
-        let node = abi::unhex(&computer).unwrap_or_default();
-        if told::tells(ctx, &node)? {
+        let key = abi::unhex(&computer).unwrap_or_default();
+        if told::tells(ctx, &key)? {
             computers.push((computer, last));
         }
     }

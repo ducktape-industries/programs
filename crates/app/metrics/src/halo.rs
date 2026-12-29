@@ -13,18 +13,21 @@ use abi::open::Open;
 use abi::role::halo::http::Response;
 use abi::role::halo::{
     Event, FollowAsk, HALO_COUNTED, HEALTH, HEALTH_COUNTED, HaloCounted, Heads, HealthAsk,
-    HealthCounted, PLACEMENT, Placement, SUBMIT,
+    HealthCounted, PLACEMENT, Placement, QUERY, QueryAsk, SUBMIT,
 };
-use borsh::BorshDeserialize;
+use abi::role::{HALO, VALIDATORS};
+use borsh::{BorshDeserialize, BorshSerialize};
 use program::kernel::error_from;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, code, wrong_state};
 
 use crate::shelf::{LastSaid, Teller, read_as, said_from_here, slot_at};
 use crate::state::{LEADS, ROUND};
-use crate::told::{is_a_member, leads, shelf_of, thing_of};
+use crate::told::{
+    Computer, beside_asked, beside_told, leads, member_asked, member_told, shelf_of, thing_of,
+};
 use crate::{Count, Counted, Counts, Op, Takes, Told, Whose, Work};
 
-const ROUNDS: u32 = 0;
+pub(crate) const ROUNDS: u32 = 0;
 const LISTS: [&str; 4] = ["runs", "tables", "queries", "stored"];
 const ANSWERED: u16 = 200;
 
@@ -91,6 +94,26 @@ async fn asked_where_known<T: BorshDeserialize>(
     }
 }
 
+async fn answered<T: BorshDeserialize>(
+    ctx: &Ctx,
+    role: &str,
+    query: &impl BorshSerialize,
+) -> Result<T, Error> {
+    let ask = QueryAsk {
+        program: ctx.env().role(role)?.clone(),
+        query: abi::encode(query),
+    };
+    asked(ctx, QUERY, abi::encode(&ask)).await
+}
+
+async fn computer(ctx: &Ctx) -> Result<Option<Computer>, Error> {
+    let Placement { node: halo, .. } = asked(ctx, PLACEMENT, Vec::new()).await?;
+    let node = beside_told(answered(ctx, HALO, &beside_asked(&halo)).await?)?;
+    let computer = Computer::of(&halo, node);
+    let is_member = member_told(answered(ctx, VALIDATORS, &member_asked(&computer)).await?)?;
+    Ok(is_member.then_some(computer))
+}
+
 async fn health(ctx: &Ctx) -> Result<Vec<u8>, Error> {
     let ask = HealthCounted {
         since: None,
@@ -107,15 +130,17 @@ async fn health(ctx: &Ctx) -> Result<Vec<u8>, Error> {
 }
 
 async fn tell(ctx: &Ctx) -> Result<(), Error> {
-    let Placement { node: here, .. } = asked(ctx, PLACEMENT, Vec::new()).await?;
-    if !is_a_member(ctx, &here)? {
+    let Some(Computer(key)) = computer(ctx).await? else {
         return Ok(());
-    }
-    let node = health::counted(&health(ctx).await?, &abi::hex(&here))
-        .map_err(|why| wrong_state(format!("the node's health does not read: {why}")))?;
+    };
+    let node = health::counted(&health(ctx).await?, &key)
+        .map_err(|why| wrong_state(format!("a node's health does not read: {why}")))?;
     let halo: Option<Open<HaloCounted>> = asked_where_known(ctx, HALO_COUNTED, Vec::new()).await?;
     let halo = halo.and_then(|halo| halo.read()).map(counted::counted);
-    let news = |counts: Option<Counts>| counts.map(|counts| news(ctx, &here, counts)).transpose();
+    let news = |counts: Option<Counts>| match counts {
+        Some(counts) => news(ctx, &key, counts),
+        None => Ok(None),
+    };
     let (node, halo) = (news(node)?, news(halo)?);
     if node.is_none() & halo.is_none() {
         return Ok(());
@@ -147,7 +172,7 @@ fn of(program: ProgramId, part: Option<String>, counts: Vec<Count>) -> Told {
     }
 }
 
-fn news(ctx: &QueryCtx, here: &[u8], counts: Counts) -> Result<Counts, Error> {
+fn news(ctx: &QueryCtx, here: &[u8], counts: Counts) -> Result<Option<Counts>, Error> {
     let Counts { began, told } = counts;
     let leader = LEADS.row_of(ctx, &ctx.env().program)?;
     let leads = leads(leader.as_ref(), here, slot_at(ctx.env().time));
@@ -187,11 +212,14 @@ fn news(ctx: &QueryCtx, here: &[u8], counts: Counts) -> Result<Counts, Error> {
             news.push(Told { counts, ..told });
         }
     }
+    if news.is_empty() {
+        return Ok(None);
+    }
     let unchanged = unchanged.into_iter().filter(|(_, is_all)| *is_all);
     news.extend(unchanged.map(|(program, _)| Told {
         program: Some(program),
         part: None,
         counts: Vec::new(),
     }));
-    Ok(Counts { began, told: news })
+    Ok(Some(Counts { began, told: news }))
 }

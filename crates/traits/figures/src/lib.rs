@@ -182,10 +182,15 @@ pub fn answer<F: Figures>(_: &QueryCtx, query: Query) -> Result<Reply, Error> {
     }
 }
 
+fn is_from_before_traits(refused: &Error) -> bool {
+    refused.code == code::INVALID_INPUT
+}
+
 pub fn figures_of(ctx: &QueryCtx, program: ProgramId) -> Result<Vec<Own>, Error> {
     match ask_of::<Op>(ctx, program, &Query::Figures) {
         Ok(Reply::Figures(figures)) => Ok(figures.iter().filter_map(Open::read).collect()),
         Err(refused) if refused.code == code::UNSUPPORTED => Ok(Vec::new()),
+        Err(refused) if is_from_before_traits(&refused) => Ok(Vec::new()),
         Err(refused) => Err(refused),
     }
 }

@@ -62,7 +62,7 @@ macro_rules! counted {
 }
 
 counted! {
-    0 BlockPace "blocks-a-minute" Count Mean Node Everyones "Blocks a minute, by the nodes' own clocks: heights times 60000, for each ms."
+    0 BlockPace "blocks-a-minute" Count Mean Node AnyOnes "Blocks a minute, by the clock of the node that tells it: heights times 60000, for each ms."
     1 BlockBehind "behind-now" Microseconds Standing Node Its "How long ago the newest block its node has was made."
     2 BlockWork "work-a-block" Microseconds Mean Node Its "How long its node works on a block."
     3 SignedBehind "signed-behind" Count Standing Node AnyOnes "How many blocks a validator's signature is behind the newest."

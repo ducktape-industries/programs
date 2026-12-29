@@ -206,10 +206,15 @@ struct After {
 
 impl After {
     fn of(said: Option<&Said>, teller: Teller, places: &[Place], now: u64) -> After {
-        let nothing = || vec![Total::default(); places.len()];
-        let Some(said) = said.filter(|said| said.by == teller.by) else {
+        let nothing = vec![Total::default(); places.len()];
+        let began = slot_at(teller.began);
+        let is_after = |said: &&Said| {
+            let began_since = began >= said.slot;
+            (said.by == teller.by) & (goes_on(said, teller) | began_since)
+        };
+        let Some(said) = said.filter(is_after) else {
             return After {
-                said: nothing(),
+                said: nothing,
                 is_known: false,
                 covers: 0,
             };
@@ -224,7 +229,7 @@ impl After {
         }
         let counted = slot_at(now.saturating_sub(teller.began)).saturating_add(1);
         After {
-            said: nothing(),
+            said: nothing,
             is_known: true,
             covers: covers.min(counted),
         }

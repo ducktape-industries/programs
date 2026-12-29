@@ -1,15 +1,17 @@
-//! What a node says it counted, as metrics tells it. What an older node does not say yet is not told,
-//! and a node of somebody else's is not told of at all.
+//! What a node says it counted, as metrics tells it. A halo asks whichever node it is linked with, so
+//! what a node counted of itself is told only where it names itself as the one of this computer; what an
+//! older node does not say is not told.
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
 use super::{count, mean, of};
-use crate::{Count, Counted, Counts, MINUTE, Told};
+use crate::{Count, Counted, Counts, MINUTE, Told, Whose};
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Health {
+    node: String,
     now_ms: u64,
     build: Build,
     tip: Tip,
@@ -144,12 +146,12 @@ struct Requests {
     open: u64,
 }
 
-pub(super) fn counted(health: &[u8], me: &str) -> Result<Option<Counts>, serde_json::Error> {
+pub(super) fn counted(health: &[u8], computer: &[u8]) -> Result<Option<Counts>, serde_json::Error> {
     let health: Health = serde_json::from_slice(health)?;
-    let is_mine = health.members.iter().any(|member| member.key == me);
-    let Some(began) = health.build.started_ms.filter(|_| is_mine) else {
+    let Some(began) = health.build.started_ms else {
         return Ok(None);
     };
+    let is_of_here = health.node == abi::hex(computer);
     let mut told = vec![itself(&health, began)];
     told.extend(signatures(&health));
     let Health {
@@ -173,7 +175,15 @@ pub(super) fn counted(health: &[u8], me: &str) -> Result<Option<Counts>, serde_j
             vec![count(Counted::Memory, held.most_bytes)],
         )
     }));
+    if !is_of_here {
+        told.iter_mut().for_each(alike);
+    }
     Ok(Some(Counts { began, told }))
+}
+
+fn alike(told: &mut Told) {
+    told.counts
+        .retain(|count| count.of.whose() == Whose::AnyOnes);
 }
 
 fn itself(health: &Health, began: u64) -> Told {

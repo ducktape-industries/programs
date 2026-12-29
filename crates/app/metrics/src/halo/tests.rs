@@ -1,5 +1,5 @@
-//! What a node and a halo are told as: a node's programs by the names their code gives, only of a node
-//! that is this computer's own, and without what an older node does not count.
+//! What a node and a halo are told as: a node's programs by the names their code gives, and without what
+//! an older node does not count.
 use abi::role::halo::{HaloCounted, PlacedRuns};
 use serde_json::{Value, json};
 
@@ -7,6 +7,7 @@ use super::counted;
 use super::health::counted as of_the_node;
 use crate::{Counted, Counts, Told};
 
+const HERE: &[u8] = &[0xa1];
 const ME: &str = "a1";
 const OTHER: &str = "b2";
 
@@ -24,6 +25,7 @@ fn health() -> Value {
         op
     };
     json!({
+        "node": ME,
         "build": { "commit": "c3", "started_ms": 700_000, "started_at": 400 },
         "now_ms": 1_000_000,
         "tip": { "height": 700, "time_ms": 999_000, "age_ms": 1_000, "epoch": 1 },
@@ -50,7 +52,7 @@ fn health() -> Value {
 }
 
 fn counts(health: &Value) -> Option<Counts> {
-    of_the_node(health.to_string().as_bytes(), ME).unwrap()
+    of_the_node(health.to_string().as_bytes(), HERE).unwrap()
 }
 
 fn read(health: &Value) -> Vec<Told> {
@@ -178,9 +180,9 @@ fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
 }
 
 #[test]
-fn a_node_is_told_of_since_it_started_and_never_one_of_somebody_elses() {
+fn a_node_is_told_of_since_it_started() {
     let mut health = health();
     assert_eq!(counts(&health).unwrap().began, 700_000);
-    health["members"] = json!([{ "key": OTHER, "signed": 700 }]);
-    assert_eq!(counts(&health), None);
+    health["build"] = json!({ "commit": "c3" });
+    assert_eq!(counts(&health), None, "an older node does not say when");
 }
