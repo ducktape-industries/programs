@@ -216,8 +216,10 @@ If your own work hangs on theirs, open yours as a task too and have it `await` t
    know of it. What was not checked is said as not checked.
 3. Leave a last `note`: what was made, with its links; what was looked at, how, and what it showed; what
    was not looked at and why; what is left, and for whom.
-4. `set_status` to `done`, last, since it closes the task's conversation and yours with it. A task that
-   will not be done is `cancelled` the same way, with the reason in its last note.
+4. Set NOW to what came of it, in a sentence: it stays under the title of the finished task, where a NOW
+   that still waits for somebody or says what comes next is wrong.
+5. `set_status` to `done`, last, since it closes the task's conversation and yours with it. A task that
+   will not be done is `cancelled` the same way, with the reason in its last note and its NOW.
 
 Something found later is a new task that links this one, so that the record of what was done stays true.
 Open a finished one again only when what it was for turned out not to be so.
