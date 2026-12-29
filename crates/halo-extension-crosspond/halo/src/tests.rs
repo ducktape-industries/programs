@@ -573,8 +573,8 @@ impl program::Awaiting for Relays {
 
 #[test]
 fn a_links_relay_opens_nothing_while_an_earlier_run_still_holds_its_lock() {
-    let host = program::MockHost::placed();
-    let exec = host.exec(program::MockHost::env("relays"));
+    let host = fetched::a_halo_with_a_claimed_request();
+    let exec = host.exec(fetched::env());
     let program::awaiting::Step::Parked(parked) = program::awaiting::start::<Relays>(exec, &[])
     else {
         panic!("a relay asks for its link's lock before anything else");
@@ -588,8 +588,7 @@ fn a_links_relay_opens_nothing_while_an_earlier_run_still_holds_its_lock() {
     };
     assert_eq!(name, b"relay/5".to_vec());
     let busy = Ok(abi::encode(&abi::role::halo::Lock::Busy));
-    let env = program::MockHost::env("relays");
-    let step = program::awaiting::resume(parked, env, calls[0].ticket, busy);
+    let step = program::awaiting::resume(parked, fetched::env(), calls[0].ticket, busy);
     let program::awaiting::Step::Done(Err(left_open)) = step else {
         panic!("a relay that found its link's lock held leaves its work open");
     };

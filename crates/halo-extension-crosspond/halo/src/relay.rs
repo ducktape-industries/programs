@@ -95,7 +95,10 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
         ))
     };
     if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
-        return Err(owes());
+        return match is_left_to_the_next_look(ctx, link).await? {
+            true => Ok(()),
+            false => Err(owes()),
+        };
     }
     let went = relay(ctx, link, relays).await;
     let over = matches!(went, Ok(Went::Through | Went::Ended));
@@ -126,6 +129,15 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
         true => Ok(()),
         false => Err(owes()),
     }
+}
+
+async fn is_left_to_the_next_look(ctx: &Ctx, link: LinkId) -> Result<bool, Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    if !placed::looked_at_again(ctx, &crosspond, link)? {
+        return Ok(false);
+    }
+    let node = hosted::placement(ctx).await?.node;
+    Ok(placed::stuck(ctx, &crosspond, link, Way::Writing, &node)?.is_some())
 }
 
 pub(crate) async fn stuck(

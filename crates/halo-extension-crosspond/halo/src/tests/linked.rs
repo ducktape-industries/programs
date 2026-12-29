@@ -1995,12 +1995,15 @@ fn a_hundred_links_whose_other_end_is_gone_each_start_one_run_an_epoch() {
         let each: Vec<_> = (gone.into_iter())
             .map(|link| (HERE, Some(follow(link))))
             .collect();
-        rig.sides[2].key = vec![0; 32];
+        let nobody = std::mem::replace(&mut rig.sides[2].key, vec![0; 32]);
         rig.rounds(3).await;
         rig.settles().await;
         rig.round().await;
         rig.beats(6).await;
-        for _ in 0..2 {
+        for answers_at_once in [true, true, false, false, false] {
+            if !answers_at_once {
+                rig.silent.insert(nobody.clone());
+            }
             let started = rig.runs.len();
             rig.beats(6).await;
             assert_eq!(rig.runs.len(), started);
@@ -2011,6 +2014,31 @@ fn a_hundred_links_whose_other_end_is_gone_each_start_one_run_an_epoch() {
             ran.sort_unstable();
             assert_eq!(ran, each);
         }
+    });
+}
+
+#[test]
+fn what_is_sent_while_an_end_that_was_gone_is_tried_again_reaches_it_too() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        let (here, there) = (rig.sides[HERE].key.clone(), rig.sides[THERE].key.clone());
+        rig.cut.insert(here);
+        rig.sides[HERE].post(LINK, "missed");
+        rig.beats(3).await;
+        rig.cut.clear();
+        rig.silent.insert(there);
+        rig.round().await;
+        assert_eq!(rig.waiting(HERE), 1);
+        rig.sides[HERE].post(LINK, "sent meanwhile");
+        rig.beats(3).await;
+        let started = rig.runs.len();
+        rig.beats(3).await;
+        assert_eq!(rig.runs.len(), started);
+        rig.silent.clear();
+        rig.beats(5).await;
+        assert_eq!(rig.sides[THERE].posts(), ["missed", "sent meanwhile"]);
+        assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        rig.stays_silent().await;
     });
 }
 

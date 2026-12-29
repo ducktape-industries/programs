@@ -1,8 +1,8 @@
 //! The rows each part of this code's work is read from, followed one by one, so a quiet network starts
 //! no run here: a follow names the work its rows decide, each link's its own, and work that ends
 //! refused is handed again at each head until it ends well. A link's work ends so only while this
-//! network's own next block brings it on; what waits on the other end ends well, and crosspond moves
-//! one of the link's rows as an epoch opens.
+//! network's own next block brings it on, or another run is writing over the link; what waits on the
+//! other end ends well, and crosspond moves one of the link's rows as an epoch opens.
 use abi::role;
 use abi::role::halo::FollowAsk;
 use crosspond::placed;

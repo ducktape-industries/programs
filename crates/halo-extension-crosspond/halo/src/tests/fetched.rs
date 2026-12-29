@@ -100,7 +100,7 @@ impl Awaiting for Leads {
     }
 }
 
-fn env() -> Env {
+pub(super) fn env() -> Env {
     Env {
         roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
         ..MockHost::env("crosspond")
