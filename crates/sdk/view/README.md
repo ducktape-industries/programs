@@ -988,8 +988,9 @@ and `faces().of(account)` its `Wearer`. Drawing one not read yet is what asks fo
 one question, and each question stands, so a name or a picture that changes is drawn again by itself.
 `faces().stirring(account, stirs)` answers a `Worn`: the same face, what the view says its agent
 is at, and the pictures the account shows for that, whose bytes are read only for a face that says it.
-The view declares `Capability::Program`; one that declares `Capability::Store` too draws the names it
-last read at once, before identity answers.
+The view declares `Capability::Program`; one that declares `Capability::Store` too draws at once, before
+identity answers, whomever any view of its program has read on this device. What one reads is added to
+that, and a network that is away takes nothing from it.
 Until it is read a name is empty and a face the plain ground; only `mention` and `spoken` write a
 number then. What a press is called where its words are a name alone is `spoken` (`aria_label`): a
 press that says nothing is a fault the tests stop at.

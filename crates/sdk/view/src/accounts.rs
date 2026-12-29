@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 pub use ::design::names::{Holder, Names, Read, unnamed};
+use futures::StreamExt;
 use identity_contract::{AccountNumber, Face, LinkId, Reference, Sort, name};
 pub use program::Principal;
 use program::abi::BlobId;
@@ -11,7 +12,7 @@ use program::abi::open::Open;
 
 use crate::faces::{Faces, Portraits, READ_WITH};
 use crate::host::{Error, Host};
-use crate::methods::Capability;
+use crate::methods::{self, Capability, StoreGet, StoreSet, StoreTurn};
 use crate::standing::answered;
 use crate::{Context, Standing, Styled, Task, View};
 
@@ -92,6 +93,7 @@ pub struct Accounts {
     groups: BTreeMap<u64, Standing>,
     keeps: bool,
     meeting: Option<Task<()>>,
+    keeping: Option<Task<()>>,
     asking: Option<Task<()>>,
 }
 
@@ -198,12 +200,25 @@ impl Accounts {
         self.names().want_holders(refused);
     }
 
-    fn answered(&mut self, asked: &[AccountNumber], answer: Answered) -> bool {
-        let refused = answer.as_ref().err().cloned();
-        let told = Question::answered(&mut self.questions, asked, refused);
+    fn learned(&mut self, asked: &[AccountNumber], answer: Answered) -> bool {
         let faces = answer.into_iter().flatten();
         let faces = faces.map(|face| face.and_then(|face| face.read()));
-        self.faces.names.learn(asked.iter().copied().zip(faces)) || told
+        self.faces.names.learn(asked.iter().copied().zip(faces))
+    }
+
+    fn keep<V: View>(&mut self, cx: &mut Context<V>) {
+        if !self.keeps {
+            return;
+        }
+        let read = self.names().faces().cloned().collect();
+        let added = add_to_kept(cx.host(), read);
+        self.keeping = Some(cx.spawn(async move |this, cx| {
+            if let Err(refusal) = added.await {
+                let _ = this.update(cx, |_, cx| {
+                    cx.log_refused("the faces kept on this device", &refusal);
+                });
+            }
+        }));
     }
 
     fn held(&mut self, asked: &[Vec<u8>], answer: Held) -> bool {
@@ -223,6 +238,24 @@ impl Accounts {
     }
 }
 
+/// Adds `read` to the faces this device keeps, which every view of the program adds to: from what
+/// stands there once it is this view's turn. A turn or a read that is refused leaves them as they are.
+async fn add_to_kept(host: Host, read: Vec<Face>) -> Result<(), Error> {
+    let mut turn = host.subscribe::<StoreTurn>(KEPT.to_owned());
+    let Some(turn_came) = turn.next().await else {
+        return Ok(());
+    };
+    turn_came?;
+    let kept = host.ask::<StoreGet>(KEPT.to_owned()).await?;
+    let kept = kept.and_then(|kept| methods::decode::<Vec<Open<Face>>>(&kept).ok());
+    let kept = kept.unwrap_or_default();
+    let known = kept.iter().filter_map(Open::read).chain(read);
+    let known: BTreeMap<AccountNumber, Face> = known.map(|face| (face.number, face)).collect();
+    let known: Vec<Open<Face>> = known.values().map(Open::of).collect();
+    host.ask::<StoreSet>((KEPT.to_owned(), Some(methods::encode(&known))))
+        .await
+}
+
 fn last_shown<V>(cx: &Context<V>) -> Vec<Face> {
     let said = cx.inner.memory.said_by(identity_contract::PROGRAM);
     let said = said
@@ -239,15 +272,17 @@ fn ask<V: View>(view: &mut V, fresh: Vec<AccountNumber>, cx: &mut Context<V>, sh
             accounts: asked.clone(),
         };
         let standing = cx.watch(question, move |view, answer, cx| {
-            if let Err(refusal) = &answer {
+            let refused = answer.as_ref().err().cloned();
+            if let Some(refusal) = &refused {
                 cx.log_refused("the accounts shown", refusal);
             }
-            if (shown.of)(view).answered(&answered, answer) {
-                if (shown.of)(view).keeps {
-                    let faces = (shown.of)(view).names().faces().map(Open::of);
-                    let faces: Vec<Open<Face>> = faces.collect();
-                    crate::store::set(&cx.host(), KEPT, Some(&faces));
-                }
+            let accounts = (shown.of)(view);
+            let told = Question::answered(&mut accounts.questions, &answered, refused);
+            let learned = accounts.learned(&answered, answer);
+            if learned {
+                accounts.keep(cx);
+            }
+            if learned || told {
                 shown.moved(view, cx);
             }
         });
@@ -594,7 +629,7 @@ mod tests {
     use super::{Accounts, Found, KEPT, Open, Principal};
     use crate::design::Further;
     use crate::host::Error;
-    use crate::methods::{self, Capability, StoreGet};
+    use crate::methods::{self, Capability, StoreGet, StoreSet};
     use crate::testing::TestAppContext;
     use crate::{Context, Entity, IntoElement, ParentElement, Render, View, Window};
 
@@ -639,7 +674,8 @@ mod tests {
 
     impl View for Keeper {
         const NAME: &'static str = "Keeper";
-        const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Store];
+        const CAPABILITIES: &'static [Capability] =
+            &[Capability::Program, Capability::Host, Capability::Store];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
             self.accounts = Accounts::follow(cx, |keeper| &mut keeper.accounts);
         }
@@ -800,6 +836,82 @@ mod tests {
         for name in ["ada", "grace", "alan"] {
             assert!(cx.has_text(name), "{name}: {:?}", cx.texts());
         }
+    }
+
+    fn opens(device: &TestAppContext, answers: impl Fn(&TestAppContext)) -> TestAppContext {
+        let mut cx = TestAppContext::new();
+        cx.host().share_store(&device.host());
+        answers(&cx);
+        cx.open::<Keeper>();
+        cx.run_until_parked();
+        cx
+    }
+
+    fn kept_on(device: &TestAppContext) -> Vec<u64> {
+        let kept = device.host().kept::<Vec<Open<Face>>>(KEPT);
+        let kept = kept.unwrap_or_default();
+        let kept = kept.iter().filter_map(Open::read);
+        kept.map(|face| face.number).collect()
+    }
+
+    #[test]
+    fn what_a_device_keeps_of_who_is_who_only_grows_while_its_network_comes_and_goes() {
+        let device = TestAppContext::new();
+        let read_by_another_view = Face::from(Profile {
+            number: 9,
+            name: "mina".into(),
+            kind: Kind::User,
+        });
+        let kept = vec![Open::of(&read_by_another_view)];
+        device.host().keep(KEPT, &kept);
+        let everyone = people();
+        everyone.borrow_mut().push(chief_afar());
+        opens(&device, |cx| {
+            serve(cx, &everyone);
+            let code = methods::refusal::STALE_CONNECTION;
+            cx.host()
+                .refuse::<StoreGet>(code, "The connection changed.");
+        });
+        assert_eq!(
+            kept_on(&device),
+            [9],
+            "what was not read is not written over"
+        );
+        let drawn = ["ada", "grace", "alan", "there/chief"];
+        let is_back = opens(&device, |cx| serve(cx, &everyone));
+        assert_eq!(is_back.texts(), drawn);
+        assert_eq!(kept_on(&device), [1, 2, 3, 9, AFAR]);
+        for _ in 0..2 {
+            let is_away = opens(&device, |cx| {
+                let code = methods::refusal::NOT_CONNECTED;
+                cx.host().refuse::<Identity>(code, "No node answers.");
+            });
+            assert_eq!(is_away.texts(), drawn);
+            assert_eq!(kept_on(&device), [1, 2, 3, 9, AFAR]);
+        }
+    }
+
+    #[test]
+    fn views_that_learn_together_add_to_what_is_kept_one_after_another() {
+        let device = TestAppContext::new();
+        let mut first = opens(&device, |cx| {
+            serve(cx, &people());
+            cx.host().never::<StoreSet>();
+        });
+        let mut second = opens(&device, |cx| serve(cx, &people()));
+        let reads = |cx: &TestAppContext| {
+            let read = cx.host().requests::<StoreGet>();
+            read.iter().filter(|key| *key == KEPT).count()
+        };
+        assert_eq!(
+            (reads(&first), reads(&second)),
+            (2, 1),
+            "it is not its turn"
+        );
+        first.close();
+        second.run_until_parked();
+        assert_eq!(reads(&second), 2);
+        assert_eq!(kept_on(&device), [1, 2, 3]);
     }
 
     #[test]
