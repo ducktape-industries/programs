@@ -44,7 +44,7 @@ pub(crate) fn askable_of(
         let Some(agent) = running(ctx, *number)? else {
             continue;
         };
-        if answers(ctx, &agent, &asker)? {
+        if answers(ctx, agent.number, &asker)? {
             items.push(AskableAgent {
                 agent: agent.number,
                 name: agent.name,
@@ -74,7 +74,7 @@ fn asked_of(
         let blocked = ctx.those_blocked_by(account, numbers)?;
         for (agent, standing) in found {
             let may_be_asked = (standing == Standing::Active) & !blocked.contains(&agent.number);
-            let asked = may_be_asked && answers(ctx, &agent, &asker)?;
+            let asked = may_be_asked && answers(ctx, agent.number, &asker)?;
             if asked {
                 items.push(AskableAgent {
                     agent: agent.number,

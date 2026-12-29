@@ -172,7 +172,7 @@ fn an_agent_two_others_tagged_before_it_answered_answers_both_with_one_post() {
     }
 }
 
-fn handed_to(chain: &MockChain, thread: u64, agent: AccountNumber) -> bool {
+pub(super) fn handed_to(chain: &MockChain, thread: u64, agent: AccountNumber) -> bool {
     let Reply::Wakes(wakes) = chain.query(PROGRAM, &Query::Wakes { thread }).unwrap() else {
         panic!("Wakes answers Wakes")
     };

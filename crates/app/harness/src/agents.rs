@@ -407,14 +407,18 @@ pub(crate) fn managed(ctx: &ExecCtx, number: AccountNumber) -> Result<Agent, Err
 
 // whom an agent answers is identity's to say: its manager always, anyone else as it or its manager
 // set it (`SetOwnership`), asked as every runtime that delivers to an agent asks it (`Hears`)
-pub(crate) fn answers(ctx: &QueryCtx, agent: &Agent, actor: &Principal) -> Result<bool, Error> {
+pub(crate) fn answers(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    actor: &Principal,
+) -> Result<bool, Error> {
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let from = match actor {
         Principal::Account(from) => *from,
         Principal::Root => return Ok(false),
     };
     let asked = identity_contract::Query::Hears {
-        account: agent.number,
+        account: agent,
         from,
     };
     match ctx.query::<identity_contract::Query, identity_contract::Reply>(&role, &asked)? {
@@ -1025,6 +1029,20 @@ fn why_of(heard: Heard) -> HeardWhy {
     }
 }
 
+fn envelope_of(
+    ctx: &QueryCtx,
+    row: &conversations_contract::MsgRow,
+    reader: AccountNumber,
+    actor: &Principal,
+    heard: Heard,
+) -> Result<Envelope, Error> {
+    Ok(Envelope {
+        client: client_of(ctx, row, reader)?,
+        names: named_by_notice(ctx, row, reader)?,
+        ..envelope_at(ctx, row, actor, reader, why_of(heard))?
+    })
+}
+
 fn said_in(
     ctx: &QueryCtx,
     row: conversations_contract::MsgRow,
@@ -1032,11 +1050,7 @@ fn said_in(
     actor: &Principal,
     heard: Heard,
 ) -> Result<Designation, Error> {
-    let envelope = Envelope {
-        client: client_of(ctx, &row, reader)?,
-        names: named_by_notice(ctx, &row, reader)?,
-        ..envelope_at(ctx, &row, actor, reader, why_of(heard))?
-    };
+    let envelope = envelope_of(ctx, &row, reader, actor, heard)?;
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
         place: Place::at(&crate::rooms::room(&row), None)?.key(),
@@ -1206,14 +1220,36 @@ pub(crate) fn posted(
     };
     let mut heard = Vec::new();
     for taker in takers {
-        let Some(agent) = running(ctx, taker.account)? else {
-            continue;
-        };
         let why = crate::hearing::taken(row, taker.account, by_a_person);
-        let first_at = &taker.heard_first_at;
-        heard.push(take(ctx, &agent, &told, actor, why, first_at)?);
+        match running(ctx, taker.account)? {
+            Some(agent) => {
+                let first_at = &taker.heard_first_at;
+                heard.push(take(ctx, &agent, &told, actor, why, first_at)?);
+            }
+            None => take_outside(ctx, taker.account, row, actor, why)?,
+        }
     }
     Ok(heard)
+}
+
+// harness asks nobody for an agent it doesn't run: the agent reads the answer it owes itself
+fn take_outside(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    row: &conversations_contract::MsgRow,
+    actor: &Principal,
+    why: Heard,
+) -> Result<(), Error> {
+    let Some(keeps) = crate::external::open_one(ctx, agent)? else {
+        return Ok(());
+    };
+    let is_told = answers(ctx, agent, actor)? && crate::owed::owed_for(ctx, agent, row)?;
+    if !is_told {
+        return crate::owed::untold_outside(ctx, agent, row);
+    }
+    let envelope = envelope_of(ctx, row, agent, actor, why)?;
+    let owed = crate::owed::next_id(ctx)?;
+    crate::owed::hold(ctx, owed, agent, row, &envelope, keeps)
 }
 
 // what an agent hears, said in a post or by a program's change elsewhere
@@ -1343,7 +1379,7 @@ fn take(
     why: Heard,
     heard_first_at: &[String],
 ) -> Result<Hearing, Error> {
-    if !answers(ctx, agent, actor)? {
+    if !answers(ctx, agent.number, actor)? {
         let (reported, undelivered) = dropped(ctx, agent, actor, why, told)?;
         return Ok(Hearing {
             reported,

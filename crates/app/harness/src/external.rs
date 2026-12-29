@@ -1,6 +1,7 @@
 //! Conversations an agent keeps itself, outside harness: it opens one (`OpenExternal`) and records
 //! its frames and what it is forming now (`Record`), and harness keeps and shows them as its own
-//! but runs no model turn for them.
+//! but runs no model turn for them. While an agent harness doesn't run keeps one open, harness
+//! writes down the answers it owes (`owed.rs`), which it reads there and gives with its own key.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, wrong_state};
 use identity_contract::{AccountNumber, Face, Kind, Standing, face_of};
 use store::Set;
@@ -8,7 +9,7 @@ use store::Set;
 use crate::agents::{Agent, thread};
 use crate::conversations::{Opening, open};
 use crate::gate::Act;
-use crate::state::{TALLIES, THREADS, TOPICS};
+use crate::state::{OPEN_BY_AGENT, TALLIES, THREADS, TOPICS};
 use crate::{Asking, Body, Configured, ListedSetup, Partial, Tally, ThreadRow};
 
 pub(crate) const EXTERNAL: Set<u64> = Set::new("external/");
@@ -20,6 +21,24 @@ pub(crate) fn is_external(ctx: &QueryCtx, thread: u64) -> bool {
 
 pub(crate) fn keeps_conversations(ctx: &QueryCtx, number: AccountNumber) -> bool {
     EXTERNAL_AGENTS.has(ctx, &number)
+}
+
+/// The newest conversation an agent keeps itself and has not closed.
+pub(crate) fn open_one(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<u64>, Error> {
+    if !keeps_conversations(ctx, agent) {
+        return Ok(None);
+    }
+    let open = OPEN_BY_AGENT.pairs();
+    let newest_first = || open.prefix_of(&agent).limit(1);
+    let mut next = newest_first();
+    while let Some(key) = open.scan(ctx, next)?.pop() {
+        let id = u64::MAX - key.1;
+        if is_external(ctx, id) {
+            return Ok(Some(id));
+        }
+        next = newest_first().after(open.key(&key));
+    }
+    Ok(None)
 }
 
 fn keeper(face: Face) -> (Agent, Standing) {
@@ -166,5 +185,5 @@ pub(crate) fn closing(ctx: &ExecCtx, row: &mut ThreadRow) -> Result<(), Error> {
     crate::replies::clear(ctx, row.id)?;
     crate::gateways::forget(ctx, row.id);
     row.asking = Asking::Idle;
-    Ok(())
+    crate::owed::closing_outside(ctx, row)
 }

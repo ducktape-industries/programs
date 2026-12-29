@@ -2,6 +2,8 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
+//! What an agent harness doesn't run owes is held by a conversation it keeps itself, and ends with
+//! the last of them.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply, wrong_state};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
@@ -17,7 +19,7 @@ use serde_json::{Value, json};
 use store::{Item, Map, PageRequest, PageResponse, Set};
 use subscriptions_contract::Went;
 
-use crate::agents::{places_of, running, sender_words, thread};
+use crate::agents::{harnessed_agent, places_of, running, sender_words, thread};
 
 use crate::conversations::route;
 use crate::notice::UnansweredCall;
@@ -61,6 +63,14 @@ fn answered_in(discussion: Option<u64>, in_room: bool) -> impl Iterator<Item = O
 fn discussed(threads: bool, thread: Option<u64>, seq: u64) -> (Option<u64>, bool) {
     let discussion = threads.then(|| thread.unwrap_or(seq));
     (discussion, threads && thread.is_none())
+}
+
+fn discussion_of(ctx: &QueryCtx, row: &MsgRow) -> Result<(Option<u64>, bool), Error> {
+    let threads = match conversations_contract::Resource::of_key(&row.root_key) {
+        Some(resource) => crate::agents::takes_threads(ctx, &resource.program)?,
+        None => false,
+    };
+    Ok(discussed(threads, row.thread, row.seq))
 }
 
 /// Where a post answers this input: nowhere for one that is owed no answer.
@@ -257,12 +267,7 @@ pub(crate) fn carry(
             over(ctx, before, &record, Went::Withdrawn)?;
         }
     }
-    let resource = conversations_contract::Resource::of_key(&row.root_key);
-    let threads = match resource {
-        Some(resource) => crate::agents::takes_threads(ctx, &resource.program)?,
-        None => false,
-    };
-    let (discussion, in_room) = discussed(threads, row.thread, row.seq);
+    let (discussion, in_room) = discussion_of(ctx, row)?;
     let record = Record {
         agent,
         root_key: row.root_key.clone(),
@@ -306,7 +311,9 @@ fn announce(ctx: &ExecCtx, id: u64, record: &Record, went: Went) -> Result<(), E
         Went::Asked | Went::Started => "is owed",
         Went::Ended => "was given, or needed no words",
         Went::Errored => "never came: its turn ended without one",
-        Went::Withdrawn => "is owed no more: what it answers is gone or was heard anew",
+        Went::Withdrawn => {
+            "is owed no more: what it answers is gone or was heard anew, or its agent stopped taking turns"
+        }
     };
     let announced = went.at(address, format!("answer {id} of agent {agent} {how}"));
     let announce = subscriptions_contract::Op::Announce(announced);
@@ -623,6 +630,34 @@ pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {
             height,
         });
         RECORDS.put(ctx, &id, &record);
+    }
+    Ok(())
+}
+
+/// Ends the turn handed with a message to an agent harness doesn't run that is never told of it, so
+/// whoever handed it on waits for nothing.
+pub(crate) fn untold_outside(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    row: &MsgRow,
+) -> Result<(), Error> {
+    let (discussion, _) = discussion_of(ctx, row)?;
+    handoffs_over(ctx, agent, &row.root_key, vec![discussion])?;
+    Ok(())
+}
+
+/// What an agent harness doesn't run owes, as a conversation it keeps itself closes: another one it
+/// keeps open holds it, and with none left it is owed no more.
+pub(crate) fn closing_outside(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), Error> {
+    let harness_runs_it = harnessed_agent(ctx, closed.agent)?.is_some();
+    if harness_runs_it {
+        return Ok(());
+    }
+    if let Some(other) = crate::external::open_one(ctx, closed.agent)? {
+        return moved(ctx, closed.id, other);
+    }
+    for (id, record) in held_by(ctx, closed.id)? {
+        over_unanswered(ctx, id, &record)?;
     }
     Ok(())
 }

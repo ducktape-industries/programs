@@ -1,13 +1,13 @@
 use super::*;
 
-fn keeper(world: &World) -> AccountNumber {
+pub(super) fn keeper(world: &World) -> AccountNumber {
     let create = identity::Op::CreateAgent {
         name: "Claude".into(),
     };
     number(identity_op(&world.chain, ADA, create).unwrap())
 }
 
-fn opened_outside(world: &World, key: &[u8], agent: AccountNumber) -> u64 {
+pub(super) fn opened_outside(world: &World, key: &[u8], agent: AccountNumber) -> u64 {
     let open = Op::OpenExternal {
         agent,
         place: "chat/general".into(),

@@ -528,7 +528,7 @@ fn given_at(
         return Ok(Some(found));
     }
     let its_own_act = *by == Principal::Account(agent.number);
-    if !its_own_act && !crate::agents::answers(ctx, agent, by)? {
+    if !its_own_act && !crate::agents::answers(ctx, agent.number, by)? {
         return Ok(None);
     }
     let row = bound_anew(ctx, agent, place)?;
