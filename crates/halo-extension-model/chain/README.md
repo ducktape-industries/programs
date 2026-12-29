@@ -83,6 +83,8 @@ Shapes: `../contract`; the placed code: `../halo`. An account is added sealed to
 
 model knows no provider: which call asks one something, how its answer reads and how a person signs in to it, the provider's adapter says, over `crates/traits/model-adapter`. A program asks model by the `model` trait (`crates/traits/model`), which another program at the `model` role would answer as well.
 
+Earlier code of model called Anthropic, Google and OpenAI itself. So an update from it brings their adapters along (`Program::SPLIT_OFF`; release README, "An app that was split off"), held as model is, and an adapter held so is on as it runs. An update that found an account no adapter would call then is refused as it lands (`adapters::every_account_is_called`), and the old code runs on. The update goes in after harness's newer code (`Program::LANDS_AFTER`): model hears a request as the agent's it is for, and older code of harness asked as itself.
+
 No query answers a credential: `Sealed` answers an account as it was sealed.
 
 `LinkGlances` is the contract by which a program says what stands in it now, in the few words beside its name (`store::glance`): for the empty path, how many accounts are signed out, marked due, since the one who added each signs it in again. An account whose access lapsed while its renewal is under way is not counted. Nothing for any other path or while none is out.

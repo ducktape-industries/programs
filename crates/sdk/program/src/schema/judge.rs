@@ -41,6 +41,18 @@ impl Reason {
     pub fn unchecked(why: String) -> Self {
         Self::shown("Its code could not be checked.", why)
     }
+
+    /// Why code waits for `program`, which it split off (`Program::SPLIT_OFF`) and which runs nowhere.
+    pub fn split_off(program: &str) -> Self {
+        Self::says(format!(
+            "{program} does now what the version that runs here still does itself, so it has to run here first."
+        ))
+    }
+
+    /// Why code waits for newer code of `program` that is on its way too (`Program::LANDS_AFTER`).
+    pub fn lands_after(program: &str) -> Self {
+        Self::says(format!("The newer {program} that comes too goes in first."))
+    }
 }
 
 impl fmt::Display for Reason {

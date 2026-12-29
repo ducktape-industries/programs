@@ -181,6 +181,8 @@ pub struct Checked {
     pub over: BTreeMap<String, String>,
     /// The code offered for each app it says anything of.
     pub offered: BTreeMap<String, String>,
+    /// Each app that is new here because another's new code split it off, with that one.
+    pub split_off: BTreeMap<String, String>,
     pub judged_by: Option<InForce>,
     pub allows: BTreeMap<String, Row>,
     pub after: BTreeMap<String, Vec<String>>,
@@ -462,18 +464,21 @@ impl Pack {
         self.runs.contains_key(app) && app != old_page::ID
     }
 
-    fn needs(&self, id: &str) -> &[String] {
-        self.offer(id).map_or(&[], |app| &app.needs)
+    /// The apps `landing` cannot go without where they do not run yet: those the catalog names, and those
+    /// it was scheduled after.
+    fn needs<'a>(&'a self, landing: &'a Landing) -> impl Iterator<Item = &'a String> {
+        let named = self.offer(&landing.app).map(|app| &app.needs);
+        named.into_iter().flatten().chain(&landing.after)
     }
 
     fn is_left_without(&self, landing: &Landing, set: &BTreeSet<&str>) -> bool {
-        let mut needs = self.needs(&landing.app).iter();
+        let mut needs = self.needs(landing);
         needs.any(|need| set.contains(need.as_str()) && !self.runs.contains_key(need))
     }
 
     fn was_added_only_for(&self, landing: &Landing, set: &BTreeSet<&str>) -> bool {
         let needing = self.ours().filter(|other| other.app != landing.app);
-        let needing = needing.filter(|other| self.needs(&other.app).contains(&landing.app));
+        let needing = needing.filter(|other| self.needs(other).any(|need| *need == landing.app));
         let needing: Vec<&Landing> = needing.collect();
         let is_new = !self.runs.contains_key(&landing.app);
         let goes_back = |other: &&Landing| set.contains(other.app.as_str());
@@ -659,7 +664,7 @@ impl Pack {
                 later.map(|app| app.id.clone()).collect(),
             );
         }
-        let new = goes.filter(|app| self.names_something_new(app));
+        let new = goes.filter(|app| self.may_be_refused_by_older(app));
         let new: Vec<String> = new.map(|app| app.id.clone()).collect();
         let programs = programs_contract::PROGRAM;
         let programs_goes_first = !new.is_empty() && self.runs_another(programs);
@@ -686,6 +691,14 @@ impl Pack {
         let offered = offered.filter(|app| !self.is_the_version_before(app));
         runs.zip(offered)
             .is_some_and(|(runs, offered)| runs.code != offered.code)
+    }
+
+    /// Whether the change to `app` names what a programs from before it may not take: a role nothing
+    /// fills here, or an app in a namespace nothing runs under.
+    fn may_be_refused_by_older(&self, app: &Offered) -> bool {
+        let is_in_that = |id: &String| namespace(id) == namespace(&app.id);
+        let is_known = self.runs.contains_key(&app.id) || self.runs.keys().any(is_in_that);
+        !is_known || !schedule_view::takes(app, &self.roles).is_empty()
     }
 
     fn names_something_new(&self, app: &Offered) -> bool {
@@ -883,6 +896,28 @@ impl Pack {
         updated.or_else(|| self.code(id))
     }
 
+    /// The name an app of the pack runs under here.
+    fn as_named_here<'a>(&'a self, id: &'a str) -> &'a str {
+        let otherwise = self.runs_otherwise_named(id);
+        otherwise.map_or(id, |app| app.id.as_str())
+    }
+
+    /// Those of what an update lands `before` that change with `set` or by what is scheduled already: an
+    /// app split off as it comes to run here, and any other as its code changes.
+    fn changes_first(&self, before: requires::Before, set: &Set) -> Vec<String> {
+        let changes = |id: &str| {
+            let runs = self.runs.get(id).map(|runs| runs.code.as_str());
+            let then = self.code_beside(id, set);
+            then.is_some() && then != runs
+        };
+        let split_off = before.split_off.into_iter();
+        let split_off = split_off.filter(|id| !self.runs.contains_key(id));
+        let newer = before.newer_code_of.iter().map(|id| self.as_named_here(id));
+        let newer = newer.filter(|id| self.runs.contains_key(*id));
+        let first = split_off.chain(newer.map(str::to_owned));
+        first.filter(|id| changes(id)).collect()
+    }
+
     fn lacks(&self, need: &Offered) -> bool {
         schedule_view::lacks(need, self.code(&need.id).is_some(), &self.roles)
     }
@@ -906,11 +941,30 @@ impl Pack {
             (Unmet::Absent, false) => Some(say!(nothing_offers_it_here_yet)),
             (_, false) => Some(say!(no_update_of_it_has)),
         };
-        let mut reason = unmet.reason(self.title(callee));
-        if let Some(then) = then {
-            reason.says = format!("{} {then}", reason.says);
+        let reason = unmet.reason(self.title(callee));
+        match then {
+            Some(then) => and_then(reason, then),
+            None => reason,
         }
-        reason
+    }
+
+    /// Why an app waits for `split_off`, which its new code leaves to do what it did itself.
+    fn why_it_waits_for(&self, split_off: &str, unfit: &Unfit) -> Reason {
+        let reason = Reason::split_off(self.title(split_off));
+        match unfit.contains_key(split_off) {
+            true => and_then(reason, say!(it_does_not_fit_here)),
+            false => and_then(reason, say!(nothing_offers_it_here_yet)),
+        }
+    }
+
+    /// Why an app waits for the newer code offered for `other`, whether or not that fits here: beside
+    /// the code `other` runs it would fail.
+    fn why_it_lands_after(&self, other: &str, unfit: &Unfit) -> Reason {
+        let reason = Reason::lands_after(self.title(other));
+        match unfit.contains_key(other) {
+            true => and_then(reason, say!(it_does_not_fit_here)),
+            false => reason,
+        }
     }
 
     fn joining(&self, set: &Set, found: &[Found], unfit: &Unfit) -> BTreeSet<usize> {
@@ -944,6 +998,15 @@ impl Pack {
         let roles = self.roles.iter().cloned().collect();
         schedule_view::whose(host, reader, &roles, true, &app.id, publishes).await
     }
+}
+
+fn and_then(mut reason: Reason, then: &str) -> Reason {
+    reason.says = format!("{} {then}", reason.says);
+    reason
+}
+
+fn namespace(id: &str) -> Option<&str> {
+    id.split_once('/').map(|(namespace, _)| namespace)
 }
 
 /// Places in `Pack::offered`.
@@ -1008,6 +1071,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
         !judge.unfit.contains_key(app)
     });
     let after = judge.orders(&goes).await;
+    let split_off = judge.split_off(&goes).await;
     let for_good = judge.for_good(&goes).await;
     let apps: Vec<String> = goes
         .into_iter()
@@ -1019,6 +1083,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
     let offered = offered.map(|offer| (offer.id.clone(), offer.code.clone()));
     Ok(Checked {
         offered: offered.collect(),
+        split_off,
         over: pack.beside(&apps),
         judged_by: pack.rules,
         asked,
@@ -1174,12 +1239,26 @@ impl<'a> Judge<'a> {
         after
     }
 
+    async fn split_off(&mut self, set: &Set) -> BTreeMap<String, String> {
+        let pack = self.pack;
+        let mut from = BTreeMap::new();
+        for app in pack.at(set) {
+            let before = self.codes.lands_after(pack, app).await;
+            let new = before.split_off.into_iter();
+            let new = new.filter(|id| pack.has(set, id) && !pack.runs.contains_key(id));
+            from.extend(new.map(|id| (id, app.id.clone())));
+        }
+        from
+    }
+
     async fn comes_after(&mut self, app: &Offered, set: &Set) -> Vec<String> {
         let pack = self.pack;
         let brought = set.iter().map(|at| &pack.offered[*at]);
         let needed = brought.filter(|other| app.needs.contains(&other.id));
         let new_here = needed.filter(|need| pack.names_something_new(need));
         let mut first: BTreeSet<String> = new_here.map(|need| need.id.clone()).collect();
+        let before = self.codes.lands_after(pack, app).await;
+        first.extend(pack.changes_first(before, set));
         let screens_too = !self.leaves_screens_for_later;
         let calls = self.codes.calls(app, screens_too).await.unwrap_or_default();
         for call in &calls {
@@ -1295,6 +1374,27 @@ impl<'a> Codes<'a> {
         let runs = Rc::new(judge::Runs::of(app, schema, answers));
         self.runs.insert(key, runs.clone());
         runs
+    }
+
+    /// What the new code of `app` lands after that the code it takes the place of did not state yet.
+    async fn lands_after(&mut self, pack: &Pack, app: &Offered) -> requires::Before {
+        let replaced = pack.replaced(&app.id);
+        let replaced = replaced.filter(|_| !app.view && !pack.goes_back(&app.id));
+        let Some(replaced) = replaced else {
+            return requires::Before::default();
+        };
+        let stated = self.stated(&app.code).await;
+        let states_nothing = stated.split_off.is_empty() && stated.lands_after.is_empty();
+        if states_nothing {
+            return requires::Before::default();
+        }
+        stated.new_since(&self.stated(replaced).await)
+    }
+
+    async fn stated(&mut self, code: &str) -> requires::Stated {
+        let stated = self.section(code, requires::SECTION).await;
+        let stated = judge::needs(stated, say!(new_code)).ok().flatten();
+        stated.unwrap_or_default()
     }
 
     /// Whom the new code of `app` calls, and where `screens_too`, whom its view asks.
@@ -1437,6 +1537,20 @@ async fn judged(
                 continue;
             }
         };
+        let before = codes.lands_after(pack, app).await;
+        for id in &before.split_off {
+            let runs_by_then = pack.code_beside(id, set).is_some();
+            if !runs_by_then && pack.runs_otherwise_named(id).is_none() {
+                says(Some(id), pack.why_it_waits_for(id, unfit));
+            }
+        }
+        for id in &before.newer_code_of {
+            let id = pack.as_named_here(id);
+            let is_newer = pack.offer(id).is_some_and(|offer| pack.differs(offer));
+            if pack.runs.contains_key(id) && is_newer && !pack.has(set, id) {
+                says(Some(id), pack.why_it_lands_after(id, unfit));
+            }
+        }
         let absent = |id: &String| pack.code_beside(id, set).is_none();
         let by_id = needs.iter().flat_map(|needs| &needs.programs);
         let lacks_one = by_id.into_iter().any(absent);

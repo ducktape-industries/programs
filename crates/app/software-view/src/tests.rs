@@ -66,6 +66,7 @@ fn steps(motion: &Motion) -> Vec<Step> {
     });
     let changes = ops.flat_map(|op| match abi::decode(&op).unwrap() {
         Op::ScheduleTogether { changes, .. } => changes,
+        Op::Own { .. } => Vec::new(),
         other => panic!("unexpected op: {other:?}"),
     });
     changes.collect()

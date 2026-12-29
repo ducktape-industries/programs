@@ -176,6 +176,7 @@ release: pages under way before older code ran
 release: how far each follower was told
 release: those who began to follow meanwhile
 release: how far each release was told let go
+release: what each followed channel carries, heard again
 release: what waits, judged by the code that runs
 scheduler: index of programs named let go
 scheduler: walk of that index let go

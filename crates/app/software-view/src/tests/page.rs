@@ -49,6 +49,7 @@ mod parts;
 mod releases;
 mod routed;
 mod screens;
+mod split_off;
 mod start;
 mod tried;
 mod undo;
@@ -89,6 +90,11 @@ const NEW_OWN: u8 = 28;
 const SCREEN_ASKS_CHAT: u8 = 29;
 /// A screen with no program behind it, which asks crosspond what the one that runs does not know.
 const SCREEN_ALONE: u8 = 30;
+/// Crosspond's code that leaves to carrier what crosspond did itself, and a newer one that says so too.
+const SPLITS_CARRIER: u8 = 46;
+const SPLITS_CARRIER_STILL: u8 = 47;
+/// Code for Accounts that lands after crosspond's newer code, and calls nobody.
+const AFTER_CROSSPOND: u8 = 48;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -251,6 +257,9 @@ fn section(
         let mut takes = takes_connections.iter();
         let takes = takes.any(|byte| code_asked == code(*byte));
         let has_switch = switched.iter().any(|byte| code_asked == code(*byte));
+        let is_one_of = |codes: &[u8]| codes.iter().any(|byte| code_asked == code(*byte));
+        let splits = is_one_of(&[SPLITS_CARRIER, SPLITS_CARRIER_STILL]);
+        let lands_after = is_one_of(&[AFTER_CROSSPOND]);
         return Some(requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
             halo: takes.then(|| StatedHalo {
@@ -264,6 +273,14 @@ fn section(
                 has_switch,
             }),
             fills: takes_on.then(|| NEW_ROLE.to_owned()).into_iter().collect(),
+            split_off: splits
+                .then(|| "ducktape-industries/carrier".to_owned())
+                .into_iter()
+                .collect(),
+            lands_after: lands_after
+                .then(|| CROSSPOND.to_owned())
+                .into_iter()
+                .collect(),
             every_link: (code_asked == code(TAKES_EVERY_LINK))
                 .then(|| StatedEveryLink {
                     role: MESSAGING.to_owned(),

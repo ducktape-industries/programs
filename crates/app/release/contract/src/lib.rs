@@ -210,7 +210,7 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "Carries finished apps between networks: brings the new versions another network publishes, so that they go in by themselves or in one vote, and shares yours with the networks that follow this one. Reach for it when somebody wants updates, is asked to approve each one and could have them go in by themselves, wants that off again, asks why one has not come, or wants to give others an app they made. It brings new versions of what already runs here and never adds an app (the Software page does, updates), and it carries code, not its source. Following takes the validators' vote and a link to the other network, which crosspond opens. Read follows for whom this network follows, coming for what is on its way and latest for where each update stands. Its guide has ## Turning updates on, ## When an update has not come and ## Share an app with other networks."
+        "Carries finished apps between networks: brings the new versions another network publishes, so that they go in by themselves or in one vote, and shares yours with the networks that follow this one. Reach for it when somebody wants updates, is asked to approve each one and could have them go in by themselves, wants that off again, asks why one has not come, or wants to give others an app they made. It brings new versions of what already runs here, and adds an app only where a new version leaves to it what the version before did itself; any other is added on the Software page (updates). It carries code, not its source. Following takes the validators' vote and a link to the other network, which crosspond opens. Read follows for whom this network follows, coming for what is on its way and latest for where each update stands. Its guide has ## Turning updates on, ## When an update has not come and ## Share an app with other networks."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
@@ -461,7 +461,7 @@ pub enum Query {
         asker: Option<AccountNumber>,
     } = 8,
     #[ask(Reply::Answers(PageResponse<Answered>))]
-    #[tool_query(description = "What each network that follows channel made of the last release of each app, a page at a time: announced, it acts on it; already_have; not_source, it takes that app from another channel; not_running, it does not run that app, and release adds none; or why it refused or was never reached.", example = crate::examples::answers)]
+    #[tool_query(description = "What each network that follows channel made of the last release of each app, a page at a time: announced, it acts on it; already_have; not_source, it takes that app from another channel; not_running, it does not run that app, which goes in there only with a new version of the one it was split off from; or why it refused or was never reached.", example = crate::examples::answers)]
     Answers { channel: String, page: PageRequest } = 9,
     #[ask(Reply::Words(Option<Box<notifier_trait::Words>>))]
     #[tool_query(description = "Only for the notifications role, which hands it on: the words of one notice about an arrived release, or null.", example = crate::examples::words)]

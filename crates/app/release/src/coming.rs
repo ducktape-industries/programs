@@ -16,8 +16,10 @@ use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
     puts_code_alone, standing_of, takes_on, where_a_set_lands,
 };
-use crate::state::{ARRIVALS, AUTO, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
-use crate::{Arrival, Coming, Op, State};
+use crate::state::{
+    ARRIVALS, AUTO, COMES_WITH, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF,
+};
+use crate::{Arrival, Coming, Op, State, along};
 
 type Channel = (LinkId, String);
 
@@ -100,6 +102,7 @@ pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     count(&mut coming.waiting, arrived.n, is_waiting);
     if matches!(arrived.state, State::Landed | State::Superseded) {
         SAID_OF.remove(ctx, &arrived.n);
+        COMES_WITH.remove(ctx, &arrived.n);
     }
     if coming != was {
         COMING.put(ctx, &key, &coming);
@@ -194,15 +197,20 @@ pub(crate) fn ask_for_votes(ctx: &ExecCtx, link: LinkId, channel: String) -> Res
     };
     let waiting = coming.waiting.iter().map(|n| arrival(ctx, *n));
     let waiting = waiting.collect::<Result<Vec<_>, _>>()?;
+    let codes = &Codes::of(ctx);
     let waits_to_hear = ask_what_each_replaces(ctx, &waiting)?;
-    if waits_to_hear {
+    let mut brings_more = false;
+    for arrived in &waiting {
+        brings_more |= along::take_up(ctx, codes, arrived)?;
+    }
+    if waits_to_hear || brings_more {
         return Ok(());
     }
     let Composed {
         known_newer,
         maybe_older,
         held_back,
-    } = composed(ctx, &waiting)?;
+    } = composed(ctx, codes, &waiting)?;
     hold_back(ctx, &waiting, &held_back)?;
     let coming = kept(ctx, &key)?;
     let holds = &known_newer.holds | &maybe_older.holds;

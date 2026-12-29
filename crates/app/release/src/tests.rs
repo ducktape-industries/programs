@@ -57,6 +57,8 @@ const BETA: &str = "beta";
 const CHAT: &str = "ducktape-industries/chat";
 const CHAT_BEFORE: &str = "chat";
 const BOARD: &str = "ducktape-industries/board";
+/// Only tests/together/along.rs has it run here.
+const SEARCH: &str = "ducktape-industries/search";
 const NOTES: &str = "ducktape-industries/notes";
 const NOTES_BEFORE: &str = "notes";
 const LIVE: BlobId = BlobId::Sha256([9; 32]);
@@ -105,6 +107,8 @@ thread_local! {
     static PROGRAMS_IS_OLDER: Cell<bool> = const { Cell::new(false) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
     static IS_NAMED: Cell<bool> = const { Cell::new(true) };
+    /// The code search runs, and from which block on.
+    static SEARCH_CODE: Cell<Option<(u64, BlobId)>> = const { Cell::new(None) };
 }
 const LEN: u64 = 5;
 const IN_FORCE: u64 = 4;
@@ -176,13 +180,26 @@ fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
     let runs = match name {
         CHAT => Some(chat_code(at_height)),
         _ if name.starts_with(BOARD) => Some(BOARD_CODE.get().unwrap_or(LIVE_CODE.get())),
+        SEARCH => SEARCH_CODE
+            .get()
+            .filter(|(from, _)| *from <= at_height)
+            .map(|(_, code)| code),
         _ => None,
     };
     let view = (name == NOTES).then(|| programs::View {
         name: NOTES.into(),
         view: LIVE,
     });
-    let waits = WAITING.get().filter(|_| name == CHAT);
+    let waits = match name {
+        CHAT => WAITING
+            .get()
+            .map(|(height, code, by)| (height, code, Some(by))),
+        SEARCH => SEARCH_CODE
+            .get()
+            .filter(|(from, _)| *from > base().height)
+            .map(|(from, code)| (from, code, None)),
+        _ => None,
+    };
     let names = [name].into_iter().chain(before);
     programs::Standing {
         names: names.map(str::to_owned).collect(),
@@ -196,8 +213,8 @@ fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
             .into_iter()
             .map(|(height, code, by)| programs::Pending {
                 height,
-                change: sets(CHAT, code),
-                by: Some(by),
+                change: sets(name, code),
+                by,
             })
             .collect(),
     }
@@ -215,9 +232,10 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
                 CHAT => Holder::Accounts(vec![HOLDER, OWN]),
                 _ => Holder::Account(HOLDER),
             };
+            let is_new_here = name == SEARCH && SEARCH_CODE.get().is_none();
             Reply::Owner {
                 height: env.height,
-                holder: Some(holder),
+                holder: Some(holder).filter(|_| !is_new_here),
             }
         }
         Query::MayUpdate { account } => {

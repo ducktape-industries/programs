@@ -273,6 +273,10 @@ gone: stop there and add beside it instead. Then put it up as above, with `expec
 - **Keep the code id that ran before.** `before` answers it too. It is the way back in one op.
 - **`wrong_state` means somebody else is changing the app.** `scheduled` and `landed` say who. Build yours on theirs; sending yours
   again as it is would take theirs back out.
+- **Part of it becomes an app of its own?** Name that app where the new version does `impl Program for Tally`:
+  `const SPLIT_OFF: &'static [&'static str] = &["mine/tally-prices"];`. Every network that takes the new version as an update then gets that
+  app with it, by the same vote, held by whoever holds this one and with empty params. Unsaid, the new version goes in alone there and what
+  moved is gone. Leave the name in the versions after it: only one the version before did not name yet brings anything.
 
 ## Change an app that runs here
 
@@ -1011,7 +1015,10 @@ program that fills the role speaks none of the versions it knows, and an empty r
 those that run can ask (`docs/roles.md`, "Traits"): the founding file a pack writes gives them,
 and an update or an add gives the ones no other program fills, always by a vote, since a role is the
 network's to give: release has people asked for that vote where the role is a seat, and an office waits for one
-who chooses it. A program needs nothing sent by hand after its
+who chooses it. **What an update to a program comes after is its `Program::SPLIT_OFF` and its
+`Program::LANDS_AFTER`**, in the same part: the programs that do now what its earlier code did itself, and those whose newer code it
+expects though no interface shows it. release and Software read both there (release README, "An app that was
+split off"), and founding's `catalog` test holds them to programs the catalog offers. A program needs nothing sent by hand after its
 first block: it opens its own lanes and registers its own hooks in `init`. The turns of a round
 nobody judged are read from here too, so every program its `init` or its `upgraded` sends an op is
 among its needs. A `Set` over running code runs no `init`, so a lane that code newly needs is opened by

@@ -257,6 +257,14 @@ impl Program for Model {
     );
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
+    const SPLIT_OFF: &'static [&'static str] = &[
+        "ducktape-industries/model-adapter-anthropic",
+        "ducktape-industries/model-adapter-google",
+        "ducktape-industries/model-adapter-openai",
+    ];
+    // It hears a request from the agent it is for, and harness asked as itself before.
+    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/harness"];
+
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Models",
         says: "Keeps the AI accounts and calls their models for the agents.",

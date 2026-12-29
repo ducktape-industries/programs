@@ -29,8 +29,9 @@ answers.
 Every press that changes what runs goes one way (`acts.rs` `ask`), whichever row it stands under:
 
 1. The network is read again, and where it is not what the pane showed, the press ends with those words.
-2. What goes is put together as an `Update` (crates/sdk/updating), the core, the web app, the programs, what
-   the new code does on nodes, and what keeps an app heard by linked networks, and becomes one motion.
+2. What goes is put together as an `Update` (crates/sdk/updating), the core, the web app, the programs, who
+   holds the name of one that was split off, what the new code does on nodes, and what keeps an app heard by
+   linked networks, and becomes one motion.
    release builds the request for what a followed network sends with the same crate, so the same update
    asked for by both is the same bytes, and its votes count together.
 3. Files only the connected node has are put on the network one at a time (`acts.rs` `bring`), since
@@ -51,9 +52,9 @@ The pane shows no failure for that: it says that everything is ready, and the ne
 (`Went::Declined`).
 
 The note is what whoever approves reads: the reader's own words where they typed some, else the note each
-release came with. Two things are added whatever was typed, because approving gives them: each role an app
-takes on that nothing here fills yet, each it comes to take from every linked network, and each thing new
-code may newly do on the computers it runs on
+release came with. What approving gives beyond new versions is added whatever was typed: each app that is new
+here because another's new code split it off, each role an app takes on that nothing here fills yet, each it
+comes to take from every linked network, and each thing new code may newly do on the computers it runs on
 (`Update::note`).
 
 Taking back one's own change, and adding an app under a name one holds, ask no validator, and are sent as they
@@ -204,7 +205,8 @@ the name it was pressed for. Only why an app does not fit stands on its pane whi
 
 The check puts the code of the apps asked for from the node's archive (`op.put`), save what a followed
 network sent, which the network holds already. It then grows the set until nothing joins it: each need the
-catalog names that the network lacks, and each app the new code calls whose live code does not meet what
+catalog names that the network lacks, each app the new code split off that does not run here, each whose
+newer code it has to come after, and each app the new code calls whose live code does not meet what
 that code was built against, where another code is offered for it. Programs call each other both ways, so
 most update only together.
 
@@ -225,6 +227,11 @@ The set is judged as the network will run it, by the judgment release's own chec
   in the set, else the code scheduled for it, else its live code. One the network does not run stops the
   update only where the new code's `ducktape.requires` section says it cannot run without it
   (`judge::Call::stops`);
+- each app the new code split off since the code it replaces (`Program::SPLIT_OFF`) runs here or is in the
+  set, and where newer code is offered of an app it lands after (`Program::LANDS_AFTER`), so is that (release
+  README, "An app that was split off"). Where that newer code does not fit, this one waits as well: it would
+  fail beside the code that runs. An app that the replaced code named already is no need, so one this network
+  took off again is not added by a later update;
 - each app its screens ask, which its `ducktape.asks` section names (`program::asks`), knows what they ask of
   it, where the network runs that app. So does each app that a screen with no program behind it asks. Code
   from before that section names none;
@@ -241,8 +248,8 @@ codes differ in (`Reason::shows`) is for whoever reads code, in the closed Code 
 back: the rest is judged again without it, and goes. Anyone may run an app of their own under any name, so
 the pack's app of that name may never fit, and it must not keep a network from the updates that do.
 
-An app whose new code calls another's new code, or needs an app the set adds, goes after it
-(`Checked::after`). So does an app that needs one here whose change gives it a role, since the one that
+An app whose new code calls another's new code, needs an app the set adds, or names one it lands after goes
+after it (`Checked::after`). So does an app that needs one here whose change gives it a role, since the one that
 needs it may ask that role as it lands. Every need is said, also where two need each other: which of them
 goes first, or that they go as one, is programs' to say by the rules of the block they land in. An app that
 needs none goes with none, so programs knows it was judged and reads no order off its code.
@@ -269,9 +276,10 @@ Whether a change is taken is programs' to say, by the rules of the code it runs 
 never by those of the code the pack carries. One built before a role name could hold a namespace refuses a
 chat that fills `crosspond/messaging`.
 
-A change that only puts new code under an app that runs names nothing the running programs has not taken
-already. A change that adds an app, or fills a role nothing fills here, does. So where the set names
-something new and the programs that runs is not the pack's, the check answers the smallest set that puts
+A change that puts new code under an app that runs, or adds an app beside others of its namespace, names
+nothing the running programs has not taken already. One that adds an app of a namespace nothing here runs
+in, or fills a role nothing fills here, does (`Pack::may_be_refused_by_older`). So where the set has such a
+change and the programs that runs is not the pack's, the check answers the smallest set that puts
 the pack's programs on: programs, and what must update with it, with the web app and the old page's removal
 where they were asked for. The pane says which apps come after it (`Checked::later`).
 That first set is judged by the older programs too, so nothing in it may name what only a newer one takes:
@@ -310,7 +318,7 @@ cannot stay without it (`Pack::goes_back_with`), which the pane lists:
 
 - with each update that goes back, the updates for its block or a later one, which were judged with it in
   place;
-- what names a new app that goes back as a need;
+- what names a new app that goes back as a need, or lands after it;
 - a new app that was added only for what goes back.
 
 What the reader scheduled they cancel by themselves; the rest is one vote for all of it. Where both are

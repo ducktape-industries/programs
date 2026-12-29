@@ -2201,6 +2201,26 @@
       }
     ],
     [
+      "Option<Checksum>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Checksum"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Note>",
       {
         "enum": {
@@ -3791,6 +3811,25 @@
       }
     ],
     [
+      "Sent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "released",
+                "Released"
+              ],
+              [
+                "checksum",
+                "Option<Checksum>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -4179,6 +4218,14 @@
               [
                 "auto/",
                 "()"
+              ],
+              [
+                "turned_down/",
+                "Sent"
+              ],
+              [
+                "comes_with/",
+                "String"
               ],
               [
                 "coming/",
@@ -4646,6 +4693,10 @@
               ],
               [
                 "how far each release was told let go",
+                "()"
+              ],
+              [
+                "what each followed channel carries, heard again",
                 "()"
               ],
               [

@@ -66,6 +66,14 @@ pub trait Program {
 
     const FILLS: &'static [&'static str] = &[];
 
+    // The programs that do since this code what the program did itself before. An update from older
+    // code lands after them, and brings each that does not run, with no params, held as this one is.
+    const SPLIT_OFF: &'static [&'static str] = &[];
+
+    // The programs whose newer code lands before this one where an update brings both, since what this
+    // code expects of them shows in no interface.
+    const LANDS_AFTER: &'static [&'static str] = &[];
+
     const TOOL_FILES: crate::tools::ToolFiles = &[];
 
     const ANSWERS: Option<crate::answers::Answers<Self::Query, Self::Reply>> = None;

@@ -10,10 +10,10 @@ use crate::checksum;
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
     ANSWERS, ARRIVALS, ASKED_TO_BEGIN_FOR, ASKING, AUTO, BUNDLED_TO, BUNDLES, CARRIES,
-    CAUGHT_UP_TO, CHECKSUMS, COMING, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, IDLE_FOLLOWERS,
-    ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
-    PENDING, PUBLISHED, SAID_OF, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, TOLD_TO, WANTED,
-    WANTED_AUTO,
+    CAUGHT_UP_TO, CHECKSUMS, COMES_WITH, COMING, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
+    IDLE_FOLLOWERS, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES,
+    ORIGINS, PENDING, PUBLISHED, SAID_OF, SENT_TO, SOURCES, SUBSCRIBERS, Sent, TOLD_GO, TOLD_TO,
+    TURNED_DOWN, WANTED, WANTED_AUTO,
 };
 use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, telling, wanted};
 
@@ -30,7 +30,11 @@ impl release_protocol::Release for Release {
 
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error> {
         rules::hear(ctx)?;
-        rules::released(ctx, peer, released)
+        let sent = Sent {
+            released,
+            checksum: None,
+        };
+        rules::released(ctx, peer, sent)
     }
 
     fn origins(
@@ -55,7 +59,11 @@ impl release_protocol::Release for Release {
     ) -> Result<Arrival, Error> {
         rules::hear(ctx)?;
         let checksum = checksum::matching(ctx, peer.link, &released, validators, checksum)?;
-        let taken = rules::released(ctx, peer, released)?;
+        let sent = Sent {
+            released,
+            checksum: Some(checksum.clone()),
+        };
+        let taken = rules::released(ctx, peer, sent)?;
         checksum::keep_if_taken(ctx, &checksum, taken);
         Ok(taken)
     }
@@ -112,6 +120,8 @@ impl Program for Release {
         GOING.left.table(),
         GOING.waited.table(),
         AUTO.table(),
+        TURNED_DOWN.table(),
+        COMES_WITH.table(),
         COMING.table(),
         SAID_OF.table(),
         BUNDLES.table(),

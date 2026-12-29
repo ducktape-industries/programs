@@ -35,14 +35,14 @@ use crate::codes::{Call, Codes};
 use crate::composing::{Beside, Met, Together};
 use crate::newer_rules::waits_for_rules;
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKING, AUTO, Brought, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
-    ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING,
-    PUBLISHED, Pending, SOURCES, SUBSCRIBERS, TOLD_GO, WANTED, WANTED_AUTO, Waiting,
+    ANSWERS, ARRIVALS, ASKING, AUTO, Brought, COMES_WITH, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
+    ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
+    PENDING, PUBLISHED, Pending, SOURCES, SUBSCRIBERS, Sent, TOLD_GO, WANTED, WANTED_AUTO, Waiting,
 };
 use crate::upgrade::{CODES_BY_CHANNEL, has_walked};
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, UPDATES, coming, composing, newer_rules, telling, wanted,
+    STABLE, Source, State, UPDATES, along, coming, composing, newer_rules, telling, wanted,
 };
 
 pub(crate) const PAGE: u64 = crosspond_trait::MAX_PAGE as u64;
@@ -492,7 +492,12 @@ fn has_an_automatic_channel(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(!(followed.is_empty() && wanted.is_empty()))
 }
 
-fn ask(ctx: &ExecCtx, link: LinkId, channel: &str, op: release_protocol::Op) -> Result<(), Error> {
+pub(crate) fn ask(
+    ctx: &ExecCtx,
+    link: LinkId,
+    channel: &str,
+    op: release_protocol::Op,
+) -> Result<(), Error> {
     let account = own_account(ctx)?;
     release_protocol::send(ctx, link, &op, account, Some(answered_told(link, channel)))?;
     Ok(())
@@ -557,6 +562,7 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
     follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
     keep_automatic(ctx, &AUTO, &key, false)?;
     coming::unfollowed(ctx, &key)?;
+    along::forget(ctx, &key)?;
     judge_what_it_held(ctx, &key)?;
     if !crosspond_trait::is_open(ctx, link)? {
         return Ok(());
@@ -784,20 +790,55 @@ fn in_hand(state: &State) -> bool {
     )
 }
 
-pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Taken, Error> {
-    let key = (peer.link, released.channel.clone());
+/// What a release that is taken finds here.
+pub(crate) enum Stands {
+    /// The code its app runs, none known of the core.
+    Runs(Option<crate::BlobId>),
+    /// No such app, and it comes along with an update of this one.
+    ComesWith(ProgramId),
+}
+
+pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, sent: Sent) -> Result<Taken, Error> {
+    let what = &sent.released.what;
+    let key = (peer.link, sent.released.channel.clone());
     if !FOLLOWS.has(ctx, &key) {
         return Err(unauthorized(format!(
             "this network follows no {} over link {}",
-            released.channel, peer.link
+            key.1, peer.link
         )));
     }
-    let standing = standing_of(ctx, &released.what, where_a_set_lands(ctx))?;
-    let runs = code_under(ctx, &released.what, standing.as_ref())?;
-    let by_vote = is_the_votes(&released.what);
-    if runs.is_none() && !by_vote {
+    let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
+    let runs = code_under(ctx, what, standing.as_ref())?;
+    let stands = match runs.is_some() || is_the_votes(what) {
+        true => Some(Stands::Runs(runs)),
+        false => along::brought_by(ctx, what)?.map(Stands::ComesWith),
+    };
+    let Some(stands) = stands else {
+        along::turn_down(ctx, peer.link, sent)?;
         return Ok(Taken::NotRunning);
+    };
+    let taken = take(ctx, peer.link, sent.released, stands)?;
+    if taken == Taken::Announced {
+        coming::begins(ctx, &key)?;
     }
+    Ok(taken)
+}
+
+/// Takes a release of a followed channel, and has its bytes fetched where it is new here.
+pub(crate) fn take(
+    ctx: &ExecCtx,
+    link: LinkId,
+    mut released: Released,
+    stands: Stands,
+) -> Result<Taken, Error> {
+    let (runs, comes_with) = match stands {
+        Stands::Runs(runs) => (runs, None),
+        Stands::ComesWith(program) => (None, Some(program)),
+    };
+    if let (Some(_), What::Program { params, .. }) = (&comes_with, &mut released.what) {
+        *params = Params::Kept;
+    }
+    let key = (link, released.channel.clone());
     let subject = released.what.subject();
     let subjects = subjects_of(ctx, &subject)?;
     let source = source_of(ctx, &subjects)?;
@@ -806,11 +847,11 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
         None => false,
     };
     if !followed_source {
-        set_source(ctx, subject.clone(), peer.link, released.channel.clone())?;
+        set_source(ctx, subject.clone(), link, released.channel.clone())?;
     } else if source != Some(key.clone()) {
         return Ok(Taken::NotSource);
     }
-    keep_origins(ctx, peer.link, &released)?;
+    keep_origins(ctx, link, &released)?;
     let heard_newer = has_heard_newer(ctx, &subjects, released.n)?;
     if heard_newer {
         return Ok(Taken::AlreadyHave);
@@ -823,7 +864,8 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
         };
         let mut kept = arrival(ctx, latest)?;
         let same_code = blob_ids(&kept.released.what) == blobs;
-        let is_in_hand = same_code && in_hand(&kept.state);
+        let left_since = comes_with.is_some() && kept.state == State::Landed;
+        let is_in_hand = same_code && in_hand(&kept.state) && !left_since;
         let taken_already = is_in_hand && still_sends(ctx, &came_from(&kept))?;
         if taken_already {
             return Ok(Taken::AlreadyHave);
@@ -848,7 +890,7 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
         .collect();
     let mut arrived = Arrival {
         n,
-        link: peer.link,
+        link,
         released,
         height: ctx.env().height,
         fetches,
@@ -856,13 +898,16 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
         revision: 0,
     };
     LATEST.put(ctx, &subject, &n);
+    if let Some(program) = &comes_with {
+        COMES_WITH.put(ctx, &n, program);
+    }
+    let by_vote = is_the_votes(&arrived.released.what);
     if let Some(replaces) = runs.filter(|_| !by_vote) {
-        let origin = origin_of(ctx, peer.link, replaces)?;
+        let origin = origin_of(ctx, link, replaces)?;
         if !is_said(origin.as_ref(), &arrived) {
             ask_what_it_replaces(ctx, &arrived, replaces)?;
         }
     }
-    coming::begins(ctx, &key)?;
     request_bytes(ctx, &mut arrived)?;
     Ok(Taken::Announced)
 }
@@ -1340,7 +1385,7 @@ fn lands_unasked(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn newest_under(ctx: &QueryCtx, name: &str) -> Result<Vec<Arrival>, Error> {
+pub(crate) fn newest_under(ctx: &QueryCtx, name: &str) -> Result<Vec<Arrival>, Error> {
     let mut newest = Vec::new();
     for name in names_of(ctx, name)? {
         for subject in [format!("program:{name}"), format!("view:{name}")] {
@@ -1401,7 +1446,10 @@ fn did_not_land(
     set_stands(ctx, arrived, state)
 }
 
-fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Result<(), Error> {
+pub(crate) fn judge_callers(
+    ctx: &ExecCtx,
+    moved: impl Iterator<Item = ProgramId>,
+) -> Result<(), Error> {
     let mut asked_again = BTreeSet::new();
     let roles = &ctx.env().roles;
     let moved = moved.flat_map(|program| {
@@ -1677,7 +1725,7 @@ fn go_by_the_vote(ctx: &ExecCtx, codes: &Codes<'_>, arrivals: Vec<Arrival>) -> R
             continue;
         }
         TOLD_GO.remove(ctx, &arrived.n);
-        brought.extend(composing::brings(codes, &arrived.released.what)?);
+        brought.extend(composing::brings(codes, &arrived)?);
         match arrived.state {
             State::Review { .. } => were_held.push(arrived),
             _ => move_to(ctx, &mut arrived, State::ReadyToSet)?,
@@ -1717,6 +1765,12 @@ fn install_unasked(
 struct Unfit {
     reasons: Vec<Holds>,
     over: crate::BlobId,
+}
+
+impl Unfit {
+    fn waits_only_for_others(&self) -> bool {
+        self.reasons.iter().all(|holds| holds.whom.is_some())
+    }
 }
 
 struct Holds {
@@ -1788,11 +1842,16 @@ fn apply_unless_held(
     if goes_by_the_vote {
         return go_by_the_vote(ctx, codes, vec![arrived]);
     }
-    let unfit = review(codes, standing, &arrived.released.what, doubts)?;
+    let mut unfit = review(codes, standing, &arrived.released.what, doubts)?;
+    let waits_only_for_others = unfit.as_ref().is_some_and(Unfit::waits_only_for_others);
+    let brings_more =
+        waits_only_for_others && is_releases_own && along::take_up(ctx, codes, &arrived)?;
+    if brings_more {
+        unfit = review(codes, standing, &arrived.released.what, Vec::new())?;
+    }
     let Some(Unfit { mut reasons, over }) = unfit else {
         return apply(ctx, codes, standing, arrived, None);
     };
-    let waits_only_for_others = reasons.iter().all(|holds| holds.whom.is_some());
     if waits_only_for_others && is_releases_own {
         match way_in(codes, &arrived)? {
             WayIn::Itself(steps) => return apply_together(ctx, steps),
@@ -1847,7 +1906,7 @@ fn review(
         }
     }
     if let What::Program { code, .. } | What::View { code, .. } = what {
-        let met = met(codes, code.blob, &Beside::default())?.into_iter();
+        let met = met(codes, (code.blob, over), &Beside::default())?.into_iter();
         reasons.extend(met.filter_map(|met| {
             Some(Holds {
                 whom: met.callee,
@@ -1876,11 +1935,11 @@ pub(crate) fn held_under(codes: &Codes<'_>, callee: &str) -> Result<Vec<Arrival>
     Ok(may_go)
 }
 
-/// How new code meets each program it calls, one it does not reach here left out, beside what an update
-/// brings at the same time.
+/// How `code`, put in over the other, meets each program it calls, one it does not reach here left out,
+/// and what it lands after, beside what an update brings at the same time.
 pub(crate) fn met(
     codes: &Codes<'_>,
-    code: crate::BlobId,
+    (code, over): (crate::BlobId, crate::BlobId),
     brought: &Beside,
 ) -> Result<Vec<Met>, Error> {
     let ctx = codes.ctx;
@@ -1914,7 +1973,7 @@ pub(crate) fn met(
     let (needed, called) = standing.split_at(needed.len());
     let lacks_one = needed.iter().any(|standing| standing.program.is_none());
     let mut called = called.iter();
-    let mut found = Vec::new();
+    let mut found = along::met(codes, (code, over), brought)?;
     for (call, callee) in callees {
         let stops = call.sent.stops(needs.as_ref(), lacks_one);
         let callee = match callee {
@@ -1971,11 +2030,16 @@ fn at_an_empty_role(
     })
 }
 
-pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<ProgramId>, Error> {
+pub(crate) fn comes_after(
+    codes: &Codes<'_>,
+    (code, over): (crate::BlobId, crate::BlobId),
+) -> Result<BTreeSet<ProgramId>, Error> {
     let ctx = codes.ctx;
+    let mut after: BTreeSet<ProgramId> =
+        (along::scheduled_before(codes, (code, over))?.into_iter()).collect();
     let calls = codes.calls(code);
     let (Ok(calls), Ok(needs)) = (calls.as_ref(), codes.needs(code)) else {
-        return Ok(Vec::new());
+        return Ok(after);
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
     let called = calls.iter().filter_map(|call| {
@@ -1987,7 +2051,6 @@ pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<
     let standing = programs_contract::standing(ctx, names, ctx.env().height)?;
     let waiting = called.into_iter().zip(standing);
     let waiting = waiting.filter(|(_, standing)| !standing.waits.is_empty());
-    let mut after = BTreeSet::new();
     for ((callee, (stops, call)), standing) in waiting {
         let runs = standing.program.as_ref();
         let code = runs.map(|entry| entry.code);
@@ -1997,7 +2060,7 @@ pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<
             after.insert(runs.map_or(callee, |entry| entry.program.clone()));
         }
     }
-    Ok(after.into_iter().collect())
+    Ok(after)
 }
 
 fn set_of(
@@ -2044,6 +2107,25 @@ pub(crate) fn change_by_vote(
     let fills = fills.map(|(role, _)| role.to_owned());
     let roles = fills.chain(takes_on(codes, what)).collect();
     Some((Change::Publish { entry, roles }, over))
+}
+
+/// The change that adds a program nothing runs under the name of, with the roles its code takes on, and
+/// that code. None for a view, which no program's code splits off.
+pub(crate) fn new_here(codes: &Codes<'_>, what: &What) -> Option<(Change, crate::BlobId)> {
+    let What::Program { name, code, .. } = what else {
+        return None;
+    };
+    let entry = Entry {
+        program: name.clone(),
+        code: code.blob,
+        params: Vec::new(),
+    };
+    let roles = takes_on(codes, what);
+    let change = match roles.is_empty() {
+        true => Change::Set(entry),
+        false => Change::Publish { entry, roles },
+    };
+    Some((change, code.blob))
 }
 
 pub(crate) fn takes_seats_alone(codes: &Codes<'_>, what: &What) -> bool {
@@ -2115,8 +2197,10 @@ fn apply(
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let expected = Some(reviewed_over.unwrap_or(over));
     let after = match &arrived.released.what {
-        What::Program { code, .. } | What::View { code, .. } => comes_after(codes, code.blob)?,
-        _ => Vec::new(),
+        What::Program { code, .. } | What::View { code, .. } => {
+            comes_after(codes, (code.blob, over))?
+        }
+        _ => BTreeSet::new(),
     };
     let scheduled = programs_contract::Op::ScheduleAfter {
         scheduled: Scheduled {
@@ -2124,7 +2208,7 @@ fn apply(
             change,
         },
         expected,
-        after,
+        after: after.into_iter().collect(),
     };
     if arrived.state != State::Held {
         move_to(ctx, &mut arrived, State::Held)?;
@@ -2263,6 +2347,14 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
     if !is_someone_elses {
         return Ok(None);
     }
+    let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
+    let runs = code_under(ctx, &arrived.released.what, standing.as_ref())?;
+    if let Some(with) = COMES_WITH.get(ctx, &arrived.n)?.filter(|_| runs.is_none()) {
+        return Ok(Some(format!(
+            "arrived release {} is fetched and ready, and no go adds an app: {name} is new here and comes in with the new version of {with}, which did its work itself, by one vote that release asks for. coming says how that stands",
+            arrived.n
+        )));
+    }
     let gives = takes_on(codes, &arrived.released.what);
     if !gives.is_empty() {
         return Ok(Some(format!(
@@ -2274,7 +2366,6 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
     let Some(holder) = programs_contract::holder_of(ctx, name)? else {
         return Ok(None);
     };
-    let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
     let ask = match change_of(codes, standing.as_ref(), &arrived.released.what) {
         Some((change, over)) => ask_for_the_set(ctx, &holder, change, over)?,
         None => format!(
@@ -2446,7 +2537,10 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
         )));
     }
     end_fetches(ctx, &mut arrived)?;
-    move_to(ctx, &mut arrived, State::Withdrawn)
+    move_to(ctx, &mut arrived, State::Withdrawn)?;
+    let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
+    let names = standing.into_iter().flat_map(|standing| standing.names);
+    judge_callers(ctx, names)
 }
 
 pub(crate) fn puts_code_alone(what: &What) -> bool {

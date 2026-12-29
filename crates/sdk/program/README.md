@@ -142,7 +142,10 @@ that id. The same section states the roles the program itself fills (`Stated::fi
 `Program::IMPLEMENTS` names, the traits it asks others by with the versions it knows (`Stated::asks`, from
 `Program::ASKS`; [docs/roles.md](../../../docs/roles.md), "Traits"), and those protocol roles it takes from
 every linked network (`Stated::every_link`, from the entry's `every_link`), which crosspond opens with
-no port. A protocol role is stated there alone, and a `FILLS` that names one does not compile. A reader built before a kind of statement
+no port. A protocol role is stated there alone, and a `FILLS` that names one does not compile. Last come the programs
+an update to this one goes in after: those of `Program::SPLIT_OFF`, which do since this code what the program did
+itself and come along where they do not run, and those of `Program::LANDS_AFTER`, whose newer code this one expects though
+no interface shows it. `Stated::new_since` answers which of them the replaced code did not name yet, and those alone count. A reader built before a kind of statement
 passes over it. `schema::judge` lets code go live beside an absent callee it does not need
 (`Call::stops`), and says of one that does not meet it whether that callee has to come first (`Unmet`: it runs nowhere, or runs an
 interface the one built against `grew` from) or is the newer of the two. Each finding is a `Reason`:

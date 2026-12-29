@@ -6,6 +6,12 @@ fn programs() -> Vec<toml::Value> {
     catalog["programs"].as_array().unwrap().clone()
 }
 
+fn every() -> impl Iterator<Item = &'static str> {
+    (founding::PROGRAMS.iter().map(|(program, _)| *program))
+        .chain(founding::UNVIEWED.iter().copied())
+        .chain(founding::UNFOUNDED.iter().copied())
+}
+
 #[test]
 fn the_shipped_catalog_offers_every_program_and_view_the_founding_founds() {
     let programs = programs();
@@ -82,9 +88,6 @@ fn an_update_of_forge_brings_the_program_that_runs_its_checks_in_its_role() {
 
 #[test]
 fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_own_name() {
-    let every = (founding::PROGRAMS.iter().map(|(program, _)| *program))
-        .chain(founding::UNVIEWED.iter().copied())
-        .chain(founding::UNFOUNDED.iter().copied());
     let titles: BTreeMap<String, String> = programs()
         .iter()
         .map(|program| {
@@ -93,7 +96,7 @@ fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_
         })
         .collect();
     let mut without_a_switch = 0;
-    for program in every {
+    for program in every() {
         let stated = founding::requires(program).unwrap();
         if stated.halo.is_none() {
             assert_eq!(stated.on_a_computer, None, "{program} runs on none");
@@ -117,10 +120,7 @@ fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_
 
 #[test]
 fn the_shipped_catalog_offers_a_protocol_role_only_to_a_program_that_implements_it() {
-    let every = (founding::PROGRAMS.iter().map(|(program, _)| *program))
-        .chain(founding::UNVIEWED.iter().copied())
-        .chain(founding::UNFOUNDED.iter().copied());
-    let implemented: BTreeMap<&str, Vec<String>> = every
+    let implemented: BTreeMap<&str, Vec<String>> = every()
         .map(|program| {
             let spoken = founding::spoken(program).unwrap();
             let roles = spoken.into_iter().map(|(role, _)| role).collect();
@@ -143,4 +143,27 @@ fn the_shipped_catalog_offers_a_protocol_role_only_to_a_program_that_implements_
         }
     }
     assert!(!offered.is_empty());
+}
+
+#[test]
+fn the_shipped_catalog_offers_what_an_update_lands_before_a_programs_new_code() {
+    let programs = programs();
+    let mut split_off = 0;
+    for program in every() {
+        let stated = founding::requires(program).unwrap();
+        for id in stated.split_off.iter().chain(&stated.lands_after) {
+            let offer = programs
+                .iter()
+                .find(|offer| offer["id"].as_str() == Some(id));
+            let offer = offer.unwrap_or_else(|| panic!("{program} lands after {id}: not offered"));
+            if stated.split_off.contains(id) {
+                split_off += 1;
+                assert!(
+                    offer.get("params").is_none(),
+                    "{id} is added with no params"
+                );
+            }
+        }
+    }
+    assert!(split_off > 0);
 }

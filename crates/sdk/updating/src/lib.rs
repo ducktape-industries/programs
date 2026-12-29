@@ -3,22 +3,43 @@ use std::collections::BTreeMap;
 
 use abi::ProgramId;
 use crosspond_contract::Op as Crosspond;
-use programs_contract::{NOTICE, Step};
+use programs_contract::{Holder, NOTICE, Op as Programs, Step};
 use valset_contract::{CoreUpdate, Motion, Open, Part, WebUpdate};
 
 #[cfg(test)]
 mod tests;
 
-/// What is new for a network. `powers` holds, for a program, the halo ops that let its code do more on
-/// the computers that run it, and `doors` the crosspond ops that let linked networks reach it by a role
-/// it takes on.
+/// What is new for a network. `split_off` holds each of `programs` that comes along with another's new
+/// code, `powers`, for a program, the halo ops that let its code do more on the computers that run it,
+/// and `doors` the crosspond ops that let linked networks reach it by a role it takes on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Update {
     pub core: Option<CoreUpdate>,
     pub web: Option<WebUpdate>,
     pub programs: BTreeMap<ProgramId, Step>,
+    pub split_off: BTreeMap<ProgramId, SplitOff>,
     pub powers: BTreeMap<ProgramId, Vec<halo_contract::Op>>,
     pub doors: BTreeMap<ProgramId, Vec<Crosspond>>,
+}
+
+/// A program an update adds because the new code of `from` leaves to it what `from` did itself before
+/// (`program::Program::SPLIT_OFF`), and who holds its name from then on where that is not the vote.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SplitOff {
+    pub from: ProgramId,
+    pub holder: Option<Holder>,
+}
+
+impl SplitOff {
+    /// Held as `from` is, by who holds the name of each now: a name nobody holds is the vote's.
+    pub fn held_as(from: ProgramId, holds_from: Option<Holder>, holds_it: Option<Holder>) -> Self {
+        let holder = holds_from.unwrap_or(Holder::Vote);
+        let is_held_so = holds_it.unwrap_or(Holder::Vote) == holder;
+        Self {
+            from,
+            holder: (!is_held_so).then_some(holder),
+        }
+    }
 }
 
 /// Several parts as the one motion they are: a part alone is its own.
@@ -36,7 +57,7 @@ impl Update {
         let core = self.core.as_ref().map(|core| Part::Core(Open::of(core)));
         let web = self.web.map(Part::Web);
         let programs = (!self.programs.is_empty()).then(|| {
-            let together = programs_contract::Op::ScheduleTogether {
+            let together = Programs::ScheduleTogether {
                 blocks: NOTICE,
                 changes: self.programs.values().cloned().collect(),
             };
@@ -46,10 +67,22 @@ impl Update {
                 with: Vec::new(),
             }
         });
+        let holders = beside(self, abi::role::PROGRAMS, &self.handed_over());
         let powers = beside(self, abi::role::HALO, &self.powers);
         let doors = beside(self, abi::role::CROSSPOND, &self.doors);
-        let parts = core.into_iter().chain(web).chain(programs);
+        let parts = core.into_iter().chain(web).chain(programs).chain(holders);
         motion_of(parts.chain(powers).chain(doors).collect())
+    }
+
+    fn handed_over(&self) -> BTreeMap<ProgramId, Vec<Programs>> {
+        let own = |(program, split_off): (&ProgramId, &SplitOff)| {
+            let own = Programs::Own {
+                program: program.clone(),
+                holder: split_off.holder.clone()?,
+            };
+            Some((program.clone(), vec![own]))
+        };
+        self.split_off.iter().filter_map(own).collect()
     }
 
     /// The program a part stands or falls with: one the update changes, and none where only its
@@ -59,14 +92,26 @@ impl Update {
         changes.then(|| program.clone()).into_iter().collect()
     }
 
-    /// `says`, with a line for each new thing the update lets a program do on the computers it runs on:
-    /// whoever approves the vote gives that power too, and reads of it here.
+    /// `says`, with a line for what each program split off, and one for each new thing the update lets a
+    /// program do on the computers it runs on: whoever approves the vote adds those apps and gives that
+    /// power too, and reads of it here.
     pub fn note(&self, says: &str) -> String {
+        let mut added: BTreeMap<&ProgramId, Vec<&str>> = BTreeMap::new();
+        for (program, SplitOff { from, .. }) in &self.split_off {
+            added.entry(from).or_default().push(program);
+        }
+        let added = added.into_iter().map(|(from, programs)| {
+            let programs = programs.join(", ");
+            format!(
+                "New here: {programs}. The new {from} needs this for what it did itself until now."
+            )
+        });
         let powers = self.powers.values().flatten();
         let allows = powers.filter_map(halo_contract::allows);
         let lines = Some(says.trim().to_owned())
             .into_iter()
             .filter(|says| !says.is_empty())
+            .chain(added)
             .chain(allows.map(|allows| format!("{allows}.")));
         lines.collect::<Vec<_>>().join("\n")
     }

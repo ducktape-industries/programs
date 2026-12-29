@@ -1,7 +1,8 @@
 //! What a program's code states of its place on a network: the id its screen and its callers ask for,
 //! what it cannot run without, what its node code is granted, the roles it fills (a protocol's by
 //! `Program::CROSSPOND`, a trait's by `Program::IMPLEMENTS`, any other by `Program::FILLS`), those it
-//! takes from every linked network, and the traits it asks other programs by.
+//! takes from every linked network, the traits it asks other programs by, and which programs an update
+//! to it lands after.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -19,6 +20,8 @@ const EVERY_LINK: &str = "every link";
 const ASKS: &str = "asks";
 const ON_A_COMPUTER: &str = "on a computer";
 const AT_WORK_ON_A_COMPUTER: &str = "at work on a computer";
+const SPLIT_OFF: &str = "split off";
+const LANDS_AFTER: &str = "lands after";
 /// Whom a program with a switch works for, as [`ON_A_COMPUTER`] ends. Compute's code said 0 there, for
 /// everyone, until December 2026, and still does on a network that has not taken a newer one.
 const FOR_THE_CHOSEN: u8 = 1;
@@ -68,6 +71,32 @@ pub struct Stated {
     pub every_link: Vec<StatedEveryLink>,
     pub asks: Vec<Asks>,
     pub on_a_computer: Option<StatedOnAComputer>,
+    pub split_off: Vec<String>,
+    pub lands_after: Vec<String>,
+}
+
+impl Stated {
+    /// Which programs an update from code that stated `before` lands after: that code did itself what
+    /// those `split_off` since then do, or stood beside older code of those in `lands_after`.
+    pub fn new_since(&self, before: &Stated) -> Before {
+        let new = |now: &[String], then: &[String]| {
+            let new = now.iter().filter(|program| !then.contains(program));
+            new.cloned().collect()
+        };
+        Before {
+            split_off: new(&self.split_off, &before.split_off),
+            newer_code_of: new(&self.lands_after, &before.lands_after),
+        }
+    }
+}
+
+/// What an update brings in before the code that needs it, which neither code's calls show.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Before {
+    /// Programs that do now what the older code did itself: each comes along where it does not run.
+    pub split_off: Vec<String>,
+    /// Programs whose newer code goes first where some is new too.
+    pub newer_code_of: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,6 +162,8 @@ pub fn of<P: Program>() -> Stated {
             says: does.says.to_owned(),
             has_switch: does.has_switch,
         }),
+        split_off: owned(P::SPLIT_OFF),
+        lands_after: owned(P::LANDS_AFTER),
     }
 }
 
@@ -186,7 +217,10 @@ pub fn write(stated: &Stated) -> Vec<u8> {
         }
     });
     let statements = place.chain(fills).chain(every_link).chain(asks);
+    let split_off = (stated.split_off.iter()).map(|id| (SPLIT_OFF, abi::encode(id)));
+    let lands_after = (stated.lands_after.iter()).map(|id| (LANDS_AFTER, abi::encode(id)));
     let statements = statements.chain(on_a_computer);
+    let statements = statements.chain(split_off).chain(lands_after);
     abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
 
@@ -227,6 +261,14 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                     has_switch: false,
                 });
             }
+            SPLIT_OFF => {
+                let program = abi::decode(&bytes).map_err(|_| unread("program split off"))?;
+                stated.split_off.push(program);
+            }
+            LANDS_AFTER => {
+                let program = abi::decode(&bytes).map_err(|_| unread("program it lands after"))?;
+                stated.lands_after.push(program);
+            }
             _ => {}
         }
     }
@@ -261,6 +303,8 @@ mod tests {
                 says: "It rings here.".into(),
                 has_switch: true,
             }),
+            split_off: vec!["o/poll-by-mail".into()],
+            lands_after: vec!["o/files".into()],
         }
     }
 
@@ -291,6 +335,17 @@ mod tests {
     }
 
     #[test]
+    fn an_update_lands_after_what_the_code_before_did_not_name_yet() {
+        let new = Before {
+            split_off: stated().split_off,
+            newer_code_of: stated().lands_after,
+        };
+        assert_eq!(stated().new_since(&Stated::default()), new);
+        assert_eq!(stated().new_since(&stated()), Before::default());
+        assert_eq!(Stated::default().new_since(&stated()), Before::default());
+    }
+
+    #[test]
     fn a_reader_of_switches_alone_passes_over_a_program_that_has_none() {
         let kinds = |stated: &Stated| -> Vec<String> {
             let statements: Vec<(String, Vec<u8>)> = abi::decode(&write(stated)).unwrap();
@@ -305,8 +360,10 @@ mod tests {
         let words = ("Bells", "It rings here.", 0u8);
         let mut statements: Vec<(String, Vec<u8>)> =
             abi::decode(&write(&without_a_switch())).unwrap();
-        statements.pop();
-        statements.push((ON_A_COMPUTER.into(), abi::encode(&words)));
+        let does = statements
+            .iter()
+            .position(|(kind, _)| kind == AT_WORK_ON_A_COMPUTER);
+        statements[does.unwrap()] = (ON_A_COMPUTER.into(), abi::encode(&words));
         assert_eq!(read(&abi::encode(&statements)).unwrap(), without_a_switch());
     }
 

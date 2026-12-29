@@ -1,6 +1,7 @@
 //! Everything release keeps: what this network published, for whom, and what it follows; each arrived
 //! release, the ones told go or waiting to land, the calls that wait for what comes of a go, and what
-//! waits for whom; and what its senders said of the code each replaces.
+//! waits for whom; what came for an app that does not run here; and what its senders said of the code
+//! each replaces.
 use std::collections::BTreeSet;
 
 use awaits_contract::Several;
@@ -10,7 +11,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::{
     AccountNumber, Answered, Arrival, BlobId, Checksum, Coming, Follow, LinkId, NetworkId, Note,
-    Origin, ProgramId, Published, Wanted,
+    Origin, ProgramId, Published, Released, Wanted,
 };
 
 /// A place in what a channel carries, in the order it is told: release `.0` has `(.0, 0)`, and the
@@ -23,6 +24,13 @@ pub type Place = (u64, u64);
 pub struct Told {
     pub up_to: Place,
     pub awaits: Option<Place>,
+}
+
+/// A release as its channel told it, with the checksum it came with.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sent {
+    pub released: Released,
+    pub checksum: Option<Checksum>,
 }
 
 /// What a publisher said of all a channel carried up to its n-th release.
@@ -51,6 +59,10 @@ pub const LATEST: Map<String, u64> = Map::new("latest/");
 pub const TOLD_GO: Set<u64> = Set::new("told_go/");
 pub const GOING: Several = Several::new("going/", "going_with/");
 pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
+/// The newest release of each program that does not run here, as each followed channel told it.
+pub const TURNED_DOWN: Map<(LinkId, String, String), Sent> = Map::new("turned_down/");
+/// The program whose update each arrival of one that never ran here comes along with, until it runs.
+pub const COMES_WITH: Map<u64, ProgramId> = Map::new("comes_with/");
 pub const COMING: Map<(LinkId, String), Coming> = Map::new("coming/");
 pub const SAID_OF: Map<u64, String> = Map::new("said_of/");
 /// Each arrival that waits for a program to move, or for one to fill the role named in its place.

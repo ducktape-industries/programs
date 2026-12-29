@@ -1,6 +1,6 @@
 //! Starting a vote: whatever this page would change is put to the network's validators here, as one
 //! motion with what whoever approves it should read (README).
-use updating::Update;
+use updating::{SplitOff, Update};
 use valset_contract::Motion;
 use view::methods::BulkStep;
 use view::prelude::*;
@@ -66,6 +66,10 @@ pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Updat
             continue;
         };
         update.programs.insert(offer.id.clone(), step);
+        if let Some(from) = checked.split_off.get(&offer.id) {
+            let split_off = held_as(host, &offer.id, from).await?;
+            update.split_off.insert(offer.id.clone(), split_off);
+        }
         let doors = linked::opens(host, pack, &offer.id, &checked.every_link).await?;
         if let Some(doors) = doors.filter(|doors| !doors.is_empty()) {
             update.doors.insert(offer.id.clone(), doors);
@@ -83,4 +87,11 @@ pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Updat
         }
     }
     Ok(update)
+}
+
+async fn held_as(host: &Host, app: &str, from: &str) -> Result<SplitOff, Error> {
+    let holder = |name: &str| host.query(programs_contract::ask::Owner(name.to_owned()));
+    let (_, holds_from) = holder(from).await?;
+    let (_, holds_it) = holder(app).await?;
+    Ok(SplitOff::held_as(from.to_owned(), holds_from, holds_it))
 }

@@ -5,10 +5,11 @@ use crosspond_trait::LinkId;
 use moves::Move;
 use store::{MoveReached, REACHED};
 
+use crate::along::ask_each_channel_again;
 use crate::rules::{gather_kept, index_published, judge_what_waits, tell_no_more};
 use crate::state::{
     BUNDLED_TO, BUNDLES, CARRIES, CAUGHT_UP_TO, COMING, IDLE_FOLLOWERS, ISSUED, NEWEST, NEXT_IN,
-    Place, SENT_TO, SUBSCRIBERS, TOLD_TO, Told, WAITED, Waiting,
+    Place, SENT_TO, SUBSCRIBERS, TOLD_TO, TURNED_DOWN, Told, WAITED, Waiting,
 };
 use crate::telling::{catch_up_apart, keep_told, last_place, tell_from_the_first};
 use crate::{Op, PROGRAM, PageRequest};
@@ -17,6 +18,7 @@ const ROWS: u64 = 100;
 const FOLLOWERS: u64 = ROWS / 2;
 pub(crate) const CODES_BY_CHANNEL: &str = "codes by channel";
 pub(crate) const WHAT_EACH_CARRIES: &str = "what each channel carries, in order";
+pub(crate) const HEARD_AGAIN: &str = "what each followed channel carries, heard again";
 /// Walked again as each new code of release's own lands.
 pub(crate) const WHAT_WAITS: &str = "what waits, judged by the code that runs";
 pub(crate) const THOSE_WHO_BEGAN: &str = "those who began to follow meanwhile";
@@ -59,6 +61,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, TOLD_BY_RELEASE, after, ROWS))
     })
     .out_of(TOLD_BY_RELEASE),
+    Move::new(HEARD_AGAIN, |ctx, after| {
+        ask_each_channel_again(ctx, after, FOLLOWERS)
+    })
+    .into(&[TURNED_DOWN.table()]),
     Move::new(WHAT_WAITS, |ctx, after| judge_what_waits(ctx, &page(after))),
 ];
 

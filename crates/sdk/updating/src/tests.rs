@@ -39,6 +39,11 @@ fn calls_out(program: &str) -> halo_contract::Op {
     }
 }
 
+fn split_off(program: &str, holder: Option<Holder>) -> (ProgramId, SplitOff) {
+    let from = MODEL.to_owned();
+    (program.into(), SplitOff { from, holder })
+}
+
 #[test]
 fn an_update_of_one_thing_is_that_things_own_motion_and_of_nothing_is_none() {
     let only_web = Update {
@@ -67,6 +72,33 @@ fn the_programs_go_as_one_part_in_the_order_of_their_names_and_each_power_with_i
     let names = changes.changes().into_iter().map(Change::program);
     assert_eq!(names.collect::<Vec<_>>(), [CHAT, MODEL]);
     assert_eq!(power.goes_with(), [MODEL]);
+}
+
+#[test]
+fn a_program_new_here_is_handed_to_its_holder_once_its_change_is_scheduled() {
+    let adapter = "model-adapter";
+    let holder = Holder::Group(4);
+    let update = Update {
+        programs: BTreeMap::from([step(MODEL), step(adapter)]),
+        split_off: BTreeMap::from([split_off(adapter, Some(holder.clone()))]),
+        powers: BTreeMap::from([(MODEL.into(), vec![calls_out(MODEL)])]),
+        ..Update::default()
+    };
+    let Some(Motion::Together(parts)) = update.motion() else {
+        panic!("the programs, the name and the power are one motion");
+    };
+    let [_, Part::Role { role, op, with }, _] = parts.as_slice() else {
+        panic!("the programs, the name and the power: {parts:?}");
+    };
+    assert_eq!(
+        (role.as_str(), with.as_slice()),
+        (abi::role::PROGRAMS, &[adapter.to_owned()][..])
+    );
+    let own = Programs::Own {
+        program: adapter.into(),
+        holder,
+    };
+    assert_eq!(abi::decode::<Programs>(op).unwrap(), own);
 }
 
 #[test]
@@ -101,4 +133,32 @@ fn the_note_says_each_new_power_on_a_line_of_its_own() {
         format!("Faster rooms.\n{allows}")
     );
     assert_eq!(update.note(""), allows);
+}
+
+#[test]
+fn the_note_says_once_what_each_program_split_off() {
+    let update = Update {
+        split_off: BTreeMap::from([split_off("mail", None), split_off("maps", None)]),
+        ..Update::default()
+    };
+    assert_eq!(
+        update.note("Faster rooms."),
+        "Faster rooms.\nNew here: mail, maps. The new model needs this for what it did itself until now."
+    );
+    assert_eq!(
+        update.motion(),
+        None,
+        "a name that stays the vote's is handed to nobody"
+    );
+}
+
+#[test]
+fn a_program_split_off_is_held_as_the_one_it_was_split_off_from() {
+    let deployers = || Some(Holder::Account(4));
+    let handed_to =
+        |holds_from, holds_it| SplitOff::held_as(MODEL.into(), holds_from, holds_it).holder;
+    assert_eq!(handed_to(deployers(), None), deployers());
+    assert_eq!(handed_to(deployers(), deployers()), None);
+    assert_eq!(handed_to(None, Some(Holder::Vote)), None);
+    assert_eq!(handed_to(None, deployers()), Some(Holder::Vote));
 }

@@ -392,6 +392,22 @@ fn an_added_app_goes_back_without_what_lands_after_it_and_does_not_need_it() {
 }
 
 #[test]
+fn an_update_goes_back_with_the_new_app_it_lands_after() {
+    let mut pack = pack();
+    pack.offered.push(offered("x/carrier", &[]));
+    let at = HEIGHT + 120;
+    let chat = Landing {
+        after: vec!["x/carrier".into()],
+        ..landing("x/chat", at, None)
+    };
+    pack.landing = vec![landing("x/carrier", at, None), chat];
+    for pressed in ["x/carrier", "x/chat"] {
+        let goes_back = taken_back(&pack, pressed);
+        assert_eq!(goes_back, ["x/carrier", "x/chat"], "{pressed}");
+    }
+}
+
+#[test]
 fn a_set_judged_together_goes_back_whole_from_the_pane_of_any_app_in_it() {
     let mut pack = pack();
     pack.offered.push(offered("sessions", &["sessions"]));

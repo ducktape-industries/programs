@@ -1,6 +1,7 @@
 //! The `release` program: a network publishes prebuilt program, view, core and web releases in named
 //! channels, and the networks that follow a channel take each release, fetch its bytes once and
 //! apply it themselves or ring the account they named (README: the release's state machine).
+mod along;
 mod bundles;
 mod by_trait;
 mod checksum;

@@ -9,6 +9,8 @@ use valset_contract::{Begin, Part, WebUpdate};
 
 use super::*;
 
+mod along;
+
 const LIVE_OLDER: BlobId = BlobId::Sha256([19; 32]);
 const CALLS_THIS_CHAT: BlobId = BlobId::Sha256([20; 32]);
 const CALLS_OUT: BlobId = BlobId::Sha256([21; 32]);

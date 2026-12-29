@@ -49,7 +49,8 @@ validators' people asked for the rest, once, with valset `ask`:
 Before they say yes, a person should know what they give: from then on whoever publishes on that network changes the
 apps here with nobody looking first. What still waits for them is the part that can go wrong or gives somebody a power. That is
 the nodes' own core and the web app, a version that would misread what the app has kept, one that changes the app's settings or fills
-a role nobody fills yet, and one that may be older than what runs. Code put up here by hand, or by an older founding, counts as that last kind the
+a role nobody fills yet, an app that is new here because a new version leaves its work to it, and one that may be older than what
+runs. Code put up here by hand, or by an older founding, counts as that last kind the
 first time, so bring the network's apps up to date first. Where one of these and another app each need the other's new version,
 both go into that vote. So do all apps that need each other while the network's rules are older than version 22.
 
@@ -92,8 +93,10 @@ the change made here out again. Bring that change into the new version instead
 ## Share an app with other networks
 
 Whoever holds an app's name shares it. A network that follows your channel gets each new version of it, as long as **it runs the app
-already**, under the same name: release adds no app anywhere, and answers `not_running` for it. The first time, the other network puts the
-code up itself, from the file (programs, `## Put up code you were handed`).
+already**, under the same name: elsewhere release adds nothing, and answers `not_running`. The first time, the other network puts the
+code up itself, from the file (programs, `## Put up code you were handed`). An app you split off from one they run is the exception: its
+first version comes to them with the new version of that one, in the same vote, as long as that one's code names it (`SPLIT_OFF`, programs
+`### The next version`). Publish both, in either order.
 
 1. **Have it run here first, and use it.** Others get no chance to try it before their people see it. Then read `subscribers`
    for who will be told. A network can follow you once you are linked and the link carries `crosspond/release`.
@@ -308,7 +311,7 @@ stateDiagram-v2
     Requesting --> Withdrawn: Withdraw
     Failed --> Requesting: Go
     Withdrawn --> Requesting: Go
-    Held --> ReadyToSet: auto off, a name release may not Set itself, params changed, a role to take on, or core or web
+    Held --> ReadyToSet: auto off, a name release may not Set itself, an app new here, params changed, a role to take on, or core or web
     ReadyToSet --> Requesting: auto off, and nothing says yet what the code it now replaces is
     Held --> Requesting: auto on, and nothing says yet what the code it now replaces is
     Held --> Review: release would Set it itself, and it breaks the live code's interface, may be older, was undone here, meets a callee's interface otherwise or needs newer rules
@@ -332,8 +335,9 @@ stateDiagram-v2
     ReadyToSet --> Superseded: a newer release of its subject, as from every state not ended
 ```
 
-- A release of a program or view this network does not run is answered `NotRunning` and kept
-  nowhere: release never installs a program.
+- A release of a program or view this network does not run is answered `NotRunning` and not fetched.
+  release adds a program only with an update of the one it was split off from, which is what it keeps
+  the release of a program for ("An app that was split off").
 - A subject takes its releases from one followed channel, the first that sends one; another
   channel's release of it is answered `NotSource` until `Source` names that channel or the source
   channel is unfollowed.
@@ -457,7 +461,7 @@ stateDiagram-v2
   `Held` is not superseded as a newer one comes: its judging, or programs' answer to a Set in flight,
   ends it.
 - What release does not Set ends `ReadyToSet` and waits for the validators: every release with `auto`
-  off, one whose publisher changed params, a name release may not Set, code that fills a role
+  off, one whose publisher changed params, a name release may not Set, an app new here, code that fills a role
   (`Stated::fills`) no program here fills, and every core and web release, whatever `auto` says: the
   page runs with the keys of whoever opens it. A role is the network's to
   give, and release's own Set keeps the roles as they are, so the vote gives that one with the code; one
@@ -599,6 +603,37 @@ stateDiagram-v2
 - Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and any account may ask for the
   vote themselves from the page.
 
+### An app that was split off
+
+A new version can leave to an app of its own what the version before did itself: model once called each AI
+provider, and now an adapter, a program for each, does. A network that took such a version alone would lose
+that work, and nobody who votes there could know. So the version's code names those apps
+(`Program::SPLIT_OFF`). What counts is what it names and the code it replaces did not
+(`Stated::new_since`): a network that took such an app off again is not asked about it with every later
+version.
+
+- release keeps the newest release of each program that does not run here as its channel told it
+  (`TURNED_DOWN`), and fetches none of its bytes. It takes it up, as an arrival with its bytes to fetch, as
+  a version that split it off is judged (`along::take_up`): one that waits for the vote as the validators
+  are to be asked, and one release Sets itself once nothing but other programs holds it back. A version
+  judged before the new app's release came is judged again as it comes.
+- `COMES_WITH` keeps which program's update such an arrival comes along with until it runs, and a newer
+  release of it comes along the same way. An arrival without that mark is of an app that ran here and was
+  taken off, which release never adds again.
+- The new app goes in by the vote alone, whatever `auto` says, with empty params. The same vote gives its
+  name to whoever holds that of the program it was split off from (`updating::SplitOff`), since who may
+  change the one could change that work before. It stays in a vote only while that program's new version is
+  in it too, or is one release Sets itself. One that would take on an office is a person's to choose.
+- The new version lands after it. On an `auto` channel it waits as `Review` until the vote has the new app
+  scheduled, and then goes in by itself. Where the channel brought no release of the new app, it waits for
+  one.
+
+`Program::LANDS_AFTER` names programs whose newer code has to be there first though no interface shows why:
+model hears a request from the agent it is for, where older code of harness asked as itself. A version that
+names one its older code did not waits while a release of it is here and not in yet, and goes in after it, or
+beside it in one vote. One that only a person can choose counts too, since the new version beside the old
+program is what would fail. Where none is here, it goes in alone.
+
 ### Newer rules
 
 Code can need newer protocol rules than a network runs (`ducktape.since`). Rules begin by a vote of the
@@ -632,6 +667,9 @@ waited. Then what each channel carries, in
 order (`CARRIES`), and how far each follower was told (`TOLD_TO`), from how far that build had come with
 each release (`SENT_TO`, `BUNDLED_TO`). A release published before that is read could pass a follower
 by, so none is until then, and a link that begins to follow meanwhile waits in `CAUGHT_UP_TO`, where that
-build kept those it still brought up to date, and is told from the first place as the walk ends. The last
+build kept those it still brought up to date, and is told from the first place as the walk ends. Then release
+asks each channel it follows once more for all it carries (`HEARD_AGAIN`), since earlier builds kept nothing
+of an app that did not run here. As after any `Follow` said again, what had failed, was refused or was
+withdrawn here is fetched anew. The last
 walk judges anew all that waits here. It begins again with every upgrade, since each may judge otherwise than
 the code before it.

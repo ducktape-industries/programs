@@ -16,19 +16,28 @@ use crate::codes::Codes;
 use crate::newer_rules::{ask_to_begin, waits_for_rules};
 use crate::rules::{
     arrival, change_by_vote, code_under, comes_after, held_under, in_force, is_releases_to_set,
-    may_be_older, met, of_valset, origin_of, served_web, standing_of, takes_on, takes_seats_alone,
-    was_undone, where_a_set_lands,
+    may_be_older, met, new_here, newest_under, of_valset, origin_of, served_web, standing_of,
+    takes_on, takes_seats_alone, was_undone, where_a_set_lands,
 };
-use crate::state::{HELD_FOR, LATEST};
-use crate::{Arrival, State, coming};
+use crate::state::{COMES_WITH, HELD_FOR, LATEST};
+use crate::{Arrival, State, along, coming};
 
-/// A program or view whose release fits by itself, and how it meets each program it calls.
+/// A program or view whose release fits by itself, and how it meets each program it calls. One new here
+/// stands over its own code.
 struct Proposed {
     arrival: u64,
     change: Change,
     over: BlobId,
     met: Vec<Met>,
     may_be_older: Option<judge::Reason>,
+    comes_with: Option<ComesWith>,
+}
+
+/// The program whose new code brings one that is new here, and whether release Sets that code itself as
+/// soon as the new one runs.
+struct ComesWith {
+    program: ProgramId,
+    goes_in_itself: bool,
 }
 
 /// A release judged by itself, before it is held against what the others bring.
@@ -129,8 +138,11 @@ pub(crate) struct Composed {
     pub(crate) held_back: BTreeMap<u64, State>,
 }
 
-pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, Error> {
-    let codes = &Codes::of(ctx);
+pub(crate) fn composed(
+    ctx: &ExecCtx,
+    codes: &Codes<'_>,
+    waiting: &[Arrival],
+) -> Result<Composed, Error> {
     let mut known_newer = Asks::default();
     let mut maybe_older = Asks::default();
     let mut held_back = BTreeMap::new();
@@ -166,7 +178,7 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
                     Alone::NeedsNewerRules => need_newer_rules.push(arrived),
                     Alone::IsAPersons(review) => {
                         held_back.insert(arrived.n, review);
-                        for ends_it in brings(codes, what)? {
+                        for ends_it in brings(codes, arrived)? {
                             HELD_FOR.insert(ctx, &(ends_it, arrived.n));
                         }
                     }
@@ -205,6 +217,10 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
             let same = asks.may_be_older.entry(why.to_string()).or_default();
             same.push(name.clone());
         }
+        if let Some(ComesWith { program: with, .. }) = &proposed.comes_with {
+            let split_off = along::held_as(ctx, &name, with.clone())?;
+            asks.update.split_off.insert(name.clone(), split_off);
+        }
         asks.holds.insert(proposed.arrival);
         asks.update.programs.insert(name, step(codes, proposed)?);
     }
@@ -227,28 +243,29 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
 fn what_waits_here_brings(codes: &Codes<'_>) -> Result<BTreeSet<String>, Error> {
     let mut brought = BTreeSet::new();
     for (_, n) in LATEST.all(codes.ctx)? {
-        let Arrival {
-            released, state, ..
-        } = arrival(codes.ctx, n)?;
-        let is_a_program = matches!(released.what, What::Program { .. });
+        let arrived = arrival(codes.ctx, n)?;
+        let is_a_program = matches!(arrived.released.what, What::Program { .. });
         let waits = matches!(
-            state,
+            arrived.state,
             State::Requesting | State::Held | State::ReadyToSet | State::Review { .. }
         );
         if is_a_program & waits {
-            brought.extend(brings(codes, &released.what)?);
+            brought.extend(brings(codes, &arrived)?);
         }
     }
     Ok(brought)
 }
 
 /// What a release changes as it is put in, for whoever is held until that changes: the names of the app
-/// here, and the roles its code takes on. Nothing where the app does not run here.
-pub(crate) fn brings(codes: &Codes<'_>, what: &What) -> Result<Vec<String>, Error> {
+/// here, and the roles its code takes on. Nothing where the app neither runs here nor comes along with
+/// one that does.
+pub(crate) fn brings(codes: &Codes<'_>, arrived: &Arrival) -> Result<Vec<String>, Error> {
     let ctx = codes.ctx;
+    let what = &arrived.released.what;
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
     let runs = code_under(ctx, what, standing.as_ref())?;
-    let Some(standing) = standing.filter(|_| runs.is_some()) else {
+    let goes_in = runs.is_some() || COMES_WITH.has(ctx, &arrived.n);
+    let Some(standing) = standing.filter(|_| goes_in) else {
         return Ok(Vec::new());
     };
     let mut brings = standing.names;
@@ -298,7 +315,7 @@ fn meet_beside_each_other(
     }
     for proposed in proposed.values_mut() {
         if let Some(code) = proposed.change.code() {
-            proposed.met = met(codes, code, &brought)?;
+            proposed.met = met(codes, (code, proposed.over), &brought)?;
         }
     }
     Ok(brought)
@@ -335,7 +352,7 @@ pub(crate) fn fit_only_together(codes: &Codes<'_>, arrived: &Arrival) -> Result<
             continue;
         }
         if let Some(code) = one.change.code() {
-            let met = met(codes, code, &Beside::default())?.into_iter();
+            let met = met(codes, (code, one.over), &Beside::default())?.into_iter();
             for callee in met.filter_map(|met| met.now.and(met.callee)) {
                 next.extend(held_under(codes, &callee)?);
             }
@@ -438,7 +455,7 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
     let standing = standing.as_ref();
     let Some(over) = code_under(ctx, what, standing)? else {
-        return Ok(Alone::StaysOut);
+        return comes_along(codes, arrived, standing);
     };
     let Some(origin) = origin_of(ctx, arrived.link, over)? else {
         return Ok(Alone::StaysOut);
@@ -461,7 +478,54 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
         over,
         met: Vec::new(),
         may_be_older,
+        comes_with: None,
     }))
+}
+
+/// An app that does not run here goes in only with the update that brings it.
+fn comes_along(
+    codes: &Codes<'_>,
+    arrived: &Arrival,
+    standing: Option<&Standing>,
+) -> Result<Alone, Error> {
+    let ctx = codes.ctx;
+    let what = &arrived.released.what;
+    let brought_by = COMES_WITH.get(ctx, &arrived.n)?;
+    let Some(((change, code), with)) = new_here(codes, what).zip(brought_by) else {
+        return Ok(Alone::StaysOut);
+    };
+    let for_a_person = why_a_person_chooses(codes, what, standing, code)?;
+    if !for_a_person.is_empty() {
+        return Ok(Alone::IsAPersons(review(for_a_person.into_iter(), code)));
+    }
+    if waits_for_rules(codes, what)?.is_some() {
+        return Ok(Alone::NeedsNewerRules);
+    }
+    Ok(Alone::Fits(Proposed {
+        arrival: arrived.n,
+        change,
+        over: code,
+        met: Vec::new(),
+        may_be_older: None,
+        comes_with: Some(who_brings_it(codes, &with)?),
+    }))
+}
+
+fn who_brings_it(codes: &Codes<'_>, with: &str) -> Result<ComesWith, Error> {
+    let ctx = codes.ctx;
+    let standing = programs_contract::standing_under(ctx, with, where_a_set_lands(ctx))?;
+    let runs_as = standing.program.map(|runs| runs.program);
+    let mut goes_in_itself = false;
+    for arrived in newest_under(ctx, with)? {
+        let is_to_go_in = matches!(arrived.state, State::Held | State::Review { .. });
+        goes_in_itself |= is_to_go_in
+            && !coming::is_waiting(ctx, &arrived)?
+            && is_releases_to_set(codes, &arrived)?;
+    }
+    Ok(ComesWith {
+        program: runs_as.unwrap_or_else(|| with.to_owned()),
+        goes_in_itself,
+    })
 }
 
 /// Why nobody is asked to vote a release in unless a person chooses it, whatever comes beside it: it was
@@ -492,7 +556,7 @@ fn why_a_person_chooses(
 }
 
 /// Which of `among` have changes that fit once every one that does not is left out, whether or not
-/// `apart`, what another vote brings, runs by then.
+/// `apart`, what another vote brings, runs by then. One new here stays only for what brings it.
 fn staying(
     proposed: &BTreeMap<ProgramId, Proposed>,
     among: BTreeSet<ProgramId>,
@@ -504,7 +568,11 @@ fn staying(
         let does_not_fit = proposed.iter().find(|(name, proposed)| {
             let mut met = proposed.met.iter();
             let fits = |met: &Met| met.is_fit_beside(&stays) && met.is_fit_beside(&with_the_others);
-            stays.contains(*name) && !met.all(fits)
+            let is_brought = proposed
+                .comes_with
+                .as_ref()
+                .is_none_or(|with| with.goes_in_itself || stays.contains(&with.program));
+            stays.contains(*name) && !(is_brought && met.all(fits))
         });
         let Some((name, _)) = does_not_fit else {
             return stays;
@@ -522,18 +590,22 @@ fn waits_for_its_callees(ctx: &ExecCtx, proposed: &Proposed) {
 
 fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
     let Proposed {
-        change, over, met, ..
+        change,
+        over,
+        met,
+        comes_with,
+        ..
     } = proposed;
     let of_this_update = met.iter().filter(|met| met.fits_only_then());
     let mut after: BTreeSet<ProgramId> = of_this_update
         .filter_map(|met| met.callee.clone())
         .collect();
     if let Some(code) = change.code() {
-        after.extend(comes_after(codes, code)?);
+        after.extend(comes_after(codes, (code, over))?);
     }
     Ok(Step {
         change,
-        expected: Some(over),
+        expected: comes_with.is_none().then_some(over),
         after: after.into_iter().collect(),
     })
 }
