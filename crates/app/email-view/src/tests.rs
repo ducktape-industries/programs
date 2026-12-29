@@ -7,9 +7,9 @@ use std::rc::Rc;
 use crate::Email;
 use crate::words;
 use email_contract::{
-    BODY, Carrier, File, Goes, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place,
-    Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way, What, file_fits,
-    letter_weighs,
+    BODY, Carrier, File, Goes, Keyring, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome,
+    PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way,
+    What, file_fits, letter_weighs,
 };
 use mail::page::Piece;
 use mail::sealing::{KEY, Kept, RANDOM, public_of};
@@ -460,6 +460,29 @@ fn a_mail_that_came_is_listed_opened_and_seen() {
         !desk.thread().unread(),
         "it was opened in front of its reader"
     );
+}
+
+#[test]
+fn this_device_is_lent_the_key_of_each_address_its_person_reads_and_no_other() {
+    let mut desk = Desk::with_an_address();
+    let key = desk.mailbox().key.unwrap();
+    let lent = |desk: &Desk| -> Vec<Keyring> {
+        let keys = desk.net.lent_keys();
+        keys.map_or_else(Vec::new, |keys| abi::decode(&keys).unwrap())
+    };
+    let [its_own] = lent(&desk).try_into().unwrap();
+    let [(n, secret)] = its_own.secrets.into_iter().collect::<Vec<_>>()[..] else {
+        panic!("the key that stands and no other")
+    };
+    assert_eq!((its_own.mailbox, n), (1, key.n));
+    assert_eq!(public_of(secret), key.public);
+
+    let readers = vec![desk.net.person("Ida")];
+    let mailbox = 1;
+    let op = Op::SetReaders { mailbox, readers };
+    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    assert_eq!(lent(&desk), [], "somebody taken off keeps none");
 }
 
 #[test]

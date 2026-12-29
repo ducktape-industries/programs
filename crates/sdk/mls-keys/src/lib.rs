@@ -119,6 +119,11 @@ pub fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
     abi::encode(&(chain.to_vec(), place.to_owned()))
 }
 
+/// The name the keys a program lends stand under, beside the readers of its groups.
+pub fn keys_of(program: &str) -> Vec<u8> {
+    format!("keys/{program}").into_bytes()
+}
+
 #[allow(async_fn_in_trait)]
 pub trait Ending {
     async fn end(self) -> Result<(), Error>;
@@ -297,4 +302,5 @@ calls! {
         count: u32
     ) -> Offered;
     HoldPackage => change fn hold_package(opened_by: Vec<u8>) -> ();
+    LendKeys => read fn lend_keys(keys: Option<Vec<u8>>) -> ();
 }

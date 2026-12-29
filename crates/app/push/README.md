@@ -106,7 +106,7 @@ another network. A card's `Enrollment` holds the same of the card: the address i
 its words are sealed to, the token that moves that one card, and how many bytes of words its device has
 room for.
 
-Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what, says, pad }` says of which of
+Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what, says, pad, in_short }` says of which of
 the device's networks and accounts it is, the number of the notice's change at the notifications role,
 and what to do:
 
@@ -128,7 +128,8 @@ none, and the device reads the notice from its own network (`Told` there), where
 - the program at the notifications role answers push nothing, as one built before it let push read, or one
   that has nothing left to say of the notice;
 - it does not fit once its text is cut, or holds a message said sealed that does not fit whole, since what is
-  sealed cannot be cut;
+  sealed cannot be cut. `in_short` then has the notice without it, in the words that stand for it, and the device
+  says those where its network does not answer in the time its system gives it;
 - the sender was built before letters said it, or before a ring's did.
 
 `Letter::open` answers none where the letter is another key's, and `Unread` where it is this device's

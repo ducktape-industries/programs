@@ -49,8 +49,9 @@ pub struct NoticePicture {
     pub chunks: Vec<BlobId>,
 }
 
-/// What was said, where its readers alone open it: the MLS message as the network holds it, and the
-/// name of the form it holds. A device opens it with a reader of its group it kept.
+/// What was said, where its readers alone open it: the name of the form it is in, which says what
+/// `message` is (conversations' `SealedPost` an MLS message as the network holds it, email's `Noted` a
+/// mail without its body). A device opens it with what that program's view lent it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct NoticeSealed {
     pub form: String,
@@ -126,6 +127,27 @@ impl From<Worded> for Told {
             said: Later(None),
             thread: Later(None),
             at: Later(None),
+        }
+    }
+}
+
+impl NoticeWords {
+    /// These words once what they tell of, said sealed, was opened on the device. `instead` is the text that stood
+    /// for it (`NoticeSaid::text`), in whose place its first line comes. Where no account wrote it `by` names who
+    /// did, and stands above all they said.
+    pub fn opened(self, instead: &str, by: Option<String>, text: &str) -> NoticeWords {
+        if let Some(by) = by {
+            return NoticeWords {
+                title: by,
+                body: text.to_owned(),
+                ..self
+            };
+        }
+        let line = text.lines().next().unwrap_or_default();
+        let before = self.body.strip_suffix(instead).unwrap_or_default();
+        NoticeWords {
+            body: format!("{before}{line}"),
+            ..self
         }
     }
 }

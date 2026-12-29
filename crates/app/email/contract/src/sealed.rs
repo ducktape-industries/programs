@@ -31,6 +31,20 @@ pub struct Sealed {
     pub size: u64,
 }
 
+/// A mail as its notice carries it, its body left out: a device opens the envelope with the `Keyring`
+/// it was lent of `mailbox`, the one whose conversation carries its keys (`Mailbox::home`).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Noted {
+    pub mailbox: MailboxId,
+    pub address: String,
+    pub sealed: Sealed,
+}
+
+impl Noted {
+    /// The form's name in a notice said sealed.
+    pub const FORM: &str = "ducktape-email/1/noted";
+}
+
 /// What each seal of a mail is bound to: its borsh bytes are the HPKE info of a wrapped content key
 /// and the associated data of everything sealed under one.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

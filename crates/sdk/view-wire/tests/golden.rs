@@ -1717,6 +1717,42 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
+        exchange::<methods::NotifyUnseal>(
+            methods::SealedNotice {
+                account: 7,
+                form: "conversations/sealed-post/1".into(),
+                message: vec![1, 0, 255],
+                by: Some(21),
+                item: "engineering".into(),
+            },
+            Some(methods::UnsealedNotice {
+                by: None,
+                text: "The boat is in".into(),
+            }),
+        ),
+        exchange::<methods::NotifyUnseal>(
+            methods::SealedNotice {
+                account: 7,
+                form: "ducktape-email/1/noted".into(),
+                message: vec![2, 0, 255],
+                by: None,
+                item: "3/41".into(),
+            },
+            Some(methods::UnsealedNotice {
+                by: Some("Mina Park".into()),
+                text: "Invoice for December".into(),
+            }),
+        ),
+        exchange::<methods::NotifyUnseal>(
+            methods::SealedNotice {
+                account: 7,
+                form: "ducktape-email/1/noted".into(),
+                message: Vec::new(),
+                by: None,
+                item: "3/41".into(),
+            },
+            None,
+        ),
         exchange::<methods::SetSlotAskable>(methods::SlotAskable::Nobody, ()),
         exchange::<methods::SetSlotAskable>(
             methods::SlotAskable::These(vec![methods::SlotAskee {

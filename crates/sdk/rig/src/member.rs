@@ -1,6 +1,7 @@
 //! The member of sealed groups that the app host keeps for a view's program: `key.mls` and
 //! `key.mls_turn` answered over keys held in memory, one turn at a time as the app gives them, so a
-//! test opens a sealed view as a device.
+//! test opens a sealed view as a device. The keys the view lends the device for its notices the test reads
+//! with [`Network::lent_keys`].
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -19,8 +20,8 @@ const NAMES: Names = Names {
     state: "mls/state",
 };
 
-#[derive(Default)]
 struct KeyStore {
+    net: Network,
     draws: Cell<u8>,
     secrets: RefCell<BTreeMap<String, [u8; 32]>>,
     kept: RefCell<BTreeMap<String, Vec<u8>>>,
@@ -62,6 +63,11 @@ impl Store for KeyStore {
         Ok(())
     }
 
+    async fn lend_keys(&self, keys: Option<Vec<u8>>) -> Result<(), Error> {
+        self.net.0.borrow_mut().lent_keys = keys;
+        Ok(())
+    }
+
     fn log(&self, _line: &str) {}
 }
 
@@ -85,7 +91,12 @@ impl Network {
                 ..net.status()
             })
         });
-        let store = Rc::new(KeyStore::default());
+        let store = Rc::new(KeyStore {
+            net: self.clone(),
+            draws: Cell::default(),
+            secrets: RefCell::default(),
+            kept: RefCell::default(),
+        });
         let opened = Kept::open(
             &*store,
             NAMES,
@@ -97,5 +108,10 @@ impl Network {
         let key = block_on(member.at(&*store).signature_key());
         host.handle::<KeyMls>(move |ask| block_on(answered(&member, &store, ask.call)));
         key.expect("a new member has a signature key")
+    }
+
+    /// The keys the view lent this device, to open notices with while no view runs.
+    pub fn lent_keys(&self) -> Option<Vec<u8>> {
+        self.0.borrow().lent_keys.clone()
     }
 }

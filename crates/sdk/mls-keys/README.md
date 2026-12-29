@@ -37,6 +37,13 @@ account's device group. `lend` answers once the store took the reader, and refus
 place is forgotten only once its reader was taken back. A store that lends nowhere keeps none (the
 default), and an older holder refuses the call `unknown_request`.
 
+`lend_keys` hands the store the keys a program keeps by itself, for the same part of the device: what is sealed to
+such a key, by somebody who is in no group, opens with no MLS message at hand. They are one thing a program
+(`Store::lend_keys`), whole each time: the last ones handed in take the place of all before, and none takes them
+back. No group decides about them, so forgetting a place leaves them, and a program that hands its keys round in
+groups lends them again as it finds who may have them. A holder keeps them under the program's own name
+(`keys_of`), so no view lends another's. What they are is the program's, and `crates/sdk/sealed-notice` reads them.
+
 `group_id` is how a program whose groups a host keeps names them: the chain and the place,
 `abi`-encoded, as chat's and conversations' groups are named.
 

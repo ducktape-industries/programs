@@ -1,4 +1,6 @@
+use ::mail::sealing::{KEY, Kept, Mailbox, RANDOM, public_of};
 use conversations_contract::{Block, group_id};
+use email_contract::{Envelope, Keyring, PROGRAM, Person, Sender};
 use mls_member::Member;
 
 use super::*;
@@ -37,9 +39,15 @@ fn post(ada: &mut Member, message_id: &str, blocks: Vec<Block>) -> Sealed {
 fn from(by: u64, item: &str) -> Said<'_> {
     Said {
         network: NETWORK,
-        by,
+        by: Some(by),
         item,
     }
+}
+
+fn words(lent: &[u8], sealed: &Sealed, said: &Said) -> Option<String> {
+    let opened = opened(lent, sealed, said)?;
+    assert_eq!(opened.by, None, "its notice names them");
+    Some(opened.text)
 }
 
 #[test]
@@ -48,12 +56,12 @@ fn a_reader_lent_before_the_posts_opens_each_of_them_in_any_order_and_again() {
     let reader = bo.reader(ROOM).unwrap();
     let first = post(&mut ada, "m1", vec![Block::paragraph("lunch at noon?")]);
     let second = post(&mut ada, "m2", vec![Block::paragraph("or one")]);
-    assert_eq!(group(&first), Some(group_id(NETWORK, ROOM)));
+    assert_eq!(lent_as(&first), Some(group_id(NETWORK, ROOM)));
     for _ in 0..2 {
-        let words = words(&reader, &second, &from(1, "m2"));
-        assert_eq!(words.as_deref(), Some("or one"));
-        let words = super::words(&reader, &first, &from(1, "m1"));
-        assert_eq!(words.as_deref(), Some("lunch at noon?"));
+        let second = words(&reader, &second, &from(1, "m2"));
+        assert_eq!(second.as_deref(), Some("or one"));
+        let first = words(&reader, &first, &from(1, "m1"));
+        assert_eq!(first.as_deref(), Some("lunch at noon?"));
     }
 }
 
@@ -90,4 +98,101 @@ fn what_this_build_cannot_read_or_what_holds_no_words_opens_as_nothing() {
     let now = bo.reader(ROOM).unwrap();
     let words = words(&now, &moved, &from(1, "m3"));
     assert_eq!(words.as_deref(), Some("after"));
+}
+
+const SECRET: [u8; KEY] = [2; KEY];
+
+fn envelope(sender: Sender, name: &str) -> Envelope {
+    let from = Person {
+        name: name.into(),
+        address: "mina@example.com".into(),
+    };
+    Envelope {
+        from,
+        sender,
+        to: Vec::new(),
+        subject: "Invoice for December".into(),
+        first_words: "Where do I find my invoice?".into(),
+        files: 0,
+    }
+}
+
+/// A mail as the notice of it carries it, sealed to key 3 of its mailbox.
+fn mailed(envelope: &Envelope) -> Sealed {
+    let address = "support@example.org";
+    let kept = Kept {
+        network: NETWORK,
+        program: PROGRAM,
+        address,
+        mail: [7; 32],
+    };
+    let to = Mailbox {
+        key: 3,
+        public: &public_of(SECRET),
+    };
+    let made = kept.mail(to, envelope, b"the mail".to_vec(), &[1; RANDOM]);
+    let noted = Noted {
+        mailbox: 1,
+        address: address.into(),
+        sealed: email_contract::Sealed {
+            body: Vec::new(),
+            ..made.unwrap().sealed
+        },
+    };
+    Sealed {
+        form: Noted::FORM.into(),
+        message: borsh::to_vec(&noted).unwrap(),
+    }
+}
+
+/// What Email lends of `mailbox` and one beside it.
+fn keys(mailbox: u64, secrets: &[(u32, [u8; KEY])]) -> Vec<u8> {
+    let beside = Keyring {
+        mailbox: mailbox + 1,
+        secrets: [(3, [8; KEY])].into(),
+    };
+    let secrets = secrets.iter().copied().collect();
+    borsh::to_vec(&vec![beside, Keyring { mailbox, secrets }]).unwrap()
+}
+
+fn outside() -> Said<'static> {
+    Said {
+        network: NETWORK,
+        by: None,
+        item: "9",
+    }
+}
+
+#[test]
+fn a_mails_notice_says_who_wrote_and_what_about_with_the_keys_lent_of_its_mailbox() {
+    let mail = mailed(&envelope(Sender::Confirmed, "Mina Park"));
+    assert_eq!(lent_as(&mail), Some(mls_keys::keys_of(PROGRAM)));
+    let said = Opened {
+        by: Some("Mina Park".into()),
+        text: "Invoice for December\nWhere do I find my invoice?".into(),
+    };
+    let both = keys(1, &[(2, [9; KEY]), (3, SECRET)]);
+    assert_eq!(opened(&both, &mail, &outside()), Some(said));
+    for other in [
+        keys(1, &[(2, SECRET)]),
+        keys(1, &[(3, [9; KEY])]),
+        keys(4, &[(3, SECRET)]),
+        b"no keys".to_vec(),
+    ] {
+        assert_eq!(opened(&other, &mail, &outside()), None);
+    }
+    let elsewhere = Said {
+        network: b"other",
+        ..outside()
+    };
+    assert_eq!(opened(&both, &mail, &elsewhere), None);
+}
+
+#[test]
+fn a_writer_nobody_vouches_for_is_told_by_their_address() {
+    for (sender, name) in [(Sender::NotConfirmed, "Eddy"), (Sender::Confirmed, "")] {
+        let mail = mailed(&envelope(sender, name));
+        let said = opened(&keys(1, &[(3, SECRET)]), &mail, &outside()).unwrap();
+        assert_eq!(said.by.as_deref(), Some("mina@example.com"));
+    }
 }

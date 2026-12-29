@@ -650,6 +650,7 @@ a thing out has an app without it and nothing broken: the app offers only what i
 |---|---|
 | `notify.filed` | A finished notice, filed: its words, the link it opens, the program and item it is filed under, and when what it tells happened. |
 | `notify.unfiled` | What was filed under a tag, taken back. |
+| `notify.unseal` | What a notice says sealed, opened on this device for its words. |
 | `slot.typed` | What the person looks for, and what is asked beside it (`SlotAsk`). |
 | `slot.found` | What was found for either on this network. |
 | `slot.askable` | Whom the person can ask here. |
@@ -664,7 +665,11 @@ a thing out has an app without it and nothing broken: the app offers only what i
   once: the app keeps no record of which it has seen. From level 125 it says when what it tells
   happened (`FiledNotice::at`), the time the app keeps it under; told none, the app keeps when it heard
   of it. An app from level 95 to 117 takes `notify.told` instead, and one before that `notify.change`,
-  and both find the link and the tag themselves.
+  and both find the link and the tag themselves. What was said sealed the network can't word, so from level
+  130 the notifier asks for it (`notify.unseal`): the app opens it with what the view that reads there lent
+  this device (`key.mls`), as it does for a push with no view running, and hands no key on. It opens nothing
+  on a device that has not read there yet, and `host.methods` leaves the name out where a device keeps none
+  of what it is lent; the notice then stands in the network's words.
 - **It finds** (level 115): the person's search window, above, says how.
 - **Its view may name what a new window opens behind the app's welcome** (level 118), in its manifest
   (`starts`, "What a view declares"): a window can open before anything has run. One that names nothing,

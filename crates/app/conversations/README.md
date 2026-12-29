@@ -1190,6 +1190,8 @@ same readers in `MlsSealed`. The device opens it:
   one. It lends rooms alone, never a device group.
 - `crates/sdk/sealed-notice` answers the words of a sealed notice from a lent reader. It takes them only
   if the message opens to a post by the notice's author with the notice's message id, as a row is opened.
+  It reads each program's form, by name: a mailbox's keys go round in a conversation and open its mails
+  with no message of the group at hand, so email lends those (`LendKeys`) beside the reader.
 - What cannot be opened reads in the network's words: a room not opened since the device kept readers, one
   whose group moved on while its client was closed, a form the build does not know, or a post of another
   network, whose notice gives its author and its id only as they are here.

@@ -14,6 +14,7 @@ use awaits_contract::Resolve as _;
 use conversations_contract as conversations;
 use conversations_contract::{Group, Leaf};
 use identity_contract::Being;
+use notifications_contract::{Change, Words};
 use store::Item;
 
 use crate::*;
@@ -500,18 +501,47 @@ impl World {
         self.chain.submit(Origin::Root, Egress::NAME, &how).unwrap();
     }
 
-    /// The mails each account has a standing notice of, by the number of the newest.
-    pub(super) fn noticed(&self, account: u64) -> Vec<String> {
-        let asked = attribution::Query::LiveNotices {
-            recipient: account,
-            page: PageRequest::first(50),
-        };
+    fn standing_changes(&self, recipient: u64) -> Vec<Change> {
+        let page = PageRequest::first(50);
+        let asked = attribution::Query::LiveNotices { recipient, page };
         match self.chain.query(attribution::PROGRAM, &asked).unwrap() {
-            attribution::Reply::Notices(page) => (page.items.into_iter())
-                .map(|notice| String::from_utf8(notice.change.detail).unwrap())
-                .collect(),
+            attribution::Reply::Notices(page) => {
+                page.items.into_iter().map(|notice| notice.change).collect()
+            }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// The mails each account has a standing notice of, by the number of the newest.
+    pub(super) fn noticed(&self, account: u64) -> Vec<String> {
+        (self.standing_changes(account).into_iter())
+            .map(|change| String::from_utf8(change.detail).unwrap())
+            .collect()
+    }
+
+    /// What stands for an account that is told of one thread.
+    pub(super) fn its_change(&self, account: u64) -> Change {
+        let [change] = self.standing_changes(account).try_into().unwrap();
+        change
+    }
+
+    /// The same as the notifications role hands it to that account's devices.
+    pub(super) fn its_notice(&self, account: u64) -> (Words, Noted) {
+        let seq = self.its_change(account).seq;
+        let asked = attribution::Query::Told { seq };
+        let attribution::Reply::Told(Some(told)) =
+            self.chain.query(attribution::PROGRAM, &asked).unwrap()
+        else {
+            panic!("a notice that stands")
+        };
+        let told = told.read().unwrap();
+        let (_, said) = told.said.0.expect("what the notice is of");
+        let said = said.read().unwrap();
+        assert_eq!(said.by, None, "somebody no account is");
+        let sealed = said.sealed.0.expect("its mail");
+        assert_eq!(sealed.form, Noted::FORM);
+        let words = told.words.unwrap().read().unwrap();
+        (words, abi::decode(&sealed.message).unwrap())
     }
 }
 

@@ -294,6 +294,11 @@ pub enum Query {
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
     #[tool_query(description = "Which mailbox takes mail to an address: its own, or that of the ending it has, under which it gets one of its own with its first mail. Null where nobody takes any, so whoever writes to it is told that there is no such address.", example = examples::takes)]
     Takes { address: String },
+    #[ask(Reply::Drawn(Option<Open<notifications_contract::Drawn>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: a new mail's notice in the words Words gives, and beside them the mail's sealed envelope, which a device of theirs opens. Null where the mail is gone.", example = examples::drawn)]
+    Drawn {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -312,6 +317,7 @@ pub enum Reply {
     Label(Option<conversations_contract::Label>),
     Words(Option<notifications_contract::Words>),
     Names(PageResponse<Open<Name>>),
+    Drawn(Option<Open<notifications_contract::Drawn>>),
 }
 
 #[test]
@@ -353,6 +359,7 @@ fn op_query_and_reply_variants_only_append() {
             "Words",
             "Names",
             "Takes",
+            "Drawn",
         ]
     );
     assert_eq!(
@@ -372,6 +379,7 @@ fn op_query_and_reply_variants_only_append() {
             "Label",
             "Words",
             "Names",
+            "Drawn",
         ]
     );
 }

@@ -7,12 +7,14 @@ use std::collections::BTreeMap;
 
 use abi::open::Open;
 use futures::future::join_all;
-use notifications_contract::{Filed, Kind, Notice, PageRequest, Strength, Told, ToldPage, Words};
+use notifications_contract::{
+    Filed, Kind, Notice, PageRequest, Said, Strength, Told, ToldPage, Words,
+};
 use view::host::unanswered;
 use view::methods::{
     FiledNotice, HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold,
-    Notification, NotifyChange, NotifyFiled, NotifyTold, NotifyUnfiled, SetSlotFound, SlotAsk,
-    SlotFound, UnfiledNotices, WatchSlotTyped, refusal,
+    Notification, NotifyChange, NotifyFiled, NotifyTold, NotifyUnfiled, NotifyUnseal, SealedNotice,
+    SetSlotFound, SlotAsk, SlotFound, UnfiledNotices, WatchSlotTyped, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
@@ -86,20 +88,47 @@ struct Reader {
 
 /// A notice as the notifications role answers it: its words are there while it stands and its program
 /// has some to say, `thread` is the one a message is a reply in, and `at` is when it was made, in Unix
-/// milliseconds, where the role says that.
+/// milliseconds, where the role says that. `sealed` is what its words could not say.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Finished {
     pub(crate) notice: Notice,
     pub(crate) words: Option<Words>,
+    sealed: Option<SaidSealed>,
     thread: Option<u64>,
     at: Option<u64>,
+}
+
+/// What only a device of the reader's opens, and the text that stands for it in the words.
+#[derive(Clone, PartialEq)]
+struct SaidSealed {
+    notice: SealedNotice,
+    instead: String,
+}
+
+impl SaidSealed {
+    fn of(notice: &Notice, said: Said) -> Option<SaidSealed> {
+        let sealed = said.sealed.0?;
+        let change = &notice.change;
+        let notice = SealedNotice {
+            account: change.recipient,
+            form: sealed.form,
+            message: sealed.message,
+            by: said.by,
+            item: change.source.object.id().to_owned(),
+        };
+        let instead = said.text;
+        Some(SaidSealed { notice, instead })
+    }
 }
 
 /// None for a notice of a shape this build does not know.
 pub(crate) fn finished(told: Open<Told>) -> Option<Finished> {
     let told = told.read()?;
+    let notice = told.notice.read()?;
+    let said = told.said.0.and_then(|(_, said)| said.read());
     Some(Finished {
-        notice: told.notice.read()?,
+        sealed: said.and_then(|said| SaidSealed::of(&notice, said)),
+        notice,
         words: told.words.and_then(|words| words.read()),
         thread: told.thread.0,
         at: told.at.0,
@@ -483,7 +512,8 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
             let seq = told.change.seq;
             (seq, host.query(notifications_contract::ask::Told { seq }))
         });
-    let first = answered(&host, asked).await?;
+    let mut first = answered(&host, asked).await?;
+    unsealed(&host, first.iter_mut()).await;
     let first = first.iter().filter_map(|told| {
         let news = match rings(&told.notice) {
             true => NoticeNews::New,
@@ -498,8 +528,12 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
     })
 }
 
-async fn worded(host: Host, to: Addressed, waiting: Vec<Waiting>) -> Result<Worded, Error> {
+async fn worded(host: Host, to: Addressed, mut waiting: Vec<Waiting>) -> Result<Worded, Error> {
     let received = received(&host, to.account, &waiting).await?;
+    let tells_them = waiting
+        .iter_mut()
+        .filter(|one| tells(one.told.notice.strength, !one.followed));
+    unsealed(&host, tells_them.map(|one| &mut one.told)).await;
     let notices = waiting
         .iter()
         .filter_map(|one| telling(&to, &one.told, one.followed, news(one, received)));
@@ -508,6 +542,36 @@ async fn worded(host: Host, to: Addressed, waiting: Vec<Waiting>) -> Result<Word
         through: through.unwrap_or(0),
         notices: notices.collect(),
     })
+}
+
+/// Puts what each of them says sealed in its words, where this host opens that with what the views that read
+/// there lent it. The rest keep the words the network gave them.
+async fn unsealed(host: &Host, told: impl Iterator<Item = &mut Finished>) {
+    let sealed = told.filter(|told| told.sealed.is_some() & told.words.is_some());
+    let sealed: Vec<&mut Finished> = sealed.collect();
+    if sealed.is_empty() {
+        return;
+    }
+    let hosted = host.ask::<HostMethods>(()).await;
+    if !hosted.is_ok_and(|hosted| hosted.has(NotifyUnseal::KIND)) {
+        return;
+    }
+    let opened = sealed.into_iter().map(async |told| {
+        let (Some(said), Some(words)) = (told.sealed.take(), told.words.take()) else {
+            return;
+        };
+        told.words = Some(match host.ask::<NotifyUnseal>(said.notice).await {
+            Ok(Some(opened)) => words.opened(&said.instead, opened.by, &opened.text),
+            Ok(None) => words,
+            Err(refused) => {
+                let name = SidebarNotices::NAME;
+                let seq = told.seq();
+                host.log(format!("{name}: change {seq} was not opened: {refused}"));
+                words
+            }
+        });
+    });
+    join_all(opened).await;
 }
 
 fn rings(told: &Notice) -> bool {
@@ -577,6 +641,7 @@ fn telling(to: &Addressed, told: &Finished, following: bool, news: NoticeNews) -
     let Finished {
         notice,
         words,
+        sealed: _,
         thread,
         at,
     } = told;

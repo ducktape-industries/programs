@@ -174,7 +174,8 @@ fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_r
             Some(Opened::Told {
                 change: 43,
                 what,
-                says: None
+                says: None,
+                in_short: None,
             })
         );
         assert_eq!(Letter::open(phone(29), &sealed, &holder()), None);
@@ -245,9 +246,14 @@ fn says(text: &str, sealed: Option<Sealing>) -> Says {
     }
 }
 
-fn read(letter: &[u8]) -> Option<Says> {
+fn told_by(letter: &[u8]) -> Told {
     let Letter::Told(told) = abi::decode::<Open<Letter>>(letter).unwrap().read().unwrap();
-    told.says.0.map(|says| says.read().unwrap())
+    told
+}
+
+fn read(letter: &[u8]) -> Option<Says> {
+    let says = told_by(letter).says.0;
+    says.map(|says| says.read().unwrap())
 }
 
 #[test]
@@ -270,7 +276,7 @@ fn a_letter_says_a_long_message_as_far_as_a_push_holds_it() {
 }
 
 #[test]
-fn a_message_said_sealed_goes_whole_or_is_left_to_the_network() {
+fn a_message_said_sealed_goes_whole_or_in_the_words_that_stand_for_it() {
     let sealing = |bytes: usize| {
         let sealed = Sealing {
             form: "post".into(),
@@ -280,8 +286,17 @@ fn a_message_said_sealed_goes_whole_or_is_left_to_the_network() {
     };
     let written = Letter::Told(notice().saying(sealing(900))).written();
     assert_eq!(read(&written), Some(sealing(900)));
+    assert!(told_by(&written).in_short.0.is_none());
     let written = Letter::Told(notice().saying(sealing(cards::ROOM))).written();
     assert_eq!(read(&written), None);
+    let in_short = told_by(&written).in_short.0.unwrap();
+    let words_alone = says("Sent you a message", None);
+    assert_eq!(
+        in_short.read(),
+        Some(words_alone),
+        "what stands for it goes"
+    );
+    assert_eq!(written.len(), cards::ROOM);
 }
 
 #[test]
@@ -323,6 +338,7 @@ fn a_letter_goes_between_an_end_from_before_it_said_the_notice_and_one_from_afte
         change: 43,
         what: What::Notice,
         says: None,
+        in_short: None,
     };
     assert_eq!(Letter::open(phone(19), &sealed, &holder()), Some(read));
 
@@ -424,6 +440,7 @@ fn each_end_reads_what_a_later_one_added_to_and_misses_a_kind_it_does_not_know()
         change: 43,
         what: What::Notice,
         says: Some(Open::from(says("is this ready?", None))),
+        in_short: None,
     };
     assert_eq!(Letter::open(phone(19), &sealed, &holder()), Some(read));
     let unknown = abi::encode(&Open::<()>::carried(vec![250, 1, 2]));

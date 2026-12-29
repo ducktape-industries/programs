@@ -97,6 +97,8 @@ pub struct Email {
     #[serde(skip)]
     keepers: BTreeMap<MailboxId, Entity<Keeper>>,
     #[serde(skip)]
+    lending: Option<Task<()>>,
+    #[serde(skip)]
     inbox: Option<Entity<Inbox>>,
     #[serde(skip)]
     talk: Option<Entity<Talk>>,
@@ -400,6 +402,32 @@ impl Email {
         if enters {
             self.follow_account(cx);
         }
+        self.lend_keys(cx);
+    }
+
+    /// Lends this device the key each address its person reads takes mail under, once all of them were read.
+    /// What it was lent before of any other address is taken back with that.
+    fn lend_keys(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.account() else {
+            return;
+        };
+        let mut standing = Vec::new();
+        for (mailbox, keeper) in &self.keepers {
+            let keeper = keeper.get();
+            let read = keeper.stands.as_ref();
+            let Some(stands) = read.filter(|_| !self.key_is_coming(*mailbox)) else {
+                return;
+            };
+            standing.extend(stands.key().map(|key| (*mailbox, key)));
+        }
+        let (host, slot) = (cx.host(), self.slot.clone());
+        let lending = async move { email_sealed::lend(&host, &slot, me, standing).await };
+        self.lending = Some(cx.land(lending, |_, lent, cx| {
+            if let Err(refusal) = lent {
+                cx.host()
+                    .log(format!("the addresses' keys were not lent: {refusal}"));
+            }
+        }));
     }
 
     /// Keeps this device in its account's group, through which the address's key reaches it.
@@ -506,6 +534,7 @@ impl Email {
                 talk.update(cx, |talk, cx| talk.opens_with(opens, cx));
             }
         }
+        self.lend_keys(cx);
         cx.notify();
     }
 

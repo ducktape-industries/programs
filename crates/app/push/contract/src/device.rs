@@ -147,6 +147,9 @@ pub struct Told {
     pub says: Later<Option<Open<Says>>>,
     /// Zeros, as many as bring every letter to `ROOM` bytes.
     pad: Later<Vec<u8>>,
+    /// Where what was said sealed is too large for `says`: the notice without it, in the words that stand for
+    /// it, for a device that cannot read the whole from its network in time.
+    pub in_short: Later<Option<Open<Says>>>,
 }
 
 /// What a notice says as its network had it when the letter was written: the answer the notifications
@@ -183,6 +186,7 @@ pub enum Opened {
         change: u64,
         what: What,
         says: Option<Open<Says>>,
+        in_short: Option<Open<Says>>,
     },
     /// Sealed to this device, and in a shape it does not know or for what it held before.
     Unread,
@@ -239,6 +243,15 @@ impl Says {
         }
         Some(holding(&words, &said))
     }
+
+    /// Without what was said sealed; none where nothing was.
+    fn in_short(self) -> Option<Self> {
+        let (program, said) = self.said.as_ref()?;
+        let mut said = said.read()?;
+        said.sealed.0.take()?;
+        let said = Some((program.clone(), Open::of(&said)));
+        Some(Self { said, ..self })
+    }
 }
 
 impl Told {
@@ -250,6 +263,7 @@ impl Told {
             what,
             says: Later(None),
             pad: Later(Vec::new()),
+            in_short: Later(None),
         }
     }
 
@@ -266,11 +280,17 @@ impl Told {
     }
 
     /// With what its notice says, a long text cut to what one push holds, and without it where that
-    /// is not enough.
+    /// is not enough: in short then, where only what was said sealed is too large.
     pub fn saying(self, says: Says) -> Self {
-        let says = says.within(self.room_left()).map(Open::from);
+        let room = self.room_left();
+        let whole = says.clone().within(room);
+        let in_short = match whole {
+            Some(_) => None,
+            None => says.in_short().and_then(|says| says.within(room)),
+        };
         Self {
-            says: Later(says),
+            says: Later(whole.map(Open::from)),
+            in_short: Later(in_short.map(Open::from)),
             ..self
         }
     }
@@ -297,6 +317,7 @@ impl Letter {
                 change: told.change,
                 what: told.what,
                 says: told.says.0,
+                in_short: told.in_short.0,
             },
             _ => Opened::Unread,
         })

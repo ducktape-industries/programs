@@ -68,6 +68,10 @@ impl Store for Memory {
         Ok(())
     }
 
+    async fn lend_keys(&self, keys: Option<Vec<u8>>) -> Result<(), Error> {
+        self.lend(crate::keys_of("mail"), keys).await
+    }
+
     fn log(&self, _line: &str) {}
 }
 
@@ -250,6 +254,28 @@ fn a_reader_is_lent_to_the_store_by_its_group_until_the_place_is_forgotten() {
 }
 
 #[test]
+fn the_keys_a_program_lends_are_whole_each_time_and_no_group_decides_about_them() {
+    let store = Memory::default();
+    let ada = kept(&store, 1);
+    let ada = ada.at(&store);
+    let lent = || store.lent.borrow().get(&crate::keys_of("mail")).cloned();
+    block_on(async {
+        let turn = ada.turn().await.unwrap();
+        ada.found(room()).await.unwrap();
+        let asked = Asked(Here(&ada));
+        asked.lend(room()).await.unwrap();
+        for keys in [vec![1, 2], vec![2]] {
+            asked.lend_keys(Some(keys)).await.unwrap();
+        }
+        ada.forget(room()).await.unwrap();
+        assert_eq!(lent(), Some(vec![2]), "the last ones alone");
+        asked.lend_keys(None).await.unwrap();
+        turn.end().await.unwrap();
+    });
+    assert!(store.lent.borrow().is_empty());
+}
+
+#[test]
 fn a_call_the_keeper_does_not_know_is_refused_as_unknown() {
     assert_eq!(read(&[255]).unwrap_err().code, "unknown_request");
 }
@@ -321,4 +347,9 @@ fn the_calls_made_after_lend_are_numbered_past_it() {
         assert!(call.changes());
         assert_eq!(read(&sent).unwrap(), call);
     }
+    let lends = Call::LendKeys {
+        keys: Some(vec![8]),
+    };
+    assert_eq!(borsh::to_vec(&lends).unwrap()[0], lend + 5);
+    assert!(!lends.changes());
 }

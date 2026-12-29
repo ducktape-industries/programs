@@ -97,6 +97,7 @@ impl Program for Email {
             Query::Label { kind, id } => Reply::Label(discussed::label(ctx, &kind, &id)?),
             Query::Words { change } => Reply::Words(notices::words(ctx, &change.0)?),
             Query::Names { mailbox, page } => Reply::Names(names::listed(ctx, mailbox, &page)?),
+            Query::Drawn { change } => Reply::Drawn(notices::drawn(ctx, &change.0)?),
             Query::Takes { address } => Reply::Mailbox(mailboxes::takes(ctx, &address)?),
         })
     }

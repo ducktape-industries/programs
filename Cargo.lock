@@ -3642,6 +3642,7 @@ dependencies = [
  "futures",
  "mail",
  "mls-check",
+ "mls-keys",
  "mls-view",
  "program",
  "prose",
@@ -3671,8 +3672,8 @@ dependencies = [
  "mls-view",
  "ownership",
  "ownership-contract",
- "prose",
  "proof-view",
+ "prose",
  "rig",
  "scheduler",
  "sentences",
@@ -10537,9 +10538,13 @@ dependencies = [
 name = "sealed-notice"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "conversations-contract",
+ "email-contract",
+ "mail",
  "mls-check",
+ "mls-keys",
  "mls-member",
  "notifications-contract",
 ]

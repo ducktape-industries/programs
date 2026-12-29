@@ -7,6 +7,7 @@ use conversations_contract::{Address, Group, Principal, generation_of};
 use conversations_sealed::{Client as _, Holder, Opened, Post, Posted, Readers, Standing};
 use email_contract::{Keyring, Mailbox, MailboxId, MailboxKey, Op, Taking};
 use error::Error;
+use mls_keys::Keys as _;
 use mls_view::{Device, Store as _, ready};
 
 use crate::{Mailboxes, Mailer, Slot, place};
@@ -64,6 +65,13 @@ pub struct Stands {
     pub secrets: Secrets,
     pub opens: bool,
     pub owed: Option<Act>,
+}
+
+impl Stands {
+    /// The key mail is sealed to now, where this device has it.
+    pub fn key(&self) -> Option<(u32, [u8; mail::sealing::KEY])> {
+        self.secrets.last().copied().filter(|_| self.opens)
+    }
 }
 
 fn numbers(secrets: &Secrets, most: u32) -> BTreeSet<u32> {
@@ -325,6 +333,28 @@ pub async fn pay<S: Mailer>(
             S::tell(host, op).await
         }
     }
+}
+
+/// Lends this device the keys mailboxes take mail under, `all` of those `me` reads, and takes back every other it
+/// was lent. With them a new mail's notice (`Noted`) says who wrote while no client runs.
+pub async fn lend<S: Holder>(
+    host: &S::Host,
+    slot: &Slot<S>,
+    me: u64,
+    all: Vec<(MailboxId, (u32, [u8; mail::sealing::KEY]))>,
+) -> Result<(), Error> {
+    let held = ready(host, slot, me).await?;
+    let rings = all.into_iter().map(|(mailbox, key)| Keyring {
+        mailbox,
+        secrets: Secrets::from([key]),
+    });
+    let rings: Vec<Keyring> = rings.collect();
+    let keys = (!rings.is_empty()).then(|| abi::encode(&rings));
+    let lent = held.keys(host).lend_keys(keys).await;
+    lent.or_else(|refused| match mls_keys::is_unknown(&refused) {
+        true => Ok(()),
+        false => Err(refused),
+    })
 }
 
 pub async fn settled<S: Mailer>(

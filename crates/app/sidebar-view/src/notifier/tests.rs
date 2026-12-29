@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use abi::open::{Later, Open};
 use attribution::{Actor, Attribution, Cause, Change, Object, PageResponse, Reason, Source};
 use view::methods::{
-    HostSession, Hosted, NoticeOfChange, Query as Ask, Session, StoreGet, StoreSet,
+    HostSession, Hosted, NoticeOfChange, Query as Ask, Session, StoreGet, StoreSet, UnsealedNotice,
 };
 use view::testing::TestNotifier;
 
@@ -117,6 +117,7 @@ struct World {
     made_after_head: Rc<RefCell<BTreeSet<u64>>>,
     threads: Rc<RefCell<BTreeMap<String, u64>>>,
     times: Rc<RefCell<BTreeMap<u64, u64>>>,
+    said: Rc<RefCell<BTreeMap<u64, Said>>>,
 }
 
 impl World {
@@ -206,6 +207,8 @@ impl World {
         let stands = matches!(change.kind, Kind::Added) & !is_back;
         let thread = (self.threads.borrow().get(change.source.object.id())).copied();
         let at = self.times.borrow().get(&change.seq).copied();
+        let said = self.said.borrow().get(&change.seq).cloned();
+        let said = said.map(|said| (change.source.program.clone(), Open::from(said)));
         let told = Told::from(attribution::Worded {
             words: stands.then(|| words(change)),
             stands,
@@ -213,6 +216,7 @@ impl World {
             notice,
         });
         Open::from(Told {
+            said: Later(said),
             thread: Later(thread),
             at: Later(at),
             ..told
@@ -613,6 +617,97 @@ fn a_catch_up_raises_none_another_device_received_and_leaves_it_unread() {
         [(6, Received), (9, New)],
         "that a device received through 7 says nothing of whether they looked"
     );
+}
+
+/// What `by` said sealed, for which the words of the notice that mentions its reader stand.
+fn sealed(by: Option<u64>, message: &[u8]) -> Said {
+    Said {
+        by,
+        room: None,
+        text: Reason::Mention.said(),
+        picture: None,
+        answer: None,
+        sealed: Later(Some(attribution::Sealed {
+            form: "someones/form".into(),
+            message: message.to_vec(),
+        })),
+    }
+}
+
+fn a_world_that_says_sealed() -> World {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    drop(started(&world));
+    for (seq, by) in [(5, Some(8)), (6, None), (7, Some(8))] {
+        world.heard(mention(seq, Actor::Account(8), Kind::Added));
+        world
+            .said
+            .borrow_mut()
+            .insert(seq, sealed(by, &[seq as u8]));
+    }
+    world
+}
+
+fn titled(cx: &TestNotifier<SidebarNotices>) -> Vec<(String, String)> {
+    let posted = cx.host().requests::<NotifyFiled>().into_iter();
+    let notices = posted.map(|filed| filed.notice);
+    notices.map(|notice| (notice.title, notice.body)).collect()
+}
+
+/// A run on a host of today that answers `kinds`, and opens what it is asked to with `opens`.
+fn started_with(
+    world: &World,
+    kinds: &[&str],
+    opens: fn(SealedNotice) -> Option<UnsealedNotice>,
+) -> TestNotifier<SidebarNotices> {
+    let mut cx = world.notifier();
+    let host = cx.host();
+    let kinds: Vec<String> = kinds.iter().map(|kind| (*kind).to_owned()).collect();
+    host.handle::<HostMethods>(move |()| {
+        Ok(Hosted {
+            level: view::wire::WIRE_LEVEL,
+            kinds: kinds.clone(),
+        })
+    });
+    host.handle::<NotifyUnseal>(move |asked| Ok(opens(asked)));
+    let sessions = host.stream::<HostSession>();
+    cx.start();
+    sessions.send(session());
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn what_was_said_sealed_stands_in_the_words_of_its_notice_where_the_host_opens_it() {
+    let world = a_world_that_says_sealed();
+    let kinds = [NotifyFiled::KIND, NotifyUnfiled::KIND, NotifyUnseal::KIND];
+    let cx = started_with(&world, &kinds, |asked| {
+        assert_eq!((asked.account, &*asked.form), (READER, "someones/form"));
+        assert_eq!(asked.item, format!("m{}", asked.message[0]));
+        let (by, text) = match (asked.message[0], asked.by) {
+            (5, Some(8)) => (None, "lunch?\nor one"),
+            (6, None) => (Some("Mina Park".to_owned()), "Invoice\nHello"),
+            _ => return None,
+        };
+        let text = text.to_owned();
+        Some(UnsealedNotice { by, text })
+    });
+    let unopened = Reason::Mention.said();
+    let said = [
+        ("engineering", "lunch?"),
+        ("Mina Park", "Invoice\nHello"),
+        ("engineering", &*unopened),
+    ];
+    assert_eq!(titled(&cx), said.map(|(by, text)| (by.into(), text.into())));
+}
+
+#[test]
+fn a_host_that_opens_nothing_is_not_asked_and_shows_the_networks_words() {
+    let world = a_world_that_says_sealed();
+    let kinds = [NotifyFiled::KIND, NotifyUnfiled::KIND];
+    let cx = started_with(&world, &kinds, |_| panic!("asked what it does not list"));
+    let said = ("engineering".to_owned(), Reason::Mention.said());
+    assert_eq!(titled(&cx), [said.clone(), said.clone(), said]);
 }
 
 /// A run after one that read through 4, on a host that answers only `kinds`.

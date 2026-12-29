@@ -144,6 +144,13 @@ People ask this before they give an address to customers, so answer it as it is.
   under an ending is one of those from its first mail on.
 - The computer with the door opens no mail. One that was changed to cheat could give the carrier a key of its own and
   read what comes from then on, which is why step 1 says whom to trust.
+- A new mail's notice says who wrote and what about on a device that opened Email since the address got its key, and
+  only the address on any other. The device opens those words itself: the network and whoever carries a notice to a
+  phone pass them sealed. For this it keeps the address's present key where it is read while the phone is locked, so
+  whoever breaks into a locked phone opens with it the mail that came under that key, bodies too, and none that came
+  under an earlier one. It keeps the keys of the addresses its person reads and no other: one they were taken off, or
+  that got another key, goes the next time Email is open there. A push holds a mail to a few people. The device reads
+  a longer one, one to a dozen, from the network, and says the address where that does not answer in time.
 - The app shows a mail with its headings, lists, tables and links and the pictures it carries, and none of its other
   looks. It fetches nothing the mail names, says after a link's words which site it opens, opens `https` addresses alone,
   and says where the domain of the sender it shows does not vouch for the mail.
@@ -209,7 +216,8 @@ What such a device looks for is under `### What a mailbox is owed`.
 2. The door asks email whether that statement would write anything (`Wanted`), puts the sealed body on the
    network and lands `Said`.
 3. email checks the signature against the domain's carrier and keeps the mail once under its id, in its
-   thread, and each reader who has not seen the thread is told, by the address alone.
+   thread, and each reader who has not seen the thread is told. The notice names the address, and carries the mail's
+   envelope as it is sealed, without its body (`Noted`).
 
 An address takes mail by a mailbox somebody opened for it, or else by that of its ending. In the second case the first
 mail makes it a mailbox of its own (`src/names.rs`) that holds its threads and nothing else: its readers and its key are
@@ -303,6 +311,10 @@ Every device of every reader goes by this one list, so the first to come does it
 quick is refused, looks again and finds nothing owed. A device that is not in its account's device group yet does none
 of it. One that is not in the mailbox's group yet does none from 3 on: it waits for a device that is, and until 4 is done
 for it, mail sealed to a key it lacks stays shut.
+
+A device that shows notices while no client runs keeps the secret of `key` for them, of each mailbox its account reads
+and of no other, and opens the envelope a notice carries with that of its `mailbox`, as under `### Read`
+(`email_sealed::lend`, `crates/sdk/sealed-notice`).
 
 ### Read
 

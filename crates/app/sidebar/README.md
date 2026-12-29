@@ -119,7 +119,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   the thread it is a reply in and when it was made, as the notifications role says it, under a tag of
   the object it is about, by which one taken back comes down (`notify.unfiled`). A host before level 118
   takes `notify.told` and finds the link itself, and one before that `notify.change`, which files a received
-  one read. This device's own `Received` never passes what
+  one read. What was said sealed the role words without its text, so before it hands such a notice over the
+  notifier has the host open it on this device (`notify.unseal`), where a view that reads there lent it what
+  opens it, and puts what it opened to in the words (attribution contract, `NoticeWords::opened`): a message's
+  first line, or a mail's writer above its subject. The device keeps those words in its own list of notices, as
+  it keeps those of a message that was never sealed. This device's own `Received` never passes what
   its notifier already showed (Desk tells it from there, below), so the gate is decided
   only by what other devices showed, never by how this device's views race. A notice its program has no
   words for is passed and the reader's place moves past it; a page the host or node did not answer keeps

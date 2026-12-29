@@ -218,23 +218,31 @@ pub fn label() -> Query {
     Query::Label { kind, id }
 }
 
-pub(crate) fn words() -> Query {
+fn new_mail() -> Box<notifications_contract::Reported> {
     use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
-    Query::Words {
-        change: Box::new(Reported(Change {
-            seq: 12,
-            source: Source {
-                program: crate::PROGRAM.into(),
-                object: Object::new(crate::THREAD, "3").expect("an object has a kind and an id"),
-            },
-            revision: 1,
-            recipient: 15,
-            reason: Reason::Report,
-            kind: Kind::Added,
-            detail: Vec::new(),
-            actor: Actor::System,
-            cause: Cause::Direct,
-            height: 4_200_000,
-        })),
-    }
+    Box::new(Reported(Change {
+        seq: 12,
+        source: Source {
+            program: crate::PROGRAM.into(),
+            object: Object::new(crate::THREAD, "3").expect("an object has a kind and an id"),
+        },
+        revision: 1,
+        recipient: 15,
+        reason: Reason::Report,
+        kind: Kind::Added,
+        detail: Vec::new(),
+        actor: Actor::System,
+        cause: Cause::Direct,
+        height: 4_200_000,
+    }))
+}
+
+pub(crate) fn words() -> Query {
+    let change = new_mail();
+    Query::Words { change }
+}
+
+pub(crate) fn drawn() -> Query {
+    let change = new_mail();
+    Query::Drawn { change }
 }

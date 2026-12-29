@@ -32,6 +32,10 @@ pub trait Store {
     async fn lend(&self, _group: Vec<u8>, _reader: Option<Vec<u8>>) -> Result<(), Error> {
         Ok(())
     }
+    /// The keys its program lends beside those readers, whole each time: none takes them back.
+    async fn lend_keys(&self, _keys: Option<Vec<u8>>) -> Result<(), Error> {
+        Ok(())
+    }
     fn log(&self, line: &str);
 }
 
@@ -535,5 +539,9 @@ impl<S: Store> Keys for KeptAt<'_, S> {
         let reader = self.kept.read(|member| member.reader(&place));
         let group = self.kept.group_of(&place);
         self.store.lend(group, Some(reader.map_err(refused)?)).await
+    }
+
+    async fn lend_keys(&self, keys: Option<Vec<u8>>) -> Result<(), Error> {
+        self.store.lend_keys(keys).await
     }
 }

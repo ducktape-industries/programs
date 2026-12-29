@@ -151,6 +151,16 @@
       }
     ],
     [
+      "Later<Option<NoticeSealed>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<NoticeSealed>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -584,6 +594,29 @@
       }
     ],
     [
+      "NoticeDrawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "Open<NoticeWords>"
+              ],
+              [
+                "said",
+                "Option<Open<NoticeSaid>>"
+              ],
+              [
+                "thread",
+                "Later<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NoticeError",
       {
         "struct": {
@@ -791,6 +824,29 @@
       }
     ],
     [
+      "NoticePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "content_type",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NoticeReason",
       {
         "enum": {
@@ -905,6 +961,60 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "room",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "picture",
+                "Option<NoticePicture>"
+              ],
+              [
+                "answer",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "sealed",
+                "Later<Option<NoticeSealed>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "form",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1315,6 +1425,45 @@
       }
     ],
     [
+      "Open<NoticeDrawn>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeSaid>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeWords>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Thread>",
       {
         "sequence": {
@@ -1428,6 +1577,46 @@
       }
     ],
     [
+      "Option<NoticePicture>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticePicture"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeSealed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeSealed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<NoticeWords>",
       {
         "enum": {
@@ -1482,6 +1671,46 @@
               1,
               "Some",
               "Open<Mailbox>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<NoticeDrawn>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<NoticeDrawn>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<NoticeSaid>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<NoticeSaid>"
             ]
           ]
         }
@@ -1875,6 +2104,11 @@
               15,
               "Takes",
               "Query__Takes"
+            ],
+            [
+              16,
+              "Drawn",
+              "Query__Drawn"
             ]
           ]
         }
@@ -1923,6 +2157,21 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Drawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "NoticeChange"
               ]
             ]
           }
@@ -2287,6 +2536,11 @@
               13,
               "Names",
               "Reply__Names"
+            ],
+            [
+              14,
+              "Drawn",
+              "Reply__Drawn"
             ]
           ]
         }
@@ -2311,6 +2565,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Drawn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<NoticeDrawn>>"
             ]
           }
         }

@@ -201,3 +201,12 @@ fn a_letter_goes_out_from_the_address_it_was_written_at() {
     assert_eq!(world.mail(3).unwrap().mailbox, 2);
     assert_eq!(named(&world)[0], (2, MINA.into()), "its newest mail");
 }
+
+#[test]
+fn its_notice_carries_a_mail_bound_to_its_own_address_and_opened_with_the_endings_keys() {
+    let world = World::ending();
+    world.comes_to(MINA, 1).unwrap();
+    let (_, noted) = world.its_notice(EDDY);
+    assert_eq!(noted.address, MINA);
+    assert_eq!(noted.mailbox, 1);
+}

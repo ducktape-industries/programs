@@ -3045,6 +3045,8 @@ methods! {
     WatchSpotlightAsk, "spotlight.ask", 120, (), Option<SpotlightAsk>;
     /// `host.over_all`: a subscription to where the view of the asking view's program that stays over every screen is ([`OverAll`]), an item at subscribe and one per change: whether this is it, and each time the person calls for it by the app's key for asking. The network's sidebar names that view ([`crate::manifest::over_all`]). The key calls it while it follows this, and opens the app's own asking otherwise. `unknown_request` before.
     WatchOverAll, "host.over_all", 128, (), OverAll;
+    /// `notify.unseal`: what a notice says sealed, opened on this device with what the view that reads there lent it (`key.mls`), for its words; `None` where nothing lent here opens it. To the notifier that files notices (`notify.filed`) alone, which hears the words of them all as it is, else `unknown_request`. Refused `no_reader` for another account than the person's now. A device that keeps nothing it is lent leaves it out of `host.methods`.
+    NotifyUnseal, "notify.unseal", 130, SealedNotice, Option<UnsealedNotice>;
 }
 
 /// Where the view that stays over every screen is, as a view of the same program is told
@@ -3507,6 +3509,25 @@ pub struct FiledNotice {
     #[serde(default)]
     #[borsh(skip)]
     pub at: Option<u64>,
+}
+/// What the notifications role hands on of a notice to `account` that was said sealed: `message` in the form named
+/// `form`, by an account or by nobody the network knows, as `item` of the program that reported it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SealedNotice {
+    pub account: u64,
+    pub form: String,
+    #[serde(with = "crate::codec::bin")]
+    pub message: Vec<u8>,
+    pub by: Option<u64>,
+    pub item: String,
+}
+/// What it opened to, and who wrote it where no account did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct UnsealedNotice {
+    pub by: Option<String>,
+    pub text: String,
 }
 /// What was filed for `account` under `tag`, whichever programs it was filed under.
 #[derive(

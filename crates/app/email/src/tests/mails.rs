@@ -354,21 +354,7 @@ fn a_reader_taken_off_is_told_no_more() {
 fn a_notice_names_the_address_and_opens_the_thread() {
     let world = World::keyed();
     world.comes(1, Place::default()).unwrap();
-    let asked = attribution::Query::LiveNotices {
-        recipient: EDDY,
-        page: PageRequest::first(1),
-    };
-    let attribution::Reply::Notices(notices) =
-        world.chain.query(attribution::PROGRAM, &asked).unwrap()
-    else {
-        panic!("an account's notices")
-    };
-    let change = notices.items[0].change.clone();
-    let Reply::Words(Some(words)) = world.ask(Query::Words {
-        change: Box::new(notifications_contract::Reported(change)),
-    }) else {
-        panic!("a new mail's words")
-    };
+    let (words, _) = world.its_notice(EDDY);
     assert_eq!(
         (words.title.as_str(), words.body.as_str()),
         (SUPPORT, "New mail")
@@ -380,4 +366,29 @@ fn a_notice_names_the_address_and_opens_the_thread() {
         Some("1"),
         "the mailbox, whatever thread"
     );
+}
+
+#[test]
+fn a_notice_carries_the_newest_mail_as_its_readers_open_it_and_no_body() {
+    let world = World::keyed();
+    world.comes(1, tagged(1, &[])).unwrap();
+    world.comes(2, tagged(2, &[1])).unwrap();
+    let (_, noted) = world.its_notice(EDDY);
+    assert_eq!(noted.address, SUPPORT);
+    assert_eq!(noted.mailbox, 1);
+    let sealed = world.threads(EDDY, false)[0].newest.sealed.clone();
+    assert_eq!(sealed.id, [2; 32]);
+    let body = Vec::new();
+    assert_eq!(noted.sealed, Sealed { body, ..sealed });
+}
+
+#[test]
+fn the_words_of_a_notice_reported_before_it_carried_its_mail_are_answered_still() {
+    let world = World::keyed();
+    world.comes(1, Place::default()).unwrap();
+    let change = Box::new(notifications_contract::Reported(world.its_change(EDDY)));
+    let Reply::Words(words) = world.ask(Query::Words { change }) else {
+        panic!("a notice's words")
+    };
+    assert_eq!(words, Some(world.its_notice(EDDY).0));
 }

@@ -130,6 +130,7 @@ notify.title None TitleAnswer -> ()
 notify.titles None () -> TitleAsked
 notify.told None NoticeTold -> Delivery
 notify.unfiled None UnfiledNotices -> ()
+notify.unseal None SealedNotice -> Option<UnsealedNotice>
 op.allow None String -> ()
 op.bulk None Vec<BulkStep> -> Bulked
 op.catalog_put None CatalogPut -> ()
@@ -507,6 +508,7 @@ Option<SlowestTransaction> = Enum { tag_width: 1, variants: [(0, "None", "()"), 
 Option<SpotlightAsk> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SpotlightAsk")] }
 Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "String")] }
 Option<TxPlace> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "TxPlace")] }
+Option<UnsealedNotice> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "UnsealedNotice")] }
 Option<Vec<PeerPath>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Vec<PeerPath>")] }
 Option<Vec<u8>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Vec<u8>")] }
 Option<[u8; 32]> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "[u8; 32]")] }
@@ -577,6 +579,7 @@ Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u
 SaveBytes = Struct { fields: NamedFields([("name", "String"), ("bytes", "Vec<u8>")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
 SealedMark = Struct { fields: NamedFields([("mark", "ReadMark"), ("place", "[u8; 32]"), ("sealed", "Vec<u8>")]) }
+SealedNotice = Struct { fields: NamedFields([("account", "u64"), ("form", "String"), ("message", "Vec<u8>"), ("by", "Option<u64>"), ("item", "String")]) }
 Seat = Struct { fields: NamedFields([("program", "String"), ("instance", "u64")]) }
 SectionAsk = Struct { fields: NamedFields([("id", "String"), ("name", "String")]) }
 Sectioned = Struct { fields: NamedFields([("section", "Option<Vec<u8>>")]) }
@@ -692,6 +695,7 @@ TxRef__Hash = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 TxSummary = Struct { fields: NamedFields([("height", "u64"), ("position", "u32"), ("time", "u64"), ("hash", "[u8; 32]"), ("signer", "Vec<u8>"), ("anchor", "Tip"), ("target", "String"), ("size", "u32"), ("applied", "Option<bool>")]) }
 UnfiledNotices = Struct { fields: NamedFields([("account", "u64"), ("tag", "String")]) }
 Unseal = Struct { fields: NamedFields([("key", "[u8; 32]"), ("blobs", "Vec<[u8; 32]>")]) }
+UnsealedNotice = Struct { fields: NamedFields([("by", "Option<String>"), ("text", "String")]) }
 Value = Enum { tag_width: 1, variants: [(0, "Text", "Value__Text"), (1, "Account", "Value__Account"), (2, "Key", "Value__Key"), (3, "Program", "Value__Program"), (4, "Hash", "Value__Hash"), (5, "Amount", "Value__Amount"), (6, "Time", "Value__Time"), (7, "Bytes", "Value__Bytes"), (8, "List", "Value__List"), (9, "Op", "Value__Op"), (10, "Item", "Value__Item")] }
 Value__Account = Struct { fields: UnnamedFields(["u64"]) }
 Value__Amount = Struct { fields: NamedFields([("value", "u128"), ("decimals", "u8")]) }

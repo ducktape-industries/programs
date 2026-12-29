@@ -4,14 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+# `reading` reads a mail as it arrived; one who only opens what is sealed does without its parser.
+[features]
+default = ["reading"]
+reading = ["dep:ducklink", "dep:mail-parser", "dep:prose"]
+
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }
 # where a web address in a sentence ends
-ducklink = { workspace = true }
+ducklink = { workspace = true, optional = true }
 email-contract = { path = "../../app/email/contract" }
 # reads a mail as it arrived, in the character sets mail is still written in
-mail-parser = { version = "0.11.3", features = ["full_encoding"] }
+mail-parser = { version = "0.11.3", features = ["full_encoding"], optional = true }
 # the document a page is read into and a letter is written from
-prose = { path = "../prose" }
+prose = { path = "../prose", optional = true }
 seal = { path = "../seal" }

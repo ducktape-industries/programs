@@ -17,6 +17,7 @@ error = { path = "../error" }
 futures.workspace = true
 mail = { path = "../../lib/mail" }
 mls-check = { path = "../../lib/mls-check" }
+mls-keys = { path = "../mls-keys" }
 mls-view = { path = "../mls-view" }
 program = { path = "../program" }
 prose = { path = "../../lib/prose" }
