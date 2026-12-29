@@ -3,12 +3,14 @@
 //! name goes back sealed to the ask's one-time key; anything else is answered with why.
 use abi::Scheme;
 use abi::role::halo::{LaneAsk, StreamId};
+use contract::Kind;
 use contract::login::{self, Answer, Drawn, Request};
+use model_adapter_trait::{Ask, Told};
 use program::view_sign::{VIEW_SIGN, statement};
 use program::{Ctx, Error, invalid, not_found, unauthorized, wrong_state};
 
 use crate::accounts::{self, Account};
-use crate::{hosted, taking, usage};
+use crate::{hosted, sending, taking};
 
 #[cfg(test)]
 mod tests;
@@ -85,13 +87,18 @@ async fn acting(ctx: &Ctx, key: &[u8]) -> Result<Acting, Error> {
 }
 
 async fn provider_named(ctx: &Ctx, account: &Account) -> Result<String, String> {
-    let Ok(source) = usage::source_of(account) else {
+    if account.kind() != Kind::Grant {
         return Err("this account is no login a provider names".to_owned());
-    };
-    let address = login::address(source);
-    let now_ms = ctx.env().time;
-    let (status, answered) = usage::answered_by(ctx, account, source, address, now_ms).await?;
-    login::named(source, status, &answered)
+    }
+    match sending::told(ctx, account, Ask::Login).await? {
+        Told::Login(name) => Ok(name),
+        Told::Failed(failure) => Err(sending::why(&failure)),
+        Told::Refused(why) => Err(why),
+        Told::Model(_) | Told::Models(_) | Told::Usage(_) => Err(format!(
+            "what calls {} read another answer than whose login this is",
+            account.provider
+        )),
+    }
 }
 
 fn fixed<const N: usize>(drawn: Vec<u8>) -> Result<[u8; N], Error> {

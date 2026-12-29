@@ -2,6 +2,7 @@
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use harness_contract::known_providers::known;
 use scheduler_contract::When;
 use store::{Map, Set};
 
@@ -10,8 +11,6 @@ use crate::state::{ASKED, CURRENT};
 use crate::under_way::UNDER_WAY_IN;
 use crate::{Asking, Context, OwnRun, ThreadRow};
 
-const ANTHROPIC_CACHE_LIFETIME_MS: u64 = 60 * 60 * 1000;
-const OPENAI_CACHE_LIFETIME_MS: u64 = 30 * 60 * 1000;
 const AHEAD_OF_EXPIRY_MS: u64 = 5 * 60 * 1000;
 pub(crate) const IDLE_COMPACTION_TOKENS: u64 = 100_000;
 
@@ -105,14 +104,6 @@ fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
     Ok(started("")?.max(started("summary")?))
 }
 
-fn cache_lifetime(provider: &str) -> Option<u64> {
-    match provider {
-        model_wire::anthropic::PROVIDER => Some(ANTHROPIC_CACHE_LIFETIME_MS),
-        model_wire::codex::PROVIDER => Some(OPENAI_CACHE_LIFETIME_MS),
-        _ => None,
-    }
-}
-
 fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let open = !row.closed;
     let at_rest = row.asking == Asking::Idle;
@@ -123,7 +114,7 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
         matches!(row.context, Context::Measured(tokens) if tokens >= IDLE_COMPACTION_TOKENS);
     let lifetime = ASKED
         .get(ctx, &row.id)?
-        .and_then(|lane| cache_lifetime(&lane.provider));
+        .and_then(|lane| known(&lane.provider)?.remembers);
     let work_is_under_way = !UNDER_WAY_IN
         .scan(ctx, UNDER_WAY_IN.prefix_of(&row.id).limit(1))?
         .is_empty();

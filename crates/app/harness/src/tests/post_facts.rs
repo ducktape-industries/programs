@@ -195,7 +195,7 @@ fn posts_keep_the_effort_of_their_request_across_a_pending_change() {
     assert!(body(chain, &original).get("thinking").is_none());
     let expected = ModelKept {
         model: MODEL.into(),
-        provider: model_wire::anthropic::PROVIDER.into(),
+        provider: anthropic::PROVIDER.into(),
         max_tokens: 1024,
         thinking: None,
         compact_at: None,

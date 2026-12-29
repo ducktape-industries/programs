@@ -5,11 +5,12 @@ use ::program::{Error, QueryCtx, invalid, not_found};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::AccountNumber;
-use model_trait::{Answering, answering};
+use model_trait::Answering;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::agents::{card, every_harnessed, harnessed_agent, unprompted};
 use crate::external::EXTERNAL_AGENTS;
+use crate::model_program::answering;
 use crate::sight::Sight;
 use crate::{
     AgentCard, AgentNow, AgentSetup, Configured, ListedSetup, Spoken, ThreadRow, sessions,

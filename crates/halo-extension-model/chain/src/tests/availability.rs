@@ -507,32 +507,37 @@ fn overlapping_completion_does_not_erase_a_new_limit_and_a_new_full_window_survi
     );
 }
 
+/// A login an earlier build knew to be full until then, with the last it had read of it.
+fn full_before_readings_were_kept(until: u64, reading: Reading) -> MockChain {
+    let chain = chain();
+    login(&chain);
+    let key = ("anthropic".into(), "login".into());
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let window = Window {
+        full_until: Some(until),
+        ..Window::default()
+    };
+    WINDOWS.put(&ctx, &key, &window);
+    USAGE.put(&ctx, &key, &LastRead { reading, at: 0 });
+    chain
+}
+
 #[test]
-fn inherited_exhaustion_outlives_a_missing_reading_and_each_incomplete_check() {
+fn an_inherited_limit_that_named_no_end_is_over_as_a_reading_shows_room() {
+    let chain = full_before_readings_were_kept(u64::MAX, Reading::Unread("missing".into()));
+    unread(&chain);
+    assert_eq!(status_row(&chain).restricted_until, Some(u64::MAX));
+    report(&chain, NODE, "login", vec![window("five_hour", 1, 50)]);
+    assert_eq!(status_row(&chain).restricted_until, None);
+}
+
+#[test]
+fn inherited_exhaustion_outlives_a_missing_reading_and_each_window_that_ends_sooner() {
     for last in [
         Reading::Unread("missing".into()),
         Reading::Windows(vec![window("seven_day_opus", 1, 5)]),
     ] {
-        let chain = chain();
-        login(&chain);
-        let key = ("anthropic".into(), "login".into());
-        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-        WINDOWS.put(
-            &ctx,
-            &key,
-            &Window {
-                full_until: Some(100),
-                ..Window::default()
-            },
-        );
-        USAGE.put(
-            &ctx,
-            &key,
-            &LastRead {
-                reading: last,
-                at: 0,
-            },
-        );
+        let chain = full_before_readings_were_kept(100, last);
         let initial = status_row(&chain);
         assert_eq!(initial.observations.inherited_full_until, Some(100));
         assert_eq!(initial.restricted_until, Some(100));
@@ -546,12 +551,12 @@ fn inherited_exhaustion_outlives_a_missing_reading_and_each_incomplete_check() {
             "login",
             vec![
                 window("five_hour", 1, 50),
-                window("seven_day", 1_000_000, 80),
+                window("seven_day", 1_000_000, 120),
             ],
         );
         let resolved = status_row(&chain);
         assert_eq!(resolved.observations.inherited_full_until, None);
-        assert_eq!(resolved.restricted_until, Some(80));
+        assert_eq!(resolved.restricted_until, Some(120));
     }
 }
 
@@ -1028,12 +1033,12 @@ fn a_direct_reading_is_the_providers_whole_set_of_its_own_windows() {
 }
 
 #[test]
-fn an_item_no_wire_knows_reaches_the_stored_record_under_its_own_name() {
+fn an_item_nothing_here_knows_reaches_the_stored_record_under_its_own_name() {
     let chain = chain();
     chain.at(2, 10);
     login(&chain);
-    let body = br#"{"seven_day":{"utilization":40.0,"resets_at":"2026-12-05T01:00:00Z"},"seven_day_fable":{"utilization":100.0,"resets_at":"2026-12-06T01:00:00Z"},"extra_usage":{"is_enabled":true,"utilization":12.5}}"#;
-    let windows = crate::usage::windows_of(crate::usage::Source::ClaudeLogin, 200, body).unwrap();
+    let names = ["seven_day", "seven_day_fable", "extra_usage"];
+    let windows = names.map(|name| window(name, 400_000, 90)).to_vec();
     report(&chain, NODE, "login", windows);
     let periods = status_row(&chain).observations.periods.into_iter();
     let mut names: Vec<String> = periods.map(|period| period.window.name).collect();

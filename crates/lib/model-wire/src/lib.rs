@@ -1,24 +1,17 @@
-//! The harness wire: the one vocabulary harness speaks to a model, and an adapter per provider
-//! that translates it to that provider's own wire and back. A provider's field names appear only
-//! in its adapter's module.
-pub mod adapt;
-pub mod anthropic;
+//! The harness wire: the one vocabulary harness speaks to a model. Each provider's own words are its
+//! adapter's (`crates/traits/model-adapter`), and none stands here.
 pub mod budget;
-pub mod codex;
-pub mod fit;
 pub mod forming;
-pub mod google;
 pub mod named;
 pub mod naming;
 pub mod picture;
-pub mod sign_in;
 pub mod unseal;
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-// where the service that runs the adapters answers each ask
+// where the model program's node answers each ask
 pub const TURN: &str = "/turn";
 pub const SUMMARY: &str = "/summary";
 pub const MODELS: &str = "/models/";
@@ -28,13 +21,6 @@ pub const USAGE_HEADER: &str = "x-harness-usage";
 
 pub fn model_path(name: &str) -> String {
     format!("{MODELS}{name}")
-}
-
-pub fn answers(provider: &str, sealed: &str) -> Option<String> {
-    match provider {
-        anthropic::PROVIDER => anthropic::answers(sealed),
-        _ => None,
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -154,7 +140,7 @@ pub struct Tool {
 }
 
 // the provider, model, service and account that wrote an assistant message: what it sealed goes
-// back only to a reader of that provider that fit judges can read it
+// back only to a reader of that provider that can read it (model-adapter's `fit`)
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lane {
     pub provider: String,
@@ -488,6 +474,15 @@ pub enum SummaryEvent {
     Failed(Failure),
     #[serde(other, deserialize_with = "passed_over")]
     Unknown,
+}
+
+impl From<Result<Summarized, Failure>> for SummaryEvent {
+    fn from(read: Result<Summarized, Failure>) -> SummaryEvent {
+        match read {
+            Ok(summary) => SummaryEvent::Summary(summary),
+            Err(failure) => SummaryEvent::Failed(failure),
+        }
+    }
 }
 
 pub fn summary_sse(event: &SummaryEvent) -> Result<String, serde_json::Error> {

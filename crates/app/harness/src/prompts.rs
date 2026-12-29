@@ -2,7 +2,6 @@
 //! rewrites one as the agent that sends it.
 use std::collections::BTreeMap;
 
-use ::program::within::wait;
 use ::program::{
     Ctx, Error, HashKind, Principal, QueryCtx, code, invalid, not_found, unauthorized,
 };
@@ -13,6 +12,7 @@ use pending_trait::Delivery;
 
 use crate::agents::{Agent, harnessed_agent};
 use crate::config::PromptConfig;
+use crate::model_program;
 use crate::{Body, Configured, Frame, PromptSource, Revised, Role, Said};
 
 const NOTE: &str = "=== note ===";
@@ -179,8 +179,9 @@ async fn repass(
             body: parts,
             delivery: Delivery::Whole,
         };
-        let answer = match crate::turns::answerable(ctx, &provider) {
-            Ok(()) => wait(ctx, &model_trait::Op::Request(request)).await,
+        let answerable = crate::turns::answerable(ctx, &provider);
+        let answer = match answerable.and_then(|()| model_program::of(ctx, &provider)) {
+            Ok(program) => model_program::asked(ctx, agent.number, program, request).await,
             Err(error) => Err(error),
         };
         ctx.blob_release_lines(line.to_vec());

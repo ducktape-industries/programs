@@ -17,7 +17,7 @@ item of a row, whose least width would be its whole line. Under a finger a row's
 its name and menu; Rename is in the menu and **Sign in again** or **Enter a new key** is a full-width
 button under the row. In large letters, where they have no room beside each other, the menu goes under the name.
 
-- **Name.** The public display name its registrant gave it (`Register`'s `label`, changed with
+- **Name.** The public display name its registrant gave it (`Join`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.
 - **Which login it is.** To the account that added a subscription sign-in, the sign-in email
   (below). To everyone else, who added it, by the name identity holds for that account
@@ -53,7 +53,7 @@ button under the row. In large letters, where they have no room beside each othe
   (read with the nodes that run model), so a provider or a way model adds joins the picker and the
   form with no change here and no app release; this view holds no fact of any provider. What
   the person gives is made into an account by the chosen node (see The sign-in below); the view
-  sends `Register`. A way with a `terms` line shows it under the provider, before and after the
+  sends `Join`, which names the provider. A way with a `terms` line shows it under the provider, before and after the
   sign-in page is opened.
 - **A link** opens the form somebody needs next (`linked`): `<provider>`, the form that adds an account of
   it; `<provider>/<name>`, for whoever added that account, the sign-in or key that puts it back in use. An
@@ -62,7 +62,8 @@ button under the row. In large letters, where they have no room beside each othe
   account out of use and the line a conversation shows while no account answers open these.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet, and on one out of use **Sign in again**, or
-  **Enter a new key** for an API key, which sends `Add`, replacing the login and keeping its name.
+  **Enter a new key** for an API key, which sends `Join` with no
+  label, replacing the login and keeping its name.
 - A field left empty as the form is sent (the name, the key, the code) says so where it is, until something
   is typed in it (`accounts::Problem`); what else went wrong stands over the form's buttons.
 - One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
@@ -102,8 +103,8 @@ seals `(the name model runs as, Given)` to that node's key (model's `sign_in::re
 calls the lane `<the name model runs as>/sign-in` on it (`lane.call`). The node's model halo opens
 it, reads the code from what came back and checks its state, trades it at the plan's token URL
 itself, checks the grant, and answers the account
-sealed to its own key with its base and kind, or why it failed. The view sends that as `Register`
-(or `Add` on a sign-in again). The verifier and the code never reach the chain, and the app knows
+sealed to its own key with its base and kind, or why it failed. The view sends that as `Join`
+(with no label on a sign-in again). The verifier and the code never reach the chain, and the app knows
 nothing of any provider. A key or a code being typed is a secret, so it is in neither the view's
 saved state nor its store: closing the pane loses it, and the rest of the form stays.
 

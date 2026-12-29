@@ -4671,6 +4671,10 @@ dependencies = [
  "mash",
  "metrics",
  "model",
+ "model-adapter-anthropic",
+ "model-adapter-google",
+ "model-adapter-llamacpp",
+ "model-adapter-openai",
  "ownership",
  "pack",
  "pages",
@@ -5306,15 +5310,16 @@ name = "halo-extension-model-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "base64 0.22.1",
  "borsh",
  "delivery",
  "halo-queue",
+ "model-adapter-trait",
  "model-trait",
- "model-wire",
  "notifier-trait",
  "program",
  "seal",
- "serde_json",
+ "sha2 0.10.9",
  "store",
 ]
 
@@ -5335,6 +5340,11 @@ dependencies = [
  "halo-queue",
  "identity-contract",
  "model",
+ "model-adapter-anthropic",
+ "model-adapter-google",
+ "model-adapter-llamacpp",
+ "model-adapter-openai",
+ "model-adapter-trait",
  "model-wire",
  "program",
  "programs-contract",
@@ -5605,6 +5615,10 @@ dependencies = [
  "messaging-protocol",
  "messaging-trait",
  "model",
+ "model-adapter-anthropic",
+ "model-adapter-google",
+ "model-adapter-openai",
+ "model-adapter-trait",
  "model-trait",
  "model-wire",
  "moves",
@@ -7816,6 +7830,11 @@ dependencies = [
  "halo-queue",
  "identity",
  "identity-contract",
+ "model-adapter-anthropic",
+ "model-adapter-google",
+ "model-adapter-llamacpp",
+ "model-adapter-openai",
+ "model-adapter-trait",
  "model-trait",
  "model-wire",
  "moves",
@@ -7832,6 +7851,170 @@ dependencies = [
  "scheduler-contract",
  "sentences",
  "store",
+]
+
+[[package]]
+name = "model-adapter-anthropic"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "describe",
+ "model-adapter-anthropic-contract",
+ "model-adapter-trait",
+ "model-wire",
+ "program",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "model-adapter-anthropic-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "model-adapter-anthropic-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model-adapter-anthropic",
+]
+
+[[package]]
+name = "model-adapter-anthropic-program"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-anthropic",
+ "program",
+]
+
+[[package]]
+name = "model-adapter-google"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "describe",
+ "model-adapter-google-contract",
+ "model-adapter-trait",
+ "model-wire",
+ "program",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "model-adapter-google-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "model-adapter-google-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model-adapter-google",
+]
+
+[[package]]
+name = "model-adapter-google-program"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-google",
+ "program",
+]
+
+[[package]]
+name = "model-adapter-llamacpp"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "describe",
+ "model-adapter-llamacpp-contract",
+ "model-adapter-trait",
+ "model-wire",
+ "program",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "model-adapter-llamacpp-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "model-adapter-llamacpp-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model-adapter-llamacpp",
+]
+
+[[package]]
+name = "model-adapter-llamacpp-program"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-llamacpp",
+ "program",
+]
+
+[[package]]
+name = "model-adapter-openai"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "describe",
+ "model-adapter-openai-contract",
+ "model-adapter-trait",
+ "model-wire",
+ "program",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "model-adapter-openai-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "model-adapter-openai-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model-adapter-openai",
+]
+
+[[package]]
+name = "model-adapter-openai-program"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-openai",
+ "program",
+]
+
+[[package]]
+name = "model-adapter-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "model-adapter-anthropic",
+ "model-adapter-openai",
+ "model-wire",
+ "pack",
+ "program",
+ "records",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7891,9 +8074,9 @@ name = "model-wire"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "borsh",
  "serde",
  "serde_json",
- "sha2 0.10.9",
 ]
 
 [[package]]
@@ -9481,6 +9664,10 @@ dependencies = [
  "mash",
  "metrics",
  "model",
+ "model-adapter-anthropic",
+ "model-adapter-google",
+ "model-adapter-llamacpp",
+ "model-adapter-openai",
  "ownership",
  "pages",
  "parts",

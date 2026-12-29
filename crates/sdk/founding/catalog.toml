@@ -114,6 +114,21 @@ title = "Models"
 summary = "model calls answered by the nodes that hold a provider's accounts"
 
 [[programs]]
+id = "ducktape-industries/model-adapter-anthropic"
+title = "Anthropic models"
+summary = "lets agents use Claude, by a Claude plan or an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-openai"
+title = "OpenAI models"
+summary = "lets agents use ChatGPT's models, by a ChatGPT plan or an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-google"
+title = "Google models"
+summary = "lets agents use Gemini, by an API key"
+
+[[programs]]
 id = "ducktape-industries/workspace"
 title = "Workspace"
 summary = "agents' tools run on a member's computer by its node's workspace placement"
@@ -292,6 +307,10 @@ why = "every app colours code by itself; a network that wants more languages, or
 [[left_out]]
 id = "ducktape-industries/mash"
 why = "one look of picture, which a network takes up by choice; one that wants it adds it like any program"
+
+[[left_out]]
+id = "ducktape-industries/model-adapter-llamacpp"
+why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
 
 [[left_out]]
 id = "ducktape-industries/promises"

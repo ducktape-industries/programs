@@ -2,23 +2,18 @@
 //! the same stream read by harness's own Anthropic wire: the same turns, the same failure, and a
 //! request that reaches Anthropic the same.
 use ::program::{BlobId, Principal};
-use model_wire::anthropic::{self as adapter, Ask, Fold};
+use model_adapter_anthropic::wire::{Ask, Fold};
 
 use super::*;
+use crate::as_sent::to_anthropic;
 use crate::pictures::Look;
 use crate::{Body, Frame, ServerTool, Thinking};
 
 const MODEL: &str = "claude-sonnet-4-5";
 
 pub(crate) fn adapted(fixture: &str) -> Vec<Vec<u8>> {
-    let mut fold = Fold::new(MODEL);
-    let mut events: Vec<model_wire::Event> = fixture
-        .lines()
-        .filter(|line| !line.is_empty())
-        .flat_map(|line| fold.event(line))
-        .collect();
-    events.extend(fold.end());
-    events
+    let events = fixture.lines().filter(|line| !line.is_empty());
+    crate::as_sent::told::<Fold>(MODEL, events)
         .iter()
         .map(|event| model_wire::sse(event).into_bytes())
         .collect()
@@ -342,7 +337,7 @@ fn a_turn_reaches_anthropic_through_the_adapter_as_anthropics_own_wire_writes_it
         serde_json::from_str(&request(Wire::AnthropicMessages, &header)).unwrap();
     let asked: model_wire::Request =
         serde_json::from_str(&request(Wire::Harness, &header)).unwrap();
-    assert_eq!(adapter::body(&asked, Ask::Turn), own);
+    assert_eq!(to_anthropic(&asked, Ask::Turn), own);
 }
 
 #[test]
@@ -375,7 +370,7 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
     assert_eq!(content[2]["text"], "/shared/shot.png");
     let asked = request_of(Wire::Harness, &header, groups, &beside);
     let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
-    assert_eq!(adapter::body(&asked, Ask::Turn), own);
+    assert_eq!(to_anthropic(&asked, Ask::Turn), own);
 }
 
 fn blank_texts(value: &serde_json::Value) -> usize {
@@ -392,7 +387,7 @@ fn blank_texts(value: &serde_json::Value) -> usize {
 }
 
 #[test]
-fn a_blank_text_goes_out_as_no_block_on_either_wire() {
+fn a_blank_text_reaches_anthropic_as_no_block() {
     for blank in ["", "\n", " \t\n"] {
         let system = ["You keep notes.".to_owned(), blank.to_owned()];
         let header = Header {
@@ -434,17 +429,15 @@ fn a_blank_text_goes_out_as_no_block_on_either_wire() {
             (Role::User, vec![post(6, "and then?")]),
         ];
         let beside = Beside::default();
-        let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &beside);
-        let own: serde_json::Value = serde_json::from_str(&own).unwrap();
-        assert_eq!(blank_texts(&own), 0, "{blank:?} in {own}");
-        let content = |message: usize| own["messages"][message]["content"].clone();
+        let asked = request_of(Wire::Harness, &header, groups, &beside);
+        let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
+        let sent = to_anthropic(&asked, Ask::Turn);
+        assert_eq!(blank_texts(&sent), 0, "{blank:?} in {sent}");
+        let content = |message: usize| sent["messages"][message]["content"].clone();
         assert_eq!(
             content(1),
             json!([{ "type": "text", "text": "Ask it in a messenger. " }])
         );
         assert_eq!(content(3), json!([{ "type": "text", "text": "(nothing)" }]));
-        let asked = request_of(Wire::Harness, &header, groups, &beside);
-        let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
-        assert_eq!(adapter::body(&asked, Ask::Turn), own);
     }
 }

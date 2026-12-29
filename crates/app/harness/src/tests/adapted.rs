@@ -1,7 +1,8 @@
 //! The model's service stood in for: what a test answers in Anthropic's own words reaches harness
-//! on the harness wire, read by model-wire's Anthropic adapter as the service reads it, and a call
+//! on the harness wire, read by Anthropic's adapter as the service reads it, and a call
 //! harness sent reads back as the body the service sends Anthropic.
-use model_wire::anthropic::{self as adapter, Ask};
+use model_adapter_anthropic::wire::{Ask, Fold, Gather};
+use model_adapter_trait::events::Fold as _;
 
 use super::*;
 
@@ -24,7 +25,7 @@ pub(super) fn provider_body(chain: &MockChain, row: &impl Sent) -> Value {
         asked.target = pinned;
     }
     shown(chain, &mut asked);
-    adapter::body(&asked, ask)
+    crate::as_sent::to_anthropic(&asked, ask)
 }
 
 fn shown(chain: &MockChain, asked: &mut model_wire::Request) {
@@ -121,7 +122,7 @@ pub(super) fn streamed(message: &Value) -> Vec<Vec<u8>> {
 }
 
 pub(super) fn adapted(events: &[Vec<u8>]) -> Vec<Vec<u8>> {
-    let mut fold = adapter::Fold::new(MODEL);
+    let mut fold = Fold::begun(MODEL);
     let each = events.iter().map(|event| {
         let data = model_wire::event_data(event);
         let folded = data.map(|data| fold.event(&data)).unwrap_or_default();
@@ -177,7 +178,7 @@ fn asked_model(chain: &MockChain, row: &Called) -> String {
 fn turn(response: http::Response, output: Vec<u8>) -> Adapted {
     let headers = budgeted(response.headers);
     if response.status != 200 {
-        let failure = adapter::refused(response.status, &headers, &response.body, 0);
+        let failure = anthropic::refused(response.status, &headers, &response.body, 0);
         return Adapted::Whole(whole(response.status, headers, &failure));
     }
     let message: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
@@ -198,29 +199,33 @@ fn summary(chain: &MockChain, row: &Called, response: http::Response) -> Adapted
     }
     let headers = budgeted(headers);
     if response.status != 200 {
-        let failure = adapter::refused(response.status, &headers, &response.body, 0);
+        let failure = anthropic::refused(response.status, &headers, &response.body, 0);
         return Adapted::Whole(whole(response.status, headers, &failure));
     }
     let message: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
-    let mut gather = adapter::Gather::new(&asked_model(chain, row));
+    let mut gather = Gather::begun(&asked_model(chain, row));
     let events = streamed(&message);
     let each = events.iter();
     let mut data = each.filter_map(|event| model_wire::event_data(event));
-    let read = data.find_map(|data| gather.event(&data));
-    let output = match read.unwrap_or_else(|| Err(gather.end())) {
-        Ok(summary) => whole(200, headers, &summary),
-        Err(failure) => whole(error_status(response.status), headers, &failure),
+    let read = data.find_map(|data| gather.event(&data).pop());
+    let output = match read.unwrap_or_else(|| gather.cut()) {
+        model_wire::SummaryEvent::Summary(summary) => whole(200, headers, &summary),
+        model_wire::SummaryEvent::Failed(failure) => {
+            whole(error_status(response.status), headers, &failure)
+        }
+        model_wire::SummaryEvent::Unknown => panic!("a summary reads or fails"),
     };
     Adapted::Whole(output)
 }
 
 fn model(response: http::Response) -> Adapted {
     let headers = budgeted(response.headers);
-    let read = adapter::model(response.status, &headers, &response.body, 0);
-    let output = match read {
-        Ok(model) => whole(200, Vec::new(), &model),
-        Err(failure) => whole(error_status(response.status), headers, &failure),
-    };
+    if response.status != 200 {
+        let failure = anthropic::refused(response.status, &headers, &response.body, 0);
+        return Adapted::Whole(whole(response.status, headers, &failure));
+    }
+    let record = serde_json::from_slice(&response.body).expect("a model's record is JSON");
+    let output = whole(200, Vec::new(), &anthropic::model(&record));
     Adapted::Whole(output)
 }
 

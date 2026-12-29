@@ -47,7 +47,8 @@ pub(crate) fn feeds(
 }
 
 fn said_at(ctx: &QueryCtx, conversation: u64) -> Result<Option<Feed>, Error> {
-    match model_trait::feed(ctx, crate::turns::delivered(conversation)) {
+    let delivered = crate::turns::delivered(conversation);
+    match crate::model_program::feed(ctx, conversation, delivered) {
         Err(refused) if refused.code == code::UNSUPPORTED => Ok(None),
         said => said,
     }

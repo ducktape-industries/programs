@@ -1,13 +1,13 @@
 //! image_generate asks the openai pool for its models, then the account that listed them for one
 //! turn on the one its catalog ranks highest, whose only tool draws, and commits the kept chunks.
 use super::*;
-use model_wire::{Block, Class, Event, Failure, Lane, Stop, UserBlock, codex};
+use model_wire::{Block, Class, Event, Failure, Lane, Stop, UserBlock};
 
 use super::pictures::chunk_names;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
 const JPEG: &[u8] = b"\xFF\xD8\xFFnot really a picture either";
-const SERVICE: &str = codex::PROVIDER;
+const SERVICE: &str = openai::PROVIDER;
 
 fn a_duck() -> Value {
     json!({ "prompt": "a duck", "size": "1024x1024" })
@@ -86,7 +86,7 @@ fn streamed(events: &[Event]) -> Vec<u8> {
 fn drawn(said: Vec<Block>) -> Event {
     Event::Reply(model_wire::Reply {
         model: "gpt-test".into(),
-        lane: Lane::of(codex::PROVIDER, "gpt-test"),
+        lane: Lane::of(openai::PROVIDER, "gpt-test"),
         said,
         stop: Stop::EndTurn,
         usage: model_wire::Usage::default(),
@@ -125,12 +125,15 @@ fn the_image_tool_schema_lists_each_drawing_provider_and_its_default_model() {
     let provider_desc = props["provider"]["description"].as_str().unwrap();
     let model_desc = props["model"]["description"].as_str().unwrap();
     assert!(props["aspect_ratio"].is_object());
-    for provider in model_wire::adapt::Provider::ALL {
-        let Some(default_model) = provider.default_image_model() else {
+    for provider in crate::as_sent::adapters().map(|adapter| adapter.about) {
+        let Some(default_model) = provider.draws_with else {
             continue;
         };
-        assert!(provider_desc.contains(provider.word()), "{provider_desc}");
-        assert!(model_desc.contains(default_model), "{model_desc}");
+        assert!(
+            provider_desc.contains(&provider.provider),
+            "{provider_desc}"
+        );
+        assert!(model_desc.contains(&default_model), "{model_desc}");
     }
 }
 
@@ -197,13 +200,8 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
 }
 
 fn openai_streams(events: &[Value]) -> Vec<Event> {
-    let mut fold = codex::Fold::new("gpt-test");
-    let mut heard: Vec<Event> = events
-        .iter()
-        .flat_map(|event| fold.event(&event.to_string()))
-        .collect();
-    heard.extend(fold.end());
-    heard
+    let events: Vec<String> = events.iter().map(Value::to_string).collect();
+    crate::as_sent::told::<openai::Fold>("gpt-test", events.iter().map(String::as_str))
 }
 
 fn openai_replies(items: &[Value]) -> Vec<Event> {
@@ -535,7 +533,7 @@ fn the_drawing_asks_the_account_whose_catalog_named_its_model() {
 fn google_provider_picks_nano_banana_3_and_commits_the_kept_image() {
     let world = world();
     let chain = &world.chain;
-    holds_account(chain, model_wire::google::PROVIDER, "ultra-1", false);
+    holds_account(chain, google::PROVIDER, "ultra-1", false);
     let thread = world.opened("draw", "draw with google", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -550,7 +548,7 @@ fn google_provider_picks_nano_banana_3_and_commits_the_kept_image() {
     chain.at(4, 0);
     let_call_run(chain, "draw-g");
     let listing = the_open_ask(chain, thread);
-    assert_eq!(listing.ask.provider, model_wire::google::PROVIDER);
+    assert_eq!(listing.ask.provider, google::PROVIDER);
     assert_eq!(listing.ask.head.target, model_wire::LISTED);
     chain.at(5, 0);
     let models = json!([
@@ -559,10 +557,10 @@ fn google_provider_picks_nano_banana_3_and_commits_the_kept_image() {
     ]);
     answer_raw(chain, &listing, Answer::Output(response(200, models)));
     let drawing = the_open_ask(chain, thread);
-    assert_eq!(drawing.ask.provider, model_wire::google::PROVIDER);
+    assert_eq!(drawing.ask.provider, google::PROVIDER);
     assert_eq!(drawing.ask.head.target, model_wire::TURN);
     let turn: model_wire::Request = serde_json::from_value(body(chain, &drawing)).unwrap();
-    assert_eq!(turn.model, model_wire::google::DEFAULT_IMAGE_MODEL);
+    assert_eq!(turn.model, google::DEFAULT_IMAGE_MODEL);
 
     let chunk = chain.put_blob(files::CHUNK, PNG.to_vec()).unwrap();
     let kept = Block::Kept {
@@ -572,11 +570,8 @@ fn google_provider_picks_nano_banana_3_and_commits_the_kept_image() {
         revised_prompt: String::new(),
     };
     let reply = Event::Reply(model_wire::Reply {
-        model: model_wire::google::DEFAULT_IMAGE_MODEL.into(),
-        lane: Lane::of(
-            model_wire::google::PROVIDER,
-            model_wire::google::DEFAULT_IMAGE_MODEL,
-        ),
+        model: google::DEFAULT_IMAGE_MODEL.into(),
+        lane: Lane::of(google::PROVIDER, google::DEFAULT_IMAGE_MODEL),
         said: vec![kept],
         stop: Stop::EndTurn,
         usage: model_wire::Usage::default(),
@@ -589,8 +584,8 @@ fn google_provider_picks_nano_banana_3_and_commits_the_kept_image() {
     let (text, failed) = result_of(chain, thread, "draw-g");
     assert!(!failed, "{text}");
     let result: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(result["provider"], model_wire::google::PROVIDER);
-    assert_eq!(result["model"], model_wire::google::DEFAULT_IMAGE_MODEL);
+    assert_eq!(result["provider"], google::PROVIDER);
+    assert_eq!(result["model"], google::DEFAULT_IMAGE_MODEL);
     assert_eq!(content_of(chain, result["path"].as_str().unwrap()), PNG);
 }
 
@@ -615,7 +610,7 @@ fn an_unsupported_image_provider_fails_explicitly() {
 fn omitting_provider_picks_the_available_drawing_provider_when_only_google_key_is_held() {
     let world = world();
     let chain = &world.chain;
-    holds_account(chain, model_wire::google::PROVIDER, "google-key", false);
+    holds_account(chain, google::PROVIDER, "google-key", false);
     let thread = world.opened("draw", "draw with auto provider", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -630,7 +625,7 @@ fn omitting_provider_picks_the_available_drawing_provider_when_only_google_key_i
     chain.at(4, 0);
     let_call_run(chain, "draw-auto");
     let listing = the_open_ask(chain, thread);
-    assert_eq!(listing.ask.provider, model_wire::google::PROVIDER);
+    assert_eq!(listing.ask.provider, google::PROVIDER);
     assert_eq!(listing.ask.account, "google-key");
     assert_eq!(listing.ask.head.target, model_wire::LISTED);
 }
@@ -639,7 +634,7 @@ fn omitting_provider_picks_the_available_drawing_provider_when_only_google_key_i
 fn omitting_provider_picks_openai_first_when_google_is_held_too() {
     let world = world();
     let chain = &world.chain;
-    holds_account(chain, model_wire::google::PROVIDER, "google-key", false);
+    holds_account(chain, google::PROVIDER, "google-key", false);
     holds_account(chain, SERVICE, "openai-key", false);
     let thread = world.opened("draw", "draw with both held", Some(WINDOW));
     chain.at(3, 0);

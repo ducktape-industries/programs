@@ -1,7 +1,7 @@
 //! The opener key's secret, held only as the key model names now: drawn while no node model runs on
 //! holds it, kept once model's row for this node holds it sealed here, sealed on to each other model
 //! node with accounts that lacks it, and the screenshots sealed to that key opened with it.
-use abi::role::halo::{FollowAsk, QUERY, QueryAsk};
+use abi::role::halo::{FollowAsk, Placement, QUERY, QueryAsk};
 use contract::Op;
 use ed25519_dalek::SigningKey;
 use model::SealedOpener;
@@ -121,7 +121,11 @@ async fn passed(ctx: &Ctx, node: Vec<u8>, key: [u8; 32], plain: &[u8]) -> Result
     hosted::land(ctx, &opener).await.map(drop)
 }
 
-pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
+pub(crate) async fn given(ctx: &Ctx, placement: &Placement) -> Result<(), Error> {
+    if !hosted::keeps_secrets(placement) {
+        return Ok(());
+    }
+    let me = placement.node.as_slice();
     hosted::hold(ctx).await?;
     let openers = Range::prefix(model::OPENERS.prefix());
     let given = model::OPENERS.rows_of(ctx, &ctx.env().program, openers)?;

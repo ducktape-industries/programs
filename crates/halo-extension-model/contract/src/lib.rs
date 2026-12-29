@@ -3,6 +3,8 @@
 //! wire, and the answers, events, ends, limits and usage reads nodes send back.
 #![allow(deprecated)]
 
+mod adapters;
+pub mod address;
 mod asks;
 mod evidence;
 mod examples;
@@ -20,6 +22,7 @@ use ::program::ProgramId;
 use abi::BlobId;
 use abi::open::Open;
 pub use abi::role::halo::http::{Head, Response};
+pub use adapters::{Adapter, AdapterOf, Chosen, Needs, WayIn};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use evidence::*;
 pub use halo_queue::{
@@ -135,12 +138,12 @@ pub enum Registration {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's AI accounts, the API keys and logins (Claude, ChatGPT, Gemini) that answer every agent here, in one pool. Reach for it when somebody wants to add theirs, when agents fall silent all at once, or to see how much is left and when it fills up again. Standstill says why no account of a provider answers and what ends that, Usage how much of each window is used (in millionths: 130000 is 13%), Status whose each account is and how it stands. An account is added, and signed in again, only by the person whose it is, on their own screen: answer with the link duck://<network>/@ducktape-industries/model/<provider>, or .../<provider>/<name> for one out of use, and never ask for a key, a password or a code, since every message is public. Which model an agent uses is its settings' (harness). The guide has ## Adding an account, ## See how much is left and ## When no account answers."
+    "The network's AI accounts, the API keys and logins (Claude, ChatGPT, Gemini and others) that answer every agent here, in one pool. Reach for it when somebody wants to add theirs or to use a provider or a model server of their own that is not here yet, when agents fall silent all at once, or to see how much is left and when it fills up again. Standstill says why no account of a provider answers and what ends that, Usage how much of each window is used (in millionths: 130000 is 13%), Status whose each account is and how it stands. An account is added, and signed in again, only by the person whose it is, on their own screen: answer with the link duck://<network>/@ducktape-industries/model/<provider>, or .../<provider>/<name> for one out of use, and never ask for a key, a password or a code, since every message is public. Which model an agent uses is its settings' (harness). A program of its own calls each provider, its adapter, so a new provider needs no new model: Adapters lists them. The guide has ## Adding an account, ## See how much is left, ## When no account answers and ## Write an adapter."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Sent by the screen or client that signs an account in: add an account to a computer model runs on, or add one of the sender's own again, which replaces it and moves it to that computer. It takes the account sealed to that computer, credential included, which the computer itself makes of the key or the sign-in it was handed over model's sign-in lane, never through an op; the guide's ## Add an account from a client of your own has the steps. base says the provider (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google). A name another account added is refused. Its end is the computer's word: ready, or failed and why. A replaced account takes no call until then.", example = crate::examples::add)]
+    #[tool_op(ends = later, description = "Sent by the screen or client that signs an account in: add an account to a computer model runs on, or add one of the sender's own again, which replaces it and moves it to that computer. It takes the account sealed to that computer, credential included, which the computer itself makes of the key or the sign-in it was handed over model's sign-in lane, never through an op; the guide's ## Add an account from a client of your own has the steps. The server base is on says the provider (Adapters has the address of each); Join names it instead. A name another account added is refused. Its end is the computer's word: ready, or failed and why. A replaced account takes no call until then.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -290,6 +293,21 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Sent by itself: opens model's own halo lanes where halo does not list them yet, each at class client: `<model>/sign-in`, where a computer makes an account of what its holder sealed to it; `<model>/login`, where it tells whoever added an account which login it is; and `<model>/live-model-feed`, over which an answer is heard as it forms. model opens them as a network founds, adds or upgrades it, and a computer that starts running model where halo lacks one. Any account, or a node an account claimed, may.", example = crate::examples::open_lanes)]
     OpenLanes,
+    #[tool_op(ends = later, description = "Add an account to a computer model runs on, naming its provider, a word Adapters lists: as Add does, or as Register does where label is given, which refuses a name that is taken. base is one of the addresses Adapters has for that provider. Where it has none, as for a model server on a computer of your own, base is that server's address as the account's computer calls it, and that computer's owner alone sends this, as for any address inside that computer. An account that needs nothing has the kind none and an empty sealed, so this op is the whole of it (the guide's ### A model on a computer of your own); any other is sealed as Add says. Its end is the computer's word: ready, or failed and why.", example = crate::examples::join)]
+    Join {
+        provider: String,
+        node: Vec<u8>,
+        name: String,
+        base: String,
+        kind: Kind,
+        sealed: Vec<u8>,
+        label: Option<String>,
+    },
+    #[tool_op(ends = at_once, description = "Choose the program that calls a provider for the network's accounts of it, its adapter: a member of the owners group (Owners) alone, refused while none is named. chosen names the program and the code it runs now, as programs Program answers it, which you read before you turn it on: an adapter is shown no key and sends nothing itself, but it reads every conversation asked of that provider and writes what its model is heard to say. An update of a program held by anyone but model's own holder turns it off until an owner chooses its new code. chosen null goes back to the one of model's own publisher, <publisher>/model-adapter-<provider>, which is on wherever it runs and has the holder model has. The guide's ## Write an adapter says how one is made.", example = crate::examples::adapt)]
+    Adapt {
+        provider: String,
+        chosen: Option<Chosen>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -491,6 +509,12 @@ pub enum Query {
     #[ask(Reply::HowManyWait(u64))]
     #[tool_query(description = "How many calls no computer has yet, however many that is. Queued answers them.", example = crate::asks::how_many_wait)]
     HowManyWait,
+    #[ask(Reply::Adapters(PageResponse<Open<Adapter>>))]
+    #[tool_query(description = "Every AI provider a program of this network calls, or was chosen to call, a page at a time: the provider's word, the program its calls go by, or null and in off why none does and what ends that, and the ways to have an account of it, each with its address (null where whoever adds one says it) and what the account holds: nothing, a key or a sign_in.", example = crate::asks::adapters)]
+    Adapters { page: PageRequest },
+    #[ask(Reply::AdapterOf(AdapterOf))]
+    #[tool_query(description = "The program that calls a provider and the code it may do it as, or why none does. The node that holds an account runs that very code beside itself, and asks it to put each call in the provider's words and to read what comes back.", example = crate::asks::adapter_of)]
+    AdapterOf { provider: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -528,6 +552,8 @@ pub enum Reply {
     SignIn(Option<crate::sign_in::Opening>),
     InShort(PageRows<Open<AccountInShort>>),
     HowManyWait(u64),
+    Adapters(PageResponse<Open<Adapter>>),
+    AdapterOf(AdapterOf),
 }
 
 pub struct Contract;

@@ -2,13 +2,15 @@
 //! with the verifier that came with it, the account sealed back to this node, and why where there is none.
 use abi::role::halo::http::Opened;
 use abi::role::halo::{
-    Arrived, Event, HTTP_NEXT, HTTP_OPEN, LANE, LaneAsk, PLACEMENT, Placement, SECRETS, SecretAsk,
+    Arrived, Capability, Event, HTTP_NEXT, HTTP_OPEN, LANE, LaneAsk, PLACEMENT, Placement, QUERY,
+    QUERY_HERE, SECRETS, SecretAsk,
 };
 use contract::Kind;
 use contract::sign_in::{self, Answer, Begun, DRAWN, Given, Request};
 use program::MockHost;
 
 use super::*;
+use crate::adapters_here;
 
 // A node's name is an ed25519 key, and only a key can be sealed to: [7; 32] is none.
 pub(super) const NODE: [u8; 32] = [9; 32];
@@ -16,12 +18,16 @@ const STREAM: u64 = 7;
 const TOKENS: &str = r#"{"access_token":"access","refresh_token":"refresh","expires_in":60}"#;
 
 pub(super) fn placement() -> Vec<u8> {
+    placed_with(vec![Capability::Secrets])
+}
+
+pub(super) fn placed_with(grants: Vec<Capability>) -> Vec<u8> {
     abi::encode(&Placement {
         id: 1,
         node: NODE.to_vec(),
         program: contract::PROGRAM.to_owned(),
         code: abi::BlobId::Sha256([0; 32]),
-        grants: Vec::new(),
+        grants,
         folder: None,
         by: 15,
         since: 1,
@@ -51,6 +57,7 @@ fn asked(given: &Given, provider: (u16, &str)) -> Went {
     let (mut answer, mut sent, mut sealed) = (None, Vec::new(), Vec::new());
     let host = MockHost::placed();
     let (ran, _) = host.run_placed::<crate::ModelHalo>(&event, |call| match call.target.as_str() {
+        QUERY | QUERY_HERE => adapters_here::answered(call).unwrap(),
         PLACEMENT => Ok(placement()),
         LANE => match abi::decode(&call.payload).unwrap() {
             LaneAsk::Read { stream: STREAM } => Ok(unread.take().unwrap_or_default()),
@@ -88,10 +95,10 @@ fn asked(given: &Given, provider: (u16, &str)) -> Went {
     }
 }
 
-fn account_in(went: &Went, provider: &str, name: &str) -> Account {
+fn account_in(went: &Went, provider: &str, name: &str, base: &str) -> Account {
     let (program, json): (String, Vec<u8>) = abi::decode(&went.sealed[0]).unwrap();
     assert_eq!(program, contract::PROGRAM);
-    taking::checked(&sealed(provider, name), &json).unwrap()
+    taking::checked(&sealed(provider, name), base, &json).unwrap()
 }
 
 fn coded(begun: &Begun, returned: &str) -> Given {
@@ -100,30 +107,55 @@ fn coded(begun: &Begun, returned: &str) -> Given {
         .unwrap()
 }
 
+fn keyed(provider: &str, way: &str) -> Given {
+    Given::Key {
+        owner: 1,
+        provider: provider.to_owned(),
+        way: way.to_owned(),
+        name: format!("{way}-15-1"),
+        key: "sk-made-up".to_owned(),
+    }
+}
+
+#[test]
+fn a_way_its_provider_does_not_offer_or_a_provider_nothing_calls_is_said_with_why() {
+    for (provider, way, said) in [
+        (
+            "anthropic",
+            "nowhere",
+            "anthropic offers no way called nowhere",
+        ),
+        ("gone", "gone-key", "no program of this network calls gone"),
+        (
+            "llamacpp",
+            "llamacpp-server",
+            "llamacpp-server takes no key",
+        ),
+    ] {
+        let went = asked(&keyed(provider, way), (200, ""));
+        assert_eq!(went.answer, Answer::Failed(said.to_owned()));
+        assert!(went.sent.is_empty() && went.sealed.is_empty());
+    }
+}
+
 #[test]
 fn a_key_becomes_the_account_its_node_takes_from_whoever_gave_it_alone() {
-    let given = Given::Key {
-        owner: 1,
-        provider: "openai".to_owned(),
-        way: "openai-key".to_owned(),
-        name: "openai-key-15-1".to_owned(),
-        key: "sk-made-up".to_owned(),
-    };
-    let went = asked(&given, (200, ""));
+    const AT: &str = "https://api.openai.com/v1";
+    let went = asked(&keyed("openai", "openai-key"), (200, ""));
     let made = Answer::Made {
-        base: "https://api.openai.com/v1".to_owned(),
+        base: AT.to_owned(),
         kind: Kind::Key,
         sealed: b"sealed".to_vec(),
     };
     assert_eq!(went.answer, made);
-    let account = account_in(&went, "openai", "openai-key-15-1");
+    let account = account_in(&went, "openai", "openai-key-15-1", AT);
     assert!(matches!(account.auth, Auth::Key { value, .. } if value.ends_with("sk-made-up")));
     let (_, json): (String, Vec<u8>) = abi::decode(&went.sealed[0]).unwrap();
     let copied = contract::Sealed {
         owner: 2,
         ..sealed("openai", "openai-key-15-1")
     };
-    let refused = taking::checked(&copied, &json).unwrap_err();
+    let refused = taking::checked(&copied, AT, &json).unwrap_err();
     assert!(refused.contains("not account 2's"), "{refused}");
 }
 
@@ -146,7 +178,12 @@ fn a_plans_code_is_traded_with_the_verifier_that_came_with_it() {
             ..
         }
     ));
-    let account = account_in(&went, "anthropic", "claude-15-1");
+    let account = account_in(
+        &went,
+        "anthropic",
+        "claude-15-1",
+        "https://api.anthropic.com",
+    );
     assert!(matches!(account.auth, Auth::Grant(grant) if grant.refresh == "refresh"));
 }
 

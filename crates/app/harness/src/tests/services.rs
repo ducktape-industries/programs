@@ -2,6 +2,7 @@
 //! account used longest ago, and account history.
 use super::accounts::{answer_headers, limited_headers, offered, pinned_to, replied};
 use super::*;
+use crate::as_sent::to_anthropic;
 use model_wire::{Block, Class, Usage};
 
 fn requests_at(chain: &MockChain, service: &str, target: &str) -> Vec<Called> {
@@ -401,7 +402,7 @@ fn spelled_for(chain: &MockChain, call: &Called, account: &str) -> String {
         service: SERVICE.into(),
         account: account.into(),
     };
-    model_wire::anthropic::body(&asked, model_wire::anthropic::Ask::Turn).to_string()
+    to_anthropic(&asked, anthropic::Ask::Turn).to_string()
 }
 
 fn minted_absent(sent: &str) {

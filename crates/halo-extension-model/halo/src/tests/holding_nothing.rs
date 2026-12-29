@@ -1,0 +1,116 @@
+//! A server of a computer's owner that needs no key, on a computer whose owner lets model keep no
+//! secrets: it is taken, and named for a call, by what the chain says of it alone, and no opener key is
+//! kept there.
+use abi::role::halo::{Capability, Event, HOLD, LAND, PLACEMENT, Seeding};
+use model::{ACCOUNTS, Generation, Kept, NUMBER, ON_NODE, State, WAITING};
+use program::{Awaiting, Ctx, Error, MockHost, Program, QueryCtx};
+
+use super::renewal::Chain;
+use super::signing_in::{NODE, placed_with};
+use super::*;
+
+const BASE: &str = "http://127.0.0.1:9009";
+const ADDED: u64 = 4;
+
+fn key() -> (String, String) {
+    ("llamacpp".to_owned(), "desk".to_owned())
+}
+
+fn node_beside(state: State) -> MockHost {
+    let chain = Chain::of(&[], State::Ready);
+    let held = chain.0.clone();
+    let ctx = held.exec(MockHost::env(contract::PROGRAM));
+    let row = (NODE.to_vec(), BASE, Kind::None, 1_u64, &state);
+    let kept: Kept = abi::decode(&abi::encode(&row)).unwrap();
+    let here = (NODE.to_vec(), key());
+    ACCOUNTS.put(&ctx, &key(), &kept);
+    let number = ADDED;
+    NUMBER.put(&ctx, &key(), &Generation { number, added: 1 });
+    ON_NODE.insert(&ctx, &here);
+    if state == State::Waiting {
+        WAITING.insert(&ctx, &here);
+    }
+    let host = MockHost::placed();
+    chain.read_by(&host);
+    host
+}
+
+fn without_secrets() -> Vec<u8> {
+    placed_with(vec![Capability::Loopback])
+}
+
+#[test]
+fn a_server_that_needs_no_key_is_taken_where_model_keeps_no_secrets() {
+    let event = Event::Changed {
+        id: taking::FOLLOWED,
+        since: 1,
+        height: 2,
+        writes: vec![(WAITING.key(&(NODE.to_vec(), key())), Some(Vec::new()))],
+    };
+    let mut landed = Vec::new();
+    let host = node_beside(State::Waiting);
+    let (ran, _) = host.run_placed::<crate::ModelHalo>(&event, |call| match call.target.as_str() {
+        PLACEMENT => Ok(without_secrets()),
+        HOLD => Ok(Vec::new()),
+        LAND => {
+            let (_, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
+            landed.push(abi::decode::<Op>(&op).unwrap());
+            Ok(Vec::new())
+        }
+        other => panic!("{other}"),
+    });
+    ran.unwrap();
+    let ready = (model::registered(&key(), Some(ADDED)), State::Ready);
+    assert_eq!(landed, [Op::Checked(vec![ready])]);
+}
+
+struct Naming;
+
+impl Program for Naming {
+    const NAME: &'static str = contract::PROGRAM;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Awaiting for Naming {
+    async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
+        let named = |number| model::registered(&key(), Some(number));
+        let account = accounts::named(&ctx, &named(ADDED)).await?;
+        let account = account.expect("the chain says all there is of it");
+        assert_eq!((account.base.as_str(), &account.auth), (BASE, &Auth::None));
+        assert_eq!(accounts::named(&ctx, &named(ADDED + 1)).await?, None);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_call_finds_a_server_that_needs_no_key_where_model_keeps_no_secrets() {
+    let host = node_beside(State::Ready);
+    let (ran, _) = host.run_placed::<Naming>(&(), |call| match call.target.as_str() {
+        PLACEMENT => Ok(without_secrets()),
+        other => panic!("{other}"),
+    });
+    ran.unwrap();
+}
+
+#[test]
+fn no_opener_key_is_drawn_where_model_keeps_no_secrets() {
+    let event = Event::Seeded {
+        id: opening::FOLLOWED,
+        since: 1,
+        height: 2,
+        entries: Vec::new(),
+        after: Seeding::Load,
+    };
+    let host = node_beside(State::Ready);
+    let (ran, _) = host.run_placed::<crate::ModelHalo>(&event, |call| match call.target.as_str() {
+        PLACEMENT => Ok(without_secrets()),
+        other => panic!("{other}"),
+    });
+    ran.unwrap();
+}

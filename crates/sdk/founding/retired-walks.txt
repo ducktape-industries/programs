@@ -22,6 +22,8 @@ harness: waits not over: it listed the waits still open, of which none is made a
 harness: waits that no longer read: it took out waits this code can't read: the walk "waits cleared" takes out every wait, read or not
 identity: accounts by program named: it filled named/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears named/, however far it was filled
 identity: accounts by every part of their name: it filled by-name/, which the walk "accounts by every part of what they are called" clears and fills again from the first account, however far it was filled
+model: accounts no adapter answers: it took out accounts of a provider model could not call; a version without the walk is refused where one is left, naming the provider, until who added it removes it or that provider's adapter runs
+model: google logins: it took out logins that Google takes no calls by; one left goes out of use at its first call, as any login its provider refuses, and who added it is told and removes it
 ownership: records by program named: it filled named-policy/ and named-default/, which nobody asks since a rename moves no row: the walks "index of programs policies name let go" and "index of programs defaults name let go" clear them, however far they were filled
 pages: order by place let go: it cleared tree/, which the walk "pages in the workspace" reads to file each page under the one it was kept under, and lets go as it does
 pages: parents let go: the walk "pages in the workspace" lets each page's parent go as it files the page under it

@@ -646,8 +646,8 @@ fn a_key_its_provider_refused_is_replaced_from_its_row() {
     cx.run_until_parked();
     tap(&mut cx, "account-add");
     let sent = sent.borrow();
-    let added = matches!(sent.as_slice(), [model::Op::Add { name, kind: Kind::Key, .. }]
-        if name == "anthropic-key-18-1");
+    let added = matches!(sent.as_slice(), [model::Op::Join { provider, name, kind: Kind::Key, label: None, .. }]
+        if provider == "anthropic" && name == "anthropic-key-18-1");
     assert!(added, "{sent:?}");
 }
 
@@ -1068,8 +1068,8 @@ fn a_sign_in_pressed_through_catches_its_return_and_registers_what_the_node_made
     assert_eq!(cx.host().requests::<LinkCatch>().len(), 1);
     let ops = sent.borrow();
     let registered = ops.iter().any(|op| {
-        matches!(op, model::Op::Register { name, sealed, label, .. }
-            if name == "chatgpt-18-1" && sealed == &[1, 2, 3] && label == "Work ChatGPT")
+        matches!(op, model::Op::Join { provider, name, sealed, label: Some(label), .. }
+            if provider == "openai" && name == "chatgpt-18-1" && sealed == &[1, 2, 3] && label == "Work ChatGPT")
     });
     assert!(registered, "{ops:?}");
 }

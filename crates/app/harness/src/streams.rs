@@ -1,5 +1,4 @@
 //! Ordered model events persist at forming-block growth and tool-action boundaries.
-use ::program::within::filler;
 use ::program::{Ctx, Error, unauthorized, wrong_state};
 use std::future::{Future, poll_fn};
 use std::task::Poll;
@@ -14,11 +13,17 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
 }
 
 pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<(), Error> {
-    let model = filler::<model_trait::Op>(ctx)?;
-    let from_model = ctx.sent_by_program(&model)?;
+    let model = crate::model_program::of_conversation(ctx, thread)?;
+    let from_model = match &model {
+        Some(model) => ctx.sent_by_program(model)?,
+        None => false,
+    };
     if !from_model {
+        let model = model
+            .as_deref()
+            .unwrap_or("the program that fills the role model");
         return Err(unauthorized(format!(
-            "only {model}, which this network asks its models by, streams a model's reply"
+            "only {model}, which this conversation asks its model by, streams its reply"
         )));
     }
     let mut remaining = events.as_slice();

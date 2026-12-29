@@ -181,10 +181,11 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error>
             providers.push(provider);
         }
     }
+    let mut off = crate::Off::default();
     let mut seen = Vec::new();
     for provider in providers {
         for (key, kept) in ordered(ctx, &provider)? {
-            seen.push(Seen::of(status::row(ctx, key, kept)?));
+            seen.push(Seen::of(status::row(ctx, &mut off, key, kept)?));
         }
     }
     if seen.is_empty() {

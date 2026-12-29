@@ -249,6 +249,88 @@
       }
     ],
     [
+      "Adapter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "program",
+                "Option<String>"
+              ],
+              [
+                "off",
+                "Option<String>"
+              ],
+              [
+                "ways",
+                "Vec<WayIn>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AdapterOf",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Runs",
+              "AdapterOf__Runs"
+            ],
+            [
+              1,
+              "Nobody",
+              "AdapterOf__Nobody"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "AdapterOf__Nobody",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AdapterOf__Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Addition",
       {
         "struct": {
@@ -705,6 +787,25 @@
               [
                 "height",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Chosen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
               ]
             ]
           }
@@ -1790,6 +1891,68 @@
       }
     ],
     [
+      "Needs",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Nothing",
+              "Needs__Nothing"
+            ],
+            [
+              1,
+              "Key",
+              "Needs__Key"
+            ],
+            [
+              2,
+              "SignIn",
+              "Needs__SignIn"
+            ],
+            [
+              255,
+              "Other",
+              "Needs__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Needs__Key",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Needs__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Needs__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Needs__SignIn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "NoticeActor",
       {
         "enum": {
@@ -2680,11 +2843,40 @@
               "Op__OpenLanes"
             ],
             [
+              45,
+              "Join",
+              "Op__Join"
+            ],
+            [
+              46,
+              "Adapt",
+              "Op__Adapt"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Adapt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "chosen",
+                "Option<Chosen>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2902,6 +3094,45 @@
               [
                 "renews_at",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Join",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "base",
+                "String"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ],
+              [
+                "label",
+                "Option<String>"
               ]
             ]
           }
@@ -3317,6 +3548,19 @@
       }
     ],
     [
+      "Open<Adapter>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Glance>",
       {
         "sequence": {
@@ -3471,6 +3715,26 @@
               1,
               "Some",
               "(u64, Reading)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Chosen>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Chosen"
             ]
           ]
         }
@@ -4194,6 +4458,29 @@
               [
                 "items",
                 "Vec<Offered>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Adapter>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Adapter>>"
               ],
               [
                 "next",
@@ -5798,6 +6085,16 @@
               36,
               "HowManyWait",
               "Query__HowManyWait"
+            ],
+            [
+              37,
+              "Adapters",
+              "Query__Adapters"
+            ],
+            [
+              38,
+              "AdapterOf",
+              "Query__AdapterOf"
             ]
           ]
         }
@@ -5805,6 +6102,36 @@
     ],
     [
       "Query__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AdapterOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Adapters",
       {
         "struct": {
           "fields": {
@@ -6628,6 +6955,16 @@
               36,
               "HowManyWait",
               "Reply__HowManyWait"
+            ],
+            [
+              37,
+              "Adapters",
+              "Reply__Adapters"
+            ],
+            [
+              38,
+              "AdapterOf",
+              "Reply__AdapterOf"
             ]
           ]
         }
@@ -6640,6 +6977,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Held>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AdapterOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "AdapterOf"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Adapters",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Adapter>>"
             ]
           }
         }
@@ -8053,6 +8414,10 @@
                 "Capability"
               ],
               [
+                "askers/",
+                "u64"
+              ],
+              [
                 "opener-key",
                 "[u8; 32]"
               ],
@@ -8083,6 +8448,10 @@
               [
                 "told/",
                 "()"
+              ],
+              [
+                "adapter/",
+                "Chosen"
               ],
               [
                 "queue/request/",
@@ -8606,6 +8975,19 @@
       }
     ],
     [
+      "Vec<Open<Adapter>>",
+      {
+        "sequence": {
+          "elements": "Open<Adapter>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Panel>>",
       {
         "sequence": {
@@ -8814,6 +9196,19 @@
       }
     ],
     [
+      "Vec<WayIn>",
+      {
+        "sequence": {
+          "elements": "WayIn",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u32>",
       {
         "sequence": {
@@ -8906,20 +9301,35 @@
                 "()"
               ],
               [
-                "google logins",
-                "()"
-              ],
-              [
-                "accounts no adapter answers",
-                "()"
-              ],
-              [
                 "sign-ins that went by ops",
                 "()"
               ],
               [
                 "number of the last report let go",
                 "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WayIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "address",
+                "Option<String>"
+              ],
+              [
+                "needs",
+                "Needs"
               ]
             ]
           }

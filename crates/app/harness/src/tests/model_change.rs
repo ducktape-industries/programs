@@ -1,11 +1,12 @@
 //! Model changes preserve one conversation and let its actual destination answer apply the pin.
 use super::accounts::from_node;
 use super::*;
+use crate::as_sent::fitted;
 
 pub(super) fn settings(model: &str) -> ModelKept {
     ModelKept {
         model: model.into(),
-        provider: model_wire::anthropic::PROVIDER.into(),
+        provider: anthropic::PROVIDER.into(),
         max_tokens: 1024,
         thinking: None,
         compact_at: None,
@@ -350,7 +351,7 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
     use super::accounts::{model_read_on, turn_open};
     let world = world();
     let chain = &world.chain;
-    holds_account(chain, model_wire::codex::PROVIDER, ACCOUNT, false);
+    holds_account(chain, openai::PROVIDER, ACCOUNT, false);
     let thread = world.opened("m1", "preserve my decision", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -359,7 +360,7 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
         "end_turn",
     );
     let destination = ModelKept {
-        provider: model_wire::codex::PROVIDER.into(),
+        provider: openai::PROVIDER.into(),
         model: "gpt-test".into(),
         ..settings(MODEL)
     };
@@ -376,19 +377,18 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
         )
         .unwrap();
     chain.at(4, 0);
-    let codex = model_wire::codex::PROVIDER;
+    let codex = openai::PROVIDER;
     model_read_on(chain, codex, "gpt-test", codex);
     let (request, _) = turn_open(chain, thread);
     let sent: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
-    let fitted = model_wire::fit::fit(&sent, model_wire::codex::PROVIDER);
-    let text = serde_json::to_string(&fitted).unwrap();
+    let text = serde_json::to_string(&fitted(&sent, openai::PROVIDER)).unwrap();
     assert!(text.contains("preserve my decision"));
     assert!(text.contains("public answer"));
     assert!(!text.contains("private-thought"));
     assert!(!text.contains("old-seal"));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     chain.at(5, 0);
-    portable_answer(chain, thread, "gpt-test", model_wire::codex::PROVIDER);
+    portable_answer(chain, thread, "gpt-test", openai::PROVIDER);
     assert_eq!(kept(chain, thread), Some(destination.clone()));
     assert!(matches!(
         status(chain, thread).state,
@@ -409,14 +409,10 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
     chain.at(6, 0);
     let (request, _) = turn_open(chain, thread);
     let sent: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
-    let fitted = model_wire::fit::fit(&sent, model_wire::anthropic::PROVIDER);
-    assert!(
-        serde_json::to_string(&fitted)
-            .unwrap()
-            .contains("portable reply")
-    );
+    let text = serde_json::to_string(&fitted(&sent, anthropic::PROVIDER)).unwrap();
+    assert!(text.contains("portable reply"));
     chain.at(7, 0);
-    portable_answer(chain, thread, MODEL, model_wire::anthropic::PROVIDER);
+    portable_answer(chain, thread, MODEL, anthropic::PROVIDER);
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     assert!(matches!(
         status(chain, thread).state,
@@ -573,7 +569,7 @@ fn a_destination_of_a_provider_model_serves_none_of_is_refused_at_request() {
         )
         .unwrap_err();
     assert!(
-        format!("{refused:?}").contains("model serves no provider unrouted"),
+        format!("{refused:?}").contains("no account of a provider unrouted"),
         "{refused:?}"
     );
     let Reply::ModelChange(recorded) = chain
@@ -704,12 +700,12 @@ fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account
     let mut world = world();
     offered_on(&mut world, SERVICE, &["g"]);
     let chain = &world.chain;
-    holds_account(chain, model_wire::codex::PROVIDER, ACCOUNT, false);
+    holds_account(chain, openai::PROVIDER, ACCOUNT, false);
     let thread = world.opened("m1", "preserve my decision", Some(WINDOW));
     chain.at(3, 0);
     super::kept::done(chain);
     let destination = ModelKept {
-        provider: model_wire::codex::PROVIDER.into(),
+        provider: openai::PROVIDER.into(),
         model: "gpt-test".into(),
         ..settings(MODEL)
     };
@@ -721,7 +717,7 @@ fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account
     };
     chain.submit(signed(ADA), PROGRAM, &change).unwrap();
     chain.at(4, 0);
-    let codex = model_wire::codex::PROVIDER;
+    let codex = openai::PROVIDER;
     model_read_on(chain, codex, "gpt-test", codex);
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
@@ -760,7 +756,7 @@ fn a_destination_refused_for_good_gives_its_account_back() {
 
 #[test]
 fn a_change_names_each_setting_it_moves() {
-    let provider = model_wire::anthropic::PROVIDER;
+    let provider = anthropic::PROVIDER;
     let compacting = ModelKept {
         compact_at: Some(450_000),
         ..settings(MODEL)

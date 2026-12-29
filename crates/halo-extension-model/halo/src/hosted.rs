@@ -2,8 +2,9 @@
 //! their grants, a value sealed to it or another node), its randomness, this placement, the node's ops
 //! landed, queries, a lane's streams and feeds, HOLD and a lock.
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, Placement,
-    QUERY, QUERY_AT, QueryAsk, QueryAt, SECRETS, SecretAsk, StreamId,
+    BLOBS_READ, BlobsRead, Capability, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT,
+    Placement, QUERY, QUERY_AT, QUERY_HERE, QueryAsk, QueryAt, QueryHere, SECRETS, SecretAsk,
+    StreamId,
 };
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -56,6 +57,12 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
     read("Placement", &answer)
 }
 
+/// Whether this computer lets model keep secrets. One that doesn't holds only accounts that need
+/// nothing, such as a server of its owner's, and no opener key.
+pub(crate) fn keeps_secrets(placement: &Placement) -> bool {
+    placement.grants.contains(&Capability::Secrets)
+}
+
 pub(crate) fn land(
     ctx: &Ctx,
     op: &Op,
@@ -104,6 +111,10 @@ pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
     };
     let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
+}
+
+pub(crate) async fn asked_here(ctx: &Ctx, asked: &QueryHere) -> Result<Vec<u8>, Error> {
+    ctx.call_raw(QUERY_HERE, abi::encode(asked)).await
 }
 
 pub(crate) async fn asked_from<Q: BorshSerialize, R: BorshDeserialize>(

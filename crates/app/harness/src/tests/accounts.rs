@@ -40,7 +40,7 @@ pub(super) fn model_read_on(chain: &MockChain, service: &str, name: &str, provid
     let [request]: [Called; 1] = asked_at(chain, service, &path)
         .try_into()
         .expect("one model read open");
-    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let ctx = chain.host(models()).query(chain.env(models()));
     let assigned = model::ASSIGNMENTS.get(&ctx, &request.id).unwrap();
     let assigned = assigned.and_then(|state| state.active()).unwrap();
     assert!(assigned.summary.is_none());
@@ -409,12 +409,14 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_of_its_provider_is_a
 fn an_account_being_checked_allows_submission_without_counting_as_a_destination() {
     let world = world();
     let chain = &world.chain;
-    let pending = model::Op::Add {
+    let pending = model::Op::Join {
+        provider: SERVICE.into(),
         node: NODE.to_vec(),
         name: ACCOUNT.into(),
         base: base_of(SERVICE).into(),
         kind: model::Kind::Grant,
         sealed: b"sealed".to_vec(),
+        label: None,
     };
     chain.submit(signed(ADA), model::PROGRAM, &pending).unwrap();
     let state = || {

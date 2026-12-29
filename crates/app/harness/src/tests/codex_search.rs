@@ -2,10 +2,11 @@
 //! account answers.
 use super::accounts::{answer_headers, from_node, model_read_on, turn_open};
 use super::*;
-use model_wire::{Block, Event, Lane, Message, Stop, codex};
+use crate::as_sent::{fitted, to_anthropic, to_openai};
+use model_wire::{Block, Event, Lane, Message, Stop};
 
 const GPT: &str = "gpt-test";
-const SERVICE: &str = codex::PROVIDER;
+const SERVICE: &str = openai::PROVIDER;
 
 #[test]
 fn codex_search_evidence_survives_the_actual_harness_continuation() {
@@ -18,18 +19,18 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
         ..scout()
     };
     let pin = Pin {
-        provider: Some(codex::PROVIDER.into()),
+        provider: Some(openai::PROVIDER.into()),
         ..Pin::default()
     };
     commit(chain, ADA, CONFIG, &one_conversation(&config, pin.clone()));
     let thread = world.mention("search-1", "Search for ducktape");
     chain.at(2, 0);
-    model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
+    model_read_on(chain, SERVICE, GPT, openai::PROVIDER);
     let (row, _) = turn_open(chain, thread);
     let first: model_wire::Request = serde_json::from_value(body(chain, &row)).unwrap();
     assert_eq!(first.server_tools, vec![model_wire::ServerTool::WebSearch]);
     assert!(
-        codex::body(&first)["tools"]
+        to_openai(&first)["tools"]
             .as_array()
             .unwrap()
             .iter()
@@ -41,7 +42,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
         "start_index":0, "end_index":6});
     let reply = model_wire::Reply {
         model: GPT.into(),
-        lane: Lane::of(codex::PROVIDER, GPT),
+        lane: Lane::of(openai::PROVIDER, GPT),
         said: vec![
             Block::ServerToolResult {
                 sealed: item.to_string(),
@@ -117,12 +118,12 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
         service: SERVICE.into(),
         account: "b".into(),
     };
-    let history = model_wire::fit::fit(&moved, codex::PROVIDER)
+    let history = fitted(&moved, openai::PROVIDER)
         .messages
         .iter()
         .filter_map(|message| match message {
             Message::Assistant { lane, blocks } => {
-                assert_eq!(lane.provider, codex::PROVIDER);
+                assert_eq!(lane.provider, openai::PROVIDER);
                 Some(blocks)
             }
             _ => None,
@@ -145,8 +146,8 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     );
     assert!(!history.contains("secret-search-state"), "{history}");
     for sent in [
-        codex::body(&moved),
-        model_wire::anthropic::body(&moved, model_wire::anthropic::Ask::Turn),
+        to_openai(&moved),
+        to_anthropic(&moved, anthropic::Ask::Turn),
     ] {
         let sent = sent.to_string();
         assert!(sent.contains("Ducktape source"));

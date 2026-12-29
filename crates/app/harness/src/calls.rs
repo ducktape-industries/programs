@@ -2,7 +2,6 @@
 //! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::implements::Called;
-use ::program::within::{Sealed, filler};
 use ::program::{
     AccountNumber, BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all,
     unauthorized, wrong_state,
@@ -13,6 +12,7 @@ use serde_json::Value;
 
 use crate::agents::{running, thread};
 use crate::let_go::{self, OWN, Waiter};
+use crate::model_program;
 use crate::owed::Answering;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
@@ -1229,12 +1229,10 @@ async fn performed(
                 mark(ctx, id, call, CallState::Writing)?;
                 let waiter = Waiter::call(id, call, OWN);
                 crate::resume::awaiting(ctx, id, call);
-                let answer = match filler::<model_trait::Op>(ctx) {
+                let answer = match model_program::of(ctx, &request.provider) {
                     Ok(program) => {
                         let_go::asks(ctx, &waiter, &program);
-                        let asked =
-                            Sealed::of::<model_trait::Op>(&model_trait::Op::Request(request));
-                        ctx.call_raw(program, asked.bytes()).await
+                        model_program::asked(ctx, owner.agent, program, request).await
                     }
                     Err(error) => Err(error),
                 };

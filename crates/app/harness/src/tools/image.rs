@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, invalid, not_found, wrong_state};
 use abi::role::halo::http::{self, Response};
 use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
+use harness_contract::known_providers::{self, KNOWN, Known, known};
 use identity_contract::AccountNumber;
-use model_trait::{Answering, Capability, answering};
-use model_wire::adapt::{self, Provider};
+use model_trait::{Answering, Capability};
 use model_wire::picture::FORMAT_BYTES;
 use model_wire::{
     Block, Class, Failure, ImageMask, Message, Offered, ServerTool, Stop, Target, UserBlock,
@@ -120,18 +120,10 @@ impl Tool for Generate {
     type Args = GenerateArgs;
 
     fn schema() -> Value {
-        let providers: Vec<&str> = Provider::ALL
+        let providers: Vec<&str> = drawing_providers().map(|provider| provider.word).collect();
+        let defaults: Vec<String> = KNOWN
             .iter()
-            .filter(|provider| provider.draws_images())
-            .map(|provider| provider.word())
-            .collect();
-        let defaults: Vec<String> = Provider::ALL
-            .iter()
-            .filter_map(|provider| {
-                provider
-                    .default_image_model()
-                    .map(|model| format!("{model} on {}", provider.word()))
-            })
+            .filter_map(|provider| Some(format!("{} on {}", provider.draws_with?, provider.word)))
             .collect();
         object(
             json!({
@@ -184,7 +176,7 @@ fn asked(
     given: Vec<Pictured>,
 ) -> Result<Run, Error> {
     let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
-    let service = provider.word().to_owned();
+    let service = provider.to_owned();
     let delivery = crate::let_go::drawing(seat.thread, seat.call);
     let request = model_trait::Request {
         provider: service.clone(),
@@ -209,28 +201,32 @@ fn asked(
     })
 }
 
-fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Provider, Error> {
+fn drawing_providers() -> impl Iterator<Item = &'static Known> {
+    KNOWN
+        .iter()
+        .filter(|provider| provider.draws_with.is_some())
+}
+
+fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<&'static str, Error> {
+    let drawing = |name: &str| known(name).filter(|provider| provider.draws_with.is_some());
     if let Some(name) = asked {
-        let Some(provider) = Provider::named(name).filter(|provider| provider.draws_images())
-        else {
+        let Some(provider) = drawing(name) else {
             return Err(invalid(format!(
                 "no image was drawn: provider {name} does not support image generation"
             )));
         };
-        return Ok(provider);
+        return Ok(provider.word);
     }
     let mut candidates = Vec::new();
     let thread_provider = crate::state::MODEL_KEPT
         .get(ctx, &seat.thread)?
-        .and_then(|kept| Provider::named(&kept.provider))
-        .filter(|provider| provider.draws_images());
+        .and_then(|kept| drawing(&kept.provider));
     if let Some(provider) = thread_provider {
-        candidates.push(provider);
+        candidates.push(provider.word);
     }
-    for provider in Provider::ALL {
-        let added = provider.draws_images() && !candidates.contains(&provider);
-        if added {
-            candidates.push(provider);
+    for provider in drawing_providers() {
+        if !candidates.contains(&provider.word) {
+            candidates.push(provider.word);
         }
     }
     for &provider in &candidates {
@@ -244,17 +240,12 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Pr
         .ok_or_else(|| invalid("no image was drawn: no provider supports image generation"))
 }
 
-fn draws_now(ctx: &ExecCtx, provider: Provider) -> Result<bool, Error> {
-    let answering = answering(ctx, provider.word(), Some(Capability::Image))?;
+fn draws_now(ctx: &ExecCtx, provider: &str) -> Result<bool, Error> {
+    let answering = crate::model_program::answering(ctx, provider, Some(Capability::Image))?;
     Ok(matches!(answering, Answering::Now(_)))
 }
 
-fn turn_model(
-    provider: Provider,
-    output: &[u8],
-    asked_model: Option<&str>,
-) -> Result<String, Error> {
-    let service = provider.word();
+fn turn_model(service: &str, output: &[u8], asked_model: Option<&str>) -> Result<String, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
         let failure = crate::wire::harness::failure(&response);
@@ -264,7 +255,7 @@ fn turn_model(
         let why = format!("{service}'s list of models does not read: {error}");
         undrawn(service, Class::Wire, &why)
     })?;
-    adapt::image_turn_model(provider, &offered, asked_model)
+    known_providers::draws(service, &offered, asked_model)
         .map_err(|why| invalid(format!("no image was drawn: {why}")))
 }
 

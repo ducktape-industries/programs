@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use abi::role::halo::http::{Head, Method, Opened};
-use abi::role::halo::{self, BlobsRead, Event, LaneAsk, SecretAsk, Seeding};
+use abi::role::halo::{self, BlobsRead, Event, LaneAsk, QueryHere, SecretAsk, Seeding};
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
 use program::awaiting::{Step, resume, start};
@@ -16,8 +16,9 @@ use serde_json::{Value, json};
 use store::{Map, Set};
 
 use crate::accounts::{Account, Auth, Grant};
-use crate::{ModelHalo, RESTARTED};
+use crate::{ModelHalo, RESTARTED, adapters_here};
 
+mod adapting;
 mod forming;
 mod hearing;
 
@@ -61,7 +62,7 @@ fn account(auth: Auth) -> Account {
     Account {
         registration: Some(7),
         name: "a".into(),
-        service: String::new(),
+        provider: "anthropic".into(),
         base: "https://api.anthropic.com".into(),
         auth,
         headers: Vec::new(),
@@ -81,7 +82,7 @@ fn placement() -> Vec<u8> {
         node: NODE.to_vec(),
         program: contract::PROGRAM.into(),
         code: BlobId::Sha256([0; 32]),
-        grants: Vec::new(),
+        grants: vec![halo::Capability::Secrets],
         folder: None,
         by: 0,
         since: 0,
@@ -103,6 +104,8 @@ struct Node {
     refuses: Option<usize>,
     lane: Vec<LaneAsk>,
     has_feeds: bool,
+    /// The program whose code answers nothing here.
+    fails: Option<&'static str>,
 }
 
 impl Node {
@@ -121,6 +124,7 @@ impl Node {
             refuses: None,
             lane: Vec::new(),
             has_feeds: true,
+            fails: None,
         }
     }
 
@@ -128,28 +132,22 @@ impl Node {
         Node::streaming(says, Vec::new())
     }
 
-    fn streaming(says: &[Value], messages: Vec<model_wire::Message>) -> Node {
-        let provider = model_wire::codex::PROVIDER;
+    fn asking(provider: &str, base: &str, target: &str, request: &model_wire::Request) -> Node {
         let account = Account {
-            base: "https://api.openai.com/v1".into(),
+            provider: provider.into(),
+            base: base.into(),
             ..keyed()
-        };
-        let request = model_wire::Request {
-            model: "gpt-test".into(),
-            messages,
-            ..model_wire::Request::default()
         };
         let ask = Ask {
             account: "a".into(),
             provider: provider.into(),
             head: Head {
                 method: Method::Post,
-                target: model_wire::TURN.into(),
+                target: target.into(),
                 headers: Vec::new(),
             },
             body: vec![BODY],
         };
-        let says = says.iter().map(|event| format!("data: {event}\n\n"));
         Node {
             attempt: Attempt {
                 account: model::registered(&(provider.to_owned(), "a".to_owned()), Some(7)),
@@ -157,19 +155,44 @@ impl Node {
             },
             call: Call {
                 ask: abi::encode(&ask),
-                delivery: Delivery::Batches {
-                    deliver: Vec::new(),
-                },
                 ..call()
             },
-            blobs: BTreeMap::from([(BODY, serde_json::to_vec(&request).unwrap())]),
-            says: Some(says.map(String::into_bytes).collect()),
+            blobs: BTreeMap::from([(BODY, serde_json::to_vec(request).unwrap())]),
             ..Node::holding(vec![account])
         }
     }
 
+    fn streaming(says: &[Value], messages: Vec<model_wire::Message>) -> Node {
+        let request = model_wire::Request {
+            model: "gpt-test".into(),
+            messages,
+            ..model_wire::Request::default()
+        };
+        let mut node = Node::asking(
+            "openai",
+            "https://api.openai.com/v1",
+            model_wire::TURN,
+            &request,
+        );
+        node.call.delivery = Delivery::Batches {
+            deliver: Vec::new(),
+        };
+        let says = says.iter().map(|event| format!("data: {event}\n\n"));
+        node.says = Some(says.map(String::into_bytes).collect());
+        node
+    }
+
     fn answered(&mut self, asked: &Called) -> Result<Vec<u8>, Error> {
         self.asked.push(asked.target.clone());
+        if asked.target == halo::QUERY_HERE {
+            let QueryHere { program, .. } = abi::decode(&asked.payload).unwrap();
+            if self.fails == Some(&*program) {
+                return Err(Error::new(code::WRONG_STATE, "the program trapped"));
+            }
+        }
+        if let Some(answer) = adapters_here::answered(asked) {
+            return answer;
+        }
         match asked.target.as_str() {
             halo::PLACEMENT => Ok(placement()),
             halo::BLOBS_READ => {
@@ -278,7 +301,7 @@ impl Node {
         else {
             panic!("{landed:?}");
         };
-        assert_eq!(*said, attempt());
+        assert_eq!(*said, self.attempt);
         report.clone()
     }
 }

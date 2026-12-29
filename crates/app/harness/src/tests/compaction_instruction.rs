@@ -49,7 +49,7 @@ fn uninstruct(chain: &MockChain) {
     chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
 }
 
-const CODEX: &str = model_wire::codex::PROVIDER;
+const CODEX: &str = openai::PROVIDER;
 
 fn codex(world: &World) {
     holds_account(&world.chain, CODEX, ACCOUNT, false);

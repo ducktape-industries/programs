@@ -1,10 +1,9 @@
 //! A request's sealed screenshots: each named once, put back opened only where it was taken for the
-//! program, agent and node the request names, else as words, and never spelled while still sealed.
+//! program, agent and node the request names, else as words.
 use std::collections::BTreeMap;
 
-use model_wire::adapt::{self, Ask, Credential, Provider};
 use model_wire::unseal::{self, Unsealed};
-use model_wire::{Class, Message, Request, Shown, UserBlock};
+use model_wire::{Message, Request, Shown, UserBlock};
 
 const PNG: &str = "image/png";
 const HARNESS: &str = "harness";
@@ -116,14 +115,6 @@ fn a_shot_another_program_asks_to_see_is_put_back_as_words() {
             text: elsewhere("aa")
         }
     );
-}
-
-#[test]
-fn a_sealed_image_left_unopened_is_not_spelled_for_any_provider() {
-    for provider in [Provider::Anthropic, Provider::Codex] {
-        let failure = adapt::spell(provider, &Ask::Turn, &carrying(), Credential::Key).unwrap_err();
-        assert_eq!(failure.class, Class::Wire, "{provider:?}");
-    }
 }
 
 #[test]

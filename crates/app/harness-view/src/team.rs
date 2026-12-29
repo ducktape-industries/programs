@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use harness_contract::Thinking;
-use model_wire::naming;
+use harness_contract::known_providers::starts_on;
 use serde::{Deserialize, Serialize};
 use starting_team::{Model, Reader};
 use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
@@ -115,7 +115,7 @@ impl Agents {
             .filter(|held| held.serving > 0)
             .map(|held| held.provider.as_str())
             .collect();
-        let answering = naming::starts_on(&ready).and_then(named);
+        let answering = starts_on(&ready).and_then(named);
         let provider = kept.or(answering).or(held.first())?;
         Some(provider.provider.clone())
     }

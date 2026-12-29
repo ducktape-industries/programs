@@ -55,6 +55,7 @@ mod line_slices;
 mod listen;
 mod manager_reports;
 mod model_change;
+mod model_program;
 mod models;
 mod moments;
 mod network;
@@ -128,6 +129,9 @@ mod written;
 use ::program::{Error, MockChain, Origin, Principal, code};
 use egress::{Egress, RELAY, Request, RequestRow, http};
 use model::{Answer, Model};
+use model_adapter_anthropic::wire as anthropic;
+use model_adapter_google::wire as google;
+use model_adapter_openai::wire as openai;
 use serde_json::{Value, json};
 use valset::{Genesis, Member, Valset};
 
@@ -143,6 +147,14 @@ const ELSEWHERE: &str = "acme-harness";
 thread_local! {
     static SEATED: std::cell::RefCell<String> = std::cell::RefCell::new(PROGRAM.to_owned());
     static PROMPTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static MODELS: std::cell::Cell<&'static str> = const { std::cell::Cell::new(model::PROGRAM) };
+    static ANSWERED_BY: std::cell::RefCell<Vec<(String, ::program::ProgramId)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The program that answers models whose calls a test plays the node of.
+fn models() -> &'static str {
+    MODELS.get()
 }
 
 fn harness() -> String {
@@ -436,7 +448,20 @@ pub(crate) const HALO_PLACED: [&str; 4] = [
     egress::PROGRAM,
 ];
 
+const ADAPTERS: [&str; 3] = [
+    model_adapter_anthropic::PROGRAM,
+    model_adapter_google::PROGRAM,
+    model_adapter_openai::PROGRAM,
+];
+
+/// What runs on every network these tests found, whatever else a test lists there.
+pub(crate) fn always_there() -> impl Iterator<Item = &'static str> {
+    HALO_PLACED.into_iter().chain(ADAPTERS)
+}
+
 pub(crate) const FORMER_FILES: &str = "former-files";
+
+const MODEL_PROBE: &str = "ducktape-industries/model-probe";
 
 struct Roster;
 
@@ -467,7 +492,9 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
-            programs::Query::Program(program) if HALO_PLACED.contains(&program.as_str()) => {
+            programs::Query::Program(program)
+                if program == MODEL_PROBE || HALO_PLACED.contains(&program.as_str()) =>
+            {
                 Ok(programs::Reply::Program {
                     height: ctx.env().height,
                     entry: Some(programs::Entry {
@@ -489,6 +516,17 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
+            programs::Query::Program(program) if program == harness() => {
+                let answered_by = ANSWERED_BY.with(|named| named.borrow().clone());
+                Ok(programs::Reply::Program {
+                    height: ctx.env().height,
+                    entry: Some(programs::Entry {
+                        program,
+                        code: ::program::BlobId::Sha256([0; 32]),
+                        params: abi::encode(&crate::model_program::Params { answered_by }),
+                    }),
+                })
+            }
             programs::Query::Program(program) => Ok(programs::Reply::Program {
                 height: ctx.env().height,
                 entry: Some(programs::Entry {
@@ -496,6 +534,10 @@ impl ::program::Program for Roster {
                     code: ::program::BlobId::Sha256([0; 32]),
                     params: Vec::new(),
                 }),
+            }),
+            programs::Query::Owner(_) => Ok(programs::Reply::Owner {
+                height: ctx.env().height,
+                holder: Some(programs::Holder::Vote),
             }),
             _ => Err(::program::Error::new(
                 ::program::code::UNKNOWN_PROGRAM,
@@ -535,6 +577,8 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let roles = ::program::MockHost::roles_and(roles, runner_trait::NAME, compute::PROGRAM);
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
+    MODELS.set(model::PROGRAM);
+    ANSWERED_BY.with(|named| named.borrow_mut().clear());
     let notices = roles.get(notifications_trait::NAME).cloned();
     let lists_decide = roles.get(abi::role::ACCESS).is_some();
     let mut chain = MockChain::founded(roles);
@@ -547,6 +591,9 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Model>(model::PROGRAM);
+    chain.seat::<model_adapter_anthropic::ModelAdapterAnthropic>(model_adapter_anthropic::PROGRAM);
+    chain.seat::<model_adapter_google::ModelAdapterGoogle>(model_adapter_google::PROGRAM);
+    chain.seat::<model_adapter_openai::ModelAdapterOpenai>(model_adapter_openai::PROGRAM);
     chain.seat::<attribution::Attribution>(attribution::PROGRAM);
     let attributes: ::program::ProgramId = attribution::PROGRAM.into();
     if let Some(notices) = notices.filter(|notices| *notices != attributes) {
@@ -772,9 +819,9 @@ fn new_thread_retiring_the_current_one(world: &World) {
 
 fn base_of(provider: &str) -> &'static str {
     match provider {
-        model_wire::anthropic::PROVIDER => "https://api.anthropic.com",
-        model_wire::codex::PROVIDER => "https://api.openai.com",
-        model_wire::google::PROVIDER => model_wire::google::BASE,
+        anthropic::PROVIDER => "https://api.anthropic.com",
+        openai::PROVIDER => "https://api.openai.com/v1",
+        google::PROVIDER => "https://generativelanguage.googleapis.com/v1beta",
         other => panic!("model serves no provider {other}"),
     }
 }
@@ -785,23 +832,25 @@ fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
             provider: provider.into(),
             name: name.into(),
         };
-        chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
+        chain.submit(signed(ADA), models(), &op).unwrap();
         return;
     }
-    let op = model::Op::Add {
+    let op = model::Op::Join {
+        provider: provider.into(),
         node: NODE.to_vec(),
         name: name.into(),
         base: base_of(provider).into(),
         kind: model::Kind::Key,
         sealed: b"sealed".to_vec(),
+        label: None,
     };
-    chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
-    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    chain.submit(signed(ADA), models(), &op).unwrap();
+    let ctx = chain.host(models()).query(chain.env(models()));
     let key = (provider.to_string(), name.to_string());
     let generation = model::NUMBER.get(&ctx, &key).unwrap().unwrap();
     let id = model::registered(&key, Some(generation.number));
     let ready = model::Op::Checked(vec![(id, model::State::Ready)]);
-    chain.submit(signed(&NODE), model::PROGRAM, &ready).unwrap();
+    chain.submit(signed(&NODE), models(), &ready).unwrap();
 }
 
 // a model call model named to the test's node, with what harness asked
@@ -821,7 +870,7 @@ fn called(chain: &MockChain) -> Vec<Called> {
             node: node.to_vec(),
             page: store::PageRequest::every(),
         };
-        let model::Reply::Calls(rows) = chain.query(model::PROGRAM, &asked).unwrap() else {
+        let model::Reply::Calls(rows) = chain.query(models(), &asked).unwrap() else {
             panic!("model answers its calls")
         };
         calls.extend(rows.items.into_iter().map(|row| Called {
@@ -885,7 +934,7 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
         NodeSaid::Answer { id, answer } => (id, model::Report::Answer(answer, evidence)),
         NodeSaid::Limited { id, until } => (id, model::Report::Limited { until, evidence }),
     };
-    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let ctx = chain.host(models()).query(chain.env(models()));
     let assigned = model::ASSIGNMENTS.get(&ctx, &id)?;
     let attempt = match assigned.and_then(|state| state.active()) {
         Some(assignment) => assignment.attempt,
@@ -894,7 +943,7 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
     let named = called(chain).into_iter().find(|call| call.id == id);
     let node = named.map_or(NODE.to_vec(), |call| call.node);
     let op = model::Op::Report { attempt, report };
-    chain.submit(Origin::Signed(node), model::PROGRAM, &op)
+    chain.submit(Origin::Signed(node), models(), &op)
 }
 
 fn ended_attempt(call: u64) -> model::Attempt {

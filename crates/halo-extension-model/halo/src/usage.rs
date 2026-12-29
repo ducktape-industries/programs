@@ -1,13 +1,12 @@
 //! Follow only the outstanding checks on this node. Each check is for one registration at a fixed
 //! observation revision and returns once, including failures and unsupported credentials.
 use abi::role::halo::FollowAsk;
-use abi::role::halo::http::{Head, Method};
-use contract::usage::{Source, windows_of};
-use contract::{Measurement, Op, Reading, UsageWindow};
+use contract::{Measurement, Op, Reading};
+use model_adapter_trait::{Ask, Told};
 use program::{Ctx, Error};
 
-use crate::accounts::{self, Account, Auth, Reached};
-use crate::hosted;
+use crate::accounts::{self, Account};
+use crate::{answer, hosted, sending};
 
 pub(crate) const FOLLOWED: u32 = 2;
 
@@ -19,57 +18,22 @@ pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
     }
 }
 
-pub(crate) fn source_of(account: &Account) -> Result<Source, String> {
-    let provider = account.key().map(|(provider, _)| provider);
-    match (&account.auth, provider.as_deref()) {
-        (Auth::Grant(_), Some("anthropic")) => Ok(Source::ClaudeLogin),
-        (Auth::Grant(_), Some("openai")) if account.base.starts_with("https://chatgpt.com/") => {
-            Ok(Source::ChatGptLogin)
-        }
-        (Auth::Grant(_), _) => Err(format!("a login at {} has no usage address", account.base)),
-        (Auth::None | Auth::Key { .. }, _) => {
-            Err("an API key has no usage its provider answers".to_owned())
-        }
-    }
-}
-
-async fn reading_of(ctx: &Ctx, account: &Account, now_ms: u64) -> Reading {
-    match windows_read(ctx, account, now_ms).await {
-        Ok(windows) => Reading::Windows(windows),
+async fn reading_of(ctx: &Ctx, account: &Account) -> Reading {
+    match sending::told(ctx, account, Ask::Usage).await {
+        Ok(told) => read_as(&account.provider, told),
         Err(why) => Reading::Unread(why),
     }
 }
 
-pub(crate) async fn answered_by(
-    ctx: &Ctx,
-    account: &Account,
-    source: Source,
-    address: &str,
-    now_ms: u64,
-) -> Result<(u16, Vec<u8>), String> {
-    let mut headers = match accounts::reached(account, now_ms) {
-        Reached::Credential(headers) => headers,
-        Reached::Refused(why) | Reached::Expired(why) => return Err(why),
-    };
-    headers.extend(source.headers());
-    let head = Head {
-        method: Method::Get,
-        target: address.to_owned(),
-        headers,
-    };
-    let answered = ctx.http(&head, &[]).await;
-    let answered = answered.map_err(|error| error.message)?;
-    Ok((answered.status, answered.body))
-}
-
-async fn windows_read(
-    ctx: &Ctx,
-    account: &Account,
-    now_ms: u64,
-) -> Result<Vec<UsageWindow>, String> {
-    let source = source_of(account)?;
-    let (status, answered) = answered_by(ctx, account, source, source.address(), now_ms).await?;
-    windows_of(source, status, &answered)
+pub(crate) fn read_as(provider: &str, told: Told) -> Reading {
+    match told {
+        Told::Usage(limits) => Reading::Windows(answer::windows(limits)),
+        Told::Failed(failure) => Reading::Unread(sending::why(&failure)),
+        Told::Refused(why) => Reading::Unread(why),
+        Told::Model(_) | Told::Models(_) | Told::Login(_) => Reading::Unread(format!(
+            "what calls {provider} read another answer than this account's usage"
+        )),
+    }
 }
 
 pub(crate) async fn changed(
@@ -108,7 +72,7 @@ pub(crate) async fn read(
     let announced = accounts::announced(ctx, &renewal).await;
     let held = match failure {
         Some(why) => Err(why),
-        None => accounts::kept(ctx).await.map_err(|error| error.message),
+        None => accounts::held(ctx).await.map_err(|error| error.message),
     };
     let at = ctx.env().time;
     for batch in requested.chunks(abi::role::halo::MAX_PAGE as usize) {
@@ -116,7 +80,7 @@ pub(crate) async fn read(
             let reading = match &held {
                 Err(why) => Reading::Unread(why.clone()),
                 Ok(held) => match accounts::credential(ctx, held, &check.account).await {
-                    Ok(Some(account)) => reading_of(ctx, &account, at).await,
+                    Ok(Some(account)) => reading_of(ctx, &account).await,
                     Ok(None) => Reading::Unread("The node no longer holds this login.".into()),
                     Err(error) => Reading::Unread(error.message),
                 },

@@ -112,6 +112,28 @@ pub(crate) fn register() -> Op {
     }
 }
 
+pub(crate) fn join() -> Op {
+    Op::Join {
+        provider: "llamacpp".into(),
+        node: NODE.to_vec(),
+        name: "desk".into(),
+        base: "http://127.0.0.1:8080".into(),
+        kind: Kind::None,
+        sealed: Vec::new(),
+        label: Some("Desk".into()),
+    }
+}
+
+pub(crate) fn adapt() -> Op {
+    Op::Adapt {
+        provider: "google".into(),
+        chosen: Some(crate::Chosen {
+            program: "ducktape-industries/model-adapter-google".into(),
+            code: abi::BlobId::Sha256([1; 32]),
+        }),
+    }
+}
+
 pub(crate) fn label() -> Op {
     Op::Label {
         account: Registered {

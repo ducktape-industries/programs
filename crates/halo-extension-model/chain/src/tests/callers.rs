@@ -1,0 +1,156 @@
+//! Whose calls an account takes: those its computer's slot takes, as halo's terms say, whether the
+//! call comes now, waits for an account or is handed on by another.
+use super::*;
+
+struct World {
+    chain: MockChain,
+    named: AccountNumber,
+    other: AccountNumber,
+}
+
+fn agent(chain: &MockChain, name: &str) -> AccountNumber {
+    let manager = Origin::Signed(OWNER_KEY.to_vec());
+    let create = identity::Op::CreateAgent { name: name.into() };
+    let made = chain.submit(manager.clone(), identity::PROGRAM, &create);
+    let account = abi::decode(&made.unwrap()).unwrap();
+    let script = identity::Op::SetScript {
+        account,
+        script: Some(identity::Script {
+            calls: HARNESS.into(),
+            config: format!("/{name}.md"),
+        }),
+    };
+    chain.submit(manager, identity::PROGRAM, &script).unwrap();
+    account
+}
+
+fn one_computer_answers_one_agent() -> World {
+    let chain = chain();
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: HARNESS.into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    let named = agent(&chain, "named");
+    let other = agent(&chain, "other");
+    let place = halo::Op::PlaceFor {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        callers: Some(vec![named]),
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
+        .unwrap();
+    say(&chain, OWNER_KEY, NODE, "closed");
+    World {
+        chain,
+        named,
+        other,
+    }
+}
+
+impl World {
+    fn asks(&self, agent: AccountNumber) {
+        let op = Op::Request {
+            provider: "anthropic".into(),
+            prefer: None,
+            head: Head {
+                method: Method::Post,
+                target: "/turn".into(),
+                headers: Vec::new(),
+            },
+            body: Vec::new(),
+            delivery: Delivery::Whole,
+            wait: None,
+        };
+        let asked = Fake::As(agent, op);
+        self.chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), HARNESS, &asked)
+            .unwrap();
+    }
+
+    fn refused(&self) -> Vec<String> {
+        let answers = answers(&self.chain, HARNESS).into_iter();
+        answers
+            .filter_map(|answer| answer.err())
+            .map(|why| format!("{}: {}", why.code, why.message))
+            .collect()
+    }
+}
+
+#[test]
+fn an_account_takes_the_calls_its_computer_takes_and_another_takes_the_rest() {
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, OTHER, "open");
+    world.asks(world.other);
+    assert_eq!(pending(&world.chain, OTHER), [(1, "open".to_owned())]);
+    world.asks(world.named);
+    assert_eq!(pending(&world.chain, NODE), [(2, "closed".to_owned())]);
+    assert_eq!(
+        order(&world.chain),
+        ["closed", "open"],
+        "nobody was passed over"
+    );
+    ask(&world.chain, HARNESS, None);
+    let of_nobody = (3, "open".to_owned());
+    assert_eq!(pending(&world.chain, OTHER)[1], of_nobody);
+}
+
+#[test]
+fn a_call_no_computer_takes_is_refused_at_once_with_why() {
+    let world = one_computer_answers_one_agent();
+    world.asks(world.other);
+    let why = format!(
+        "unauthorized: no computer that holds an account of anthropic takes the calls of account {}",
+        world.other
+    );
+    assert_eq!(world.refused(), [why]);
+    assert!(queued(&world.chain).is_empty());
+    world.asks(world.named);
+    assert_eq!(pending(&world.chain, NODE).len(), 1);
+}
+
+#[test]
+fn a_call_waits_for_an_account_that_takes_it_and_not_for_one_that_never_will() {
+    let world = one_computer_answers_one_agent();
+    add_as(&world.chain, OWNER_KEY, OTHER, "open", BASE).unwrap();
+    world.asks(world.other);
+    world.asks(world.other);
+    assert_eq!(queued(&world.chain), [1, 2], "open is being checked");
+    world.asks(world.named);
+    assert_eq!(pending(&world.chain, NODE), [(3, "closed".to_owned())]);
+    took(&world.chain, OTHER, "anthropic", "open", State::Ready).unwrap();
+    let both = [(1, "open".to_owned()), (2, "open".to_owned())];
+    assert_eq!(pending(&world.chain, OTHER), both);
+
+    let world = one_computer_answers_one_agent();
+    add_as(&world.chain, OWNER_KEY, OTHER, "open", BASE).unwrap();
+    world.asks(world.other);
+    remove_as(&world.chain, OWNER_KEY, "anthropic", "open").unwrap();
+    assert!(queued(&world.chain).is_empty());
+    assert_eq!(world.refused().len(), 1);
+}
+
+#[test]
+fn a_call_given_back_goes_only_to_an_account_that_takes_it() {
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, OTHER, "open");
+    world.asks(world.named);
+    world.chain.at(2, 0);
+    let limited = denied(&world.chain, 1, Some(100_000));
+    node_says(&world.chain, NODE, &limited).unwrap();
+    assert_eq!(pending(&world.chain, OTHER), [(1, "open".to_owned())]);
+
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, OTHER, "open");
+    world.asks(world.other);
+    world.chain.at(2, 0);
+    let limited = denied(&world.chain, 1, Some(100_000));
+    node_says(&world.chain, OTHER, &limited).unwrap();
+    assert!(
+        pending(&world.chain, NODE).is_empty(),
+        "closed is not for it"
+    );
+    assert_eq!(world.refused().len(), 1);
+}

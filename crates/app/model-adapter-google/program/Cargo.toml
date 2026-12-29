@@ -1,0 +1,13 @@
+[package]
+name = "model-adapter-google-program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+model-adapter-google = { path = ".." }
+program = { path = "../../../sdk/program" }

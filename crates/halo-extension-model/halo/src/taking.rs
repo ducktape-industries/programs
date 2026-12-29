@@ -2,9 +2,10 @@
 //! opened by the host for this placement, and a key shown to its provider, before HOLD, since a
 //! provider answers when it likes; any other that waits is its own event's. Under HOLD, read whole at
 //! the run's head, what still waits of them is kept in the `accounts` secret and said Ready, or Failed
-//! with why. One the chain no longer holds here leaves the secret, its grant too. What a run
+//! with why. One that holds nothing is not kept, since the chain says all there is of it. One the chain no longer holds here leaves the secret, its grant too. What a run
 //! broke over is said Failed under HOLD, so nothing is shown there.
 use abi::role::halo::FollowAsk;
+use contract::address::same_server;
 use contract::{Kind, Op, Registered, Sealed, State};
 use program::{Ctx, Error, QueryCtx};
 use std::collections::BTreeSet;
@@ -33,13 +34,13 @@ pub(crate) fn reconciled(
     kept: Vec<Account>,
     on_node: &[(String, String)],
 ) -> (Vec<Account>, Vec<Account>) {
-    kept.into_iter().partition(|account| {
-        let before = (account.service.clone(), account.name.clone());
-        account.key().is_some_and(|key| on_node.contains(&key)) || on_node.contains(&before)
-    })
+    kept.into_iter()
+        .partition(|account| on_node.contains(&account.key()))
 }
 
-pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String> {
+/// The account that was sealed, held to what the chain says of it: whose it is, its name, and the server
+/// its key goes to, which an owner of the network or the address's own adapter let it call.
+pub(crate) fn checked(sealed: &Sealed, base: &str, opened: &[u8]) -> Result<Account, String> {
     let Owned { owner, account } = accounts::unquoted(opened).map_err(|why| {
         format!("what was sealed is not an account with owner, name, base and auth: {why}")
     })?;
@@ -49,18 +50,20 @@ pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String>
             sealed.owner
         ));
     }
-    let added_as = (sealed.provider.clone(), sealed.name.clone());
-    match account.key() == Some(added_as) {
-        true => Ok(account),
-        false => Err(format!(
-            "the sealed account is not {} {}, which it was added as",
+    if account.name != sealed.name || !same_server(&account.base, base) {
+        return Err(format!(
+            "the sealed account is not {} {} at {base}, which it was added as",
             sealed.provider, sealed.name
-        )),
+        ));
     }
+    Ok(Account {
+        provider: sealed.provider.clone(),
+        ..account
+    })
 }
 
 pub(crate) fn verified(account: &Account, id: &Registered, kind: Kind) -> Result<(), Error> {
-    if account.registered().as_ref() != Some(id) {
+    if account.registered() != *id {
         return Err(program::invalid(
             "the credential belongs to a different registration",
         ));
@@ -73,11 +76,34 @@ pub(crate) fn verified(account: &Account, id: &Registered, kind: Kind) -> Result
     Ok(())
 }
 
-async fn opened(ctx: &Ctx, sealed: &Sealed, id: &Registered, kind: Kind) -> Result<Account, Error> {
+/// The account that was sealed, to be kept here. None: nothing was, as it holds nothing.
+async fn opened(
+    ctx: &Ctx,
+    sealed: &Sealed,
+    id: &Registered,
+    added: &model::Kept,
+) -> Result<Option<Account>, Error> {
+    if sealed.sealed.is_empty() {
+        return unsealed(id, added).map(|_| None);
+    }
     let value = hosted::opened(ctx, sealed.sealed.clone()).await?;
-    let mut account = checked(sealed, &value).map_err(program::invalid)?;
+    let mut account = checked(sealed, added.base(), &value).map_err(program::invalid)?;
     account.registration = id.number;
-    verified(&account, id, kind)?;
+    verified(&account, id, added.kind())?;
+    Ok(Some(account))
+}
+
+/// An account that holds nothing is what the chain says of it, whole.
+pub(crate) fn unsealed(id: &Registered, added: &model::Kept) -> Result<Account, Error> {
+    let account = Account {
+        registration: id.number,
+        name: id.name.clone(),
+        provider: id.provider.clone(),
+        base: added.base().to_owned(),
+        auth: Auth::None,
+        headers: Vec::new(),
+    };
+    verified(&account, id, added.kind())?;
     Ok(account)
 }
 
@@ -89,7 +115,7 @@ fn waiting(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Registered>, Error> {
     asked.map(|(_, key)| registration(ctx, &key)).collect()
 }
 
-async fn shown(ctx: &Ctx, id: &Registered) -> Result<Account, Error> {
+async fn shown(ctx: &Ctx, id: &Registered) -> Result<Option<Account>, Error> {
     let program = &ctx.env().program;
     let key = id.key();
     let added = model::ACCOUNTS.row_of(ctx, program, &key)?;
@@ -102,18 +128,21 @@ async fn shown(ctx: &Ctx, id: &Registered) -> Result<Account, Error> {
             .row_of(ctx, program, &key)?
             .unwrap_or_default(),
     };
-    let account = opened(ctx, &sealed, id, added.kind()).await?;
+    let Some(account) = opened(ctx, &sealed, id, &added).await? else {
+        return Ok(None);
+    };
     match answer::key_refused(ctx, &account).await {
         Some(why) => Err(program::invalid(why)),
-        None => Ok(account),
+        None => Ok(Some(account)),
     }
 }
 
 async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
-    let (Auth::Grant(_), Some(id)) = (&account.auth, account.registered()) else {
+    if !matches!(account.auth, Auth::Grant(_)) {
         return Ok(());
-    };
-    hosted::keep(ctx, &accounts::grant_secret(ctx, &id), Vec::new()).await
+    }
+    let secret = accounts::grant_secret(ctx, &account.registered());
+    hosted::keep(ctx, &secret, Vec::new()).await
 }
 
 pub(crate) fn registration(ctx: &QueryCtx, key: &(String, String)) -> Result<Registered, Error> {
@@ -174,7 +203,7 @@ async fn inherited(
 ) -> Result<(), Error> {
     let account = accounts
         .iter()
-        .find(|entry| entry.registered().as_ref() == Some(id))
+        .find(|entry| entry.registered() == *id)
         .ok_or_else(|| program::not_found("the node holds no matching login; sign in again"))?;
     verified(account, id, kind)?;
     let Auth::Grant(original) = &account.auth else {
@@ -229,7 +258,7 @@ pub(crate) async fn taken(
 async fn settled(
     ctx: &Ctx,
     node: &[u8],
-    shown: impl IntoIterator<Item = (Registered, Result<Account, Error>)>,
+    shown: impl IntoIterator<Item = (Registered, Result<Option<Account>, Error>)>,
 ) -> Result<(), Error> {
     let node = node.to_vec();
     let waiting = waiting(ctx, &node)?;
@@ -238,7 +267,9 @@ async fn settled(
         .into_iter()
         .map(|(_, key)| key)
         .collect();
-    let kept = accounts::kept(ctx).await?;
+    let before = accounts::kept(ctx).await?;
+    let here = accounts::rows_here(ctx, &node)?;
+    let kept = accounts::as_added(before.clone(), &here);
     let (mut now, gone) = reconciled(kept.clone(), &on_node);
     for account in &gone {
         forgotten(ctx, account).await?;
@@ -265,25 +296,25 @@ async fn settled(
         if !waiting.contains(&id) {
             continue;
         }
-        let previous = now
-            .iter()
-            .position(|account| account.key() == Some(id.key()));
+        let previous = now.iter().position(|account| account.key() == id.key());
         if let Some(index) = previous {
             let account = now.remove(index);
-            if account.registered().as_ref() != Some(&id) {
+            if account.registered() != id {
                 forgotten(ctx, &account).await?;
             }
         }
         let state = match opened {
             Ok(account) => {
-                now = merged(now, account);
+                if let Some(account) = account {
+                    now = merged(now, account);
+                }
                 State::Ready
             }
             Err(error) => State::Failed(error.message),
         };
         said.push((id, state));
     }
-    if now != kept {
+    if now != before {
         accounts::keep_all(ctx, &now).await?;
     }
     report(ctx, said).await?;

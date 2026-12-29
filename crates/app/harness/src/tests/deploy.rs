@@ -88,11 +88,11 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
             },
         })
         .collect();
-    let placed = (crate::tests::HALO_PLACED.iter()).map(|program| program.to_string());
+    let there = crate::tests::always_there().map(str::to_owned);
     let unlisted = roles
         .iter()
         .map(|(_, program)| program.clone())
-        .chain(placed);
+        .chain(there);
     for program in unlisted {
         if !entries.iter().any(|entry| entry.program == program) {
             entries.push(programs::Entry {

@@ -9,6 +9,7 @@ pub mod envelope;
 mod examples;
 pub mod gathered;
 mod gist;
+pub mod known_providers;
 mod let_go;
 mod live_reply;
 mod meter;

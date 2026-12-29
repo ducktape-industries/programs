@@ -80,6 +80,11 @@ egress = { path = "../egress" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
 model = { path = "../../halo-extension-model/chain" }
+# the programs that call each provider for model, which it asks what an account may be of
+model-adapter-anthropic = { path = "../model-adapter-anthropic" }
+model-adapter-google = { path = "../model-adapter-google" }
+model-adapter-openai = { path = "../model-adapter-openai" }
+model-adapter-trait = { path = "../../traits/model-adapter" }
 ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 programs = { path = "../../system/programs" }

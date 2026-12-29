@@ -482,12 +482,12 @@ pub fn terms_of(ctx: &QueryCtx, id: abi::role::halo::PlacementId) -> Result<halo
 fn takes_asked(
     id: abi::role::halo::PlacementId,
     labels: &[String],
-    caller: abi::AccountNumber,
+    caller: Option<abi::AccountNumber>,
 ) -> HaloQuery {
     HaloQuery::Takes {
         id,
         labels: labels.to_vec(),
-        caller: Some(caller),
+        caller,
     }
 }
 
@@ -502,10 +502,10 @@ pub fn takes(
     ctx: &QueryCtx,
     id: abi::role::halo::PlacementId,
     labels: &[String],
-    caller: abi::AccountNumber,
+    caller: impl Into<Option<abi::AccountNumber>>,
 ) -> Result<bool, Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let answer = ctx.query(halo.clone(), &takes_asked(id, labels, caller))?;
+    let answer = ctx.query(halo.clone(), &takes_asked(id, labels, caller.into()))?;
     takes_told(&halo, answer)
 }
 
@@ -513,12 +513,12 @@ pub async fn placed_takes(
     ctx: &Ctx,
     id: abi::role::halo::PlacementId,
     labels: &[String],
-    caller: abi::AccountNumber,
+    caller: impl Into<Option<abi::AccountNumber>>,
 ) -> Result<bool, Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
     let asked = QueryAsk {
         program: halo.clone(),
-        query: abi::encode(&takes_asked(id, labels, caller)),
+        query: abi::encode(&takes_asked(id, labels, caller.into())),
     };
     let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
     takes_told(&halo, decoded(&halo, "Reply", &answer)?)

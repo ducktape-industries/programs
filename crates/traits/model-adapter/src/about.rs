@@ -1,0 +1,86 @@
+//! What an adapter says of its provider before any call: what it is called, how a person gives the
+//! network an account of it, and what else whoever asks its models has to know. Every part may gain
+//! fields at its end, as `Later` ones, and a list a kind its reader passes over.
+use abi::open::Open;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use model_wire::naming::Naming;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct About {
+    /// The word an agent's settings name the provider by, like `anthropic`: the last part of the
+    /// adapter's own name, `model-adapter-anthropic`.
+    pub provider: String,
+    /// What people call who runs it, like `Anthropic`, and what they know its models by, like `Claude`.
+    pub name: String,
+    pub product: String,
+    /// The ways an account of it is had, the first the one most people have.
+    pub ways: Vec<Open<Way>>,
+    /// None where its models are shown by the names it gives them.
+    pub naming: Option<Naming>,
+    pub seals: Seals,
+    /// The model a picture is drawn with where the asker names none. None: it draws none.
+    pub draws_with: Option<String>,
+    /// How long, in milliseconds, it holds a conversation it was sent, so that sending it again costs
+    /// less. None: as long as nobody knows.
+    pub remembers: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Way {
+    /// Its name for good: an account that came by it is signed in again by the same one.
+    pub id: String,
+    /// What such an account is of, as its provider calls it: a `Claude` subscription, an `OpenAI` key.
+    pub brand: String,
+    /// The address its accounts are called at. None: whoever adds one says where it answers, as for a
+    /// server of their own.
+    pub base: Option<String>,
+    pub entry: Entry,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Entry {
+    /// Nothing is shown to it.
+    Nothing = 0,
+    Key(Keyed) = 1,
+    Plan(Plan) = 2,
+}
+
+/// The header a key rides in, and what stands before the key there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Keyed {
+    pub header: String,
+    pub prefix: String,
+}
+
+/// A sign-in on the provider's own page, by OAuth's authorization code with PKCE.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Plan {
+    pub authorize_url: String,
+    /// Where a code is traded for the login, and the login renewed.
+    pub token_url: String,
+    pub client_id: String,
+    pub scopes: Vec<String>,
+    pub redirect_uri: String,
+    /// Whether the token address takes a form rather than JSON.
+    pub form: bool,
+    /// What the page's address holds beside what every such page's does.
+    pub params: Vec<(String, String)>,
+    /// What each call by such a login says beside it.
+    pub headers: Vec<(String, String)>,
+    /// The headers whose value the login's ID token holds, each with the JSON pointer to it.
+    pub claims: Vec<(String, String)>,
+}
+
+abi::words! {
+    /// Who reads what the provider sealed of a model's reasoning, when it is sent again.
+    pub enum Seals {
+        /// It seals none, or takes none back.
+        Nobody = 0,
+        /// The model that wrote it, by whichever account.
+        Model = 1,
+        /// The model that wrote it, asked by the account that had it written.
+        Account = 2,
+    }
+}

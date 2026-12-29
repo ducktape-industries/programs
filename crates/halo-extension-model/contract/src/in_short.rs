@@ -25,6 +25,6 @@ pub enum Standing {
     Full,
     /// Signed out, or its key refused.
     Lapsed,
-    /// It never worked, or runs on no computer.
+    /// It never worked, runs on no computer, or no adapter calls its provider.
     Failed,
 }

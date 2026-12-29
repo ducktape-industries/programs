@@ -6,7 +6,7 @@ model keeps the network's AI accounts, the API keys and subscription logins (Cla
 
 Whoever has the login adds it, on their own screen. Asked to add somebody's account, or to put one back in use, answer with a link:
 
-- `duck://example-0a1b2c3d/@ducktape-industries/model/anthropic` opens the form that adds an account of that provider. `ways` lists the providers, and whether each gives a key, a subscription or both.
+- `duck://example-0a1b2c3d/@ducktape-industries/model/anthropic` opens the form that adds an account of that provider. `ways` lists the providers, and whether each gives a key, a subscription or both; one that is not there yet comes with its adapter (`## Write an adapter`).
 - `duck://example-0a1b2c3d/@ducktape-industries/model/anthropic/work` opens the form that puts the account `work` back in use, for whoever added it. `status` says who that is; `work` is its `name` there, not the label beside it.
 
 They sign in on the provider's own page, or type the key, and it goes from their screen to the computer that will hold it. Never ask for a key, a password or a sign-in code in a message, and refuse one that is offered: every message and every op is read by all, for good. A key that was already posted is no secret any more, so have its owner make a new one at the provider.
@@ -16,6 +16,15 @@ Say before they press what they give: a subscription or a paid key added here an
 You see it worked when `status` shows the account `ready`. A key is tried at its provider as it is added, so a mistyped one says `failed` at once, with why. An agent whose settings name a model of that provider answers from then on; which model it uses is set there, not here (harness's guide), and harness's `list_models` then `provider_models` say which the provider has.
 
 The form needs a computer that runs model. A new network's first one does. Where none does, the form says so: halo's `## Put a program to work on a computer`, for everybody.
+
+### A model on a computer of your own
+
+A server that answers on a computer of the network, such as llama.cpp's on somebody's graphics card, asks for no key, so nobody signs in and one op is the whole account. Where the network runs no adapter for it yet, add that program first, as any app.
+
+1. The computer's owner lets model run there and reach the servers inside it, as halo's guide says of a server that listens only inside a computer (`loopback`). A computer that holds no other account need not let model use the internet or keep secrets.
+2. The same owner sends `join` with the provider (`llamacpp`), that computer's key, a name, the address as the computer itself calls it (`http://127.0.0.1:8080`), `kind` `none` and `sealed` empty.
+
+Such a computer often belongs to one person who means it for one agent. They say so once at halo, with `callers` in `place_for`: an account takes the calls its computer takes, and the other agents go on by the other accounts.
 
 ## See how much is left
 
@@ -33,8 +42,10 @@ Agents that fall silent all at once mostly wait here. Ask `standstill` with the 
 
 - `null`: an account answers, or soon will. The cause is elsewhere, such as a computer that is off with calls given to it: harness's `## An agent that does not answer` goes through them.
 - `limited`: every account that works is full. `until` is when the first may be asked again. Adding another ends the wait sooner.
-- `out`: accounts of no use until somebody acts, each with who added it (`owner`) and why in its `state`. `lapsed` is a login that was signed out or a key the provider refused, and that person alone mends it, with the second link above. model told them itself when it happened, so ask once. `failed` never worked, or the computer that holds it runs model no more.
+- `out`: accounts of no use until somebody acts, each with who added it (`owner`) and why in its `state`. `lapsed` is a login that was signed out or a key the provider refused, and that person alone mends it, with the second link above. model told them itself when it happened, so ask once. `failed` never worked, the computer that holds it runs model no more, or no adapter of its provider is on, which `adapters` explains.
 - neither: the network has no account of that provider. Give the first link to whoever wants the agents to answer.
+
+A call refused as `unauthorized` waits for nothing: there are accounts, and no computer that holds one takes the calls of whoever asked (halo's `terms`).
 
 What waits goes on by itself as soon as one account can answer. Nobody has to ask an agent again; harness's `waits_on_provider` says which conversations are waiting.
 
@@ -44,6 +55,23 @@ What waits goes on by itself as soon as one account can answer. Nobody has to as
 
 `remove` with its provider and name, by the account that added it. The computer forgets the key and the pool goes on without it. The login itself lives on at the provider, so when a computer was sold or stolen, have its owner sign out or revoke the key there as well. When a computer leaves the network, the accounts it held go with it and are added again on another.
 
+## Write an adapter
+
+A provider is added to a network by adding a program, its adapter, and nothing else is updated for it: not model, harness, the app or a computer. Anyone may write one and publish it.
+
+An adapter only answers. It is shown no key, sends nothing and keeps nothing: model runs its code beside itself on the computer that makes a call, sends what it wrote to the account's own server and nowhere else, and puts the key in. It does read the conversations it is asked about, and says what the model answered, tool calls among it. So the network's owners turn one on.
+
+1. Get the source and make a workspace (programs' `### Get the source, and a repository of your own`), and name the program `<publisher>/model-adapter-<provider>`. The last part is the word an agent's settings will name as `provider`: small letters, digits and `-`. Copy the nearest adapter there is: `programs/crates/app/model-adapter-llamacpp` for a server that speaks OpenAI's chat completions, as most local and many hosted ones do, or `model-adapter-anthropic`, `model-adapter-openai` and `model-adapter-google` beside it. `model_adapter_trait::program!` makes the type that implements `Adapter` the whole program, with no op, query or table of its own.
+2. `about` says what a person knows of the provider: its word, its name, and each `Way` to an account with its address and what it takes, a key and its header or a sign-in by OAuth. A way with no address leaves it to the owner of the computer the account is called from. An address inside that computer is that owner's to give even where a way names it, and a sign-in's code is never traded inside one. A way's `id` is for good, since an account that came by it is signed in again by the same one. `seals` says who reads the reasoning the provider sealed: get it wrong and a conversation sends one model's seal to another, which refuses it.
+3. `write` answers the call for each `Ask`: `Turn` and `Summary` with the request in the harness wire (`programs/docs/harness-wire.md`), already fitted to its reader, `Model` and `Models` about its models, `Usage` and `Login` of a login. A path is under the account's base (`OfBase`) or from the root of its server (`OfServer`), and names no other server. The one header the key rides in, `host`, `accept-encoding` and those that say where a request ends (`content-length`, `connection` and the like) are model's to write, and a call is refused where it names one or the way its account came by does. What a provider can't be asked is a `Failure` that says so; what needs no call is `Known`.
+4. `hear` is given an answer as it comes, whole lines at a time, with the state it answered to the piece before, and answers what the harness wire says of it. For server-sent events implement `events::Fold` and answer `events::heard`. The last thing said is one `reply` or `failed`. A provider with no way to summarize is asked with `summary::as_a_turn` and heard as `summary::Summing`.
+5. `read` is given an answer whole: a list, a usage, or any refusal. `Told::Refused` is for an account the provider turns away whatever it asks, and puts it out of use until its holder signs it in again, so a limit, a word the provider won't answer or a model it lacks is a `Failure` of its own class. `limits` reads the windows in an answer's headers, `plain` puts a block the provider sealed or cited in words for any other reader, and `draws` chooses the model that draws; each has an answer for a provider that has none.
+6. Test it natively: give `write` a request and compare the body, and give `hear` a stream you recorded from the provider, whole and cut in the middle of a line.
+7. Pack it and put it up (programs' `### Test and pack it` and `### Put it up`). Under the name model's own publisher would give it, held by whoever holds model's name, it is on as it runs. Any other an owner of the network turns on with `adapt`, naming the provider, the program and the code they read, which is what programs' `program` answers for it now. An update of it is off again until an owner chooses the new code, so nobody's later code reads a conversation unseen. `adapters` says which program each provider goes by, and why one is off; `adapt` with nothing chosen goes back to the publisher's.
+8. Add an account (`## Adding an account`), then ask harness's `list_models` with the provider. An agent whose settings name the provider is answered by it from then on.
+
+One adapter calls a provider at a time. An adapter that fails fails its call with the reason and no other provider's: a conversation that went on elsewhere goes without the words that adapter would have given. One that is off leaves its accounts where they are, their calls waiting as for any account out of use.
+
 ## Links
 
 - `duck://example-0a1b2c3d/@ducktape-industries/model` opens Models: every account, how it stands and what is left.
@@ -51,7 +79,9 @@ What waits goes on by itself as soon as one account can answer. Nobody has to as
 
 # Inside model
 
-Shapes: `../contract`; the placed code: `../halo`. An account is added sealed to a node model runs on, which alone opens it; the chain holds who added it, which node holds it, whether it is ready and what it has left. A call goes to the first account in its provider's order that may answer it.
+Shapes: `../contract`; the placed code: `../halo`. An account is added sealed to a node model runs on, which alone opens it; the chain holds who added it, which node holds it, whether it is ready and what it has left. A call goes to the first account in its provider's order that may answer it and whose computer takes the asker's calls (halo's terms, read by `halo_queue::takes`). The asker is the account a call is sent as: an agent's, where harness asks for one.
+
+model knows no provider: which call asks one something, how its answer reads and how a person signs in to it, the provider's adapter says, over `crates/traits/model-adapter`. A program asks model by the `model` trait (`crates/traits/model`), which another program at the `model` role would answer as well.
 
 No query answers a credential: `Sealed` answers an account as it was sealed.
 
@@ -63,7 +93,7 @@ No query answers a credential: `Sealed` answers an account as it was sealed.
 
 The Models screen does this, and any other client does it by the same steps, for a person who has the key or the login at hand:
 
-1. Choose a way, a node and a name. `WaysIn` lists what each provider offers, with `plan` telling a login from a key. The node is one model is placed on, and the name one no account of that provider has, such as `claude-15-1`. An account that is signed in again keeps its name.
+1. Choose a way, a node and a name. `WaysIn` lists what each provider whose adapter is on offers, with `plan` telling a login from a key. The node is one model is placed on, and the name one no account of that provider has, such as `claude-15-1`. An account that is signed in again keeps its name.
 2. For a key, have its holder type it. For a plan, draw 32 random bytes three times and write each in base64url without padding: the verifier, the state and the nonce. Ask `SignIn` with them, `challenge` being the SHA-256 of the verifier's text in the same base64url, and have the holder sign in on the page it answers. Where `back` is empty, that page shows a code to paste. Else it sends the browser to `back` on this computer, and the whole address it arrives at is what came back.
 3. Hand the key, or what came back, to the node (below). It answers the account, sealed to itself.
 4. Send `Register` with the `base`, `kind` and `sealed` it answered and a label everyone reads, or `Add` where an account is signed in again. Its end says whether the account is ready.
@@ -71,6 +101,8 @@ The Models screen does this, and any other client does it by the same steps, for
 The key, the code and the verifier go to that node alone and never stand on chain. The sealed account does.
 
 The ops `OpenSignIn`, `FinishSignIn`, `ReportSignIn`, `AddKey`, `AskLogin` and `ReportLogin` and the queries `SignIns` and `Login`, which once did this on chain, are refused. Their shapes stay, so that what names them can still be read.
+
+`Add`, `AddMany` and `Register` find the provider by the server `base` is on; `Join` names it. A server of one's own needs `Join`, since its address says nobody's name, and may be one inside the account's computer, which is why that computer's owner adds it. An address that is inside it is that owner's to add by each of the four. `Adapters` lists every provider with its ways, their addresses and what an account of each holds.
 
 ### Handing a node the key or the code
 
@@ -97,7 +129,7 @@ The account that added one asks its node which login it is, over the halo lane `
 
 `left` (`in_short.rs`) decides how much of an account is left, for `InShort` and for the drawing a phone's home screen shows: by the window it runs out of first, nothing while its provider refuses it, and unknown where the account is not ready or states no window that holds for all its calls.
 
-`Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
+`Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says, and so has one whose provider has no adapter on. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
 
 Whoever added an account is told as it goes out of use after it worked (`told.rs`, at the network's notifications role): once, until it works again, is added again or is removed, which takes the notice back. One whose access is being renewed is told of only if the renewal brings none. One that fails as it is added is not told, since its adder is there. The notice opens Models at that account. The report goes in a run of its own, so a network that runs no such role, or a report it refuses, changes nothing of the account.
 
@@ -105,7 +137,7 @@ Whoever added an account is told as it goes out of use after it worked (`told.rs
 
 `Add`, `AddMany` and `Register` answer as the account is kept, and end once its node checked it: ready, failed with why, removed before it was, or on a node that left before it said anything. `AddMany` ends once every account it added has.
 
-A key is shown to its provider before it is said ready: the node asks for the provider's list of models, which costs nothing. One the provider refuses has failed, and the reason gives the status it answered and none of its words, since the reason is public and a provider may repeat the key in them. A provider that gives no answer refuses nothing: that key is ready, and its first call tells.
+A key is shown to its provider before it is said ready: the node asks for the provider's list of models, which costs nothing. One the provider refuses has failed, and the reason says that and none of the provider's words, since the reason is public and a provider may repeat the key in them. A provider that gives no answer refuses nothing: that key is ready, and its first call tells.
 
 ## An answer heard as it forms
 
@@ -128,7 +160,7 @@ What `Add`, `AddMany` and `Register` carry as `sealed` is an age v1 file to one 
 ```
 
 - `owner` is the account that sends the op: another that sends these bytes, read here, is refused.
-- `name` is the op's, and `base` calls the same provider as the op's.
+- `name` is the op's, and `base` is on the same server as the op's.
 - `auth` is of the op's `kind`: `"none"`, `{ "key": .. }`, or a login's `{ "grant": .. }`.
 - `headers` may be left out: `[name, value]` pairs every call of the account carries.
 

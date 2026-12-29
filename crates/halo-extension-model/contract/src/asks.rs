@@ -144,6 +144,16 @@ pub(crate) fn sign_in() -> Query {
     }
 }
 
+pub(crate) fn adapters() -> Query {
+    Query::Adapters { page: page() }
+}
+
+pub(crate) fn adapter_of() -> Query {
+    Query::AdapterOf {
+        provider: "anthropic".into(),
+    }
+}
+
 pub(crate) fn availability_for() -> Query {
     Query::AvailabilityFor {
         provider: "google".into(),

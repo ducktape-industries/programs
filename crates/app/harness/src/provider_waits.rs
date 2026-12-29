@@ -53,7 +53,7 @@ fn reply_began(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
 
 fn is_at_no_node(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
     for delivery in (deliveries(conversation).into_iter()).chain([metadata_as(conversation)]) {
-        if model_trait::waits(ctx, delivery)? {
+        if crate::model_program::waits(ctx, conversation, delivery)? {
             return Ok(true);
         }
     }

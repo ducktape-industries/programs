@@ -149,7 +149,8 @@ macro_rules! implements {
     };
 }
 
-/// The question, and the answer, of a trait that has none: `type Query = Nothing;`.
+/// The question, and the answer, of a trait that has none, and the op of a program that takes none but by
+/// the traits it implements: `type Query = Nothing;`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nothing {}
 
@@ -163,7 +164,7 @@ impl BorshDeserialize for Nothing {
     fn deserialize_reader<R: std::io::Read>(_: &mut R) -> std::io::Result<Nothing> {
         Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "this trait has no question",
+            "nothing is asked this way",
         ))
     }
 }

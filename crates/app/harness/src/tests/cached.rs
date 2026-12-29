@@ -1,15 +1,16 @@
 //! What one conversation's calls on the Codex surface share for its provider's prompt cache: the
 //! conversation's cache key, and every byte of the call before as the head of the next.
-use model_wire::{Block, codex};
+use model_wire::Block;
 use serde_json::{Value, json};
 
 use super::accounts::{
     answer_headers, configured_as, model_read_on, offered_on, replied, turn_open,
 };
 use super::*;
+use crate::as_sent::to_openai;
 
 const GPT: &str = "gpt-test";
-const SERVICE: &str = codex::PROVIDER;
+const SERVICE: &str = openai::PROVIDER;
 
 fn codex_wired(world: &World) {
     holds_account(&world.chain, SERVICE, ACCOUNT, false);
@@ -19,7 +20,7 @@ fn codex_wired(world: &World) {
 fn sent_to_codex(chain: &MockChain, row: &Called) -> Value {
     let asked: model_wire::Request =
         serde_json::from_value(body(chain, row)).expect("a model call is the harness wire");
-    codex::body(&asked)
+    to_openai(&asked)
 }
 
 fn asked_and_answered_by_a(chain: &MockChain, thread: u64, turn: u64) -> Value {
@@ -86,7 +87,7 @@ fn a_codex_conversations_calls_share_its_cache_key_and_each_opens_with_every_byt
     codex_wired(&world);
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
-    model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
+    model_read_on(chain, SERVICE, GPT, openai::PROVIDER);
     chain.at(3, 0);
     let first = asked_and_answered_by_a(chain, thread, 1);
     world.mention("m2", "and now?");
@@ -115,7 +116,7 @@ fn a_codex_call_preferring_the_account_that_answered_sends_that_accounts_sealed_
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
-    model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
+    model_read_on(chain, SERVICE, GPT, openai::PROVIDER);
     chain.at(3, 0);
     asked_and_answered_by_a(chain, thread, 1);
     world.mention("m2", "and now?");
@@ -140,7 +141,7 @@ fn a_codex_call_refitted_unpinned_sends_no_sealed_reasoning() {
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
-    model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
+    model_read_on(chain, SERVICE, GPT, openai::PROVIDER);
     chain.at(3, 0);
     asked_and_answered_by_a(chain, thread, 1);
     world.mention("m2", "and now?");
@@ -154,7 +155,7 @@ fn a_codex_call_refitted_unpinned_sends_no_sealed_reasoning() {
     };
     assert_eq!(asked.target, pinned);
     asked.target = model_wire::Target::Unpinned;
-    let refitted = codex::body(&asked);
+    let refitted = to_openai(&asked);
     let input = refitted["input"]
         .as_array()
         .expect("a Codex body has its input");

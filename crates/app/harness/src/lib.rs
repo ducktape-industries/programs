@@ -4,6 +4,8 @@
 mod agents;
 mod answering;
 mod apart;
+#[cfg(test)]
+mod as_sent;
 mod askable;
 mod asked_with;
 mod at_work;
@@ -50,6 +52,7 @@ mod listening;
 mod messages;
 mod meter;
 mod model_change;
+mod model_program;
 mod models;
 mod moments;
 mod moved_pictures;

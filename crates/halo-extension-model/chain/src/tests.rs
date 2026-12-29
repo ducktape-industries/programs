@@ -15,9 +15,11 @@ use ::identity;
 
 use crate::*;
 
+mod adapted;
 mod availability;
 mod by_ops;
 mod by_trait;
+mod callers;
 mod feeds;
 mod lapses;
 mod panels;
@@ -38,6 +40,7 @@ const HARNESS: &str = "harness";
 enum Fake {
     Call(Op),
     Raw(Vec<u8>),
+    As(AccountNumber, Op),
 }
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
@@ -59,11 +62,11 @@ impl Program for Caller {
 
 impl Awaiting for Caller {
     async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
-        let op = match fake {
-            Fake::Call(op) => abi::encode(&op),
-            Fake::Raw(op) => op,
+        let answer = match fake {
+            Fake::Call(op) => ctx.call_raw(PROGRAM, abi::encode(&op)).await,
+            Fake::Raw(op) => ctx.call_raw(PROGRAM, op).await,
+            Fake::As(agent, op) => ctx.call_raw_as(agent, PROGRAM, abi::encode(&op)).await,
         };
-        let answer = ctx.call_raw(PROGRAM, op).await;
         let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
         answers.push(answer);
         ANSWERS.put(&ctx, &answers);
@@ -92,6 +95,12 @@ fn chain_with(params: Vec<u8>) -> MockChain {
 
 fn founded_on(roles: abi::Roles, params: Vec<u8>) -> MockChain {
     let mut chain = MockChain::founded(roles);
+    seated(&mut chain);
+    founded_with(&chain, params, &[]);
+    chain
+}
+
+fn seated(chain: &mut MockChain) {
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -101,13 +110,19 @@ fn founded_on(roles: abi::Roles, params: Vec<u8>) -> MockChain {
     chain.seat_awaiting::<Model>(PROGRAM);
     chain.seat_awaiting::<Caller>(HARNESS);
     chain.seat_awaiting::<Caller>(STRANGER);
+    chain.seat::<model_adapter_anthropic::ModelAdapterAnthropic>(model_adapter_anthropic::PROGRAM);
+    chain.seat::<model_adapter_google::ModelAdapterGoogle>(model_adapter_google::PROGRAM);
+    chain.seat::<model_adapter_openai::ModelAdapterOpenai>(model_adapter_openai::PROGRAM);
+    chain.seat::<Programs>(programs::PROGRAM);
     chain
         .init(halo::PROGRAM, &halo::Genesis::default())
         .unwrap();
-    let owner = user(&chain, OWNER_KEY, "Owner");
-    let other = user(&chain, OTHER_KEY, "Other");
-    chain.seat::<Programs>(programs::PROGRAM);
-    holding(&chain, params);
+}
+
+fn founded_with(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
+    let owner = user(chain, OWNER_KEY, "Owner");
+    let other = user(chain, OTHER_KEY, "Other");
+    holding(chain, params, others);
     let nodes = [
         (NODE, owner, OWNER_KEY),
         (OTHER, owner, OWNER_KEY),
@@ -131,9 +146,8 @@ fn founded_on(roles: abi::Roles, params: Vec<u8>) -> MockChain {
         chain
             .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &attach)
             .unwrap();
-        placed_by_the_vote(&chain, &node);
+        placed_by_the_vote(chain, &node);
     }
-    chain
 }
 
 fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
@@ -176,14 +190,23 @@ fn code() -> Vec<u8> {
     code
 }
 
-fn holding(chain: &MockChain, params: Vec<u8>) {
+fn holding(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
     let entry = |program: &str, params: Vec<u8>| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code()).unwrap(),
         params,
     };
+    let mut programs = vec![entry(PROGRAM, params)];
+    let always = [
+        "valset",
+        model_adapter_anthropic::PROGRAM,
+        model_adapter_google::PROGRAM,
+        model_adapter_openai::PROGRAM,
+    ];
+    let rest = always.iter().chain(others);
+    programs.extend(rest.map(|program| entry(program, Vec::new())));
     let genesis = Genesis {
-        programs: vec![entry(PROGRAM, params), entry("valset", Vec::new())],
+        programs,
         blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
@@ -194,6 +217,7 @@ fn holding(chain: &MockChain, params: Vec<u8>) {
 }
 
 const BASE: &str = "https://api.anthropic.com";
+const GOOGLE: &str = "https://generativelanguage.googleapis.com";
 
 fn ask(chain: &MockChain, from: &str, prefer: Option<&str>) {
     asked(chain, from, prefer, Delivery::Whole, None);
@@ -1837,6 +1861,8 @@ fn op_variants_only_append() {
             "AskLogin",
             "ReportLogin",
             "OpenLanes",
+            "Join",
+            "Adapt",
         ]
     );
 }
@@ -1881,6 +1907,8 @@ fn query_and_reply_variants_only_append() {
         "SignIn",
         "InShort",
         "HowManyWait",
+        "Adapters",
+        "AdapterOf",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -2165,7 +2193,7 @@ fn anyone_opens_models_own_lanes_and_asking_again_leaves_them_listed() {
 #[test]
 fn an_image_call_goes_only_to_a_provider_that_draws() {
     let chain = chain();
-    let add = |node: [u8; 32], provider: Provider, base: &str| {
+    let add = |node: [u8; 32], provider: &str, base: &str| {
         let add = Op::Add {
             node: node.to_vec(),
             name: "team".into(),
@@ -2176,11 +2204,11 @@ fn an_image_call_goes_only_to_a_provider_that_draws() {
         chain
             .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
             .unwrap();
-        took(&chain, node, provider.word(), "team", State::Ready).unwrap();
+        took(&chain, node, provider, "team", State::Ready).unwrap();
     };
-    let drawing = |provider: Provider| {
+    let drawing = |provider: &str| {
         let ask = Query::AvailabilityFor {
-            provider: provider.word().into(),
+            provider: provider.into(),
             capability: Capability::Image,
             usage: UsageCheck::Known,
         };
@@ -2189,8 +2217,8 @@ fn an_image_call_goes_only_to_a_provider_that_draws() {
         };
         availability
     };
-    let ask_image = |provider: Provider| Op::RequestFor {
-        provider: provider.word().into(),
+    let ask_image = |provider: &str| Op::RequestFor {
+        provider: provider.into(),
         capability: Capability::Image,
         head: Head {
             method: Method::Post,
@@ -2200,25 +2228,25 @@ fn an_image_call_goes_only_to_a_provider_that_draws() {
         body: Vec::new(),
         delivery: Delivery::Whole,
     };
-    add(NODE, Provider::Anthropic, BASE);
-    let undrawn = drawing(Provider::Anthropic);
+    add(NODE, "anthropic", BASE);
+    let undrawn = drawing("anthropic");
     assert!(matches!(undrawn, Availability::Unavailable(_)));
     chain
         .submit(
             Origin::Signed(OWNER_KEY.to_vec()),
             HARNESS,
-            &Fake::Call(ask_image(Provider::Anthropic)),
+            &Fake::Call(ask_image("anthropic")),
         )
         .unwrap();
     assert!(answers(&chain, HARNESS).last().unwrap().is_err());
 
-    add(OTHER, Provider::Google, model_wire::google::BASE);
-    assert_eq!(drawing(Provider::Google), Availability::Available(1));
+    add(OTHER, "google", GOOGLE);
+    assert_eq!(drawing("google"), Availability::Available(1));
     chain
         .submit(
             Origin::Signed(OWNER_KEY.to_vec()),
             HARNESS,
-            &Fake::Call(ask_image(Provider::Google)),
+            &Fake::Call(ask_image("google")),
         )
         .unwrap();
     assert_eq!(pending(&chain, OTHER), [(1, "team".to_owned())]);
@@ -2227,11 +2255,11 @@ fn an_image_call_goes_only_to_a_provider_that_draws() {
 #[test]
 fn a_page_of_waiting_image_calls_leaves_a_plain_call_its_turn_in_the_same_sweep() {
     let chain = chain();
-    let provider = model_wire::google::PROVIDER;
+    let provider = "google";
     let add = Op::Add {
         node: NODE.to_vec(),
         name: "team".into(),
-        base: model_wire::google::BASE.into(),
+        base: GOOGLE.into(),
         kind: Kind::Key,
         sealed: b"sealed".to_vec(),
     };
@@ -2282,111 +2310,6 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     assert_eq!(held[0].name, "fabric");
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     assert!(USED.all(&ctx).unwrap().is_empty());
-}
-
-#[test]
-fn an_upgrade_lets_go_of_a_google_login_and_keeps_a_google_key() {
-    let chain = chain();
-    for (name, kind) in [("ultra", Kind::Grant), ("studio", Kind::Key)] {
-        let add = Op::Add {
-            node: NODE.to_vec(),
-            name: name.into(),
-            base: model_wire::google::BASE.into(),
-            kind,
-            sealed: b"sealed".to_vec(),
-        };
-        chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
-            .unwrap();
-        took(
-            &chain,
-            NODE,
-            model_wire::google::PROVIDER,
-            name,
-            State::Ready,
-        )
-        .unwrap();
-    }
-    moves::walked(
-        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
-        crate::upgrade::MOVES,
-    );
-    let held = held(&chain);
-    assert_eq!(held.len(), 1);
-    assert_eq!(held[0].name, "studio");
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let login = (model_wire::google::PROVIDER.to_owned(), "ultra".to_owned());
-    assert!(
-        !ON_NODE.has(&ctx, &(NODE.to_vec(), login)),
-        "its node forgets what it no longer lists"
-    );
-}
-
-#[test]
-fn an_upgrade_lets_go_of_an_account_no_adapter_answers() {
-    let chain = chain();
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let gone = ("gone".to_owned(), "plan".to_owned());
-    let kept = Kept {
-        node: NODE.to_vec(),
-        base: "https://gone.example".into(),
-        kind: Kind::Grant,
-        owner: account_of(&chain, OWNER_KEY),
-        state: State::Ready,
-    };
-    ACCOUNTS.put(&ctx, &gone, &kept);
-    ON_NODE.insert(&ctx, &(NODE.to_vec(), gone.clone()));
-    say(&chain, OWNER_KEY, NODE, "stays");
-    moves::walked(
-        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
-        crate::upgrade::MOVES,
-    );
-    let held = held(&chain);
-    assert_eq!(held.len(), 1);
-    assert_eq!(held[0].name, "stays");
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    assert!(!ON_NODE.has(&ctx, &(NODE.to_vec(), gone)));
-}
-
-#[test]
-fn a_call_that_waited_for_a_google_login_ends_after_the_upgrade_lets_the_login_go() {
-    let chain = chain();
-    let provider = model_wire::google::PROVIDER;
-    let add = Op::Add {
-        node: NODE.to_vec(),
-        name: "ultra".into(),
-        base: model_wire::google::BASE.into(),
-        kind: Kind::Grant,
-        sealed: b"sealed".to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
-        .unwrap();
-    request_of(&chain, HARNESS, provider, None, Delivery::Whole, None);
-    assert_eq!(queued(&chain), [1], "the login is being checked");
-    let anyone = || Origin::Signed(OTHER_KEY.to_vec());
-    for _ in crate::upgrade::MOVES {
-        chain.submit(anyone(), PROGRAM, &Op::CarryOn).unwrap();
-    }
-    assert!(held(&chain).is_empty());
-    let sweep = Op::Unroutable {
-        provider: provider.into(),
-    };
-    let asked = ::scheduler::Query::Due {
-        height: chain.env(PROGRAM).height + 1,
-        after: None,
-        limit: None,
-    };
-    let ::scheduler::Reply::Due { entries, .. } =
-        chain.query(::scheduler::PROGRAM, &asked).unwrap()
-    else {
-        panic!("the scheduler answers what is due");
-    };
-    let booked = |entry: &::scheduler::Entry| entry.payload == abi::encode(&sweep);
-    assert!(entries.iter().any(booked), "{entries:?}");
-    chain.submit(anyone(), PROGRAM, &sweep).unwrap();
-    assert!(queued(&chain).is_empty());
-    assert_eq!(answers(&chain, HARNESS).len(), 1);
 }
 
 #[test]

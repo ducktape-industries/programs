@@ -630,23 +630,14 @@ pub(crate) async fn stepped(host: Host, step: Step) -> Result<Stepped, String> {
         Step::Make { given, to, label } => (given, to, label),
     };
     let (base, kind, sealed) = made(&host, &given, &to).await?;
-    let (node, name) = (to.node, to.name);
-    Ok(Stepped::Made(match label {
-        Some(label) => model_contract::Op::Register {
-            node,
-            name,
-            base,
-            kind,
-            sealed,
-            label,
-        },
-        None => model_contract::Op::Add {
-            node,
-            name,
-            base,
-            kind,
-            sealed,
-        },
+    Ok(Stepped::Made(model_contract::Op::Join {
+        provider: to.provider,
+        node: to.node,
+        name: to.name,
+        base,
+        kind,
+        sealed,
+        label,
     }))
 }
 

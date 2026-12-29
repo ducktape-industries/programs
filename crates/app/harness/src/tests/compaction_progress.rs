@@ -250,7 +250,7 @@ fn summary(text: &str) -> Vec<u8> {
         usage: None,
         text: text.into(),
         sealed: None,
-        lane: model_wire::Lane::of(model_wire::anthropic::PROVIDER, MODEL),
+        lane: model_wire::Lane::of(anthropic::PROVIDER, MODEL),
         tokens: 5,
     }))
     .unwrap()

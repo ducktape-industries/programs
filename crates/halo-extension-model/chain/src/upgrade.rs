@@ -31,10 +31,6 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &[crate::UNHEARD.prefix()], after, PAGE))
     })
     .out_of(&[crate::UNHEARD.prefix()]),
-    Move::new("google logins", |ctx, _| crate::google_logins_gone(ctx)),
-    Move::new("accounts no adapter answers", |ctx, after| {
-        crate::unanswering_gone(ctx, after, PAGE)
-    }),
     Move::new("sign-ins that went by ops", signed_in_by_ops_gone).out_of(BY_OPS),
     Move::new("number of the last report let go", |ctx, after| {
         Ok(moves::clear(ctx, &["reports"], after, 1))

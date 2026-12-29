@@ -7,18 +7,19 @@ license.workspace = true
 # What a model call asks, which account a node's owner says it holds, and what the model placements answer.
 [dependencies]
 abi = { workspace = true }
+base64 = { workspace = true }
 borsh = { workspace = true }
 # a sign-in's credential sealed to the node that makes the account
 delivery = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # what a request may need of a provider, which its askers say in the trait's words
 model-trait = { path = "../../traits/model" }
-# a usage window's name from its length, as the provider's wire tells it
-model-wire = { path = "../../lib/model-wire" }
+# a usage window's name from its length, as the program that adapts a provider tells it
+model-adapter-trait = { path = "../../traits/model-adapter" }
 # what a phone's home screen shows of the accounts
 notifier-trait = { path = "../../traits/notifier" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
 seal = { path = "../../lib/seal" }
-serde_json = { workspace = true }
+sha2 = { workspace = true }
 store = { path = "../../sdk/store" }

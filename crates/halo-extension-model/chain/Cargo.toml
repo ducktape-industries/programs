@@ -20,6 +20,8 @@ halo-queue = { path = "../../lib/halo-queue" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+# what model asks the program that calls a provider
+model-adapter-trait = { path = "../../traits/model-adapter" }
 model-trait = { path = "../../traits/model" }
 model-wire = { path = "../../lib/model-wire" }
 # an upgrade brings the rows earlier builds kept to what this one reads
@@ -48,6 +50,11 @@ awaits = { path = "../../system/awaits" }
 ducklink = { workspace = true }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+# the programs the tests have call each provider
+model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
+model-adapter-google = { path = "../../app/model-adapter-google" }
+model-adapter-llamacpp = { path = "../../app/model-adapter-llamacpp" }
+model-adapter-openai = { path = "../../app/model-adapter-openai" }
 notifications-contract = { path = "../../app/attribution/contract" }
 programs = { path = "../../system/programs" }
 scheduler = { path = "../../system/scheduler" }

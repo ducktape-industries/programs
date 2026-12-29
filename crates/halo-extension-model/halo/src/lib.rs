@@ -2,6 +2,7 @@
 //! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
 //! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
 mod accounts;
+mod adapting;
 mod answer;
 mod hearing;
 mod hosted;
@@ -11,6 +12,7 @@ mod named;
 mod opening;
 mod reply;
 mod sealed;
+mod sending;
 mod sign_in;
 mod speaking;
 mod taking;
@@ -184,7 +186,7 @@ impl Awaiting for ModelHalo {
                 ..
             } => {
                 let placement = hosted::placement(&ctx).await?;
-                opening::given(&ctx, &placement.node).await
+                opening::given(&ctx, &placement).await
             }
             Event::Changed {
                 id: usage::FOLLOWED,
@@ -231,6 +233,8 @@ impl Awaiting for ModelHalo {
     }
 }
 
+#[cfg(test)]
+mod adapters_here;
 #[cfg(test)]
 mod answering_tests;
 #[cfg(test)]

@@ -1,0 +1,88 @@
+{
+  "declaration": "Interface<Nothing, (), (), Returns<Nothing>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Interface<Nothing, (), (), Returns<Nothing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Nothing"
+              ],
+              [
+                "query",
+                "()"
+              ],
+              [
+                "reply",
+                "()"
+              ],
+              [
+                "returns",
+                "Returns<Nothing>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Returns<Nothing>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              533999076270068354,
+              "model-adapter",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ]
+  ]
+}

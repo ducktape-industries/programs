@@ -4,6 +4,7 @@
 #[macro_use(say)]
 extern crate design as _;
 
+mod adapters;
 mod attempts;
 mod by_trait;
 mod feeds;
@@ -29,8 +30,10 @@ use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
     decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use abi::AccountNumber;
 use abi::open::Open;
-use abi::role::halo::{Capability as Grant, MAX_PAGE};
+use abi::role::halo::{Capability as Grant, MAX_PAGE, PlacementId};
+use adapters::Off;
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
 use awaits_contract::Several;
@@ -39,14 +42,13 @@ pub use contract::*;
 use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
 use model_trait::Answering;
-use model_wire::adapt::Provider;
 use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
 pub use renewals::{RENEWALS, is_under_way};
 use scheduler_contract::{Schedule, run_apart};
 pub use status::{Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use store::glance::{Glance, GlanceMark};
 use store::{Item, KeyCodec, Map, Set};
 
@@ -75,6 +77,10 @@ pub struct Kept {
 impl Kept {
     pub fn owner(&self) -> u64 {
         self.owner
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
     }
 
     pub fn kind(&self) -> Kind {
@@ -129,6 +135,7 @@ pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
 pub const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
 const RETURNED_FOR: Set<(String, u8, String, u64)> = Set::new("returned_for/");
 const REQUIREMENTS: Map<u64, Capability> = Map::new("requirements/");
+const ASKERS: Map<u64, AccountNumber> = Map::new("askers/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct LastRead {
@@ -213,6 +220,7 @@ const OWN: &[Table] = &[
     ARRIVED_FOR.table(),
     RETURNED_FOR.table(),
     REQUIREMENTS.table(),
+    ASKERS.table(),
     OPENER.table(),
     OWNERS.table(),
     RENEWALS.table(),
@@ -221,6 +229,7 @@ const OWN: &[Table] = &[
     UNSENT.table(),
     UNREACHED.table(),
     told::TOLD.table(),
+    adapters::CHOSEN.table(),
 ];
 
 impl Program for Model {
@@ -285,6 +294,7 @@ impl Program for Model {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
+        adapters::every_account_is_called(ctx)?;
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         halo_queue::counts_anew(ctx);
         open_lanes(ctx)?;
@@ -335,12 +345,15 @@ impl Program for Model {
     LinkGlances(ctx, ask::LinkGlances(asked)) => {
         store::glance::answer(ctx, asked, |path| glance(ctx, path))
     },
-    SignIn(_ctx, request) => Ok(ways::opening(
+    SignIn(ctx, request) => ways::opening(
+        ctx,
         &request.provider,
         &request.way,
         &request.challenge,
         &request.state,
-    )),
+    ),
+    Adapters(ctx, request) => adapters::listed(ctx, &request.page),
+    AdapterOf(ctx, request) => adapters::asked_as(ctx, &request.provider),
     WaysHanded(ctx, _) => Ok(PageResponse {
         height: ctx.env().height,
         items: Vec::new(),
@@ -379,15 +392,16 @@ impl Awaiting for Model {
                 kind,
                 sealed,
             } => {
+                let provider = adapters::provider_at(&ctx, &base)?;
                 let one = Addition {
                     name,
-                    base: base.clone(),
+                    base,
                     kind,
                     sealed,
                     allow_failure: false,
                 };
-                register(&ctx, node, [one], Existing::Replace)?;
-                unroutable(&ctx, provider_of(&base)?).await
+                register(&ctx, node, [one], Some(&provider), Existing::Replace)?;
+                unroutable(&ctx, &provider).await
             }
             Op::Register {
                 node,
@@ -404,12 +418,38 @@ impl Awaiting for Model {
                     sealed,
                     allow_failure: false,
                 };
-                register(&ctx, node, [addition], Existing::Reject(&label)).map(drop)
+                register(&ctx, node, [addition], None, Existing::Reject(&label)).map(drop)
+            }
+            Op::Join {
+                provider,
+                node,
+                name,
+                base,
+                kind,
+                sealed,
+                label,
+            } => {
+                let one = Addition {
+                    name,
+                    base,
+                    kind,
+                    sealed,
+                    allow_failure: false,
+                };
+                let existing = label.as_deref().map_or(Existing::Replace, Existing::Reject);
+                register(&ctx, node, [one], Some(&provider), existing)?;
+                unroutable(&ctx, &provider).await
+            }
+            Op::Adapt { provider, chosen } => {
+                let what = format!("what calls {provider} is chosen");
+                by_an_owner(&ctx, &what)?;
+                adapters::turned_on(&ctx, &provider, chosen)?;
+                unroutable(&ctx, &provider).await
             }
             Op::Label { account, label } => status::rename(&ctx, account, &label),
             Op::OpenLanes => open_lanes(&ctx),
             Op::AddMany { node, accounts } => {
-                let results = register(&ctx, node, accounts, Existing::Keep)?;
+                let results = register(&ctx, node, accounts, None, Existing::Keep)?;
                 ctx.set_return_data(abi::encode(&results));
                 Ok(())
             }
@@ -568,15 +608,6 @@ fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-fn provider_of(base: &str) -> Result<&'static str, Error> {
-    Provider::serving(base).map(Provider::word).ok_or_else(|| {
-        let hosts = Provider::hosts().join(", ");
-        invalid(format!(
-            "{base} is no provider's: an account calls one of {hosts}"
-        ))
-    })
-}
-
 #[derive(Clone, Copy)]
 enum Existing<'a> {
     Replace,
@@ -597,6 +628,7 @@ fn register(
     ctx: &ExecCtx,
     node: Vec<u8>,
     accounts: impl IntoIterator<Item = Addition>,
+    provider: Option<&str>,
     existing: Existing<'_>,
 ) -> Result<Vec<Registration>, Error> {
     if halo_queue::placed_on(ctx, &node)?.is_none() {
@@ -612,14 +644,14 @@ fn register(
     let mut results = Vec::new();
     let mut added = Vec::new();
     for account in accounts {
-        let provider = match account_provider(&account) {
+        let provider = match account_provider(ctx, &account, provider, &node) {
             Ok(provider) => provider,
             Err(error) => {
                 results.push(rejection(account.allow_failure, error)?);
                 continue;
             }
         };
-        let key = (provider.to_owned(), account.name);
+        let key = (provider.clone(), account.name);
         match ACCOUNTS.get(ctx, &key)? {
             Some(kept) if kept.owner != sender => {
                 let error = already_exists(format!(
@@ -648,10 +680,10 @@ fn register(
                 WAITING.remove(ctx, &(kept.node, key.clone()));
             }
             None => {
-                let order = match orders.entry(provider) {
+                let order = match orders.entry(provider.clone()) {
                     std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                     std::collections::btree_map::Entry::Vacant(entry) => {
-                        entry.insert(names(&ordered(ctx, provider)?))
+                        entry.insert(names(&ordered(ctx, &provider)?))
                     }
                 };
                 if order.len() >= MAX_PAGE as usize {
@@ -689,7 +721,7 @@ fn register(
         results.push(Registration::Added);
     }
     for (provider, order) in orders {
-        put_order(ctx, provider, &order);
+        put_order(ctx, &provider, &order);
     }
     CHECKED_FOR.ending(ctx, &added, None)?;
     Ok(results)
@@ -723,14 +755,24 @@ fn rejection(allow_failure: bool, error: Error) -> Result<Registration, Error> {
     Err(error)
 }
 
-fn account_provider(account: &Addition) -> Result<&'static str, Error> {
+fn account_provider(
+    ctx: &ExecCtx,
+    account: &Addition,
+    named: Option<&str>,
+    node: &[u8],
+) -> Result<String, Error> {
     if account.name.is_empty() {
         return Err(invalid("an account names itself"));
     }
-    if account.sealed.is_empty() {
+    if account.sealed.is_empty() && account.kind != Kind::None {
         return Err(invalid("an account comes sealed to the node that holds it"));
     }
-    provider_of(&account.base)
+    let provider = match named {
+        Some(provider) => provider.to_owned(),
+        None => adapters::provider_at(ctx, &account.base)?,
+    };
+    adapters::calls(ctx, &provider, &account.base, node)?;
+    Ok(provider)
 }
 
 fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
@@ -747,42 +789,6 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
         )));
     }
     let_go(ctx, key, kept)
-}
-
-/// Google lets no login it gave another program answer turns on a plan, so the accounts an earlier
-/// build signed in that way go, and the node that kept each forgets it as it does a removed one. The
-/// calls that waited for one go on to another account, or end where none is left.
-pub(crate) fn google_logins_gone(ctx: &ExecCtx) -> Result<Option<Vec<u8>>, Error> {
-    let provider = Provider::Google.word();
-    let mut logins = ordered(ctx, provider)?;
-    logins.retain(|(_, kept)| kept.kind == Kind::Grant);
-    if logins.is_empty() {
-        return Ok(None);
-    }
-    for (key, kept) in logins {
-        let_go(ctx, key, kept)?;
-    }
-    let sweep = Op::Unroutable {
-        provider: provider.to_owned(),
-    };
-    run_apart(ctx, ctx.env().program.clone(), abi::encode(&sweep));
-    Ok(None)
-}
-
-/// The accounts of a provider model has no adapter for go: an earlier build signed them in by running a
-/// program of their provider's, and nothing here can use one.
-pub(crate) fn unanswering_gone(
-    ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<Option<Vec<u8>>, Error> {
-    let batch = ACCOUNTS.batch(ctx, after.as_deref(), limit)?;
-    for (key, kept) in batch.rows {
-        if Provider::named(&key.0).is_none() {
-            let_go(ctx, key, kept)?;
-        }
-    }
-    Ok(batch.next)
 }
 
 fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
@@ -817,17 +823,19 @@ fn may_order(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
     if ACCOUNTS.get(ctx, key)?.is_none() {
         return Err(status::unknown(key));
     }
+    by_an_owner(ctx, &format!("{} account {} is moved", key.0, key.1))
+}
+
+fn by_an_owner(ctx: &ExecCtx, what: &str) -> Result<(), Error> {
     let Some(group) = ownership_contract::network_owners_or(ctx, &OWNERS)? else {
-        return Err(wrong_state(
-            "no owners group is named: ownership's NameOwners names the network's, whose members order model's accounts",
-        ));
+        return Err(wrong_state(format!(
+            "no owners group is named, by a member of which {what}: ownership's NameOwners names the network's"
+        )));
     };
     let sender = ctx.sender_account()?;
     if !ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), sender)? {
         return Err(unauthorized(format!(
-            "{} account {} is moved by a member of owners group {group} alone. {}",
-            key.0,
-            key.1,
+            "{what} by a member of owners group {group} alone. {}",
             ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
         )));
     }
@@ -948,7 +956,7 @@ pub(crate) fn accounts_moved(
 }
 
 fn moved_into_the_pool(ctx: &ExecCtx, old: Key, before: Before) -> Result<(), Error> {
-    let key = (provider_of(&before.base)?.to_owned(), old.1.clone());
+    let key = (adapters::provider_at(ctx, &before.base)?, old.1.clone());
     if ACCOUNTS.get(ctx, &key)?.is_some() {
         return Err(already_exists(format!(
             "{} account {} would move to {} account {}, which is another's: one of them is removed first",
@@ -1018,7 +1026,29 @@ fn put_order(ctx: &ExecCtx, provider: &str, order: &[String]) {
     }
 }
 
-type Destination = (Key, Vec<u8>);
+/// An account a call may go to, and the slot of its computer, whose terms say whose calls it takes.
+#[derive(Clone)]
+struct Destination {
+    key: Key,
+    node: Vec<u8>,
+    slot: PlacementId,
+}
+
+impl Destination {
+    fn first<'a>(
+        ctx: &QueryCtx,
+        mut among: impl Iterator<Item = &'a Self>,
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<Self>, Error> {
+        among
+            .find_map(|to| match halo_queue::takes(ctx, to.slot, &[], asker) {
+                Ok(false) => None,
+                Ok(true) => Some(Ok(to.clone())),
+                Err(broken) => Some(Err(broken)),
+            })
+            .transpose()
+    }
+}
 
 enum Purpose<'a> {
     Route,
@@ -1040,29 +1070,52 @@ struct Destinations {
     unlimited: Vec<Destination>,
     passed_over: Vec<String>,
     count: u64,
-    soonest: Option<(u64, Destination)>,
+    limited: Vec<(u64, Destination)>,
     waiting: bool,
     checking: bool,
     needs_usage: bool,
     unavailable: Option<String>,
     out: Vec<(Key, Kept)>,
-    registered: bool,
+    slots: BTreeSet<PlacementId>,
+    without_a_slot: bool,
 }
 
 impl Destinations {
     fn routable(&self) -> u64 {
-        self.count.max(u64::from(self.soonest.is_some()))
+        self.count.max(u64::from(!self.limited.is_empty()))
     }
 
-    fn takes_calls(&self) -> bool {
-        self.registered
+    fn settles_arrived(&self) -> bool {
+        let takes_none = self.slots.is_empty() && !self.without_a_slot;
+        takes_none || !self.unlimited.is_empty() || !self.limited.is_empty()
+    }
+
+    fn never_takes(
+        &self,
+        ctx: &QueryCtx,
+        provider: &str,
+        need: Option<Capability>,
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<Error>, Error> {
+        if self.without_a_slot {
+            return Ok(None);
+        }
+        if self.slots.is_empty() {
+            return Ok(Some(not_found(none_ready_for(provider, need))));
+        }
+        for slot in &self.slots {
+            if halo_queue::takes(ctx, *slot, &[], asker)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(unauthorized(none_open_to(provider, asker))))
     }
 
     fn answering(self) -> Answering {
         if self.count != 0 {
             return Answering::Now(self.count);
         }
-        if self.waiting || self.soonest.is_some() {
+        if self.waiting || !self.limited.is_empty() {
             return Answering::Later;
         }
         self.unavailable.map_or(Answering::Never, Answering::Held)
@@ -1078,8 +1131,8 @@ impl Destinations {
         if self.needs_usage {
             return Availability::NeedsUsage { after };
         }
-        if let Some((reset, _)) = self.soonest {
-            let until = (reset != u64::MAX).then_some(reset);
+        if let Some((reset, _)) = self.limited.first() {
+            let until = (*reset != u64::MAX).then_some(*reset);
             return Availability::Limited { until };
         }
         match self.unavailable {
@@ -1143,29 +1196,40 @@ impl Destinations {
             self.count += 1;
             return;
         };
-        self.pass_over(&destination.0);
-        let earlier = self.soonest.as_ref().is_none_or(|(best, _)| until < *best);
-        if earlier {
-            self.soonest = Some((until, destination));
-        }
+        self.pass_over(&destination.key);
+        let sooner = self.limited.partition_point(|(other, _)| *other <= until);
+        self.limited.insert(sooner, (until, destination));
     }
 
-    fn taken(&self) -> Option<Destination> {
-        let soonest = self.soonest.as_ref().map(|(_, seat)| seat);
-        self.unlimited.first().or(soonest).cloned()
+    fn taken(
+        &self,
+        ctx: &QueryCtx,
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<Destination>, Error> {
+        let limited = self.limited.iter().map(|(_, to)| to);
+        Destination::first(ctx, self.unlimited.iter().chain(limited), asker)
     }
 
-    fn another(&self, passed: &[String]) -> Option<Destination> {
-        let mut unlimited = self.unlimited.iter();
-        unlimited.find(|(key, _)| !passed.contains(&key.1)).cloned()
+    fn another(
+        &self,
+        ctx: &QueryCtx,
+        passed: &[String],
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<Destination>, Error> {
+        let others = self.unlimited.iter();
+        let others = others.filter(|to| !passed.contains(&to.key.1));
+        Destination::first(ctx, others, asker)
     }
 }
 
-fn supports(provider: &str, need: Option<Capability>) -> bool {
-    match need {
+fn supports(ctx: &QueryCtx, provider: &str, need: Option<Capability>) -> Result<bool, Error> {
+    Ok(match need {
         None => true,
-        Some(Capability::Image) => Provider::named(provider).is_some_and(Provider::draws_images),
-    }
+        Some(Capability::Image) => {
+            let about = adapters::about(ctx, provider)?;
+            about.is_none_or(|about| about.draws_with.is_some())
+        }
+    })
 }
 
 fn destinations(
@@ -1175,33 +1239,38 @@ fn destinations(
     need: Option<Capability>,
 ) -> Result<Destinations, Error> {
     let mut pool = Destinations::default();
-    let mut runs_model: BTreeMap<Vec<u8>, bool> = BTreeMap::new();
+    let mut slots: BTreeMap<Vec<u8>, Option<PlacementId>> = BTreeMap::new();
+    let off = adapters::of(ctx, provider)?.err();
+    let supports = supports(ctx, provider, need)?;
     for (key, kept) in ordered(ctx, provider)? {
         if !purpose.wants(&key) {
             continue;
         }
-        if !supports(provider, need) {
+        if !supports {
             pool.unavailable
                 .get_or_insert_with(|| none_ready_for(provider, need));
             continue;
         }
-        pool.registered = true;
-        let runs = match runs_model.get(&kept.node) {
-            Some(runs) => *runs,
+        let slot = match slots.get(&kept.node) {
+            Some(slot) => *slot,
             None => {
-                let runs = halo_queue::placed_on(ctx, &kept.node)?.is_some();
-                runs_model.insert(kept.node.clone(), runs);
-                runs
+                let slot = halo_queue::placed_on(ctx, &kept.node)?.map(|placed| placed.id);
+                slots.insert(kept.node.clone(), slot);
+                slot
             }
         };
-        let state = stands(ctx, &key, &kept, runs)?;
-        match state {
-            State::Failed(_) | State::Lapsed(_) => pool.leave_out(key, Kept { state, ..kept }),
-            State::Waiting => {
+        pool.slots.extend(slot);
+        pool.without_a_slot |= slot.is_none();
+        let state = stands(ctx, &key, &kept, slot.is_some(), off.clone())?;
+        match (state, slot) {
+            (state @ (State::Failed(_) | State::Lapsed(_)), _) => {
+                pool.leave_out(key, Kept { state, ..kept });
+            }
+            (State::Waiting, _) | (State::Ready, None) => {
                 pool.waiting = true;
                 pool.checking |= kept.state != State::Waiting;
             }
-            State::Ready => {
+            (State::Ready, Some(slot)) => {
                 let window = Window::of(ctx, &key)?;
                 let limit = window
                     .limit(ctx, &key)?
@@ -1215,7 +1284,8 @@ fn destinations(
                 if !usable {
                     continue;
                 }
-                pool.include((key, kept.node), limit);
+                let node = kept.node;
+                pool.include(Destination { key, node, slot }, limit);
             }
         }
     }
@@ -1244,6 +1314,14 @@ fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
     }
 }
 
+fn none_open_to(provider: &str, asker: Option<AccountNumber>) -> String {
+    let whose = match asker {
+        Some(asker) => format!("account {asker}"),
+        None => "one with no account".into(),
+    };
+    format!("no computer that holds an account of {provider} takes the calls of {whose}")
+}
+
 fn none_other_for(provider: &str, need: Option<Capability>, limited: bool) -> String {
     match (need, limited) {
         (None, true) => format!("{LIMITED}: no other {provider} account is unlimited"),
@@ -1264,9 +1342,10 @@ fn another_may_take(
     provider: &str,
     passing: &str,
     need: Option<Capability>,
+    asker: Option<AccountNumber>,
 ) -> Result<bool, Error> {
     let others = destinations(ctx, provider, Purpose::HandOn(passing), need)?;
-    Ok(!others.unlimited.is_empty() || others.checking)
+    Ok(others.checking || others.another(ctx, &[], asker)?.is_some())
 }
 
 async fn requested(
@@ -1277,9 +1356,13 @@ async fn requested(
     body: Vec<abi::BlobId>,
     delivery: Delivery,
 ) -> Result<(), Error> {
+    let asker = ctx.sender_account().ok();
     let pool = routed(ctx, &provider, need)?;
-    if !pool.takes_calls() {
-        return Err(not_found(none_ready_for(&provider, need)));
+    let destination = pool.taken(ctx, asker)?;
+    if destination.is_none()
+        && let Some(why) = pool.never_takes(ctx, &provider, need, asker)?
+    {
+        return Err(why);
     }
     let ask = Ask {
         account: String::new(),
@@ -1291,7 +1374,10 @@ async fn requested(
     if let Some(capability) = need {
         REQUIREMENTS.put(ctx, &id, &capability);
     }
-    match pool.taken() {
+    if let Some(asker) = asker {
+        ASKERS.put(ctx, &id, &asker);
+    }
+    match destination {
         Some(destination) => assigned(ctx, id, ask, destination).await,
         None => {
             enqueue_arrived(ctx, provider, need, id);
@@ -1330,12 +1416,12 @@ fn enqueue_returned(
     }
 }
 
-async fn assigned(ctx: &Ctx, id: u64, ask: Ask, (key, node): Destination) -> Result<(), Error> {
+async fn assigned(ctx: &Ctx, id: u64, ask: Ask, to: Destination) -> Result<(), Error> {
     let taken = Ask {
-        account: key.1,
+        account: to.key.1,
         ..ask
     };
-    halo_queue::assign_untimed_as(ctx, id, node, abi::encode(&taken)).await?;
+    halo_queue::assign_untimed_as(ctx, id, to.node, abi::encode(&taken)).await?;
     attempts::assign(ctx, id, &taken)
 }
 
@@ -1395,43 +1481,92 @@ async fn swept(ctx: &Ctx, provider: &str) -> Result<bool, Error> {
     Ok(changed)
 }
 
-async fn swept_plain(ctx: &Ctx, provider: &str) -> Result<(bool, bool), Error> {
-    let page = u64::from(MAX_PAGE);
-    let pool = routed(ctx, provider, None)?;
-    let prefix = provider.to_owned();
-    let mut arrived_moved = 0;
-    if let Some(destination) = pool.taken() {
-        let arrived = ARRIVED.scan(ctx, ARRIVED.prefix_of(&prefix).limit(page))?;
-        for (_, id) in arrived {
-            arrived_moved += 1;
-            waited(ctx, id, destination.clone()).await?;
-        }
+/// What one sweep settled of the calls that wait: each goes to an account that takes it, ends with
+/// why none ever will, or is left waiting.
+#[derive(Default)]
+struct Sweep {
+    arrived: u64,
+    returned: u64,
+}
+
+impl Sweep {
+    fn is_a_page(&self) -> bool {
+        self.arrived == u64::from(MAX_PAGE)
     }
-    let returned = RETURNED.scan(ctx, RETURNED.prefix_of(&prefix).limit(page))?;
-    let mut returned_over = 0;
-    for key in returned {
-        let passed = attempts::passed(ctx, key.2, &key.1)?;
-        match pool.another(&passed) {
-            Some(destination) => waited(ctx, key.2, destination).await?,
-            None if pool.checking => continue,
+
+    fn told(self) -> (bool, bool) {
+        let page = u64::from(MAX_PAGE);
+        let over = [self.arrived, self.returned];
+        (over != [0; 2], over.contains(&page))
+    }
+
+    async fn arrived(
+        &mut self,
+        ctx: &Ctx,
+        pool: &Destinations,
+        provider: &str,
+        need: Option<Capability>,
+        id: u64,
+    ) -> Result<(), Error> {
+        let asker = ASKERS.get(ctx, &id)?;
+        match pool.taken(ctx, asker)? {
+            Some(destination) => waited(ctx, id, destination).await?,
+            None => match pool.never_takes(ctx, provider, need, asker)? {
+                Some(why) => waited_in_vain(ctx, id, why.message).await?,
+                None => return Ok(()),
+            },
+        }
+        self.arrived += 1;
+        Ok(())
+    }
+
+    async fn returned(
+        &mut self,
+        ctx: &Ctx,
+        pool: &Destinations,
+        provider: &str,
+        need: Option<Capability>,
+        (account, id): (String, u64),
+    ) -> Result<(), Error> {
+        let passed = attempts::passed(ctx, id, &account)?;
+        match pool.another(ctx, &passed, ASKERS.get(ctx, &id)?)? {
+            Some(destination) => waited(ctx, id, destination).await?,
+            None if pool.checking => return Ok(()),
             None => {
-                RETURNED.remove(ctx, &key);
-                let why = none_other_for(provider, None, pool.soonest.is_some());
-                unanswered(ctx, key.2, why).await?;
+                let why = none_other_for(provider, need, !pool.limited.is_empty());
+                waited_in_vain(ctx, id, why).await?;
             }
         }
-        returned_over += 1;
+        self.returned += 1;
+        Ok(())
     }
-    let arrived_failed = match pool.takes_calls() {
-        false => {
-            let all = ARRIVED.prefix_of(&prefix);
-            let why = none_ready_for(provider, None);
-            failed(ctx, ARRIVED, all, |key| key.1, why).await?
+}
+
+async fn waited_in_vain(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
+    if let Some(waiting) = halo_queue::waiting(ctx, id)? {
+        unlisted(ctx, &waiting.ask, id)?;
+    }
+    unanswered(ctx, id, why).await
+}
+
+async fn swept_plain(ctx: &Ctx, provider: &str) -> Result<(bool, bool), Error> {
+    let pool = routed(ctx, provider, None)?;
+    let prefix = provider.to_owned();
+    let mut sweep = Sweep::default();
+    if pool.settles_arrived() {
+        for (_, id) in ARRIVED.scan(ctx, ARRIVED.prefix_of(&prefix))? {
+            if sweep.is_a_page() {
+                break;
+            }
+            sweep.arrived(ctx, &pool, provider, None, id).await?;
         }
-        true => 0,
-    };
-    let over = [arrived_moved, returned_over, arrived_failed];
-    Ok((over != [0; 3], over.contains(&page)))
+    }
+    let page = u64::from(MAX_PAGE);
+    for (_, account, id) in RETURNED.scan(ctx, RETURNED.prefix_of(&prefix).limit(page))? {
+        let call = (account, id);
+        sweep.returned(ctx, &pool, provider, None, call).await?;
+    }
+    Ok(sweep.told())
 }
 
 async fn swept_for(
@@ -1439,63 +1574,30 @@ async fn swept_for(
     provider: &str,
     capability: Capability,
 ) -> Result<(bool, bool), Error> {
-    let page = u64::from(MAX_PAGE);
-    let pool = routed(ctx, provider, Some(capability))?;
+    let need = Some(capability);
+    let pool = routed(ctx, provider, need)?;
     let prefix = (provider.to_owned(), capability as u8);
-    let mut arrived_moved = 0;
-    if let Some(destination) = pool.taken() {
-        let arrived = ARRIVED_FOR.scan(ctx, ARRIVED_FOR.prefix_of(&prefix).limit(page))?;
-        for (_, _, id) in arrived {
-            arrived_moved += 1;
-            waited(ctx, id, destination.clone()).await?;
-        }
-    }
-    let returned = RETURNED_FOR.scan(ctx, RETURNED_FOR.prefix_of(&prefix).limit(page))?;
-    let mut returned_over = 0;
-    for key in returned {
-        let passed = attempts::passed(ctx, key.3, &key.2)?;
-        match pool.another(&passed) {
-            Some(destination) => waited(ctx, key.3, destination).await?,
-            None if pool.checking => continue,
-            None => {
-                RETURNED_FOR.remove(ctx, &key);
-                let why = none_other_for(provider, Some(capability), pool.soonest.is_some());
-                unanswered(ctx, key.3, why).await?;
+    let mut sweep = Sweep::default();
+    if pool.settles_arrived() {
+        for (_, _, id) in ARRIVED_FOR.scan(ctx, ARRIVED_FOR.prefix_of(&prefix))? {
+            if sweep.is_a_page() {
+                break;
             }
+            sweep.arrived(ctx, &pool, provider, need, id).await?;
         }
-        returned_over += 1;
     }
-    let arrived_failed = match pool.takes_calls() {
-        false => {
-            let all = ARRIVED_FOR.prefix_of(&prefix);
-            let why = none_ready_for(provider, Some(capability));
-            failed(ctx, ARRIVED_FOR, all, |key| key.2, why).await?
-        }
-        true => 0,
-    };
-    let over = [arrived_moved, returned_over, arrived_failed];
-    Ok((over != [0; 3], over.contains(&page)))
+    let page = u64::from(MAX_PAGE);
+    let returned = RETURNED_FOR.prefix_of(&prefix).limit(page);
+    for (_, _, account, id) in RETURNED_FOR.scan(ctx, returned)? {
+        let call = (account, id);
+        sweep.returned(ctx, &pool, provider, need, call).await?;
+    }
+    Ok(sweep.told())
 }
 
 async fn unanswered(ctx: &Ctx, call: u64, why: String) -> Result<(), Error> {
     attempts::forgotten(ctx, call);
     halo_queue::fail_queued(ctx, call, why).await
-}
-
-async fn failed<K: KeyCodec>(
-    ctx: &Ctx,
-    index: Set<K>,
-    calls: Range,
-    id: fn(&K) -> u64,
-    why: String,
-) -> Result<u64, Error> {
-    let waiting = index.scan(ctx, calls.limit(u64::from(MAX_PAGE)))?;
-    let count = waiting.len() as u64;
-    for key in waiting {
-        unanswered(ctx, id(&key), why.clone()).await?;
-        index.remove(ctx, &key);
-    }
-    Ok(count)
 }
 
 async fn unroutable_each(ctx: &Ctx, mut providers: Vec<String>) -> Result<(), Error> {
@@ -1532,9 +1634,10 @@ fn count(ctx: &ExecCtx, key: &Key, change: impl FnOnce(&mut Counts)) -> Result<(
 
 async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(), Error> {
     let need = REQUIREMENTS.get(ctx, &id)?;
+    let asker = ASKERS.get(ctx, &id)?;
     let others = destinations(ctx, &ask.provider, Purpose::HandOn(&ask.account), need)?;
     let passed = attempts::passed(ctx, id, &ask.account)?;
-    let next = match (others.another(&passed), others.checking) {
+    let next = match (others.another(ctx, &passed, asker)?, others.checking) {
         (None, false) => {
             attempts::forgotten(ctx, id);
             return halo_queue::answer(ctx, id, Answer::Failed(failing)).await;
@@ -1598,7 +1701,10 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         let need = REQUIREMENTS.get(ctx, &call.id)?;
         let returns = match halo_queue::delivered(ctx, call.id)? {
             true => false,
-            false => another_may_take(ctx, &ask.provider, &ask.account, need)?,
+            false => {
+                let asker = ASKERS.get(ctx, &call.id)?;
+                another_may_take(ctx, &ask.provider, &ask.account, need, asker)?
+            }
         };
         if returns {
             attempts::returned(ctx, call.id)?;
@@ -1615,8 +1721,8 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         left = forgotten(ctx, &node, limit)?;
         ended = true;
     }
-    for provider in Provider::ALL {
-        ended |= swept(ctx, provider.word()).await?;
+    for provider in waited_for(ctx)? {
+        ended |= swept(ctx, &provider).await?;
     }
     if !ended {
         return Err(not_found(format!(
@@ -1624,6 +1730,37 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         )));
     }
     halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+}
+
+/// The providers a call waits for an account of.
+fn waited_for(ctx: &QueryCtx) -> Result<BTreeSet<String>, Error> {
+    let mut providers = first_of_each(ctx, ARRIVED, |(provider, _)| provider)?;
+    providers.extend(first_of_each(ctx, RETURNED, |(provider, _, _)| provider)?);
+    providers.extend(first_of_each(ctx, ARRIVED_FOR, |(provider, _, _)| {
+        provider
+    })?);
+    providers.extend(first_of_each(ctx, RETURNED_FOR, |(provider, _, _, _)| {
+        provider
+    })?);
+    Ok(providers)
+}
+
+/// The provider each key begins with, passing over the rest of a provider's keys once one is read.
+fn first_of_each<K: KeyCodec>(
+    ctx: &QueryCtx,
+    calls: Set<K>,
+    provider_of: fn(K) -> String,
+) -> Result<BTreeSet<String>, Error> {
+    let mut found = BTreeSet::new();
+    let mut rest = Range::prefix(calls.prefix());
+    while let Some(call) = calls.scan(ctx, rest.clone().limit(1))?.pop() {
+        let provider = provider_of(call);
+        let of_this_one = calls.prefix_of(&provider);
+        found.insert(provider);
+        let Some(past) = of_this_one.end else { break };
+        rest = Range::new(past, rest.end);
+    }
+    Ok(found)
 }
 
 fn forgotten(ctx: &ExecCtx, node: &Vec<u8>, limit: u64) -> Result<bool, Error> {
@@ -1671,11 +1808,21 @@ async fn unsent(ctx: &Ctx, id: u64, ask: Ask, why: String) -> Result<(), Error> 
 }
 
 /// How an account stands now, for whoever routes a call by it and whoever reads it: as its row says, unless
-/// its node runs model no more, or its node is still to check it, or its login is being renewed.
-fn stands(ctx: &QueryCtx, key: &Key, kept: &Kept, runs_model: bool) -> Result<State, Error> {
+/// its node runs model no more, or no program here calls its provider (`off`), or its node is still to
+/// check it, or its login is being renewed.
+fn stands(
+    ctx: &QueryCtx,
+    key: &Key,
+    kept: &Kept,
+    runs_model: bool,
+    off: Option<String>,
+) -> Result<State, Error> {
     if !runs_model {
         let name = &key.1;
         let why = format!("The node holding {name} no longer runs model");
+        return Ok(State::Failed(why));
+    }
+    if let Some(why) = off {
         return Ok(State::Failed(why));
     }
     let may_come_back = match &kept.state {
@@ -1689,9 +1836,9 @@ fn stands(ctx: &QueryCtx, key: &Key, kept: &Kept, runs_model: bool) -> Result<St
     })
 }
 
-fn held(ctx: &QueryCtx, key: Key, mut kept: Kept) -> Result<Held, Error> {
+fn held(ctx: &QueryCtx, off: &mut Off, key: Key, mut kept: Kept) -> Result<Held, Error> {
     let runs_model = halo_queue::placed_on(ctx, &kept.node)?.is_some();
-    kept.state = stands(ctx, &key, &kept, runs_model)?;
+    kept.state = stands(ctx, &key, &kept, runs_model, off.why(ctx, &key.0)?)?;
     let limited = Window::of(ctx, &key)?.limit(ctx, &key)?;
     Ok(Held {
         account: account_of(key, kept),
@@ -1713,9 +1860,10 @@ fn account_of((provider, name): Key, kept: Kept) -> Account {
 
 fn accounts(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Held>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
+    let mut off = Off::default();
     ACCOUNTS
         .range(ctx, &page)?
-        .try_map(|(key, kept)| held(ctx, key, kept))
+        .try_map(|(key, kept)| held(ctx, &mut off, key, kept))
 }
 
 fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, Error> {
@@ -1793,9 +1941,10 @@ fn kept(ctx: &QueryCtx, key: &Key) -> Result<Kept, Error> {
 
 fn on_node(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageResponse<Held>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
+    let mut off = Off::default();
     ON_NODE
         .range_of(ctx, &node.to_vec(), &page)?
-        .try_map(|(_, key)| held(ctx, key.clone(), kept(ctx, &key)?))
+        .try_map(|(_, key)| held(ctx, &mut off, key.clone(), kept(ctx, &key)?))
 }
 
 fn answerers(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Vec<u8>>, Error> {
@@ -1928,6 +2077,17 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Say login {} was refused its renewal", account.name),
             Vec::new(),
         ),
+        Op::Join { provider, name, .. } => (format!("Add {provider} account {name}"), Vec::new()),
+        Op::Adapt { provider, chosen } => match chosen {
+            Some(chosen) => (
+                format!("Have {} call {provider}", chosen.program),
+                vec![field("code", Value::Hash(chosen.code.digest().to_vec()))],
+            ),
+            None => (
+                format!("Leave {provider} to the program of model's own publisher"),
+                Vec::new(),
+            ),
+        },
         Op::Unroutable { provider } => (
             format!("Move or fail the waiting {provider} calls"),
             Vec::new(),

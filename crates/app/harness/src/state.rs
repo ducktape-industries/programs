@@ -433,6 +433,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WAIT_WAKES.table(),
     WAKE_WAITS.table(),
     RETRIES.table(),
+    crate::model_program::ELSEWHERE.table(),
     MODEL_FAILURES.table(),
     COMPACTION_GAVE_UP.table(),
     RETRY_SINCE.table(),

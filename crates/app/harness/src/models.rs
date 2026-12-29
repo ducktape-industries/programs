@@ -3,7 +3,6 @@
 //! that changed since the list asked before are written.
 use std::collections::BTreeMap;
 
-use ::program::within::wait;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
 use abi::role::halo::http;
 use model_wire::{LISTED, Offered};
@@ -11,6 +10,7 @@ use pending_trait::Delivery;
 use store::{PageRequest, PageResponse};
 
 use crate::ProviderModel;
+use crate::model_program;
 use crate::state::PROVIDER_MODELS;
 
 pub(crate) fn listed(
@@ -63,7 +63,9 @@ async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
         delivery: Delivery::Whole,
     };
     crate::turns::answerable(ctx, provider).map_err(|error| error.message)?;
-    let answer = wait(ctx, &model_trait::Op::Request(request)).await;
+    let asker = ctx.sender_account().map_err(|error| error.message)?;
+    let program = model_program::of(ctx, provider).map_err(|error| error.message)?;
+    let answer = model_program::asked(ctx, asker, program, request).await;
     let answer = answer.map_err(|error| error.to_string())?;
     let response: http::Response = abi::decode(&answer).map_err(|error| error.to_string())?;
     if response.status != 200 {

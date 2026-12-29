@@ -4,7 +4,6 @@
 //! compaction's summary, and a model's context window from the models endpoint.
 use abi::role::halo::http::Response;
 pub(crate) use harness_contract::{messages_head, messages_model};
-use model_wire::anthropic::{message_content, text_block};
 use serde_json::{Map, Value, json};
 
 use super::{Answered, Beside, Header, Reply, Summarized, Summary};
@@ -16,6 +15,8 @@ use crate::{
     tools,
 };
 
+/// The one provider asked before a conversation kept which one each of its replies came from.
+pub(crate) const PROVIDER: &str = "anthropic";
 pub(crate) const WEB_SEARCH: &str = "web_search_20250305";
 pub(crate) const WEB_FETCH: &str = "web_fetch_20250910";
 pub(crate) const CLOSE: &str = r#"],"stream":true}"#;
@@ -226,6 +227,10 @@ fn result_content(text: &str, looks: &[Look]) -> Value {
     Value::Array(content)
 }
 
+fn text_block(text: &str) -> Option<Value> {
+    (!text.is_empty()).then(|| json!({ "type": "text", "text": text }))
+}
+
 fn said_block(said: &Said) -> Option<Value> {
     match said {
         Said::Text(text) => text_block(text),
@@ -273,7 +278,9 @@ pub(crate) fn message(
         .flat_map(|frame| blocks(frame, beside))
         .partition(|block| block["type"] == "tool_result");
     content.extend(after);
-    let mut content = message_content(content);
+    if content.is_empty() {
+        content.push(json!({ "type": "text", "text": "(nothing)" }));
+    }
     if let (true, Some(Value::Object(block))) = (last, content.last_mut()) {
         block.insert("cache_control".into(), cached());
     }
@@ -293,7 +300,7 @@ pub(crate) fn summary_message(block: &str) -> String {
 }
 
 pub(crate) fn summary_text(text: &str) -> String {
-    let content = message_content(text_block(text).into_iter().collect());
+    let content = json!([{ "type": "text", "text": text }]);
     json!({ "role": "assistant", "content": content }).to_string()
 }
 
@@ -386,7 +393,15 @@ fn counted(usage: &mut Usage, value: &Value) {
 
 pub(crate) fn last_pass(data: &str) -> Option<u64> {
     let event: Value = serde_json::from_str(data).ok()?;
-    model_wire::anthropic::last_pass(&event["usage"])
+    let passes = event["usage"]["iterations"].as_array()?;
+    let pass = passes.iter().rev().find(|pass| pass["type"] == "message")?;
+    let counted = [
+        "input_tokens",
+        "cache_read_input_tokens",
+        "cache_creation_input_tokens",
+        "output_tokens",
+    ];
+    Some(counted.iter().filter_map(|key| pass[*key].as_u64()).sum())
 }
 
 pub(crate) fn stop_details(data: &str) -> Option<String> {
@@ -626,16 +641,50 @@ pub(crate) fn summarized(response: &Response) -> Summarized {
     }
     let turned_down = match response.status {
         200 => json(&response.body).is_ok(),
-        status => {
-            let failure = model_wire::anthropic::refused(status, &[], &response.body, 0);
-            failure.class == model_wire::Class::Refused
-        }
+        400 => blames_the_words(&response.body),
+        _ => false,
     };
     match summary(response) {
         Ok(summary) => Summarized::Summary(summary),
         Err(text) if turned_down => Summarized::Refused(text),
         Err(text) => Summarized::Failed(text),
     }
+}
+
+fn blames_the_words(body: &[u8]) -> bool {
+    let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let said = value["error"]["message"].as_str().unwrap_or_default();
+    let said = said.to_lowercase();
+    let blames = said.starts_with("messages") || said.contains("content filtering policy");
+    value["error"]["type"] == "invalid_request_error" && blames
+}
+
+fn summary_usage(value: &Value) -> Option<Usage> {
+    let count = |usage: &Value, key: &str| usage[key].as_u64();
+    let one = |usage: &Value| {
+        Some(Usage {
+            input: count(usage, "input_tokens")?,
+            output: count(usage, "output_tokens")?,
+            cache_read: count(usage, "cache_read_input_tokens").unwrap_or_default(),
+            cache_write: count(usage, "cache_creation_input_tokens").unwrap_or_default(),
+        })
+    };
+    let passes = value["iterations"].as_array().filter(|all| !all.is_empty());
+    let Some(passes) = passes else {
+        return one(value);
+    };
+    passes
+        .iter()
+        .map(one)
+        .try_fold(Usage::default(), |sum, pass| {
+            let pass = pass?;
+            Some(Usage {
+                input: sum.input.checked_add(pass.input)?,
+                output: sum.output.checked_add(pass.output)?,
+                cache_read: sum.cache_read.checked_add(pass.cache_read)?,
+                cache_write: sum.cache_write.checked_add(pass.cache_write)?,
+            })
+        })
 }
 
 fn summary(response: &Response) -> Result<Summary, String> {
@@ -666,12 +715,7 @@ fn summary(response: &Response) -> Result<Summary, String> {
         .filter(|iteration| iteration["type"] == "compaction")
         .filter_map(|iteration| iteration["output_tokens"].as_u64())
         .sum();
-    let usage = model_wire::anthropic::summary_usage(&value["usage"]).map(|usage| Usage {
-        input: usage.input,
-        output: usage.output,
-        cache_read: usage.cache_read,
-        cache_write: usage.cache_write,
-    });
+    let usage = summary_usage(&value["usage"]);
     Ok(Summary {
         model: value["model"].as_str().map(str::to_owned),
         usage,

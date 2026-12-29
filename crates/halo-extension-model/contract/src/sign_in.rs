@@ -2,8 +2,10 @@
 //! given (a key, or what a plan's sign-in page returned with its PKCE verifier) comes sealed to the
 //! node, and the account goes back sealed to it, good for its `owner` alone: the account of whoever gave
 //! it, which adds it. The ways and their pages: model's Ways, WaysIn and SignIn.
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use model_wire::sign_in as catalog;
+use sha2::{Digest as _, Sha256};
 
 use crate::Kind;
 
@@ -72,6 +74,11 @@ pub fn plain(program: &str, given: &Given) -> Vec<u8> {
     abi::encode(&(program.to_owned(), abi::encode(given)))
 }
 
+/// What the page of a sign-in is told of its verifier, by PKCE.
+pub fn challenge(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Begun {
     pub verifier: String,
@@ -92,15 +99,15 @@ impl Begun {
             .try_into()
             .map_err(|_| format!("a sign-in draws {DRAWN} random bytes"))?;
         Ok(Begun {
-            verifier: catalog::drawn(verifier),
-            state: catalog::drawn(state),
-            nonce: catalog::drawn(nonce),
+            verifier: URL_SAFE_NO_PAD.encode(verifier),
+            state: URL_SAFE_NO_PAD.encode(state),
+            nonce: URL_SAFE_NO_PAD.encode(nonce),
             proof,
         })
     }
 
     pub fn challenge(&self) -> String {
-        catalog::challenge(&self.verifier)
+        challenge(&self.verifier)
     }
 
     pub fn given(

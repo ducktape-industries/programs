@@ -4,15 +4,16 @@
 //! another account's.
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
-    Event, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, PLACEMENT, SECRETS, SecretAsk, Seeding,
+    Event, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, PLACEMENT, QUERY, QUERY_HERE, SECRETS, SecretAsk,
+    Seeding,
 };
 use model::{ACCOUNTS, Generation, Kept, NUMBER, ON_NODE, SEALED, State, WAITING};
-use model_wire::sign_in::{Entry, Way};
 use program::MockHost;
 
 use super::renewal::Chain;
 use super::signing_in::NODE;
 use super::*;
+use crate::adapters_here;
 
 const KEY: &str = "sk-made-up";
 const OWNER: u64 = 1;
@@ -36,11 +37,9 @@ struct Taken {
     kept: Vec<Account>,
 }
 
-fn taken(base: &str, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
-    let provided = Provider::serving(base).unwrap().word();
-    let offered = model_wire::sign_in::offering(provided).unwrap();
-    let is_key = |way: &&Way| matches!(way.entry, Entry::Key(_));
-    let way = offered.ways.iter().find(is_key).unwrap().id;
+fn taken((provided, way): Key, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
+    let way = adapters_here::way(provided, way);
+    let base = way.base.as_deref().unwrap();
     let chain = Chain::of(&[], State::Ready);
     let held = chain.0.clone();
     let ctx = held.exec(MockHost::env(contract::PROGRAM));
@@ -104,11 +103,12 @@ fn taken(base: &str, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
         kept: Vec::new(),
     };
     let (ran, _) = host.run_placed::<crate::ModelHalo>(&event, |call| match call.target.as_str() {
+        QUERY | QUERY_HERE => adapters_here::answered(call).unwrap(),
         PLACEMENT => Ok(signing_in::placement()),
         SECRETS => match abi::decode(&call.payload).unwrap() {
             SecretAsk::Open { sealed } => {
                 let name = String::from_utf8(sealed).unwrap();
-                let account = crate::sign_in::keyed(provided, way, name, KEY).unwrap();
+                let account = crate::sign_in::keyed(provided, &way, name, KEY).unwrap();
                 Ok(abi::encode(&owned(OWNER, account)))
             }
             SecretAsk::Get { .. } => Ok(abi::encode(&None::<Vec<u8>>)),
@@ -154,15 +154,18 @@ fn taken(base: &str, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
     taken
 }
 
-const ANTHROPIC: &str = "https://api.anthropic.com";
-const OPENAI: &str = "https://api.openai.com/v1";
-const GOOGLE: &str = "https://generativelanguage.googleapis.com/v1beta";
+/// A provider, and the way a key of it is added.
+type Key = (&'static str, &'static str);
+
+const ANTHROPIC: Key = ("anthropic", "anthropic-key");
+const OPENAI: Key = ("openai", "openai-key");
+const GOOGLE: Key = ("google", "gemini-key");
 
 #[test]
 fn a_key_its_provider_refuses_fails_before_it_is_kept_and_no_word_of_it_is_said() {
     let invalid = r#"{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT",
         "details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID"}]}}"#;
-    for (base, status, said) in [
+    for (provider, status, said) in [
         (
             ANTHROPIC,
             401,
@@ -175,20 +178,21 @@ fn a_key_its_provider_refuses_fails_before_it_is_kept_and_no_word_of_it_is_said(
         ),
         (GOOGLE, 400, invalid),
     ] {
-        let taken = taken(base, Some((status, said)), Handed::Added);
-        assert_eq!(taken.steps, ["shown", "held"], "{base}");
+        let taken = taken(provider, Some((status, said)), Handed::Added);
+        let provider = provider.0;
+        assert_eq!(taken.steps, ["shown", "held"], "{provider}");
         let [head] = taken.asked.as_slice() else {
-            panic!("{base} is asked once: {:?}", taken.asked);
+            panic!("{provider} is asked once: {:?}", taken.asked);
         };
         assert_eq!(head.method, Method::Get);
-        assert!(head.target.starts_with(base) && head.target.contains("/models"));
+        assert!(head.target.contains("/models"), "{}", head.target);
         let shown = head.headers.iter().any(|(_, value)| value.contains(KEY));
-        assert!(shown, "{base} is shown the key");
+        assert!(shown, "{provider} is shown the key");
         let [(Some(ADDED), State::Failed(why))] = taken.said.as_slice() else {
-            panic!("{base}: {:?}", taken.said);
+            panic!("{provider}: {:?}", taken.said);
         };
         assert!(
-            why.contains(&status.to_string()) && !why.contains(KEY),
+            why.contains(provider) && why.contains("refuses this key") && !why.contains(KEY),
             "{why}"
         );
         assert_eq!(taken.kept, []);

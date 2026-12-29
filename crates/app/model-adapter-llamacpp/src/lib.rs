@@ -1,0 +1,13 @@
+//! llama.cpp's adapter: how a network's agents are answered by a model on a computer of their own, which
+//! llama.cpp's server (`llama-server`) runs there. It is asked by the `model-adapter` trait
+//! (`crates/traits/model-adapter`) alone.
+mod about;
+mod program;
+pub mod wire;
+
+pub use model_adapter_llamacpp_contract::*;
+pub use program::ModelAdapterLlamacpp;
+
+pub fn describe(op: &Op) -> describe::Description {
+    match *op {}
+}

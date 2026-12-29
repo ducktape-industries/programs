@@ -1,11 +1,13 @@
-//! A model call goes to program model naming the thread's provider alone; model picks from the one
-//! pool and hands a failed call on itself. A thread keeps the account that last answered it, which
-//! its next call is written for, and the answers each account gave.
+//! A model call goes to the program that answers the thread's provider (`model_program.rs`), naming
+//! that provider alone; the program picks an account from its pool and hands a failed call on itself.
+//! A thread keeps the account that last answered it, which its next call is written for, and the
+//! answers each account gave.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::role::halo::http;
-use model_trait::{Answering, answering};
+use model_trait::Answering;
 use store::{PageRequest, PageResponse};
 
+use crate::model_program::answering;
 use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES, THREADS};

@@ -1,5 +1,6 @@
 //! Server-tool continuations preserve use/result order and hold later input until answered.
 use super::*;
+use crate::as_sent::to_anthropic;
 
 pub(super) fn searcher() -> Config {
     Config {
@@ -170,7 +171,7 @@ fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_whole_to_their_
     assert_eq!(sent["messages"][1]["content"], searched_and_fetched());
     let mut asked: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
     asked.target = model_wire::Target::Unpinned;
-    let refitted = model_wire::anthropic::body(&asked, model_wire::anthropic::Ask::Turn);
+    let refitted = to_anthropic(&asked, anthropic::Ask::Turn);
     assert_eq!(refitted["messages"][1]["content"], json!(plain_words()));
 }
 

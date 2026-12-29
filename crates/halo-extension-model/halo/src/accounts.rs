@@ -2,9 +2,9 @@
 //! registration, asks its provider outside HOLD, then checks it again under HOLD and keeps the
 //! answer at once; what this node holds is said to model, never of a grant another run is renewing.
 use abi::role::halo::Lock;
-use abi::role::halo::http::{Head, Method};
+use abi::role::halo::http::{Head, Method, Response};
+use contract::address::{is_outside, same_server};
 use contract::{Kind, Op, Registered};
-use model_wire::adapt::{Credential, Provider};
 use program::{Ctx, Error, QueryCtx, invalid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -20,8 +20,9 @@ pub(crate) struct Account {
     #[serde(default)]
     pub registration: Option<u64>,
     pub name: String,
-    #[serde(default)]
-    pub service: String,
+    /// The provider it was added as.
+    #[serde(default, rename = "service")]
+    pub provider: String,
     pub base: String,
     pub auth: Auth,
     #[serde(default)]
@@ -37,13 +38,12 @@ pub(crate) struct Owned {
 }
 
 impl Account {
-    pub(crate) fn key(&self) -> Option<(String, String)> {
-        let provider = Provider::serving(&self.base)?;
-        Some((provider.word().to_owned(), self.name.clone()))
+    pub(crate) fn key(&self) -> (String, String) {
+        (self.provider.clone(), self.name.clone())
     }
 
-    pub(crate) fn registered(&self) -> Option<Registered> {
-        Some(model::registered(&self.key()?, self.registration))
+    pub(crate) fn registered(&self) -> Registered {
+        model::registered(&self.key(), self.registration)
     }
 
     pub(crate) fn kind(&self) -> Kind {
@@ -54,10 +54,19 @@ impl Account {
         }
     }
 
-    pub(crate) fn credential(&self) -> Credential {
-        match self.auth {
-            Auth::Grant(_) => Credential::Login,
-            Auth::None | Auth::Key { .. } => Credential::Key,
+    pub(crate) fn as_asked(&self) -> model_adapter_trait::Account {
+        model_adapter_trait::Account {
+            base: self.base.clone(),
+            signed_in: self.kind() == Kind::Grant,
+        }
+    }
+
+    /// The header its key or login stands in.
+    pub(crate) fn shows_in(&self) -> Option<&str> {
+        match &self.auth {
+            Auth::None => None,
+            Auth::Key { header, .. } => Some(header),
+            Auth::Grant(grant) => Some(&grant.header),
         }
     }
 }
@@ -131,11 +140,62 @@ pub(crate) fn read(secret: &[u8]) -> Result<Vec<Account>, String> {
     accounts.map_err(|_| "an entry of it is no account".to_owned())
 }
 
+/// The accounts a node keeps with what they hold: a key, a login, or headers of their own.
 pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
+    if !hosted::keeps_secrets(&hosted::placement(ctx).await?) {
+        return Ok(Vec::new());
+    }
     let Some(text) = hosted::secret(ctx, ACCOUNTS).await? else {
         return Ok(Vec::new());
     };
     read(&text).map_err(|why| invalid(format!("the {ACCOUNTS} secret is not accounts: {why}")))
+}
+
+/// An account added here: its provider and name, and what the chain keeps of it.
+pub(crate) type Row = ((String, String), model::Kept);
+
+/// The accounts a node keeps, each as the provider it was added as. An earlier build read the provider
+/// from an account's address and kept another word beside it, which this puts right by the row of the
+/// account added here under the name.
+pub(crate) fn as_added(mut kept: Vec<Account>, here: &[Row]) -> Vec<Account> {
+    for account in &mut kept {
+        if here.iter().any(|(key, _)| *key == account.key()) {
+            continue;
+        }
+        let added = here.iter().find(|((_, name), row)| {
+            *name == account.name && same_server(row.base(), &account.base)
+        });
+        if let Some(((provider, _), _)) = added {
+            account.provider = provider.clone();
+        }
+    }
+    kept
+}
+
+pub(crate) fn rows_here(ctx: &QueryCtx, node: &Vec<u8>) -> Result<Vec<Row>, Error> {
+    let program = &ctx.env().program;
+    let on_node = model::ON_NODE.rows_of(ctx, program, model::ON_NODE.prefix_of(node))?;
+    let mut here = Vec::new();
+    for (_, key) in on_node {
+        let row = model::ACCOUNTS.row_of(ctx, program, &key)?;
+        here.extend(row.map(|row| (key, row)));
+    }
+    Ok(here)
+}
+
+/// Every account of this node: those it keeps, and those that hold nothing, as the chain has them.
+pub(crate) async fn held(ctx: &Ctx) -> Result<Vec<Account>, Error> {
+    let node = hosted::placement(ctx).await?.node;
+    let here = rows_here(ctx, &node)?;
+    let mut held = as_added(kept(ctx).await?, &here);
+    for (key, row) in &here {
+        let is_kept = held.iter().any(|account| account.key() == *key);
+        if row.kind() == Kind::None && !is_kept {
+            let id = crate::taking::registration(ctx, key)?;
+            held.push(crate::taking::unsealed(&id, row)?);
+        }
+    }
+    Ok(held)
 }
 
 pub(crate) async fn keep_all(ctx: &Ctx, accounts: &[Account]) -> Result<(), Error> {
@@ -184,8 +244,10 @@ pub(crate) fn current(kept: Grant, rotated: Option<Grant>) -> Grant {
 }
 
 pub(crate) async fn named(ctx: &Ctx, id: &Registered) -> Result<Option<Account>, Error> {
-    let held = kept(ctx).await?;
-    credential(ctx, &held, id).await
+    match credential(ctx, &kept(ctx).await?, id).await? {
+        Some(account) => Ok(Some(account)),
+        None => credential(ctx, &held(ctx).await?, id).await,
+    }
 }
 
 pub(crate) async fn credential(
@@ -193,11 +255,7 @@ pub(crate) async fn credential(
     held: &[Account],
     id: &Registered,
 ) -> Result<Option<Account>, Error> {
-    let Some(mut account) = held
-        .iter()
-        .find(|entry| entry.registered().as_ref() == Some(id))
-        .cloned()
-    else {
+    let Some(mut account) = held.iter().find(|entry| entry.registered() == *id).cloned() else {
         return Ok(None);
     };
     if let Auth::Grant(grant) = account.auth {
@@ -216,10 +274,11 @@ async fn granted_of(
     wanted: impl Fn(&Registered) -> bool,
 ) -> Result<Vec<(Registered, Grant)>, Error> {
     let mut granted = Vec::new();
-    for account in kept(ctx).await? {
-        let Some(id) = account.registered().filter(&wanted) else {
+    for account in held(ctx).await? {
+        let id = account.registered();
+        if !wanted(&id) {
             continue;
-        };
+        }
         if let Auth::Grant(grant) = account.auth {
             let grant = current(grant, rotated(ctx, &grant_secret(ctx, &id)).await?);
             granted.push((id, grant));
@@ -335,14 +394,28 @@ pub(crate) fn answered_refresh(
     }
 }
 
-async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
-    let (kind, body) = refresh_body(grant);
+/// What is answered where a login's tokens are given. An adapter or whoever sealed the login says where
+/// that is, and what is inside this computer is its owner's to open, so nothing there is asked.
+pub(crate) async fn asked_for_tokens(
+    ctx: &Ctx,
+    url: &str,
+    (kind, body): (String, Vec<u8>),
+) -> Result<Response, Error> {
+    if !is_outside(url) {
+        return Err(invalid(format!(
+            "{url} is no address outside this computer, where a login's tokens are asked for"
+        )));
+    }
     let head = Head {
         method: Method::Post,
-        target: grant.token_url.clone(),
+        target: url.to_owned(),
         headers: vec![("content-type".to_owned(), kind)],
     };
-    let answer = ctx.http(&head, &body).await?;
+    ctx.http(&head, &body).await
+}
+
+async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
+    let answer = asked_for_tokens(ctx, &grant.token_url, refresh_body(grant)).await?;
     answered_refresh(grant, answer.status, &answer.body, now_ms)
 }
 

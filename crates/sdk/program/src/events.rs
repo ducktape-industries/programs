@@ -1,10 +1,11 @@
 //! Splits a `text/event-stream` answer into its events as its pieces arrive: an event is its lines as
 //! received, up to the blank line that ends it. One that grows past what a block carries is refused.
 use abi::BLOCK_BYTES;
+use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::{Error, capacity};
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, BorshSerialize, BorshDeserialize)]
 pub struct EventSplitter {
     buffer: Vec<u8>,
     line: usize,

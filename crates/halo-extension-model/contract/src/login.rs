@@ -3,17 +3,14 @@
 //! key, and the node holding the login seals the provider's own answer to it. None of it is on chain.
 use borsh::{BorshDeserialize, BorshSerialize};
 use seal::{BodyContext, WrapContext};
-use serde_json::Value;
 
 use crate::Registered;
-use crate::usage::Source;
 
 #[cfg(test)]
 mod tests;
 
 pub const PURPOSE: &str = "model-login/v1";
 const NAMED: &str = "model-login/named/v1";
-const CLAUDE_PROFILE: &str = "https://api.anthropic.com/api/oauth/profile";
 
 pub fn lane(program: &str) -> String {
     format!("{program}/login")
@@ -108,28 +105,4 @@ pub fn opened(
     let at = body(&registration, asker);
     let plain = seal::open_body(&key, &sealed.nonce, &at, &sealed.body).map_err(unsealed)?;
     String::from_utf8(plain).map_err(|_| "the login's name is not text".to_owned())
-}
-
-pub fn address(source: Source) -> &'static str {
-    match source {
-        Source::ClaudeLogin => CLAUDE_PROFILE,
-        Source::ChatGptLogin => source.address(),
-    }
-}
-
-pub fn named(source: Source, status: u16, answered: &[u8]) -> Result<String, String> {
-    let address = address(source);
-    if !(200..300).contains(&status) {
-        return Err(format!("{address} answered {status}"));
-    }
-    let value: Value = serde_json::from_slice(answered)
-        .map_err(|error| format!("{address} answered no JSON: {error}"))?;
-    let email = match source {
-        Source::ClaudeLogin => value.get("account").and_then(|held| held.get("email")),
-        Source::ChatGptLogin => value.get("email"),
-    };
-    match email.and_then(Value::as_str) {
-        Some(email) if !email.is_empty() => Ok(email.to_owned()),
-        _ => Err(format!("{address} named no email for this login")),
-    }
 }

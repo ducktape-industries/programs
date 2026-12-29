@@ -1,0 +1,28 @@
+[package]
+name = "model-adapter-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+autotests = false
+
+[[test]]
+name = "model-adapter-trait-tests"
+path = "tests/main.rs"
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# the words harness and a model speak, which an adapter puts in its provider's own and back
+model-wire = { path = "../../lib/model-wire" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+# tests/fit.rs holds the lane rule to what two real adapters are sent by it
+model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
+model-adapter-openai = { path = "../../app/model-adapter-openai" }
+pack = { path = "../../sdk/pack" }

@@ -2,7 +2,8 @@
 //! agent's setup, the first team): the provider whose accounts answer, one of its models, how hard
 //! it thinks. The accounts themselves are shown and changed in model's own view, Models.
 use harness_contract::Thinking;
-use model_wire::{naming, sign_in};
+use harness_contract::known_providers::{known, namings};
+use model_wire::naming;
 use view::FontWeight;
 use view::design::{Ladder, Presses, space};
 use view::prelude::*;
@@ -209,7 +210,7 @@ fn mended_in_models(
 }
 
 fn provider_name(provider: &str) -> &str {
-    sign_in::offering(provider).map_or(provider, |offering| offering.name)
+    known(provider).map_or(provider, |known| known.name)
 }
 
 pub(crate) fn off_the_list(provider: &str) -> String {
@@ -235,7 +236,7 @@ fn listed(offered: &Offered) -> Vec<naming::Model<'_>> {
 }
 
 pub(crate) fn newest(offered: &Offered) -> Option<String> {
-    naming::newest(&listed(offered)).map(|model| model.id.to_owned())
+    naming::newest(&listed(offered), &namings()).map(|model| model.id.to_owned())
 }
 
 fn models(
@@ -256,7 +257,7 @@ fn models(
         let reading = placeholders::lines(format!("{id}-loading"), theme, ladder);
         return Some(reading.into_any_element());
     };
-    let shown = naming::shown(&listed(offered));
+    let shown = naming::shown(&listed(offered), &namings());
     let picked = match asked.model {
         Named::Typed(field) => field.text().trim().to_owned(),
         Named::Chosen(_) if shown.is_empty() => {

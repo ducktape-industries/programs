@@ -1,9 +1,9 @@
 # The harness wire
 
 How harness asks a model, whoever serves it. harness speaks only this wire, to program `ducktape-industries/model`,
-which names the call to the node of an account of the network's one pool; that node adapts it to
-its provider (Anthropic Messages, OpenAI Responses, the Codex catalog) with model-wire's `adapt`
-steps (`crates/lib/model-wire/src/adapt.rs`).
+which names the call to the node of an account of the network's one pool; that node has the provider's adapter,
+a program of its own (`crates/traits/model-adapter`), put it in the provider's words and read the answer back into this
+wire.
 
 This is a public contract, and this page is where its rule stands: it only grows. A field, a kind
 or a path is added, never renamed, removed or given another meaning. harness and the node that
@@ -28,7 +28,7 @@ The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
 | ask | body | answer |
 |---|---|---|
 | `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`), ending in one `reply` or `failed`; a line that starts with `:` says nothing and is skipped, and program model sends none, since every line it sends is a write on the chain |
-| `POST /summary` | a `Request`, its `compaction_instruction` the words the summary is asked with (none: model-wire `adapt::SUMMARIZE`) | a `Summarized`; asked with `accept: text/event-stream`, a service may answer comment lines then one `SummaryEvent` |
+| `POST /summary` | a `Request`, its `compaction_instruction` the words the summary is asked with (none: the provider's own, or the adapter's) | a `Summarized`; asked with `accept: text/event-stream`, a service may answer comment lines then one `SummaryEvent` |
 | `GET /models/{name}` | none | a `Model`: its provider, context window and picture limits |
 | `GET /models` | none | the provider's own list, `[{id, name}]` (`Offered`) |
 

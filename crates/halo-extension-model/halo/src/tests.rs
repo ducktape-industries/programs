@@ -1,15 +1,20 @@
 use abi::role::halo::http::{Head, Method, Response};
-use contract::{Attempt, Call, Delivery, End, Op, Report};
+use contract::{Attempt, Call, Delivery, End, Kind, Op, Report, State};
 use halo_queue::Assigned;
-use model_wire::adapt::{Ask, Credential, Provider};
+use model_adapter_anthropic::ModelAdapterAnthropic as Anthropic;
+use model_adapter_google::ModelAdapterGoogle as Google;
+use model_adapter_openai::ModelAdapterOpenai as OpenAi;
+use model_adapter_trait::{self as adapter, Adapter, Ask, Told};
 
 use crate::accounts::{self, Account, Auth, Grant};
-use crate::answer::{Asking, Summary, body_of, limited_report, merged_into, periods};
+use crate::answer::{Asking, body_of, limited_report, windows};
 use crate::kept;
 use crate::opening;
 use crate::reply::Replying;
+use crate::sending::{headed, merged_into};
 use crate::taking;
 
+mod holding_nothing;
 mod renewal;
 mod showing;
 mod signing_in;
@@ -23,8 +28,12 @@ fn attempt(call: u64) -> Attempt {
     }
 }
 
-fn reset_of(provider: Provider, headers: &[(String, String)]) -> Option<u64> {
-    contract::usage::refused_until(&periods(provider, headers), 0)
+fn periods<T: Adapter>(headers: &[(String, String)]) -> Vec<contract::UsageWindow> {
+    windows(T::limits(headers.to_vec()))
+}
+
+fn reset_of<T: Adapter>(headers: &[(String, String)]) -> Option<u64> {
+    contract::usage::refused_until(&periods::<T>(headers), 0)
 }
 
 fn grant(form: bool) -> Grant {
@@ -66,18 +75,15 @@ fn a_limited_account_waits_for_its_spent_windows_reset_and_none_spent_names_no_r
     };
     let spent: Vec<(String, String)> =
         [window("5h", "1.0", 1_000), window("7d", "0.4", 9_000)].concat();
-    assert_eq!(reset_of(Provider::Anthropic, &spent), Some(1_000_000));
+    assert_eq!(reset_of::<Anthropic>(&spent), Some(1_000_000));
     let unspent: Vec<(String, String)> = window("5h", "0.9", 1_000).to_vec();
-    assert_eq!(reset_of(Provider::Anthropic, &unspent), None);
+    assert_eq!(reset_of::<Anthropic>(&unspent), None);
     let of_one_model: Vec<(String, String)> =
         [window("opus", "1.0", 5_000), window("7d", "0.4", 9_000)].concat();
-    assert_eq!(
-        reset_of(Provider::Anthropic, &of_one_model),
-        Some(5_000_000)
-    );
+    assert_eq!(reset_of::<Anthropic>(&of_one_model), Some(5_000_000));
     let both: Vec<(String, String)> = [spent, of_one_model].concat();
-    assert_eq!(reset_of(Provider::Anthropic, &both), Some(1_000_000));
-    assert_eq!(reset_of(Provider::Anthropic, &[]), None);
+    assert_eq!(reset_of::<Anthropic>(&both), Some(1_000_000));
+    assert_eq!(reset_of::<Anthropic>(&[]), None);
 }
 
 #[test]
@@ -203,7 +209,7 @@ fn each_account_keeps_its_grant_in_a_secret_of_its_own() {
     let key = |provider: &str, number| {
         let mut entry = account(provider, "team");
         entry.registration = number;
-        accounts::grant_secret(&ctx, &entry.registered().unwrap())
+        accounts::grant_secret(&ctx, &entry.registered())
     };
     assert_ne!(key("anthropic", None), key("openai", None));
     assert_ne!(key("anthropic", Some(1)), key("anthropic", Some(2)));
@@ -329,19 +335,99 @@ fn a_credential_header_joins_one_already_asked() {
 }
 
 #[test]
-fn an_ask_reads_its_provider_path_and_accept() {
+fn what_an_adapter_writes_never_stands_where_its_account_or_its_server_is_named() {
+    let keyed = account("anthropic", "team");
+    let call = |path: adapter::Path, header: &str| adapter::Call {
+        method: Method::Post,
+        path,
+        headers: vec![(header.to_owned(), "written".to_owned())],
+        body: Vec::new(),
+        streams: true,
+    };
+    let messages = || adapter::Path::OfBase("/v1/messages".to_owned());
+    let goes_as = |account: &Account, call: &adapter::Call| {
+        let accounts::Reached::Credential(shown) = accounts::reached(account, 0) else {
+            panic!("an account in use shows what it holds");
+        };
+        headed(account, call, shown)
+    };
+    let goes = |call: &adapter::Call| goes_as(&keyed, call);
+    let head = goes(&call(messages(), "anthropic-version")).unwrap();
+    assert_eq!(head.target, "https://api.anthropic.com/v1/messages");
+    let went: Vec<(&str, &str)> = (head.headers.iter())
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(
+        went,
+        [
+            ("anthropic-version", "written"),
+            ("accept-encoding", "identity"),
+            ("x-api-key", "team"),
+        ]
+    );
+    let of_model = ["Host", "Accept-Encoding", "X-Api-Key"];
+    let where_a_request_ends = ["Content-Length", "Transfer-Encoding", "Connection"];
+    for header in of_model.into_iter().chain(where_a_request_ends) {
+        let why = goes(&call(messages(), header)).unwrap_err();
+        assert!(why.contains(header), "{why}");
+        let signed_in_by_a_way_that_writes_it = Account {
+            headers: vec![(header.to_owned(), "written".to_owned())],
+            ..keyed.clone()
+        };
+        let version = call(messages(), "anthropic-version");
+        let why = goes_as(&signed_in_by_a_way_that_writes_it, &version).unwrap_err();
+        assert!(why.contains(header), "{why}");
+    }
+    for header in ["Host", "Content-Length"] {
+        let shown_there = Account {
+            auth: Auth::Key {
+                header: header.to_owned(),
+                value: "team".to_owned(),
+            },
+            ..keyed.clone()
+        };
+        let why = goes_as(&shown_there, &call(messages(), "anthropic-version")).unwrap_err();
+        assert!(why.contains(header), "{why}");
+    }
+    let elsewhere = adapter::Path::OfBase("@evil.example/v1/messages".to_owned());
+    assert!(goes(&call(elsewhere, "anthropic-version")).is_err());
+}
+
+#[test]
+fn an_account_that_holds_nothing_is_made_of_what_the_chain_says_of_it_alone() {
+    let added = |kind: Kind| -> model::Kept {
+        let row = (
+            vec![7_u8; 32],
+            "http://127.0.0.1:9009",
+            kind,
+            1_u64,
+            State::Waiting,
+        );
+        abi::decode(&abi::encode(&row)).unwrap()
+    };
+    let id = model::registered(&("llamacpp".to_owned(), "gpu".to_owned()), Some(4));
+    let account = taking::unsealed(&id, &added(Kind::None)).unwrap();
+    assert_eq!(
+        (account.registered(), &account.auth),
+        (id.clone(), &Auth::None)
+    );
+    assert_eq!(account.base, "http://127.0.0.1:9009");
+    let shown = accounts::reached(&account, 0);
+    assert_eq!(shown, accounts::Reached::Credential(Vec::new()));
+    assert!(
+        taking::unsealed(&id, &added(Kind::Key)).is_err(),
+        "a key is sealed"
+    );
+}
+
+#[test]
+fn an_ask_reads_its_path_and_accept() {
     let body = br#"{"model":"m","max_tokens":8,"messages":[]}"#;
     let turn = head("/turn", "text/event-stream");
-    let asking = Asking::of("anthropic", &turn, body);
-    let Ok(asking) = asking else {
-        panic!("a turn did not read");
-    };
-    assert_eq!(asking.provider, Provider::Anthropic);
+    let asking = Asking::of(&turn, body).unwrap();
     assert_eq!(asking.ask, Ask::Turn);
     assert!(asking.events);
-    let unnamed = Asking::of("nobody", &turn, body);
-    assert!(unnamed.is_err());
-    let elsewhere = Asking::of("anthropic", &head("/v1/else", "*/*"), body);
+    let elsewhere = Asking::of(&head("/v1/else", "*/*"), body);
     assert!(elsewhere.is_err());
 }
 
@@ -349,7 +435,7 @@ fn an_ask_reads_its_provider_path_and_accept() {
 fn an_ask_for_a_tool_this_build_was_not_built_for_is_refused_by_its_name() {
     let body = br#"{"model":"m","max_tokens":8,"messages":[],"server_tools":["code_run"]}"#;
     let turn = head("/turn", "text/event-stream");
-    let Err(failure) = Asking::of("anthropic", &turn, body) else {
+    let Err(failure) = Asking::of(&turn, body) else {
         panic!("a tool nobody runs here was taken as asked");
     };
     assert_eq!(failure.class, model_wire::Class::Wire);
@@ -368,7 +454,7 @@ fn account(provider: &str, name: &str) -> Account {
     Account {
         registration: None,
         name: name.to_owned(),
-        service: String::new(),
+        provider: provider.to_owned(),
         base: base.to_owned(),
         auth: Auth::Key {
             header: "x-api-key".to_owned(),
@@ -416,30 +502,33 @@ fn a_node_reads_its_accounts_past_what_an_earlier_build_kept_for_a_program_it_ra
 }
 
 #[test]
-fn an_account_the_chain_holds_under_its_old_key_stays_until_migrate_moves_it() {
-    let before = Account {
-        service: "anthropic.148".to_owned(),
+fn an_account_an_earlier_build_kept_under_another_word_is_the_one_added_here_at_its_server() {
+    let as_kept = |word: &str, base: &str| Account {
+        provider: word.to_owned(),
+        base: base.to_owned(),
         ..account("anthropic", "team")
     };
-    let kept = vec![before.clone(), account("openai", "left")];
-    let on_node = [("anthropic.148".to_owned(), "team".to_owned())];
-    let (left, gone) = taking::reconciled(kept.clone(), &on_node);
-    assert_eq!(left, vec![before.clone()]);
-    assert_eq!(gone, vec![account("openai", "left")]);
-    let moved = [("anthropic".to_owned(), "team".to_owned())];
-    let (left, gone) = taking::reconciled(kept, &moved);
-    assert_eq!(left, vec![before]);
-    assert_eq!(gone, vec![account("openai", "left")]);
-}
-
-#[test]
-fn the_accounts_secret_keeps_the_service_an_older_guest_reads() {
-    let text = r#"[{"name":"a","service":"anthropic.models","base":"https://x","auth":"none"}]"#;
-    let read: Vec<Account> = serde_json::from_str(text).unwrap();
-    let written: serde_json::Value = serde_json::to_value(&read).unwrap();
-    assert_eq!(written[0]["service"], "anthropic.models");
-    let fresh: serde_json::Value = serde_json::to_value(account("openai", "b")).unwrap();
-    assert_eq!(fresh["service"], "");
+    let at = "https://api.anthropic.com";
+    let added = |provider: &str, base: &str| {
+        let row = (vec![7_u8; 32], base, Kind::Key, 1_u64, State::Ready);
+        let key = (provider.to_owned(), "team".to_owned());
+        (key, abi::decode(&abi::encode(&row)).unwrap())
+    };
+    let here = [
+        added("openai", "https://api.openai.com/v1"),
+        added("anthropic", at),
+    ];
+    for word in ["", "anthropic.models", "anthropic"] {
+        let read = accounts::as_added(vec![as_kept(word, at)], &here);
+        assert_eq!(read, [account("anthropic", "team")], "{word:?}");
+    }
+    let elsewhere = as_kept("anthropic.models", "https://api.anthropic.com.example");
+    let read = accounts::as_added(vec![elsewhere.clone()], &here);
+    assert_eq!(
+        read,
+        [elsewhere],
+        "an account of the name at another server is another"
+    );
 }
 
 #[test]
@@ -484,9 +573,27 @@ fn owned(owner: u64, account: Account) -> Vec<u8> {
 
 #[test]
 fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as_and_from_its_owner() {
-    let checked = |name: &str, opened: &[u8]| taking::checked(&sealed("anthropic", name), opened);
+    const AT: &str = "https://api.anthropic.com";
+    let checked =
+        |name: &str, opened: &[u8]| taking::checked(&sealed("anthropic", name), AT, opened);
     let opened = owned(1, account("anthropic", "team"));
     assert_eq!(checked("team", &opened), Ok(account("anthropic", "team")));
+    let unnamed = Account {
+        provider: String::new(),
+        ..account("anthropic", "team")
+    };
+    let named = checked("team", &owned(1, unnamed));
+    assert_eq!(
+        named,
+        Ok(account("anthropic", "team")),
+        "the chain names its provider"
+    );
+    let mine = "https://api.anthropic.com.example";
+    let moved = taking::checked(&sealed("anthropic", "team"), mine, &opened);
+    assert!(
+        moved.unwrap_err().contains(mine),
+        "its key goes to one server alone"
+    );
     let elsewhere = checked("other", &opened).unwrap_err();
     assert!(elsewhere.contains("not anthropic other"), "{elsewhere}");
     let anothers = checked("team", &owned(2, account("anthropic", "team")));
@@ -502,7 +609,8 @@ fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as_and_f
 #[test]
 fn no_reason_said_on_chain_quotes_the_secret_it_is_about() {
     const KEY: &str = "sk-ant-secret";
-    let told = |opened: &[u8]| taking::checked(&sealed("anthropic", "team"), opened);
+    const AT: &str = "https://api.anthropic.com";
+    let told = |opened: &[u8]| taking::checked(&sealed("anthropic", "team"), AT, opened);
     for by_hand in [
         r#""sk-ant-secret""#,
         r#"{"owner":"sk-ant-secret"}"#,
@@ -529,13 +637,13 @@ fn no_reason_said_on_chain_quotes_the_secret_it_is_about() {
 }
 
 #[test]
-fn only_a_login_account_speaks_as_the_agent_sdk() {
-    assert_eq!(account("anthropic", "key").credential(), Credential::Key);
+fn an_adapter_is_told_whether_the_account_is_a_login() {
+    assert!(!account("anthropic", "key").as_asked().signed_in);
     let login = Account {
         auth: Auth::Grant(grant(false)),
         ..account("anthropic", "login")
     };
-    assert_eq!(login.credential(), Credential::Login);
+    assert!(login.as_asked().signed_in);
 }
 
 #[test]
@@ -566,41 +674,10 @@ fn a_turn_answered_whole_carries_every_folded_event() {
     assert_eq!(streamed.whole(read).body, b"{}".to_vec());
 }
 
-#[test]
-fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
-    let body = serde_json::to_vec(&model_wire::Request::default()).unwrap();
-    let asked = head(model_wire::SUMMARY, "application/json");
-    let asking = Asking::of("anthropic", &asked, &body).unwrap();
-    let stream = concat!(
-        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"m\",\"content\":[],\"usage\":{\"input_tokens\":9,\"output_tokens\":1}}}\n\n",
-        "event: ping\ndata: {\"type\":\"ping\"}\n\n",
-        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"compaction\",\"content\":null}}\n\n",
-        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"compaction_delta\",\"content\":\"So far.\"}}\n\n",
-        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
-        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"compaction\"},\"usage\":{\"output_tokens\":5}}\n\n",
-        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
-    );
-    let mut summary = Summary::new(&asking);
-    let mut split = program::EventSplitter::default();
-    for chunk in stream.as_bytes().chunks(7) {
-        for event in split.push(chunk).unwrap() {
-            summary.heard(&event);
-        }
-    }
-    for event in split.finish() {
-        summary.heard(&event);
-    }
-    let summarized = summary.outcome().unwrap();
-    assert_eq!(summarized.text, "So far.");
-    let sealed: serde_json::Value = serde_json::from_str(&summarized.sealed.unwrap()).unwrap();
-    let compaction = serde_json::json!({ "type": "compaction", "content": "So far." });
-    assert_eq!(sealed, compaction);
-}
-
 fn drawn(said: Vec<model_wire::Block>) -> model_wire::Event {
     model_wire::Event::Reply(model_wire::Reply {
         model: "gpt-test".to_owned(),
-        lane: model_wire::Lane::of(model_wire::codex::PROVIDER, "gpt-test"),
+        lane: model_wire::Lane::of("openai", "gpt-test"),
         said,
         stop: model_wire::Stop::EndTurn,
         usage: model_wire::Usage::default(),
@@ -715,7 +792,7 @@ fn login(base: &str) -> Account {
     Account {
         registration: None,
         name: "team".to_owned(),
-        service: String::new(),
+        provider: "anthropic".to_owned(),
         base: base.to_owned(),
         auth: Auth::Grant(grant(false)),
         headers: Vec::new(),
@@ -723,23 +800,25 @@ fn login(base: &str) -> Account {
 }
 
 #[test]
-fn each_login_reads_its_providers_usage_address_and_a_key_reads_none() {
-    use crate::usage::source_of;
-    use contract::usage::Source;
-    let claude = login("https://api.anthropic.com");
-    assert_eq!(source_of(&claude), Ok(Source::ClaudeLogin));
-    let chatgpt = login("https://chatgpt.com/backend-api/codex");
-    assert_eq!(source_of(&chatgpt), Ok(Source::ChatGptLogin));
-    let gemini = login("https://generativelanguage.googleapis.com/v1beta");
-    assert!(source_of(&gemini).is_err());
-    let key = Account {
-        auth: Auth::Key {
-            header: "x-api-key".to_owned(),
-            value: "k".to_owned(),
-        },
-        ..login("https://api.anthropic.com")
+fn a_logins_usage_is_its_windows_or_why_none_was_read() {
+    use contract::Reading;
+    let week = adapter::Window {
+        name: "seven_day".to_owned(),
+        used: 250_000,
+        reset: 9_000,
     };
-    assert!(source_of(&key).is_err());
+    let read = |told| crate::usage::read_as("anthropic", told);
+    let Reading::Windows(windows) = read(Told::Usage(vec![week])) else {
+        panic!("a login's limits are its usage");
+    };
+    assert_eq!((windows[0].used, windows[0].reset), (250_000, 9_000));
+    let failure = adapter::Failure::new(model_wire::Class::Wire, "it named no limit");
+    let failed = read(adapter::failed(&failure));
+    assert_eq!(failed, Reading::Unread("it named no limit".to_owned()));
+    let refused = read(Told::Refused("revoked".to_owned()));
+    assert_eq!(refused, Reading::Unread("revoked".to_owned()));
+    let another = read(Told::Login("a@example.org".to_owned()));
+    assert!(matches!(another, Reading::Unread(_)), "{another:?}");
 }
 
 fn sealed_for(program: &str, key: [u8; 32], value: &[u8]) -> Vec<u8> {
@@ -997,9 +1076,8 @@ fn a_halo_ends_only_the_calls_still_named_to_its_node() {
 
 #[test]
 fn readiness_requires_the_actual_kind_and_registration() {
-    use contract::Kind;
     let mut entry = login("https://api.anthropic.com");
-    let mut id = entry.registered().unwrap();
+    let mut id = entry.registered();
     assert!(taking::verified(&entry, &id, Kind::Grant).is_ok());
     assert!(taking::verified(&entry, &id, Kind::Key).is_err());
     entry.registration = Some(1);
@@ -1007,7 +1085,7 @@ fn readiness_requires_the_actual_kind_and_registration() {
     id.number = Some(1);
     assert!(taking::verified(&entry, &id, Kind::Grant).is_ok());
     let api_key = account("anthropic", "team");
-    let id = api_key.registered().unwrap();
+    let id = api_key.registered();
     assert!(taking::verified(&api_key, &id, Kind::Grant).is_err());
     assert!(taking::verified(&api_key, &id, Kind::Key).is_ok());
 }
@@ -1023,20 +1101,35 @@ fn only_a_known_account_period_is_global_and_seconds_become_milliseconds() {
         ("x-other-primary-reset-at".into(), "500".into()),
         ("x-codex-secondary-used-percent".into(), "NaN".into()),
     ];
-    let observed = periods(Provider::Codex, &headers);
+    let observed = periods::<OpenAi>(&headers);
     assert_eq!(observed.len(), 2);
     assert_eq!(observed[0].name, "five_hour");
     assert_eq!(observed[0].used, 25_000);
     assert_eq!(observed[0].reset, 400_000);
     assert_eq!(observed[1].name, "other/60_minutes");
     assert_eq!(observed[1].used, 1_000_000);
-    assert_eq!(reset_of(Provider::Codex, &headers), Some(500_000));
+    assert_eq!(reset_of::<OpenAi>(&headers), Some(500_000));
     let unknown = [(
         "anthropic-ratelimit-unified-5h-utilization".into(),
         "1.0".into(),
     )];
-    assert_eq!(periods(Provider::Anthropic, &unknown)[0].reset, 0);
-    assert_eq!(reset_of(Provider::Anthropic, &unknown), Some(u64::MAX));
+    assert_eq!(periods::<Anthropic>(&unknown)[0].reset, 0);
+    assert_eq!(reset_of::<Anthropic>(&unknown), Some(u64::MAX));
+}
+
+fn refused<T: Adapter>(headers: &[(String, String)], body: &[u8]) -> adapter::Failure {
+    let answer = adapter::Answer {
+        ask: Ask::Turn,
+        account: account("anthropic", "team").as_asked(),
+        status: 429,
+        headers: headers.to_vec(),
+        body: body.to_vec(),
+        now: 1_000_000,
+    };
+    let Told::Failed(failure) = T::read(answer) else {
+        panic!("a refused call reads as another answer");
+    };
+    adapter::read_json("Failure", &failure).unwrap()
 }
 
 #[test]
@@ -1053,24 +1146,24 @@ fn a_limit_its_provider_names_reports_which_and_waits_for_that_windows_reset() {
     .iter()
     .map(|(name, value)| (name.to_string(), value.to_string()))
     .collect();
-    let windows = periods(Provider::Anthropic, &headers);
+    let windows = periods::<Anthropic>(&headers);
     let evidence = contract::Evidence {
         windows: windows.clone(),
         ..contract::Evidence::default()
     };
     let body = br#"{"type":"error","error":{"type":"rate_limit_error","message":"limited"}}"#;
-    let failure = model_wire::adapt::refused(Provider::Anthropic, 429, &headers, body, 1000);
-    let refused = contract::usage::refused_until(&windows, 1000);
-    let Some(Report::LimitedBy { until, limit, .. }) = limited_report(&evidence, failure, refused)
+    let failure = refused::<Anthropic>(&headers, body);
+    let reset = contract::usage::refused_until(&windows, 1000);
+    let Some(Report::LimitedBy { until, limit, .. }) = limited_report(&evidence, failure, reset)
     else {
         panic!("a named limit reports which");
     };
     assert_eq!(until, Some(1_797_847_200_000));
     assert_eq!(limit.item.as_deref(), Some("seven_day"));
-    let unnamed = model_wire::adapt::refused(Provider::Anthropic, 429, &[], body, 1000);
+    let unnamed = refused::<Anthropic>(&[], body);
     assert_eq!(limited_report(&evidence, unnamed, None), None);
     let quota = br#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"quota","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel"}]}]}}"#;
-    let endless = model_wire::adapt::refused(Provider::Google, 429, &[], quota, 1000);
+    let endless = refused::<Google>(&[], quota);
     assert_eq!(
         endless.limit.as_deref(),
         Some("GenerateRequestsPerMinutePerProjectPerModel")

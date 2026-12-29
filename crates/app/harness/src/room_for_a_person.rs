@@ -15,7 +15,8 @@ pub(crate) async fn made(ctx: &Ctx, thread: u64) -> Result<(), Error> {
     }
     if a_person_waits(ctx, thread)? {
         let as_a_turn_asks = crate::turns::delivered(thread);
-        let _the_reply_goes_on_when_refused = crate::resume::withdrawn(ctx, as_a_turn_asks).await;
+        let _the_reply_goes_on_when_refused =
+            crate::resume::withdrawn(ctx, thread, as_a_turn_asks).await;
     }
     Ok(())
 }

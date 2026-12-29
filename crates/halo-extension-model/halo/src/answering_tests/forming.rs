@@ -33,7 +33,7 @@ fn done(at: u64, item: Value) -> Value {
     json!({ "type": "response.output_item.done", "output_index": at, "item": item })
 }
 
-fn message(text: &str) -> Value {
+pub(super) fn message(text: &str) -> Value {
     json!({
         "type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
         "content": [{ "type": "output_text", "text": text, "annotations": [] }],
@@ -69,7 +69,7 @@ fn a_call(at: u64) -> [Value; 4] {
     ]
 }
 
-fn completed(output: &[Value]) -> Value {
+pub(super) fn completed(output: &[Value]) -> Value {
     json!({
         "type": "response.completed",
         "response": {
@@ -79,7 +79,7 @@ fn completed(output: &[Value]) -> Value {
     })
 }
 
-fn words() -> Vec<Value> {
+pub(super) fn words() -> Vec<Value> {
     vec![
         opened(0, message("")),
         word(0, "Hel"),

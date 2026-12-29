@@ -12,16 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "access-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
- "store",
-]
-
-[[package]]
 name = "accesskit"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -716,7 +706,6 @@ name = "ownership-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access-contract",
  "borsh",
  "identity-contract",
  "program",

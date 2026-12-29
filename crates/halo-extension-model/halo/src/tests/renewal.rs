@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use abi::role::halo::http::Opened;
 use abi::role::halo::{
-    HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LOCK, Lock, LockAsk, Row, Rows, SECRETS, SecretAsk,
+    HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LOCK, Lock, LockAsk, PLACEMENT, Row, Rows, SECRETS, SecretAsk,
 };
 use model::{ACCESS, ACCOUNTS, Kept, LAPSES, Lapse, RENEWALS, State, VERIFIED};
 use program::{Awaiting, Ctx, Error, MockHost, Program, QueryCtx};
@@ -54,7 +54,7 @@ impl Chain {
         let chain = Chain(MockHost::default());
         let ctx = chain.0.exec(MockHost::env(contract::PROGRAM));
         for login in logins {
-            let key = login.key().unwrap();
+            let key = login.key();
             let row = (vec![7_u8; 32], &login.base, login.kind(), 1_u64, &state);
             let kept: Kept = abi::decode(&abi::encode(&row)).unwrap();
             ACCOUNTS.put(&ctx, &key, &kept);
@@ -65,7 +65,7 @@ impl Chain {
 
     fn knows(self, login: &Account, ends: u64, renews_at: Option<u64>) -> Chain {
         let ctx = self.0.exec(MockHost::env(contract::PROGRAM));
-        let key = login.key().unwrap();
+        let key = login.key();
         ACCESS.put(&ctx, &key, &ends);
         if let Some(at) = renews_at {
             RENEWALS.put(&ctx, &key, &at);
@@ -75,7 +75,7 @@ impl Chain {
 
     fn lapsed_by(self, login: &Account, lapse: Lapse) -> Chain {
         let ctx = self.0.exec(MockHost::env(contract::PROGRAM));
-        LAPSES.put(&ctx, &login.key().unwrap(), &lapse);
+        LAPSES.put(&ctx, &login.key(), &lapse);
         self
     }
 
@@ -158,6 +158,7 @@ fn renewal(logins: &[Account], chain: Chain, node: Node) -> Vec<Step> {
             }))
         }
         HTTP_NEXT => Ok(abi::encode(&body.next().unwrap())),
+        PLACEMENT => Ok(signing_in::placement()),
         HOLD => {
             steps.push(Step::Held);
             Ok(Vec::new())
@@ -183,7 +184,7 @@ fn told(steps: Vec<Step>) -> Vec<Op> {
 
 fn holds(login: &Account, ends: u64, renews_at: u64) -> Op {
     Op::Holds {
-        account: login.registered().unwrap(),
+        account: login.registered(),
         ends,
         renews_at,
     }
@@ -236,6 +237,18 @@ fn a_renewal_its_provider_does_not_answer_is_told_with_the_access_still_held() {
     let steps = renewal(&logins, chain, unavailable);
     assert!(!steps.contains(&Step::Kept));
     assert_eq!(told(steps), [holds(&logins[0], DUE, 60_000)]);
+}
+
+#[test]
+fn a_login_whose_tokens_would_come_from_inside_the_computer_asks_nothing_there() {
+    let mut inside = login("a", DUE);
+    if let Auth::Grant(grant) = &mut inside.auth {
+        grant.token_url = "http://127.0.0.1:9009/token".to_owned();
+    }
+    let logins = [inside];
+    let chain = Chain::of(&logins, State::Ready).knows(&logins[0], DUE, None);
+    let steps = renewal(&logins, chain, FREE);
+    assert!(!steps.contains(&Step::Asked) && !steps.contains(&Step::Kept));
 }
 
 #[test]

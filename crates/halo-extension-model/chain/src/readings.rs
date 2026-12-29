@@ -93,10 +93,8 @@ fn check(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
 
 pub(super) fn request_all(ctx: &ExecCtx) -> Result<(), Error> {
     USAGE_ASKED.put(ctx, &ctx.env().height);
-    for provider in Provider::ALL {
-        for (key, kept) in ordered(ctx, provider.word())? {
-            check(ctx, &key, &kept)?;
-        }
+    for (key, kept) in ACCOUNTS.all(ctx)? {
+        check(ctx, &key, &kept)?;
     }
     Ok(())
 }
@@ -211,21 +209,14 @@ fn end_refusal(ctx: &ExecCtx, key: &Key, record: &mut Observations) {
     record.last_unclear_limit = None;
 }
 
-fn covers_inherited(provider: &str, record: &Observations) -> bool {
-    let known = |name: &str| {
-        record
-            .periods
-            .iter()
-            .any(|period| period.window.name == name && period.revision != 0 && !period.disputed)
-    };
-    let any_account_wide_known = record.periods.iter().any(|period| {
-        usage::account_wide(&period.window) && period.revision != 0 && !period.disputed
-    });
-    match provider {
-        name if name == Provider::Anthropic.word() => known("five_hour") && known("seven_day"),
-        name if name == Provider::Codex.word() => any_account_wide_known,
-        _ => false,
-    }
+/// Whether what is read now tells of a limit from before readings were kept: a window that fills up
+/// again sooner than that limit ends is another one. A limit that named no end is any window's.
+fn covers(record: &Observations, inherited: u64) -> bool {
+    record.periods.iter().any(|period| {
+        let window = &period.window;
+        let is_read = usage::account_wide(window) && period.revision != 0 && !period.disputed;
+        is_read && (window.reset >= inherited || inherited == u64::MAX)
+    })
 }
 
 fn save(
@@ -244,9 +235,9 @@ fn save(
         .filter(|entry| entry.restricts)
         .filter_map(|entry| usage::full_until(std::slice::from_ref(&entry.window), 0))
         .max();
-    if record.inherited_full_until.is_some() && covers_inherited(&key.0, record) {
-        record.inherited_full_until = None;
-    }
+    record.inherited_full_until = record
+        .inherited_full_until
+        .filter(|inherited| !covers(record, *inherited));
     window.full_until = until.max(record.inherited_full_until);
     WINDOWS.put(ctx, key, &window);
     EVIDENCE.put(ctx, key, record);

@@ -1,5 +1,5 @@
 use halo_extension_model_contract::sign_in::{
-    Begun, DRAWN, Given, Request, SEALING, plain, request,
+    Begun, DRAWN, Given, Request, SEALING, challenge, plain, request,
 };
 
 const GUIDE: &str = include_str!("../../chain/README.md");
@@ -15,7 +15,7 @@ fn a_begun_sign_in_gives_what_came_back_with_its_own_verifier_state_and_proof() 
     assert!(Begun::new(&[7; DRAWN - 1]).is_err());
     let drawn: Vec<u8> = (0..DRAWN).map(|at| (at / 32) as u8).collect();
     let begun = Begun::new(&drawn).expect("enough drawn bytes");
-    let challenge = model_wire::sign_in::challenge(&begun.verifier);
+    let challenge = challenge(&begun.verifier);
     assert_eq!(begun.challenge(), challenge);
     assert!(
         begun
@@ -73,6 +73,6 @@ fn the_guide_shows_a_client_the_bytes_it_seals_and_the_challenge_it_asks_with() 
     let sealed = abi::hex(&plain("ducktape-industries/model", &given));
     assert!(GUIDE.contains(&format!("`{sealed}`")), "{sealed}");
     let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-    let challenge = model_wire::sign_in::challenge(verifier);
+    let challenge = challenge(verifier);
     assert!(GUIDE.contains(verifier) && GUIDE.contains(&challenge));
 }

@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Signed, Tokens, code_of, exchange_body, granted, keyed, planned};
 use crate::accounts::Auth;
+use crate::adapters_here::way;
 
 const NOW_MS: u64 = 1_800_000_000_000;
 
@@ -27,13 +28,11 @@ fn tokens(id_token: Option<String>) -> Tokens {
 
 #[test]
 fn a_key_is_sent_in_the_header_its_way_names() {
-    let anthropic = keyed(
-        "anthropic",
-        "anthropic-key",
-        "work".to_owned(),
-        " sk-ant \n",
-    )
-    .unwrap();
+    let keyed = |provider: &str, id: &str, key: &str| {
+        keyed(provider, &way(provider, id), "work".to_owned(), key).unwrap()
+    };
+    let anthropic = keyed("anthropic", "anthropic-key", " sk-ant \n");
+    assert_eq!(anthropic.key(), ("anthropic".to_owned(), "work".to_owned()));
     assert_eq!(anthropic.base, "https://api.anthropic.com");
     assert_eq!(
         anthropic.auth,
@@ -42,7 +41,7 @@ fn a_key_is_sent_in_the_header_its_way_names() {
             value: "sk-ant".to_owned()
         }
     );
-    let openai = keyed("openai", "openai-key", "work".to_owned(), "sk-oai").unwrap();
+    let openai = keyed("openai", "openai-key", "sk-oai");
     assert_eq!(openai.base, "https://api.openai.com/v1");
     assert_eq!(
         openai.auth,
@@ -51,7 +50,7 @@ fn a_key_is_sent_in_the_header_its_way_names() {
             value: "Bearer sk-oai".to_owned()
         }
     );
-    let google = keyed("google", "gemini-key", "work".to_owned(), "AIza").unwrap();
+    let google = keyed("google", "gemini-key", "AIza");
     assert_eq!(
         google.auth,
         Auth::Key {
@@ -62,16 +61,17 @@ fn a_key_is_sent_in_the_header_its_way_names() {
 }
 
 #[test]
-fn a_key_is_refused_for_a_sign_in_an_unknown_way_or_when_empty() {
-    assert!(keyed("anthropic", "claude", "a".to_owned(), "sk").is_err());
-    assert!(keyed("anthropic", "nowhere", "a".to_owned(), "sk").is_err());
-    assert!(keyed("anthropic", "anthropic-key", "a".to_owned(), "  ").is_err());
-    assert!(planned("openai", "openai-key").is_err());
+fn a_key_is_refused_for_a_sign_in_or_when_empty() {
+    let named = |id: &str, key: &str| keyed("anthropic", &way("anthropic", id), "a".into(), key);
+    assert!(named("claude", "sk").is_err());
+    assert!(named("anthropic-key", "  ").is_err());
+    assert!(planned(&way("openai", "openai-key")).is_err());
 }
 
 #[test]
 fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
-    let (_, claude) = planned("anthropic", "claude").unwrap();
+    let claude = way("anthropic", "claude");
+    let claude = planned(&claude).unwrap();
     let (kind, body) = exchange_body(claude, "the-code", "the-state", "the-verifier");
     assert_eq!(kind, "application/json");
     let body: Value = serde_json::from_slice(&body).unwrap();
@@ -80,7 +80,8 @@ fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
     assert_eq!(body["state"], "the-state");
     assert_eq!(body["code_verifier"], "the-verifier");
     assert_eq!(body["redirect_uri"], claude.redirect_uri);
-    let (_, chatgpt) = planned("openai", "chatgpt").unwrap();
+    let chatgpt = way("openai", "chatgpt");
+    let chatgpt = planned(&chatgpt).unwrap();
     let (kind, body) = exchange_body(chatgpt, "a b", "s", "v");
     assert_eq!(kind, "application/x-www-form-urlencoded");
     let body = String::from_utf8(body).unwrap();
@@ -89,7 +90,8 @@ fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
 
 #[test]
 fn a_chatgpt_grant_carries_the_account_its_id_token_names_and_needs_a_refresh_token() {
-    let (way, plan) = planned("openai", "chatgpt").unwrap();
+    let way = &way("openai", "chatgpt");
+    let plan = planned(way).unwrap();
     let claims = json!({"https://api.openai.com/auth": {"chatgpt_account_id": "acct-9"}});
     let signed = || Signed {
         provider: "openai",

@@ -286,9 +286,10 @@ pub(crate) fn message(
                 let Body::Turn { said, model, .. } = &frame.body else {
                     return None;
                 };
-                let lane = lanes.get(&frame.seq).cloned().unwrap_or_else(|| {
-                    model_wire::Lane::of(model_wire::anthropic::PROVIDER, model)
-                });
+                let lane = lanes
+                    .get(&frame.seq)
+                    .cloned()
+                    .unwrap_or_else(|| model_wire::Lane::of(super::anthropic::PROVIDER, model));
                 Some(Message::Assistant {
                     lane,
                     blocks: said.iter().map(block).collect(),

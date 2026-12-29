@@ -52,7 +52,7 @@ pub(super) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let Some(kept) = ACCOUNTS.get(ctx, &key)? else {
         return Ok(None);
     };
-    let provider = ways::provider_name(&key.0);
+    let provider = adapters::name_of(ctx, &key.0)?;
     let called = LABELS.get(ctx, &key)?;
     let called = called.unwrap_or_else(|| key.1.clone());
     let unused = "so agents can't use it";

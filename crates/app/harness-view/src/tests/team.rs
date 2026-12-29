@@ -184,7 +184,7 @@ fn the_sheet_opens_on_the_provider_and_model_a_founding_takes() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
-    let first = model_wire::naming::starts_on(&listed.map(|(provider, _)| provider));
+    let first = harness_contract::known_providers::starts_on(&listed.map(|(provider, _)| provider));
     assert_eq!(first, Some("openai"));
     assert!(cx.find("team-model-gpt-listed").is_some());
     assert!(cx.find("team-model-gemini-listed").is_none());

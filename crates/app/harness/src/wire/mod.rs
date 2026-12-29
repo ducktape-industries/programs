@@ -198,7 +198,7 @@ pub(crate) fn summary(
         (Wire::AnthropicMessages, Wire::AnthropicMessages) => anthropic::summary_message(block),
         (Wire::AnthropicMessages, Wire::Harness | Wire::Adapted) => anthropic::summary_text(text),
         (Wire::Harness | Wire::Adapted, Wire::AnthropicMessages) => {
-            let lane = model_wire::Lane::of(model_wire::anthropic::PROVIDER, "");
+            let lane = model_wire::Lane::of(anthropic::PROVIDER, "");
             harness::summary_message(lane, text, Some(block.to_owned()))
         }
         (Wire::Harness | Wire::Adapted, Wire::Harness | Wire::Adapted) => {

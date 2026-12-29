@@ -980,7 +980,7 @@ last such post, of a long line only what changed with a little around it (`src/k
 and the names of the ones withdrawn since it last told (`src/kept_tools.rs`), beside an input alone,
 since a model takes a change after one: a turn that goes on from a server tool's use carries none, and
 the next input does. The call after the next summary sends both as they read then, and a tool change told
-before it goes no more. How a model is told is model-wire's (`fit`): in place where it takes that, else as
+before it goes no more. How a model is told is its provider's adapter's to say: in place where it takes that, else as
 one changed list. A conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could read
 for it (read as it opened, or, for one open since before harness kept them, at its next
@@ -1015,7 +1015,7 @@ overflow also returns to source compaction. Source token usage is not claimed as
 destination measurement. If no settled prefix can be compacted, preparation fails
 explicitly rather than dropping inputs. Original frames remain searchable/readable.
 harness sends each turn as it was said, with the lane that wrote it, and the node that answers
-fits it to its account by model-wire's lane rule: incompatible reasoning is not transferred, and
+fits it to its account by the lane rule (`crates/traits/model-adapter`): incompatible reasoning is not transferred, and
 foreign hosted-tool/citation blocks become readable text.
 
 The kept settings change only after the actual destination model answers. The applied
@@ -1144,8 +1144,13 @@ as it was written, read by nothing.
 
 ## The pool that answers a model call
 
-Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
-no account (`prefer` is `None`). model gives the call to the
+Each model call goes to the program that fills the `model` role, here `ducktape-industries/model`, as a `Request` for
+the conversation's provider, naming no account (`prefer` is `None`). harness's params may name another program for a
+provider: `answered_by`, a list of the provider's word and the program's name, in borsh (`src/model_program.rs`), which
+whoever holds harness's name sets with a Set that names params. A conversation's call is heard, followed and withdrawn at the
+program it was asked of, whatever the params say by then, and the next one goes where they say. harness asks as the
+agent whose conversation it is, so a program can answer some agents and not others, and as itself for an account
+that is no active agent of its own. model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
 moved by model's `Order`, which the owners group model's `Owners` answers alone sends, and sent to the
 end by model once it cannot answer and another takes over), so calls stay on one account
@@ -1153,7 +1158,7 @@ until its provider limits it, one that comes back never takes them from the acco
 and the pool never splits between two. model assigns the call to that account's node
 in the same op. With none ready but a login a node is still matching, the call waits in model's queue
 until that check ends; a call an account gives back goes on to the next account, never back to it. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
-node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
+node has the provider's adapter put it in the provider's words, so harness sends every model the
 same request and folds the same events, whoever serves it. A frame or summary stored under a
 retired wire still reads as the wire it carried.
 An answer makes the account it names (`x-harness-account`) the conversation's preferred one. A
@@ -1314,7 +1319,7 @@ the next op harness runs books it. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
 a placement preference. harness sends account-bound content (Codex reasoning, server-tool blocks
 and citations) as it was said, whichever account the call goes to, and the lane says who wrote it.
-The node that answers judges what its account reads of it, by model-wire's lane rule (`fit`). `Query::Answerers { thread,
+The node that answers judges what its account reads of it, by the lane rule (`crates/traits/model-adapter`). `Query::Answerers { thread,
 page }` records each turn and summary's service, account and move, and usage records the
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
@@ -2277,8 +2282,8 @@ A thread is summarized with one instruction: the text of the context's `compacti
 the agent's own `compaction.md` beside its configuration file, joined by a
 blank line, each trimmed and left out when blank. An agent the context's `untold` leaves out has its own alone. Both are read as the summary is asked, so an
 edit reaches every conversation's next summary and never one already asked. With neither, the
-summary is asked with no instruction and the provider's default applies (Codex: model-wire
-`adapt::SUMMARIZE`; Claude: Anthropic's own, which `compaction.instructions` replaces whole).
+summary is asked with no instruction and the provider's default applies (Claude: Anthropic's
+own, which `compaction.instructions` replaces whole; any other: the words its adapter asks with).
 No prompt reads a `compaction.md`, so writing one sends no conversation a new prompt.
 Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/`, in `tools/` of its home, the folder files' `Homes` answers for its
@@ -2332,15 +2337,15 @@ applying the block makes the same chunks from the same bytes, so they need no de
 custody wait; a refused commit leaves the file as it was. A list refusal leaves the successful
 file write in place. The chunk rule is the existing one, so this changes no consensus rule.
 
-Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
+Native `image_generate` asks a model as the agent that draws, as Revise does as the agent it revises. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
 provider if the `model` trait's `answering` says an account that draws answers now, else the first
-provider in `Provider::ALL` of which it says so), asks that provider by the trait's `request`, its
+provider of `known_providers::KNOWN` of which it says so), asks that provider by the trait's `request`, its
 `needs` the capability to draw, for its models
-(`GET /models`), resolves the turn model through `model_wire::adapt::image_turn_model`, and sends
+(`GET /models`), resolves the turn model through `known_providers::draws`, and sends
 one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
-`Provider::draws_images` and `Provider::default_image_model` own each provider's drawing capability
-and default model; harness has no provider-specific image branches. The call's options
+What harness knows of the providers themselves stands in that one file of its contract, and a test holds it to
+what each adapter says of its own. The call's options
 (provider, size, aspect_ratio, quality, background, action, model, moderation, input_fidelity,
 output_format, output_compression) go to that tool as given, each optional. The call's `references`
 and `mask` are files paths at the call's `snapshot`, each sent as the file holds it and named by the

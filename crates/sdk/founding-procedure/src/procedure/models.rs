@@ -4,10 +4,10 @@
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
 use awaits_contract::Ticket;
+use harness_contract::known_providers::{known, namings, starts_on};
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
 use model_contract::{Availability, PROGRAM, PageRequest, UsageCheck};
 use model_wire::naming::{self, Model};
-use model_wire::sign_in;
 use store::LISTED;
 
 use super::call;
@@ -83,15 +83,15 @@ struct Product {
 fn products(ways: Vec<Offered>) -> Vec<Product> {
     let mut products: Vec<Product> = Vec::new();
     for way in ways {
-        let known = products.iter_mut().find(|known| known.id == way.provider);
-        if let Some(known) = known {
-            known.ways.push(way);
+        let listed = products.iter_mut().find(|listed| listed.id == way.provider);
+        if let Some(listed) = listed {
+            listed.ways.push(way);
             continue;
         }
         products.push(Product {
             id: way.provider.clone(),
-            name: match sign_in::offering(&way.provider) {
-                Some(offering) => offering.product.to_owned(),
+            name: match known(&way.provider) {
+                Some(known) => known.product.to_owned(),
                 None => way.provider_name.clone(),
             },
             ways: vec![way],
@@ -500,7 +500,7 @@ async fn newest(port: &impl Port, provider: &str) -> Result<Selected, Refused> {
             name: &model.name,
         })
         .collect();
-    let newest = naming::newest(&models);
+    let newest = naming::newest(&models, &namings());
     let newest = newest.ok_or_else(|| say!(no_model_listed_yet, provider))?;
     Ok(Selected {
         provider: newest.provider.to_owned(),
@@ -524,7 +524,7 @@ async fn pool(port: &impl Port, action: &Action) -> Result<Pool, Refused> {
             Err(why) => refused.push(why),
         }
     }
-    if let Some(provider) = naming::starts_on(&answering) {
+    if let Some(provider) = starts_on(&answering) {
         match newest(port, provider).await {
             Ok(model) => return Ok(Pool::Answers(model)),
             Err(why) => refused.push(why),

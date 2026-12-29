@@ -90,13 +90,11 @@ pub(crate) fn request(
             "destination needs a model, provider and positive output/context settings; model picks the account",
         ));
     }
-    if model_wire::adapt::Provider::named(&destination.provider).is_none() {
+    let answering = crate::model_program::answering(ctx, &destination.provider, None)?;
+    if answering == model_trait::Answering::Never {
         return Err(wrong_state(format!(
-            "model serves no provider {}: a destination names one of {}",
+            "this network has no account of a provider {}: a destination names one it has, as model's Accounts lists them",
             destination.provider,
-            model_wire::adapt::Provider::ALL
-                .map(model_wire::adapt::Provider::word)
-                .join(", ")
         )));
     }
     let change = ModelChange {

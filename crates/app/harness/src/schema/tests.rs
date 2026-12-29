@@ -110,9 +110,9 @@ pub(crate) fn forge_code() -> Vec<u8> {
 }
 
 pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
-    let unnamed = (crate::tests::HALO_PLACED.iter())
-        .filter(|placed| !codes.iter().any(|(program, _)| program == *placed))
-        .map(|placed| (*placed, module(&[])));
+    let unnamed = crate::tests::always_there()
+        .filter(|there| !codes.iter().any(|(program, _)| program == there))
+        .map(|there| (there, module(&[])));
     let codes: Vec<(&str, Vec<u8>)> = codes.iter().cloned().chain(unnamed).collect();
     let programs = codes
         .iter()

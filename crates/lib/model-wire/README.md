@@ -1,54 +1,30 @@
 # model-wire
 
-The harness wire: the one vocabulary harness speaks to a model, and an adapter per provider that
-translates it to that provider's own wire and back. harness (on chain) writes requests and reads
-events in it; the model program's placed code (`crates/halo-extension-model/halo`) runs the
-adapters. A provider's field names appear only in its adapter's module: `anthropic` (Messages,
-`/v1/`), `google` (Gemini's `generateContent`, streamed as `:streamGenerateContent?alt=sse` under
-`https://generativelanguage.googleapis.com/v1beta`, an API key in `x-goog-api-key`; see Google
-below) and `codex` (OpenAI's Responses, `/responses` under the account's base: the Codex surface
-a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
-`https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
-prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
-A Google plan has no adapter here: Google lets only its own programs use one.
-Every request the `codex` adapter sends names the Codex release whose wire it speaks,
-`codex::CLIENT_VERSION`: the model list as `/models?client_version=` and the `version` header,
-each turn and summary as the `version` header, as the Codex CLI does. The Codex surface lists only
-the models that release may use, so the number moves when this adapter is brought to a newer Codex
-release, and only then.
+The harness wire: the one vocabulary harness speaks to a model. harness (on chain) writes requests and
+reads events in it, and the model program's placed code (`crates/halo-extension-model/halo`) answers. No
+provider is named here: the node has the provider's adapter, a program that answers the `model-adapter`
+trait (`crates/traits/model-adapter`), put each request in the provider's own words and read its answer
+back into these.
 
-## Asks the model extension answers
+## Asks the model program answers
 
 | | request | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. Every line sent is a write on the chain, so what says nothing is not sent: neither a provider event that makes no `Event` nor a `delta` with no text (`adapt::Folding`) |
-| `POST /summary` | a `Request`; `Accept: text/event-stream` asks for the answer as an event | a `Summarized` (200), else a `Failure`; every provider's summary is asked streamed (Anthropic's compaction too, so its connection never sits silent), and asked as an event the answer is one `SummaryEvent` (`summary` or `failed`), then ends |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. Every line sent is a write on the chain, so an event that says nothing (`Event::says_nothing`) is not sent |
+| `POST /summary` | a `Request`; `Accept: text/event-stream` asks for the answer as an event | a `Summarized` (200), else a `Failure`; asked as an event the answer is one `SummaryEvent` (`summary` or `failed`), then ends |
+| `GET /models` | | the models offered, each an `Offered` (200), else a `Failure` |
 | `GET /models/{name}` | | a `Model` (200), else a `Failure` |
 
-An answer that is no reply carries a `Failure` as its body, under the provider's own status, with
-the provider's own headers (its rate-limit windows) passed back as they came.
-An answer that refuses the account itself rather than the one request (`adapt::account_refused`:
-Anthropic's 401, or its 403 that the organization allows no OAuth login; OpenAI's 401) is not
-passed back: the placed code tells model the account was refused, and model marks it lapsed and
-hands the call to another ready account. A login's 401 refuses the access it was sent with, not the
-login: model marks the login lapsed only until its node holds a later access, and while the login is
-being renewed its calls wait for that.
-Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`), by the name
-a `pinned` target gives it where the service names its accounts, else the provider's own id for it.
-What an account has used is model's to read from its provider (model `Usage`), never an answer
-header. A provider's own rate-limit windows are read here (`usage_windows`), every one its answer
-holds and none dropped: a window is named as model keeps it (`five_hour`, `seven_day`, else the
-provider's own name under its family, `unified/7d_oi`, `codex-spark/primary`), so a window no code
-here knows still reaches model and the Models page. A refusal (`refused`) names in `Failure.limit`
-the limit its provider says was hit, in that same naming (Anthropic: the window whose unified
-status is `rejected`, else its representative claim; Codex: the full window; Google: the
-QuotaFailure's `quotaId`), and its `reset` is that window's own, else `retry-after`.
+An answer that is no reply carries a `Failure` as its body, under the provider's own status, with the
+provider's own headers passed back as they came. An answer that refuses the account itself rather than
+the one request, which its adapter says (`Told::Refused`), is not passed back: the placed code tells model
+the account was refused, and model marks it lapsed and hands the call to another ready account. A login's
+401 refuses the access it was sent with, not the login: model marks the login lapsed only until its node
+holds a later access, and while the login is being renewed its calls wait for that.
 
-A new provider plugs in as one more wire module beside these: its `usage_windows` maps every usage
-or rate-limit item its answer carries into `Window` (name, share, reset), keeping an item it does not
-recognise under the provider's own name rather than dropping it, and its `refused` fills
-`Failure.limit` and `reset` from what the provider says was hit. Nothing past this crate names a
-provider's items: model stores each `Window` as it comes and the Models view draws every one.
+Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`). What an
+account has used is model's to read from its provider (model `Usage`), never an answer header.
+
 How the vocabulary grows, and what each side does with a word it was not built for, is
 `docs/harness-wire.md`'s to say; `tests/later.rs` holds both sides to it.
 
@@ -62,18 +38,16 @@ How the vocabulary grows, and what each side does with a word it was not built f
   `unpinned`, as a request that names none reads; harness names the account that last answered,
   else `unpinned`, and the node that answers pins the request to the account model gave the call
   before it fits it), and a `cache_key` the conversation's calls share (harness sends its
-  conversation's number; the Codex surface sends it as the body's `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
-  the Codex CLI does). A user message holds text, images, tool results and tool changes; an image whose media
+  conversation's number). A user message holds text, images, tool results and tool changes; an image whose media
   is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document. An image is
   carried as base64 (`Image`), or named for the node that answers to read: by the blobs its bytes are in, in
   turn (`Kept`, `named.rs`), or by the blob that holds a screenshot sealed to the model nodes
   (`SealedImage`, `unseal.rs`). The node puts each back as an `Image`, or as words where it can't read one of its
-  blobs, before an adapter spells the request, and `spell` refuses one that still names any;
+  blobs, before an adapter is asked to write the request;
   a tool change (`tools`) names the tools defined anew or differently (`defined`) and the ones taken
   away (`withdrawn`) from that message on, while `tools` stays as first sent, so what a provider
-  cached of the conversation stays valid. Anthropic is told each change right after its message
-  (a `system` message of `tool_addition` and `tool_removal` blocks) where the model takes one
-  (`anthropic::takes_tool_changes`); for every other model and provider `fit` makes one list of them;
+  cached of the conversation stays valid. An adapter whose model takes no such change makes one list of
+  them (model-adapter `tools::as_they_stand`);
   an assistant message holds `Block`s and the
   `Lane` that wrote it: provider, model, and the egress service and account that answered.
 - `Model`: the provider, the context window, and the picture limits where the provider states them.
@@ -94,183 +68,21 @@ How the vocabulary grows, and what each side does with a word it was not built f
   (`blames_a_pdf`), whole or as the reply streams, is `pictures`, as one that names an image is, so
   harness asks again with words in its place. `refused` says the words asked were turned down, so
   asking them again is answered the same: a summary whose answer finished with none in it, or a refusal in
-  which the provider names the words (Anthropic: an `invalid_request_error` that opens with the path
-  of a message, `messages.3.content`, or names its content filtering policy; OpenAI: `invalid_prompt`,
-  `moderation_blocked`, any error of type `image_generation_user_error`, or a 400 whose `param` is in
-  `input`; Google names nothing that tells them apart). harness drops from a
-  context what a summary of this class would have covered, so an adapter gives it only where the provider said so:
-  a refusal it does not know (an unpaid account, a timeout) stays `provider`.
+  which the provider names the words. harness drops from a context what a summary of this class would have
+  covered, so an adapter gives it only where the provider said so: a refusal it does not know (an unpaid
+  account, a timeout) stays `provider`.
 
-The optional `Request.compaction_instruction` sets Anthropic native `compaction.instructions`
-on summary requests and replaces the appended Codex instruction on
-`POST /summary` only. Missing keeps the existing default. On summary requests, blank values
-are refused by the adapter. Ordinary turns do not consume this field. Harness sends it only for summaries,
-outside the system prompt. `fit` preserves it. It is omitted from serialized requests when absent.
-An Anthropic summary request is its turn's request with `compaction` beside it, tools and cache marks
-included, so it reads the conversation from the cache its turns wrote. The model may therefore call a
-tool: the instructions end by asking it not to (Anthropic's own default says so itself), and a
-summary that stopped at a tool call is `dropped`, so harness asks again. A Codex summary
-carries no tools.
+`Request.compaction_instruction` is what a summary is asked with, in place of the adapter's own words; one
+that is blank is refused. Ordinary turns do not have it. Harness sends it only for summaries, outside the
+system prompt, and it is omitted from a serialized request when absent.
 
-A user message answering a turn whose server tool the API deferred (a `server_tool_use` with no
-result in its own message, which the API runs once that turn's calls are answered) holds only
-`tool_result` blocks, as the Messages API requires there. Each result keeps what it carries, a
-failed result holding a note in place of each image (it may hold only text); whatever else the
-message carries goes inside its last result, which then holds the cache mark.
+`Summarized` optionally preserves `model` (as actually reported, distinct from the selected seal lane) and
+`usage` (the four reported billed token counts). Missing fields remain absent when an old summary is
+decoded and re-encoded. `tokens` remains the compacted context/output size used by compaction; consumers
+must not substitute it for billed input/cache usage.
 
-The Messages API refuses a whole ask over a text of only whitespace, a message that holds nothing or a
-turn that ends in its thinking, and with it every later ask of the conversation that turn stands in. A
-model writes such a turn itself when it thinks, writes a line break and stops. So
-`anthropic::text_block` makes no block of a blank text, wherever it stands, and
-`anthropic::message_content` leaves out the thinking a turn would end in and writes `(nothing)` into a
-message left with nothing. Whoever spells a message of that API takes both from there. The frame keeps
-the turn as the model said it.
-
-A turn is spelled from its request alone: the adapter adds nothing about the account that sends
-it.
-
-## Codex web search
-
-`ServerTool::WebSearch` adds the Codex `web_search` hosted tool beside function tools.
-`WebFetch` has no separate Codex tool mapping. Search runs on the provider; it does not ask
-harness to execute a function. The adapter keeps complete `web_search_call` items in server
-results, including their actions and any encrypted content. Text annotations become citations;
-indices in multiple output-text parts are shifted into the joined text. Continuations to the
-same account replay those items and annotations unchanged, with retained source titles/URLs
-also rendered in a separate uncited text part. The original cited text and annotation indices
-stay unchanged; the extra part contains source metadata, not fetched page content or snippets.
-Other accounts/providers keep their existing search-action and cited-title/URL text conversion,
-never encrypted content or native annotations.
-Provider entitlement and search availability are determined by the serving account, not by
-request serialization. harness sends foreign server blocks and citations as they were said, and
-`fit` alone turns them into words, by the originating provider's conversion.
-
-## Codex image generation
-
-`ServerTool::ImageGeneration` adds the Codex `image_generation` hosted tool. The adapter sends
-its `model` and `output_format` as asked, using `gpt-image-2.5-flare` and `png` respectively
-when omitted. The image model is independent of the turn's `model`. The adapter sends `size`,
-`quality`, `background`, `action`, `moderation`, `input_fidelity` and `output_compression` only
-when asked, and sends an `input_image_mask` as a data URL when given an `ImageMask { media, data }`.
-A turn's reference pictures are its
-user `Image` blocks, sent as `input_image`. Both are named as any picture is, the reference as a `Kept`
-block and the mask by its `blobs` in place of its `data`, and the node puts them back; it refuses a turn that
-draws over one it can't read (class `wire`), since words in its place would have another picture drawn. The
-Codex adapter answers `GET /models` in the catalog's `priority` order, highest first, unranked models last, each `Offered` carrying
-its `priority`; a key's `/v1/models` and Anthropic's list rank nothing, so their rows carry none. The completed `image_generation_call` item reads as
-`Block::Image { media, data, revised_prompt }`, the image as base64 as the provider sent it,
-`media` the item's `output_format` as a media type (`image/<format>`, svg as `image/svg+xml`;
-png when the item names none). The model node keeps it before it says it: it puts the image as files chunk blobs (1 MiB,
-kind `chunk`) and says `Block::Kept { media, chunks, size, revised_prompt }`, `chunks` their
-sha256 ids in hex, so a reply harness reads names the image and never carries it. A call that ends
-with no `result` reads as `Block::Undrawn { class, message }`: from the item's `error`, its `code`,
-`message` and `moderation_details` (the stage it was stopped at and the categories) as OpenAI wrote them,
-`class` `refused` where they turn the words down; an item with no `error`, which OpenAI fills for a
-moderation stop and only when it has the details, says its `status` and that no reason came. The model may
-say something beside it, which stays a text block of its own. A call that has a `result` drew it,
-whatever its `status`: OpenAI leaves some at `generating`. No adapter
-sends any of the three back to a provider (codex, anthropic and `fit` leave them out of history), and the
-Anthropic adapter, which has no image tool, leaves `ImageGeneration` out of its request.
-
-## Google
-
-The `google` adapter speaks Gemini's `generateContent` for an API key from Google AI Studio. The
-system prompt rides as `systemInstruction`, `max_tokens` as `maxOutputTokens`, thinking as
-`thinkingLevel` (`off` and `low` ask `low`, `xhigh` and `max` ask `high`; Gemini 4 thinks always) with
-`includeThoughts`, tools as `functionDeclarations` whose schema goes whole as
-`parametersJsonSchema`, `WebSearch` as `googleSearch` and `WebFetch` as `urlContext` (with
-`includeServerSideToolInvocations`), and a tool result as a `functionResponse` named for its call
-(its words under `output`, or `error` when it failed), its pictures as `inlineData` beside it.
-The model list is `/models?pageSize=1000`, the models that offer `generateContent` (image models
-marked `draws: true`); a model's window is its `inputTokenLimit`. `ServerTool::ImageGeneration`
-requests `responseModalities: ["IMAGE", "TEXT"]` with `imageConfig` (`aspectRatio`, `imageSize`,
-uppercase `background`), tags the base reference image and `input_image_mask` with `imageMetadata`
-(`BASE_IMAGE` / `MASK`), and folds non-thought `inlineData` parts into `Block::Image` (failing as `Class::Wire` when an image part names no media type).
-
-A chunk's thought text reads as reasoning, which never goes back. A `thoughtSignature` reads as a
-reasoning block of its own whose seal is `{"thoughtSignature": …}`, placed before the function call
-it came on, or after the text it came on; it goes back on the next part (the call), else alone
-in an empty text part, and only to the same model and account (`fit`). Gemini refuses a step of
-the current turn whose first function call carries no signature, so a model message whose calls
-carry none (another model's, another account's) gets Google's documented skip value,
-`google::SKIP_SIGNATURE`, on its first call. A server tool's part (`toolCall`, `toolResponse`,
-`executableCode`, `codeExecutionResult`) is kept whole as a server result and goes back as it came
-to the same account. A call with no `id` from Google gets one of ours (`google::MADE_ID`), which
-is never sent back.
-The reply ends at the chunk that carries `finishReason`: `STOP` (a tool use where a call came),
-`MAX_TOKENS`, a safety or recitation reason (a refusal whose `stop_details` are the reason and
-Google's `finishMessage`), else a failure in the same words.
-Usage: input is `promptTokenCount` less `cachedContentTokenCount` (Gemini's implicit cache) plus
-`toolUsePromptTokenCount`, output is `candidatesTokenCount` plus `thoughtsTokenCount`.
-A refusal reads `error.status`: `RESOURCE_EXHAUSTED` is limited until `RetryInfo.retryDelay`,
-`UNAVAILABLE`, `INTERNAL` and `DEADLINE_EXCEEDED` busy, a token-count `INVALID_ARGUMENT` overflow;
-401, 403 or the reason `API_KEY_INVALID` refuses the account itself.
-
-## Drawing
-
-`Provider::draws_images`, `Provider::default_image_model` and `adapt::image_turn_model` own each
-provider's drawing capability, default model and turn-model selection.
-
-## The sign-in catalog (`sign_in`)
-
-Every fact of how an account is had from a provider lives here, so a provider or a way is added
-or changed by a programs change and a Set, never by an app or node build. `sign_in::OFFERINGS`
-lists each provider the model program serves, by its `adapt::Provider`, with its name and its
-ways; each provider's ways are in its adapter module (`anthropic::WAYS`, `codex::WAYS`,
-`google::WAYS`). A way has an id (`claude`, `anthropic-key`, `chatgpt`, `openai-key`,
-`gemini-key`), whose account it is as its provider calls it (`brand`: `Claude`, `OpenAI`), from which the
-model program words the way's name, the base its account calls, and either a key (`Keyed`: the header the key rides
-in and its prefix) or a sign-in plan (`Plan`): the authorize and token URLs, the client id, the
-scopes, the redirect, whether the token request is a form, the extra authorize parameters, and the
-headers and ID-token claims the account keeps. `adapt::Provider::serving` and `Provider::hosts` read
-their hosts from
-the same ways, so the model program tells a base's provider from this one list.
-
-Only the model program reads it. Its chain answers `Ways` (each way's id, name and whether it
-is a plan), `WaysIn` (the same, worded in the languages the asker names) and
-`SignIn` (`Plan::authorize` for the challenge and state a signer drew, and the redirect
-when `Plan::comes_back_here`); its halo reads the code from what came back, trades it at
-`token_url` with the same plan, and makes the account. A signer (model-view, the founding
-procedure) reads those answers and links none of the catalog, so the page a sign-in opens and
-the exchange that ends it come from one copy, the model program's.
-
-## The lane rule (`fit`)
-
-Each adapter fits a request before it spells it, by who wrote each assistant block and who reads
-the call:
-
-- User text, images, tool results, assistant text and tool calls always go. A tool call's id is
-  rewritten (the same way in its result) only where the target refuses its pattern.
-- A reasoning seal goes back only to what reads it: Anthropic's signatures and redacted thinking
-  to the same model, Codex's encrypted reasoning and Gemini's thought signatures to the same
-  model and account. Otherwise the
-  reasoning is left out, never sent as words: the new model would read them as its own reply.
-- A server tool's blocks and cited text go back as they were only to the same provider and
-  account; otherwise as their words, with each cited page's title and address.
-- A server tool's use and its result go back as they were together or as words together. The API
-  runs a use it deferred at the start of the next turn, so the two can sit in turns that name
-  different accounts, or none (a turn cut off before its answer named one); a use sent without its
-  result is refused, on every ask. A use no result answers goes as it was only in the newest turn,
-  to its own account, where the API still runs it. Anywhere else it is left out, with the reasoning
-  it would leave last: nobody else can run it, and as words behind the turn's tool calls it reads as a
-  prefill, which newer Claude models refuse. The model that reads the turn searches again if it needs to.
-- A turn paused at a server tool (`pause_turn`) ends the request that has it go on, which only its
-  own account takes. Any other is asked to go on in a user message after it, or, where the turn holds
-  nothing else that account reads, asked afresh without it.
-- A sealed summary goes back to its own provider; any other reads its words. One that covers a tool
-  change has no seal: Anthropic records the change in the block (`tool_changes`), under its signature, and
-  would put it over the `tools` sent beside it, so its own provider reads its words too.
-
-`Summarized` optionally preserves `model` (as actually reported, distinct from the selected
-seal lane) and `usage` (the four reported billed token counts). Missing fields remain absent
-when an old summary is decoded and re-encoded. `tokens` remains the compacted context/output
-size used by compaction; consumers must not substitute it for billed input/cache usage.
-Anthropic summary usage sums complete reported iterations, since the aggregate leaves a compaction's
-own iteration out, and uses complete reported aggregate input/output counts where no complete iterations
-are reported. An incomplete compaction iteration is
-unavailable, not an all-zero usage record. Adapters completing a summary through an ordinary
-model turn preserve that reply's reported model and usage.
-`codex::Fold::reported_usage()` preserves whether the terminal provider object actually reported
-both required input and output counters. Missing/partial evidence returns `None`; explicit zero
-counts return `Some(Usage::default())`. Summary producers use this evidence rather than wrapping
-the ordinary reply's default-filled counters as present.
+A picture that is drawn reads as `Block::Image { media, data, revised_prompt }`, the image as base64 as the
+provider sent it. The model node keeps it before it says it: it puts the image as files chunk blobs (1 MiB,
+kind `chunk`) and says `Block::Kept { media, chunks, size, revised_prompt }`, `chunks` their sha256 ids in
+hex, so a reply harness reads names the image and never carries it. One the provider did not draw is
+`Block::Undrawn { class, message }`. None of the three goes back to a provider.

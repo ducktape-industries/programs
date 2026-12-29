@@ -1,7 +1,6 @@
 //! The loop consensus runs for a thread: read the agent's configuration and its model, pick the
 //! account to ask (`routes.rs`), learn the window, summarize when the next answer would not fit,
 //! ask for a streamed reply, acknowledge its calls, and keep asking while tools run independently.
-use ::program::within::wait;
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, not_found, wrong_state};
 use abi::role::halo::http;
 use model_trait::Answering;
@@ -14,6 +13,7 @@ use crate::agents::{Agent, running, thread};
 use crate::calls::{Placed, place, refusal, run_call};
 use crate::copies::{self, Unread};
 use crate::listening::seed;
+use crate::model_program;
 use crate::pictures::{self, Picture, Unshown};
 use crate::prepared::{self, Opening, Opens};
 use crate::providers::{self, Reach};
@@ -313,7 +313,7 @@ fn unpause(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
 }
 
 pub(crate) fn answerable(ctx: &QueryCtx, provider: &str) -> Result<(), Error> {
-    let why = match model_trait::answering(ctx, provider, None)? {
+    let why = match model_program::answering(ctx, provider, None)? {
         Answering::Now(_) | Answering::Later => return Ok(()),
         Answering::Held(why) => why,
         Answering::Never => "none is registered".to_owned(),
@@ -345,7 +345,7 @@ async fn call_model(
         delivery,
     };
     let started = ctx.env().time;
-    let answer = wait(ctx, &model_trait::Op::Request(request)).await;
+    let answer = asked_of_its_program(ctx, asked.thread, request).await;
     if let Some(purpose) = purpose {
         let clock = crate::threads::clock(ctx, asked.thread, purpose)
             .map_err(|error| Failure::unreached(&error))?;
@@ -362,6 +362,16 @@ async fn call_model(
         }
     }
     heard_answer(ctx, asked.thread, &asked.service, prompted, answer).await
+}
+
+async fn asked_of_its_program(
+    ctx: &Ctx,
+    id: u64,
+    request: model_trait::Request,
+) -> Result<Vec<u8>, Error> {
+    let program = model_program::of(ctx, &request.provider)?;
+    model_program::asks(ctx, id, &program);
+    model_program::asked(ctx, thread(ctx, id)?.agent, program, request).await
 }
 
 async fn heard_answer(

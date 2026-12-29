@@ -1,7 +1,6 @@
 //! Turns and tool calls a node restart or a harness update cut off. Nothing here ends on a count of
 //! blocks: new code wakes each turn under way before it (`cut_off.rs`), and harness records what
 //! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
-use ::program::within::filled_by;
 use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
 use abi::role::halo::http;
@@ -13,6 +12,7 @@ use crate::agents::{configured, harnessed_agent, running, thread};
 use crate::bookings::note;
 use crate::calls::{closed, refusal};
 use crate::conversations::conversation;
+use crate::model_program;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
@@ -480,13 +480,13 @@ async fn woken_early(ctx: &Ctx, id: u64) -> Result<(), Error> {
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     let mut withdrew = false;
     for delivery in deliveries(id).into_iter().chain([metadata_as(id)]) {
-        withdrew |= withdrawn(ctx, delivery).await?;
+        withdrew |= withdrawn(ctx, id, delivery).await?;
     }
     Ok(withdrew)
 }
 
-pub(crate) async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<bool, Error> {
-    let Some(model) = filled_by::<model_trait::Op>(ctx) else {
+pub(crate) async fn withdrawn(ctx: &Ctx, id: u64, delivery: Delivery) -> Result<bool, Error> {
+    let Some(model) = model_program::of_conversation(ctx, id)? else {
         return Ok(false);
     };
     let withdrawal = pending_trait::withdrawal(delivery);
@@ -500,7 +500,10 @@ pub(crate) async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<bool, Err
 
 pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<Vec<u8>, Error>> {
     asking(ctx, id, config);
-    let model = filled_by::<model_trait::Op>(ctx)?;
+    let model = match model_program::of_conversation(ctx, id) {
+        Ok(model) => model?,
+        Err(error) => return Some(Err(error)),
+    };
     for delivery in deliveries(id) {
         let rejoining = pending_trait::rejoining(delivery);
         let answer = ctx.call_raw(model.clone(), rejoining.bytes()).await;

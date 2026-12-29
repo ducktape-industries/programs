@@ -732,6 +732,7 @@ mod tests {
         assert!(unmet(runs::<Bell<3, Rings>>()));
         assert!(!unmet(runs::<Bell<1, Rings>>()));
         assert!(!unmet(runs::<Bell<2, Rings>>()));
+        assert!(!unmet(runs::<Bell<1, crate::within::Nothing>>()));
         let own = super::calls::<Bell<1, Rings>>(vec![], vec![Some("bells")]);
         assert_eq!(own, Some(vec![]), "a program asks nobody else for its own");
     }

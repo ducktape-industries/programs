@@ -91,12 +91,18 @@ pub(super) fn page(
     page: &PageRequest,
 ) -> Result<PageResponse<AccountStatus>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
+    let mut off = Off::default();
     ACCOUNTS
         .range(ctx, &page)?
-        .try_map(|(key, kept)| row(ctx, key, kept))
+        .try_map(|(key, kept)| row(ctx, &mut off, key, kept))
 }
 
-pub(super) fn row(ctx: &QueryCtx, key: Key, kept: Kept) -> Result<AccountStatus, Error> {
+pub(super) fn row(
+    ctx: &QueryCtx,
+    off: &mut Off,
+    key: Key,
+    kept: Kept,
+) -> Result<AccountStatus, Error> {
     let counts = COUNTS.get(ctx, &key)?.unwrap_or_default();
     let registration = number(ctx, &key)?;
     let label = LABELS.get(ctx, &key)?;
@@ -106,7 +112,7 @@ pub(super) fn row(ctx: &QueryCtx, key: Key, kept: Kept) -> Result<AccountStatus,
         .get(ctx, &(kept.node.clone(), key.clone()))?
         .is_some();
     let refusal = LIMITS.get(ctx, &key)?;
-    let held = held(ctx, key, kept)?;
+    let held = held(ctx, off, key, kept)?;
     let as_of = ctx.env().time;
     Ok(AccountStatus {
         account: held.account,

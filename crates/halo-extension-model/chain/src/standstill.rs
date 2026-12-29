@@ -7,8 +7,8 @@ pub(super) fn of(ctx: &QueryCtx, provider: &str) -> Result<Option<Standstill>, E
     if may_answer {
         return Ok(None);
     }
-    let limited = pool.soonest.map(|(until, _)| LimitReached {
-        until: (until != u64::MAX).then_some(until),
+    let limited = pool.limited.first().map(|(until, _)| LimitReached {
+        until: (*until != u64::MAX).then_some(*until),
     });
     let mut out = Vec::new();
     for (key, kept) in pool.out {
@@ -19,7 +19,7 @@ pub(super) fn of(ctx: &QueryCtx, provider: &str) -> Result<Option<Standstill>, E
     }
     Ok(Some(Standstill {
         provider: provider.to_owned(),
-        provider_name: ways::provider_name(provider).to_owned(),
+        provider_name: adapters::name_of(ctx, provider)?,
         limited,
         out,
     }))

@@ -1,0 +1,15 @@
+[package]
+name = "model-adapter-llamacpp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+describe = { path = "../../sdk/describe" }
+model-adapter-llamacpp-contract = { path = "contract" }
+model-adapter-trait = { path = "../../traits/model-adapter" }
+model-wire = { path = "../../lib/model-wire" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }

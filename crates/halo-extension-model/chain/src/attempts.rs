@@ -102,6 +102,7 @@ pub(super) fn interrupted(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
 pub(super) fn forgotten(ctx: &ExecCtx, call: u64) {
     ASSIGNMENTS.remove(ctx, &call);
     REQUIREMENTS.remove(ctx, &call);
+    ASKERS.remove(ctx, &call);
     UNSENT.remove(ctx, &call);
 }
 

@@ -148,8 +148,6 @@ model: accounts into the pool
 model: switches
 model: last picks
 model: nodes passed over
-model: google logins
-model: accounts no adapter answers
 model: sign-ins that went by ops
 model: number of the last report let go
 ownership: policies by the one switched to

@@ -94,6 +94,18 @@ id = "ducktape-industries/model"
 code = "model.wasm"
 
 [[programs]]
+id = "ducktape-industries/model-adapter-anthropic"
+code = "model-adapter-anthropic.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-openai"
+code = "model-adapter-openai.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-google"
+code = "model-adapter-google.wasm"
+
+[[programs]]
 id = "ducktape-industries/workspace"
 code = "workspace.wasm"
 
