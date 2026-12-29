@@ -150,8 +150,8 @@ since a server then keeps something of it for whoever has the link:
 - Needs a server where the network names none, and Invites, where that vote is started, is one press away.
 
 What a server keeps, who can look it up and for how long stands in the pane whether it is on or off, and in the
-vote's own line, so nobody agrees to it unread. Those words are design's (`kept_for_a_link`), which a founding
-asks with too, and no network words them its own way. A halo from before the choice leaves the row out.
+vote's own line, so nobody agrees to it unread. Those words are design's (`kept_for_a_link`), and no network words
+them its own way. A halo from before the choice leaves the row out.
 
 ### Web access
 

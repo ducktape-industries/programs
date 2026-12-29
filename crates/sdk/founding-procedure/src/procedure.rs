@@ -4,7 +4,6 @@ mod allows;
 mod call;
 mod catalog;
 mod folder;
-mod found_by_link;
 mod models;
 mod network;
 mod owners;
@@ -312,19 +311,13 @@ pub(crate) async fn founding(
     let asked = allows::ask(port, &genesis.halo, &asks, answered_before, updates_from);
     let asking = doing(say!(asking_what_apps_may_do), say!(no_app_may_run_yet));
     let answered = stages.run(MADE, asking, asked).await?;
-    let asked = found_by_link::ask(port, &named.network, answered_before);
-    let asking = doing(
-        say!(asking_about_the_short_link),
-        say!(short_link_is_not_chosen_yet),
-    );
-    let through = stages.run(MADE, asking, asked).await?;
     let runs = runs.let_in(&answered);
     let works = match works {
         Works::Here if answered.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
     stages.says_whose_updates_come(recommended, runs.egress.is_some());
-    let let_in = (&runs, &answered, through);
+    let let_in = (&runs, &answered);
     let started = network::start(port, &genesis.halo, number, voter, let_in, recommended);
     let starting = doing(
         say!(starting_what_the_network_runs_on),

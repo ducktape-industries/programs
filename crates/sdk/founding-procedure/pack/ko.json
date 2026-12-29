@@ -67,10 +67,6 @@
     "Your network runs on this computer. Each app you pick may do what stands beside its name. You can change this later in Nodes.",
     "네트워크가 이 컴퓨터에서 돕니다. 고른 앱은 이름 옆에 적힌 일을 할 수 있습니다. 나중에 Nodes에서 바꿀 수 있습니다."
   ],
-  "asking_about_the_short_link": [
-    "Asking about the short link",
-    "짧은 링크를 묻는 중"
-  ],
   "asking_what_apps_may_do": [
     "Asking what apps may do on your computer",
     "앱이 내 컴퓨터에서 해도 되는 일을 묻는 중"
@@ -155,14 +151,6 @@
     "All {provider} accounts are limited until {reset}.",
     "{provider} 계정이 모두 한도에 걸렸습니다. {reset}에 풀립니다."
   ],
-  "link_can_be_turned_on_later": [
-    "It can be turned on later in Network settings.",
-    "나중에 네트워크 설정에서 켤 수 있습니다."
-  ],
-  "link_then_opens_it_anywhere": [
-    "A short link then opens it from anywhere, such as a new phone of yours. It starts with duck://{network}, and people who are new still need an invite.",
-    "짧은 링크를 켜면 새 폰처럼 어디서나 이 네트워크를 엽니다. 링크는 duck://{network}로 시작하고, 처음 오는 사람은 그래도 초대를 받아야 합니다."
-  ],
   "link_with": [
     "link with {name}",
     "{name}에 잇기"
@@ -215,10 +203,6 @@
     "No app may run on your computer yet",
     "아직 어느 앱도 내 컴퓨터에서 돌지 못합니다"
   ],
-  "no_link_for_now": [
-    "Not now",
-    "나중에"
-  ],
   "no_model_listed_yet": [
     "{provider} lists no model yet.",
     "{provider}에서 쓸 수 있는 모델이 아직 없습니다."
@@ -250,10 +234,6 @@
   "not_one_of_the_ways": [
     "That is not one of the ways listed. Choose one of these.",
     "나온 방법에 없는 것을 골랐습니다. 이 가운데 하나를 고르세요."
-  ],
-  "open_it_by_a_short_link": [
-    "Open your network by a short link?",
-    "짧은 링크로 이 네트워크를 열 수 있게 할까요?"
   ],
   "opening_rooms": [
     "Opening {rooms}",
@@ -306,10 +286,6 @@
   "setting_up_agents": [
     "Setting up {names}",
     "{names} 에이전트를 만드는 중"
-  ],
-  "short_link_is_not_chosen_yet": [
-    "Whether a short link opens it is not chosen yet",
-    "짧은 링크로 열지 아직 고르지 않았습니다"
   ],
   "sign_in_and_paste_the_code": [
     "Sign in on the page, and paste the code it shows.",
@@ -390,10 +366,6 @@
   "try_again": [
     "Try again",
     "다시 해 보기"
-  ],
-  "turn_on_the_short_link": [
-    "Turn the short link on",
-    "짧은 링크 켜기"
   ],
   "updates_come_through_egress": [
     "Updates from {from} come through Egress and install by themselves.",

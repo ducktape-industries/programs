@@ -10,7 +10,6 @@ use valset_contract::{self as valset, web};
 
 use super::allows::Answered;
 use super::call::{self, Batch};
-use super::found_by_link::Through;
 use super::pack::Recommended;
 use super::{Runs, catalog, owners, updates};
 use crate::port::{Port, Refused};
@@ -121,7 +120,7 @@ pub async fn start(
     node: &[u8],
     founder: u64,
     voter: Option<identity::Op>,
-    (runs, answered, through): (&Runs, &Answered, Through),
+    (runs, answered): (&Runs, &Answered),
     recommended: Option<Recommended>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
@@ -131,7 +130,6 @@ pub async fn start(
     answered.say(&mut batch);
     let mut votes = place(port, node, &runs.on_the_node(), &mut batch).await?;
     votes.extend(serve(port, &mut batch).await?);
-    votes.extend(through.vote(&mut batch));
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
     }

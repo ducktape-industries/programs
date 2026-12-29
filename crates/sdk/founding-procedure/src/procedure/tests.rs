@@ -62,8 +62,6 @@ struct Chain {
     placed: Vec<String>,
     claimed: bool,
     let_in: Vec<String>,
-    coordinators: Vec<halo::Coordinator>,
-    opens_by_link: Vec<Vec<u8>>,
     catalog: Option<egress_contract::RegisteredService>,
     endpoint: Option<egress_contract::Endpoint>,
     attached: bool,
@@ -177,8 +175,6 @@ struct Fake {
     allows_said: RefCell<VecDeque<Reply>>,
     leaves_out: Vec<&'static str>,
     keeps_one_list: bool,
-    /// Its halo is from before a network chose to be found by its link.
-    has_no_link: bool,
 }
 
 fn pooled(provider: &str) -> model::AccountStatus {
@@ -347,11 +343,6 @@ impl Fake {
                         targets: Vec::new(),
                     }))
                 }
-                halo::Query::OpensByLink => halo::Reply::OpensByLink(chain.opens_by_link.clone()),
-                halo::Query::Coordinators => halo::Reply::Coordinators(halo::Coordinators {
-                    sequence: 1,
-                    list: chain.coordinators.clone(),
-                }),
                 halo::Query::Machine { key } => {
                     assert_eq!(key, HALO);
                     assert!(chain.claimed, "it tells once an account claimed it");
@@ -735,11 +726,12 @@ impl Fake {
                         };
                         assert!(chain.owners.replace(group).is_none());
                     }
-                    _ => match decoded(&op) {
-                        halo::Op::PlaceOn { program, .. } => chain.places(program),
-                        halo::Op::OpenByLink { through } => chain.opens_by_link = through,
-                        other => panic!("the vote sends halo {other:?}"),
-                    },
+                    _ => {
+                        let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
+                            panic!("the vote carries another op than PlaceOn");
+                        };
+                        chain.places(program);
+                    }
                 }
                 abi::encode(&valset::Voted::Enacted)
             }
@@ -883,11 +875,6 @@ impl Fake {
         Reply::Chosen(ticked.map(|row| row.id.clone()).collect())
     }
 
-    fn is_unread(&self, program: &str, query: &[u8]) -> bool {
-        let is_the_link = abi::encode(&halo::Query::OpensByLink) == query;
-        self.has_no_link & (program == halo::PROGRAM) & is_the_link
-    }
-
     fn written(&self, program: &str, after: u64) -> u64 {
         let mut chain = self.chain.borrow_mut();
         match program {
@@ -1009,10 +996,6 @@ impl Port for Fake {
             }
             Request::Query { program, .. } if self.declines == Some(program.as_str()) => {
                 let refusal = Refusal::new(abi::reason::NOT_FOUND, "no such row");
-                Answer::Queried(Err(refusal))
-            }
-            Request::Query { program, query } if self.is_unread(&program, &query) => {
-                let refusal = Refusal::new(abi::reason::INVALID_INPUT, "Query did not decode");
                 Answer::Queried(Err(refusal))
             }
             Request::Query { program, query } => Answer::Queried(Ok(self.query(&program, &query))),
@@ -1929,59 +1912,5 @@ fn a_limit_that_has_reset_is_read_again_by_retry_and_by_trying_again() {
             ["ducktape-industries/model AskUsage"]
         );
         assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
-    }
-}
-
-fn that_lists_a_server() -> Fake {
-    let fake = Fake::default();
-    let server = halo::Coordinator {
-        key: vec![7; 32],
-        at: "relay.example:9100".into(),
-    };
-    fake.chain.borrow_mut().coordinators = vec![server];
-    fake
-}
-
-#[test]
-fn a_network_is_opened_by_its_link_only_where_its_founder_turns_that_on() {
-    let on = super::found_by_link::ON;
-    for (pressed, through) in [(LATER, Vec::new()), (on, vec![vec![7; 32]])] {
-        let fake = that_lists_a_server();
-        fake.said.borrow_mut().push_back(choose(pressed));
-        run(&fake, new()).unwrap();
-        assert_eq!(fake.chain.borrow().opens_by_link, through, "{pressed}");
-        let asked = fake.asked.borrow();
-        let told = &asked[0].caption;
-        for what in [
-            "relay.example:9100",
-            "Anyone who has the link",
-            "for 90 days",
-        ] {
-            assert!(told.contains(what), "{what}: {told}");
-        }
-        let InputKind::Choose { choices, .. } = &asked[0].kind else {
-            panic!("{} is no choice", asked[0].title);
-        };
-        let chosen = choices.iter().filter(|row| row.chosen);
-        let chosen: Vec<&str> = chosen.map(|row| row.id.as_str()).collect();
-        assert_eq!(chosen, [LATER], "whoever goes on turned nothing on");
-    }
-}
-
-#[test]
-fn the_short_link_is_asked_about_once_and_only_where_a_server_could_keep_the_network() {
-    let fake = that_lists_a_server();
-    fake.said.borrow_mut().push_back(choose(LATER));
-    run(&fake, new()).unwrap();
-    run(&fake, resume(Action::Continue)).unwrap();
-    assert_eq!(fake.asked.borrow().len(), 1);
-    let older = Fake {
-        has_no_link: true,
-        ..that_lists_a_server()
-    };
-    for fake in [older, Fake::default()] {
-        run(&fake, new()).unwrap();
-        assert!(fake.asked.borrow().is_empty());
-        assert!(fake.chain.borrow().opens_by_link.is_empty());
     }
 }
