@@ -11,8 +11,10 @@ borsh = { workspace = true }
 delivery = { workspace = true }
 notifications-contract = { path = "../../attribution/contract" }
 program = { path = "../../../sdk/program" }
+sha2 = { workspace = true }
 store = { path = "../../../sdk/store" }
 subscriptions-contract = { path = "../../subscriptions/contract" }
 
 [dev-dependencies]
 ed25519-dalek = { workspace = true }
+mldsa = { workspace = true }

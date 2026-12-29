@@ -7,6 +7,7 @@ use abi::{AccountNumber, BlobId, ProgramId};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as URL};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use notifications_contract::{Notice, Said, Told as Answered, Words};
+use sha2::{Digest as _, Sha256};
 use store::progress::{Progress, cut};
 
 use crate::cards::ROOM;
@@ -14,6 +15,10 @@ use crate::{Key, Token};
 
 /// The field of a provider's payload that carries a letter to the device.
 pub const CARRIED: &str = "wake";
+
+/// The least a letter cuts a longer text to, in bytes: the four lines a locked phone shows of a message,
+/// some hundred letters of Korean. A notice with room for less is left to the device's network.
+pub const LEAST: usize = 300;
 
 /// Bytes sealed to a key, and in the interface what they hold once opened.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -53,6 +58,9 @@ pub struct Enrolled {
     pub sender: Key,
     pub letters: Reads<Open<Letter>>,
     pub token: Sealed<Open<Token>>,
+    /// Whether a letter may name its holder's key by the key's digest. A device from before that reads one
+    /// that names it whole and no other, and a key may be as long as most of a push.
+    pub by_digest: Later<bool>,
 }
 
 /// One card a device shows outside its app: the thing whose progress it shows, the key its words are
@@ -78,6 +86,26 @@ pub struct Holder {
     pub account: AccountNumber,
     pub key: Vec<u8>,
     pub generation: u64,
+}
+
+impl Holder {
+    fn by_digest(&self) -> Self {
+        Self {
+            key: Sha256::digest(&self.key).to_vec(),
+            ..self.clone()
+        }
+    }
+}
+
+impl Enrolled {
+    /// What the device is told of `change`, its holder named as it reads one.
+    pub fn told(&self, change: u64, what: What) -> Told {
+        let holder = match self.by_digest.0 {
+            true => self.holder.by_digest(),
+            false => self.holder.clone(),
+        };
+        Told::new(holder, change, what)
+    }
 }
 
 impl Enrollment {
@@ -192,6 +220,13 @@ pub enum Opened {
     Unread,
 }
 
+/// `text` in `room` bytes; none where that leaves less of it than `least`.
+fn cut_to(mut text: String, room: usize, least: usize) -> Option<String> {
+    let excess = text.len().saturating_sub(room);
+    cut(&mut text, excess);
+    (excess == 0 || text.len() >= least).then_some(text)
+}
+
 impl Says {
     /// None where the notice stands no more, or its program has nothing left to say of it.
     pub fn of(told: Answered) -> Option<Self> {
@@ -208,8 +243,9 @@ impl Says {
         abi::encode(&Open::of(self)).len()
     }
 
-    /// None where it takes more than `room` with its text cut, or holds what is sealed, which is not cut.
-    fn within(self, room: usize) -> Option<Self> {
+    /// None where it takes more than `room` with its text cut to `least`, or holds what is sealed, which is
+    /// not cut.
+    fn within(self, room: usize, least: usize) -> Option<Self> {
         if self.size() <= room {
             return Some(self);
         }
@@ -222,8 +258,8 @@ impl Says {
         if is_sealed {
             return None;
         }
-        let mut body = std::mem::take(&mut words.body);
-        let mut text = match &mut said {
+        let body = std::mem::take(&mut words.body);
+        let text = match &mut said {
             Some((_, said)) => std::mem::take(&mut said.text),
             None => String::new(),
         };
@@ -233,10 +269,8 @@ impl Says {
             ..self.clone()
         };
         let left = room.checked_sub(holding(&words, &said).size())?;
-        let excess = body.len().saturating_sub(left / 2);
-        cut(&mut body, excess);
-        let excess = text.len().saturating_sub(left - body.len());
-        cut(&mut text, excess);
+        let body = cut_to(body, left / 2, least)?;
+        let text = cut_to(text, left - body.len(), least)?;
         words.body = body;
         if let Some((_, said)) = &mut said {
             said.text = text;
@@ -280,13 +314,18 @@ impl Told {
     }
 
     /// With what its notice says, a long text cut to what one push holds, and without it where that
-    /// is not enough: in short then, where only what was said sealed is too large.
+    /// is not enough: in short then, where only what was said sealed is too large. A device shows a ring's
+    /// title alone, so that one is said however little of its text is left.
     pub fn saying(self, says: Says) -> Self {
         let room = self.room_left();
-        let whole = says.clone().within(room);
+        let least = match self.what {
+            What::Ring { .. } => 0,
+            What::Notice | What::Over { .. } => LEAST,
+        };
+        let whole = says.clone().within(room, least);
         let in_short = match whole {
             Some(_) => None,
-            None => says.in_short().and_then(|says| says.within(room)),
+            None => says.in_short().and_then(|says| says.within(room, least)),
         };
         Self {
             says: Later(whole.map(Open::from)),
@@ -312,8 +351,9 @@ impl Letter {
     pub fn open(pending: delivery::Pending, sealed: &[u8], holder: &Holder) -> Option<Opened> {
         let bytes = pending.accept(sealed).ok()?;
         let letter = abi::decode::<Open<Letter>>(&bytes);
+        let is_its_own = |named: &Holder| *named == *holder || *named == holder.by_digest();
         Some(match letter.ok().and_then(|letter| letter.read()) {
-            Some(Letter::Told(told)) if told.holder == *holder => Opened::Told {
+            Some(Letter::Told(told)) if is_its_own(&told.holder) => Opened::Told {
                 change: told.change,
                 what: told.what,
                 says: told.says.0,

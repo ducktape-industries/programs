@@ -9401,8 +9401,10 @@ dependencies = [
  "borsh",
  "delivery",
  "ed25519-dalek",
+ "mldsa",
  "notifications-contract",
  "program",
+ "sha2 0.10.9",
  "store",
  "subscriptions-contract",
 ]

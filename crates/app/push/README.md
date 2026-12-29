@@ -106,6 +106,11 @@ another network. A card's `Enrollment` holds the same of the card: the address i
 its words are sealed to, the token that moves that one card, and how many bytes of words its device has
 room for.
 
+A device's last field, `by_digest`, says that it reads a letter whose holder has the SHA-256 of its key in the
+key's place. A key of ML-DSA-65 is 1952 bytes, three quarters of a letter, so a device that says nothing of it, as
+one from before does, is sent its key whole and has no room left for more than a few words of a notice.
+`Letter::open` takes a letter that names the key either way.
+
 Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what, says, pad, in_short }` says of which of
 the device's networks and accounts it is, the number of the notice's change at the notifications role,
 and what to do:
@@ -122,12 +127,14 @@ notice, its words and what it is made of, so the words are the programs' and cha
 app. Beside them stands who said it: the name, the blob of the face and whether it is an agent. The chain keeps
 the letter as ciphertext. A notice taken back later is told so by its own `Over`. Every letter takes
 `cards::ROOM` bytes, so that a push holds it and its size tells the relay and the provider nothing of what it
-says: `pad` fills up a shorter one, and a longer message is cut, body and text, and ends in `…`. `says` is
+says: `pad` fills up a shorter one, and a longer message is cut, body and text, and ends in `…`. Neither is cut
+to less than `LEAST` bytes, about what a locked phone shows of a message, since a device shows what `says` has and
+asks no network for the rest. A ring alone is said with less, for its title is all a phone shows of it. `says` is
 none, and the device reads the notice from its own network (`Told` there), where
 
 - the program at the notifications role answers push nothing, as one built before it let push read, or one
   that has nothing left to say of the notice;
-- it does not fit once its text is cut, or holds a message said sealed that does not fit whole, since what is
+- it does not fit once its text is cut that far, or holds a message said sealed that does not fit whole, since what is
   sealed cannot be cut. `in_short` then has the notice without it, in the words that stand for it, and the device
   says those where its network does not answer in the time its system gives it;
 - the sender was built before letters said it, or before a ring's did.

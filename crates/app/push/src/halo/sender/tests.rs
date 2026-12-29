@@ -6,7 +6,7 @@ mod unseen;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::{
     BLOBS_READ, BlobsRead, Event, LAND, PLACEMENT, Placement, QUERY, QueryAsk, Row as Held, Rows,
     SECRETS, Seeding,
@@ -425,6 +425,7 @@ fn phone(key: u8, order: u64) -> (Vec<u8>, Vec<u8>) {
         sender: NODE,
         letters: Reads::new([key; 32]),
         token: Sealed::new(vec![key]),
+        by_digest: Later(true),
     });
     let registration = Registration {
         generation: 0,

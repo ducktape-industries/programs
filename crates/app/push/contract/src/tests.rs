@@ -2,8 +2,8 @@
 use abi::BlobId;
 use abi::open::Later;
 use notifications_contract::{
-    Actor, Cause, Change, Kind, Notice, Object, Reason, Said, Sealed as Sealing, Source, Strength,
-    Told as Answered, Words,
+    Actor, Cause, Change, Filed, Kind, Notice, Object, Reason, Said, Sealed as Sealing, Source,
+    Strength, Told as Answered, Words,
 };
 
 use super::*;
@@ -148,8 +148,18 @@ fn holder() -> Holder {
     Holder {
         network: b"net".to_vec(),
         account: 18,
-        key: vec![3; 32],
+        key: vec![3; mldsa::PUBLIC_KEY_LEN],
         generation: 7,
+    }
+}
+
+fn device(sender: Key, by_digest: bool) -> Enrolled {
+    Enrolled {
+        holder: holder(),
+        sender,
+        letters: Reads::new([5; 32]),
+        token: Sealed::new(vec![7; 16]),
+        by_digest: Later(by_digest),
     }
 }
 
@@ -166,8 +176,13 @@ fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_r
     let rung = What::Ring {
         by: Some("ada".into()),
     };
-    for what in [What::Notice, rung, What::Over { added: 41 }] {
-        let letter = Letter::Told(Told::new(holder(), 43, what.clone()));
+    for (what, by_digest) in [
+        (What::Notice, true),
+        (What::Notice, false),
+        (rung, true),
+        (What::Over { added: 41 }, false),
+    ] {
+        let letter = Letter::Told(device([1; 32], by_digest).told(43, what.clone()));
         let sealed = sealed_to(&phone(19), &letter.written());
         assert_eq!(
             Letter::open(phone(19), &sealed, &holder()),
@@ -196,7 +211,7 @@ fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_r
 }
 
 fn notice() -> Told {
-    Told::new(holder(), 43, What::Notice)
+    device([1; 32], true).told(43, What::Notice)
 }
 
 fn says(text: &str, sealed: Option<Sealing>) -> Says {
@@ -275,6 +290,99 @@ fn a_letter_says_a_long_message_as_far_as_a_push_holds_it() {
     }
 }
 
+/// `says` as it is in a thread of a room `named`, with a link and an answer as long as those are.
+fn in_a_thread(named: &str, says: Says) -> Says {
+    let mut words = says.words.read().unwrap();
+    let (_, said) = says.said.unwrap();
+    let mut said = said.read().unwrap();
+    let place = "@example-industries/tasks/task/2140";
+    words.title = named.into();
+    words.link = Some(format!(
+        "@example-industries/talk/{}/36",
+        place.replace('@', "%40")
+    ));
+    words.filed = Some(Filed {
+        program: "example-industries/tasks".into(),
+        conversation: Some(place.into()),
+        item: "2140".into(),
+        title: named.into(),
+    });
+    said.room = Some(named.into());
+    said.answer = Some(vec![7; 94]);
+    Says {
+        words: Open::from(words),
+        said: Some(("example-industries/talk".into(), Open::from(said))),
+        ..says
+    }
+}
+
+fn worded(says: Says) -> [String; 2] {
+    let text = says.said.unwrap().1.read().unwrap().text;
+    [says.words.read().unwrap().body, text]
+}
+
+#[test]
+fn no_device_is_told_a_notice_with_next_to_nothing_left_of_its_text() {
+    let long = "가나다 ".repeat(cards::ROOM);
+    let sealed = || Sealing {
+        form: "post".into(),
+        message: vec![8; cards::ROOM],
+    };
+    let phrase = "is this ready?";
+    let mut left_to_the_network = 0;
+    for by_digest in [true, false] {
+        for letters in 1..700 {
+            let named = "n".repeat(letters);
+            for (text, sealed) in [(&*long, None), (phrase, None), (phrase, Some(sealed()))] {
+                let whole = in_a_thread(&named, says(text, sealed));
+                let told = device([1; 32], by_digest).told(43, What::Notice);
+                let written = Letter::Told(told.saying(whole.clone())).written();
+                assert_eq!(written.len(), cards::ROOM);
+                let told = told_by(&written);
+                let said = told.says.0.or(told.in_short.0);
+                let Some(said) = said.map(|said| said.read().unwrap()) else {
+                    left_to_the_network += 1;
+                    continue;
+                };
+                for (kept, whole) in worded(said).into_iter().zip(worded(whole)) {
+                    assert!(kept == whole || kept.len() >= LEAST, "{letters}: {kept:?}");
+                }
+            }
+        }
+    }
+    assert!(left_to_the_network > 0);
+}
+
+#[test]
+fn a_long_message_in_a_long_named_thread_is_said_to_a_device_that_reads_its_key_by_digest() {
+    let named = "모르는 기기가 집에 있는 컴퓨터의 인터넷 주소를 알아낼 수 없게 한다";
+    let long = "가나다 ".repeat(cards::ROOM);
+    let whole = || in_a_thread(named, says(&long, None));
+    let written = |by_digest| {
+        let told = device([1; 32], by_digest).told(43, What::Notice);
+        Letter::Told(told.saying(whole())).written()
+    };
+    for (kept, whole) in worded(read(&written(true)).unwrap())
+        .into_iter()
+        .zip(worded(whole()))
+    {
+        let kept = kept.strip_suffix('…').unwrap();
+        assert!(kept.len() > 2 * LEAST, "{}", kept.len());
+        assert!(whole.starts_with(kept));
+    }
+    assert_eq!(read(&written(false)), None, "it is whole at its network");
+}
+
+#[test]
+fn a_ring_says_its_title_however_little_of_its_text_is_left() {
+    let ring = device([1; 32], false).told(43, What::Ring { by: None });
+    let ringing = says(&"가나다 ".repeat(cards::ROOM), None);
+    let written = Letter::Told(ring.saying(ringing)).written();
+    let words = read(&written).unwrap().words.read().unwrap();
+    assert_eq!(words.title, "#design");
+    assert!(words.body.len() < LEAST, "{}", words.body.len());
+}
+
 #[test]
 fn a_message_said_sealed_goes_whole_or_in_the_words_that_stand_for_it() {
     let sealing = |bytes: usize| {
@@ -284,8 +392,8 @@ fn a_message_said_sealed_goes_whole_or_in_the_words_that_stand_for_it() {
         };
         says("Sent you a message", Some(sealed))
     };
-    let written = Letter::Told(notice().saying(sealing(900))).written();
-    assert_eq!(read(&written), Some(sealing(900)));
+    let written = Letter::Told(notice().saying(sealing(1900))).written();
+    assert_eq!(read(&written), Some(sealing(1900)));
     assert!(told_by(&written).in_short.0.is_none());
     let written = Letter::Told(notice().saying(sealing(cards::ROOM))).written();
     assert_eq!(read(&written), None);
@@ -342,7 +450,8 @@ fn a_letter_goes_between_an_end_from_before_it_said_the_notice_and_one_from_afte
     };
     assert_eq!(Letter::open(phone(19), &sealed, &holder()), Some(read));
 
-    let written = Letter::Told(notice().saying(says("is this ready?", None))).written();
+    let from_before = device([1; 32], false).told(43, What::Notice);
+    let written = Letter::Told(from_before.saying(says("is this ready?", None))).written();
     let letter = abi::decode::<Open<Before>>(&written).unwrap();
     let Some(Before::Told(of, change, what)) = letter.read() else {
         panic!("a phone from before reads it")
@@ -380,12 +489,7 @@ fn an_enrollment_is_its_own_devices_to_its_own_sender_alone() {
     let sender = ed25519_dalek::SigningKey::from_bytes(&seed)
         .verifying_key()
         .to_bytes();
-    let device = Enrolled {
-        holder: holder(),
-        sender,
-        letters: Reads::new([5; 32]),
-        token: Sealed::new(vec![7; 16]),
-    };
+    let device = device(sender, true);
     let enrollment = Enrollment::Device(device.clone());
     let sealed = enrollment.seal("renamed", &seeds(22)).unwrap();
     assert!(delivery::open_as_node(&[9; 32], &sealed.bytes).is_err());
@@ -397,6 +501,12 @@ fn an_enrollment_is_its_own_devices_to_its_own_sender_alone() {
         ..holder()
     };
     assert_eq!(Enrollment::of(&opened, &holder(), &sender), Some(device));
+    let mut before = abi::encode(&enrollment);
+    assert_eq!(before.pop(), Some(1));
+    let before = abi::encode(&Open::<Enrollment>::carried(before));
+    let before = Enrollment::of(&before, &holder(), &sender).unwrap();
+    let told = before.told(43, What::Notice);
+    assert_eq!(told.holder, holder(), "one from before reads its key whole");
     assert_eq!(Enrollment::of(&opened, &another, &sender), None);
     assert_eq!(Enrollment::of(&opened, &holder(), &[2; 32]), None);
 }
@@ -448,12 +558,7 @@ fn each_end_reads_what_a_later_one_added_to_and_misses_a_kind_it_does_not_know()
     let unread = Letter::open(phone(19), &sealed, &holder());
     assert_eq!(unread, Some(Opened::Unread));
 
-    let device = Enrolled {
-        holder: holder(),
-        sender: [1; 32],
-        letters: Reads::new([5; 32]),
-        token: Sealed::new(vec![7; 16]),
-    };
+    let device = device([1; 32], true);
     let enrollment = Open::of(&Enrollment::Device(device.clone()));
     let opened = grown(abi::encode(&enrollment));
     let of = Enrollment::of(&opened, &holder(), &[1; 32]);

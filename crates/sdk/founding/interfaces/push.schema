@@ -569,6 +569,10 @@
               [
                 "token",
                 "Sealed<Open<Token>>"
+              ],
+              [
+                "by_digest",
+                "Later<bool>"
               ]
             ]
           }
