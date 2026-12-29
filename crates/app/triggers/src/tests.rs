@@ -9,7 +9,7 @@ use ::program::{
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::{Post, Said, Status};
-use metrics_contract::{Definition, Kind, Op as Figures, Source, Takes};
+use metrics_contract::{Definition, Kind, MINUTE, Op as Figures, Source, Takes};
 use ownership_contract::{Op as Owning, Party};
 use programs_contract::{
     Change, Entry, Landed, PageRows, Query as Asked, Reply as Answered, Running,
@@ -18,7 +18,7 @@ use store::Map;
 use store::ends::{LinkEnds, WaitEnd};
 use store::standings::{LinkStandings, Stage};
 
-use crate::figures::{DAY, MINUTE, Of, Unit};
+use crate::figures::{DAY, Of, Unit};
 use crate::*;
 
 mod judged;
@@ -40,6 +40,8 @@ const TAKEN: &str = "2";
 thread_local! {
     /// The code the shop's program runs.
     static RUNS: Cell<Option<BlobId>> = const { Cell::new(None) };
+    /// How often the shop's program went live, how long apart, and last at the start.
+    static WENT_LIVE: Cell<(u64, u64)> = const { Cell::new((1, MINUTE)) };
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -125,9 +127,10 @@ impl Program for Programs {
                 }
             }
             Asked::Landed { page } => {
-                let landed = Landed {
+                let (often, apart) = WENT_LIVE.get();
+                let landed = |before: u64| Landed {
                     height: 10,
-                    time: START,
+                    time: START - before * apart,
                     program: SHOP.into(),
                     change: Change::Set(entry(SHOP.into(), shops)),
                     before: None,
@@ -135,8 +138,9 @@ impl Program for Programs {
                     asked: None,
                     source: None,
                 };
+                let landed: Vec<Landed> = (0..often).map(landed).collect();
                 let listing = page.listing(ctx, PageRequest::scope_of(&"landed"))?;
-                Answered::Landed(listing.page(vec![landed], None))
+                Answered::Landed(listing.slice(&landed)?)
             }
             Asked::Programs { .. } => Answered::Running(PageRows {
                 items: vec![Running {

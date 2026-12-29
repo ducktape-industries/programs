@@ -7,8 +7,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use crate::judging::Turned;
 use crate::state::{BEGAN, CROSSED, FIRINGS, firing, trigger};
 use crate::{
-    Crossing, Firing, Found, Over, Stamp, Trigger, TriggerId, accounts, saying, set, talked,
-    telling,
+    Crossing, Firing, Found, Over, Trigger, TriggerId, accounts, saying, set, talked, telling,
 };
 
 pub(crate) fn turned(ctx: &ExecCtx, trigger: &mut Trigger, turned: Turned) -> Result<(), Error> {
@@ -28,7 +27,7 @@ pub(crate) fn turned(ctx: &ExecCtx, trigger: &mut Trigger, turned: Turned) -> Re
     }
     if firing.still == 0 {
         let time = ctx.env().time;
-        over(ctx, trigger, &mut firing, Over::Back { time }, None);
+        over(ctx, trigger, &mut firing, Over::Back { time });
     } else {
         goes_on(ctx, trigger, &mut firing, turned.crossed)?;
     }
@@ -138,15 +137,8 @@ fn still_crossed(ctx: &QueryCtx, firing: &Firing) -> Result<Vec<Crossing>, Error
     Ok(still.map(|(_, crossing)| crossing).collect())
 }
 
-/// It is over. Whoever has it is asked once what it was, unless that is written down already or they
-/// ended the trigger themselves.
-fn over(
-    ctx: &ExecCtx,
-    trigger: &mut Trigger,
-    firing: &mut Firing,
-    how: Over,
-    by: Option<AccountNumber>,
-) {
+/// It is over. Whoever has it is asked once what it was, unless that is written down already.
+fn over(ctx: &ExecCtx, trigger: &mut Trigger, firing: &mut Firing, how: Over) {
     firing.over = Some(how);
     trigger.open = None;
     telling::over(ctx, trigger, firing, how);
@@ -154,10 +146,8 @@ fn over(
         settled(ctx, trigger, firing);
         return;
     }
-    if by != Some(firing.holder) {
-        let said = saying::over(ctx, firing, how);
-        talked::tells(ctx, trigger, firing, said);
-    }
+    let said = saying::over(ctx, firing, how);
+    talked::tells(ctx, trigger, firing, said);
 }
 
 fn settled(ctx: &ExecCtx, trigger: &Trigger, firing: &Firing) {
@@ -165,14 +155,13 @@ fn settled(ctx: &ExecCtx, trigger: &Trigger, firing: &Firing) {
     talked::changed(ctx, firing);
 }
 
-/// The trigger itself ended, by this account.
-pub(crate) fn ends(ctx: &ExecCtx, trigger: &mut Trigger, at: Stamp) -> Result<(), Error> {
+/// The trigger itself ended.
+pub(crate) fn ends(ctx: &ExecCtx, trigger: &mut Trigger, time: u64) -> Result<(), Error> {
     let Some(n) = trigger.open else {
         return Ok(());
     };
     let mut firing = firing(ctx, trigger.id, n)?;
-    let how = Over::Ended { time: at.time };
-    over(ctx, trigger, &mut firing, how, Some(at.by));
+    over(ctx, trigger, &mut firing, Over::Ended { time });
     FIRINGS.put(ctx, &(trigger.id, n), &firing);
     Ok(())
 }

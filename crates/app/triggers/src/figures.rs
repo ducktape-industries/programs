@@ -2,7 +2,10 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, not_found, unexpected_reply, wrong_state};
-pub(crate) use metrics_contract::{DAY, Figure, Line, MINUTE, Of, READ, Series, Standing, Unit};
+pub(crate) use metrics_contract::{
+    DAY, EVERY, Figure, HOUR, Line, Of, READ, Series, Standing, Unit,
+};
+
 use metrics_contract::{PROGRAM as METRICS, PageRequest, Query, Reply, own_figure, program_in};
 
 use crate::{Is, Silent, Terms, Than, Trigger};

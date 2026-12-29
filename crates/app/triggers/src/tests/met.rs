@@ -50,8 +50,11 @@ fn whoever_can_mend_it_is_woken_once_with_all_there_is_to_know() {
         "For 10 minutes now",
         "- Orders waiting of `Quay`: 23, over 20",
         "Mina set this trigger: People call theirs off after half an hour.",
-        "How Orders waiting went, every 15 minutes up to now",
-        "`acme/orders`, ",
+        "How Orders waiting went, each reading up to now",
+        " · 23 · 23 · 23\n",
+        "by id: `1` (Orders waiting).",
+        "The trigger was set just before that",
+        "- 5 minutes before it crossed: `acme/orders`\n",
         r#"{"found": {"trigger": 1, "firing": 1, "what": "…"}}"#,
     ] {
         assert!(text.contains(told), "{told} is not in: {text}");
@@ -63,6 +66,32 @@ fn whoever_can_mend_it_is_woken_once_with_all_there_is_to_know() {
     assert!(is("crossed")(world.stands_as("1")));
     world.readings(6);
     assert_eq!(world.posts().len(), 1, "it is still so, and that is known");
+}
+
+#[test]
+fn what_went_live_before_it_is_told_and_where_that_is_not_all_so_is_that() {
+    let went_live = |often, apart| {
+        WENT_LIVE.set((often, apart));
+        let (_, _, text) = piled_up().said().remove(0);
+        let lines = text
+            .lines()
+            .filter(|line| line.contains("before it crossed: "));
+        let lines: Vec<String> = lines.map(str::to_owned).collect();
+        let is_cut = text.contains("- and more before that, which programs landed lists");
+        (lines, is_cut)
+    };
+    let (each_minute, is_cut) = went_live(200, MINUTE);
+    assert!(!is_cut, "three hours are all there");
+    let last = each_minute.last().unwrap();
+    assert_eq!(last, "- 3 hours before it crossed: `acme/orders`");
+    let each_line_names_it_once = each_minute
+        .iter()
+        .all(|line| line.matches("`acme/orders`").count() == 1);
+    assert!(each_line_names_it_once, "{each_minute:?}");
+    let (more_than_it_reads, is_cut) = went_live(500, MINUTE / 6);
+    assert!(is_cut, "it says that there is more");
+    let last = more_than_it_reads.last().unwrap();
+    assert_eq!(last, "- 38 minutes before it crossed: `acme/orders`");
 }
 
 #[test]
@@ -152,6 +181,7 @@ fn met_again_it_is_a_new_time_and_says_what_it_was_the_last() {
     assert_eq!((at.as_str(), status), ("1-2", Status::Running));
     let last = "ago, and Mina wrote down what it was: The courier was ill, Mina called another.";
     assert!(text.contains(last), "nobody is called by it anew: {text}");
+    assert!(!text.contains("set just before"), "it was within: {text}");
     world.shop("Quay", 3, 100);
     world.readings(3);
     world.shop("Quay", 30, 100);

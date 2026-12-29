@@ -8,7 +8,7 @@ use identity_contract::AsksAccount as _;
 use messaging_trait::{mentioned, parse_message};
 use programs_contract::{Landed, Query as Programs, Reply as Answered};
 
-use crate::figures::{self, DAY, Figure, MINUTE, Of, Series, Unit};
+use crate::figures::{self, DAY, EVERY, Figure, HOUR, Of, Series, Unit};
 use crate::state::{BEGAN, FIRINGS, TRIGGERS};
 use crate::talked::Words;
 use crate::{
@@ -20,8 +20,10 @@ const WEEK: u64 = 7 * DAY;
 /// As many things that crossed as one message names, and as it draws the course of.
 const NAMED: usize = 10;
 const DRAWN: usize = 3;
-/// How far back it looks for what went live, and for what else is met.
+/// How far back it looks for what else is met.
 const LOOKED_AT: u64 = 20;
+/// As many programs that went live as it reads, the last first.
+const WENT_LIVE: u64 = 200;
 
 type Figures = BTreeMap<String, Figure>;
 
@@ -230,7 +232,8 @@ fn at_a_glance(said: &[String], crossings: &[Crossing]) -> String {
     }
 }
 
-/// How the first few went until now, and at the same time a week before.
+/// How the first few went until now, in steps of what the trigger looks at, and where hours are kept as long,
+/// at the same time a week before.
 fn course(
     ctx: &QueryCtx,
     terms: &Terms,
@@ -242,7 +245,8 @@ fn course(
         return Ok(None);
     };
     let (step, steps, each) = match part.span {
-        Span::Reading | Span::Hour => (15 * MINUTE, 12, "15 minutes"),
+        Span::Reading => (EVERY, 24, "reading"),
+        Span::Hour => (HOUR, 12, "hour"),
         Span::Day => (DAY, 8, "day"),
     };
     let now = ctx.env().time;
@@ -261,11 +265,11 @@ fn course(
     };
     let went = figures::lines(ctx, series.clone(), (from, now), step)?;
     let before = match part.span {
-        Span::Reading | Span::Hour => {
+        Span::Hour => {
             let a_week_before = (from.saturating_sub(WEEK), now.saturating_sub(WEEK));
             figures::lines(ctx, series, a_week_before, step)?
         }
-        Span::Day => Vec::new(),
+        Span::Reading | Span::Day => Vec::new(),
     };
     let mut said = Vec::new();
     for (at, line) in went.iter().enumerate() {
@@ -282,26 +286,39 @@ fn course(
         said.push(one);
     }
     Ok(Some(format!(
-        "How {} went, every {each} up to now:\n{}",
+        "How {} went, each {each} up to now:\n{}",
         figure.title,
         listed(said)
     )))
 }
 
-fn landed(ctx: &QueryCtx) -> Result<Vec<Landed>, Error> {
+/// The figures by the ids that metrics takes.
+fn by_id(figures: &Figures) -> String {
+    let ids = figures.iter();
+    let ids = ids.map(|(id, figure)| format!("`{id}` ({})", figure.title));
+    let ids: Vec<String> = ids.collect();
+    format!("Metrics lines shows more of it, by id: {}.", ids.join(", "))
+}
+
+/// What went live from then on, the last first, and whether that is all of it.
+fn landed(ctx: &QueryCtx, from: u64) -> Result<(Vec<Landed>, bool), Error> {
     const PROGRAMS: &str = programs_contract::PROGRAM;
-    let page = PageRequest::first(LOOKED_AT);
-    match ctx.query(PROGRAMS, &Programs::Landed { page })? {
-        Answered::Landed(landed) => Ok(landed.items),
-        other => Err(unexpected_reply(PROGRAMS, "Landed", &other)),
-    }
+    let page = PageRequest::first(WENT_LIVE);
+    let landed = match ctx.query(PROGRAMS, &Programs::Landed { page })? {
+        Answered::Landed(landed) => landed,
+        other => return Err(unexpected_reply(PROGRAMS, "Landed", &other)),
+    };
+    let reaches_back = landed.items.iter().any(|one| one.time < from);
+    let is_all = reaches_back || landed.next.is_none();
+    let since = landed.items.into_iter().filter(|one| one.time >= from);
+    Ok((since.collect(), is_all))
 }
 
 /// How long before it crossed the cause may lie.
 fn a_while(terms: &Terms) -> u64 {
     match terms.when.first().map(|part| part.span) {
         Some(Span::Day) => 2 * DAY,
-        Some(Span::Reading | Span::Hour) | None => 180 * MINUTE,
+        Some(Span::Reading | Span::Hour) | None => 3 * HOUR,
     }
 }
 
@@ -341,13 +358,27 @@ fn read_otherwise(
     }))
 }
 
-/// What went live from a while before it crossed until now.
+/// What went live from a while before it crossed until now: each program once in the line of its time.
 fn went_live(ctx: &QueryCtx, terms: &Terms, firing: &Firing) -> Result<Option<String>, Error> {
     let a_while = a_while(terms);
     let from = firing.since.saturating_sub(a_while);
-    let landed = landed(ctx)?.into_iter().filter(|one| one.time >= from);
-    let said = landed.map(|one| format!("`{}`, {}", one.program, beside_it(firing, one.time)));
-    let said: Vec<String> = said.collect();
+    let (landed, is_all) = landed(ctx, from)?;
+    let mut by_time: Vec<(String, Vec<String>)> = Vec::new();
+    for one in landed {
+        let when = beside_it(firing, one.time);
+        let program = format!("`{}`", one.program);
+        match by_time.last_mut().filter(|(at, _)| *at == when) {
+            Some((_, programs)) if programs.contains(&program) => {}
+            Some((_, programs)) => programs.push(program),
+            None => by_time.push((when, vec![program])),
+        }
+    }
+    let by_time = by_time.into_iter();
+    let said = by_time.map(|(when, programs)| format!("{when}: {}", programs.join(", ")));
+    let mut said: Vec<String> = said.collect();
+    if !is_all {
+        said.push("and more before that, which programs landed lists".to_owned());
+    }
     Ok(match said.is_empty() {
         true => Some(format!(
             "No program changed in the {} before it crossed, nor since.",
@@ -419,6 +450,14 @@ fn last_time(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<String>
     }))
 }
 
+/// Where it was so at the first reading after it was set, nothing says since when.
+fn from_the_start(trigger: &Trigger, firing: &Firing) -> Option<String> {
+    let is_the_first_reading = firing.since <= trigger.set.time + EVERY;
+    is_the_first_reading.then(|| {
+        "The trigger was set just before that, so it may have been so for longer, and what went live may have come after it began.".to_owned()
+    })
+}
+
 fn set_by(ctx: &QueryCtx, trigger: &Trigger, firing: &Firing) -> Result<String, Error> {
     let who = match trigger.set.by == firing.holder {
         true => "You".to_owned(),
@@ -474,8 +513,10 @@ pub(crate) fn asked(
     );
     let paragraphs = [
         Some(opening),
+        from_the_start(trigger, firing),
         Some(set_by(ctx, trigger, firing)?),
         if_it_reads(course(ctx, terms, &figures, crossings)),
+        Some(by_id(&figures)),
         if_it_reads(read_otherwise(ctx, terms, &figures, firing)),
         if_it_reads(went_live(ctx, terms, firing)),
         if_it_reads(also_met(ctx, firing)),
@@ -524,6 +565,8 @@ pub(crate) fn over(ctx: &QueryCtx, firing: &Firing, how: Over) -> Words {
 
 #[cfg(test)]
 mod tests {
+    use metrics_contract::MINUTE;
+
     use super::*;
 
     #[test]

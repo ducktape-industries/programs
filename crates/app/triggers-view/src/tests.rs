@@ -429,6 +429,7 @@ fn back_on_a_phone_goes_from_the_time_to_the_trigger_and_to_the_list() {
     cx.run_until_parked();
     press(&mut cx, "7");
     press(&mut cx, "time-2");
+    says(&cx, WORDS);
     for place in ["7", ""] {
         cx.simulate_back();
         cx.run_until_parked();

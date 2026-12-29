@@ -239,7 +239,7 @@ fn ends(
     JUDGED.remove(ctx, &(trigger.judged, id));
     ENDED.insert(ctx, &id);
     judging::let_go(ctx, id)?;
-    firing::ends(ctx, &mut trigger, at)?;
+    firing::ends(ctx, &mut trigger, at.time)?;
     TRIGGERS.put(ctx, &id, &trigger);
     telling::ended(ctx, &trigger, at);
     Ok(())

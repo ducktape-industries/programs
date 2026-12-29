@@ -30,8 +30,12 @@ pub(super) fn page(
         look.theme,
         talk,
     );
+    let of = &trigger.terms.words;
     column(look)
-        .children(up(&trigger.terms.words, look, cx))
+        .children(up(of, look, cx))
+        .when(look.alone, |page| {
+            page.child(design::quiet(of.clone(), look.theme))
+        })
         .child(title.text_color(ink(stood.tone, look.theme)))
         .child(head("trigger-crossed", say!(what_crossed), look))
         .child(crossed(view, trigger, look, cx))

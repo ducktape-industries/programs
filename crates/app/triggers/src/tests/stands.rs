@@ -116,16 +116,22 @@ fn it_is_ended_by_who_set_it_who_it_wakes_or_an_owner() {
 }
 
 #[test]
-fn ended_while_it_is_met_it_is_over_and_who_has_it_is_told() {
+fn ended_while_it_is_met_it_is_over_and_who_has_it_is_told_whoever_ended_it() {
     let world = world();
-    world.sets(world.terms());
     world.shop("Quay", 23, 100);
-    world.readings(3);
-    world.submit(MAKER, &Op::End { trigger: 1 }).unwrap();
-    let firing = world.firing(1, 1).unwrap();
-    assert!(matches!(firing.over, Some(Over::Ended { .. })));
-    let (_, _, text) = world.said().pop().unwrap();
-    assert!(text.contains("The trigger was ended"), "{text}");
+    for (trigger, holder) in [(1, world.ada), (2, world.maker)] {
+        world.sets(Terms {
+            wake: vec![holder],
+            ..world.terms()
+        });
+        world.readings(3);
+        world.submit(MAKER, &Op::End { trigger }).unwrap();
+        let firing = world.firing(trigger, 1).unwrap();
+        assert_eq!(firing.holder, holder);
+        assert!(matches!(firing.over, Some(Over::Ended { .. })));
+        let (_, _, text) = world.said().pop().unwrap();
+        assert!(text.contains("The trigger was ended"), "{text}");
+    }
 }
 
 #[test]
