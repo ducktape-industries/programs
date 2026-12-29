@@ -1278,6 +1278,25 @@
       }
     ],
     [
+      "Look",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -6669,6 +6688,14 @@
               [
                 "wrote/",
                 "Wrote"
+              ],
+              [
+                "looked-again/",
+                "u64"
+              ],
+              [
+                "next-look",
+                "Look"
               ],
               [
                 "stood/",

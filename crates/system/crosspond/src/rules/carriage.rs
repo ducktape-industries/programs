@@ -12,7 +12,7 @@ use ::program::{
 use awaits_contract::WorkEnd;
 
 use super::ends::{Work, ends, starts};
-use super::{not_yet, open_link, open_or_untold, peer_of};
+use super::{again, not_yet, open_link, open_or_untold, peer_of};
 use crate::hosts;
 use crate::queries::{every_link, fills, open_to_every_link, speaking};
 use crate::state::{
@@ -72,7 +72,7 @@ pub(crate) fn wrote(
         WRITTEN.put(ctx, &link, &stood.reported);
         REPEATED.remove(ctx, &link);
     }
-    Ok(())
+    again::wait(ctx, link)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, link: LinkId, newest: Version) -> Result<(), Error> {
@@ -94,7 +94,11 @@ pub(crate) fn stuck(
     let halo = our_halo(ctx)?;
     super::link(ctx, link)?;
     match (way, why) {
-        (Way::Writing, Some(why)) => UNWRITTEN.put(ctx, &(link, halo), &why),
+        (Way::Writing, Some(why)) => {
+            open_or_untold(ctx, link)?;
+            UNWRITTEN.put(ctx, &(link, halo), &why);
+            again::wait(ctx, link)?;
+        }
         (Way::Writing, None) => UNWRITTEN.remove(ctx, &(link, halo)),
         (Way::Reading, Some(why)) => STUCK.put(ctx, &(link, way as u8), &why),
         (Way::Reading, None) => STUCK.remove(ctx, &(link, way as u8)),

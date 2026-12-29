@@ -195,7 +195,7 @@ pub(crate) async fn serve(
         Ok(held) => held,
         Err(refused) => {
             let told = Told::Carrying(Err(program::kernel::refusal_from(refused)));
-            return stream.send(ctx, &told).await;
+            return Ok(stream.send(ctx, &told).await?);
         }
     };
     let told = Told::Carrying(Ok((held.kind.clone(), held.body.len() as u64)));

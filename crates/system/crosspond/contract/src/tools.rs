@@ -370,7 +370,7 @@ impl Described for Ops {
             ),
             op(
                 "CarryOn",
-                "Upkeep that crosspond books by itself after an upgrade: the next page of what rows of earlier builds need. Nobody has to send it; any account may.",
+                "Upkeep that crosspond books by itself: as an epoch opens, another look at each link that waits on its other end, and after an upgrade the next page of what rows of earlier builds need. Nobody has to send it; any account may.",
                 Op::CarryOn,
             ),
             op(

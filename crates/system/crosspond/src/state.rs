@@ -17,7 +17,8 @@
 //! none of, since when each link is told this network's reads, meeting and halos and since when what
 //! its roles speak, the height each link proved its own halos at, why each halo's letters of a link
 //! are not written and why the last one read was not taken whole, the last letter each halo wrote
-//! over each link, since when this end's standing holds where it was said anew and which links said
+//! over each link, the links looked at again as an epoch opens and when that is next, since when this
+//! end's standing holds where it was said anew and which links said
 //! theirs again, the requests each link still owes an end, the links closed here with those whose
 //! other end has not said it closed too, the programs to tell when a link closes, the height each
 //! row a link waits for was written at, the work a caller waits for the end of, the packets sent whose
@@ -72,6 +73,13 @@ pub(crate) struct Wrote {
     pub(crate) letter: [u8; 32],
     pub(crate) at: Option<u64>,
     pub(crate) height: u64,
+}
+
+/// The next look at the links that wait on their other end, and the link its page goes on after.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Look {
+    pub(crate) at: u64,
+    pub(crate) after: Option<LinkId>,
 }
 
 pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
@@ -152,6 +160,8 @@ pub(crate) const REPORTED: Map<LinkId, (u64, crate::Taken)> = Map::new("reported
 pub(crate) const LETTERS: Map<LinkId, crate::Letters> = Map::new("letters/");
 pub(crate) const WRITTEN: Map<LinkId, Option<u64>> = Map::new("written/");
 pub(crate) const WROTE: Map<(LinkId, Vec<u8>), Wrote> = Map::new("wrote/");
+pub(crate) const AGAIN: Map<LinkId, u64> = Map::new("looked-again/");
+pub(crate) const NEXT_LOOK: Item<Look> = Item::new("next-look");
 pub(crate) const STOOD: Map<LinkId, u64> = Map::new("stood/");
 pub(crate) const REPEATED: Set<LinkId> = Set::new("repeated/");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");

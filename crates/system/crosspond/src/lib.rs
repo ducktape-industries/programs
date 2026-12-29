@@ -278,7 +278,8 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::CarryOn => (
-            "Move crosspond's older rows on by a page".to_owned(),
+            "Look again at the links that wait, and move crosspond's older rows on by a page"
+                .to_owned(),
             Vec::new(),
         ),
         Op::DeliverPictures { link: id, pictures } => (

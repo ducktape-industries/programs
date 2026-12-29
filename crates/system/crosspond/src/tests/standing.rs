@@ -148,11 +148,25 @@ fn a_link_that_closes_keeps_nothing_of_the_letters_it_wrote() {
     chain.at(3 * EPOCH_LENGTH, 0);
     stand(&chain);
     hears(&chain, 1, None);
+    let stuck = Op::Stuck {
+        link: LINK,
+        way: Way::Writing,
+        why: Some("no relay was reached: gone".into()),
+    };
+    submit(&chain, &[HALO; 32], &stuck).unwrap();
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     let crosspond = chain.host(PROGRAM);
     let crosspond = crosspond.borrow();
     let state = &crosspond.state;
-    for row in ["written/", "wrote/", "stood/", "repeated/"] {
+    let rows = [
+        "written/",
+        "wrote/",
+        "stood/",
+        "repeated/",
+        "unwritten/",
+        "looked-again/",
+    ];
+    for row in rows {
         let kept = state.keys().find(|key| key.starts_with(row.as_bytes()));
         assert_eq!(kept, None, "{row}");
     }

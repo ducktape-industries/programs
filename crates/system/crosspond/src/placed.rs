@@ -13,11 +13,11 @@ use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, EVERY_LINK, FORMATS, GENESIS, HALOS,
-    HEARD, HEARING, HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED, OFFERS,
-    OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, READS, RECEIPTS, RECORDING,
-    RELAYS, REPEATED, REPORTED, SETTLED_AT, SINCE, SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD,
-    TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
+    AGAIN, AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, EVERY_LINK, FORMATS, GENESIS,
+    HALOS, HEARD, HEARING, HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED,
+    NEXT_LOOK, OFFERS, OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, READS,
+    RECEIPTS, RECORDING, RELAYS, REPEATED, REPORTED, SETTLED_AT, SINCE, SPOKE, SPOKEN, STANDS,
+    STANDS_FROM, STOOD, TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
 };
 use crate::{
     AccountNumber, Beginning, Carriage, Carrying, Door, EveryLink, Genesis, Header, Link, LinkId,
@@ -58,6 +58,7 @@ pub fn rows_of_link(link: LinkId) -> Vec<Vec<u8>> {
         STOOD.key(&link),
         WRITTEN.key(&link),
         REPEATED.key(&link),
+        AGAIN.key(&link),
         REPORTED.key(&link),
         STANDS_FROM.key(&link),
         SETTLED_AT.key(&link),
@@ -132,13 +133,25 @@ pub fn repeated(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Err
     REPEATED.row_of(ctx, program, &link)
 }
 
+/// Whether crosspond moves this link's row as an epoch opens: a run that can but wait for the other
+/// end may end, and is started again by then.
+pub fn looked_at_again(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
+    let next = NEXT_LOOK.row_of(ctx, program)?;
+    let booked = next.is_some_and(|look| look.at >= ctx.env().height);
+    Ok(booked && AGAIN.row_of(ctx, program, &link)?.is_some())
+}
+
 pub fn behind(theirs: Option<&Taken>, since: u64) -> bool {
     theirs.is_none_or(|taken| taken.reported < Some(since))
 }
 
-pub(crate) fn epoch_passed(ours: Option<Genesis>, theirs: u64, from: u64, to: u64) -> bool {
+pub(crate) fn epoch_length(ours: Option<Genesis>, theirs: u64) -> u64 {
     let length = ours.and_then(|genesis| genesis.epoch_length);
-    let length = length.unwrap_or(theirs).max(1);
+    length.unwrap_or(theirs).max(1)
+}
+
+pub(crate) fn epoch_passed(ours: Option<Genesis>, theirs: u64, from: u64, to: u64) -> bool {
+    let length = epoch_length(ours, theirs);
     from / length < to / length
 }
 

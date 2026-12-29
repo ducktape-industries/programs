@@ -251,6 +251,43 @@ impl Frames {
     }
 }
 
+/// What only the other end can put right: it was not reached, let the stream go, said what cannot be
+/// read, or said no.
+#[derive(Debug)]
+pub struct Theirs(pub Error);
+
+/// Why something between the two ends did not come about, by which of them can put it right.
+pub enum Failed {
+    Ours(Error),
+    Theirs(Error),
+}
+
+impl From<Theirs> for Error {
+    fn from(Theirs(error): Theirs) -> Error {
+        error
+    }
+}
+
+impl From<Error> for Failed {
+    fn from(error: Error) -> Failed {
+        Failed::Ours(error)
+    }
+}
+
+impl From<Theirs> for Failed {
+    fn from(Theirs(error): Theirs) -> Failed {
+        Failed::Theirs(error)
+    }
+}
+
+impl From<Failed> for Error {
+    fn from(failed: Failed) -> Error {
+        match failed {
+            Failed::Ours(error) | Failed::Theirs(error) => error,
+        }
+    }
+}
+
 pub struct Stream {
     pub id: StreamId,
     frames: Frames,
@@ -276,26 +313,35 @@ impl Stream {
         !self.more || self.frames.holds_one()
     }
 
-    pub async fn send<T: BorshSerialize>(&self, ctx: &Ctx, value: &T) -> Result<(), Error> {
-        hosted::write(ctx, self.id, framed(value)).await
+    pub async fn send<T: BorshSerialize>(&self, ctx: &Ctx, value: &T) -> Result<(), Theirs> {
+        let written = hosted::write(ctx, self.id, framed(value)).await;
+        written.map_err(Theirs)
+    }
+
+    pub async fn finish(&self, ctx: &Ctx) -> Result<(), Theirs> {
+        hosted::finish(ctx, self.id).await.map_err(Theirs)
+    }
+
+    async fn read(&self, ctx: &Ctx) -> Result<Vec<u8>, Theirs> {
+        hosted::read(ctx, self.id).await.map_err(Theirs)
     }
 
     /// Finishes what this end wrote one way, and keeps the stream until its reader finished its own
     /// half: halo cuts a run, even one it has yet to start, whose stream the far end let go before.
-    pub async fn said(&self, ctx: &Ctx) -> Result<(), Error> {
-        hosted::finish(ctx, self.id).await?;
-        hosted::read(ctx, self.id).await.map(drop)
+    pub async fn said(&self, ctx: &Ctx) -> Result<(), Theirs> {
+        self.finish(ctx).await?;
+        self.read(ctx).await.map(drop)
     }
 
-    pub async fn next<T: BorshDeserialize>(&mut self, ctx: &Ctx) -> Result<Option<T>, Error> {
+    pub async fn next<T: BorshDeserialize>(&mut self, ctx: &Ctx) -> Result<Option<T>, Theirs> {
         loop {
-            if let Some(value) = self.frames.next()? {
+            if let Some(value) = self.frames.next().map_err(Theirs)? {
                 return Ok(Some(value));
             }
             if !self.more {
                 return Ok(None);
             }
-            let bytes = hosted::read(ctx, self.id).await?;
+            let bytes = self.read(ctx).await?;
             if bytes.is_empty() {
                 return Ok(None);
             }
@@ -303,10 +349,9 @@ impl Stream {
         }
     }
 
-    pub async fn ask(&mut self, ctx: &Ctx, ask: &Ask) -> Result<Told, Error> {
+    pub async fn ask(&mut self, ctx: &Ctx, ask: &Ask) -> Result<Told, Theirs> {
         self.send(ctx, ask).await?;
-        self.next(ctx)
-            .await?
-            .ok_or_else(|| program::wrong_state("the other network's relay closed the stream"))
+        let closed = || program::wrong_state("the other network's relay closed the stream");
+        self.next(ctx).await?.ok_or_else(|| Theirs(closed()))
     }
 }

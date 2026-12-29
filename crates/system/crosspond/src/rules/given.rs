@@ -171,10 +171,14 @@ fn behind(
 }
 
 pub(super) fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
+    book_at(ctx, ctx.env().height + 1, op)
+}
+
+pub(super) fn book_at(ctx: &ExecCtx, height: u64, op: &Op) -> Result<(), Error> {
     let env = ctx.env();
     let scheduler = env.role(role::SCHEDULER)?.clone();
     let booked = scheduler_contract::Op::Schedule {
-        height: env.height + 1,
+        height,
         target: env.program.clone(),
         payload: abi::encode(op),
     };

@@ -9,8 +9,9 @@ use super::{
     carriage, link, note_open_links, open_link, over, put_link, reaching, steward, tell, unowed,
 };
 use crate::state::{
-    ASKED, AWAITED, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED, OUTBOX, PORTS,
-    RECORDING, REPEATED, STOOD, UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
+    AGAIN, ASKED, AWAITED, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED, OUTBOX,
+    PORTS, RECORDING, REPEATED, STOOD, UNTOLD, UNWRITTEN, WATCHES, WRITTEN, WRITTEN_AT, WROTE,
+    written_now,
 };
 use crate::{LinkId, MAX_PAGE, Op, Status};
 
@@ -61,6 +62,10 @@ fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     for (key, _) in WROTE.scan(ctx, WROTE.prefix_of(&id))? {
         WROTE.remove(ctx, &key);
     }
+    for (key, _) in UNWRITTEN.scan(ctx, UNWRITTEN.prefix_of(&id))? {
+        UNWRITTEN.remove(ctx, &key);
+    }
+    AGAIN.remove(ctx, &id);
     Ok(())
 }
 

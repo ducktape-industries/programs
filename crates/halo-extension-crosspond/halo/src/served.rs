@@ -81,7 +81,7 @@ pub(crate) async fn conversation(
     let conversed = match stream.next::<Ask>(ctx).await {
         Ok(Some(first)) => conversed(ctx, &mut stream, link, from, first).await,
         Ok(None) => Ok(()),
-        Err(error) => Err(error),
+        Err(error) => Err(error.into()),
     };
     hosted::unlock(ctx, name).await?;
     conversed?;

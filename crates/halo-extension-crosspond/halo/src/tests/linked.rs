@@ -641,6 +641,7 @@ struct Rig {
     cut: BTreeSet<Vec<u8>>,
     pools: BTreeSet<usize>,
     proves_later: BTreeSet<usize>,
+    proves_none: BTreeSet<usize>,
     waits: BTreeSet<usize>,
     loses: BTreeSet<usize>,
     breaks: BTreeSet<usize>,
@@ -672,6 +673,7 @@ impl Rig {
             cut: BTreeSet::new(),
             pools: BTreeSet::new(),
             proves_later: BTreeSet::new(),
+            proves_none: BTreeSet::new(),
             waits: BTreeSet::new(),
             loses: BTreeSet::new(),
             breaks: BTreeSet::new(),
@@ -727,6 +729,19 @@ impl Rig {
     }
 
     fn link(&self, from: usize, to: usize, peer: LinkId) -> LinkId {
+        let link = self.links(from, to, Some(peer));
+        let here = &self.sides[from];
+        let ported = here.ports().get(PORT).cloned().unwrap_or_default();
+        for role in [PORT, PACKS] {
+            here.vote(&Op::Port {
+                role: role.into(),
+                from: [ported.clone(), vec![link]].concat(),
+            });
+        }
+        link
+    }
+
+    fn links(&self, from: usize, to: usize, peer: Option<LinkId>) -> LinkId {
         let (here, there) = (&self.sides[from], &self.sides[to]);
         let opened = here.vote(&Op::Open {
             network: there.id,
@@ -735,20 +750,13 @@ impl Rig {
             epoch: 0,
             kind: CertificateKind::Ed25519SimplexFinalize,
             validators: seat_keys(&there.seeds),
-            peer: Some(peer),
+            peer,
         });
         let link: LinkId = abi::decode(&opened).unwrap();
         here.vote(&Op::Relays {
             link,
             relays: vec![relay(&there.key)],
         });
-        let ported = here.ports().get(PORT).cloned().unwrap_or_default();
-        for role in [PORT, PACKS] {
-            here.vote(&Op::Port {
-                role: role.into(),
-                from: [ported.clone(), vec![link]].concat(),
-            });
-        }
         link
     }
 
@@ -1027,6 +1035,9 @@ impl Rig {
                 Ok(Vec::new())
             }
             halo::PROVE if self.proves_later.contains(&of) => return None,
+            halo::PROVE if self.proves_none.contains(&of) => {
+                Err(program::wrong_state("nothing is closed yet"))
+            }
             halo::PROVE => {
                 let asked: Prove = abi::decode(payload).unwrap();
                 let further = asked.rows.iter().filter(|row| row.before.is_some());
@@ -1492,6 +1503,7 @@ fn a_network_no_row_of_which_moves_starts_no_run_however_many_epochs_pass() {
         rig.sides[HERE].post(LINK, "the last word");
         rig.settles().await;
         assert_eq!(rig.sides[THERE].posts(), ["the last word"]);
+        rig.round().await;
         let started = rig.runs.len();
         rig.stays_silent().await;
         assert_eq!(rig.runs.len(), started);
@@ -1913,10 +1925,109 @@ fn a_letter_cut_while_it_is_written_gives_its_reason_until_one_is_written_whole(
         let refused = rig.sides[HERE].link(LINK).refused;
         assert!(refused.is_some_and(|why| why.contains("the stream broke")));
         rig.breaks.clear();
-        rig.beats(2).await;
+        rig.round().await;
         assert_eq!(rig.sides[THERE].posts(), [long]);
         assert_eq!(rig.sides[HERE].link(LINK).refused, None);
         assert!(rig.failed.is_empty(), "{:?}", rig.failed);
+    });
+}
+
+fn a_link_waits_between_epochs_and_catches_up_in_the_next(goes: fn(&mut Rig)) {
+    run(async move |mut rig: Rig| {
+        rig.rounds(4).await;
+        goes(&mut rig);
+        let missed = "missed".repeat(20_000);
+        rig.sides[HERE].post(LINK, &missed);
+        rig.beats(8).await;
+        for _ in 0..3 {
+            let started = rig.runs.len();
+            rig.beats(10).await;
+            assert_eq!(rig.runs.len(), started);
+            rig.round().await;
+            assert!(rig.runs.len() > started);
+            rig.beats(8).await;
+        }
+        assert_eq!(rig.sides[THERE].posts(), Vec::<String>::new());
+        rig.cut.clear();
+        rig.loses.clear();
+        rig.breaks.clear();
+        rig.round().await;
+        rig.beats(5).await;
+        assert_eq!(rig.sides[THERE].posts(), [missed]);
+        assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        rig.stays_silent().await;
+    });
+}
+
+#[test]
+fn a_network_whose_relays_were_not_reached_has_what_it_missed_in_the_epoch_after_it_is_back() {
+    a_link_waits_between_epochs_and_catches_up_in_the_next(|rig| {
+        let here = rig.sides[HERE].key.clone();
+        rig.cut.insert(here);
+    });
+}
+
+#[test]
+fn a_network_whose_relays_took_no_letter_has_what_it_missed_in_the_epoch_after_it_takes_one() {
+    a_link_waits_between_epochs_and_catches_up_in_the_next(|rig| {
+        rig.loses.insert(THERE);
+    });
+}
+
+#[test]
+fn a_network_every_letter_to_which_broke_has_what_it_missed_in_the_epoch_after_one_holds() {
+    a_link_waits_between_epochs_and_catches_up_in_the_next(|rig| {
+        rig.breaks.insert(THERE);
+    });
+}
+
+#[test]
+fn a_hundred_links_whose_other_end_is_gone_each_start_one_run_an_epoch() {
+    Clocked::default().start(|context| async move {
+        let mut rig = Rig::linked(&context).await;
+        rig.found(&context, "gone", 3).await;
+        let mut gone = Vec::new();
+        for peer in 1..=50 {
+            gone.push(rig.links(HERE, 2, Some(peer)));
+            gone.push(rig.links(HERE, 2, None));
+        }
+        let follow = |link: LinkId| crate::follows::FIRST_LINK + u32::try_from(link).unwrap();
+        let each: Vec<_> = (gone.into_iter())
+            .map(|link| (HERE, Some(follow(link))))
+            .collect();
+        rig.sides[2].key = vec![0; 32];
+        rig.rounds(3).await;
+        rig.settles().await;
+        rig.round().await;
+        rig.beats(6).await;
+        for _ in 0..2 {
+            let started = rig.runs.len();
+            rig.beats(6).await;
+            assert_eq!(rig.runs.len(), started);
+            rig.round().await;
+            rig.beats(6).await;
+            let ran = rig.runs[started..].iter();
+            let mut ran: Vec<_> = ran.map(|run| (run.side, run.follow)).collect();
+            ran.sort_unstable();
+            assert_eq!(ran, each);
+        }
+    });
+}
+
+#[test]
+fn a_letter_this_networks_own_node_held_up_is_written_at_the_head_it_proves_again() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.proves_none.insert(HERE);
+        rig.sides[HERE].post(LINK, "held up here");
+        rig.beats(5).await;
+        let refused = rig.sides[HERE].link(LINK).refused;
+        assert!(refused.is_some_and(|why| why.contains("nothing is closed yet")));
+        rig.proves_none.clear();
+        rig.beats(1).await;
+        assert_eq!(rig.sides[THERE].posts(), ["held up here"]);
+        rig.beats(3).await;
+        rig.stays_silent().await;
     });
 }
 
@@ -2227,7 +2338,7 @@ fn a_letter_is_said_once_though_no_block_holds_its_record_yet_and_the_next_one_g
 }
 
 #[test]
-fn a_letter_cut_while_another_link_waits_on_its_open_is_said_again_at_the_next_head() {
+fn a_letter_cut_while_another_link_waits_on_its_open_is_said_again_as_the_next_epoch_opens() {
     Clocked::default().start(|context| async move {
         let mut rig = Rig::linked(&context).await;
         rig.found(&context, "beyond", 3).await;
@@ -2243,7 +2354,7 @@ fn a_letter_cut_while_another_link_waits_on_its_open_is_said_again_at_the_next_h
         rig.beats(1).await;
         assert!(rig.waiting(HERE) > 0);
         rig.breaks.clear();
-        rig.beats(1).await;
+        rig.round().await;
         assert_eq!(rig.sides[THERE].posts(), [long]);
     });
 }
@@ -2286,8 +2397,8 @@ fn an_end_that_predates_letters_is_written_none_and_has_what_it_asks_for_until_i
         rig.rounds(3).await;
         assert_eq!(
             rig.runs.len(),
-            started,
-            "a wait only the other end can end starts no run"
+            started + 3,
+            "a wait only the other end can end starts one run an epoch"
         );
         let theirs = Box::new(rig.sides[THERE].link(LINK));
         let told = rig.asks(THERE, HERE, &Ask::Deliveries { theirs }).await;

@@ -369,7 +369,10 @@ impl Awaiting for Crosspond {
                 "record of a blob served",
                 "a relay judges each ask by its own network's rows and writes the blob back with no op",
             ),
-            Op::CarryOn => crate::upgrade::carry_on(&ctx),
+            Op::CarryOn => {
+                crate::rules::again::look(&ctx)?;
+                crate::upgrade::carry_on(&ctx)
+            }
             Op::Received { request } => crate::rules::carriage::received(&ctx, request),
             Op::Failed { request, why } => crate::rules::carriage::failed(&ctx, request, why),
             Op::Cancel { request } => crate::rules::carriage::cancel(&ctx, request),

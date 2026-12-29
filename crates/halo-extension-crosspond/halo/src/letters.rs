@@ -22,7 +22,7 @@ use crate::relay::{
 };
 use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};
-use crate::wire::{Letter, Meta, Stream, Wants};
+use crate::wire::{Failed, Letter, Meta, Stream, Theirs, Wants};
 use crate::{carried as speech, hosted, wire};
 
 pub(crate) async fn deliver(
@@ -31,10 +31,10 @@ pub(crate) async fn deliver(
     peer: LinkId,
     ours: &Link,
     relays: &[Relay],
-) -> Result<Went, Error> {
+) -> Result<Went, Failed> {
     let crosspond = hosted::crosspond(ctx)?;
     if asks_instead(ctx, &crosspond, link)? {
-        return waits_to_be_asked(ctx, &crosspond, link);
+        return Ok(waits_to_be_asked(ctx, &crosspond, link)?);
     }
     if reads_more(ctx, &crosspond, link).await? {
         return Ok(Went::Nowhere);
@@ -57,7 +57,7 @@ pub(crate) async fn deliver(
         });
     }
     if owed.told_already(ctx, &crosspond, link)? {
-        return Ok(Went::Nowhere);
+        return Ok(Went::Told);
     }
     let opening = Opening {
         link: peer,
@@ -88,7 +88,7 @@ async fn write(
     relays: &[Relay],
     theirs: Option<&Taken>,
     mut letters: Letters,
-) -> Result<Vec<String>, Error> {
+) -> Result<Vec<String>, Failed> {
     let from = placed::stands(ctx, &hosted::crosspond(ctx)?, link)?;
     let lacks_ours = told_anew(theirs, from) || !newer(&opening.version).is_empty();
     let names_ours = letters.stands() && lacks_ours;
@@ -233,10 +233,10 @@ async fn untaken(ctx: &Ctx, link: LinkId, sent: Vec<Op>) -> Result<Option<String
     Ok(None)
 }
 
-async fn reached(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Error> {
-    reach(ctx, meta, relays)
-        .await?
-        .ok_or_else(|| program::wrong_state("the linked network names no relay to write to"))
+async fn reached(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Failed> {
+    let unnamed = || program::wrong_state("the linked network names no relay to write to");
+    let stream = reach(ctx, meta, relays).await?;
+    Ok(stream.ok_or_else(unnamed)?)
 }
 
 pub(crate) async fn closing(
@@ -244,7 +244,7 @@ pub(crate) async fn closing(
     link: LinkId,
     peer: LinkId,
     relays: &[Relay],
-) -> Result<Went, Error> {
+) -> Result<Went, Failed> {
     let crosspond = hosted::crosspond(ctx)?;
     if !placed::closed(ctx, &crosspond, link)? {
         hosted::submit(ctx, &Op::End { link }).await?;
@@ -265,7 +265,7 @@ pub(crate) async fn closing(
     }
     let letter = ctx.sha256(abi::encode(&(version, closed_key(link))));
     if placed::written_this_epoch(ctx, &crosspond, link, &letter)? {
-        return Ok(Went::Nowhere);
+        return Ok(Went::Told);
     }
     let letters = closed(ctx, link, peer).await?;
     if letters.is_empty() {
@@ -590,7 +590,7 @@ async fn shows_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error
         version: chosen(ctx, link)?.map_err(program::wrong_state)?,
     };
     let shown = reached(ctx, &meta, &relays_of(ctx, link)?).await?;
-    shown.said(ctx).await
+    Ok(shown.said(ctx).await?)
 }
 
 pub fn newer(version: &Version) -> &'static [Version] {
@@ -619,10 +619,10 @@ pub fn introducing(reads: &Version) -> Option<Letter> {
 
 async fn unknown(ctx: &Ctx, message: &Message) -> Result<(), Error> {
     message.done(ctx).await?;
-    name_ours(ctx, message.link).await
+    Ok(name_ours(ctx, message.link).await?)
 }
 
-async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
+async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Failed> {
     let Some(peer) = our_link(ctx, link)?.peer else {
         return Ok(());
     };
@@ -631,7 +631,7 @@ async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
         known: VERSIONS.to_vec(),
     };
     match reach(ctx, &meta, &relays_of(ctx, link)?).await? {
-        Some(back) => back.said(ctx).await,
+        Some(back) => Ok(back.said(ctx).await?),
         None => Ok(()),
     }
 }
@@ -899,7 +899,7 @@ impl<'a> Posted<'a> {
         opening: Opening,
         relays: &[Relay],
         letters: &'a [Letter],
-    ) -> Result<Posted<'a>, Error> {
+    ) -> Result<Posted<'a>, Failed> {
         let Opening {
             link,
             collects,
@@ -926,12 +926,12 @@ impl<'a> Posted<'a> {
         })
     }
 
-    async fn finish(&self, ctx: &Ctx) -> Result<(), Error> {
+    async fn finish(&self, ctx: &Ctx) -> Result<(), Theirs> {
         for letter in &self.rest {
             self.stream.send(ctx, *letter).await?;
         }
         match self.collects {
-            true => hosted::finish(ctx, self.stream.id).await,
+            true => self.stream.finish(ctx).await,
             false => self.stream.said(ctx).await,
         }
     }
@@ -968,7 +968,7 @@ pub fn speaks_none(asked: &[String], kept: &[String]) -> Vec<Letter> {
         .collect()
 }
 
-fn may_pass(refused: &Error) -> bool {
+pub(crate) fn may_pass(refused: &Error) -> bool {
     [code::STALE, code::NOT_YET].contains(&refused.code.as_str())
 }
 
@@ -1087,7 +1087,7 @@ async fn take(
         let letter = match stream.next::<Letter>(ctx).await {
             Ok(Some(letter)) => letter,
             Ok(None) => break,
-            Err(error) => {
+            Err(Theirs(error)) => {
                 took.ran("the rest of a letter", Err(error));
                 if let Some(cut) = bringing.take() {
                     cut.let_go(ctx).await?;
