@@ -463,6 +463,35 @@ fn what_opens_grows_out_of_the_closed_circle_wherever_that_stands() {
     }
 }
 
+/// How much of an eased way is behind it once this share of its time is.
+fn come([x1, y1, x2, y2]: [f32; 4], time: f32) -> f32 {
+    let along = |first: f32, second: f32, at: f32| {
+        let left = 1. - at;
+        3. * left * left * at * first + 3. * left * at * at * second + at * at * at
+    };
+    let steps = (0..=1000).map(|step| step as f32 / 1000.);
+    let mut later = steps.skip_while(|at| along(x1, x2, *at) < time);
+    along(y1, y2, later.next().expect("it ends"))
+}
+
+#[test]
+fn no_word_is_seen_before_the_ground_is_under_it() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&Talks::two(), cx, "");
+    presses(&mut cx);
+    let timing = |part: &str| {
+        let motion = cx.interactivity(part).motion.as_ref();
+        let enter = motion.and_then(|motion| motion.enter.as_ref());
+        enter.expect("it comes").timing.clone()
+    };
+    let (ground, words) = (timing(GROUND), timing("quickchat-circle-holds"));
+    let time = words.delay_ms as f32 / ground.duration_ms as f32;
+    let come = come(ground.curve.bezier.expect("it never passes its end"), time);
+    let to_come = (400. - 56.) * (1. - come);
+    assert!(to_come <= 16., "{to_come} pixels of the page are bare yet");
+}
+
 #[test]
 fn a_question_goes_on_in_it_as_its_talk() {
     let talks = Talks::two();

@@ -7,7 +7,7 @@
 //! round a face where it falls, so a half would leave more room on one side of the face than on the other.
 use borsh::{BorshDeserialize, BorshSerialize};
 use conversations_contract::frame::Ground;
-use view::motion::Pose;
+use view::motion::{Pose, Timing};
 use view::prelude::*;
 use view::{Anchor, Div, Rems, Stateful, StyleRefinement, relative};
 
@@ -211,7 +211,7 @@ impl Stands {
     /// The ground under all that is open, whose outline goes round the picture and is square at every
     /// other corner. It comes as the closed circle and grows out of it. What stands under the head
     /// `holds` this much room as it comes, by which the circle begins as tall as it was.
-    pub(crate) fn grown(&self, ground: Stateful<Div>, holds: f32) -> Stateful<Div> {
+    pub(crate) fn grown(&self, ground: Stateful<Div>, holds: f32, grows: Timing) -> Stateful<Div> {
         let [round, square] = [HALF, 0.].map(px_of);
         let at_the_picture =
             |at_top, at_left| match (self.at_top, self.at_left) == (at_top, at_left) {
@@ -245,7 +245,7 @@ impl Stands {
             .rounded_tr(at_the_picture(true, false))
             .rounded_bl(at_the_picture(false, true))
             .rounded_br(at_the_picture(false, false))
-            .motion(design::comes_from(circle, design::FOLD))
+            .motion(design::comes_from(circle, grows))
     }
 
     /// The closed circle with one line beside it.

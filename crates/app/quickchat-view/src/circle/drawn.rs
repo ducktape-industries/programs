@@ -34,11 +34,10 @@ const TALK: &str = "quickchat-circle-talk";
 const POINTED_AT: &str = "quickchat-circle-pointed-at";
 const OWN_AT_MOST: f32 = 0.84;
 const COMES_FROM: f32 = 6.;
-/// What stands on the ground comes once most of that is there.
-const COMES_AFTER: Timing = Timing {
-    delay_ms: 90,
-    ..design::ARRIVE
-};
+const GROWS: Timing = design::along(260, 0, [0.2, 0.0, 0.0, 1.0]);
+/// What stands on the ground comes once that is under all of it: words drawn before would lie over those
+/// of the screen beneath.
+const COMES_AFTER: Timing = design::along(150, 180, [0.2, 0.0, 0.0, 1.0]);
 const WORDS_FOOT: f32 = 20.;
 const LIST_WIDE: f32 = 240.;
 const HIDES: f32 = 20.;
@@ -339,7 +338,7 @@ impl Quickchats {
             .aria_label(say!(quickchat))
             .consumes_keys(["escape"])
             .on_key_down(folds)
-            .child(look.stands.grown(ground, tall))
+            .child(look.stands.grown(ground, tall, GROWS))
             .child(holds);
         look.stands.opened(shape).into_any_element()
     }
