@@ -245,7 +245,7 @@ impl What {
     }
 }
 
-const ACTS: [(&str, Words); 26] = [
+const ACTS: [(&str, Words); 27] = [
     ("adopted", crate::sentences::adopted),
     ("agreed", crate::sentences::agreed_to),
     ("asked", crate::sentences::asked_for),
@@ -257,6 +257,7 @@ const ACTS: [(&str, Words); 26] = [
     ("ended", crate::sentences::ended),
     ("errored", crate::sentences::could_not_finish),
     ("failed", crate::sentences::failed),
+    ("merge_asked", crate::sentences::asked_to_merge),
     ("merged", crate::sentences::merged),
     ("moved", crate::sentences::moved),
     ("opened", crate::sentences::opened),

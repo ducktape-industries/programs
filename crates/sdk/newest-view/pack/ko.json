@@ -15,6 +15,10 @@
     "Asked for",
     "요청"
   ],
+  "asked_to_merge": [
+    "Asked to merge",
+    "병합 요청"
+  ],
   "changed": [
     "Changed",
     "변경"

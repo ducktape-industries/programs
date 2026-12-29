@@ -6,6 +6,7 @@ use common::*;
 use forge::tool::{ChangesArgs, ToolQuery};
 use forge::{CheckState, MergeLeft, MergeWay, OpReply, Principal, Watched};
 use gitcore::{Hash, Oid};
+use subscriptions_contract::Announced;
 
 fn squash(story: &Story) -> Op {
     Op::SquashMerge {
@@ -153,6 +154,38 @@ fn an_ask_that_waits_answers_change_and_forgets_how_the_last_one_left() {
     let again = asked(&mut rig, 1, &story.feature);
     assert!(matches!(again, OpReply::Change { n: 1, .. }), "{again:?}");
     assert_eq!(last_left(&rig, 1), None);
+}
+
+#[test]
+fn each_ask_that_enters_the_line_is_announced_and_one_that_waits_already_is_not() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    let asks = |rig: &Rig| -> Vec<Announced> {
+        let said = rig.sandbox.announced().into_iter();
+        said.filter(|said| said.kind == "merge_asked").collect()
+    };
+    asked(&mut rig, 1, &story.feature);
+    asked(&mut rig, 1, &story.feature);
+    let said = asks(&rig);
+    let [once] = said.as_slice() else {
+        panic!("{said:?}");
+    };
+    let change = ducklink::path(forge::PROGRAM, &[REPO, "change", "1"]).unwrap();
+    assert_eq!(once.addresses, [change]);
+    assert_eq!(once.by, rig.principal(TESTER).account());
+    let calls_nobody = !once.settles && !once.asks && !once.closed;
+    assert!(calls_nobody, "it only begins to wait");
+    let commit = staged(&rig).commit;
+    report(&mut rig, &commit, CheckState::Failed);
+    report(&mut rig, &story.feature, CheckState::Failed);
+    rig.refused(&merge_ask(1, &story.feature));
+    assert_eq!(asks(&rig).len(), 1, "a refused ask enters no line");
+    report(&mut rig, &story.feature, CheckState::Pending);
+    report(&mut rig, &commit, CheckState::Pending);
+    asked(&mut rig, 1, &story.feature);
+    assert_eq!(asks(&rig).len(), 2, "it had left, and waits anew");
 }
 
 #[test]

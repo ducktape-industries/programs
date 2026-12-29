@@ -145,6 +145,16 @@ fn a_link_that_stands_bare_in_a_message_is_told_by_what_its_program_calls_it() {
 }
 
 #[test]
+fn whoever_asked_to_merge_a_change_is_said_to_have_asked_in_words() {
+    let kept = a_busy_network();
+    let change = "@ducktape-industries/forge/programs/change/7";
+    kept.borrow_mut().push(did(6, CLO, change, "merge_asked"));
+    let cx = opened(&kept, Some(READER));
+    let asked = "Asked to merge programs #7 · Faster lists · open";
+    assert_eq!(says(&cx, 6).unwrap(), [asked, "forge"]);
+}
+
+#[test]
 fn a_line_is_said_in_the_language_read_now_and_not_in_the_one_it_came_in() {
     let kept = a_busy_network();
     let under_way = "@ducktape-industries/task/90";

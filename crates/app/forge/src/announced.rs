@@ -1,7 +1,8 @@
 //! What forge announces at the subscriptions role for each event it tells: at a change's, a ref's,
 //! a check's or a repository's own duck:// path, whether it ends something one waits on and whether
 //! the change's people should look; a check names the changes its commit headed as related. A change's
-//! approval, which no single event decides, is announced as it moves (`approval.rs`).
+//! approval, which no single event decides, is announced as it moves (`approval.rs`), and the ask to
+//! merge it as it enters its target's merge line (`line.rs`).
 use ::program::{Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
 use subscriptions_contract::Announced;
 
@@ -41,7 +42,16 @@ pub(crate) fn approval(ctx: &ExecCtx, repo: &str, n: u64, approved: bool) {
             format!("change {n} in {repo} is approved no more"),
         ),
     };
-    let said = on_change(repo, n, kind, None, text, NEITHER);
+    by_itself(ctx, on_change(repo, n, kind, None, text, NEITHER));
+}
+
+pub(crate) fn merge_asked(ctx: &ExecCtx, repo: &str, n: u64, by: &Principal) {
+    let text = format!("change {n} in {repo} is asked to merge");
+    let by = Some(by.clone());
+    by_itself(ctx, on_change(repo, n, "merge_asked", by, text, NEITHER));
+}
+
+fn by_itself(ctx: &ExecCtx, said: Option<Said>) {
     if let Some((subscriptions, said)) = subscriptions_contract::seated(ctx.env()).zip(said) {
         send(ctx, subscriptions, said, false, Vec::new());
     }

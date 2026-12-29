@@ -1104,6 +1104,7 @@ over; and null at a path forge announces nothing at, such as `<repo>/<n>`:
 | `reviewed` | `Reviewed` | no | yes |
 | `approved` | none: the change came to be approved | no | no |
 | `unapproved` | none: it is approved no more | no | no |
+| `merge_asked` | none: somebody asked to merge it, and it is in its target's merge line | no | no |
 | `merged` | `Merged` | yes | yes |
 | `closed` | `Closed` | yes | yes |
 | `staged` | `Staged` | no | no |
@@ -1120,6 +1121,11 @@ nothing moved), and keeps in `APPROVED` which open changes it announced so; `una
 request for changes, a push the approval does not cover, a reviewer taken off and a move into a target
 (`ChangeRetarget`, `Retarget`) that lacks what the source merged in since the approval. A merge or a
 close says neither. These two name no account as their `by` and carry no `event`.
+
+From `merge_asked` on somebody waits for the change to land, so whoever measures how long that takes
+begins there and not at the approval, which its author may hold back on purpose. It names as its `by` who
+asked, and carries no `event`. An ask at the head that waits already is answered as it stands and not
+told again, and one at a newer head, or after the change left its line, is told anew.
 
 A watch a program kept from before is told each event as it always was (`deliver ++ borsh(Watched)`)
 until that program drops it with `DropWatch`, once it is subscribed: no walk of an upgrade drops one,

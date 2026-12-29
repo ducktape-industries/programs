@@ -352,6 +352,7 @@ pub(crate) fn enter(
     MERGE_LINE.put(ctx, &(repo.to_owned(), change.into.clone(), seq), &waiting);
     MERGE_PLACE.put(ctx, &place, &(change.into.clone(), seq));
     MERGE_LEFT.remove(ctx, &place);
+    crate::announced::merge_asked(ctx, repo, n, actor);
     match unbuildable {
         Some(reason) => left(ctx, repo, n, &reason).map(|_| ()),
         None => Ok(()),

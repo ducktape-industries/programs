@@ -25,15 +25,15 @@ fn paths() -> Vec<Vec<String>> {
 
 pub fn lands_in_time() -> Terms {
     Terms {
-        words: "An approved change to notes lands within 20 minutes".into(),
+        words: "A change to notes lands within 20 minutes once somebody asks to merge it".into(),
         why: "It took two hours until May, and people stopped waiting for what they had asked for."
             .into(),
         measure: Measure::InTime {
             at: "@ducktape-industries/forge/notes/change/*".into(),
-            begins: vec!["approved".into()],
+            begins: vec!["merge_asked".into()],
             kept: vec!["merged".into()],
             broken: Vec::new(),
-            off: vec!["unapproved".into()],
+            off: vec!["left".into(), "unapproved".into()],
             seconds: 20 * MINUTE,
         },
         share: Share { kept: 10, of: 20 },

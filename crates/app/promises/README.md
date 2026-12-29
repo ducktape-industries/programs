@@ -69,12 +69,14 @@ or above such an address is not at it. A step that holds a `/` or a `#` is writt
 or "What it announces".
 
 - **`in_time`**: what begins at an address has to come to something there in time.
-  `{"in_time": {"at": "@ducktape-industries/forge/notes/change/*", "begins": ["approved"], "kept": ["merged"], "broken": [], "off": ["unapproved"], "seconds": 1200}}`
-  keeps "An approved change lands within 20 minutes". A clock runs at each address by itself, and one that
-  runs is not started again. What comes in `broken` counts against it at once: what was asked for and
-  could not be done. What comes in `off` calls it off uncounted, and so does any kind you did not name that
-  closes the address, unless it was late by then. So name in `broken` what its program calls a failure, or
-  it is taken for called off.
+  `{"in_time": {"at": "@ducktape-industries/forge/notes/change/*", "begins": ["merge_asked"], "kept": ["merged"], "broken": [], "off": ["left", "unapproved"], "seconds": 1200}}`
+  keeps "A change lands within 20 minutes once somebody asks to merge it". Begin where somebody starts to
+  wait and call it off where they have their answer: an approval would count a change its author holds
+  back on purpose, and one that `left` its line was told why. A clock runs at each address by itself, and
+  one that runs is not started again. What comes in `broken` counts against it at once: what was asked
+  for and could not be done. What comes in `off` calls it off uncounted, and so does any kind you did not
+  name that closes the address, unless it was late by then. So name in `broken` what its program calls a
+  failure, or it is taken for called off.
 - **A beat** is an `in_time` that names one kind in `begins` and in `kept`: each one starts the next, as a
   report posted every day does. Each time that passes in silence counts against it, for as long as the
   silence lasts, and so does one that was silent from the start, where the address has no `*`.
