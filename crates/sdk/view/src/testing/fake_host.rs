@@ -733,6 +733,9 @@ fn opened_link(request: &Request) -> Option<String> {
 }
 
 pub(super) fn the_app_reads(link: &str) -> bool {
+    if link.starts_with("mailto:") {
+        return methods::mail_address(link).is_some();
+    }
     let Some(rest) = link.strip_prefix("duck://") else {
         return true;
     };
@@ -1582,6 +1585,13 @@ mod tests {
         ] {
             opens(link);
         }
+        opens(&typed_link::address("a.b_c+d-e'f@mail.example.org"));
+    }
+
+    #[test]
+    #[should_panic(expected = "hands `link.visit` a link the app cannot read")]
+    fn a_letter_that_is_not_empty_fails_the_test() {
+        opens("mailto:mina@example.org?body=hello");
     }
 
     #[test]

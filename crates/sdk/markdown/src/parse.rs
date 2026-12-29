@@ -1,7 +1,9 @@
 //! Markdown into blocks of rich text, by pulldown-cmark: CommonMark plus
 //! GFM tables, task lists, strikethrough and footnotes. Raw HTML stays the
 //! text it is; an image is its alt text, quiet; nothing is fetched.
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, TextMergeStream};
+use pulldown_cmark::{
+    CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream,
+};
 
 use crate::{Block, Marker, Marks, Text};
 
@@ -43,7 +45,7 @@ impl Builder {
     }
 
     // Prose outside a link: a bare `https://`, `http://` or `duck://` word
-    // is a link too, as it was under chat's tokenizer.
+    // and an email address are links too, as under chat's tokenizer.
     fn prose(&mut self, text: &str) {
         let marks = self.marks();
         if marks.link.is_some() {
@@ -57,7 +59,7 @@ impl Builder {
         {
             let (before, from) = rest.split_at(at);
             let word = from.split(char::is_whitespace).next().unwrap_or(from);
-            self.push(before, marks.clone());
+            self.words(before, &marks);
             let Some((typed, address)) = typed_link::bare(word) else {
                 self.push(word, marks.clone());
                 rest = &from[word.len()..];
@@ -73,7 +75,25 @@ impl Builder {
             );
             rest = &from[typed.len()..];
         }
-        self.push(rest, marks);
+        self.words(rest, &marks);
+    }
+
+    fn words(&mut self, text: &str, marks: &Marks) {
+        let mut from = 0;
+        for mail in typed_link::mails(text) {
+            let typed = &text[mail.clone()];
+            self.push(&text[from..mail.start], marks.clone());
+            let link = typed_link::mail(typed);
+            self.push(
+                typed,
+                Marks {
+                    link,
+                    ..marks.clone()
+                },
+            );
+            from = mail.end;
+        }
+        self.push(&text[from..], marks.clone());
     }
 
     fn take(&mut self) -> Text {
@@ -104,7 +124,11 @@ impl Builder {
             Tag::Emphasis => self.italic += 1,
             Tag::Strong => self.bold += 1,
             Tag::Strikethrough => self.strike += 1,
-            Tag::Link { dest_url, .. } => self.links.push(typed_link::address(&dest_url)),
+            Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            } => self.links.push(leads(link_type, &dest_url)),
             Tag::Image { .. } => {
                 self.quiet += 1;
                 self.italic += 1;
@@ -261,6 +285,17 @@ impl Builder {
                 }
             }
         }
+    }
+}
+
+// `<a@b.co>` is an email address, while `[words](icon@2x.png)` names a file
+// beside the document.
+fn leads(link_type: LinkType, typed: &str) -> String {
+    let is_mail = link_type == LinkType::Email || typed.starts_with("mailto:");
+    match typed_link::mail(typed) {
+        Some(mail) if is_mail => mail,
+        Some(_) => typed.to_owned(),
+        None => typed_link::address(typed),
     }
 }
 
@@ -433,6 +468,26 @@ mod tests {
         assert_eq!(
             links,
             ["https://x.example/a.png", "https://x.example/s?q=a."]
+        );
+    }
+
+    #[test]
+    fn an_email_address_is_a_link_and_a_file_named_like_one_stays_a_file() {
+        let text = only(
+            "a@b.co, <c@d.co>, [me](mailto:e@f.co?subject=x), [icon](icon@2x.png) and `g@h.co`",
+        );
+        assert_eq!(text.text, "a@b.co, c@d.co, me, icon and g@h.co");
+        let links: Vec<(&str, &str)> = (text.runs.iter())
+            .filter_map(|(at, marks)| Some((&text.text[at.clone()], marks.link.as_deref()?)))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("a@b.co", "mailto:a@b.co"),
+                ("c@d.co", "mailto:c@d.co"),
+                ("me", "mailto:e@f.co"),
+                ("icon", "icon@2x.png"),
+            ]
         );
     }
 

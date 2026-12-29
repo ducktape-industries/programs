@@ -1,9 +1,9 @@
-//! Where a pressed link goes: a web or `duck://` link leaves through the host; a relative one
-//! names a file of the tree the document sits in (a repository, the network's files), resolved
+//! Where a pressed link goes: a web, `mailto:` or `duck://` link leaves through the host; a relative
+//! one names a file of the tree the document sits in (a repository, the network's files), resolved
 //! against the document's folder, its `%XX` escapes read by ducklink.
 
-// Where a link goes: the web (or a `duck://` link) through the host, or a
-// file of this repository by its full path.
+// Where a link goes: the web (or a `duck://` or `mailto:` link) through the
+// host, or a file of this repository by its full path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Web(String),
@@ -11,7 +11,7 @@ pub enum Target {
 }
 
 pub fn target(dir: &[u8], dest: &str) -> Option<Target> {
-    if ["duck://", "http://", "https://"]
+    if ["duck://", "http://", "https://", "mailto:"]
         .iter()
         .any(|scheme| dest.starts_with(scheme))
     {
@@ -69,7 +69,12 @@ mod tests {
         assert_eq!(target(b"", "GUIDE.md?plain=1"), path("GUIDE.md"));
         assert_eq!(target(b"docs", "../../x.md"), None, "above the root");
         assert_eq!(target(b"docs", "#anchor"), None);
-        assert_eq!(target(b"", "mailto:a@b.c"), None);
+        assert_eq!(target(b"", "tel:+6421"), None);
+        assert_eq!(target(b"docs", "icon@2x.png"), path("docs/icon@2x.png"));
+        assert_eq!(
+            target(b"docs", "mailto:a@b.co"),
+            Some(Target::Web("mailto:a@b.co".into()))
+        );
         assert_eq!(target(b"docs", "My%20File.md"), path("docs/My File.md"));
         assert_eq!(target(b"", "a%20b/%EB%B3%B4.md#x"), path("a b/\u{bcf4}.md"));
         assert_eq!(target(b"docs", "%2E%2E/x.md"), path("docs/%2E%2E/x.md"));

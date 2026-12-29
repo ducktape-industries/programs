@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 json-render-spec = { path = "../json-render-spec" }
 view = { path = "../view" }
+typed-link = { path = "../../lib/typed-link" }
 error = { path = "../error" }
 borsh.workspace = true
 gpui.workspace = true

@@ -1992,6 +1992,29 @@ mod tests {
         assert!(field.marks().iter().any(|mark| mark.mark == link));
     }
 
+    #[test]
+    fn a_link_typed_letter_by_letter_is_linked_whole_once_its_word_ends() {
+        for (words, leads) in [
+            ("hong@mail.co.kr", "mailto:hong@mail.co.kr"),
+            ("https://www.x.co.nz/a.b", "https://www.x.co.nz/a.b"),
+        ] {
+            let mut doc = heard("");
+            let field = doc.rows[1].field.clone();
+            let said = format!("{words}, ");
+            for at in 0..said.len() {
+                assert!(doc.rows[1].block.inline.marks.is_empty(), "{at} of {said}");
+                let letter = typed(&field, at as u32, 0, &said[..=at], 1);
+                field.apply(&letter);
+                doc.changed(5, &letter);
+            }
+            let marked: Vec<(u32, u32, Mark)> = (doc.rows[1].block.inline.marks.iter())
+                .map(|mark| (mark.range.start, mark.range.end, mark.mark.clone()))
+                .collect();
+            let whole = (0, words.len() as u32, Mark::Link(leads.into()));
+            assert_eq!(marked, [whole]);
+        }
+    }
+
     fn linked_at(doc: &Doc, id: u64, (start, end): (u32, u32)) -> bool {
         let link = Mark::Link("https://x.y/a".into());
         let row = doc.row(id).expect("the block");

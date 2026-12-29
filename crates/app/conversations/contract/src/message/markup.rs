@@ -1,7 +1,7 @@
 //! Where a message's markdown lies in its source: each formatted run, the markup in it and
 //! what it makes, read by the rules `parse_message` reads it with.
 use super::fence::CodeLines;
-use super::{bare_link_at, code_span_at, fenced, labelled_link_at, mention_at};
+use super::{bare_link_at, code_span_at, fenced, labelled_link_at, mail_at, mention_at};
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,7 +141,9 @@ fn inline(text: &str, base: usize, found: &mut Vec<Markup>) {
                 kind: MarkupKind::Link(target),
             });
             index += len;
-        } else if let Some((target, len)) = bare_link_at(&chars, index) {
+        } else if let Some((target, len)) = bare_link_at(&chars, index)
+            .or_else(|| mail_at(&chars, index).map(|(typed, target)| (target, typed.len())))
+        {
             found.push(Markup {
                 span: at(index)..at(index + len),
                 markers: Vec::new(),
@@ -228,6 +230,17 @@ mod tests {
                     MarkupKind::Link("https://a.b".into())
                 ),
                 run(25..36, &[], MarkupKind::Link("https://c.d".into())),
+            ]
+        );
+        assert_eq!(
+            markup("[me](a@b.co) or c@d.co."),
+            [
+                run(
+                    0..12,
+                    &[0..1, 3..12],
+                    MarkupKind::Link("mailto:a@b.co".into())
+                ),
+                run(16..22, &[], MarkupKind::Link("mailto:c@d.co".into())),
             ]
         );
     }

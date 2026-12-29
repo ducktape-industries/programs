@@ -618,6 +618,13 @@ pub fn inline_spans(text: &str) -> Vec<Span> {
                 marks: vec![Mark::Link(target)],
             });
             index += len;
+        } else if let Some((typed, target)) = mail_at(&chars, index) {
+            flush_plain(&mut plain, &mut spans);
+            index += typed.len();
+            spans.push(Span {
+                text: typed,
+                marks: vec![Mark::Link(target)],
+            });
         } else if let Some((inner, len)) = bold {
             flush_plain(&mut plain, &mut spans);
             spans.extend(inline_spans(&inner).into_iter().map(|mut span| {
@@ -666,6 +673,16 @@ fn bare_link_at(chars: &[char], at: usize) -> Option<(String, usize)> {
     Some((address, typed.chars().count()))
 }
 
+/// An email address as it was typed, and where it leads.
+fn mail_at(chars: &[char], at: usize) -> Option<(String, String)> {
+    let before = at.checked_sub(1).map(|before| chars[before]);
+    let rest = &chars[at..];
+    let len = typed_link::mail_at(before, rest.iter().copied())?;
+    let typed: String = rest[..len].iter().collect();
+    let target = typed_link::mail(&typed)?;
+    Some((typed, target))
+}
+
 fn labelled_link_at(chars: &[char], at: usize) -> Option<(String, String, usize)> {
     if chars[at] != '[' {
         return None;
@@ -690,7 +707,9 @@ fn labelled_link_at(chars: &[char], at: usize) -> Option<(String, String, usize)
     }
     let label: String = chars[at + 1..label_end].iter().collect();
     let target: String = chars[url_start..url_end].iter().collect();
-    let linkable = !label.is_empty() && SCHEMES.iter().any(|s| target.starts_with(s));
+    let leads_somewhere =
+        SCHEMES.iter().any(|s| target.starts_with(s)) || typed_link::mail(&target).is_some();
+    let linkable = !label.is_empty() && leads_somewhere;
     linkable.then(|| (label, typed_link::address(&target), url_end + 1 - at))
 }
 

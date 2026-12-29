@@ -69,6 +69,23 @@ fn a_host_that_knows_the_name_is_asked_once() {
 }
 
 #[test]
+fn an_email_address_is_opened_and_a_host_from_before_it_is_said_to_be_older() {
+    let host = Host::default();
+    host.open_link("https://example.org");
+    assert!(!host.wants_hosted());
+    host.open_link("mailto:mina@example.org");
+    assert!(host.wants_hosted());
+    let hosted = |level| Hosted {
+        level,
+        ..Hosted::default()
+    };
+    host.learn(hosted(crate::wire::MAIL_LEVEL - 1));
+    assert_eq!(host.lacked(), [LinkVisit::KIND]);
+    host.learn(hosted(crate::wire::MAIL_LEVEL));
+    assert!(host.lacked().is_empty());
+}
+
+#[test]
 fn a_host_that_refuses_both_names_is_older_only_where_it_came_before_the_former_one() {
     let host = Host::default();
     let ask = host.ask::<Tells<tells::Core>>(());

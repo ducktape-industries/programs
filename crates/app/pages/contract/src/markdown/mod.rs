@@ -7,7 +7,7 @@ use crate::{AccountNumber, Kind, Marked};
 pub use inline::{bare_links, mentioned, read_inline, write_inline};
 pub use read::read;
 use std::collections::BTreeMap;
-pub use typed_link::address;
+pub use typed_link::{address, mail};
 pub use write::write;
 
 pub type Names = BTreeMap<AccountNumber, String>;

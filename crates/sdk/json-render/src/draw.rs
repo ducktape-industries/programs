@@ -2053,7 +2053,9 @@ impl Draw<'_> {
     ) -> AnyElement {
         let label = text(props, "label").unwrap_or_default();
         let href = text(props, "href").filter(|_| !scope.withheld);
-        let link = match href.as_deref().and_then(crate::url::safe) {
+        let safe = href.as_deref().and_then(crate::url::safe);
+        let leads = safe.map(|href| typed_link::mail(&href).unwrap_or(href));
+        let link = match leads {
             Some(href) => design::link(id.to_owned(), label, href, &self.ladder, &self.theme),
             None => div()
                 .id(id.to_owned())

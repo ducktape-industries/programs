@@ -37,7 +37,8 @@ fn link_of(span: &Span) -> Option<String> {
 
 fn markdown_link(url: &str, run: &[Span]) -> Span {
     let text: String = run.iter().map(|span| span.text.as_str()).collect();
-    match text == url {
+    let is_typed_as_it_leads = text == url || typed_link::mail(&text).as_deref() == Some(url);
+    match is_typed_as_it_leads {
         true => Span::plain(text),
         false => Span::plain(format!("[{text}]({url})")),
     }

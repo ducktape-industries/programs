@@ -50,10 +50,17 @@ fn a_bare_link_reads_as_its_address_and_one_link_over_marked_spans_as_one_link()
         linked(" statement", STATEMENT),
         Span::plain(" and "),
         linked("https://example.org", "https://example.org"),
+        Span::plain(" or "),
+        linked("mina@example.org", "mailto:mina@example.org"),
+        Span::plain(", "),
+        linked("me", "mailto:mina@example.org"),
     ])];
     assert_eq!(
         heard_text(&blocks),
-        format!("[joint statement]({STATEMENT}) and https://example.org")
+        format!(
+            "[joint statement]({STATEMENT}) and https://example.org or mina@example.org, \
+             [me](mailto:mina@example.org)"
+        )
     );
 }
 

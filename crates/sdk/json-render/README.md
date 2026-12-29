@@ -196,7 +196,8 @@ components whose props are more than upstream's: `BarGraph` takes `direction`, `
 props in full (`Component::signature`), since json-render's own documents don't. Each draws through `view::design` with the defaults and value
 shapes upstream's components use: a multiple `ToggleGroup` holds `"a,b"`, an unbound `Radio`
 starts on its first option, a `Link` opens only an address core's `sanitizeUrl` admits (`url.rs`,
-with `duck` beside http, https, mailto and tel). `Metric` keeps its own `statePath`, `format` and
+with `duck` beside http, https, mailto and tel; an email address leads to `mailto:` and itself, without the
+subject and words it brings, since the app opens only an empty letter). `Metric` keeps its own `statePath`, `format` and
 `detail` beside upstream's `prefix`, `suffix`, `change` and `changeType`. `Icon` takes Lucide's
 PascalCase name and draws the app's Lucide file of that name. A `Rating` draws at most 10 stars
 whatever its `max`, so a number in a spec never sets how many elements a reader's view builds.

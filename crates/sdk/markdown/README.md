@@ -13,9 +13,10 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
 - `parse(text)` (feature `parse`): CommonMark plus GFM tables, task lists, strikethrough and
   footnotes into blocks. Raw HTML stays text, an image is its alt text (quiet), a bare `https://`,
   `http://` or `duck://` word links, a `duck://` address is written as ducklink spells it
-  (`crates/lib/typed-link`), and nothing is fetched. A view that keeps blocks of its own
-  (chat-view reads its tables and headings out of chat's paragraphs) leaves the feature off and
-  links no parser.
+  (`crates/lib/typed-link`), an email address links to `mailto:` and itself, bare, in `<…>` or behind
+  words that lead to `mailto:` (`[icon](icon@2x.png)` is a file), and nothing is fetched. A view
+  that keeps blocks of its own (chat-view reads its tables and headings out of chat's paragraphs)
+  leaves the feature off and links no parser.
 - Code: the crate colours nothing. A fenced block is one monospace text naming its language (a
   fence's language or a file name: `rust`, `ts`, `main.rs`), and inline code is a `Code` mark over
   its own text; the host colours the one and draws the other (wire level 44).

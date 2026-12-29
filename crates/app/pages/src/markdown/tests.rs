@@ -249,6 +249,29 @@ fn a_bare_link_ends_at_a_space_and_leaves_its_closing_punctuation() {
 }
 
 #[test]
+fn an_email_address_is_a_link_behind_words_or_as_it_stands() {
+    let source = "a@b.co, https://x.y/c@d.co [here](hong@byeongsu.dev) or *mailto:e@f.co*";
+    let (text, marks) = read_inline(source, &names());
+    assert_eq!(text, "a@b.co, https://x.y/c@d.co here or mailto:e@f.co");
+    let links: Vec<(&str, &str)> = (marks.iter())
+        .filter_map(|mark| match &mark.style {
+            Style::Link(leads) => Some((
+                &text[mark.start as usize..mark.end as usize],
+                leads.as_str(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let expected = [
+        ("a@b.co", "mailto:a@b.co"),
+        ("https://x.y/c@d.co", "https://x.y/c@d.co"),
+        ("here", "mailto:hong@byeongsu.dev"),
+        ("mailto:e@f.co", "mailto:e@f.co"),
+    ];
+    assert_eq!(links, expected);
+}
+
+#[test]
 fn a_duck_link_leads_as_ducklink_spells_it_whichever_way_it_is_typed() {
     let room = "duck://example-0a1b2c3d/@ducktape-industries/chat/pond";
     let (text, marks) = read_inline(&format!("[here]({room}@3), {room}@3/7)에"), &names());

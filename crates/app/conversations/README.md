@@ -79,7 +79,8 @@ The same news, first as its author's notes and then for its reader:
 > again; nothing else changed.
 
 A message is markdown: paragraphs, headings, lists, tables, quotes, code, links, and a fold for what only
-some will want.
+some will want. An email address is a link too, as it stands or behind words, `[Mina](mina@example.org)`: a
+press opens an empty letter to it in the reader's own mail app.
 
 ## Draw what is compared
 
@@ -498,7 +499,8 @@ its title or what is said there.
 `ThreadLinks` reads `thread-link/` (`src/thread_links.rs`), which every write of a message keeps: a post adds its links, an edit
 swaps them, a delete takes them out. A link is a paragraph's link mark whose address parses as a duck:// link.
 `parse_message` writes a typed address into its mark as ducklink spells it (`crates/lib/typed-link`), so a link typed as
-`chat/pond@3` is one too. A sealed message's links are never seen here, so none is noted.
+`chat/pond@3` is one too. An email address is written into its mark as `mailto:` and itself, and is none of these. A
+sealed message's links are never seen here, so none is noted.
 
 `Linking` (`src/linking.rs`) keeps nothing: each link is a fact of the program whose thing it is. A program answers for its own
 things alone, a link of any other program or network in its answer is dropped, and one that does not answer is left out, so

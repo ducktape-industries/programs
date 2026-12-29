@@ -644,6 +644,21 @@ fn sends_out(read: &str) -> Value {
 }
 
 #[test]
+fn an_email_address_opens_an_empty_letter_whatever_its_link_brings() {
+    for href in ["mailto:mina@example.org?subject=Hi", "mina@example.org"] {
+        let screen = json!({
+            "root": "out",
+            "elements": {"out": {"type": "Link", "props": {"label": "Mina", "href": href}}},
+        });
+        let mut shown = Shown::new(&screen, |_| Ok(Reply::Link(String::new())));
+        shown.cx.simulate_click("doc-out");
+        shown.cx.run_until_parked();
+        let opened = shown.cx.host().visited(LinkPlace::Here);
+        assert_eq!(opened, ["mailto:mina@example.org"], "{href}");
+    }
+}
+
+#[test]
 fn an_edit_never_lets_out_what_an_earlier_text_kept_in() {
     let asks = keeps_a_copy()["queries"].clone();
     for (read, queries) in [

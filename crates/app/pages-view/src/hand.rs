@@ -9,7 +9,7 @@ use view::TextField;
 use view::wire::{Edit, TakenEdit, TextChange, WidgetCommand, carry_marks, put_in};
 
 use crate::blocks;
-use crate::inline::Inline;
+use crate::inline::{Inline, is_in_its_word};
 use crate::sync::splice_between;
 
 /// How the field is asked for an edit: as the writer's own, which his undo takes back, or as
@@ -439,7 +439,7 @@ impl Hand<'_> {
                 .to_owned(),
         };
         let in_link = (markdown::bare_links(&change.text).iter())
-            .any(|link| (link.start < typed_end) & (typed_end <= link.end));
+            .any(|link| is_in_its_word(&change.text, link, typed_end));
         if self.links & in_link & (edit.len > 0) {
             *self.typing = Some(typed_end);
         }

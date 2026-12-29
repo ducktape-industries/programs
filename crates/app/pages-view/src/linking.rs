@@ -22,7 +22,7 @@ impl Linking {
 }
 
 fn names_its_way(words: &str) -> bool {
-    words.contains("://") | words.starts_with('/') | words.starts_with("mailto:")
+    words.contains("://") | words.starts_with('/') | markdown::mail(words).is_some()
 }
 
 pub(crate) fn leads(typed: &str) -> Option<String> {
@@ -113,7 +113,9 @@ mod tests {
         );
         assert_eq!(to("http://a.b/c").as_deref(), Some("http://a.b/c"));
         assert_eq!(to("/shared/plan.md").as_deref(), Some("/shared/plan.md"));
-        assert_eq!(to("mailto:a@b.c").as_deref(), Some("mailto:a@b.c"));
+        for mail in ["hong@byeongsu.dev", "mailto:hong@byeongsu.dev"] {
+            assert_eq!(to(mail).as_deref(), Some("mailto:hong@byeongsu.dev"));
+        }
         assert_eq!((to(""), to("https://"), to("the plan")), (None, None, None));
     }
 }

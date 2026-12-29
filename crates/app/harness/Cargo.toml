@@ -55,6 +55,8 @@ text-reads = { path = "../../lib/text-reads" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
+# an email address somebody wrote bare is heard bare, though its link leads to `mailto:`
+typed-link = { path = "../../lib/typed-link" }
 # an image with more pixels than the model looks at is shown scaled to them, as a JPEG
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a time a run is booked for, as a model writes it

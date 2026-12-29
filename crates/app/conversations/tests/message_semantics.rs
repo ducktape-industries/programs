@@ -1,7 +1,7 @@
 //! Emphasis markers follow CommonMark's flanking rule, so an identifier or a
 //! file name in a chat message is never read as italic.
 
-use conversations::{Mark, message::inline_spans};
+use conversations::{Mark, Span, message::inline_spans};
 
 type Row = (&'static str, &'static [(&'static str, bool, bool)]);
 
@@ -199,4 +199,37 @@ fn a_bare_links_trailing_punctuation_stays_prose() {
             "https://x.example/q?a=1."
         ]
     );
+}
+
+#[test]
+fn an_email_address_is_a_link_behind_words_or_as_it_stands() {
+    let link = |text: &str, address: &str| Span {
+        text: text.into(),
+        marks: vec![Mark::Link(format!("mailto:{address}"))],
+    };
+    let hong = "hong@byeongsu.dev";
+    assert_eq!(
+        inline_spans("can you send that to [here](hong@byeongsu.dev)"),
+        [Span::plain("can you send that to "), link("here", hong)]
+    );
+    assert_eq!(
+        inline_spans("[here](mailto:hong@byeongsu.dev)"),
+        [link("here", hong)]
+    );
+    assert_eq!(
+        inline_spans("mailto:hong@byeongsu.dev로, 또는 hong@byeongsu.dev."),
+        [
+            link("mailto:hong@byeongsu.dev", hong),
+            Span::plain("로, 또는 "),
+            link(hong, hong),
+            Span::plain("."),
+        ]
+    );
+    let typed = "_hong@byeongsu.dev_ and `hong@byeongsu.dev` and @hong [x](icon@2x)";
+    let linked: Vec<Span> = (inline_spans(typed).into_iter())
+        .filter(|span| span.marks.iter().any(|mark| matches!(mark, Mark::Link(_))))
+        .collect();
+    let mut slanted = link(hong, hong);
+    slanted.marks.push(Mark::Italic);
+    assert_eq!(linked, [slanted]);
 }

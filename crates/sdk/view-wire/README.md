@@ -162,7 +162,8 @@ recovery keys only where `Hosted::signs_recovery_seals` says so.
 
 ### Links
 
-Only the app can open a window, a pane or the browser, and it does so for a person's press.
+Only the app can open a window, a pane, the browser or the mail app, and it does so for a person's
+press.
 
 | Name | What it does |
 |---|---|
@@ -171,6 +172,12 @@ Only the app can open a window, a pane or the browser, and it does so for a pers
 | `link.read` | The bytes a `duck://` link names, from the node that serves them. |
 | `link.catch` | Opens a page in the browser and answers the address on this computer it came back to. |
 | `link.page` | What a web page the person linked says of itself: its title, what it is about, its picture. |
+
+From wire level 131 (`MAIL_LEVEL`) `link.visit` also opens an email address, `mailto:` and the address
+alone (`methods::mail_address`): the device's own mail app comes up with an empty letter to it. A link
+that brings a subject, words or a file for the letter is refused, so nothing a view read goes into
+what a person sends. A host below that level refuses every `mailto:` link, and the SDK then says that
+the app is older than the view.
 
 At wire level 107 a view can ask what a web page says of itself: `link.page` (its `https://` address)
 answers the title, description and picture its Open Graph tags name, or `None` where it says nothing

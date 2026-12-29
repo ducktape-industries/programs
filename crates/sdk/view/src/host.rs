@@ -188,6 +188,8 @@ struct Registry {
     level_came: bool,
     unknown: std::collections::BTreeSet<MethodKind>,
     misread: std::collections::BTreeSet<MethodKind>,
+    /// What was asked for in words a kind took on after it came, each with the level it did at.
+    grown: std::collections::BTreeMap<&'static str, u32>,
     stands_no_question: bool,
     declares: &'static [methods::Capability],
     felt: u64,
@@ -760,7 +762,8 @@ impl Host {
         let refused = registry
             .unknown
             .contains(&MethodKind::of::<methods::HostMethods>());
-        let lacking = !registry.unknown.is_empty() || !registry.misread.is_empty();
+        let refused_some = !registry.unknown.is_empty() || !registry.misread.is_empty();
+        let lacking = refused_some || !registry.grown.is_empty();
         let has_a_use = lacking || registry.asks_level;
         let wanted = has_a_use && registry.hosted.is_none() && !registry.asked_hosted && !refused;
         registry.asked_hosted |= wanted;
@@ -777,12 +780,17 @@ impl Host {
             .as_ref()
             .is_some_and(|hosted| hosted.level < crate::wire::BODIES_LEVEL);
         let misread = registry.misread.iter().filter(|_| reads_other_bodies);
+        let hosted = registry.hosted.as_ref();
+        let grown = registry.grown.iter();
+        let grown = grown.filter(|(_, since)| hosted.is_some_and(|hosted| hosted.level < **since));
         registry
             .unknown
             .iter()
             .filter(unlisted)
             .chain(misread)
-            .map(|kind| kind.name.to_owned())
+            .map(|kind| kind.name)
+            .chain(grown.map(|(kind, _)| *kind))
+            .map(str::to_owned)
             .collect()
     }
     pub(crate) fn hosted_level(&self) -> Option<u32> {
@@ -803,6 +811,10 @@ impl Host {
         self.visit(Visit::to(link, LinkPlace::Beside));
     }
     pub fn visit(&self, visit: Visit) {
+        if methods::mail_address(&visit.link).is_some() {
+            let mut registry = self.registry.borrow_mut();
+            (registry.grown).insert(methods::LinkVisit::KIND, crate::wire::MAIL_LEVEL);
+        }
         self.notify::<methods::LinkVisit>(visit);
     }
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {

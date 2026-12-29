@@ -14,6 +14,13 @@ pub(crate) struct Inline {
     pub(crate) tokens: Vec<TextToken>,
 }
 
+/// Whether whoever stands at `at` is still in the word `link` opens. Its end alone doesn't say that a
+/// link is written out: `hong@mail.co` goes on to `hong@mail.co.kr` over a dot that is none of it yet.
+pub(crate) fn is_in_its_word(text: &str, link: &std::ops::Range<usize>, at: usize) -> bool {
+    let since = text.get(link.end..at).unwrap_or_default();
+    (link.start < at) & !since.contains(char::is_whitespace)
+}
+
 impl Inline {
     pub(crate) fn plain(text: impl Into<String>) -> Self {
         Self {
@@ -36,7 +43,7 @@ impl Inline {
                     & ((mark.range.start as usize) < link.end)
                     & (link.start < (mark.range.end as usize))
             });
-            (link.start < at) & (at <= link.end) & !linked
+            is_in_its_word(&self.text, &link, at) & !linked
         })
     }
 
@@ -55,8 +62,9 @@ impl Inline {
             })
         };
         let settled = |link: &std::ops::Range<usize>| {
-            let was_in = typing.is_some_and(|at| (link.start < at) & (at <= link.end));
-            let caret_away = caret.is_none_or(|caret| (caret < link.start) | (caret > link.end));
+            let is_in = |at| is_in_its_word(&self.text, link, at);
+            let was_in = typing.is_some_and(is_in);
+            let caret_away = caret.is_none_or(|caret| (caret != link.start) & !is_in(caret));
             let came_whole = (inserted.start <= link.start) & (link.end <= inserted.end);
             (was_in & caret_away) | came_whole
         };
@@ -371,6 +379,21 @@ mod tests {
         let mut elsewhere = Inline::plain("see https://exa and more");
         assert!(!elsewhere.link_bare(0..0, Some(23), Some(0)));
         assert!(!elsewhere.link_bare(0..0, None, None));
+    }
+
+    #[test]
+    fn a_link_is_still_typed_until_its_word_ends() {
+        for typed in ["mina@mail.co", "mina@mail.co.", "mina@mail.co로"] {
+            let mut typing = Inline::plain(typed);
+            assert!(typing.typing_in(typed.len()), "{typed}");
+            assert!(
+                !typing.link_bare(0..0, Some(12), Some(typed.len())),
+                "{typed}"
+            );
+            let mut ended = Inline::plain(format!("{typed} "));
+            let past = Some(typed.len() + 1);
+            assert!(ended.link_bare(0..0, Some(typed.len()), past), "{typed}");
+        }
     }
 
     fn marked(text: &str, marks: &[(usize, usize, Mark)]) -> Inline {

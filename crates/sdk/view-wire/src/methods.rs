@@ -2383,6 +2383,18 @@ impl PutBlobs {
     }
 }
 
+/// The email address a `mailto:` link leads to. One that brings a subject, words, a file or a second
+/// address for the letter leads nowhere: what is written to somebody is its writer's alone.
+pub fn mail_address(link: &str) -> Option<&str> {
+    let address = link.strip_prefix("mailto:")?;
+    let (name, domain) = address.split_once('@')?;
+    let is_plain = |part: &str| {
+        let is_letter = |byte: u8| byte.is_ascii_alphanumeric() || b"._+-'".contains(&byte);
+        !part.is_empty() && part.bytes().all(is_letter)
+    };
+    (is_plain(name) && is_plain(domain)).then_some(address)
+}
+
 /// What `link.visit` asks: a link, where it opens, and for the view in the app's sidebar slot its own
 /// number for the visit, which `slot.showing_from` hands back with the item a visit `Here` opened.
 #[derive(
@@ -2552,8 +2564,10 @@ methods! {
     /// `link.visit`: a link opened ([`Visit`]). A `duck://` one opens in the app, where
     /// [`Visit::place`] says. An `https://` one opens in the view that declares
     /// [`Capability::Browse`] (as its `host.route`) when the app has one and a web view, else in the
-    /// system browser, whatever the place. Any other scheme is refused `malformed_request`. Only a
-    /// person's press or key in the view opens one, else `needs_gesture`.
+    /// system browser, whatever the place. A `mailto:` one that is an address and nothing more
+    /// ([`mail_address`]) opens an empty letter to it in the device's own mail app, on a host of
+    /// [`crate::MAIL_LEVEL`]. Any other is refused `malformed_request`. Only a person's press or key
+    /// in the view opens one, else `needs_gesture`.
     LinkVisit, "link.visit", 102, Visit, ();
     /// `host.route`: a subscription, one item per `duck://` link opened into
     /// this view: the path after the view's own segment (`tx/<hash>` of

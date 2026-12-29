@@ -10,9 +10,14 @@ const SCHEMES: [&str; 2] = [DUCK, "https://"];
 const TRAILING: &[char] = &['.', ',', ';', ':', '!', '?', ']', '}', '"', '\'', '>'];
 
 pub fn bare_links(text: &str) -> Vec<Range<usize>> {
+    let mails = |within: Range<usize>| {
+        let found = typed_link::mails(&text[within.clone()]).into_iter();
+        found.map(move |mail| within.start + mail.start..within.start + mail.end)
+    };
     let mut found = Vec::new();
     let mut from = 0;
     while let Some((start, scheme)) = next_scheme(&text[from..]).map(|(at, s)| (from + at, s)) {
+        found.extend(mails(from..start));
         let rest = &text[start..];
         let word = rest.find(char::is_whitespace).unwrap_or(rest.len());
         let link = match scheme {
@@ -24,6 +29,7 @@ pub fn bare_links(text: &str) -> Vec<Range<usize>> {
         }
         from = start + word;
     }
+    found.extend(mails(from..text.len()));
     found
 }
 

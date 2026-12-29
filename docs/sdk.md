@@ -55,7 +55,9 @@ than writing it twice.
 - `typed-link` (`crates/lib/typed-link`): the link somebody typed, for whatever reads typed words into
   links: `bare` says where one with no brackets round it ends, and `address` gives a typed address as
   `ducklink` spells it (`chat/pond@3` as `chat/pond%403`, a `/` at the end, a `?…` and a `#…` left
-  off). conversations' messages, pages and `markdown::parse` read links by it.
+  off). An email address is a link too, typed with `mailto:` or without: `mails` says where those in a
+  text's words stand, `mail_at` whether one starts here, and `mail` the `mailto:` link one is, without
+  the subject and words it may bring. conversations' messages, pages and `markdown::parse` read links by it.
 - `program::is_id` and `program::slug`: a program id's one spelling (a name, or `owner/name`, each
   name `1..=64` of `[a-z0-9_-]`), and the id written as one segment (`/` as `-`) where a channel
   id names its program.
