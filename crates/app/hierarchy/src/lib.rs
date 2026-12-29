@@ -4,6 +4,7 @@
 mod address;
 mod brought_back;
 mod by_trait;
+mod emptying;
 mod finding;
 mod keep;
 mod levels;
@@ -21,6 +22,8 @@ mod tests;
 mod tests_brought_back;
 #[cfg(test)]
 mod tests_by_trait;
+#[cfg(test)]
+mod tests_emptying;
 #[cfg(test)]
 mod tests_finding;
 #[cfg(test)]

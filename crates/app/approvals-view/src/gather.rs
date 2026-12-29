@@ -691,7 +691,7 @@ fn stopped_one(
             (_, Verb::PassOn) => words::ask(&needs),
             (true, Verb::Approve) => words::approve_after(stands).to_owned(),
             (true, Verb::Decline) => say!(try_again).to_owned(),
-            (false, verb) => verb.label().to_owned(),
+            (false, verb) => words::answer(verb.label()),
         };
         let id = match verb {
             Verb::Approve => format!("approval-approve-{n}"),

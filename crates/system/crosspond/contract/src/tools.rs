@@ -6,8 +6,8 @@ use ::program::tools::{Described, Tool, example};
 use awaits_contract::{CallBrought, CallCame, WorkEnd};
 
 use crate::{
-    Acked, Beginning, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query,
-    READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
+    Acked, Beginning, CertificateKind, Decision, Door, Header, Holder, LinkId, NetworkId, Op,
+    Query, READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
 };
 
 pub const ENDS: &str = "\
@@ -25,7 +25,7 @@ pub const ENDS: &str = "\
     Stuck at_once\nClosed at_once\nEnd at_once\nTold at_once\nLater at_once\n\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
     Run at_once\nEnded at_once\nJoinFounded at_once\n\
-    Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\n";
+    Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\nDecide at_once\n";
 
 pub struct Ops;
 
@@ -159,8 +159,19 @@ impl Described for Ops {
                 Op::CloseAll,
             ),
             op(
+                "Decide",
+                "Say by a network's id what it may do here, whether a link to it is open yet or not. take opens one role to it, as Port does link by link, over every link to that network, now and later; role is one Port names. welcome, null for none, is the start of an op of the program that fills the role, which crosspond sends with the link's number added, once over each link the role was not open to before: chat's greeting opens the shared room. stop_taking shuts that role to it again, however it was opened, and the rest of the link goes on. part closes every link to it, gives up one still being reached for, and forgets each yes given to it, so a later link starts with none. RoleFrom answers what stands. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for stop_taking a role whose program takes every link (EveryLink): only part ends that.",
+                Op::Decide {
+                    network: NETWORK,
+                    decision: Decision::Take {
+                        role: "crosspond/messaging".into(),
+                        welcome: None,
+                    },
+                },
+            ),
+            op(
                 "Port",
-                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write in the shared room, and to people and agents here directly, which the Door alone doesn't give), crosspond/release (apps and their updates), crosspond/forge-sync (mirrors of repositories), or any other role programs' Filled names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list, so read Ported first and keep its links; an empty one shuts the role to all. It opens this side alone: the other network opens its own. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for a closed link, and for shutting a link out of such a role.",
+                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write in the shared room, and to people and agents here directly, which the Door alone doesn't give), crosspond/release (apps and their updates), crosspond/forge-sync (mirrors of repositories), or any other role programs' Filled names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list, so read Ported first and keep its links; an empty one shuts the role to all. It opens this side alone: the other network opens its own. For one network, Decide says the same by its id and leaves the others as they are. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for a closed link, for shutting a link out of such a role, and for leaving out a network the role is decided to be taken from: Decide with stop_taking shuts it there.",
                 Op::Port {
                     role: "crosspond/messaging".into(),
                     from: vec![LINK],
@@ -209,7 +220,7 @@ impl Described for Ops {
             ),
             op(
                 "Hold",
-                "The validators' vote alone sends it: give an account, or several any of which acts alone, the say over this network's links, so that linking takes no vote each time. They then send Open, Link, Reach, Repin, Period, Relays, Port, Door, Halos, Genesis, Close and CloseAll. {\"holder\": \"vote\"} takes it back, and the vote can send them all itself at any time. Give it to somebody you would trust with a vote, since the holder also chooses whose keys this network believes for another one. Refused invalid_input for an empty list.",
+                "The validators' vote alone sends it: give an account, or several any of which acts alone, the say over this network's links, so that linking takes no vote each time. They then send Open, Link, Reach, Repin, Period, Relays, Decide, Port, Door, Halos, Genesis, Close and CloseAll. {\"holder\": \"vote\"} takes it back, and the vote can send them all itself at any time. Give it to somebody you would trust with a vote, since the holder also chooses whose keys this network believes for another one. Refused invalid_input for an empty list.",
                 Op::Hold {
                     holder: Holder::Account(17),
                 },
@@ -279,7 +290,7 @@ impl Described for Ops {
             ),
             op(
                 "Door",
-                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging from the door is the one room the two networks share: its people write to nobody here directly until a Port names their link for the role too. welcome, null for none, is the start of an op of the program that fills welcome.role, which crosspond sends with the new link's number added. {\"door\": null} shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Whoever decides about links (Holder), or the validators' vote.",
+                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging from the door is the one room the two networks share: its people write to nobody here directly until this network names theirs for the role too (Decide). welcome, null for none, is the start of an op of the program that fills welcome.role, which crosspond sends with the new link's number added. {\"door\": null} shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Door {
                     door: Some(Door {
                         roles: vec!["crosspond/messaging".into()],
@@ -997,6 +1008,19 @@ impl Described for Queries {
                 "How a link that Reach was sent for stands while it is not open: the node asked, the number of the newest try, and why that one opened none, null while it is under way. null where none is being opened, or it is open (To).",
                 Query::Reaching { network: NETWORK },
             ),
+            query(
+                "RoleFrom",
+                "Whether another network's packets for role are taken here, by that network's id. open is the newest open link they are taken over, whatever opened it to them: a Decide, a Port, the door it joined through or the role's own program (EveryLink). decided says whether a Decide stands to take the role from that network over every link to it: with open null it is given and waits for a link.",
+                Query::RoleFrom {
+                    network: NETWORK,
+                    role: "crosspond/messaging".into(),
+                },
+            ),
+            query(
+                "LinkedWith",
+                "How this network is linked with another, by that network's id: open is the newest open link to it, null once every link to it is closed. Null where the two were never linked, and while the first link is still being opened, its other end not known yet: Reaching says how that stands, and To lists every link.",
+                Query::LinkedWith { network: NETWORK },
+            ),
             answered_as(
                 "Linked",
                 "Untold",
@@ -1023,7 +1047,7 @@ impl Described for Queries {
             ),
             query(
                 "OpenedBy",
-                "What lets a linked network use one role here: name, this network named it for the role (Port, or as it opened the link); door, it came in by itself through the Door, which gives the role to every newcomer; program, the role's program takes every link (EveryLink). The first of these that holds, so name where a Port names a link the door let in. null where the role is not open to the link, the link is closed, or there is none. A program that fills a role may give a newcomer less than a network named for it: chat opens direct rooms only by name.",
+                "What lets a linked network use one role here: name, this network named it for the role (Decide, Port, or as it opened the link); door, it came in by itself through the Door, which gives the role to every newcomer; program, the role's program takes every link (EveryLink). The first of these that holds, so name where a link the door let in was named since. null where the role is not open to the link, the link is closed, or there is none. A program that fills a role may give a newcomer less than a network named for it: chat opens direct rooms only by name.",
                 Query::OpenedBy {
                     link: LINK,
                     role: "crosspond/messaging".into(),

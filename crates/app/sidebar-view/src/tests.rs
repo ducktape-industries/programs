@@ -33,6 +33,7 @@ mod begins;
 mod by_hand;
 mod by_keys;
 mod coming;
+mod deleting;
 mod devices;
 mod finding;
 mod folder_names;
@@ -2036,6 +2037,7 @@ pub(crate) struct Tree {
     personal: std::cell::RefCell<Vec<String>>,
     kept: std::cell::RefCell<std::collections::BTreeSet<u64>>,
     over: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    emptying: std::cell::RefCell<Vec<hierarchy::Leaving>>,
 }
 
 impl Tree {
@@ -2126,7 +2128,8 @@ impl Tree {
             | hierarchy::Query::IsUngrouped { .. }
             | hierarchy::Query::Kept { .. }
             | hierarchy::Query::LinksFound(_)
-            | hierarchy::Query::WholeLevel { .. } => None,
+            | hierarchy::Query::WholeLevel { .. }
+            | hierarchy::Query::Emptying { .. } => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -2218,11 +2221,14 @@ impl Tree {
             hierarchy::Query::WholeLevel { parent, .. } => {
                 panic!("Workspace asks for what goes on: {parent:?}")
             }
+            hierarchy::Query::Emptying { .. } => {
+                hierarchy::Reply::Emptying(listed(self.emptying.borrow().clone(), height))
+            }
         }
     }
 }
 
-fn listed(items: Vec<String>, height: u64) -> hierarchy::PageResponse<String> {
+fn listed<T>(items: Vec<T>, height: u64) -> hierarchy::PageResponse<T> {
     hierarchy::PageResponse {
         items,
         next: None,

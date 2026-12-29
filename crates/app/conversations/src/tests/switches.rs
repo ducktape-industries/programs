@@ -43,7 +43,7 @@ fn notice() -> Notice {
     }
 }
 
-fn notify_at(at: Address, id: &str) -> Op {
+pub(super) fn notify_at(at: Address, id: &str) -> Op {
     Op::Notify {
         at,
         message_id: id.into(),

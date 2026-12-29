@@ -733,6 +733,8 @@ A rename is followed as its hook lands. A retired name is never given to a new p
 ## Each reader's own lists
 
 `PostedIn` and `HasPosted` read one index of the places an account wrote in the timeline of, kept as each post is noted.
+A reply adds no place, and neither does a notice an account sends: the founding sends the one that wakes chief as the
+founder, who has said nothing yet, and the list it leaves them ticks a line by `HasPosted`.
 `Following` is one index read by account, so it names no title and says nothing of what was said there; the app's Desk begins
 with it. `Saved` leaves out what its reader may not read, and answers whoever asks.
 

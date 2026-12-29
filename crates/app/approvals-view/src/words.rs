@@ -1,5 +1,5 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
-use approvals_contract::Answered;
+use approvals_contract::{Answered, ended};
 use store::standings::{On, Stage, Standing};
 use view::accounts::Names;
 use view::design::Tone;
@@ -69,7 +69,7 @@ pub fn operations(count: usize) -> String {
 pub fn together(count: usize) -> String {
     match count {
         1 => say!(one_operation_asked_as_whole).to_owned(),
-        count => say!(all_count_land_together_or, count),
+        count => say!(all_count_go_through_together, count),
     }
 }
 
@@ -186,13 +186,35 @@ pub fn stands(stands: Stands) -> (&'static str, Tone) {
     }
 }
 
+/// What a button that sends `label` reads as: approvals names its own answers in English, and a word
+/// of anybody else's stands as they wrote it.
+pub fn answer(label: &str) -> String {
+    match label {
+        approvals_contract::APPROVE => say!(approve).to_owned(),
+        approvals_contract::DECLINE => say!(decline).to_owned(),
+        approvals_contract::WITHDRAW => say!(withdraw).to_owned(),
+        theirs => theirs.to_owned(),
+    }
+}
+
+/// What a request that ended reads as, where approvals names that in English too.
+pub fn ended_as(word: &str) -> String {
+    match word {
+        ended::APPROVED => say!(approved).to_owned(),
+        ended::DECLINED => say!(declined).to_owned(),
+        ended::PASSED => say!(passed).to_owned(),
+        ended::REFUSED => say!(refused).to_owned(),
+        ended::ANSWERED => say!(answered).to_owned(),
+        ended::WITHDRAWN => say!(withdrawn).to_owned(),
+        theirs => theirs.to_owned(),
+    }
+}
+
 pub fn approve_after(stands: Option<Stands>) -> &'static str {
     match stands {
         Some(Stands::Refused) => say!(try_again),
         Some(Stands::Unrecorded) => say!(record_it),
-        Some(Stands::NeedsAnother | Stands::NeedsPress | Stands::Unknown) | None => {
-            approvals_contract::APPROVE
-        }
+        Some(Stands::NeedsAnother | Stands::NeedsPress | Stands::Unknown) | None => say!(approve),
     }
 }
 

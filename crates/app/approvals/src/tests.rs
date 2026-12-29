@@ -436,6 +436,10 @@ fn a_link_offers_each_reader_what_they_may_do_now() {
             ("Withdraw".into(), vec![here(Op::Withdraw { n: own })])
         ]
     );
+    let of_themselves = ask(&chain, probe(), vec![ASKER]);
+    let offered = actions(&chain, of_themselves, ASKER).into_iter();
+    let offered: Vec<String> = offered.map(|action| action.label).collect();
+    assert_eq!(offered, ["Approve", "Decline"]);
 }
 
 #[test]

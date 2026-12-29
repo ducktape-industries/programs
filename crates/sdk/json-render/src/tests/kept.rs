@@ -2,6 +2,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::Setting;
 use crate::settled::{Record, mark};
 
 const PING: &str = r#"chat {"ping":{}}"#;
@@ -17,13 +18,18 @@ struct Reads {
 
 impl View for Reads {
     const NAME: &'static str = "Reads";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Store];
+    const CAPABILITIES: &'static [Capability] =
+        &[Capability::Host, Capability::Program, Capability::Store];
 }
 
 impl Render for Reads {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        (self.surfaces).draw("doc", VIEW_SPEC, &design::POINTER, &theme, cx)
+        let setting = Setting {
+            asks_its_reader: true,
+            ..Setting::default()
+        };
+        (self.surfaces).draw_as(setting, "doc", VIEW_SPEC, &design::POINTER, &theme, cx)
     }
 }
 
@@ -36,6 +42,7 @@ fn read_by(cx: &mut TestAppContext, reads: &Entity<Reads>, reader: &str) {
 #[test]
 fn an_op_a_reader_cancelled_stays_so_for_them_and_is_offered_to_another() {
     let mut cx = TestAppContext::new();
+    a_network_of_no_programs(&cx);
     let reads = cx.open::<Reads>();
     read_by(&mut cx, &reads, "ada");
     cx.simulate_click("doc-send");

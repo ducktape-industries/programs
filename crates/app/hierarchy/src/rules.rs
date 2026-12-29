@@ -836,13 +836,8 @@ fn placed(ctx: &QueryCtx, child: Child) -> Result<Placed, Error> {
     }
 }
 
-/// A page of the rows of a level that `rows` answers, but for another account's kept folders.
-fn page_of(
-    ctx: &QueryCtx,
-    parent: &Parent,
-    page: &PageRequest,
-    rows: impl FnOnce(&QueryCtx, Range, Range) -> Result<Vec<levels::Row>, Error>,
-) -> Result<PageResponse<Child>, Error> {
+/// Whoever reads a level, where they may.
+pub(crate) fn reading<'a>(ctx: &'a QueryCtx, parent: &Parent) -> Result<Reader<'a>, Error> {
     if let Parent::Folder(folder) = parent {
         stored_folder(ctx, *folder)?;
     }
@@ -852,6 +847,17 @@ fn page_of(
             "what sits in a Personal Workspace is read by its owner alone",
         ));
     }
+    Ok(reader)
+}
+
+/// A page of the rows of a level that `rows` answers, but for another account's kept folders.
+fn page_of(
+    ctx: &QueryCtx,
+    parent: &Parent,
+    page: &PageRequest,
+    rows: impl FnOnce(&QueryCtx, Range, Range) -> Result<Vec<levels::Row>, Error>,
+) -> Result<PageResponse<Child>, Error> {
+    let reader = reading(ctx, parent)?;
     let held_by = holder(parent)?;
     let listing = page.listing(ctx, ORDER.key(&held_by))?;
     let in_order = listing.scan_ahead(&ORDER.key(&held_by));

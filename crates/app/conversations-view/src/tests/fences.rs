@@ -7,7 +7,7 @@ use super::*;
 use conversations::Block;
 use view::methods::{
     BlobSection, Call, ChainHeads, ChainTx, ClipboardWrite, Head, Located, NamedChanges,
-    NamedSubmit, Outcome, Receipt, Sectioned, Submitted, Tx, refusal,
+    NamedSubmit, Outcome, ProgramDescribe, Receipt, Sectioned, Submitted, Tx, refusal,
 };
 
 const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
@@ -193,6 +193,7 @@ fn an_op_settled_in_one_place_is_settled_wherever_its_message_is_drawn() {
         };
         talk.rows.borrow_mut().extend([asking, quoting]);
         let (mut cx, _, _) = open_on(talk, |_| {});
+        cx.host().never::<Ask<programs::Programs>>();
         cx.simulate_touch(touch);
         cx.run_until_parked();
         clicked(&mut cx, "chat-message-m4-block-0-send");
@@ -260,6 +261,7 @@ fn a_rename_approved(answer: impl Fn() -> Result<Submitted, Error> + 'static) ->
             section: Some(borsh::to_vec(&interface).expect("a schema's bytes")),
         }))
     });
+    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
     cx.host().handle::<NamedSubmit>(move |_: Call| answer());
     let _changes = cx.host().stream::<NamedChanges>();
     clicked(&mut cx, "chat-message-m4-block-0-send");

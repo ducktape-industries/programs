@@ -49,6 +49,11 @@ pub enum Query {
     TakenIn {
         at: Vec<Address>,
     } = 4,
+    /// Each thing by the rest of its link, as `What::Link` names one.
+    Removals {
+        tails: Vec<Vec<String>>,
+        by: AccountNumber,
+    } = 5,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -60,6 +65,17 @@ pub enum Reply {
     Described(Option<Described>) = 2,
     Links(PageRows<Open<Linking>>) = 3,
     TakenIn(Vec<(Address, Resource)>) = 4,
+    Removals(Vec<Option<Removal>>) = 5,
+}
+
+/// How an account takes a thing away.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Removal {
+    /// The op of the program's own, as its bytes.
+    pub op: Vec<u8>,
+    /// Whether the program ends the thing with it, so that it stands nowhere any more. What is only
+    /// over then, a task cancelled or a room archived, stays filed where it was.
+    pub is_gone: bool,
 }
 
 /// What a program answers of its resources.
@@ -109,6 +125,18 @@ pub trait Resources {
     fn taken_in(_ctx: &QueryCtx, _at: &[Address]) -> Result<Vec<(Address, Resource)>, Error> {
         Ok(Vec::new())
     }
+
+    /// The op of the program's own by which `by` takes the thing away: what can be
+    /// deleted is deleted, and what only comes to an end is ended. `by` signs and sends it, so this
+    /// lets nobody do more than they may. None where it is not `by`'s to take away, or gone or over
+    /// already, and by default.
+    fn removal(
+        _ctx: &QueryCtx,
+        _tail: &[String],
+        _by: AccountNumber,
+    ) -> Result<Option<Removal>, Error> {
+        Ok(None)
+    }
 }
 
 /// Whether a program asks for itself, to keep to who reads the thing, and not for an account it runs.
@@ -133,6 +161,10 @@ pub fn answer<R: Resources>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error
         Query::Describe { what } => Reply::Described(R::describe(ctx, what)?),
         Query::Links { at, between, page } => Reply::Links(R::links(ctx, &at, &between, &page)?),
         Query::TakenIn { at } => Reply::TakenIn(R::taken_in(ctx, &at)?),
+        Query::Removals { tails, by } => {
+            let removals = tails.iter().map(|tail| R::removal(ctx, tail, by));
+            Reply::Removals(removals.collect::<Result<_, _>>()?)
+        }
     })
 }
 
@@ -239,6 +271,22 @@ pub fn taken_in(
             Ok(its_own)
         }
         Some(reply) => Err(other("TakenIn", &reply)),
+    }
+}
+
+/// For each thing, in the order asked, the op by which `by` takes it away; none of any where
+/// `program` was built with no answer to this.
+pub fn removals(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    tails: Vec<Vec<String>>,
+    by: AccountNumber,
+) -> Result<Vec<Option<Removal>>, Error> {
+    let asked_of = tails.len();
+    match asked(ctx, program, &Query::Removals { tails, by })? {
+        None => Ok(vec![None; asked_of]),
+        Some(Reply::Removals(removals)) if removals.len() == asked_of => Ok(removals),
+        Some(reply) => Err(other("Removals", &reply)),
     }
 }
 

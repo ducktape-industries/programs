@@ -5097,6 +5097,11 @@
               46,
               "LinksListed",
               "Query__LinksListed"
+            ],
+            [
+              47,
+              "RemovedBy",
+              "Query__RemovedBy"
             ]
           ]
         }
@@ -5638,6 +5643,21 @@
       }
     ],
     [
+      "Query__RemovedBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__RunBlocks",
       {
         "struct": {
@@ -6168,6 +6188,11 @@
               40,
               "LinksListed",
               "Reply__LinksListed"
+            ],
+            [
+              41,
+              "RemovedBy",
+              "Reply__RemovedBy"
             ]
           ]
         }
@@ -6468,6 +6493,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<RemovedPage>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RemovedBy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

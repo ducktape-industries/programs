@@ -108,12 +108,19 @@ pub(crate) fn cut_off(ctx: &ExecCtx) -> Result<(), Error> {
 /// Gives up every link still being opened: an answer that comes later finds nothing to open, and
 /// nobody can seek one again.
 pub(super) fn forget(ctx: &ExecCtx) -> Result<(), Error> {
+    let why = "this network closes every link it has and makes no new one";
     for (network, _) in REACHING.scan(ctx, REACHING.prefix_of(&()))? {
-        REACHING.remove(ctx, &network);
-        let closed = WorkEnd::failed("this network closes every link it has and makes no new one");
-        ends(ctx, &Work::Connection(network), closed)?;
+        give_up(ctx, network, why)?;
     }
     Ok(())
+}
+
+pub(super) fn give_up(ctx: &ExecCtx, network: NetworkId, why: &str) -> Result<(), Error> {
+    if !REACHING.has(ctx, &network) {
+        return Ok(());
+    }
+    REACHING.remove(ctx, &network);
+    ends(ctx, &Work::Connection(network), WorkEnd::failed(why))
 }
 
 /// What the offered network's validators signed of it, as its public node answered.

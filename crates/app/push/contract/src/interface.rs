@@ -1,6 +1,8 @@
 //! What the push role keeps of a network's route and of each enrolled device, as a device reads it
 //! back. Whatever program a network seats at the role answers with these.
+use abi::NetworkId;
 use abi::carrier::crosspond::LinkId;
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::Key;
@@ -21,6 +23,39 @@ pub struct Routed {
     pub link: Option<LinkId>,
     pub key: Key,
     pub relay: RelayAt,
+}
+
+/// How notices reach devices whose app is closed, while they do: the sending key, held by a computer
+/// this program runs on, and the network whose relay they go through, none for a relay of this
+/// network's own.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Waking {
+    pub key: Key,
+    pub through: Option<NetworkId>,
+}
+
+/// What a peer told a sending key answers: its relay as another network reaches it, by its URL, or
+/// why it has none to say.
+pub type RelaySaid = Result<Open<RelayAt>, String>;
+
+/// The route a network asked for through another's relay, until that relay is known.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RouteAsked {
+    pub network: NetworkId,
+    pub key: Key,
+    pub stands: Asking,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Asking {
+    /// Asked as a link to the network is open.
+    ForALink = 0,
+    /// Its push was told the key over this link, in the packet of this number.
+    ForItsAnswer { link: LinkId, seq: u64 } = 1,
+    /// Nothing came of it.
+    Ended { why: String } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

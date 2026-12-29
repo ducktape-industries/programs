@@ -15,7 +15,7 @@ use crate::history::{
 };
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
-    Found, blocks, bring_back, create_page, edit, page, pages, pages_of, remove_page,
+    Found, blocks, bring_back, create_page, edit, page, pages, pages_of, remove_page, removed_by,
     removed_pages, reword, since, titles, write_markdown,
 };
 use crate::search::search;
@@ -172,6 +172,7 @@ impl Program for Pages {
             }
             Query::Titles { place, list } => Reply::Titles(titles(ctx, &place, &list)?),
             Query::Removed { account, list } => Reply::Removed(removed_pages(ctx, account, &list)?),
+            Query::RemovedBy { page } => Reply::RemovedBy(removed_by(ctx, page)?),
             Query::Presence { page, account } => {
                 let presence = presence(ctx, page, account)?;
                 Reply::Presence(presence.map(|presence| Open::of(&presence)))

@@ -56,6 +56,7 @@
     "seconds_ago": "{seconds}s ago",
     "seconds_from_now": "{seconds}s from now",
     "sending": "Sending…",
+    "sent": "Sent",
     "sent_to_program": "Sent to {program}.",
     "success": "Success",
     "tabs": "Tabs",
@@ -73,6 +74,6 @@
     "run_action": "Run {action}?",
     "send_as_you": "Send as you",
     "send_op_to_program": "Send an op to {program}?",
-    "sends_this_op_to_program": "Sends this op to {program} as you."
+    "this_is_sent_in_your_name": "This is sent to {program} in your name."
   }
 }

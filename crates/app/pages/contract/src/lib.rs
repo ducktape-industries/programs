@@ -728,6 +728,9 @@ pub enum Query {
     #[ask(Reply::LinksListed(::store::things::Listed))]
     #[tool_query(description = "The pages pages lists for whoever asks, a page at a time: the shared ones, the one made last first, then those of the asker's own Home. A page may hold fewer than its limit, or none, and still have next. Titles answers one place's.", example = crate::examples::links_listed)]
     LinksListed(::store::things::LinksListed) = 46,
+    #[ask(Reply::RemovedBy(Option<AccountNumber>))]
+    #[tool_query(description = "The account that removed page and alone may bring it back (bring_back); null for a page that stands and for a number no page has. What a reader asks whose page has gone, to know whether it was their own doing: Removed lists every page an account removed. A page removed in a Personal Workspace is its owner's to ask about.", example = crate::examples::removed_by)]
+    RemovedBy { page: PageId } = 47,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -769,6 +772,7 @@ pub enum Reply {
     Removed(PageRows<RemovedPage>) = 36,
     LinkThings(::store::things::Things) = 39,
     LinksListed(::store::things::Listed) = 40,
+    RemovedBy(Option<AccountNumber>) = 41,
 }
 
 #[test]
@@ -876,7 +880,8 @@ fn query_variants_only_append() {
             "-",
             "-",
             "LinkThings",
-            "LinksListed"
+            "LinksListed",
+            "RemovedBy"
         ]
     );
 }
@@ -926,7 +931,8 @@ fn reply_variants_only_append() {
             "-",
             "-",
             "LinkThings",
-            "LinksListed"
+            "LinksListed",
+            "RemovedBy"
         ]
     );
 }

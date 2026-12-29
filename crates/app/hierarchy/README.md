@@ -38,8 +38,9 @@ give it one with `describe_folder`.
 
 ## Lay out a new network's Workspace
 
-A new network's Workspace holds its first rooms and no folder. A few folders with good lines, made before
-there is much to put in them, save sorting everything later:
+A new network's Workspace opens with what its founding made: a page that takes its founder through setting up,
+a folder with the first rooms and one with tutorials, each theirs to delete. A few folders with good lines, made
+before there is much to put in them, save sorting everything later:
 
 | folder | its line |
 |---|---|
@@ -70,6 +71,18 @@ moving what is there moves it for all: do what you were asked, and propose the r
 `move_folder` takes a folder along with all it holds. `delete_folder` deletes the folder alone: what it held
 becomes Ungrouped, which is easily missed, so file those somewhere before you delete it. `rename_folder` and
 `describe_folder` keep a folder true when its subject shifts.
+
+When somebody wants a folder gone with everything in it, ask what that takes:
+
+```json
+{"emptying": {"folder": 3, "by": 21, "page": {"after": null, "limit": 50}}}
+```
+
+It lists all that is in the folder, and beside each thing the ops by which account 21 deletes it (`with_all`) or
+only takes it out (`alone`), as the bytes and the program each goes to. What somebody else made stays, and is
+taken out. Read every page, say what goes and what stays, and then send one of the two lists in the order it came:
+the last op deletes the folder. For a folder of a person, ask them in approvals to sign it, since most of what is
+in it is theirs to delete.
 
 ## Keep something to oneself
 
@@ -215,6 +228,36 @@ sat, and its program says only that it is back.
   had ended under the old path did not move, nor did the places under it.
 - An address the workspace held nothing of, neither registered nor filed nor holding an entry, leaves
   no row as it ends: files ends every path it removes.
+
+## Deleted with what is in it
+
+A person who deletes a folder may mean everything in it. This program deletes nothing of another's, and
+no program deletes a thing because this one says whose wish it is: **the account sends each program's own
+op itself**, so everything that goes is something it may delete anyway, and each program judges that op as
+it judges any other.
+
+`emptying {folder, by, page}` names those ops (`crates/app/hierarchy/src/emptying.rs`). It lists all that
+is in the folder at any depth, what is over included, each thing before what holds it and the folder
+itself last. Beside each stand the ops sent of it for either way to delete, as their bytes and the program
+each goes to:
+
+- `with_all`, to delete the folder with everything in it. The first is the op by which the thing's own
+  program takes it away, told when asked by the `resource` trait (`removal`): pages deletes a page for whoever
+  may delete it, task cancels a task that account opened, chat archives a room that account owns. A
+  thing whose program names none, is over already or is not that account's has no such op. What still
+  stands after it, as a cancelled task does, is taken out of the folder by an op of this program.
+- `alone`, to delete the folder and the folders in it but keep every thing: each is taken out, and what sits
+  under another entry has nothing sent of it, since it stays under that one.
+
+`fate` says what becomes of the thing with `with_all`: gone, ended, over already, or staying, as another's
+does. Taken out, a thing is Ungrouped. A folder within a Personal Workspace leaves what stays at the top of that
+workspace, still its owner's alone, and what is under a page that goes comes out from under it. Out of a Personal
+Workspace itself nothing is taken, since everyone would read it: it goes only with things that are gone, and
+beside anything else the list is null, which the pages show before anything is sent.
+
+Whoever deletes reads every page first and says what goes and what stays before anything is sent. Then it sends one of
+the two lists of each, in the pages' order, each page's ops as one request. By the last page the folder holds
+nothing, so its `delete_folder` moves nothing, however much was in it.
 
 ## Two at once
 

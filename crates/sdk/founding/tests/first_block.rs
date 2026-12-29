@@ -710,11 +710,11 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     });
     assert_eq!(worn.collect::<Vec<_>>(), pictures, "each in its own face");
     assert_eq!(
-        at_the_top(&chain),
+        in_the_teams_folder(&chain),
         starting_team::rooms().collect::<Vec<_>>()
     );
     let chief = made[0].1;
-    let greeting = starting_team::first_greeting(chief, founder);
+    let greeting = starting_team::first_greeting(chief, founder, None);
     chain
         .submit(by_founder, conversations::PROGRAM, &greeting)
         .unwrap();
@@ -738,21 +738,25 @@ fn files_answer(chain: &MockChain) {
     }
 }
 
-fn at_the_top(chain: &MockChain) -> Vec<String> {
-    let level = asked(
-        chain,
-        hierarchy::ask::Level {
-            parent: hierarchy::Parent::Top,
-            page: hierarchy::PageRequest {
-                after: None,
-                limit: None,
-            },
-        },
-    );
+/// What the Workspace holds at the top is the team's folder alone, and this what is in it.
+fn in_the_teams_folder(chain: &MockChain) -> Vec<String> {
+    let level = |parent| {
+        let page = hierarchy::PageRequest {
+            after: None,
+            limit: None,
+        };
+        asked(chain, hierarchy::ask::Level { parent, page }).items
+    };
+    let top = level(hierarchy::Parent::Top);
+    let [hierarchy::Placed::Folder(folder)] = top.as_slice() else {
+        panic!("a new network's Workspace holds its team's folder: {top:?}");
+    };
+    assert_eq!(folder.name, starting_team::ONBOARDING.folder);
     let rooms = format!("@{}/", chat::PROGRAM);
-    let stands = level.items.into_iter().map(|placed| {
+    let stands = level(hierarchy::Parent::Folder(folder.id)).into_iter();
+    let stands = stands.map(|placed| {
         let hierarchy::Placed::Entry(entry) = placed else {
-            panic!("a new network's Workspace holds no folder: {placed:?}");
+            panic!("the team's folder holds no folder: {placed:?}");
         };
         let room = entry.address.strip_prefix(&rooms);
         room.unwrap_or_else(|| panic!("{} is no room", entry.address))

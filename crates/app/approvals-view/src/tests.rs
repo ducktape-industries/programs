@@ -633,6 +633,20 @@ fn a_request_waits_for_whom_it_asks_and_not_for_its_asker() {
 }
 
 #[test]
+fn a_korean_reader_presses_and_reads_approvals_own_words_in_korean() {
+    let mut cx = opened(&builds(), 3);
+    cx.simulate_locale(&["ko-KR"]);
+    cx.run_until_parked();
+    let texts = cx.texts();
+    assert!(cx.has_text("승인"), "{texts:?}");
+    assert!(cx.has_text("거절"), "{texts:?}");
+    press(&mut cx, "approval-verb-0");
+    let texts = cx.texts();
+    assert!(cx.has_text("승인함"), "{texts:?}");
+    assert!(!cx.has_text(approvals::ended::APPROVED), "{texts:?}");
+}
+
+#[test]
 fn a_choice_whose_program_runs_no_more_waits_for_whom_it_asks() {
     let op = archive("builds", true);
     let choice = Target::Choice {
@@ -905,7 +919,7 @@ fn several_ops_are_all_written_out_and_go_as_the_one_op_approvals_offers() {
     let mut cx = opened(&book, 3);
     let texts = cx.texts();
     for said in [
-        "All 3 land together, or none of them does.",
+        "All 3 go through together, or none of them does.",
         "Operation 3",
         "Rename a room",
         "Operations 1 to 2, alike",

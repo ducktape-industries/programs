@@ -209,14 +209,11 @@ fn retry_waits_through_the_previous_idle_turn_and_sends_only_one_new_notice() {
     fake.chain.borrow_mut().welcome = Welcome::Silent;
     run(&fake, new()).unwrap_err();
     run(&fake, resume(Action::Continue)).unwrap_err();
-    assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+    assert_eq!(calls_to_chief(&fake), 0);
     run(&fake, resume(Action::Retry)).unwrap();
     assert_eq!(fake.chain.borrow().welcome, Welcome::Posted);
     run(&fake, resume(Action::Continue)).unwrap();
-    assert_eq!(
-        ops(&fake, "ducktape-industries/conversations"),
-        ["ducktape-industries/conversations Notify"]
-    );
+    assert_eq!(calls_to_chief(&fake), 1);
 }
 
 #[test]
@@ -231,7 +228,7 @@ fn a_post_can_arrive_while_the_call_is_still_open() {
     let fake = Fake::default();
     fake.chain.borrow_mut().welcome = Welcome::PostedWhileWorking;
     run(&fake, new()).unwrap();
-    assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+    assert_eq!(calls_to_chief(&fake), 0);
 }
 
 #[test]
@@ -241,6 +238,6 @@ fn an_idle_row_with_an_outstanding_wake_is_not_a_silent_turn() {
         fake.chain.borrow_mut().welcome = work;
         run(&fake, new()).unwrap();
         assert_eq!(fake.chain.borrow().welcome, Welcome::Posted);
-        assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+        assert_eq!(calls_to_chief(&fake), 0);
     }
 }

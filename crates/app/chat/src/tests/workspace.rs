@@ -173,3 +173,36 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let told_by_both = [told_a_walk.clone(), told_a_walk].concat();
     assert_eq!(chat.told_the_workspace(), told_by_both);
 }
+
+fn taken_away(chat: &Chat, account: u64, tail: &[&str]) -> Option<Op> {
+    let tail: Vec<String> = tail.iter().map(|part| (*part).to_owned()).collect();
+    let ctx = chat.reads();
+    let removal = <crate::Chat as resource_trait::Resources>::removal(&ctx, &tail, account);
+    let removal = removal.unwrap()?;
+    assert!(
+        !removal.is_gone,
+        "an archived room stands where it is filed"
+    );
+    Some(abi::decode(&removal.op).unwrap())
+}
+
+#[test]
+fn a_rooms_owner_is_told_the_op_that_archives_it_and_nobody_is_of_a_direct_one() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let direct = Op::CreateDmChannel {
+        counterpart: 2,
+        name: "the two of them".into(),
+    };
+    chat.ok(&ADA, direct);
+    let archives = Op::SetChannelArchived {
+        channel_id: "general".into(),
+        archived: true,
+    };
+    assert_eq!(taken_away(&chat, 1, &["general"]), Some(archives.clone()));
+    assert_eq!(taken_away(&chat, 2, &["general"]), None);
+    assert_eq!(taken_away(&chat, 1, &["dm-1-2"]), None);
+    chat.ok(&ADA, archives);
+    for tail in [&["general"][..], &["nowhere"], &["general", "4"], &[]] {
+        assert_eq!(taken_away(&chat, 1, tail), None);
+    }
+}

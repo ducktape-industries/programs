@@ -29,7 +29,9 @@ use crate::port::Port;
 use crate::sentences::PACK;
 
 mod allows;
+mod first_day;
 mod folder;
+mod labels;
 mod welcome;
 mod words;
 
@@ -68,7 +70,7 @@ struct Chain {
     account: Option<model::Availability>,
     added: Vec<String>,
     rooms: Vec<String>,
-    filed: Vec<String>,
+    desk: first_day::Desk,
     newcomers_room: Option<String>,
     relinked: Vec<u64>,
     policies: Vec<ownership::Policy>,
@@ -534,6 +536,7 @@ impl Fake {
             }),
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
+                crosspond::Query::Home => crosspond::Reply::Home(first_day::HOME),
                 other => panic!("unexpected crosspond query {other:?}"),
             }),
             egress_contract::PROGRAM => {
@@ -594,6 +597,10 @@ impl Fake {
                 }
                 other => panic!("files is asked {other:?}"),
             }),
+            hierarchy_contract::PROGRAM
+            | pages_contract::PROGRAM
+            | task_contract::PROGRAM
+            | approvals_contract::PROGRAM => chain.desk.answers(program, query),
             other => panic!("the procedure asks {other} {shape}"),
         };
         self.read(program, |read| {
@@ -839,14 +846,10 @@ impl Fake {
                 }
                 Vec::new()
             }
-            hierarchy_contract::PROGRAM => {
-                let hierarchy_contract::Op::FileByPath { address, folders } = decoded(op) else {
-                    panic!("the founding files by path alone");
-                };
-                assert!(folders.is_empty(), "a first room stands at the top");
-                chain.filed.push(address);
-                Vec::new()
-            }
+            hierarchy_contract::PROGRAM
+            | pages_contract::PROGRAM
+            | task_contract::PROGRAM
+            | approvals_contract::PROGRAM => chain.desk.takes(program, op),
             files::PROGRAM => {
                 if let files::Op::Commit { changes, .. } = decoded(op) {
                     chain.committed(self.founder, changes);
@@ -854,10 +857,18 @@ impl Fake {
                 Vec::new()
             }
             "ducktape-industries/conversations" => {
-                if let conversations::Op::Notify { notice, .. } = decoded(op) {
-                    chain.notices.extend([notice.subject, notice.detail]);
+                match decoded(op) {
+                    conversations::Op::Notify { notice, .. } => {
+                        chain.notices.extend([notice.subject, notice.detail]);
+                        chain.welcome.notified(op);
+                    }
+                    conversations::Op::Follow {
+                        resource,
+                        account: FOUNDER_ACCOUNT,
+                        following: false,
+                    } => chain.desk.unfollowed(resource),
+                    other => panic!("unexpected conversations op {other:?}"),
                 }
-                chain.welcome.notified(op);
                 Vec::new()
             }
             _ => Vec::new(),
@@ -1050,9 +1061,19 @@ fn ops(fake: &Fake, program: &str) -> Vec<String> {
     of.cloned().collect()
 }
 
+fn calls_to_chief(fake: &Fake) -> usize {
+    let sent = fake.sent.borrow();
+    let call = "ducktape-industries/conversations Notify";
+    sent.iter().filter(|sent| *sent == call).count()
+}
+
 fn titles(steps: &[Step]) -> Vec<String> {
     let parts = steps.iter().flat_map(|step| &step.parts);
     parts.map(|part| part.title.clone()).collect()
+}
+
+fn left_to_begin_with() -> [String; 2] {
+    super::first_day::parts("pond").map(|part| part.title)
 }
 
 fn kinds(steps: &[Step]) -> Vec<&str> {
@@ -1094,13 +1115,14 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let agents = super::team::names().into_iter().map(str::to_owned);
     let made: Vec<String> = agents
         .chain(super::team::rooms())
+        .chain(left_to_begin_with())
         .chain([greeting])
         .collect();
     assert_eq!(titles(&shown[1..]), made);
     let (agents, rooms) = (super::team::names(), super::team::rooms());
     let whose = agents.iter().map(|_| "agent");
     let whose = whose.chain(rooms.iter().map(|_| "room"));
-    let whose: Vec<_> = whose.chain(["message"]).collect();
+    let whose: Vec<_> = whose.chain(["page", "folder", "message"]).collect();
     assert_eq!(kinds(&shown[..1]), ["network", "person"]);
     assert_eq!(kinds(&shown[1..]), whose);
     let mut every_part = shown.iter().flat_map(|step| &step.parts);
@@ -1312,6 +1334,8 @@ fn what_no_answer_separates_is_one_frame() {
         "the agents' workspace on this node",
         "the team: its agents, files, writers, scripts, managers, rooms and whose computers it may use",
         "the tools in each home",
+        "the tasks and the requests, whose numbers the pages link",
+        "the pages and where they stand",
         "the notice",
     ];
     assert_eq!(*fake.frames.borrow(), asked.len());
@@ -1413,8 +1437,13 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     let shown = fake.shown.borrow();
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
     assert_eq!(stages, ["Making your network", "Opening your network"]);
-    assert_eq!(titles(&shown[1..]), super::team::rooms());
-    assert!(kinds(&shown[1..]).iter().all(|kind| *kind == "room"));
+    let mut made = super::team::rooms();
+    let rooms = made.len();
+    made.extend(left_to_begin_with());
+    assert_eq!(titles(&shown[1..]), made);
+    let whose = kinds(&shown[1..]);
+    assert!(whose[..rooms].iter().all(|kind| *kind == "room"));
+    assert_eq!(whose[rooms..], ["page", "folder"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
     assert_eq!(shown[1].about, super::models::without());
     let rooms: Vec<&str> = starting_team::rooms().collect();
@@ -1422,13 +1451,15 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     let filed = rooms
         .iter()
         .map(|room| format!("@{}/{room}", chat::PROGRAM));
-    assert_eq!(fake.chain.borrow().filed, filed.collect::<Vec<_>>());
+    let folder = starting_team::ONBOARDING.folder;
+    let held = fake.chain.borrow().desk.within(folder);
+    assert_eq!(held, filed.collect::<Vec<_>>());
     assert_eq!(
         fake.chain.borrow().newcomers_room.as_deref(),
         Some(super::team::room())
     );
     assert!(ops(&fake, model::PROGRAM).is_empty());
-    assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+    assert!(fake.chain.borrow().notices.is_empty(), "nobody is called");
     let chain = fake.chain.borrow();
     let team = super::team::names();
     let of_team = |(name, ..): &(String, u64, u64)| team.contains(&name.as_str());
@@ -1460,7 +1491,7 @@ fn a_network_founded_without_agents_opens_its_rooms_where_chat_can_seat_its_newc
         assert!(shown.iter().all(|step| step.progress == Progress::Done));
         let chain = fake.chain.borrow();
         assert_eq!(chain.rooms, rooms);
-        assert!(chain.filed.is_empty(), "no Workspace runs to file them in");
+        assert!(chain.desk.is_bare(), "no Workspace runs to file them in");
         assert_eq!(chain.newcomers_room.as_deref(), rooms.first().copied());
     }
 }
@@ -1770,7 +1801,7 @@ fn a_full_pool_says_when_it_resets_and_is_tried_again_where_it_is_asked() {
     assert_eq!(asked.len(), 2);
     let resets = |input: &Input| input.caption.contains("1970-01-01 00:01:00 UTC");
     assert!(asked.iter().all(resets));
-    assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+    assert!(fake.chain.borrow().notices.is_empty(), "nobody is called");
     assert_eq!(
         ops(&fake, model::PROGRAM),
         ["ducktape-industries/model AskUsage"; 2]

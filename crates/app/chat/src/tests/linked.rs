@@ -1043,7 +1043,11 @@ fn a_network_the_door_let_in_has_the_shared_room_and_opens_no_direct_one() {
     for refused in refusals {
         let refused = refused.expect_err("no direct room opens from there");
         assert_eq!(refused.code, code::UNAUTHORIZED);
-        for said in ["from there yet", "the room the two networks share", "Port"] {
+        for said in [
+            "from there yet",
+            "the room the two networks share",
+            "Decide",
+        ] {
             assert!(refused.message.contains(said), "{refused:?}");
         }
     }

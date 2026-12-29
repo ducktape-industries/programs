@@ -3,6 +3,7 @@
 use ::program::MockChain;
 
 use super::search::{BO_KEY, chain, send};
+use super::switches::notify_at;
 use super::*;
 use crate::state::POSTED_IN;
 
@@ -49,6 +50,15 @@ fn a_single_resource_check_uses_the_timeline_author_not_a_replier() {
     assert_eq!(posted(&chat, 2, "general"), Reply::HasPosted(true));
     assert_eq!(posted(&chat, 2, "random"), Reply::HasPosted(false));
     assert_eq!(posted(&chat, 1, "general"), Reply::HasPosted(false));
+}
+
+#[test]
+fn a_notice_an_account_sent_is_no_post_of_its_own() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.ok(&BO, notify_at(at(GENERAL, None), "n1"));
+    assert!(posted_in(&chat, 2).is_empty());
+    chat.post(&BO, "m1", "hi", None);
+    assert_eq!(posted_in(&chat, 2), [room("general")]);
 }
 
 #[test]

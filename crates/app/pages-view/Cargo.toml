@@ -39,6 +39,8 @@ hierarchy-contract = { path = "../hierarchy/contract" }
 working-view = { path = "../../sdk/working-view" }
 # a `mermaid` or `json-render` block drawn as the picture it writes
 fence-view = { path = "../../sdk/fence-view" }
+# which fence is a screen, whose source no search shows
+json-render-spec = { path = "../../sdk/json-render-spec" }
 # a frozen version drawn as the document it is
 markdown = { path = "../../sdk/markdown" }
 
@@ -53,6 +55,7 @@ files = { path = "../files" }
 identity = { path = "../../system/identity" }
 harness = { path = "../harness" }
 hierarchy = { path = "../hierarchy" }
+programs-contract = { path = "../../system/programs/contract" }
 
 [package.metadata.ducktape]
 ships = true

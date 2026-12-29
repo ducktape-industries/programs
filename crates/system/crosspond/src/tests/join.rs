@@ -12,11 +12,11 @@ fn built_with(packets: Vec<Packet>, opened: Option<Opened>) -> Built {
     there(vec![epoch]).pop().expect("one epoch was built")
 }
 
-fn built(packets: Vec<Packet>) -> Built {
+pub(super) fn built(packets: Vec<Packet>) -> Built {
     built_with(packets, None)
 }
 
-fn door(chain: &MockChain, roles: Option<&[&str]>) {
+pub(super) fn door(chain: &MockChain, roles: Option<&[&str]>) {
     let door = roles.map(|roles| Door {
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
         welcome: None,
@@ -77,7 +77,7 @@ fn join_with(
     joined_as(chain, built, network, opened, joining_relays())
 }
 
-fn join(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
+pub(super) fn join(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
     join_with(chain, built, joining(), built.opened.clone())
 }
 

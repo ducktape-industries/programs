@@ -1,0 +1,196 @@
+//! Decide: what is taken from a network by its id, over the links open now and those made later, the
+//! welcome sent once over each, and parting from it.
+use super::join::{built, door, join};
+use super::reaching::{offered, reach, reaching};
+use super::*;
+
+fn decide(chain: &MockChain, network: NetworkId, decision: Decision) -> Result<Vec<u8>, Error> {
+    vote(chain, &Op::Decide { network, decision })
+}
+
+fn take(chain: &MockChain, network: NetworkId) {
+    let decision = Decision::Take {
+        role: PORT.into(),
+        welcome: Some(vec![3]),
+    };
+    decide(chain, network, decision).unwrap();
+}
+
+fn stop_taking(chain: &MockChain) {
+    let role = PORT.into();
+    decide(chain, THERE, Decision::StopTaking { role }).unwrap();
+}
+
+fn role_from(chain: &MockChain, network: NetworkId) -> (Option<LinkId>, bool) {
+    let role = PORT.into();
+    let asked = Query::RoleFrom { network, role };
+    ask(chain, &asked, |reply| match reply {
+        Reply::RoleFrom(RoleFrom { open, decided }) => Some((open, decided)),
+        _ => None,
+    })
+}
+
+fn linked_with(chain: &MockChain, network: NetworkId) -> Option<Tie> {
+    ask(chain, &Query::LinkedWith { network }, |reply| match reply {
+        Reply::LinkedWith(tie) => Some(tie),
+        _ => None,
+    })
+}
+
+fn tie(open: Option<LinkId>) -> Option<Tie> {
+    Some(Tie { open })
+}
+
+fn taken_from(chain: &MockChain) -> Vec<LinkId> {
+    let asked = Query::Takes {
+        role: PORT.into(),
+        after: None,
+        limit: None,
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Linked { links, .. } => Some(links),
+        _ => None,
+    })
+}
+
+fn texts(chain: &MockChain) -> Vec<String> {
+    posts(chain).into_iter().map(|(_, text)| text).collect()
+}
+
+fn opened(chain: &MockChain, network: NetworkId, peer: Option<LinkId>) -> LinkId {
+    let opening = open_op(
+        network,
+        THERE_NAME,
+        EPOCH_LENGTH,
+        seat_keys(&[1, 2, 3, 4]),
+        peer,
+    );
+    abi::decode(&vote(chain, &opening).unwrap()).unwrap()
+}
+
+#[test]
+fn a_role_decided_on_before_any_link_opens_as_the_link_does_and_welcomes_once() {
+    let chain = chain();
+    assert_eq!(role_from(&chain, THERE), (None, false));
+    take(&chain, THERE);
+    assert_eq!(role_from(&chain, THERE), (None, true));
+    assert_eq!(linked_with(&chain, THERE), None);
+    assert!(texts(&chain).is_empty());
+    let link = open(&chain, &[1, 2, 3, 4]);
+    assert_eq!(role_from(&chain, THERE), (Some(link), true));
+    assert_eq!(linked_with(&chain, THERE), tie(Some(link)));
+    assert_eq!(taken_from(&chain), [link]);
+    assert_eq!(texts(&chain), [format!("welcomed {link}")]);
+    take(&chain, THERE);
+    assert_eq!(texts(&chain), [format!("welcomed {link}")]);
+    let another = opened(&chain, THERE, Some(THERE_LINK + 1));
+    assert_eq!(taken_from(&chain), [link, another]);
+    assert_eq!(role_from(&chain, THERE), (Some(another), true));
+}
+
+#[test]
+fn a_link_whose_other_end_is_not_known_yet_waits_and_other_networks_are_left_as_they_were() {
+    let chain = chain();
+    let elsewhere = opened(&chain, ELSEWHERE, Some(3));
+    open_port(&chain, PORT, vec![elsewhere]);
+    let waiting = opened(&chain, THERE, None);
+    take(&chain, THERE);
+    assert_eq!(role_from(&chain, THERE), (None, true));
+    assert_eq!(linked_with(&chain, THERE), None);
+    assert_eq!(role_from(&chain, ELSEWHERE), (Some(elsewhere), false));
+    assert_eq!(taken_from(&chain), [elsewhere]);
+    let link = opened(&chain, THERE, Some(THERE_LINK));
+    assert_eq!(taken_from(&chain), [elsewhere, link]);
+    assert_eq!(texts(&chain), [format!("welcomed {link}")]);
+    stop_taking(&chain);
+    assert_eq!(taken_from(&chain), [elsewhere]);
+    assert_eq!(role_from(&chain, THERE), (None, false));
+    assert_eq!(linked_with(&chain, THERE), tie(Some(link)));
+    decide(&chain, THERE, Decision::Part).unwrap();
+    let is_closed = |link| link_of(&chain, link).unwrap().closed;
+    assert!(is_closed(waiting));
+    assert!(is_closed(link));
+    assert!(!is_closed(elsewhere));
+    assert_eq!(linked_with(&chain, THERE), tie(None));
+}
+
+#[test]
+fn a_port_does_not_shut_what_is_decided_to_be_taken_and_only_that() {
+    let chain = chain();
+    let elsewhere = opened(&chain, ELSEWHERE, Some(3));
+    let link = open(&chain, &[1, 2, 3, 4]);
+    take(&chain, THERE);
+    open_port(&chain, PORT, vec![link, elsewhere]);
+    let port = |from: Vec<LinkId>| {
+        let role = PORT.into();
+        vote(&chain, &Op::Port { role, from })
+    };
+    let refused = port(vec![elsewhere]).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(refused.message.contains("StopTaking"), "{refused:?}");
+    assert_eq!(code_of(port(Vec::new())), code::WRONG_STATE);
+    port(vec![link]).unwrap();
+    assert_eq!(taken_from(&chain), [link]);
+    stop_taking(&chain);
+    assert!(taken_from(&chain).is_empty());
+    open_port(&chain, PORT, vec![link]);
+    port(Vec::new()).unwrap();
+    assert!(taken_from(&chain).is_empty());
+}
+
+#[test]
+fn a_link_the_door_let_in_is_named_once_its_network_is_decided_on() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    join(&chain, &built(Vec::new())).unwrap();
+    let by = || {
+        let role = PORT.into();
+        ask(
+            &chain,
+            &Query::OpenedBy { link: LINK, role },
+            |reply| match reply {
+                Reply::OpenedBy(by) => Some(by),
+                _ => None,
+            },
+        )
+    };
+    assert_eq!(by(), Some(OpenedBy::Door));
+    let told = texts(&chain);
+    take(&chain, link_of(&chain, LINK).unwrap().network);
+    assert_eq!(by(), Some(OpenedBy::Name));
+    assert_eq!(taken_from(&chain), [LINK]);
+    assert_eq!(texts(&chain), told, "it was welcomed as it came in");
+}
+
+#[test]
+fn a_role_the_door_gave_a_link_is_taken_back_too() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    join(&chain, &built(Vec::new())).unwrap();
+    assert_eq!(taken_from(&chain), [LINK]);
+    let network = link_of(&chain, LINK).unwrap().network;
+    let role = PORT.into();
+    decide(&chain, network, Decision::StopTaking { role }).unwrap();
+    assert!(taken_from(&chain).is_empty());
+}
+
+#[test]
+fn parting_forgets_what_was_decided_and_gives_up_a_link_still_being_opened() {
+    let chain = offered();
+    take(&chain, THERE);
+    vote(&chain, &reach(THERE)).unwrap();
+    assert!(reaching(&chain).is_some());
+    decide(&chain, THERE, Decision::Part).unwrap();
+    assert_eq!(reaching(&chain), None);
+    assert_eq!(role_from(&chain, THERE), (None, false));
+    decide(&chain, THERE, Decision::Part).unwrap();
+}
+
+#[test]
+fn only_the_vote_or_the_holder_decides() {
+    let chain = chain();
+    let decision = Decision::Part;
+    let network = THERE;
+    let by_a_person = submit(&chain, USER, &Op::Decide { network, decision });
+    assert_eq!(code_of(by_a_person), code::UNAUTHORIZED);
+}

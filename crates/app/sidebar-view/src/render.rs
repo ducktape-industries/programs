@@ -17,7 +17,7 @@ use view::{
 };
 
 use crate::desk::Shown;
-use crate::menu::{Menu, Naming, Offer, Target, Writing};
+use crate::menu::{Menu, Naming, Offer, Over, Target, Writing};
 use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};
 use crate::resources::{self, Line, Picked, Stands, Wears};
@@ -78,14 +78,20 @@ impl Render for Sidebar {
             true => column.children(desk).child(head).child(body),
             false => column,
         };
-        let popup = (self.over.menu()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
-        let popup = match popup {
-            Some(menu) => Some(menu.into_any_element()),
-            None => self.ask_popover(&ladder, &theme, cx),
-        };
-        let named = match self.over.menu() {
-            Some(menu) => menu.target.label(),
-            None => words::TIDY_DESK,
+        let (named, popup) = match &self.over {
+            Over::Menu(menu) => {
+                let popup = self.popup(menu, &ladder, &theme, cx);
+                let popup = popup.map(IntoElement::into_any_element);
+                (menu.target.label().to_owned(), popup)
+            }
+            Over::Deleting(deleting) => {
+                let popup = self.delete_popover(&ladder, &theme, cx);
+                (deleting.title(), popup)
+            }
+            Over::Asking(_) | Over::Naming(_) | Over::Nothing => {
+                let popup = self.ask_popover(&ladder, &theme, cx);
+                (words::TIDY_DESK.to_owned(), popup)
+            }
         };
         let out = cx.listener(|view, _: &(), window, cx| view.step_out(window, cx));
         let overlay = modal_overlay("sidebar-menu-overlay", named, column, popup).on_dismiss(out);

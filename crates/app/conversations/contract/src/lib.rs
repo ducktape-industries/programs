@@ -481,7 +481,7 @@ pub enum Query {
         accounts: Vec<AccountNumber>,
     } = 13,
     #[ask(Reply::PostedIn(PageResponse<Resource>))]
-    #[tool_query(description = "The resources whose timeline an account wrote in.", example = examples::posted_in)]
+    #[tool_query(description = "The resources whose timeline an account wrote in, notices (Notify) aside.", example = examples::posted_in)]
     PostedIn {
         account: AccountNumber,
         page: PageRequest,
@@ -705,7 +705,7 @@ pub enum Query {
         page: PageRequest,
     } = 69,
     #[ask(Reply::HasPosted(bool))]
-    #[tool_query(description = "Whether this account has written a top-level post in this resource, using the same record as PostedIn.", example = examples::has_posted)]
+    #[tool_query(description = "Whether this account has written a top-level post in this resource, using the same record as PostedIn. A notice it sent (Notify) says what happened and is no post of its own.", example = examples::has_posted)]
     HasPosted {
         account: AccountNumber,
         resource: Resource,

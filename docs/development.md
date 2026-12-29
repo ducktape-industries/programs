@@ -404,7 +404,7 @@ that takes its key or opens its page.
 Every question the procedure asks a founder must have a way on, also in a founding taken up again:
 whether it asks is read from whether an account answers, never from whether the pool holds one. Both
 `Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight
-however many follow: the procedure then opens the first rooms, filed in the Workspace, and ends, with no team and no greeting;
+however many follow: the procedure then opens the first rooms, filed in the folder of the Workspace `onboarding.toml` names, and ends, with no team and no greeting;
 the model stays placed, so an account can be added at any time, and Agents then sets up the same team
 in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
@@ -422,9 +422,22 @@ the node to tell halo (one that already runs there is used as it is); the questi
 workspace once the team has its accounts, rules its halo terms to those accounts and writes each
 member's tools over it in the home files names for it.
 It shows two stages, each with the things it makes listed before any is made and only ticked off after
-(`procedure.rs`): the network and its founder by name, then each agent, each room and the lead's first
-message, or the rooms alone where there is no team. A client shows each as it comes to be. A stage's caption says what is being done, and once the
+(`procedure.rs`): the network and its founder by name, then each agent, each room, what the founder's
+first day begins with and the lead's first message, or the same without agents and message where there is
+no team. A client shows each as it comes to be. A stage's caption says what is being done, and once the
 stage has stopped, what the founder has yet to get.
+Between the rooms and the greeting it leaves the founder a first day (`procedure/first_day.rs`), made by
+frames they sign themselves, so all of it is theirs to delete: a shared page, first in Workspace, that lists what is
+left to set up; a folder of tutorials, each a page or a task that works on that network; and, where the pack recommends
+a network, a request for each thing over that link that needs their yes. A line of the list is ticked by a
+query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
+list, and one more line is one more such query. The lead's greeting carries the list's link. The words are
+the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
+`onboarding.toml` and the labels of the buttons they send a founder to, which tests compare with the views' own
+packs. A network whose founding began on a pack without one of
+the programs this asks (`first_day::TAKES`) opens without it; one without push or the Software page loses the
+line that names it alone. Deleting the list or the tutorials is final:
+the founding makes them once, and nothing else makes them.
 Everything it says is in the language its founder reads. The node hands over the languages the founder's
 device named (`Answer::OpenedFor`), and the whole procedure runs in the first of them its pack brings
 (`wasm.rs`, `drive.rs`), so a sentence is `say!(..)` and none of them chooses. No network is there to put
@@ -478,8 +491,10 @@ the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer
 `bootstrap`, the origin of a public node there, is the network the pack recommends: the founder's own
 votes link with it as they found (crosspond `Reach`), follow its `stable` channel and let release install
 what it sends by itself, and the founding tells them so. A pack that founds without crosspond, egress or
-release recommends nobody. Its `ports` hold `crosspond/release`, or the pack
-does not build. `programs.params`
+release recommends nobody. Its `ports` hold `crosspond/release` and leave out
+`crosspond/messaging`, or the pack does not build: over messaging everyone of the recommended network could write
+to the new one's people and agents, whose answers its founder pays for, so that is asked of the founder on the first day
+(crosspond `Decide`). `programs.params`
 names the namespaces the founder's key holds from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.

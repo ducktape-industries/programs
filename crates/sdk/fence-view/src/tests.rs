@@ -67,6 +67,7 @@ impl Render for Document {
                     source: block.source,
                     stance: Stance::Boxed,
                     written: None,
+                    asks_its_reader: false,
                     code: code.into_any_element(),
                 };
                 let fences = document.fences.clone();

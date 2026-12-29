@@ -31,6 +31,7 @@ mod called;
 mod cards;
 mod carriage;
 mod close;
+mod decided;
 mod delegation;
 mod deliver;
 mod described;

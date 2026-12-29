@@ -628,6 +628,41 @@ pub enum Op {
         network: NetworkId,
     } = 67,
     CloseAll = 68,
+    Decide {
+        network: NetworkId,
+        decision: Decision,
+    } = 69,
+}
+
+/// What a network decides about another by its id, whether a link to it is open or not yet.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Decision {
+    Take {
+        role: String,
+        welcome: Option<Vec<u8>>,
+    } = 0,
+    StopTaking {
+        role: String,
+    } = 1,
+    Part = 2,
+}
+
+/// How this network is tied to another, by that network's id: the newest open link the tie runs over,
+/// none while no such link is open.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Tie {
+    pub open: Option<LinkId>,
+}
+
+/// How a role stands with another network: the newest open link its packets for that role are taken
+/// over, whatever opened it to them (`Decide`, a port, the door or the role's own program), and whether
+/// it is decided to take them over each link to it, this one and any later.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RoleFrom {
+    pub open: Option<LinkId>,
+    pub decided: bool,
 }
 
 impl Op {
@@ -861,6 +896,10 @@ pub enum Query {
     } = 46,
     #[ask(Reply::OpenedBy(Option<OpenedBy>))]
     OpenedBy { link: LinkId, role: String } = 47,
+    #[ask(Reply::RoleFrom(RoleFrom))]
+    RoleFrom { network: NetworkId, role: String } = 48,
+    #[ask(Reply::LinkedWith(Option<Tie>))]
+    LinkedWith { network: NetworkId } = 49,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -939,6 +978,8 @@ pub enum Reply {
     Reaching(Option<Reaching>) = 41,
     Called(Option<String>) = 42,
     OpenedBy(Option<OpenedBy>) = 43,
+    RoleFrom(RoleFrom) = 44,
+    LinkedWith(Option<Tie>) = 45,
 }
 
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code

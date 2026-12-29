@@ -1,7 +1,7 @@
 {
   "a_network_may_word": {
     "alike_of_all_and_word": "{alike} of {all} {word}",
-    "all_count_land_together_or": "All {count} land together, or none of them does.",
+    "all_count_go_through_together": "All {count} go through together, or none of them does.",
     "answered_when": "answered {when}",
     "app_asks_you_about_each": "The app asks you about each of these itself, one press at a time",
     "applied": "Applied",
@@ -96,7 +96,9 @@
     "why_none_of_count_landed": "{why} None of the {count} landed."
   },
   "no_network_may_word": {
+    "answered": "Answered",
     "app_asks_you_about_this": "The app asks you about this one itself. Press Approve again.",
+    "approve": "Approve",
     "approved": "Approved",
     "approved_and_count": "Approved · {count}",
     "approved_by_by": "approved by {by}",
@@ -104,6 +106,7 @@
     "approving_count": "Approving {count}",
     "count_approved": "{count} approved",
     "count_declined": "{count} declined",
+    "decline": "Decline",
     "declined": "Declined",
     "declined_and_count": "Declined · {count}",
     "declined_by_by": "declined by {by}",
@@ -115,8 +118,12 @@
     "its_bytes_in_text": "its bytes",
     "landed_of_all_approved": "{landed} of {all} approved",
     "landed_of_all_declined": "{landed} of {all} declined",
+    "passed": "Passed",
+    "refused": "Refused",
     "request_someone_asks_you_to": "A request someone asks you to approve shows here.",
     "sent_by_by": "sent by {by}",
+    "withdraw": "Withdraw",
+    "withdrawn": "Withdrawn",
     "your_vote": "Your vote"
   },
   "the_manifest_says": {

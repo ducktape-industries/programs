@@ -10,13 +10,14 @@ mod seen;
 #[cfg(test)]
 mod tests;
 
-use abi::NetworkId;
+pub use abi::NetworkId;
 pub use abi::carrier::crosspond::LinkId;
 use abi::open::Open;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use cards::{Card, Shown};
+use crosspond_trait::Delivery;
 pub use device::*;
 use devices::{Device, Retired};
 pub use interface::*;
@@ -199,7 +200,7 @@ pub fn read_header(value: &str) -> Option<Signed> {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "From a linked network's push program alone, over crosspond: the key that sends for that network, null to take it back.", example = delegated_example)]
+    #[tool_op(ends = at_once, description = "From a linked network's push program alone, over crosspond: the key that sends for that network, null to take it back. It answers the relay this network's own sender uses, by the URL another network reaches it at, or why it has none to say.", returns = RelaySaid, example = delegated_example)]
     Delegated { key: Option<Key> } = 1,
     #[tool_op(ends = at_once, description = "From a device, for itself: wake it no more, and take down every card it raised.", example = unregister_example)]
     Unregister = 3,
@@ -242,6 +243,10 @@ pub enum Op {
         body: Vec<u8>,
         wakes: Vec<Retired>,
     },
+    #[tool_op(ends = at_once, description = "Give this network push through the relay of another it is linked with, or is to be linked with, by the validators' vote or the holder of this program's name. network is that network's genesis id, as crosspond's Link answers it, and key the node key of the node here this program is placed on, as in SetRoute. Its push is told the key over the link and answers with its relay, which is the route from then on: Routed answers it. Until then RouteAsked says what it waits for, and why where nothing came of it. With no link to that network open yet it waits for one. The people here then trust that network with where their wake-ups go, and neither it nor the relay reads what a notice says.", example = route_through_example)]
+    RouteThrough { network: NetworkId, key: Key },
+    #[tool_op(ends = at_once, description = "What the network RouteThrough named answered, as crosspond hands it over. Not for people or agents.", example = relay_said_example)]
+    RelaySaid { delivery: Delivery },
 }
 
 #[derive(
@@ -293,6 +298,12 @@ pub enum Query {
     #[ask(Reply::Says(Option<Open<Says>>))]
     #[tool_query(description = "To the sending computer alone: what one notice says, for the letter to the phone. Anyone else reads their own with the notifications program's Told.", example = says_example)]
     Says { change: u64 },
+    #[ask(Reply::RouteAsked(Option<Open<RouteAsked>>))]
+    #[tool_query(description = "The route asked for with RouteThrough that is not set yet: through which network, with which key, and whether it waits for a link to that network, for its answer, or came to nothing and why. Null once it is set, which Routed then answers, and where none was asked for.", example = route_asked_example)]
+    RouteAsked,
+    #[ask(Reply::Waking(Option<Open<Waking>>))]
+    #[tool_query(description = "Whether a notice reaches a phone here whose app is closed, and how: the sending key and, in through, the network whose relay it goes through, null for a relay of this network's own. Null while none does: no route is set (Routed), the link it goes over is closed, or this program no longer runs on the computer that holds the key, as when somebody stopped it there. What a screen that says whether phone notices are on reads.", example = waking_example)]
+    Waking,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -307,6 +318,33 @@ pub enum Reply {
     Cards(PageResponse<Open<Card>>),
     SeenTo(Option<Key>),
     Says(Option<Open<Says>>),
+    RouteAsked(Option<Open<RouteAsked>>),
+    Waking(Option<Open<Waking>>),
+}
+
+fn route_through_example() -> Op {
+    Op::RouteThrough {
+        network: [7; 32],
+        key: [1; 32],
+    }
+}
+
+fn relay_said_example() -> Op {
+    Op::RelaySaid {
+        delivery: Delivery {
+            to: 1,
+            seq: 4,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
+fn route_asked_example() -> Query {
+    Query::RouteAsked
+}
+
+fn waking_example() -> Query {
+    Query::Waking
 }
 
 fn set_route_example() -> Op {

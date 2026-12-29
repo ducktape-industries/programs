@@ -4,8 +4,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use json_render_spec::{CATALOG, Prop, PropKind};
 use view::Toggled;
 use view::methods::{
-    BlobSection, Call, HostSession, LinkPlace, LinkVisit, NamedQuery, Query as Ask, Sectioned,
-    Session,
+    BlobSection, Call, Description, Field, HostSession, LinkPlace, LinkVisit, NamedQuery,
+    ProgramDescribe, Query as Ask, Sectioned, Session, Value as Said,
 };
 
 use super::*;
@@ -856,4 +856,54 @@ fn an_op_under_what_reads_an_answer_is_never_held_for_approval() {
     assert!(surface.approve(OPEN).is_empty(), "nothing was held");
     surface.handle(&[], &press(ping), &Scope::default());
     assert_eq!(surface.approve(OPEN).len(), 1);
+}
+
+fn ping_held(said: Option<Description>) -> Shown {
+    let screen = json!({"root": "go", "elements": {
+        "go": {"type": "Button", "props": {"label": "Go"}, "on": {"press": pings()}},
+    }});
+    let mut shown = Shown::new(&screen, |_| Ok(open(1)));
+    let host = shown.cx.host();
+    host.handle::<ProgramDescribe>(move |_| Ok(said.clone()));
+    shown.cx.simulate_click("doc-go");
+    shown.cx.run_until_parked();
+    shown
+}
+
+#[test]
+fn a_card_says_what_its_op_does_as_its_program_puts_it_and_shows_it_as_written_on_a_press() {
+    let from = Field {
+        label: "from".to_owned(),
+        value: Said::Account(ADA),
+    };
+    let mut shown = ping_held(Some(Description {
+        title: "Ping the board".to_owned(),
+        fields: vec![from],
+    }));
+    shown.says("Ping the board");
+    shown.says("from");
+    shown.says("account 7");
+    let card = shown.cx.interactivity("doc-approval");
+    let about = card.aria.description.as_deref();
+    let heard = "This is sent to board in your name. Ping the board. from: account 7.";
+    assert_eq!(about, Some(heard));
+    assert!(shown.cx.find("doc-approval-detail").is_none());
+    shown.cx.simulate_click("doc-approval-detail-head");
+    shown.cx.run_until_parked();
+    shown.says("\"ping\"");
+}
+
+#[test]
+fn a_card_whose_op_nothing_puts_into_words_shows_it_as_written() {
+    let shown = ping_held(None);
+    shown.says("\"ping\"");
+    assert!(shown.cx.find("doc-approval-detail-head").is_none());
+}
+
+#[test]
+fn a_link_is_told_from_the_words_around_it_with_no_pointer_over_it() {
+    let link = json!({"type": "Link", "props": {"label": "Out", "href": "https://example.com/"}});
+    let screen = json!({"root": "out", "elements": {"out": link}});
+    let shown = Shown::new(&screen, |_| Ok(open(1)));
+    assert!(shown.cx.style("doc-out").text.underline.is_some());
 }

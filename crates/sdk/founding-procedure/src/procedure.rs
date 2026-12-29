@@ -3,6 +3,7 @@
 mod allows;
 mod call;
 mod catalog;
+mod first_day;
 mod folder;
 mod models;
 mod network;
@@ -25,6 +26,7 @@ use programs_contract::Entry;
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 use allows::Answered;
+use first_day::Day;
 use folder::{WORKSPACE, Works};
 use pack::Recommended;
 
@@ -58,6 +60,8 @@ struct Stages<'a, P> {
     port: &'a P,
     steps: Vec<Step>,
     current: usize,
+    /// Where the second stage lists what the first day leaves, between the rooms and the greeting.
+    first_day: Range<usize>,
 }
 
 fn part(kind: &str, title: impl Into<String>) -> Part {
@@ -86,7 +90,11 @@ impl<'a, P: Port> Stages<'a, P> {
     fn new(port: &'a P, named: &Named) -> Self {
         let lead = team::lead();
         let agents = team::names().into_iter().map(|name| part("agent", name));
-        let greeting = part("message", say!(first_message_of, lead));
+        let mut makes: Vec<Part> = agents.chain(rooms()).collect();
+        let before = makes.len();
+        makes.extend(first_day::parts(&named.network));
+        let first_day = before..makes.len();
+        makes.push(part("message", say!(first_message_of, lead)));
         let steps = vec![
             stage(
                 say!(making_your_network),
@@ -96,13 +104,14 @@ impl<'a, P: Port> Stages<'a, P> {
             stage(
                 say!(making_your_team),
                 say!(opens_once_greeted, lead),
-                agents.chain(rooms()).chain([greeting]).collect(),
+                makes,
             ),
         ];
         Self {
             port,
             steps,
             current: 0,
+            first_day,
         }
     }
 
@@ -112,6 +121,13 @@ impl<'a, P: Port> Stages<'a, P> {
 
     fn says_whose_updates_come(&mut self, recommended: Option<Recommended>, reaches_out: bool) {
         self.steps[0].about = updating(recommended, reaches_out);
+    }
+
+    /// Not so on a network an earlier pack founded, whose founding this one goes on with.
+    fn leaves_nothing_to_begin_with(&mut self) {
+        let listed = self.first_day.clone();
+        self.first_day.end = listed.start;
+        self.steps[1].parts.drain(listed);
     }
 
     fn complete(&mut self) {
@@ -125,22 +141,37 @@ impl<'a, P: Port> Stages<'a, P> {
         self.show();
     }
 
-    async fn open_rooms(&mut self, about: &str) -> Result<(), Refused> {
+    async fn open_rooms(&mut self, about: &str, day: Option<Day<'_>>) -> Result<(), Stop> {
         let port = self.port;
         let named = team::rooms().join(", ");
-        let opens: Vec<Part> = rooms().collect();
-        let makes = 0..opens.len();
+        let mut makes: Vec<Part> = rooms().collect();
+        let opens = 0..makes.len();
+        makes.extend(day.iter().flat_map(|day| first_day::parts(day.network)));
+        let first_day = opens.end..makes.len();
         self.steps.truncate(self.current);
         self.steps
-            .push(stage(say!(opening_your_network), about, opens));
+            .push(stage(say!(opening_your_network), about, makes));
         let opening = doing(
             say!(opening_rooms, rooms = named),
             say!(rooms_not_open_yet, rooms = named),
         );
         let opened = team::open_rooms(port);
-        self.run(makes, opening, opened).await?;
+        self.run(opens, opening, opened).await?;
+        if let Some(day) = day {
+            self.leave(first_day, day).await?;
+        }
         self.complete();
         Ok(())
+    }
+
+    async fn leave(&mut self, makes: Range<usize>, day: Day<'_>) -> Result<String, Stop> {
+        let writing = doing(
+            say!(writing_your_first_pages),
+            say!(first_pages_not_there_yet),
+        );
+        let left = first_day::leave(self.port, day);
+        let left = self.run(makes, writing, left).await;
+        left.map_err(Stop::Recover)
     }
 
     async fn run<T>(
@@ -197,6 +228,9 @@ struct Runs {
     metrics: bool,
     ownership: bool,
     rooms: bool,
+    first_day: bool,
+    push: bool,
+    updates: bool,
     team: bool,
     releases: bool,
     egress: Option<BlobId>,
@@ -243,12 +277,19 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
         Some(_) => entry(port, SUBSCRIPTIONS).await?.is_some(),
         None => false,
     };
+    let mut first_day = rooms;
+    for program in first_day::TAKES {
+        first_day &= entry(port, program).await?.is_some();
+    }
     Ok(Runs {
         model: entry(port, MODEL).await?.is_some(),
         crosspond: entry(port, CROSSPOND).await?.is_some(),
         metrics: entry(port, METRICS).await?.is_some(),
         ownership: entry(port, OWNERSHIP).await?.is_some(),
         rooms,
+        first_day,
+        push: entry(port, first_day::PUSH).await?.is_some(),
+        updates: entry(port, first_day::UPDATES).await?.is_some(),
         team: entry(port, HARNESS).await?.is_some(),
         releases: entry(port, RELEASE).await?.is_some(),
         egress: entry(port, EGRESS).await?.map(|entry| entry.code),
@@ -316,6 +357,18 @@ pub(crate) async fn founding(
     let asked = allows::ask(port, &genesis.halo, &asks, answered_before, updates_from);
     let asking = doing(say!(asking_what_apps_may_do), say!(no_app_may_run_yet));
     let answered = stages.run(MADE, asking, asked).await?;
+    let day = runs.first_day.then_some(Day {
+        network: &named.network,
+        founder: number,
+        name: &named.name,
+        node: &genesis.halo,
+        linked: recommended,
+        runs_push: runs.push,
+        runs_updates: runs.updates,
+    });
+    if day.is_none() {
+        stages.leaves_nothing_to_begin_with();
+    }
     let runs = runs.let_in(&answered);
     let works = match works {
         Works::Here if answered.keeps_off(WORKSPACE) => Works::Later,
@@ -333,7 +386,7 @@ pub(crate) async fn founding(
         stages.steps.truncate(1);
         stages.complete();
         if runs.rooms {
-            stages.open_rooms("").await?;
+            stages.open_rooms("", day).await?;
         }
         return Ok(());
     }
@@ -360,10 +413,10 @@ pub(crate) async fn founding(
     }
     stages.complete();
     let Some(model) = model else {
-        stages.open_rooms(models::without()).await?;
+        stages.open_rooms(models::without(), day).await?;
         return Ok(());
     };
-    let greeting = team::names().len() + team::rooms().len();
+    let first_day = stages.first_day.clone();
     let model = starting_team::Model {
         provider: model.provider,
         id: model.id,
@@ -375,7 +428,7 @@ pub(crate) async fn founding(
         say!(agents_not_set_up_yet, names),
     );
     let set_up = team::set_up(port, number, &model);
-    let team = stages.run(0..greeting, setting_up, set_up).await?;
+    let team = stages.run(0..first_day.start, setting_up, set_up).await?;
     if works_here {
         let made = folder::give(port, &genesis.halo, &team);
         let making = doing(
@@ -383,10 +436,14 @@ pub(crate) async fn founding(
             say!(agents_have_no_folders_yet),
         );
         stages
-            .run(greeting..greeting, making, made)
+            .run(first_day.start..first_day.start, making, made)
             .await
             .map_err(Stop::Recover)?;
     }
+    let list = match day {
+        Some(day) => Some(stages.leave(first_day.clone(), day).await?),
+        None => None,
+    };
     let Some(chief) = team.members.first() else {
         return Err(Stop::Failed(say!(pack_names_no_team).to_owned()));
     };
@@ -395,9 +452,9 @@ pub(crate) async fn founding(
         say!(lead_is_writing, lead, room),
         say!(lead_has_not_greeted_yet, lead),
     );
-    let welcome = team::greet(port, number, chief, &action);
+    let welcome = team::greet(port, number, chief, list, &action);
     stages
-        .run(greeting..greeting + 1, writing, welcome)
+        .run(first_day.end..first_day.end + 1, writing, welcome)
         .await
         .map_err(Stop::Recover)?;
     stages.complete();

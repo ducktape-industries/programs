@@ -46,3 +46,5 @@ both know only `010` loses nothing by it.
 only `011` loses nothing by it.
 `013` is `012` with `Way::Away` in `Op::Stuck`, which a network runs only for itself: a link whose
 ends both know only `012` loses nothing by it.
+`014` is `013` with `Op::Decide`, which a network runs only for itself: a link whose ends both know
+only `013` loses nothing by it.

@@ -8,6 +8,7 @@ license.workspace = true
 abi = { workspace = true }
 base64 = { workspace = true }
 borsh = { workspace = true }
+crosspond-trait = { path = "../../../traits/crosspond" }
 delivery = { workspace = true }
 notifications-contract = { path = "../../attribution/contract" }
 program = { path = "../../../sdk/program" }

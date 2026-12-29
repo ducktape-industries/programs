@@ -161,6 +161,13 @@ fn removed_by(host: &MockHost, account: u64, list: PageRequest) -> PageRows<Remo
     }
 }
 
+fn who_removed(host: &MockHost, page: PageId) -> Option<u64> {
+    match asked(host, Query::RemovedBy { page }) {
+        Reply::RemovedBy(account) => account,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn every_removed(host: &MockHost, account: u64) -> Vec<PageId> {
     let every = removed_by(host, account, PageRequest::every());
     every.items.iter().map(|removed| removed.page).collect()
@@ -244,9 +251,12 @@ fn whoever_removes_a_page_brings_it_back_and_nobody_else() {
         let refused = back(&host, anothers, page).unwrap_err();
         assert_eq!(refused.code, ::program::code::UNAUTHORIZED);
         assert!(live(&host, &[page]).is_empty());
+        assert_eq!(who_removed(&host, page), Some(theirs));
         back(&host, theirs, page).unwrap();
         assert_eq!(live(&host, &[page]), [page]);
+        assert_eq!(who_removed(&host, page), None);
     }
+    assert_eq!(who_removed(&host, 30), None);
     let never_made = back(&host, ADA, 30).unwrap_err();
     assert_eq!(never_made.code, ::program::code::NOT_FOUND);
 }
@@ -330,6 +340,7 @@ fn the_upgrade_lists_what_was_removed_before_and_what_a_removal_from_before_hid(
     );
     assert_eq!(every_removed(&host, ADA), [10, 30]);
     assert_eq!(every_removed(&host, BO), [40], "hidden under page 10");
+    assert_eq!(who_removed(&host, 40), Some(BO));
     back(&host, ADA, 10).unwrap();
     assert_eq!(live(&host, &[10, 40]), [10]);
     back(&host, BO, 40).unwrap();
@@ -375,4 +386,31 @@ fn pages_of_reads_the_live_pages_asked_of_a_place_in_the_order_asked() {
         pages_of(&host, Place::Shared, vec![60]).is_empty(),
         "a page of another place is left out"
     );
+}
+
+/// The op that takes a page away, which ends it for good.
+fn taken_away(host: &MockHost, account: u64, tail: &[&str]) -> Option<Op> {
+    let by_the_workspace = MockHost::env(PROGRAM).from_program("workspace-tree", None);
+    let tail: Vec<String> = tail.iter().map(|part| (*part).to_owned()).collect();
+    let ctx = host.query(by_the_workspace);
+    let removal = <Pages as resource_trait::Resources>::removal(&ctx, &tail, account).unwrap()?;
+    assert!(removal.is_gone);
+    Some(abi::decode(&removal.op).unwrap())
+}
+
+#[test]
+fn whoever_may_remove_a_page_is_told_the_op_that_does_and_nobody_else_is() {
+    let host = MockHost::default();
+    make(&host, ADA, 10, Place::Shared);
+    make(&host, BO, 20, Place::Home(BO));
+    let removes = Op::RemovePage { page: 10 };
+    assert_eq!(taken_away(&host, ADA, &["10"]), Some(removes));
+    assert_eq!(taken_away(&host, BO, &["10"]), None);
+    let removes = Op::RemovePage { page: 20 };
+    assert_eq!(taken_away(&host, BO, &["20"]), Some(removes.clone()));
+    run(&host, BO, removes).unwrap();
+    for tail in [&["20"][..], &["30"], &["a page"], &["10", "4"], &[]] {
+        assert_eq!(taken_away(&host, BO, tail), None);
+        assert_eq!(taken_away(&host, ADA, tail), None);
+    }
 }

@@ -18,10 +18,9 @@ Go down these in order. The first that answers as described is the reason.
    opened on a phone of theirs while signed in to this network, or never allowed notifications in a browser. They do
    that once, on that device. A phone stands here even where its own settings keep the app's notifications from
    showing, which nobody but its person can see: have them look there too.
-3. `"outbound"` answers null while there is a route: the link to the relay's network is closed. crosspond's `Link`
-   says why.
-4. The computer named by the route's `key` is off, or push no longer runs on it: halo's `Does` for that key.
-   Nothing goes out until it runs again.
+3. `"waking"` answers null while there is a route: the link to the relay's network is closed, and crosspond's `Link`
+   says why, or push no longer runs on the computer named by the route's `key`: halo's `Does` for that key.
+4. That computer is off. Nothing goes out until it is on again.
 5. Their computer was up. An alert then waits a minute for them to see it there, and goes to no phone if they did.
    A call waits for nobody.
 6. They have more than one phone. Only the one whose app enrolled last is woken.
@@ -35,17 +34,27 @@ Say which one it was in a sentence, not the list you went through.
 People get calls and mentions on a locked phone. It takes a link to a network that already keeps the relay's keys,
 most often the one the app comes from, and one computer of this network that sends. That computer reads each notice
 to seal it; the relay and the phone's maker can't. It is worth offering once a network has such a link, and when
-somebody asks why their phone is quiet.
+somebody asks why their phone is quiet. A founding may have left its founder one request for all of it: look among
+what waits for them (approvals' `Asked`), and point to that one.
 
 1. **A computer that sends.** Pick one that stays on. halo's `Does` for its key should list both push and egress
    with `stands` filled and nothing in `lacks` or `kept_back`; push reaches the relay through egress, which needs
    `http` there. A network founded with both has this from the start. Where something is missing, halo's guide says
    who puts it right. If push itself does not run here, its people add Phone notices on the app's Software page.
-2. **The relay.** Ask somebody on the network you link to what push's `Routed` answers there. It is no secret.
-   Copy its `relay`. Where `at` is a name and not an address, it names a service of theirs: ask for the `base` their
-   egress answers in `Endpoint`, and use that.
-3. **The route.** `set_route` is the validators' vote's, or whoever holds this program's name. Ask them to sign it,
-   through approvals, and say in the request that phones ring from then on and that `null` takes it back:
+2. **The route.** `route_through` names the network whose relay is to be used, by its genesis id as crosspond's `Links`
+   answers it, and the computer that sends:
+
+   ```json
+   {"route_through": {"network": "<their genesis id>", "key": "<the computer's node key>"}}
+   ```
+
+   That network's push answers with the relay it uses itself, so nobody copies one. The op is the validators' vote's,
+   or whoever holds this program's name. Ask them to sign it, through approvals, and say in the request that phones ring
+   from then on and that `{"set_route": {"route": null}}` takes it back. It may be asked before that link is open, and
+   waits for it.
+3. **How it went.** `"route_asked"` says what it still waits for, or `ended` with why: their crosspond does not open
+   `push` to this network, their push is older than this, or they have no relay either. One that ended is not tried
+   again: ask anew once that has changed. Where they can't answer but told you their relay, name it yourself:
 
    ```json
    {"set_route": {"route": {"link": 1, "key": "<the computer's node key>", "relay": {
@@ -54,7 +63,7 @@ somebody asks why their phone is quiet.
 
    A network that keeps the public web closed names a service of its own in `at`: register one in egress with the
    relay's address as its `base`.
-4. **See it.** `Outbound` answers a key. People whose app is open are enrolled by it, so `Devices` begins to answer
+4. **See it.** `Waking` answers that key. People whose app is open are enrolled by it, so `Devices` begins to answer
    for them; have one lock their phone, mention them in a room, and ask whether it lit up.
 
 ## Links
@@ -77,6 +86,18 @@ The relay is the app publisher's HTTPS daemon (`pushd`). No notice travels throu
   travel on it, and the new grant's sequence if one was sent: a peer still holds a revoked key until the revocation
   or its own link's end. Only a crosspond delivery proven to come from the peer's push role sets or clears the key
   kept for that link.
+- `RouteThrough` needs none of the relay's values. Once a link to that network is open, of which push hears at
+  crosspond's address, the role sends the same `Delegated`, which answers `RelaySaid`: the relay that network's own
+  sender uses, by the URL another network reaches it at (one it names as an egress service, by the base egress answers
+  for that service), or why it has none to say. That answer is the route from then on, as if `SetRoute` had named it,
+  and until it comes the route that stood keeps standing.
+- A network keeps the key it is told, whatever it answers. One that named no relay is told the key of the route that
+  goes over the link, or that none does.
+- An answer counts only for the asking it answers. `SetRoute` or another `RouteThrough` in between ends the first, whose
+  peer is told that the key holds no longer.
+- `Waking` is null while no route is set, its link is closed or push has no place on the computer that holds its key.
+  Somebody who stops push there leaves the route as it was, so whoever shows whether phone notices are on reads this
+  and never `Routed`.
 - `Enroll` takes the next enrollment order. `Unregister` works route or none.
 - `RaiseCard` is refused too where no program is at the `subscriptions` role, since nothing would move the card.
 - `Seen` is kept under `seen/` only while another device of the account is registered with that sender, and until

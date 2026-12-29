@@ -342,7 +342,10 @@ fn alone(
         let declined = shown.declined();
         let declined =
             declined.map(|reply| words::answered_by(&reply.answered, &called(names, reply.by)));
-        let said = declined.map_or_else(|| status.word.clone(), |said| design::capital(&said));
+        let said = declined.map_or_else(
+            || words::ended_as(&status.word),
+            |said| design::capital(&said),
+        );
         design::status("approval-badge", said, tone(status.tone), theme).text_type(ladder.caption)
     });
     let standing = div()
@@ -1019,7 +1022,7 @@ fn verbs(
         };
         let label = match action.label == approvals_contract::APPROVE {
             true => words::approve_after(stands).to_owned(),
-            false => action.label.clone(),
+            false => words::answer(&action.label),
         };
         let id = format!("approval-verb-{at}");
         buttons.push(button(Press::Offered(at), id, label, kind));

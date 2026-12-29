@@ -69,6 +69,17 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Close { link: id } => ("Close a link".to_owned(), vec![link(id)]),
         Op::CloseAll => ("Close every link and shut the door".to_owned(), Vec::new()),
+        Op::Decide {
+            network: id,
+            decision,
+        } => {
+            let title = match decision {
+                Decision::Take { role, .. } => format!("Let a linked network use {role} here"),
+                Decision::StopTaking { role } => format!("Let a network use {role} here no longer"),
+                Decision::Part => "Close every link to a network".to_owned(),
+            };
+            (title, vec![network(id)])
+        }
         Op::Hold { holder } => (
             "Hand links and ports to a holder".to_owned(),
             vec![field("holder", Value::Text(format!("{holder:?}")))],

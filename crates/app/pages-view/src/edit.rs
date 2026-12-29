@@ -769,6 +769,7 @@ impl Pages {
         let text = match kind {
             Kind::Embed { link, .. } => self.labels.shown(link),
             Kind::Image { .. } => row.block.inline.text.clone(),
+            picture if picture.is_a_picture() => String::new(),
             _ => row.field.text(),
         };
         words::block(&words::kind(kind), &text)

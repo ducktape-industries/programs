@@ -40,6 +40,9 @@ serde.workspace = true
 # Tidy's shared record and the desk-tidy answer (groups and removals) an agent writes
 serde_json.workspace = true
 quickchat-contract = { path = "../quickchat/contract" }
+# What a page, a task and a room are called where a folder with them in it is deleted
+pages-contract = { path = "../pages/contract" }
+task-contract = { path = "../task/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 harness-contract = { path = "../harness/contract" }
 

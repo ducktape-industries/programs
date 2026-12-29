@@ -4,16 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
+use crate::rules::carriage::open_to;
+use crate::rules::open_links;
 use crate::state::{
     AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, EVERY_LINK, GENESIS, HALOS, HEARD, HEARING, HOLDER,
     HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE,
-    PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO,
-    UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD, UNWRITTEN,
+    PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TAKES,
+    TO, UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD, UNWRITTEN,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Crossing, Door, EveryLink, Genesis, Hears, Holder,
-    Link, LinkId, Listed, MAX_PAGE, NetworkId, OpenedBy, Packet, Receipt, Relay, Status,
-    TrustPeriod, Version, Way,
+    Link, LinkId, Listed, MAX_PAGE, NetworkId, OpenedBy, Packet, Receipt, Relay, RoleFrom, Status,
+    Tie, TrustPeriod, Version, Way,
 };
 use abi::BlobId;
 use abi::open::Open;
@@ -580,6 +582,40 @@ pub(crate) fn ported(
         .and_then(|_| batch.rows.last())
         .map(|(role, _)| role.clone());
     Ok((batch.rows, next))
+}
+
+pub(crate) fn role_from(
+    ctx: &QueryCtx,
+    network: NetworkId,
+    role: String,
+) -> Result<RoleFrom, Error> {
+    let mut open = None;
+    for link in open_links(ctx, network)?.into_iter().rev() {
+        if open_to(ctx, link, &role)? {
+            open = Some(link);
+            break;
+        }
+    }
+    let decided = TAKES.has(ctx, &(network, role));
+    Ok(RoleFrom { open, decided })
+}
+
+pub(crate) fn linked_with(ctx: &QueryCtx, network: NetworkId) -> Result<Option<Tie>, Error> {
+    for id in open_links(ctx, network)?.into_iter().rev() {
+        if other_end_known(ctx, id)? {
+            return Ok(Some(Tie { open: Some(id) }));
+        }
+    }
+    for (_, id) in TO.scan(ctx, TO.prefix_of(&network))? {
+        if other_end_known(ctx, id)? {
+            return Ok(Some(Tie { open: None }));
+        }
+    }
+    Ok(None)
+}
+
+fn other_end_known(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+    Ok(link_row(ctx, link)?.is_some_and(|row| row.peer.is_some()))
 }
 
 pub(crate) fn relays(

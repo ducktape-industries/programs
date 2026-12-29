@@ -1,9 +1,9 @@
-//! What the other programs of the network ask pages by a trait: of its pages and their blocks, the
-//! words of the notices it reports, and whether a page is one account's alone, which may then keep
-//! it for itself.
+//! What the other programs of the network ask pages by a trait: of its pages and their blocks, and
+//! how an account takes one away; the words of the notices it reports; and whether a page is one
+//! account's alone, which may then keep it for itself.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use notifier_trait::{Change, Drawn};
-use resource_trait::{Access, Described, Resources, To, What};
+use resource_trait::{Access, Described, Removal, Resources, To, What};
 
 use crate::program::Pages;
 
@@ -51,5 +51,13 @@ impl Resources for Pages {
 
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
         crate::discussed::describe(ctx, what)
+    }
+
+    fn removal(
+        ctx: &QueryCtx,
+        tail: &[String],
+        by: AccountNumber,
+    ) -> Result<Option<Removal>, Error> {
+        crate::rules::removal(ctx, tail, by)
     }
 }

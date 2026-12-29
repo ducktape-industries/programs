@@ -7,7 +7,8 @@ use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
 
 use super::{
-    carriage, link, note_open_links, open_link, over, put_link, reaching, steward, tell, unowed,
+    carriage, link, note_open_links, open_link, over, put_link, put_port, reaching, steward, tell,
+    unowed,
 };
 use crate::state::{
     AGAIN, ASKED, AWAITED, AWAY, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED,
@@ -77,7 +78,7 @@ fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     Ok(())
 }
 
-fn shut(ctx: &ExecCtx, id: LinkId, mut row: LinkRow) -> Result<(), Error> {
+pub(super) fn shut(ctx: &ExecCtx, id: LinkId, mut row: LinkRow) -> Result<(), Error> {
     row.closed = true;
     put_link(ctx, id, &row)?;
     OPEN_TO.remove(ctx, &(row.network, id));
@@ -114,12 +115,8 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     JOINED.remove(ctx, &id);
     for (role, from) in PORTS.all(ctx)? {
         let open: Vec<LinkId> = from.iter().copied().filter(|from| *from != id).collect();
-        if open.len() == from.len() {
-            continue;
-        }
-        match open.is_empty() {
-            true => PORTS.remove(ctx, &role),
-            false => PORTS.put(ctx, &role, &open),
+        if open.len() < from.len() {
+            put_port(ctx, &role, &open);
         }
     }
     let page = u64::from(MAX_PAGE);

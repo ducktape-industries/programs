@@ -1058,6 +1058,7 @@ fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit)
         source,
         stance: Stance::Boxed,
         written: None,
+        asks_its_reader: false,
         code,
     };
     view.fences.draw(fence, &k.ladder, &k.theme, cx)

@@ -6,13 +6,14 @@ use std::collections::{BTreeSet, BinaryHeap};
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid};
 use identity_contract::ReadingAccount as _;
+use json_render_spec::is_fence;
 use store::found::{FoundBy, FoundLink};
 use store::{KeyCodec, PageRequest, PageResponse, starting};
 use words::{Budget, Wanted};
 
 use crate::rules::{live, newest_first};
 use crate::state::{BLOCKS, PAGES, TITLE_WORDS, WORDS};
-use crate::{BlockId, Hit, Page, PageId, Place, TITLE, UNTITLED};
+use crate::{BlockId, Hit, Kind, Page, PageId, Place, TITLE, UNTITLED};
 
 const TITLES: u8 = 0;
 const BODIES: u8 = 1;
@@ -185,13 +186,19 @@ fn link_of(program: &str, terms: &[String], hit: Hit) -> Option<FoundLink> {
             by: FoundBy::Name,
         });
     };
+    let title = match hit.title.is_empty() {
+        true => UNTITLED.to_owned(),
+        false => hit.title,
+    };
+    let is_a_screen = matches!(&block.kind, Kind::Code { lang } if is_fence(lang));
+    let (name, beside) = match is_a_screen {
+        true => (title, String::new()),
+        false => (words::from_the_word_found(&block.text, terms), title),
+    };
     Some(FoundLink {
         address: ducklink::path(program, &[&page, &block.id.to_string()])?,
-        name: words::from_the_word_found(&block.text, terms),
-        beside: match hit.title.is_empty() {
-            true => UNTITLED.to_owned(),
-            false => hit.title,
-        },
+        name,
+        beside,
         by: FoundBy::Words,
     })
 }

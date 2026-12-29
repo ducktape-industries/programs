@@ -258,6 +258,73 @@
       }
     ],
     [
+      "Asking",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "ForALink",
+              "Asking__ForALink"
+            ],
+            [
+              1,
+              "ForItsAnswer",
+              "Asking__ForItsAnswer"
+            ],
+            [
+              2,
+              "Ended",
+              "Asking__Ended"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Asking__Ended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asking__ForALink",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asking__ForItsAnswer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Authority",
       {
         "struct": {
@@ -504,6 +571,29 @@
               [
                 "height",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "result",
+                "Result<Vec<u8>, Refusal>"
               ]
             ]
           }
@@ -1165,6 +1255,16 @@
               "Op__SendBatch"
             ],
             [
+              17,
+              "RouteThrough",
+              "Op__RouteThrough"
+            ],
+            [
+              18,
+              "RelaySaid",
+              "Op__RelaySaid"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1300,6 +1400,40 @@
               [
                 "sealed",
                 "Sealed<Open<Enrollment>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RelaySaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "delivery",
+                "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RouteThrough",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "key",
+                "[u8; 32]"
               ]
             ]
           }
@@ -1532,6 +1666,32 @@
       }
     ],
     [
+      "Open<RelayAt>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<RouteAsked>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Routed>",
       {
         "sequence": {
@@ -1572,6 +1732,19 @@
     ],
     [
       "Open<Token>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Waking>",
       {
         "sequence": {
           "elements": "u8",
@@ -1744,6 +1917,26 @@
       }
     ],
     [
+      "Option<Open<RouteAsked>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<RouteAsked>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Routed>>",
       {
         "enum": {
@@ -1778,6 +1971,26 @@
               1,
               "Some",
               "Open<Says>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Waking>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Waking>"
             ]
           ]
         }
@@ -3295,6 +3508,16 @@
               10,
               "Says",
               "Query__Says"
+            ],
+            [
+              11,
+              "RouteAsked",
+              "Query__RouteAsked"
+            ],
+            [
+              12,
+              "Waking",
+              "Query__Waking"
             ]
           ]
         }
@@ -3408,6 +3631,14 @@
       }
     ],
     [
+      "Query__RouteAsked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Routed",
       {
         "struct": {
@@ -3461,6 +3692,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Waking",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3640,6 +3879,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Registration",
       {
         "struct": {
@@ -3753,6 +4011,16 @@
               8,
               "Says",
               "Reply__Says"
+            ],
+            [
+              9,
+              "RouteAsked",
+              "Reply__RouteAsked"
+            ],
+            [
+              10,
+              "Waking",
+              "Reply__Waking"
             ]
           ]
         }
@@ -3819,6 +4087,18 @@
       }
     ],
     [
+      "Reply__RouteAsked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<RouteAsked>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Routed",
       {
         "struct": {
@@ -3855,6 +4135,58 @@
       }
     ],
     [
+      "Reply__Waking",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Waking>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Result<Open<RelayAt>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Open<RelayAt>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Retired",
       {
         "struct": {
@@ -3883,6 +4215,10 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "Delegated",
+                "Result<Open<RelayAt>, String>"
+              ],
               [
                 "SetRoute",
                 "Update"
@@ -3963,6 +4299,29 @@
               [
                 "relay",
                 "Relay"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RouteAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "stands",
+                "Asking"
               ]
             ]
           }
@@ -4368,6 +4727,10 @@
               [
                 "waited/",
                 "u64"
+              ],
+              [
+                "route-asked",
+                "RouteAsked"
               ]
             ]
           }
@@ -4719,6 +5082,25 @@
               [
                 "through",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Waking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "through",
+                "Option<[u8; 32]>"
               ]
             ]
           }

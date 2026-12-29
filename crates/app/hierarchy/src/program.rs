@@ -5,6 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::brought_back::bring_back;
+use crate::emptying::emptying;
 use crate::keep::{keep, kept_for};
 use crate::names::{Kept, NAMES, shown, shown_parent, shown_placed, shown_steps};
 use crate::registered::{
@@ -155,6 +156,9 @@ impl Program for Hierarchy {
                 Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
                     crate::finding::links(ctx, typed, &page)
                 })?)
+            }
+            Query::Emptying { folder, by, page } => {
+                Reply::Emptying(emptying(ctx, folder, by, &page)?)
             }
             Query::WholeLevel { parent, page } => {
                 let level = whole_level(ctx, &kept.parent(parent)?, &page)?;

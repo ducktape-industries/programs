@@ -21,17 +21,17 @@ pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let suggested = |target: &Target, why: &str, signers: &[AccountNumber]| {
         let sends = match target {
-            Target::Op { program, .. } => format!("an op of {program}"),
+            Target::Op { program, .. } => format!("an operation of {program}"),
             Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
             Target::Choice { program, .. } => format!("a choice of {program}"),
-            Target::Ops(ops) => format!("{} ops run as one", ops.len()),
+            Target::Ops(ops) => format!("{} operations run as one", ops.len()),
         };
         let signers = signers.iter().copied().map(Value::Account).collect();
         let fields = vec![
             field("why", Value::text(why)),
             field("signers", Value::List(signers)),
         ];
-        (format!("Suggest {sends}"), fields)
+        (format!("Ask for approval of {sends}"), fields)
     };
     let (title, fields) = match op {
         Op::Ask {

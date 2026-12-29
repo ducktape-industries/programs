@@ -255,3 +255,11 @@ pub(crate) fn whole_level() -> Query {
         page: PageRequest::first(50),
     }
 }
+
+pub(crate) fn emptying() -> Query {
+    Query::Emptying {
+        folder: 4,
+        by: 18,
+        page: PageRequest::first(100),
+    }
+}

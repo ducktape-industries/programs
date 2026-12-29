@@ -1,0 +1,1230 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Address, Resource)",
+      {
+        "tuple": {
+          "elements": [
+            "Address",
+            "Resource"
+          ]
+        }
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "readers",
+                "Readers"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hearing",
+                "Option<Hearing>"
+              ],
+              [
+                "apart",
+                "bool"
+              ],
+              [
+                "threads",
+                "bool"
+              ],
+              [
+                "tells_around",
+                "bool"
+              ],
+              [
+                "rules",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Between",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Described",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ],
+              [
+                "label",
+                "Option<Label>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Hearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "level",
+                "Level"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Level",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "Level__All"
+            ],
+            [
+              1,
+              "Mentions",
+              "Level__Mentions"
+            ],
+            [
+              2,
+              "Off",
+              "Level__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Level__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Linking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "link",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Linking>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Described>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Described"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Hearing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Hearing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Removal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Removal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Linking>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Linking>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Principal",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Principal__Account"
+            ],
+            [
+              1,
+              "Root",
+              "Principal__Root"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Principal__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal__Root",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Access",
+              "Query__Access"
+            ],
+            [
+              1,
+              "Admits",
+              "Query__Admits"
+            ],
+            [
+              2,
+              "Describe",
+              "Query__Describe"
+            ],
+            [
+              3,
+              "Links",
+              "Query__Links"
+            ],
+            [
+              4,
+              "TakenIn",
+              "Query__TakenIn"
+            ],
+            [
+              5,
+              "Removals",
+              "Query__Removals"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Admits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "to",
+                "To"
+              ],
+              [
+                "who",
+                "Vec<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Describe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "what",
+                "What"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "between",
+                "Vec<Between>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Removals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tails",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__TakenIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Vec<Address>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Readers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Removal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "is_gone",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Access",
+              "Reply__Access"
+            ],
+            [
+              1,
+              "Admits",
+              "Reply__Admits"
+            ],
+            [
+              2,
+              "Described",
+              "Reply__Described"
+            ],
+            [
+              3,
+              "Links",
+              "Reply__Links"
+            ],
+            [
+              4,
+              "TakenIn",
+              "Reply__TakenIn"
+            ],
+            [
+              5,
+              "Removals",
+              "Reply__Removals"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Access",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Admits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Principal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Described",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Described>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Links",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Linking>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Removals",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Removal>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__TakenIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Address, Resource)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "To",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Post",
+              "To__Post"
+            ],
+            [
+              1,
+              "TakePart",
+              "To__TakePart"
+            ],
+            [
+              2,
+              "BeNamed",
+              "To__BeNamed"
+            ],
+            [
+              3,
+              "Answer",
+              "To__Answer"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "To__Answer",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "To__BeNamed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "To__Post",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "To__TakePart",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<(Address, Resource)>",
+      {
+        "sequence": {
+          "elements": "(Address, Resource)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Address>",
+      {
+        "sequence": {
+          "elements": "Address",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Between>",
+      {
+        "sequence": {
+          "elements": "Between",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Linking>>",
+      {
+        "sequence": {
+          "elements": "Open<Linking>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Removal>>",
+      {
+        "sequence": {
+          "elements": "Option<Removal>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Principal>",
+      {
+        "sequence": {
+          "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "What",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Object",
+              "What__Object"
+            ],
+            [
+              1,
+              "Link",
+              "What__Link"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "What__Link",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tail",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Object",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "part",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

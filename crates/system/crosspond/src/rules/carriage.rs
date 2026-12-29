@@ -15,7 +15,7 @@ use ::program::{
 use awaits_contract::WorkEnd;
 
 use super::ends::{Work, ends, starts};
-use super::{again, not_yet, open_link, open_or_untold, peer_of};
+use super::{again, deciding, not_yet, open_link, open_or_untold, peer_of};
 use crate::queries::{every_link, fills, open_to_every_link, speaking};
 use crate::state::{
     ASKED, ASKED_WHOLE, AWAY, CARRIAGES, CLAIMS, EVERY_LINK, FORMATS, HALOS, HEARD, HEARING, Heard,
@@ -231,7 +231,7 @@ pub(super) fn paired(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
     for (_, open) in open_to_every_link(ctx)? {
         tell_of_links(ctx, &open, Some(link));
     }
-    Ok(())
+    deciding::carried_out(ctx, link)
 }
 
 pub(crate) fn spoken(ctx: &ExecCtx, role: String) -> Result<(), Error> {
@@ -326,7 +326,7 @@ pub(crate) fn opened_by(
     Ok(to_every_link(ctx, role)?.map(|_| OpenedBy::Program))
 }
 
-fn to_every_link(ctx: &QueryCtx, role: &str) -> Result<Option<EveryLink>, Error> {
+pub(super) fn to_every_link(ctx: &QueryCtx, role: &str) -> Result<Option<EveryLink>, Error> {
     let kept = EVERY_LINK.get(ctx, &role.to_owned())?;
     Ok(kept.filter(|open| fills(ctx, role, open)))
 }

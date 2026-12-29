@@ -91,6 +91,7 @@ fn opened(touch: bool, tree: Tree) -> (TestAppContext, Entity<Pages>) {
     cx.host().never::<Query<pages::Pages>>();
     cx.host().never::<Query<identity::Identity>>();
     cx.host().never::<Query<chat::Chat>>();
+    cx.host().never::<Query<programs_contract::Contract>>();
     cx.host().measure_text();
     let pages = cx.open::<Pages>();
     cx.simulate_touch(touch);
@@ -132,7 +133,9 @@ fn a_pages_screen_sends_its_op_only_once_the_reader_approves_it() {
     clicked(&mut cx, &format!("{}-send", fence(7)));
     assert!(cx.has_text("Send an op to nothing?"), "{:?}", cx.texts());
     clicked(&mut cx, &format!("{}-approval-cancel", fence(7)));
-    assert!(cx.has_text("Cancelled"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Send an op to nothing?"), "{:?}", cx.texts());
+    clicked(&mut cx, &format!("{}-send", fence(7)));
+    assert!(cx.has_text("Send an op to nothing?"), "{:?}", cx.texts());
     assert!(cx.host().requests::<NamedSubmit>().is_empty());
 }
 

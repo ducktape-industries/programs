@@ -141,6 +141,7 @@ pub(crate) const SETTLED: Map<(LinkId, u64), Settled> = Map::new("settled/");
 pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
 pub(crate) const PRUNED: Map<LinkId, u64> = Map::new("pruned-below/");
 pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
+pub(crate) const TAKES: Map<(NetworkId, String), Option<Vec<u8>>> = Map::new("takes/");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
 pub(crate) const LATER: Set<u64> = Set::new("later/");

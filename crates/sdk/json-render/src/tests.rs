@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use view::Ended;
+use view::methods::Query as Ask;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
@@ -22,6 +23,14 @@ use crate::{Effect, Hooks, Hydrator, OpRequest, Settled, Spec, Surface, Surfaces
 
 const OPEN: bool = false;
 const WITHHELD: bool = true;
+
+/// Whose ops no card can put into words.
+fn a_network_of_no_programs(cx: &TestAppContext) {
+    (cx.host()).handle::<Ask<programs_contract::Contract>>(|_| {
+        let entry = None;
+        Ok(programs_contract::Reply::Program { height: 1, entry })
+    });
+}
 
 fn spec_of(source: &str) -> Rc<Spec> {
     Hydrator::default().feed(source)
@@ -260,6 +269,8 @@ struct Doc {
     surfaces: Surfaces,
     #[serde(skip)]
     sent: Rc<RefCell<Vec<OpRequest>>>,
+    #[serde(skip)]
+    is_a_page: bool,
 }
 
 impl View for Doc {
@@ -273,6 +284,7 @@ impl Render for Doc {
         let sent = self.sent.clone();
         let hooks = Hooks {
             submit: Some(Rc::new(move |op, _, _| sent.borrow_mut().push(op))),
+            asks_its_reader: !self.is_a_page,
             ..Hooks::default()
         };
         let surface = self.surfaces.get("one", cx);
@@ -301,7 +313,7 @@ fn a_spec_draws_and_its_buttons_run_their_actions() {
     cx.simulate_click("doc-send");
     cx.run_until_parked();
     assert!(cx.has_text("Send an op to chat?"));
-    assert!(cx.has_text("Sends this op to chat as you."));
+    assert!(cx.has_text("This is sent to chat in your name."));
     assert!(doc.read(|doc| doc.sent.borrow().is_empty()));
     cx.simulate_click("doc-approval-approve");
     cx.run_until_parked();
@@ -391,7 +403,10 @@ impl View for Mute {
 impl Render for Mute {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        let hooks = Hooks::default();
+        let hooks = Hooks {
+            asks_its_reader: true,
+            ..Hooks::default()
+        };
         let surface = self.surfaces.get("one", cx);
         crate::render(
             &surface,
@@ -432,6 +447,40 @@ fn rejecting_an_op_settles_it_cancelled_and_drops_its_approval() {
     surface.reject(&ping, &at);
     assert!(surface.pending(OPEN).is_none(), "its approval card goes");
     assert_eq!(surface.settled(&ping, &at), Some(Settled::Cancelled));
+}
+
+#[test]
+fn a_page_asks_nobody_so_its_button_stands_alone_and_a_cancelled_card_offers_it_again() {
+    let mut cx = TestAppContext::new();
+    let doc = cx.open::<Doc>();
+    cx.update(&doc, |doc, _, cx| {
+        doc.is_a_page = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_text("Reject"), "{:?}", cx.texts());
+    cx.simulate_click("doc-send");
+    cx.run_until_parked();
+    cx.simulate_click("doc-approval-cancel");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Cancelled"), "{:?}", cx.texts());
+    cx.simulate_click("doc-send");
+    cx.run_until_parked();
+    cx.simulate_click("doc-approval-approve");
+    cx.run_until_parked();
+    let sent = doc.read(|doc| doc.sent.borrow().clone());
+    assert_eq!(sent.len(), 1);
+    cx.update(&doc, |doc, _, cx| {
+        let surface = doc.surfaces.get("one", cx);
+        surface.update(cx, |surface, cx| {
+            surface.ended(&sent[0], &Ended::Applied(Vec::new()));
+            cx.notify();
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("Sent"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Approved"), "{:?}", cx.texts());
 }
 
 #[test]

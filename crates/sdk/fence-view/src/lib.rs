@@ -159,6 +159,7 @@ impl Fences {
             source: Source::Read,
             stance: Stance::Boxed,
             written: None,
+            asks_its_reader: false,
             code,
         };
         self.draw(fence, ladder, theme, cx)

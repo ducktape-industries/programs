@@ -14,6 +14,7 @@ toml = "0.9"
 
 [dependencies]
 abi = { workspace = true }
+approvals-contract = { path = "../../app/approvals/contract" }
 awaits-contract = { path = "../../system/awaits/contract" }
 blob = { workspace = true }
 borsh = { workspace = true }
@@ -22,21 +23,28 @@ chrono = { workspace = true }
 conversations-contract = { path = "../../app/conversations/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 design = { path = "../design" }
+ducklink = { workspace = true }
 egress-contract = { path = "../../app/egress/contract" }
 files-contract = { path = "../../app/files/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 halo-extension-workspace-contract = { path = "../../halo-extension-workspace/contract" }
 harness-contract = { path = "../../app/harness/contract" }
+hierarchy-contract = { path = "../../app/hierarchy/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 metrics-contract = { path = "../../app/metrics/contract" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 model-wire = { path = "../../lib/model-wire" }
+notifications-contract = { path = "../../app/attribution/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
+pages-contract = { path = "../../app/pages/contract" }
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
+push-contract = { path = "../../app/push/contract" }
 release-contract = { path = "../../app/release/contract" }
+serde_json = { workspace = true }
 starting-team = { path = "../starting-team" }
 store = { path = "../store" }
+task-contract = { path = "../../app/task/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
@@ -44,8 +52,7 @@ chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
 files = { path = "../../app/files" }
 harness = { path = "../../app/harness" }
-hierarchy-contract = { path = "../../app/hierarchy/contract" }
+json-render-spec = { path = "../json-render-spec" }
 model = { path = "../../halo-extension-model/chain" }
 borsh-json = { workspace = true }
 futures = { workspace = true }
-serde_json = { workspace = true }

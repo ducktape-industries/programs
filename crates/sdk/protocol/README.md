@@ -41,7 +41,7 @@ First implement it, then take its role:
    (`Stated::fills`): `Program::FILLS` names none of them.
 3. A change (programs' `Publish`) gives the program the role. programs refuses one that gives a
    protocol role to a program whose code names no version of it.
-4. The network opens the role to the links it takes it from (crosspond's `Port`), because a message may
+4. The network opens the role to each network it takes it from (crosspond's `Decide`), because a message may
    ask something of it. A protocol whose messages ask nothing of the network they reach needs no such
    act, and the program that implements it is what knows so: its entry names the role in `every_link`,
    and crosspond takes it from every linked network, those linked later too:

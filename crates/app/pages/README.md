@@ -116,7 +116,7 @@ Put a question at the block it is about, for there it needs no introduction. Ans
 
 Only whoever made a shared page removes it, and a home page only its account. The pages under it are not removed with it: they are Ungrouped until someone files them. To let a page go that is out of date but often linked, say so in its first block and link the one that took its place.
 
-Nothing is erased. When somebody deleted a page by mistake, `{"removed": {"account": 3}}` lists the ones account 3 may bring back, and `bring_back` returns it whole, with its comments and links, to where it stood. It has to come from that same account, so for a person write it as a request they approve (approvals), or tell them it lies under Deleted pages, at the foot of their list of pages.
+Nothing is erased. When somebody deleted a page by mistake, `{"removed": {"account": 3}}` lists the ones account 3 may bring back, and `bring_back` returns it whole, with its comments and links, to where it stood. It has to come from that same account, so for a person write it as a request they approve (approvals), or tell them it lies under Deleted pages, at the foot of their list of pages. `{"removed_by": {"page": 190412077315}}` answers which account that is, and null while the page stands.
 
 ## Links
 
@@ -332,7 +332,7 @@ every page.
 
 ## How its queries read
 
-- **`Search`** joins one `title-word/` or `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest word sets the cost, and checks each candidate's text as typed. Words are cut as chat's search cuts them. A last word that begins many reads some of them for each page of answers; beside whole words it is joined with them where few words begin so, and read for in each candidate where many do. A page of answers ends once it has spent what one question may, and before a page it can't pay for unless it began there (`words::Budget`). `LinksFound` (the contract `store::found`) spends as much as one search over the reader's `Home` and `Shared` together.
+- **`Search`** joins one `title-word/` or `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest word sets the cost, and checks each candidate's text as typed. Words are cut as chat's search cuts them. A last word that begins many reads some of them for each page of answers; beside whole words it is joined with them where few words begin so, and read for in each candidate where many do. A page of answers ends once it has spent what one question may, and before a page it can't pay for unless it began there (`words::Budget`). `LinksFound` (the contract `store::found`) spends as much as one search over the reader's `Home` and `Shared` together. It names a block that says the words by the page's title and that block's words, or by the title alone where the block is a `json-render` screen, whose text no reader ever saw.
 - **`ChangedSince`** reads the runs opened after the version and none before, whatever the page holds, since a freeze closes every open run.
 - **`Titles`** is what a reader keeping a place's pages follows: no edit under a title moves its answer.
 - **`Removed`** tells a page removed in a Personal Workspace to its owner alone, and neither the rows nor the cursor say that one was left out.

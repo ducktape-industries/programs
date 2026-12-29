@@ -34,11 +34,15 @@ fn orthorys_alone(asked: &personal_trait::Query) -> Result<bool, Error> {
 }
 
 fn tells(host: &MockHost, op: Tells) -> Result<(), Error> {
-    let env = MockHost::env(PROGRAM).from_program(PAGES, None);
+    tells_as(host, PAGES, op)
+}
+
+pub(crate) fn tells_as(host: &MockHost, program: &str, op: Tells) -> Result<(), Error> {
+    let env = MockHost::env(PROGRAM).from_program(program, None);
     host.attempt(|| hierarchy_trait::take::<Hierarchy>(&host.exec(env), op))
 }
 
-fn made(address: &str, under: Option<&str>, by: u64) -> Tells {
+pub(crate) fn made(address: &str, under: Option<&str>, by: u64) -> Tells {
     Tells::Made(vec![Made {
         address: address.into(),
         members: Vec::new(),

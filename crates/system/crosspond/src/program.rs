@@ -8,9 +8,9 @@ use abi::role::halo::Capability;
 use crate::admit::Joining;
 use crate::queries::{
     cards, carriage, claimed, door as door_of, every_link, genesis, heard, hears, holder, home,
-    link_row, link_told, linked, links, low, offered, offers, open_carriages, outbound,
-    peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays, speaking,
-    spoken, status, takes, to, trust_period, untold, waiting,
+    link_row, link_told, linked, linked_with, links, low, offered, offers, open_carriages,
+    outbound, peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays,
+    role_from, speaking, spoken, status, takes, to, trust_period, untold, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::ends::Ran;
@@ -127,6 +127,10 @@ impl Program for Crosspond {
                 let (ports, next) = ported(ctx, after, limit)?;
                 Ok(Reply::Ported { ports, next })
             }
+            Query::RoleFrom { network, role } => {
+                Ok(Reply::RoleFrom(role_from(ctx, network, role)?))
+            }
+            Query::LinkedWith { network } => Ok(Reply::LinkedWith(linked_with(ctx, network)?)),
             Query::Links { after, limit } => {
                 let (links, next) = links(ctx, after, limit)?;
                 Ok(Reply::Links { links, next })
@@ -263,6 +267,9 @@ impl Awaiting for Crosspond {
             } => repin(&ctx, link, epoch, kind, validators),
             Op::Close { link } => crate::rules::closing::close(&ctx, link),
             Op::CloseAll => crate::rules::closing::close_all(&ctx),
+            Op::Decide { network, decision } => {
+                crate::rules::deciding::decide(&ctx, network, decision)
+            }
             Op::Port { role, from } => port(&ctx, role, from),
             Op::Send {
                 to,

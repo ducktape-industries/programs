@@ -18,6 +18,7 @@ use conversations_contract::{Address, Notice, Resource};
 use halo_contract as halo;
 use harness_contract::Thinking;
 use harness_contract::config::{Config, Pin, ServerTool};
+use hierarchy_contract::{Op, PageRequest, Parent, Placed, Spot, ask};
 use identity_contract as identity;
 use ownership_contract::{self as ownership, Party, Writers};
 use program::Ask;
@@ -35,6 +36,7 @@ const STEP: &str = "[[step]]\n";
 const ROOM: &str = "room";
 
 pub struct Onboarding {
+    pub folder: &'static str,
     pub room: &'static str,
     pub rooms: &'static [&'static str],
     pub max_tokens: u32,
@@ -106,7 +108,13 @@ pub fn rooms() -> impl Iterator<Item = &'static str> {
 }
 
 pub async fn opening(reader: &impl Reader) -> Result<Vec<Step>, String> {
-    let workspace = runs(reader, hierarchy_contract::PROGRAM).await?;
+    let filed = match runs(reader, hierarchy_contract::PROGRAM).await? {
+        false => Filed::Nowhere,
+        true => match folder_stands(reader).await? {
+            true => Filed::InTheFolder,
+            false => Filed::InTheFolderMadeForThem,
+        },
+    };
     let mut unopened = Vec::new();
     for room in rooms() {
         let channel_id = room.to_owned();
@@ -115,19 +123,53 @@ pub async fn opening(reader: &impl Reader) -> Result<Vec<Step>, String> {
             unopened.push(room);
         }
     }
-    opened(unopened, workspace)
+    opened(&unopened, filed)
 }
 
-fn opened(
-    rooms: impl IntoIterator<Item = &'static str>,
-    workspace: bool,
-) -> Result<Vec<Step>, String> {
+/// Where a room goes in the Workspace as it opens: nowhere on a network without one, else in the
+/// team's folder, which stands already or is made before the first room.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Filed {
+    Nowhere,
+    InTheFolder,
+    InTheFolderMadeForThem,
+}
+
+async fn folder_stands(reader: &impl Reader) -> Result<bool, String> {
+    let mut page = PageRequest::every();
+    loop {
+        let parent = Parent::Top;
+        let level = reader.asked(ask::Level { parent, page }).await?;
+        let mut placed = level.items.iter();
+        if placed
+            .any(|placed| matches!(placed, Placed::Folder(held) if held.name == ONBOARDING.folder))
+        {
+            return Ok(true);
+        }
+        match level.next {
+            Some(next) => page = PageRequest::resume(Some(next), u64::MAX),
+            None => return Ok(false),
+        }
+    }
+}
+
+fn opened(rooms: &[&'static str], filed: Filed) -> Result<Vec<Step>, String> {
     let mut steps = Steps::default();
+    let makes_the_folder = !rooms.is_empty() & (filed == Filed::InTheFolderMadeForThem);
+    if makes_the_folder {
+        steps.add::<hierarchy_contract::Contract>(&[], |_| Op::CreateFolder {
+            name: ONBOARDING.folder.to_owned(),
+            description: say!(folder_of_the_first_rooms).to_owned(),
+            parent: None,
+            spot: Spot::Last,
+        })?;
+    }
     for room in rooms {
         steps.add::<chat_contract::Contract>(&[], |_| open(room))?;
-        let filed = ducklink::path(chat_contract::PROGRAM, &[room]);
-        if let Some(address) = filed.filter(|_| workspace) {
-            steps.add::<hierarchy_contract::Contract>(&[], |_| at_the_top(&address))?;
+        let address = ducklink::path(chat_contract::PROGRAM, &[room]);
+        if let Some(address) = address.filter(|_| filed != Filed::Nowhere) {
+            let into = |_: &[u64]| in_the_folder(&address);
+            steps.add::<hierarchy_contract::Contract>(&[], into)?;
         }
     }
     Ok(steps.0)
@@ -141,10 +183,10 @@ pub fn open(room: &str) -> chat_contract::Op {
     }
 }
 
-fn at_the_top(address: &str) -> hierarchy_contract::Op {
-    hierarchy_contract::Op::FileByPath {
+fn in_the_folder(address: &str) -> Op {
+    Op::FileByPath {
         address: address.to_owned(),
-        folders: Vec::new(),
+        folders: vec![ONBOARDING.folder.to_owned()],
     }
 }
 
@@ -371,7 +413,12 @@ pub fn made(outputs: &[Vec<u8>]) -> Result<Vec<(&'static str, u64)>, String> {
         .collect()
 }
 
-pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
+/// `list` is the page of things to set up, where the founding left one: chief's welcome gives it.
+pub fn greeting(
+    chief: u64,
+    message_id: String,
+    list: Option<String>,
+) -> conversations_contract::Op {
     conversations_contract::Op::Notify {
         at: Address {
             resource: Resource::new(chat_contract::PROGRAM, ROOM, ONBOARDING.room),
@@ -382,7 +429,7 @@ pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
             kind: "network".to_owned(),
             group: "founded".to_owned(),
             subject: say!(team_was_just_set_up).to_owned(),
-            link: None,
+            link: list,
             status: Status::Note,
             detail: say!(nobody_has_asked_yet).to_owned(),
             concerns: vec![chief],
@@ -392,8 +439,12 @@ pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
     }
 }
 
-pub fn first_greeting(chief: u64, founder: u64) -> conversations_contract::Op {
-    greeting(chief, format!("founded-{founder}"))
+pub fn first_greeting(
+    chief: u64,
+    founder: u64,
+    list: Option<String>,
+) -> conversations_contract::Op {
+    greeting(chief, format!("founded-{founder}"), list)
 }
 
 design::sentences!();

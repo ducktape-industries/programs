@@ -16,8 +16,13 @@ fn planned() -> Plan {
     };
     Plan {
         files: files_of(&model),
-        rooms: opened(rooms(), true).unwrap(),
+        rooms: opened_all(Filed::InTheFolderMadeForThem),
     }
+}
+
+fn opened_all(filed: Filed) -> Vec<Step> {
+    let rooms: Vec<&str> = rooms().collect();
+    opened(&rooms, filed).unwrap()
 }
 
 fn steps(plan: &Plan) -> Vec<Step> {
@@ -157,14 +162,39 @@ fn the_first_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
 }
 
 #[test]
-fn a_room_is_filed_in_the_workspace_right_after_it_opens_and_only_where_one_runs() {
-    let targets = |workspace: bool| -> Vec<String> {
-        let steps = opened(rooms(), workspace).unwrap().into_iter();
+fn a_room_is_filed_in_the_teams_folder_right_after_it_opens_and_only_where_a_workspace_runs() {
+    let targets = |filed: Filed| -> Vec<String> {
+        let steps = opened_all(filed).into_iter();
         steps.map(|step| step.target).collect()
     };
     let (chat, tree) = (chat_contract::PROGRAM, hierarchy_contract::PROGRAM);
-    assert_eq!(targets(true), [chat, tree, chat, tree]);
-    assert_eq!(targets(false), [chat, chat]);
+    let made = targets(Filed::InTheFolderMadeForThem);
+    assert_eq!(made, [tree, chat, tree, chat, tree]);
+    assert_eq!(targets(Filed::InTheFolder), [chat, tree, chat, tree]);
+    assert_eq!(targets(Filed::Nowhere), [chat, chat]);
+    let none_to_open = opened(&[], Filed::InTheFolderMadeForThem).unwrap();
+    assert!(none_to_open.is_empty(), "no folder is made for no room");
+}
+
+#[test]
+fn the_teams_folder_says_what_it_is_for_and_each_room_goes_into_it() {
+    let sent = opened_all(Filed::InTheFolderMadeForThem).into_iter();
+    let sent: Vec<(String, Vec<u8>)> = sent.map(|step| (step.target, step.payload)).collect();
+    let filed: Vec<hierarchy_contract::Op> = ops(&sent, hierarchy_contract::PROGRAM);
+    let Op::CreateFolder {
+        name, description, ..
+    } = &filed[0]
+    else {
+        panic!("the folder is made before what goes in it: {filed:?}");
+    };
+    assert_eq!(name, ONBOARDING.folder);
+    let mut rooms = rooms();
+    assert!(rooms.all(|room| description.contains(&format!("#{room}"))));
+    for op in &filed[1..] {
+        let is_in_it =
+            matches!(op, Op::FileByPath { folders, .. } if folders == &[ONBOARDING.folder]);
+        assert!(is_in_it, "{op:?}");
+    }
 }
 
 #[test]
@@ -222,7 +252,9 @@ fn a_file_first_written_on_a_resume_is_chiefs_to_write_too() {
 fn chief_is_called_in_the_language_its_founder_reads_and_in_english_otherwise() {
     let notice = |languages: &[&str]| {
         let languages: Vec<String> = languages.iter().map(|tag| (*tag).to_owned()).collect();
-        let called = PACK.speech(&languages).saying(|| first_greeting(CHIEF, 4));
+        let called = PACK
+            .speech(&languages)
+            .saying(|| first_greeting(CHIEF, 4, None));
         let conversations_contract::Op::Notify {
             message_id,
             notice,

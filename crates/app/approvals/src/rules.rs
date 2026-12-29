@@ -24,8 +24,8 @@ use crate::state::{
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, Called, DECLINE,
     LinkAction, LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest, PageResponse,
-    PassedOn, Preview, ProgramId, ProgramOp, State, Suggestion, Target, Tone, VoteCame, as_one,
-    headline,
+    PassedOn, Preview, ProgramId, ProgramOp, State, Suggestion, Target, Tone, VoteCame, WITHDRAW,
+    as_one, ended, headline,
 };
 
 pub(crate) fn ask(
@@ -615,7 +615,7 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
 }
 
 pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatus>, Error> {
-    Ok(linked(ctx, path)?.as_ref().and_then(ended))
+    Ok(linked(ctx, path)?.as_ref().and_then(ended_as))
 }
 
 pub(crate) fn stands(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
@@ -625,7 +625,7 @@ pub(crate) fn stands(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>
     let Some(since) = MOVED.get(ctx, &approval.n)? else {
         return Ok(None);
     };
-    let stage = match ended(&approval) {
+    let stage = match ended_as(&approval) {
         Some(LinkStatus { word, tone }) => Stage::Over { word, tone },
         None => Stage::Waiting {
             on: match still_to_answer(ctx, &approval).as_slice() {
@@ -637,7 +637,7 @@ pub(crate) fn stands(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>
     Ok(Some(Standing { stage, since }))
 }
 
-fn ended(approval: &Approval) -> Option<LinkStatus> {
+fn ended_as(approval: &Approval) -> Option<LinkStatus> {
     let status = |word: &str, tone| {
         Some(LinkStatus {
             word: word.to_owned(),
@@ -647,12 +647,12 @@ fn ended(approval: &Approval) -> Option<LinkStatus> {
     let last = approval.answers.last().map(|answer| &answer.answered);
     match (&approval.state, &approval.target, last) {
         (State::Open, _, _) => None,
-        (State::Withdrawn, _, _) => status("Withdrawn", Tone::Quiet),
-        (State::Decided { refused: None }, _, _) => status("Passed", Tone::Good),
-        (State::Decided { refused: Some(_) }, _, _) => status("Refused", Tone::Danger),
-        (State::Closed, Target::Vote { .. }, _) => status("Answered", Tone::Quiet),
-        (State::Closed, _, Some(Answered::Declined)) => status("Declined", Tone::Danger),
-        (State::Closed, _, _) => status("Approved", Tone::Good),
+        (State::Withdrawn, _, _) => status(ended::WITHDRAWN, Tone::Quiet),
+        (State::Decided { refused: None }, _, _) => status(ended::PASSED, Tone::Good),
+        (State::Decided { refused: Some(_) }, _, _) => status(ended::REFUSED, Tone::Danger),
+        (State::Closed, Target::Vote { .. }, _) => status(ended::ANSWERED, Tone::Quiet),
+        (State::Closed, _, Some(Answered::Declined)) => status(ended::DECLINED, Tone::Danger),
+        (State::Closed, _, _) => status(ended::APPROVED, Tone::Good),
     }
 }
 
@@ -726,8 +726,9 @@ pub(crate) fn actions(
         },
         false => Vec::new(),
     };
-    let as_the_asker = match reader == approval.asker {
-        true => vec![action("Withdraw", vec![here(Op::Withdraw { n })])],
+    let ends_it_alone = may_answer(&approval, reader) & (approval.signers == [reader]);
+    let as_the_asker = match (reader == approval.asker) & !ends_it_alone {
+        true => vec![action(WITHDRAW, vec![here(Op::Withdraw { n })])],
         false => Vec::new(),
     };
     Ok([as_a_signer, as_the_asker].concat())

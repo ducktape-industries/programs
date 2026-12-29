@@ -80,6 +80,11 @@ impl Shelf {
                 Reply::Removed(answered(rows).into())
             }
             Query::Removed { .. } => Reply::Removed(answered(Vec::new()).into()),
+            Query::RemovedBy { page } => {
+                let deleted = self.deleted.borrow();
+                let is_deleted = deleted.iter().any(|(row, _)| row.page == page);
+                Reply::RemovedBy(is_deleted.then_some(15))
+            }
             _ => return Err(view::host::malformed("not asked in this test".to_owned())),
         })
     }
@@ -167,6 +172,20 @@ fn a_page_just_deleted_comes_back_and_opens_with_one_press_where_it_was_deleted(
         assert!(!cx.has_text(&said), "{:?}", cx.texts());
         assert!(!is_drawn(&cx, "pages-became"), "it stands before her");
     }
+}
+
+#[test]
+fn a_page_she_deletes_with_its_folder_or_by_a_button_on_it_closes_as_one_deleted_here_does() {
+    let (mut cx, pages, shelf) = at_the_list(false);
+    goes_to(&mut cx, &pages, PLANS);
+    shelf.takes(Op::RemovePage { page: PLANS });
+    moved(&mut cx);
+    assert!(!cx.has_text(&words::GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::page_deleted("Harbor plans")));
+    assert_eq!(shown(&mut cx, &pages), (None, None));
+    presses(&mut cx, "pages-undo-delete");
+    moved(&mut cx);
+    assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
 }
 
 #[test]

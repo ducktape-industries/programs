@@ -89,6 +89,40 @@ pub struct Sits {
     pub is_over: bool,
 }
 
+/// One thing in a folder, or the folder itself, and what an account sends of it to delete that folder.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Leaving {
+    pub child: Child,
+    pub fate: Fate,
+    /// Sent of it, in this order, to delete the folder with everything in it. None where it keeps the
+    /// folder from being deleted that way.
+    pub with_all: Option<Vec<Sends>>,
+    /// Sent of it to delete the folder alone and keep every thing. None likewise.
+    pub alone: Option<Vec<Sends>>,
+}
+
+/// What becomes of a thing as its folder is deleted with everything in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Fate {
+    /// Deleted, as a page or a folder is.
+    Gone,
+    /// Ended, as a task is cancelled and a room archived.
+    Ended,
+    /// Over already, and nothing more comes of it.
+    OverAlready,
+    /// Not that account's to take away, so it goes on.
+    Stays,
+}
+
+/// An op as its bytes, and the program it goes to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sends {
+    pub program: String,
+    pub payload: Vec<u8>,
+}
+
 /// One resource to file: its address, what it goes under and where among its siblings.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Filing {
@@ -277,6 +311,13 @@ pub enum Query {
     #[ask(Reply::WholeLevel(PageResponse<Sits>))]
     #[tool_query(description = "A page of every row that sits right under the top, a folder or an entry, in its one order, each with whether it is over: what level leaves out, for whoever tidies a level or looks for what was finished there. What sits under one that is over is read by asking this of that one. A folder that does not exist is refused, and so is a level within another account's kept folder; at the top, another account's kept folders are left out.", example = crate::examples::whole_level)]
     WholeLevel { parent: Parent, page: PageRequest },
+    #[ask(Reply::Emptying(PageResponse<Leaving>))]
+    #[tool_query(description = "How an account deletes a folder, with what is in it or without: a page of everything in the folder, in the folders within it and under each entry, whatever stands under another before that one, and the folder itself last. Each names the ops for that account to send itself. with_all is what it sends to delete the folder with everything in it: the op by which the thing's own program takes it away, where that account made or owns it (a page is deleted, a task cancelled, a room archived), and one that takes out of the folder what still stands there after. fate says what becomes of the thing then: gone, ended, over_already, or stays, which is another's. alone is what it sends to delete the folder and the folders in it but keep every thing: what is taken out is Ungrouped, or, from a folder within a Personal Workspace, at the top of that one. Read every page first and say what goes and what stays to whoever decides it; then send either with_all of each or alone of each, in this order and those of a page in one request. Null keeps the folder from being deleted that way, so send nothing and say what has to be moved first: a Personal Workspace holds something that would still stand, and outside it everyone would read it. Refused within another account's.", example = crate::examples::emptying)]
+    Emptying {
+        folder: FolderId,
+        by: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -294,6 +335,7 @@ pub enum Reply {
     IsUngrouped(Vec<(String, bool)>),
     LinksFound(::store::found::Found),
     WholeLevel(PageResponse<Sits>),
+    Emptying(PageResponse<Leaving>),
 }
 
 #[test]
@@ -342,7 +384,8 @@ fn query_and_reply_variants_only_append() {
             "Kept",
             "IsUngrouped",
             "LinksFound",
-            "WholeLevel"
+            "WholeLevel",
+            "Emptying"
         ]
     );
     assert_eq!(
@@ -359,7 +402,8 @@ fn query_and_reply_variants_only_append() {
             "Kept",
             "IsUngrouped",
             "LinksFound",
-            "WholeLevel"
+            "WholeLevel",
+            "Emptying"
         ]
     );
     assert_eq!(describe::variants::<Step>(), ["Folder", "Entry"]);
@@ -370,6 +414,10 @@ fn query_and_reply_variants_only_append() {
         ["First", "Last", "After", "Before"]
     );
     assert_eq!(describe::variants::<Placed>(), ["Folder", "Entry"]);
+    assert_eq!(
+        describe::variants::<Fate>(),
+        ["Gone", "Ended", "OverAlready", "Stays"]
+    );
 }
 
 pub struct Contract;

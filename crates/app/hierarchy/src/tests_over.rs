@@ -99,12 +99,18 @@ struct Network {
     rooms: MockHost,
 }
 
-/// What the rooms' program answers: that each room is whoever asks' alone, and how it stands.
+/// What the rooms' program answers: that each room is whoever asks' alone, that nobody takes one away
+/// any more, and how it stands.
 fn answering(rooms: MockHost) -> Sibling {
     Box::new(move |env, request| {
         let by_trait = Called::opened::<personal_trait::Op, personal_trait::Query>(request);
         if by_trait.is_some() {
             return Ok(abi::encode(&personal_trait::Reply::Alone(true)));
+        }
+        let by_trait = Called::opened::<resource_trait::Op, resource_trait::Query>(request);
+        if let Some(resource_trait::Query::Removals { tails, .. }) = by_trait {
+            let none = vec![None; tails.len()];
+            return Ok(abi::encode(&resource_trait::Reply::Removals(none)));
         }
         let asked: Asked = abi::decode(request).expect("a question of its own contract");
         Rooms::query(&rooms.query(env), asked).map(|told| abi::encode(&told))
@@ -443,6 +449,31 @@ fn a_personal_folder_that_looks_empty_says_what_is_over_in_it_before_it_goes() {
         refused.message.contains("still holds chat/a"),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_folder_is_deleted_with_what_is_over_in_it_though_nothing_shows_there() {
+    let network = network();
+    let feat = make(&network.host, "feat", None, Spot::Last);
+    network.filed(&[("chat/a", Parent::Folder(feat))]);
+    network.ends("chat/a");
+    assert!(network.lists(&Parent::Folder(feat)).is_empty());
+    let (by, page) = (TECH, first_page());
+    let folder = feat;
+    let Reply::Emptying(listed) = network.asked(Query::Emptying { folder, by, page }) else {
+        panic!("emptying answers another reply");
+    };
+    let fates: Vec<Fate> = listed.items.iter().map(|one| one.fate).collect();
+    assert_eq!(fates, [Fate::OverAlready, Fate::Gone]);
+    for sends in listed.items.into_iter().filter_map(|one| one.with_all) {
+        for Sends { program, payload } in sends {
+            assert_eq!(program, PROGRAM);
+            send(&network.host, TECH, abi::decode(&payload).unwrap()).unwrap();
+        }
+    }
+    let folder = network.asked(Query::Folder { folder });
+    assert_eq!(folder, Reply::Folder(None));
+    assert!(network.ungrouped().is_empty());
 }
 
 #[test]

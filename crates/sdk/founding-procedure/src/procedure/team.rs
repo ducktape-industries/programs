@@ -211,13 +211,14 @@ pub async fn greet(
     port: &impl Port,
     founder: u64,
     chief: &Member,
+    list: Option<String>,
     action: &Action,
 ) -> Result<(), Refused> {
     let agent = chief.account;
     let current = greeting(port, agent).await?;
     let previous = match (&current, action) {
         (Greeting::New { .. }, _) => {
-            let first = starting_team::first_greeting(agent, founder);
+            let first = starting_team::first_greeting(agent, founder, list);
             notify(port, first).await?;
             None
         }
@@ -232,7 +233,7 @@ pub async fn greet(
         }
         (Greeting::Silent { thread, turn, .. }, Action::Retry | Action::AddModel(_)) => {
             let message_id = format!("founded-{founder}-{thread}-{turn}");
-            let again = starting_team::greeting(agent, message_id);
+            let again = starting_team::greeting(agent, message_id, list);
             notify(port, again).await?;
             Some((*thread, *turn))
         }

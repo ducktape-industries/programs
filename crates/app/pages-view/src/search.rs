@@ -430,6 +430,37 @@ mod tests {
     }
 
     #[test]
+    fn a_page_found_by_a_screen_on_it_shows_its_title_alone() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Arc::default());
+        cx.host()
+            .handle::<view::methods::Query<pages::Pages>>(|query| {
+                let Query::Search { .. } = query else {
+                    return Err(view::host::malformed("not asked in this test".to_owned()));
+                };
+                let mut screen = hit(2, Some(r#"{"text": "listening on a screen"}"#));
+                let block = screen.block.as_mut().unwrap();
+                block.kind = Kind::Code {
+                    lang: "json-render".to_owned(),
+                };
+                Ok(Reply::Hits(PageResponse {
+                    height: 3,
+                    items: vec![screen, hit(1, Some("the listening rules say"))],
+                    next: None,
+                }))
+            });
+        cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.simulate_input(FIELD, "listening");
+        cx.run_until_parked();
+        let texts = cx.texts();
+        let shows = |said: &str| texts.iter().any(|text| text.contains(said));
+        assert!(shows("page 2") & shows("page 1"), "{texts:?}");
+        assert!(shows("listening rules say"), "{texts:?}");
+        assert!(!shows("on a screen"), "{texts:?}");
+    }
+
+    #[test]
     fn a_page_of_no_hits_that_goes_on_is_read_past() {
         let mut cx = TestAppContext::new();
         answer(&cx, Arc::default());

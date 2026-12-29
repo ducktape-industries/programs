@@ -27,7 +27,7 @@ struct Page {
 
 impl View for Page {
     const NAME: &'static str = "Page";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Program];
 }
 
 impl Render for Page {
@@ -55,6 +55,7 @@ pub(super) struct Shown {
 impl Shown {
     pub(super) fn new(source: &str) -> Self {
         let mut cx = TestAppContext::new();
+        a_network_of_no_programs(&cx);
         let page = cx.open::<Page>();
         cx.run_until_parked();
         let mut shown = Self { cx, page };
@@ -94,7 +95,7 @@ fn a_card_and_a_dialog_that_come_of_a_press_take_the_keys_and_a_cancel_is_said()
     assert!(shown.keys_stand_at("doc-approval-cancel"));
     let card = shown.cx.interactivity("doc-approval");
     let about = card.aria.description.as_deref();
-    assert_eq!(about, Some("Sends this op to chat as you."));
+    assert_eq!(about, Some("This is sent to chat in your name."));
     shown.press("doc-approval-cancel");
     assert!(shown.cx.heard().contains(&"Cancelled".to_owned()));
     shown.press("doc-ask");

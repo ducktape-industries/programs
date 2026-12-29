@@ -1,4 +1,8 @@
 {
+  "folder_of_the_first_rooms": [
+    "Where you and your agents talk about what to make (#founders) and what isn't working (#qa).",
+    "만들 것은 #founders에서, 잘 안 되는 것은 #qa에서 에이전트와 이야기합니다."
+  ],
   "no_account_came_back_for": [
     "No account came back for {member}.",
     "{member}의 계정이 만들어지지 않았습니다."

@@ -6,8 +6,10 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 use view::accesskit::Action;
+use view::described;
 use view::design::{self, Kind, Ladder, space};
 use view::faces::Faces;
+use view::methods::{Description, Value as Named};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Textarea, wire};
 
@@ -16,7 +18,7 @@ use crate::expr::{self, Scope};
 use crate::live::Absent;
 use crate::settled::Settled;
 use crate::spec::{Element, Spec};
-use crate::surface::{APPROVAL, Effect, Surface, WITHHELD_APPROVAL};
+use crate::surface::{APPROVAL, Effect, Shows, Surface, WITHHELD_APPROVAL};
 use json_render_spec::{PropKind, overrun, paths_meet, value_reads};
 
 mod charts;
@@ -32,12 +34,15 @@ pub enum Stance {
 }
 
 /// What the place a screen is drawn in says of it: how it stands there, when its text was written,
-/// in milliseconds, where that place knows, and its own name, where one screen has several places.
+/// in milliseconds, where that place knows, its own name, where one screen has several places, and
+/// whether whoever wrote it there asks its reader, who may say no, as a message does and a document
+/// does not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Setting<'a> {
     pub stance: Stance,
     pub written: Option<u64>,
     pub place: Option<&'a str>,
+    pub asks_its_reader: bool,
 }
 
 /// What a hosting view lends a spec beyond itself, and how the spec stands in it.
@@ -46,15 +51,21 @@ pub struct Hooks {
     pub stance: Stance,
     /// sends an op the reader approved; with none, the card says this view sends no ops
     pub submit: Option<Submit>,
+    /// asks its program what an op held for approval does; with none, the card shows it as written
+    pub describe: Option<Describe>,
     /// whose face stands for an account the spec names; with none, each is one nobody knows
     pub faces: Option<Faces>,
     /// when the place the spec stands in was written, in milliseconds, where that place knows
     pub written: Option<u64>,
     pub place: Option<String>,
+    /// whether an op it offers is asked of its reader, who may reject it
+    pub asks_its_reader: bool,
 }
 
 /// Sends an approved op as the reader.
 pub type Submit = Rc<dyn Fn(OpRequest, &mut Window, &mut App)>;
+
+pub type Describe = Rc<dyn Fn(OpRequest, &mut App)>;
 
 /// An op a spec asks to send: the program's name and the op as JSON.
 #[derive(Clone, Debug, PartialEq)]
@@ -174,6 +185,10 @@ impl Runs {
                     surface.tell(say!(this_view_sends_no_ops));
                 }),
             }
+        }
+        let unasked = self.surface.get().unasked_op();
+        if let (Some(describe), Some(op)) = (&self.hooks.describe, unasked) {
+            describe(op, app);
         }
         let waits = self.surface.get().waits_for_its_reader();
         let came = waits.into_iter().find(|waits| !waited.contains(waits));
@@ -1988,7 +2003,8 @@ impl Draw<'_> {
         let is_kept_in = scope.withheld & press.iter().any(is_op);
         let enabled = !(is_kept_in | flag(props, "disabled").unwrap_or(false));
         let asks_op = self.surface.get().asks_op(&press, scope);
-        let reject = asks_op.then(|| self.reject(id, press.clone(), scope, enabled));
+        let may_say_no = asks_op & self.hooks.asks_its_reader;
+        let reject = may_say_no.then(|| self.reject(id, press.clone(), scope, enabled));
         let click = self.click(Vec::new(), press, scope);
         let button = design::button(
             id.to_owned(),
@@ -2026,7 +2042,13 @@ impl Draw<'_> {
         let theme = self.theme;
         let (words, foreground, background) = match settled {
             Settled::Sending => (say!(sending), theme.foreground, theme.surface_raised),
-            Settled::Approved => (say!(approved), theme.success, theme.success_soft),
+            Settled::Approved => {
+                let words = match self.hooks.asks_its_reader {
+                    true => say!(approved),
+                    false => say!(sent),
+                };
+                (words, theme.success, theme.success_soft)
+            }
             Settled::Cancelled => (say!(cancelled), theme.foreground, theme.surface_raised),
             Settled::InDoubt => (say!(not_confirmed), theme.warning, theme.warning_soft),
         };
@@ -2041,7 +2063,10 @@ impl Draw<'_> {
             Settled::Sending => design::spinner_after(badge, &theme),
             Settled::Approved | Settled::Cancelled | Settled::InDoubt => badge,
         };
-        at_right().child(badge).into_any_element()
+        match self.hooks.asks_its_reader {
+            true => at_right().child(badge).into_any_element(),
+            false => badge.into_any_element(),
+        }
     }
 
     fn link(
@@ -2056,7 +2081,11 @@ impl Draw<'_> {
         let safe = href.as_deref().and_then(crate::url::safe);
         let leads = safe.map(|href| typed_link::mail(&href).unwrap_or(href));
         let link = match leads {
-            Some(href) => design::link(id.to_owned(), label, href, &self.ladder, &self.theme),
+            Some(href) => design::link(id.to_owned(), label, href, &self.ladder, &self.theme)
+                .text_type(self.ladder.body)
+                .text_color(self.theme.link)
+                .text_decoration_1()
+                .text_decoration_color(self.theme.link),
             None => div()
                 .id(id.to_owned())
                 .min_h(self.ladder.hit)
@@ -2534,9 +2563,12 @@ impl Draw<'_> {
             }
         };
         let cancel = {
-            let surface = self.surface.clone();
+            let (surface, was_asked) = (self.surface.clone(), self.hooks.asks_its_reader);
             move |_: &ClickEvent, _: &mut Window, app: &mut App| {
-                change(&surface, app, |surface| surface.cancel(withheld));
+                change(&surface, app, |surface| match was_asked {
+                    true => surface.cancel(withheld),
+                    false => surface.put_back(withheld),
+                });
             }
         };
         let verbs = design::form_verbs(
@@ -2557,11 +2589,19 @@ impl Draw<'_> {
             )
             .kind(Kind::Primary),
         );
-        let as_whom =
-            (pending.sends.as_ref()).map(|op| say!(sends_this_op_to_program, program = op.program));
+        let as_whom = (pending.sends.as_ref())
+            .map(|op| say!(this_is_sent_in_your_name, program = op.program));
         let message = Some(pending.message).filter(|message| !message.is_empty());
+        let told = match &pending.shows {
+            Shows::Told(said) => self.told(said),
+            Shows::Unasked | Shows::Asked | Shows::Written => Vec::new(),
+        };
+        let said_of_it = told.iter().map(|(label, value)| match label.is_empty() {
+            true => format!("{value}."),
+            false => format!("{label}: {value}."),
+        });
         let about = [message.clone(), as_whom.clone()].into_iter().flatten();
-        let about: Vec<String> = about.collect();
+        let about: Vec<String> = about.chain(said_of_it).collect();
         let sends = as_whom.map(|as_whom| {
             div()
                 .id(format!("{id}-sends"))
@@ -2570,21 +2610,10 @@ impl Draw<'_> {
                 .text_color(self.theme.foreground)
                 .child(as_whom)
         });
-        let detail = pending.sends.as_ref().map(|op| {
-            let detail = serde_json::to_string_pretty(&op.op).unwrap_or_default();
-            div()
-                .id(format!("{id}-detail"))
-                .w_full()
-                .p(space::SM)
-                .bg(self.theme.code)
-                .overflow_x_scroll()
-                .role(Role::Group)
-                .aria_label(say!(what_is_sent))
-                .font_family(design::fonts::FAMILY_MONO)
-                .text_type(self.ladder.code)
-                .text_color(self.theme.foreground)
-                .child(detail)
-        });
+        let told = told.into_iter().map(|line| self.told_line(line));
+        let told: Vec<AnyElement> = told.collect();
+        let sent = pending.sends.as_ref();
+        let sent = sent.map(|op| self.what_is_sent(&id, op, &pending.shows));
         Some(
             self.panel(id.clone())
                 .w_full()
@@ -2596,10 +2625,80 @@ impl Draw<'_> {
                 .child(self.title(pending.title))
                 .children(message.map(|message| self.muted(message)))
                 .children(sends)
-                .children(detail)
+                .children(told)
+                .children(sent)
                 .child(verbs)
                 .into_any_element(),
         )
+    }
+
+    /// What its program says an op does, then each thing it names, under its label.
+    fn told(&self, said: &Description) -> Vec<(String, String)> {
+        let does = (String::new(), said.title.clone());
+        let named = said.fields.iter();
+        let named = named.map(|field| (field.label.clone(), self.named(&field.value)));
+        std::iter::once(does).chain(named).collect()
+    }
+
+    fn named(&self, value: &Named) -> String {
+        match value {
+            Named::Account(account) => {
+                let faces = self.hooks.faces.as_ref();
+                match faces.and_then(|faces| faces.name(*account)) {
+                    Some(name) => format!("{name} (#{account})"),
+                    None => described::text(value),
+                }
+            }
+            Named::List(values) => {
+                let values: Vec<String> = values.iter().map(|value| self.named(value)).collect();
+                values.join(", ")
+            }
+            value => described::text(value),
+        }
+    }
+
+    fn told_line(&self, (label, value): (String, String)) -> AnyElement {
+        let label = (!label.is_empty())
+            .then(|| div().flex_none().text_color(self.theme.muted).child(label));
+        div()
+            .w_full()
+            .flex()
+            .items_start()
+            .gap(space::SM)
+            .text_type(self.ladder.label)
+            .text_color(self.theme.foreground)
+            .children(label)
+            .child(div().flex_1().min_w_0().child(value))
+            .into_any_element()
+    }
+
+    /// The op as it is written, behind a press wherever its program is asked for words.
+    fn what_is_sent(&self, card: &str, op: &OpRequest, shows: &Shows) -> AnyElement {
+        let id = format!("{card}-detail");
+        let written = div()
+            .id(id.clone())
+            .w_full()
+            .p(space::SM)
+            .bg(self.theme.code)
+            .overflow_x_scroll()
+            .role(Role::Group)
+            .aria_label(say!(what_is_sent))
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_type(self.ladder.code)
+            .text_color(self.theme.foreground)
+            .child(serde_json::to_string_pretty(&op.op).unwrap_or_default());
+        if matches!(shows, Shows::Unasked | Shows::Written) {
+            return written.into_any_element();
+        }
+        let open = self.surface.get().is_open(&id);
+        let (toggle, scope) = (vec![Effect::Toggle(id.clone())], Scope::default());
+        let toggle = self.click(toggle, Vec::new(), &scope);
+        let words = say!(what_is_sent).to_owned();
+        div()
+            .w_full()
+            .child(self.opener(format!("{id}-head"), words, open, toggle))
+            .children(open.then_some(written))
+            .into_any_element()
     }
 
     fn standing(&self) -> Option<AnyElement> {

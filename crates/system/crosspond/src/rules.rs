@@ -2,6 +2,7 @@
 pub(crate) mod again;
 pub(crate) mod carriage;
 pub(crate) mod closing;
+pub(crate) mod deciding;
 pub(crate) mod ends;
 pub(crate) mod given;
 pub(crate) mod later;
@@ -214,16 +215,21 @@ pub(crate) fn note_open_links(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
 }
 
 fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> {
+    Ok(open_links(ctx, network)?.first().copied())
+}
+
+pub(crate) fn open_links(ctx: &QueryCtx, network: NetworkId) -> Result<Vec<LinkId>, Error> {
     if OPEN_NOTED.whole(ctx)? {
-        let open = OPEN_TO.scan(ctx, OPEN_TO.prefix_of(&network).limit(1))?;
-        return Ok(open.first().map(|(_, link)| *link));
+        let open = OPEN_TO.scan(ctx, OPEN_TO.prefix_of(&network))?;
+        return Ok(open.into_iter().map(|(_, link)| link).collect());
     }
-    for (_, link) in TO.scan(ctx, TO.prefix_of(&network))? {
-        if LINKS.get(ctx, &link)?.is_some_and(|row| !row.closed) {
-            return Ok(Some(link));
+    let mut open = Vec::new();
+    for (_, id) in TO.scan(ctx, TO.prefix_of(&network))? {
+        if !link(ctx, id)?.closed {
+            open.push(id);
         }
     }
-    Ok(None)
+    Ok(open)
 }
 
 fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<LinkId, Error> {
@@ -257,15 +263,37 @@ fn keep_anchored(
         RELAYS.put(ctx, &id, &relays);
     }
     for role in ports {
-        let before = PORTS.get(ctx, &role)?.unwrap_or_default();
-        let mut from = before.clone();
-        from.push(id);
-        from.sort();
-        from.dedup();
-        carriage::ported(ctx, &role, &before, &from)?;
-        PORTS.put(ctx, &role, &from);
+        take_too(ctx, id, &role)?;
     }
     Ok(id)
+}
+
+/// Takes a role from one more link, and from those it is taken from already as before.
+fn take_too(ctx: &ExecCtx, id: LinkId, role: &str) -> Result<(), Error> {
+    let before = PORTS.get(ctx, &role.to_owned())?.unwrap_or_default();
+    let mut from = before.clone();
+    from.push(id);
+    from.sort();
+    from.dedup();
+    carriage::ported(ctx, role, &before, &from)?;
+    put_port(ctx, role, &from);
+    Ok(())
+}
+
+fn put_port(ctx: &ExecCtx, role: &str, from: &[LinkId]) {
+    let role = role.to_owned();
+    match from.is_empty() {
+        true => PORTS.remove(ctx, &role),
+        false => PORTS.put(ctx, &role, &from.to_vec()),
+    }
+}
+
+/// Sends the program filling `role` the op it welcomes a network by, with the link to it. A refusal
+/// there undoes nothing here.
+fn welcome(ctx: &ExecCtx, id: LinkId, role: &str, op: &[u8]) {
+    if let Some(program) = ctx.env().roles.get(role).cloned() {
+        ctx.emit_raw(program, [op, &abi::encode(&id)].concat(), Wanted::Wanted);
+    }
 }
 
 fn link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
@@ -541,13 +569,8 @@ pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
     carriage::joined(ctx, id, &door.roles);
     RELAYS.put(ctx, &id, &relays);
     carriage::paired(ctx, id)?;
-    let welcomed = door.welcome.and_then(|Welcome { role, op }| {
-        let program = ctx.env().roles.get(&role)?.clone();
-        Some((program, op))
-    });
-    if let Some((program, op)) = welcomed {
-        let welcome = [op, abi::encode(&id)].concat();
-        ctx.emit_raw(program, welcome, Wanted::Wanted);
+    if let Some(Welcome { role, op }) = door.welcome {
+        welcome(ctx, id, &role, &op);
     }
     ctx.set_return_data(abi::encode(&id));
     Ok(())
@@ -675,11 +698,9 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
         }
     }
     let before = PORTS.get(ctx, &role)?.unwrap_or_default();
+    deciding::keeps_what_is_taken(ctx, &role, &before, &from)?;
     carriage::ported(ctx, &role, &before, &from)?;
-    match from.is_empty() {
-        true => PORTS.remove(ctx, &role),
-        false => PORTS.put(ctx, &role, &from),
-    }
+    put_port(ctx, &role, &from);
     Ok(())
 }
 
@@ -1265,7 +1286,7 @@ fn take(
         return settled(Err(Refusal::new(
             code::UNAUTHORIZED,
             format!(
-                "this network takes no packets for {} from {name}: its people open that role to the link with crosspond's Port",
+                "this network takes no packets for {} from {name}: its people open that role to {name} with crosspond's Decide",
                 packet.port
             ),
         )));

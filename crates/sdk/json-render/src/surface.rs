@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use view::design::wanted::Wanted;
 use view::design::{Ladder, Moves, Once, Results, Said, Stood, Told};
 use view::faces::Faces;
+use view::methods::Description;
 use view::prelude::*;
 use view::{AppContext, Div, Ended, Host, Stateful, TextField};
 
@@ -18,7 +19,7 @@ use crate::draw::{Hooks, OpRequest, Setting, render};
 use crate::expr::{self, Scope};
 use crate::live::{Asker, Asks};
 use crate::pointer::{self, Write};
-use crate::send::sending;
+use crate::send::{describing, sending};
 use crate::settled::{self, Mark, Record, Settled, mark};
 use crate::spec::{Hydrator, Spec};
 use json_render_spec::overrun;
@@ -103,13 +104,16 @@ impl Surfaces {
             stance,
             written,
             place,
+            asks_its_reader,
         } = setting;
         let hooks = Hooks {
             stance,
             submit: Some(sending(&surface)),
+            describe: Some(describing(&surface)),
             faces: faces.map(|faces| faces.get().clone()),
             written,
             place: place.map(str::to_owned),
+            asks_its_reader,
         };
         let drawn = render(&surface, key, source, ladder, theme, &hooks, cx);
         self.asking(key, &surface, drawn)
@@ -196,6 +200,18 @@ pub enum Effect {
     Say(String),
 }
 
+/// How a card shows the op it would send. What its program says it does comes first, and the op as it
+/// is written stays a press away.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Shows {
+    #[default]
+    Unasked,
+    Asked,
+    Told(Description),
+    /// Nothing puts it into words.
+    Written,
+}
+
 /// An action held for the reader's approval: what the card says, the op it sends exactly as
 /// shown, and the actions it lets run.
 #[derive(Clone, Debug, PartialEq)]
@@ -203,6 +219,7 @@ pub struct Pending {
     pub title: String,
     pub message: String,
     pub sends: Option<OpRequest>,
+    pub shows: Shows,
     pub approve: String,
     pub bindings: Vec<Value>,
     pub scope: Scope,
@@ -572,6 +589,7 @@ impl Surface {
             title: said("title").unwrap_or(default_title),
             message: said("message").unwrap_or_default(),
             sends,
+            shows: Shows::default(),
             approve,
             bindings: rest.to_vec(),
             scope: scope.clone(),
@@ -716,6 +734,20 @@ impl Surface {
         self.pending.get(&withheld).cloned()
     }
 
+    /// The op held for approval that its program was not asked about yet.
+    pub(crate) fn unasked_op(&self) -> Option<OpRequest> {
+        let mut held = self.pending.values();
+        let unasked = held.find(|pending| pending.sends.is_some())?;
+        (unasked.shows == Shows::Unasked).then(|| unasked.sends.clone())?
+    }
+
+    pub(crate) fn show_op(&mut self, op: &OpRequest, shows: &Shows) {
+        let held = self.pending.values_mut();
+        for pending in held.filter(|pending| pending.sends.as_ref() == Some(op)) {
+            pending.shows = shows.clone();
+        }
+    }
+
     /// The field that shows `text` of the model: it holds the caret, never a text of its own.
     pub fn field(&self, id: &str, text: &str) -> TextField {
         let mut fields = self.fields.borrow_mut();
@@ -792,6 +824,13 @@ impl Surface {
         self.results.say(say!(cancelled));
         if let Some(op) = held.sends {
             self.record.settle(self.mark(&op), Settled::Cancelled);
+        }
+    }
+
+    /// Drops what waits where nobody asked its reader for it, so the button offers it again.
+    pub fn put_back(&mut self, withheld: bool) {
+        if self.pending.remove(&withheld).is_some() {
+            self.results.say(say!(cancelled));
         }
     }
 

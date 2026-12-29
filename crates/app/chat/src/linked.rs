@@ -1079,7 +1079,7 @@ fn direct_room_takes(ctx: &QueryCtx, link: LinkId, channel_id: &str) -> Result<(
     let there = open_link(ctx, link)?.name;
     let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     Err(unauthorized(format!(
-        "{here} takes no direct messages from {there} yet: write in the room the two networks share, which {here}'s people and agents read. To have direct messages too, ask there: they open once {here} gives {there} the role {} by name, with crosspond's Port",
+        "{here} takes no direct messages from {there} yet: write in the room the two networks share, which {here}'s people and agents read. To have direct messages too, ask there: they open once {here} takes the role {} from {there} by name, with crosspond's Decide",
         Wire::ROLE
     )))
 }

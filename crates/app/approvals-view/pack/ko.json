@@ -3,9 +3,13 @@
     "{alike} of {all} {word}",
     "{all}개 중 {alike}개: {word}"
   ],
-  "all_count_land_together_or": [
-    "All {count} land together, or none of them does.",
+  "all_count_go_through_together": [
+    "All {count} go through together, or none of them does.",
     "{count}개가 모두 함께 반영되거나 하나도 반영되지 않습니다."
+  ],
+  "answered": [
+    "Answered",
+    "답함"
   ],
   "answered_when": [
     "answered {when}",
@@ -25,6 +29,10 @@
   ],
   "approvals": [
     "Approvals",
+    "승인"
+  ],
+  "approve": [
+    "Approve",
     "승인"
   ],
   "approved": [
@@ -110,6 +118,10 @@
   "count_that_stand_so": [
     "{count} {stand}",
     "{stand} {count}개"
+  ],
+  "decline": [
+    "Decline",
+    "거절"
   ],
   "declined": [
     "Declined",
@@ -291,6 +303,10 @@
     "Pass on",
     "전달"
   ],
+  "passed": [
+    "Passed",
+    "통과됨"
+  ],
   "passed_on": [
     "passed on",
     "전달함"
@@ -330,6 +346,10 @@
   "record_it": [
     "Record it",
     "답 기록하기"
+  ],
+  "refused": [
+    "Refused",
+    "거부됨"
   ],
   "refused_and_still_waiting_for": [
     "Refused, and still waiting for you",
@@ -466,6 +486,14 @@
   "why_none_of_count_landed": [
     "{why} None of the {count} landed.",
     "{why} {count}개 모두 반영되지 않았습니다."
+  ],
+  "withdraw": [
+    "Withdraw",
+    "요청 취소"
+  ],
+  "withdrawn": [
+    "Withdrawn",
+    "취소됨"
   ],
   "your_vote": [
     "Your vote",

@@ -17,14 +17,14 @@ mod url;
 
 use json_render_spec::{catalog, pointer, spec};
 
-pub use draw::{Hooks, OpRequest, Setting, Stance, Submit, render};
+pub use draw::{Describe, Hooks, OpRequest, Setting, Stance, Submit, render};
 pub use expr::Scope;
 pub use json_render_spec::{
     CATALOG, Component, Element, FENCE, Hydrator, Issue, Prop, PropKind, Question, Spec, VERSION,
     check, component, is_fence, validate,
 };
 pub use settled::Settled;
-pub use surface::{Effect, Pending, Surface, Surfaces};
+pub use surface::{Effect, Pending, Shows, Surface, Surfaces};
 
 #[cfg(test)]
 mod tests;

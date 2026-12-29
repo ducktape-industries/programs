@@ -1,8 +1,11 @@
 //! The checks an op passes before it writes. Each refuses with the reason a
 //! view can act on (`program::refuse`); none writes.
-use ::program::{Error, Origin, QueryCtx, invalid, unauthorized};
+use ::program::{AccountNumber, Error, Origin, Principal, QueryCtx, invalid, unauthorized};
 
-use crate::{ChannelRow, is_direct};
+use resource_trait::Removal;
+
+use crate::state::room;
+use crate::{ChannelRow, Op, is_direct};
 
 pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
     if id.is_empty() {
@@ -16,6 +19,31 @@ pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
         )));
     }
     Ok(())
+}
+
+/// A room is never deleted: its owner archives it, and what was said there stays to be read.
+pub(crate) fn removal(
+    ctx: &QueryCtx,
+    tail: &[String],
+    by: AccountNumber,
+) -> Result<Option<Removal>, Error> {
+    let [channel_id] = tail else {
+        return Ok(None);
+    };
+    let Some(row) = room(ctx, channel_id)? else {
+        return Ok(None);
+    };
+    if row.archived || is_direct(channel_id) {
+        return Ok(None);
+    }
+    let archived = Op::SetChannelArchived {
+        channel_id: channel_id.clone(),
+        archived: true,
+    };
+    Ok((row.owner == Principal::Account(by)).then(|| Removal {
+        op: abi::encode(&archived),
+        is_gone: false,
+    }))
 }
 
 pub(crate) fn seats_by_anyone(channel: &ChannelRow, member: bool) -> bool {

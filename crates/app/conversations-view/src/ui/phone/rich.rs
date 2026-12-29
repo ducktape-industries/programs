@@ -150,6 +150,7 @@ fn piece_view(
                 source: Source::Read,
                 stance: full::stance(chat),
                 written: whose.written,
+                asks_its_reader: true,
                 code: code_panel(chat, place, lang, text, cx, theme, ladder),
             };
             chat.fences.draw(fence, ladder, theme, cx)

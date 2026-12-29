@@ -1,6 +1,6 @@
 //! What egress does for the other programs of its network: the `egress` trait, by which they send a
-//! request to the world outside, and the `pending` trait, by which they wait for one again or stop
-//! it.
+//! request to the world outside and learn where a named service is reached, and the `pending` trait,
+//! by which they wait for one again or stop it.
 use std::future::Future;
 
 use ::program::{Ctx, Error, QueryCtx, invalid};
@@ -8,7 +8,7 @@ use halo_queue::Delivery;
 use pending_trait::Pending;
 
 use crate::program::Egress;
-use crate::rules::{request, withdraw};
+use crate::rules::{endpoint, request, withdraw};
 use crate::{Op, Request};
 
 impl egress_trait::Egress for Egress {
@@ -31,6 +31,10 @@ impl egress_trait::Egress for Egress {
             };
             request(&ctx, sent, delivery, None).await
         }
+    }
+
+    fn base(ctx: &QueryCtx, service: &str) -> Result<Option<String>, Error> {
+        Ok(endpoint(ctx, service)?.and_then(|endpoint| endpoint.base))
     }
 }
 

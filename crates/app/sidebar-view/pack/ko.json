@@ -63,6 +63,14 @@
     "Bringing your Desk here…",
     "데스크를 이 기기로 가져오는 중…"
   ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cancelled_tasks": [
+    "{count, plural, one {Cancelled: # unfinished task.} other {Cancelled: # unfinished tasks.}}",
+    "취소되는 할 일: {count}개. 아직 끝나지 않은 것만 취소됩니다."
+  ],
   "change_its_group": [
     "Change its group",
     "그룹 바꾸기"
@@ -75,6 +83,14 @@
     "Clear",
     "목록에서 빼기"
   ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "closed_channels": [
+    "{count, plural, one {Closed: # channel.} other {Closed: # channels.}} Nobody can write there, and agents hear nothing there. To open one again, ask an agent and approve the request it sends you.",
+    "닫히는 채널: {count}개. 아무도 글을 쓸 수 없고 에이전트도 듣지 않습니다. 다시 열고 싶으면 에이전트에게 말하고, 에이전트가 보내는 요청을 승인하세요."
+  ],
   "decline": [
     "Decline",
     "거절"
@@ -83,9 +99,29 @@
     "Delete",
     "지우기"
   ],
+  "delete_everything_in_it": [
+    "Delete everything in it",
+    "안에 있는 것까지 지우기"
+  ],
   "delete_keep_its_rows": [
     "Delete, keep its rows",
     "지우고 항목은 남기기"
+  ],
+  "delete_the_folder_name": [
+    "Delete the folder {name}?",
+    "{name} 폴더를 지울까요?"
+  ],
+  "delete_the_folder_only": [
+    "Delete the folder only",
+    "폴더만 지우기"
+  ],
+  "deleted_in_app": [
+    "{count, plural, one {Deleted: # item} other {Deleted: # items}} in {app}.",
+    "지워지는 것: {app} 앱에서 만든 것 {count}개."
+  ],
+  "deleted_pages": [
+    "{count, plural, one {Deleted: # page. You can bring it back from Deleted pages.} other {Deleted: # pages. You can bring them back from Deleted pages.}}",
+    "지워지는 페이지: {count}개. ‘지운 페이지’에서 되살릴 수 있습니다."
   ],
   "describe": [
     "Describe",
@@ -110,6 +146,10 @@
   "done": [
     "Done",
     "완료"
+  ],
+  "ended_in_app": [
+    "{count, plural, one {Ended: # item} other {Ended: # items}} in {app}.",
+    "끝나는 것: {app} 앱에서 만든 것 {count}개."
   ],
   "files_on_this_network_is": [
     "Files on this network is missing or too old to share it with your other devices. Get the newest one in Software.",
@@ -159,6 +199,10 @@
     "How should it be tidied?",
     "어떻게 정리할까요?"
   ],
+  "if_you_delete_everything": [
+    "If you delete everything in it:",
+    "안에 있는 것까지 지우면 이렇게 됩니다."
+  ],
   "in_folder": [
     "in {folder}",
     "{folder} 안"
@@ -191,6 +235,10 @@
     "Move down",
     "아래로 옮기기"
   ],
+  "move_it_to_another_first": [
+    "Move it to another Personal Workspace first, then delete this one.",
+    "먼저 다른 개인 작업 공간으로 옮긴 다음 이 작업 공간을 지우세요."
+  ],
   "move_out_readable_by_others": [
     "Move out, readable by others",
     "밖으로 옮기기 (다른 사람도 읽기 가능)"
@@ -210,6 +258,10 @@
   "name": [
     "Name",
     "이름"
+  ],
+  "name_cant_go_with_the_workspace": [
+    "{name} can’t be deleted together with the workspace. Without the workspace it would move to Ungrouped, where everyone can see it. Nothing has moved, and it is still private.",
+    "작업 공간과 함께 지울 수 없는 것이 있습니다: {name}. 작업 공간이 없어지면 ‘분류 없음’으로 옮겨져 모두에게 보이게 됩니다. 아직 옮겨진 것은 없고, 지금도 나만 볼 수 있습니다."
   ],
   "name_options": [
     "{name} options",
@@ -451,6 +503,14 @@
     "That row is no longer on Desk.",
     "그 항목은 이제 데스크에 없습니다."
   ],
+  "the_folders_go": [
+    "The folders inside it are deleted too.",
+    "안에 있는 폴더도 함께 지워집니다."
+  ],
+  "the_folders_go_with_either": [
+    "The folders inside it are deleted too, with either delete button. What they hold is treated like everything else here.",
+    "안에 있는 폴더는 어느 쪽으로 지워도 함께 지워집니다. 그 안에 들어 있던 것은 아래와 똑같이 됩니다."
+  ],
   "there_is_no_agent_you": [
     "There is no agent you can ask",
     "요청할 에이전트가 없습니다"
@@ -543,6 +603,14 @@
     "What goes in this folder",
     "이 폴더의 용도"
   ],
+  "what_is_in_it_goes_to_the_top_of": [
+    "If you delete the folder only, the pages, tasks, channels and anything else in it move to the top of {workspace} and stay private.",
+    "폴더만 지우면 페이지, 할 일, 채널 등 안에 있던 것은 {workspace} 맨 위로 옮겨지고, 계속 나만 볼 수 있습니다."
+  ],
+  "what_is_in_it_goes_to_ungrouped": [
+    "If you delete the folder only, the pages, tasks, channels and anything else in it move to Ungrouped.",
+    "폴더만 지우면 페이지, 할 일, 채널 등 안에 있던 것은 ‘분류 없음’으로 옮겨집니다."
+  ],
   "what_is_new_shows_here": [
     "What is new shows here until you read it.",
     "새 항목은 읽을 때까지 여기에 표시됩니다."
@@ -554,6 +622,14 @@
   "what_program_lists_doesnt_read": [
     "What {program} lists doesn’t read.",
     "{program} 목록을 읽지 못했습니다."
+  ],
+  "what_stays_goes_to_the_top_of": [
+    "Not deleted: anything not listed above, such as what other people made. It moves to the top of {workspace}.",
+    "위에 적히지 않은 것은 다른 사람이 만든 것을 포함해 지워지지 않고 {workspace} 맨 위로 옮겨집니다."
+  ],
+  "what_stays_goes_to_ungrouped": [
+    "Not deleted: anything not listed above, such as what other people made. It moves to Ungrouped.",
+    "위에 적히지 않은 것은 다른 사람이 만든 것을 포함해 지워지지 않고 ‘분류 없음’으로 옮겨집니다."
   ],
   "what_this_network_says_of": [
     "What this network says of where reports go names no conversation on it.",
@@ -590,6 +666,10 @@
   "you_answered_it": [
     "You answered “{it}”",
     "“{it}”라고 답했습니다"
+  ],
+  "you_cant_delete_name_yet": [
+    "You can’t delete {name} yet",
+    "{name} 작업 공간은 아직 지울 수 없습니다"
   ],
   "your_desk_didnt_sync": [
     "Your Desk didn't sync",

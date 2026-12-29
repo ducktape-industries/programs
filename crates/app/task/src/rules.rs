@@ -3,6 +3,7 @@
 //! conversation.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, wrong_state};
 use abi::open::{Later, Open};
+use resource_trait::Removal;
 use store::ends::{Said, WaitEnd};
 use store::standings::{On, Stage, Standing};
 
@@ -293,6 +294,35 @@ pub(crate) fn set_now(ctx: &ExecCtx, id: TaskId, now: String) -> Result<(), Erro
     step(ctx, &mut task, at, what.clone());
     kept(ctx, &task, at, &what)?;
     Ok(())
+}
+
+/// Any account may cancel any task, but only whoever opened one takes it away with what it sits in:
+/// others work at theirs.
+pub(crate) fn removal(
+    ctx: &QueryCtx,
+    tail: &[String],
+    by: AccountNumber,
+) -> Result<Option<Removal>, Error> {
+    let [task] = tail else {
+        return Ok(None);
+    };
+    let Ok(task) = task.parse::<TaskId>() else {
+        return Ok(None);
+    };
+    let Some(row) = TASKS.get(ctx, &task)? else {
+        return Ok(None);
+    };
+    if !crate::kept::tells_its_readers(ctx, task)? || row.status.is_finished() {
+        return Ok(None);
+    }
+    let cancelled = crate::Op::SetStatus {
+        task,
+        status: Status::Cancelled,
+    };
+    Ok((row.created.by == by).then(|| Removal {
+        op: abi::encode(&cancelled),
+        is_gone: false,
+    }))
 }
 
 pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<(), Error> {

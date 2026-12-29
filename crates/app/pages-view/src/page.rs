@@ -412,7 +412,7 @@ impl Pages {
         cx.notify();
     }
 
-    fn lets_go_of(&mut self, page: PageId, cx: &mut Context<Self>) {
+    pub(crate) fn lets_go_of(&mut self, page: PageId, cx: &mut Context<Self>) {
         let is_open = self.shown_page() == Some(page);
         self.forget(page);
         self.stand_pages(cx);

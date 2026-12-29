@@ -116,6 +116,9 @@ pub struct Listing {
     pub cursor_pin: Option<u64>,
 }
 
+/// The part a page of [`Listing::each`] goes on in, and where in it.
+type GoesOn<K> = (K, Option<Vec<u8>>);
+
 impl Listing {
     pub fn limit(&self) -> u64 {
         self.limit
@@ -210,12 +213,7 @@ impl Listing {
         K: BorshSerialize + BorshDeserialize + PartialOrd,
         P: Page,
     {
-        let resumed: Option<(K, Option<Vec<u8>>)> = match &self.after {
-            Some(after) => {
-                Some(abi::decode(after).map_err(|_| invalid("a page cursor does not decode"))?)
-            }
-            None => None,
-        };
+        let resumed = self.resumed_in::<K>()?;
         let mut items = Vec::new();
         for (at, part) in parts {
             let after = match &resumed {
@@ -235,6 +233,37 @@ impl Listing {
             }
         }
         Ok(self.page(items, None))
+    }
+
+    /// [`Self::each`] over the rows of a table, of which there may be more than a page reads: `parts`
+    /// answers the ones from a key on, that one included, and no more of them than it is told.
+    pub fn each_from<S, P>(
+        &self,
+        parts: impl FnOnce(Option<Vec<u8>>, u64) -> Result<Vec<(Vec<u8>, S)>, Error>,
+        read: impl FnMut(&Vec<u8>, S, &PageRequest) -> Result<P, Error>,
+    ) -> Result<PageResponse<P::Row>, Error>
+    where
+        P: Page,
+    {
+        let from = self.resumed_in::<Vec<u8>>()?.map(|(from, _)| from);
+        let mut parts = parts(from, self.limit.saturating_add(1))?;
+        let a_page = parts.len().min(self.limit as usize);
+        let past_it = parts.split_off(a_page).into_iter().next();
+        let page = self.each(parts, read)?;
+        Ok(match (&page.next, past_it) {
+            (None, Some((at, _))) => {
+                self.page(page.items, Some(abi::encode(&(at, None::<Vec<u8>>))))
+            }
+            _ => page,
+        })
+    }
+
+    fn resumed_in<K: BorshDeserialize>(&self) -> Result<Option<GoesOn<K>>, Error> {
+        let resumed = self
+            .after
+            .as_ref()
+            .map(|after| abi::decode(after).map_err(|_| invalid("a page cursor does not decode")));
+        resumed.transpose()
     }
 
     /// A page of an in-memory list: the cursor's position is the big-endian
@@ -550,6 +579,39 @@ mod tests {
         let read = listing(&PageRequest::resume(Some(bad), 2))
             .each(kept, |_, rows, page| listing(page).slice(&rows));
         assert!(read.is_err());
+    }
+
+    #[test]
+    fn the_rows_of_a_table_page_as_one_and_no_more_of_them_are_read_than_a_page_holds() {
+        let kept: [(u8, Vec<u32>); 6] = [
+            (1, vec![10]),
+            (2, vec![20, 21, 22]),
+            (3, vec![]),
+            (4, vec![]),
+            (5, vec![50]),
+            (6, vec![60]),
+        ];
+        for limit in 1..=7 {
+            let mut read = Vec::new();
+            let mut after = None;
+            loop {
+                let parts = |from: Option<Vec<u8>>, most: u64| {
+                    let rows = kept.iter().map(|(at, rows)| (vec![*at], rows.clone()));
+                    let from_there = rows.filter(|(at, _)| Some(at) >= from.as_ref());
+                    Ok(from_there.take(most as usize).collect())
+                };
+                let page = listing(&PageRequest::resume(after, limit))
+                    .each_from(parts, |_, rows, page| listing(page).slice(&rows))
+                    .unwrap();
+                assert!(page.items.len() as u64 <= limit);
+                read.extend(page.items);
+                after = page.next;
+                if after.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(read, [10, 20, 21, 22, 50, 60], "{limit} a page");
+        }
     }
 
     #[test]

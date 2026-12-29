@@ -10,6 +10,7 @@ mod seen;
 mod send;
 #[cfg(test)]
 mod tests;
+mod through;
 
 use abi::open::Open;
 use abi::role::halo::Capability;
@@ -20,7 +21,9 @@ use devices::{DEVICES, ORDER};
 pub use halo::PushHalo;
 use program::requires::{Halo, OnAComputer, Requires};
 use program::tools::Tools;
-use program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use program::{
+    AccountNumber, Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx,
+};
 pub use push_contract::*;
 use store::{Item, Map};
 
@@ -80,6 +83,7 @@ impl Program for Push {
         cards::MOVED.table(),
         seen::SEEN.table(),
         seen::WAITED.table(),
+        through::ASKED.table(),
     ];
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
@@ -120,6 +124,8 @@ impl Program for Push {
             }
             Query::SeenTo { account, key } => Reply::SeenTo(devices::seen_to(ctx, account, &key)?),
             Query::Says { change } => Reply::Says(says::says(ctx, change)?),
+            Query::RouteAsked => Reply::RouteAsked(through::ASKED.get(ctx)?.map(Open::from)),
+            Query::Waking => Reply::Waking(waking(ctx)?.map(Open::from)),
         })
     }
 }
@@ -128,7 +134,11 @@ impl Awaiting for Push {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         halo_contract::signed_by_an_account_or_node(&ctx)?;
         match op {
-            Op::Delegated { key } => delegated(&ctx, key),
+            Op::Delegated { key } => {
+                delegated(&ctx, key)?;
+                ctx.set_return_data(abi::encode(&through::relay_to_say(&ctx)));
+                Ok(())
+            }
             Op::Unregister => devices::unregister(&ctx),
             Op::SendBatch {
                 signed,
@@ -146,7 +156,7 @@ impl Awaiting for Push {
             Op::LowerCard { address } => cards::lower(&ctx, &address),
             Op::Announced(activity) => {
                 subscriber_trait::handed(&ctx)?;
-                cards::announced(&ctx, activity)
+                heard(&ctx, activity).await
             }
             Op::DropCards { cards } => cards::dropped(&ctx, &cards),
             Op::DropDevices { devices } => devices::dropped(&ctx, &devices),
@@ -154,8 +164,15 @@ impl Awaiting for Push {
             Op::DropSeen { seen } => seen::taken_in(&ctx, &seen),
             Op::Wait { waits } => seen::wait(&ctx, waits),
             Op::Waited { waits } => seen::waited(&ctx, &waits),
+            Op::RouteThrough { network, key } => through::route_through(&ctx, network, key).await,
+            Op::RelaySaid { delivery } => through::relay_said(&ctx, delivery).await,
         }
     }
+}
+
+async fn heard(ctx: &Ctx, activity: subscriber_trait::Announcement) -> Result<(), Error> {
+    through::heard(ctx, &activity).await?;
+    cards::announced(ctx, activity)
 }
 
 fn linked(ctx: &QueryCtx, link: LinkId) -> Result<Option<End>, Error> {
@@ -199,6 +216,26 @@ fn outbound(ctx: &QueryCtx) -> Result<Option<Authority>, Error> {
     }))
 }
 
+fn waking(ctx: &QueryCtx) -> Result<Option<Waking>, Error> {
+    use halo_contract::{Query, Reply};
+    let Some(Authority { key, path }) = outbound(ctx)? else {
+        return Ok(None);
+    };
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let its_slot = Query::SlotOf {
+        program: ctx.env().program.to_string(),
+        node: key.to_vec(),
+    };
+    let through = match path {
+        Path::Local { .. } => None,
+        Path::Linked { relay, .. } => Some(relay.network),
+    };
+    match ctx.query::<Query, Reply>(&halo, &its_slot)? {
+        Reply::SlotOf(slot) => Ok(slot.map(|_| Waking { key, through })),
+        other => Err(program::unexpected_reply(&halo, "SlotOf", &other)),
+    }
+}
+
 fn sender(ctx: &QueryCtx, link: Option<LinkId>) -> Result<Option<Authority>, Error> {
     let Some(link) = link else {
         return Ok(ROUTED
@@ -233,52 +270,79 @@ struct Change {
     grant: Option<(LinkId, Key)>,
 }
 
-fn delegation(ctx: &ExecCtx, route: Option<&Routed>) -> Result<Change, Error> {
-    programs_contract::by_the_vote_or_the_names_holder(ctx, "set the push sender")?;
-    let previous = match ROUTED.get(ctx)? {
+fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
+    use identity_contract::{Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let program = ctx.env().program.clone();
+    match ctx.query::<Query, Reply>(&identity, &Query::OfProgram { program })? {
+        Reply::Number(Some(account)) => Ok(account),
+        other => Err(program::unexpected_reply(&identity, "OfProgram", &other)),
+    }
+}
+
+fn may_set_route(ctx: &ExecCtx) -> Result<(), Error> {
+    programs_contract::by_the_vote_or_the_names_holder(ctx, "set the push sender")
+}
+
+fn former_link(ctx: &QueryCtx) -> Result<Option<LinkId>, Error> {
+    Ok(match ROUTED.get(ctx)? {
         Some(old) => old.link,
         None => ROUTE.get(ctx)?.and_then(|old| old.link),
-    };
+    })
+}
+
+fn delegation(ctx: &QueryCtx, route: Option<&Routed>) -> Result<Change, Error> {
     let next = route.and_then(|new| new.link);
-    let revoke = previous.filter(|old| Some(*old) != next);
+    let revoke = former_link(ctx)?.filter(|old| Some(*old) != next);
     let grant = next.zip(route.map(|new| new.key));
     Ok(Change { revoke, grant })
 }
 
-fn packet(ctx: &ExecCtx, to: LinkId, key: Option<Key>) -> Result<Packet, Error> {
-    Ok(Packet {
+fn packet(to: LinkId, key: Option<Key>, account: AccountNumber) -> Packet {
+    Packet {
         to,
         role: ROLE.into(),
         op: abi::encode(&Op::Delegated { key }),
-        account: ctx.sender_account()?,
+        account,
         told: None,
         about: Vec::new(),
-    })
+    }
 }
 
 async fn send(ctx: &Ctx, to: LinkId, key: Option<Key>) -> Result<u64, Error> {
-    crosspond_trait::sent(ctx, packet(ctx, to, key)?).await
+    crosspond_trait::sent(ctx, packet(to, key, own_account(ctx)?)).await
 }
 
-async fn set(ctx: &Ctx, route: Option<Routed>) -> Result<(), Error> {
-    let change = delegation(ctx, route.as_ref())?;
-    let revocation = match change.revoke {
+/// Tells the peer of a link the route left that the key holds no longer.
+async fn revoked(ctx: &Ctx, left: Option<LinkId>) -> Result<Option<Revocation>, Error> {
+    Ok(match left {
         Some(link) if linked(ctx, link)?.is_some() => Some(Revocation::Sent {
             link,
             seq: send(ctx, link, None).await?,
         }),
         Some(link) => Some(Revocation::Disconnected { link }),
         None => None,
-    };
-    let grant = match change.grant {
+    })
+}
+
+fn keep(ctx: &ExecCtx, route: Option<&Routed>) {
+    match route {
+        Some(route) => ROUTED.put(ctx, route),
+        None => ROUTED.remove(ctx),
+    }
+    ROUTE.remove(ctx);
+}
+
+async fn set(ctx: &Ctx, route: Option<Routed>) -> Result<(), Error> {
+    may_set_route(ctx)?;
+    let Change { revoke, grant } = delegation(ctx, route.as_ref())?;
+    through::forget(ctx, grant.map(|(link, _)| link)).await?;
+    let revocation = revoked(ctx, revoke).await?;
+    let grant = match grant {
         Some((to, key)) => Some(send(ctx, to, Some(key)).await?),
         None => None,
     };
     ctx.set_return_data(abi::encode(&Update { revocation, grant }));
-    match route {
-        Some(route) => ROUTED.put(ctx, &route),
-        None => ROUTED.remove(ctx),
-    }
-    ROUTE.remove(ctx);
+    keep(ctx, route.as_ref());
     Ok(())
 }

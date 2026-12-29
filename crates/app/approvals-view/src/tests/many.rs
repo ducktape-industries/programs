@@ -368,7 +368,7 @@ fn a_request_of_several_ops_is_never_gathered_with_a_like_one() {
     press(&mut cx, "approval-tick-3");
     let texts = cx.texts();
     assert!(
-        cx.has_text("All 2 land together, or none of them does."),
+        cx.has_text("All 2 go through together, or none of them does."),
         "{texts:?}"
     );
     assert!(cx.has_text("Archive a room"), "{texts:?}");

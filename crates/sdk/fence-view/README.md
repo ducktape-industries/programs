@@ -28,6 +28,8 @@ which a screen asks what its `queries` name.
   json-render's: `Boxed`, or `Ruled` where a picture only read, a screen or a diagram, stands between
   two rules and on no ground. `written` is when the block was written, where the view knows it
   of the block and not of its page: a screen that asks says it beside a value nothing answered.
+  `asks_its_reader` is true in a message, whose reader may reject what a screen's button would send,
+  and false in a document, which asks nobody.
   `fences.read(key, ..)` draws one only read, `Boxed`, with `markdown`'s code and Copy.
 
 ## A block and its places

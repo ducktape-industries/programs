@@ -18,6 +18,8 @@ use crate::{Pages, offer, present, sections, sight, store};
 #[derive(Default)]
 pub(crate) struct OpenPage {
     pub(crate) said: Option<String>,
+    /// Asks, once the page is gone, whether its reader deleted it.
+    pub(crate) went: Option<Task<()>>,
     pub(crate) present: present::Present,
     pub(crate) working: Reread<Vec<harness_contract::Mark>>,
     pub(crate) turns: working_view::Turns,

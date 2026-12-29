@@ -243,9 +243,9 @@
     "Sending…",
     "보내는 중…"
   ],
-  "sends_this_op_to_program": [
-    "Sends this op to {program} as you.",
-    "이 작업을 내 이름으로 {program}에 보냅니다."
+  "sent": [
+    "Sent",
+    "보냄"
   ],
   "sent_to_program": [
     "Sent to {program}.",
@@ -258,6 +258,10 @@
   "tabs": [
     "Tabs",
     "탭"
+  ],
+  "this_is_sent_in_your_name": [
+    "This is sent to {program} in your name.",
+    "이 작업을 내 이름으로 {program}에 보냅니다."
   ],
   "this_view_sends_no_ops": [
     "This view sends no ops.",

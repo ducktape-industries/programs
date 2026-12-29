@@ -221,7 +221,9 @@ comes from its start to its end.
 
 ## What a verb sends
 
-`send.rs` is the one place that sends. The reader's own app signs.
+`send.rs` is the one place that sends. The reader's own app signs. approvals names its answers and how
+a request ended in English, by the constants of its contract; `words.rs` says them in the reader's
+language and leaves any other program's words as they were written.
 
 - Approve of one op or vote is two `LinkOp`s, the op and `Ran { n }`. They go as one bulk, so the
   op never applies with the request left open. The kernel refuses a bulk holding an op that waits

@@ -12,6 +12,7 @@ impl Subscriber for Push {
         ctx: &Ctx,
         activity: Announcement,
     ) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(crate::cards::announced(ctx, activity))
+        let ctx = ctx.clone();
+        async move { crate::heard(&ctx, activity).await }
     }
 }

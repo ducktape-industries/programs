@@ -226,11 +226,11 @@ pub(crate) fn notices_cut(
 }
 
 pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
-    let top_level_author = match (row.thread, &row.author) {
-        (None, Principal::Account(account)) => Some(*account),
+    let wrote_in_the_timeline = match (row.thread, &row.author, row.notice()) {
+        (None, Principal::Account(account), None) => Some(*account),
         _ => None,
     };
-    if let Some(account) = top_level_author {
+    if let Some(account) = wrote_in_the_timeline {
         crate::order::note_posted_in(ctx, account, &crate::state::seq_key(&row.root_key));
     }
     crate::discussion::note(ctx, row)

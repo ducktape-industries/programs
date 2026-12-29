@@ -220,7 +220,7 @@ impl Agents {
         let Some(&(name, chief)) = made.first() else {
             return;
         };
-        let greeting = starting_team::first_greeting(chief, founder);
+        let greeting = starting_team::first_greeting(chief, founder, None);
         let host = cx.host();
         let told =
             async move { sends::op::<conversations_contract::Contract>(&host, greeting).await };

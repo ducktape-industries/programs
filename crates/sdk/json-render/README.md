@@ -138,7 +138,10 @@ out, so it is said where it is written. A link beside what reads an answer opens
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the
   host view sends an approved op through `Hooks::submit`. The actions listed after one that waits
   run once it is approved. Each `watch` that fires runs its own list, so one that waits holds back
-  no other. `onSuccess` and `onError` take a step or an ordered list of steps, each a `set` (state
+  no other. The card says the op's program and, in that program's own words, what the op does
+  (`program.describe`), and holds the op as it is written behind What is sent; where nothing puts it
+  into words it stands there as written. A title and a message are the spec writer's, so they never
+  stand for either. `onSuccess` and `onError` take a step or an ordered list of steps, each a `set` (state
   writes) or an action: a built-in action's `onSuccess` runs right after it, and an `op`'s
   `onSuccess` or `onError` once it is known how it ended (`Surface::ended`).
   An `op` settles by what it sends (its program and resolved op), not by where its button sits:
@@ -147,8 +150,10 @@ out, so it is said where it is written. A link beside what reads an answer opens
   rejected, instead of offering it again. Only an op known not to have run (refused, never sent, or
   sent and taken by no block) is offered again. One of which nobody can say whether it ran shows Not
   confirmed, runs neither follow-up and is not offered again, since a second press might run it
-  twice. Such a button sits at the right with a Reject beside it, which settles the op Cancelled
-  without asking (`Surface::reject`).
+  twice. Where the place it stands in asks its reader (`Setting::asks_its_reader`), as a message does,
+  such a button sits at the right with a Reject beside it, which settles the op Cancelled without
+  asking (`Surface::reject`). A page and a file ask nobody: there it stands alone, a
+  cancelled card offers it again, and one that ran reads Sent.
 - `watch` runs its actions when a watched state path changes.
 - Form checks: json-render's built-in check functions, shown under a field once it is touched
   (on change, or for `blur` fields on Enter or `validateForm`); `email` and `url` ignore the
@@ -162,8 +167,9 @@ out, so it is said where it is written. A link beside what reads an answer opens
 ## Sending ops
 
 `Surfaces::draw` draws a spec whose approved ops are sent as the reader: `send.rs` reads the
-program's interface from its live code's schema (`view::schema`), writes the op by it, sends it with
-`NamedSubmit`, waits one in doubt out (`Host::ended`), and the screen says how it ended.
+program's interface from its live code's schema (`view::schema`) and writes the op by it, first to
+ask what it does for the card (`view::described`, `Hooks::describe`), and once it is approved to send
+it with `NamedSubmit`, wait one in doubt out (`Host::ended`) and have the screen say how it ended.
 `Surfaces::keep_at(key, cx)` keeps what became of a reader's ops in the view's store on this device,
 under a key of that reader's own, from the moment each is approved, and reads back what is there, so
 a settled op stays so and one whose view closed before its answer came back is Not confirmed; another
@@ -183,8 +189,8 @@ wide as the words round it and on no ground, for a message that takes the whole 
 `Table`'s columns share its width by their longest words; what else has a box keeps its line alone. A
 `BarGraph`'s bars are all of one tone, quieter than the words, and a lying one's thin; a `Metric`'s
 label is a caption. A `gap` counts twice, since space alone holds apart what boxes did.
-`Surfaces::draw_as` takes a `Setting`: the stance, and when the spec's text was written, in
-milliseconds, where the place it stands in knows.
+`Surfaces::draw_as` takes a `Setting`: the stance, when the spec's text was written, in
+milliseconds, where the place it stands in knows, and whether that place asks its reader.
 
 ## The catalog
 
@@ -197,7 +203,8 @@ props in full (`Component::signature`), since json-render's own documents don't.
 shapes upstream's components use: a multiple `ToggleGroup` holds `"a,b"`, an unbound `Radio`
 starts on its first option, a `Link` opens only an address core's `sanitizeUrl` admits (`url.rs`,
 with `duck` beside http, https, mailto and tel; an email address leads to `mailto:` and itself, without the
-subject and words it brings, since the app opens only an empty letter). `Metric` keeps its own `statePath`, `format` and
+subject and words it brings, since the app opens only an empty letter) and looks as a link in the text around the
+screen does. `Metric` keeps its own `statePath`, `format` and
 `detail` beside upstream's `prefix`, `suffix`, `change` and `changeType`. `Icon` takes Lucide's
 PascalCase name and draws the app's Lucide file of that name. A `Rating` draws at most 10 stars
 whatever its `max`, so a number in a spec never sets how many elements a reader's view builds.

@@ -713,7 +713,15 @@ shows as one line at the top:
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
   New for each creatable, made and filed there (by two ops, so what is made stands last at the top until the second lands), then Rename, Describe and Delete; a new or renamed
   folder is named in place, in a field that says what is named and keeps a Personal Workspace's lock beside it,
-  and Escape there drops the name. Any account of this network writes the Workspace; an account of a
+  and Escape there drops the name. Delete (`deleting.rs`) first reads what is in the folder from the
+  hierarchy's `emptying`. Where a person would see nothing in it, it goes at once. Otherwise a
+  popover under its line, or a sheet under a finger, says what is deleted, cancelled or closed, what
+  stays and where that goes, and offers two ways: with everything in it, or the folder alone. Either
+  sends the ops the hierarchy named for it, a page of things to an act, and stops at the first refused.
+  Pages, tasks and channels are worded as their apps word them, and the things of any other app by
+  its name. A Personal Workspace that holds what would still stand without it is not deleted: the
+  question names the thing and offers to open it, since everyone could read it outside.
+  Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
   folder op) shows as one line at the Workspace's top until there was time to read it, it is pressed or the next op is
   sent, and one that holds a name or a description the person wrote, which is nowhere else by then, stays until it is pressed;

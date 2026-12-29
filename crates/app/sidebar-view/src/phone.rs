@@ -17,7 +17,7 @@ use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::apps::glyph;
 use crate::glances::ink;
-use crate::menu::Target;
+use crate::menu::{Over, Target};
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
@@ -148,7 +148,7 @@ impl Sidebar {
         };
         (self.phone.place, self.phone.find, self.phone.pull) = (place, None, Pull::Rests);
         self.apps.puts_on_desk = false;
-        self.over.close_menu_or_ask();
+        self.over.close_menu_or_question();
         self.enter(None, cx);
         if let Some(mode) = place.mode() {
             self.set_mode(mode, cx);
@@ -186,7 +186,8 @@ impl Sidebar {
     }
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_under_a_sheet = self.over.menu().is_some() | self.over.asking().is_some();
+        let is_a_question = self.over.asking().is_some() | self.over.deleting().is_some();
+        let is_under_a_sheet = self.over.menu().is_some() | is_a_question;
         match self.phone.find.is_some() {
             _ if is_under_a_sheet => self.step_out(window, cx),
             true => self.finds(false, window, cx),
@@ -210,9 +211,10 @@ impl Sidebar {
             (None, Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
             (None, Place::Resources, None) => self.phone_resources(theme, ladder, cx),
         };
-        let sheet = match self.phone_menu(theme, ladder, cx) {
-            Some(menu) => Some(menu),
-            None => self.ask_sheet(ladder, theme, cx),
+        let sheet = match self.over {
+            Over::Menu(_) => self.phone_menu(theme, ladder, cx),
+            Over::Deleting(_) => self.delete_sheet(ladder, theme, cx),
+            Over::Asking(_) | Over::Naming(_) | Over::Nothing => self.ask_sheet(ladder, theme, cx),
         };
         let finds = self.phone.find.is_some();
         let steps_back = sheet.is_some() | entered.is_some() | finds;

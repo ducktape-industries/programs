@@ -727,3 +727,33 @@ fn what_is_not_finished_is_listed_newest_first_whatever_its_status_and_to_whom_i
         assert_eq!(titles(ORTHORY), its_keeper_too, "{limit} at a time");
     }
 }
+
+fn taken_away(host: &MockHost, account: u64, tail: &[&str]) -> Option<Op> {
+    let by_the_workspace = MockHost::env(PROGRAM).from_program(WORKSPACE, None);
+    let tail: Vec<String> = tail.iter().map(|part| (*part).to_owned()).collect();
+    let ctx = host.query(with_workspace(by_the_workspace));
+    let removal = <Task as resource_trait::Resources>::removal(&ctx, &tail, account).unwrap()?;
+    assert!(
+        !removal.is_gone,
+        "a cancelled task stands where it is filed"
+    );
+    Some(abi::decode(&removal.op).unwrap())
+}
+
+#[test]
+fn whoever_opened_a_task_ends_it_with_its_folder_and_what_others_opened_goes_on() {
+    let host = host();
+    send(&host, ORTHORY, open(TECH, TECH)).unwrap();
+    send(&host, TECH, open(ORTHORY, ORTHORY)).unwrap();
+    let cancels = |task| Op::SetStatus {
+        task,
+        status: Status::Cancelled,
+    };
+    assert_eq!(taken_away(&host, ORTHORY, &["1"]), Some(cancels(1)));
+    assert_eq!(taken_away(&host, ORTHORY, &["2"]), None);
+    assert_eq!(taken_away(&host, TECH, &["2"]), Some(cancels(2)));
+    send(&host, ORTHORY, cancels(1)).unwrap();
+    for tail in [&["1"][..], &["3"], &["a task"], &["2", "4"], &[]] {
+        assert_eq!(taken_away(&host, ORTHORY, tail), None);
+    }
+}

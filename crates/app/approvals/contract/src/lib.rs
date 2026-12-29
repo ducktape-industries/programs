@@ -18,6 +18,18 @@ pub const APPROVE: &str = "Approve";
 
 pub const DECLINE: &str = "Decline";
 
+pub const WITHDRAW: &str = "Withdraw";
+
+/// The words `LinkStatus` says of a request that takes no more answers.
+pub mod ended {
+    pub const APPROVED: &str = "Approved";
+    pub const DECLINED: &str = "Declined";
+    pub const PASSED: &str = "Passed";
+    pub const REFUSED: &str = "Refused";
+    pub const ANSWERED: &str = "Answered";
+    pub const WITHDRAWN: &str = "Withdrawn";
+}
+
 /// One op of a program, as a request of several ops holds each of them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ProgramOp {

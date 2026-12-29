@@ -7,6 +7,7 @@ use ::program::{
     stale, unauthorized,
 };
 use identity_contract::AsksAccount as _;
+use resource_trait::Removal;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::history::{self, Touched};
@@ -266,6 +267,30 @@ pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<Found, Error> {
     Ok(Found::MadeSo)
 }
 
+pub(crate) fn removal(
+    ctx: &QueryCtx,
+    tail: &[String],
+    by: AccountNumber,
+) -> Result<Option<Removal>, Error> {
+    let [page] = tail else {
+        return Ok(None);
+    };
+    let Ok(page) = page.parse::<PageId>() else {
+        return Ok(None);
+    };
+    let Some(row) = PAGES.get(ctx, &page)? else {
+        return Ok(None);
+    };
+    if !crate::kept::tells_its_readers(ctx, page)? || removed(ctx, &row)? {
+        return Ok(None);
+    }
+    let is_theirs = who_removes(&row) == by;
+    Ok(is_theirs.then(|| Removal {
+        op: abi::encode(&crate::Op::RemovePage { page }),
+        is_gone: true,
+    }))
+}
+
 pub(crate) fn bring_back(ctx: &ExecCtx, page: PageId) -> Result<Found, Error> {
     let sender = ctx.sender_account()?;
     let row = PAGES.get(ctx, &page)?.ok_or_else(|| no_page(page))?;
@@ -287,6 +312,13 @@ pub(crate) fn bring_back(ctx: &ExecCtx, page: PageId) -> Result<Found, Error> {
     }
     ALONE.remove(ctx, &page);
     Ok(Found::MadeSo)
+}
+
+pub(crate) fn removed_by(ctx: &QueryCtx, page: PageId) -> Result<Option<AccountNumber>, Error> {
+    let Some(row) = PAGES.get(ctx, &page)? else {
+        return Ok(None);
+    };
+    Ok(removed(ctx, &row)?.then(|| who_removes(&row)))
 }
 
 pub(crate) fn removed_pages(

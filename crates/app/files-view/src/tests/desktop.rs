@@ -2906,7 +2906,11 @@ fn a_screens_op_is_sent_as_the_reader_once_approved() {
         cx.texts()
     );
     assert!(!cx.has_text("This view sends no ops."));
-    assert!(cx.has_text("Reject"), "the op is offered again");
+    cx.simulate_click("files-screen-/home/dev/pinger.spec.json-send");
+    cx.run_until_parked();
+    let is_offered_again = cx.has_text("Send an op to nothing?");
+    assert!(is_offered_again, "{:?}", cx.texts());
+    assert!(!cx.has_text("Reject"), "a file asks nobody");
 }
 
 #[test]

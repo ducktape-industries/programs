@@ -6,7 +6,11 @@ use crate::tests_kept::{ORTHORY, TECH, ask, beside_a_workspace, orthory_keeps_pa
 use crate::*;
 
 fn page(host: &MockHost, page: PageId, of: (u64, Place), title: &str, text: &str) {
-    let (who, place) = of;
+    page_with(host, page, of, title, (Kind::Paragraph, text));
+}
+
+fn page_with(host: &MockHost, page: PageId, of: (u64, Place), title: &str, block: (Kind, &str)) {
+    let ((who, place), (kind, text)) = (of, block);
     let made = Op::CreatePage {
         page,
         place,
@@ -18,7 +22,7 @@ fn page(host: &MockHost, page: PageId, of: (u64, Place), title: &str, text: &str
         block: 1,
         parent: None,
         after: None,
-        kind: Kind::Paragraph,
+        kind,
         text: text.into(),
         marks: Vec::new(),
     };
@@ -75,6 +79,23 @@ fn every_page_named_so_comes_before_any_that_says_so_in_the_readers_own_and_the_
         assert_eq!(links(&host, TECH, "launch", limit), expected, "{limit}");
     }
     assert!(links(&host, TECH, "->", 20).is_empty());
+}
+
+#[test]
+fn a_page_found_by_what_a_screen_on_it_is_written_in_goes_by_its_title() {
+    let host = beside_a_workspace(orthory_keeps_page_seven);
+    let screen = r#"{"root":{"type":"Text","props":{"text":"the launch"}}}"#;
+    let lang = "json-render".to_owned();
+    let drawn = (Kind::Code { lang }, screen);
+    page_with(&host, 1, (TECH, Place::Shared), "Countdown", drawn);
+    let lang = "json".to_owned();
+    let code = (Kind::Code { lang }, r#""launch": true"#);
+    page_with(&host, 2, (TECH, Place::Shared), "Settings", code);
+    let expected = [
+        row(&["1", "1"], "Countdown", ""),
+        row(&["2", "1"], "\"launch\": true", "Settings"),
+    ];
+    assert_eq!(links(&host, TECH, "launch", 20), expected);
 }
 
 #[test]

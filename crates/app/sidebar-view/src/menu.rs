@@ -1,5 +1,6 @@
 //! What is over the lines, one at a time: the menu a line, a head or a button opened, the name
-//! being written or what Tidy asks, and what each offer of a menu does.
+//! being written, what Tidy asks or what is asked before a folder is deleted, and what each offer
+//! of a menu does.
 use hierarchy_contract::{Filing, Folder, Op, Parent, Spot as Place};
 use view::design::{self, Way};
 use view::methods::{Created, SlotCreate};
@@ -8,6 +9,7 @@ use view::{Point, Task, TextField};
 
 use crate::asking::Ask;
 use crate::carried::Holding;
+use crate::deleting::Deleting;
 use crate::groups;
 use crate::model::{Rows, Writes};
 use crate::resources::{self, Picked};
@@ -21,48 +23,49 @@ pub(crate) enum Over {
     Menu(Menu),
     Naming(Writing),
     Asking(Ask),
+    Deleting(Deleting),
 }
 
 impl Over {
     pub(crate) fn menu(&self) -> Option<&Menu> {
         match self {
             Over::Menu(menu) => Some(menu),
-            Over::Nothing | Over::Naming(_) | Over::Asking(_) => None,
+            Over::Nothing | Over::Naming(_) | Over::Asking(_) | Over::Deleting(_) => None,
         }
     }
 
     pub(crate) fn menu_mut(&mut self) -> Option<&mut Menu> {
         match self {
             Over::Menu(menu) => Some(menu),
-            Over::Nothing | Over::Naming(_) | Over::Asking(_) => None,
+            Over::Nothing | Over::Naming(_) | Over::Asking(_) | Over::Deleting(_) => None,
         }
     }
 
     pub(crate) fn naming(&self) -> Option<&Writing> {
         match self {
             Over::Naming(writing) => Some(writing),
-            Over::Nothing | Over::Menu(_) | Over::Asking(_) => None,
+            Over::Nothing | Over::Menu(_) | Over::Asking(_) | Over::Deleting(_) => None,
         }
     }
 
     fn naming_mut(&mut self) -> Option<&mut Writing> {
         match self {
             Over::Naming(writing) => Some(writing),
-            Over::Nothing | Over::Menu(_) | Over::Asking(_) => None,
+            Over::Nothing | Over::Menu(_) | Over::Asking(_) | Over::Deleting(_) => None,
         }
     }
 
     pub(crate) fn asking(&self) -> Option<&Ask> {
         match self {
             Over::Asking(ask) => Some(ask),
-            Over::Nothing | Over::Menu(_) | Over::Naming(_) => None,
+            Over::Nothing | Over::Menu(_) | Over::Naming(_) | Over::Deleting(_) => None,
         }
     }
 
     pub(crate) fn asking_mut(&mut self) -> Option<&mut Ask> {
         match self {
             Over::Asking(ask) => Some(ask),
-            Over::Nothing | Over::Menu(_) | Over::Naming(_) => None,
+            Over::Nothing | Over::Menu(_) | Over::Naming(_) | Over::Deleting(_) => None,
         }
     }
 
@@ -72,9 +75,27 @@ impl Over {
         }
     }
 
-    pub(crate) fn close_menu_or_ask(&mut self) {
+    pub(crate) fn deleting(&self) -> Option<&Deleting> {
+        match self {
+            Over::Deleting(deleting) => Some(deleting),
+            Over::Nothing | Over::Menu(_) | Over::Naming(_) | Over::Asking(_) => None,
+        }
+    }
+
+    pub(crate) fn close_deleting(&mut self) -> Option<Deleting> {
+        match std::mem::take(self) {
+            Over::Deleting(deleting) => Some(deleting),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    pub(crate) fn close_menu_or_question(&mut self) {
         self.close_menu();
         self.close_ask();
+        self.close_deleting();
     }
 
     pub(crate) fn close_menu(&mut self) -> Option<Menu> {
@@ -305,9 +326,10 @@ impl Sidebar {
     }
 
     pub(crate) fn step_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.over.asking().is_some() {
-            true => self.step_out_of_the_ask(window, cx),
-            false => self.close_menu(window, cx),
+        match self.over {
+            Over::Asking(_) => self.step_out_of_the_ask(window, cx),
+            Over::Deleting(_) => self.leave_the_folder(cx),
+            Over::Nothing | Over::Menu(_) | Over::Naming(_) => self.close_menu(window, cx),
         }
     }
 
@@ -464,7 +486,7 @@ impl Sidebar {
                 self.start_naming(Naming::Describe(folder), said, window, cx);
             }
             (Offer::Delete, Target::Folder(Some(folder))) => {
-                self.send_op(Op::DeleteFolder { folder }, cx);
+                self.delete_folder(folder, cx);
                 self.focus_list(list, window);
             }
             (Offer::Rename, Target::Group(group)) => {

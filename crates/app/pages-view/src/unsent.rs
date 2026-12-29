@@ -818,6 +818,7 @@ impl Pages {
         cx.notify();
         if self.is_open(key) {
             self.open_page.said = None;
+            self.open_page.went = None;
         }
         let waits = (self.held(key)).is_some_and(|doc| doc.saving.why_not().is_some());
         if waits {
@@ -858,9 +859,11 @@ impl Pages {
             (true, false) => doc.refused(why.clone()),
             (false, _) => {}
         }
-        match is_open {
-            true => self.says_of_the_page(why.said().to_owned()),
-            false => self.say_refused(key),
+        let is_gone = why == Saving::Lost(Loss::PageGone);
+        match (is_open, is_unsent) {
+            (true, false) if is_gone => self.open_page_went(key.1, cx),
+            (true, _) => self.says_of_the_page(why.said().to_owned()),
+            (false, _) => self.say_refused(key),
         }
     }
 }

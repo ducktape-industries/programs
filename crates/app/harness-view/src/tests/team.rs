@@ -74,7 +74,7 @@ fn made(cx: &TestAppContext, language: &str) {
     assert_eq!(
         cx.host()
             .requests::<Submit<::conversations::Conversations>>(),
-        [Speech::brought(language).saying(|| starting_team::first_greeting(CHIEF, EDDY))]
+        [Speech::brought(language).saying(|| starting_team::first_greeting(CHIEF, EDDY, None))]
     );
     assert!(cx.find("team-set-up").is_none(), "back at the list");
 }

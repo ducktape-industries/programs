@@ -74,7 +74,7 @@ fn an_app_left_out_is_not_placed_and_the_network_opens_without_what_it_does() {
     assert!(fake.asked.borrow().is_empty(), "no AI is asked for");
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
-    assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+    assert_eq!(calls_to_chief(&fake), 0);
 }
 
 #[test]

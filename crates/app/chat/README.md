@@ -126,8 +126,8 @@ and in no other.
 Someone there writes to a person or an agent here directly only where this network named theirs for it:
 crosspond's `OpenedBy` answers `name` for the link and `crosspond/messaging`. A network that let itself in
 through crosspond's `Door` has the shared room and no more. Its people's first direct message is refused, and
-they read why and what to ask for. To give it to them, whoever decides about links sends crosspond's `Port`
-with that link added. Until then anyone here may still open a direct room with someone there
+they read why and what to ask for. To give it to them, whoever decides about links sends crosspond's `Decide`
+with `take` for that network. Until then anyone here may still open a direct room with someone there
 (`CreateForeignDm`), which takes their answers. A direct room that is open stays so when the name is taken
 off again: identity's `Block` keeps one person out, and closing the link everyone.
 

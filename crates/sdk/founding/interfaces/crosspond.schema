@@ -725,6 +725,73 @@
       }
     ],
     [
+      "Decision",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Take",
+              "Decision__Take"
+            ],
+            [
+              1,
+              "StopTaking",
+              "Decision__StopTaking"
+            ],
+            [
+              2,
+              "Part",
+              "Decision__Part"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Decision__Part",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Decision__StopTaking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Decision__Take",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "welcome",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Discovery",
       {
         "enum": {
@@ -1774,6 +1841,11 @@
               "Op__CloseAll"
             ],
             [
+              69,
+              "Decide",
+              "Op__Decide"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1963,6 +2035,25 @@
               [
                 "approval",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Decide",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "decision",
+                "Decision"
               ]
             ]
           }
@@ -3750,6 +3841,26 @@
       }
     ],
     [
+      "Option<Tie>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Tie"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<TrustPeriod>",
       {
         "enum": {
@@ -4331,6 +4442,16 @@
               47,
               "OpenedBy",
               "Query__OpenedBy"
+            ],
+            [
+              48,
+              "RoleFrom",
+              "Query__RoleFrom"
+            ],
+            [
+              49,
+              "LinkedWith",
+              "Query__LinkedWith"
             ]
           ]
         }
@@ -4621,6 +4742,21 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkedWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
               ]
             ]
           }
@@ -4922,6 +5058,25 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RoleFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "role",
+                "String"
               ]
             ]
           }
@@ -5385,6 +5540,16 @@
               43,
               "OpenedBy",
               "Reply__OpenedBy"
+            ],
+            [
+              44,
+              "RoleFrom",
+              "Reply__RoleFrom"
+            ],
+            [
+              45,
+              "LinkedWith",
+              "Reply__LinkedWith"
             ]
           ]
         }
@@ -5623,6 +5788,18 @@
       }
     ],
     [
+      "Reply__LinkedWith",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Tie>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Links",
       {
         "struct": {
@@ -5852,6 +6029,18 @@
       }
     ],
     [
+      "Reply__RoleFrom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RoleFrom"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Spoken",
       {
         "struct": {
@@ -5967,6 +6156,25 @@
               [
                 "Seek",
                 "Tried"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RoleFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
+                "Option<u64>"
+              ],
+              [
+                "decided",
+                "bool"
               ]
             ]
           }
@@ -6858,6 +7066,10 @@
                 "EveryLink"
               ],
               [
+                "takes/",
+                "Option<Vec<u8>>"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -6914,6 +7126,21 @@
               ],
               [
                 "reported",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tie",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
                 "Option<u64>"
               ]
             ]

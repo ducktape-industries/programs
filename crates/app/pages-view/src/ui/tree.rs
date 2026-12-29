@@ -3,7 +3,8 @@
 //! with the words found marked.
 use std::rc::Rc;
 
-use pages_contract::PageId;
+use json_render_spec::is_fence;
+use pages_contract::{Kind, PageId};
 use view::HighlightStyle;
 use view::design::{self, space};
 use view::prelude::*;
@@ -161,7 +162,9 @@ fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
         background_color: Some(theme.warning_soft),
         ..HighlightStyle::default()
     };
-    let said = hit.block.as_ref().map(|block| {
+    let is_a_screen = |kind: &Kind| matches!(kind, Kind::Code { lang } if is_fence(lang));
+    let read = hit.block.as_ref().filter(|block| !is_a_screen(&block.kind));
+    let said = read.map(|block| {
         let (line, found) = ::words::excerpt(&block.text, terms);
         let marks: Vec<_> = found.into_iter().map(|range| (range, mark)).collect();
         design::one_line(div(), &k.ladder)

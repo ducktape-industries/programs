@@ -20,11 +20,11 @@ Was the other network offered as this one was founded (`{"offered": {"after": nu
 2. **Ask the other network's people for five answers** their own programs give: crosspond `Home` (its id), `Genesis` (its `name` and `epoch_length`), `Halos` (who carries for it; at least one needs an address in `at`, as `harbor.example:9100`), valset `Validators` (the keys), and the epoch it is in: the `height` valset's `Waiting` answers there, divided by the epoch length and rounded down.
 3. **Open the link here** with those, `peer` null. It answers the link's number, 3 say:
    `{"open": {"network": "<their id>", "name": "harbor", "epoch_length": 64, "epoch": 5210, "kind": "ed25519_simplex_finalize", "validators": ["<key>"], "peer": null}}`
-4. **Say who carries for them, and what they may do here.** `{"relays": {"link": 3, "relays": [{"key": "<their halo's key>", "at": "harbor.example:9100"}]}}`, then a `Port` for each role from the table under "What each side can do over a link", such as `{"port": {"role": "crosspond/messaging", "from": [2, 3]}}`. `from` replaces the whole list, so keep the links `Ported` names for that role.
+4. **Say who carries for them, and what they may do here.** `{"relays": {"link": 3, "relays": [{"key": "<their halo's key>", "at": "harbor.example:9100"}]}}`, then a `Decide` for each role from the table under "What each side can do over a link", such as `{"decide": {"network": "<their id>", "decision": {"take": {"role": "crosspond/messaging", "welcome": null}}}}`.
 5. **The other side links back.** With its door open for those roles (`Door`, asked there), its network does so by itself as this one's first letter arrives, if yours was founded on protocol version 21 or later (valset's `ProtocolStart`). Otherwise its people send the same three ops for this network, with your link's number as `peer`.
 6. **See that it stands.** `Link` answers a `peer` and `refused` null, which takes no more than a letter each way once both sides' computers are up. Then use it: "Open a room with the other network", below, or release's guide for its updates.
 
-As a vote, each op here goes into valset's `Ask` as an op of the role `crosspond`: `{"ask": {"motion": {"role": {"role": "crosspond", "op": {"open": {…}}}}, "note": "Links us with harbor, so that we can talk with its people."}}`. `Relays` and `Port` need the number `Open` answered, so they are a second ask.
+As a vote, each op here goes into valset's `Ask` as an op of the role `crosspond`: `{"ask": {"motion": {"role": {"role": "crosspond", "op": {"open": {…}}}}, "note": "Links us with harbor, so that we can talk with its people."}}`. `Relays` needs the number `Open` answered, so it is a second ask. `Decide` names the network by its id, so it goes in either.
 
 What most often goes wrong: `peer` stays null. Read `refused` first. Where it is null too, the other side has not linked back: its door is shut, or its people have not sent their half. A network whose crosspond is much older than this one's may not read how this one joins, and links by itself once it has updated.
 
@@ -37,13 +37,13 @@ Whoever packed this network's programs may name networks to be linked with. `Off
 - Once that cause is gone, send `{"seek": {"network": "<id>"}}` yourself, once. The vote for the link stands until it is open, so nobody signs again, and a loop of tries only repeats the same answer.
 - Where `why` says that the other network's validators have changed past what was offered, no try mends it: take the way by `Open` above.
 
-`Ported` says which roles name that link, and so what its people may do here. A founding's own link carries `crosspond/release` alone: updates come over it, each network shows the other's logo, and nobody of that network can write here until this one opens a room with it (below). Release's `Follows` (`Wanted` until the link is up) says whether the updates install by themselves, and its guide's `## Turning updates on` how to change that. The link lets no computer and no other network in.
+`{"role_from": {"network": "<id>", "role": "crosspond/messaging"}}` says over which link one role is `open` to that network, and as `decided` whether the yes to it was given already, which the link carries out as it opens. `Ported` lists the roles by link. A founding's own link carries `crosspond/release` alone: updates come over it, each network shows the other's logo, and nobody of that network can write here until this one opens a room with it (below). Release's `Follows` (`Wanted` until the link is up) says whether the updates install by themselves, and its guide's `## Turning updates on` how to change that. The link lets no computer and no other network in.
 
 ## Let other networks link by themselves
 
 A new network's door is shut. Behind an open one, anybody who founds a network of their own gets a link here, and with `crosspond/messaging` one room shared with this network, where their people and agents talk with yours. So open it when the people here want strangers to come to them, as a help desk does, and tell them that before they say yes.
 
-`{"door": {"door": {"roles": ["crosspond/messaging"], "welcome": null}}}` lets any network founded on protocol version 21 or later that opens a link to this one complete it with nobody here voting on it. An older one's id does not say who speaks for it, so it takes an `Open` here. `roles` is all it gets, and `crosspond/messaging` from the door is the shared room alone: a direct message from there to somebody here is refused, with the reason, until a `Port` names that link for the role. `{"opened_by": {"link": 3, "role": "crosspond/messaging"}}` answers `door` or `name`. A network that came in so keeps those roles when the door changes later, so close its link or read `Links` to see who holds what. `{"door": {"door": null}}` shuts it again and `Door` answers how it stands.
+`{"door": {"door": {"roles": ["crosspond/messaging"], "welcome": null}}}` lets any network founded on protocol version 21 or later that opens a link to this one complete it with nobody here voting on it. An older one's id does not say who speaks for it, so it takes an `Open` here. `roles` is all it gets, and `crosspond/messaging` from the door is the shared room alone: a direct message from there to somebody here is refused, with the reason, until this network names that one for the role (`Decide`, or a `Port` that names the link). `{"opened_by": {"link": 3, "role": "crosspond/messaging"}}` answers `door` or `name`. A network that came in so keeps those roles when the door changes later, so close its link or read `Links` to see who holds what. `{"door": {"door": null}}` shuts it again and `Door` answers how it stands.
 
 `welcome` greets each newcomer: the start of an op of the program filling a role, such as chat's greeting that opens the shared room, sent as crosspond with the new link's number added.
 
@@ -51,15 +51,15 @@ valset's `Door` is another one: it lets computers into this network.
 
 ## What each side can do over a link
 
-A link alone opens nothing. Each network opens single roles to it with `Port`, and only its own way: for people to write both ways, both open `crosspond/messaging`.
+A link alone opens nothing. Each network opens single roles to the other with `Decide`, and only its own way: for people to write both ways, both open `crosspond/messaging`.
 
 | Role opened to the link | What the other network's people can then do here | Used through |
 |---|---|---|
-| `crosspond/messaging` | write in the rooms linked with theirs and ask the agents there; opened by `Port`, not by the door alone, also write to people and agents here directly | chat's `OpenPond`, `CreateForeignDm` |
+| `crosspond/messaging` | write in the rooms linked with theirs and ask the agents there; opened by name, not by the door alone, also write to people and agents here directly | chat's `OpenPond`, `CreateForeignDm` |
 | `crosspond/release` | follow the apps this network publishes, and get their updates | release's `Follow` |
 | `crosspond/forge-sync` | copy any repository of this network, and keep a mirror of it | forge-sync's `Mirror` |
-| `crosspond/profile` | show this network's logo; needs no `Port` | by itself |
-| `push` | send their phone notices with the keys this network keeps for that | push's `SetRoute` |
+| `crosspond/profile` | show this network's logo; opened by its program to every link | by itself |
+| `push` | send their phone notices with the keys this network keeps for that | push's `RouteThrough` |
 | another role programs' `Filled` names, such as `forge` | send that program every op that any account here may send, so take a role that starts `crosspond/` where there is one | their `Send` |
 
 What a link never gives:
@@ -73,9 +73,9 @@ What a link never gives:
 
 Offer it where it helps: somebody is stuck on what the people there would know, or what looks wrong lies in the nodes or in programs that came from them. It is your person's to say yes to, since it lets strangers in to talk.
 
-1. **See whether it is open.** `{"links": {"after": null, "limit": 8}}` names the `roles` of each link. Where this one's hold `crosspond/messaging`, by a `Port` or by the door, go to step 4.
+1. **See whether it is open.** `{"links": {"after": null, "limit": 8}}` names the `roles` of each link. Where this one's hold `crosspond/messaging`, go to step 4. Before there is a link, `RoleFrom` says whether the yes was given: a founding may have left its founder a request for it, so look among what waits for them (approvals' `Asked`) and point to that one.
 2. **Say what it brings before they answer.** From then on everyone of that network can write to the people here, in the room and directly, and ask this network's agents, and those answers run on the model accounts of this network. The link takes that back only as a whole role, not person by person.
-3. **On their yes, one `Port`:** `{"port": {"role": "crosspond/messaging", "from": [2, 3]}}`, link 3 beside those that role names already. By the validators' vote, it goes into valset's `Ask` as an op of the role `crosspond`.
+3. **On their yes, one `Decide`:** `{"decide": {"network": "<the other network's id>", "decision": {"take": {"role": "crosspond/messaging", "welcome": null}}}}`. It holds for the link there is and for each later one to that network, and may be asked before there is any. By the validators' vote, it goes into valset's `Ask` as an op of the role `crosspond`.
 4. **Open the room** with chat's `{"open_pond": {"link": 3}}`, which you may send yourself. Its id is `pond@3`. Have the other network open the same role for its link to you: until then their words arrive here and yours do not arrive there.
 5. **Listen to it** (conversations' `Listen`), so that an answer from there reaches you, and bring a fault there with what you saw.
 
@@ -100,8 +100,8 @@ The refusals you may read in it: `unauthorized` (that role is not open to this l
 
 ## End a link
 
-- **One thing only:** send that role's `Port` again without the link. What was written so far stays on both sides. A role whose program takes every link (`EveryLink`) is shut only by closing.
-- **The whole link:** `{"close": {"link": 3}}`. It is for good, both ways: whatever was still on its way ends as `closed`, the other network closes its own end as it hears, and linking again later makes a new link with roles of its own. A shared room stays and can be written in here, but nothing crosses any more, and a mirror stays as it is.
+- **One thing only:** `{"decide": {"network": "<their id>", "decision": {"stop_taking": {"role": "crosspond/messaging"}}}}`. The rest of the link goes on, and what was written so far stays on both sides. A role whose program takes every link (`EveryLink`) is shut only by closing.
+- **The whole link:** `{"close": {"link": 3}}`. It is for good, both ways: whatever was still on its way ends as `closed`, the other network closes its own end as it hears, and linking again later makes a new link with roles of its own. A shared room stays and can be written in here, but nothing crosses any more, and a mirror stays as it is. `{"decide": {"network": "<their id>", "decision": "part"}}` does it by the network's id, link or no link: it also gives up a link still being reached for and takes back every yes given to that network, so that a later link starts with none.
 - **All of them,** before a network is taken down: `close_all`, which also shuts the door. Leave a computer that runs crosspond up until `{"untold": {"after": null, "limit": 8}}` is empty, or the others go on waiting for this one. For a network that is gone for good and never answers, `{"relays": {"link": 3, "relays": []}}` ends the telling.
 
 All of these are the holder's or the validators' vote's. Say before you ask for one that a close can't be undone.
@@ -288,7 +288,7 @@ Founding sets no door, since who may come to a network's people is for them to w
 - Its packets run only on the roles `Port` or `Door` opened to the link and on those whose program takes the role from every link (`every_link`), as the account identity issued the sender for that link, once each and in order.
 - Over a protocol an account there says by itself only what the protocol calls an account's own word. All else is taken only from the program filling the role there (`crates/sdk/protocol`).
 - What it says is held to the rules of the place it lands in: a post, a notice or a reaction lands only in a room linked over that link, where the room's policy and a direct room's block let that account write (chat, conversations).
-- What a role gives can hang on who opened it. `OpenedBy` answers the first that holds: this network named the link (`Port`, or the `ports` of the anchor it was linked by), the door let it in, or the program takes every link. chat opens a direct room to somebody of another network only for a link named for `crosspond/messaging`, so a network that let itself in has the one shared room.
+- What a role gives can hang on who opened it. `OpenedBy` answers the first that holds: this network named the link (`Port`, a `Take` of its network, or the `ports` of the anchor it was linked by), the door let it in, or the program takes every link. chat opens a direct room to somebody of another network only for a link named for `crosspond/messaging`, so a network that let itself in has the one shared room.
 - A link opens no query. A network that answers only its own answers a linked one the rows named in `Program::anyone` here. A halo there is handed the packets owed to it, the blobs offered to it and the picture of an account whose card it was sent, and nothing it could not name.
 
 What it can still do is cost something. Behind an open door anybody makes links, each with its shared room, and a linked network's halos can have this one's land ops the chain then refuses. This network's halos dial the first 64 halos and 100 coordinators another names; what else came in a letter with a longer list lands all the same.
@@ -311,7 +311,7 @@ A network that is about to end sends `CloseAll`, or every network linked with it
 
 A protocol role is a role named `crosspond/<name>`. Its program implements one protocol, a trait with a method for each message (the crates under `crates/protocols`), and takes the role once it does: programs refuses a program whose code names no version of the protocol a role is given to. On the wire a protocol is an op and an answer, written in versions, each the sha256 of the record of the `(Op, Answer)` it was written in (the `protocol` crate). The program names the versions it speaks, oldest first, in its code's `ducktape.protocols` section, which programs keeps growing (a change that would leave a protocol role speaking a list that does not begin with the one it speaks now is refused). A packet to a protocol role carries an `Envelope { version, op }`, and the program takes it through its entry (`Program::CROSSPOND`), which checks the op and its answer against that version's record before and after the program runs it. A sender writes in the newest version both ends speak, and sends whatever is known of the other end (`crates/sdk/protocol`, "Sending"): crosspond keeps `spoken/<role>` for this network and `heard/<link>/<role>` for each link it ports a protocol role to, proven from the other network's `spoken/` row.
 
-A protocol role is closed to a link until this network opens it: `Port` names the links its packets are taken from, and `Door` the roles of a network that joins. One kind of role needs neither. Where what crosses asks nothing of the network it reaches, as another network's logo does not, only the program that takes it knows so, and its code says it (`every_link` of its entry, stated in the code's `ducktape.requires` section): crosspond then takes the role from every link, one made later too. Giving a program the role stays the vote's, and the Software page says what its code takes before that vote. `every-link/<role>` keeps the program beside what it said, so a role that passes to another program is closed until that program's code says the same.
+A protocol role is closed to a link until this network opens it: `Port` names the links its packets are taken from, and `Door` the roles of a network that joins. `Decide` does the first by the network's id. One kind of role needs neither. Where what crosses asks nothing of the network it reaches, as another network's logo does not, only the program that takes it knows so, and its code says it (`every_link` of its entry, stated in the code's `ducktape.requires` section): crosspond then takes the role from every link, one made later too. Giving a program the role stays the vote's, and the Software page says what its code takes before that vote. `every-link/<role>` keeps the program beside what it said, so a role that passes to another program is closed until that program's code says the same.
 
 Nothing starts such a role's exchange by hand either. crosspond sends its program the op its entry names, with no link as the role comes to be open so, which stands for every link there is, and with a link once that link's other end is known (`Open` with a peer, `Join`, `Confirm`). Two networks reach that point on different days, and what the first of them sends finds a role still closed or a program too old; the later one sends then, and the first takes it. A program that refuses what it is told undoes nothing of crosspond's.
 
@@ -408,6 +408,17 @@ The node at the origin is trusted with nothing. The header it hands over must be
 
 An attempt that opened no link ends there: `reaching/<network>` keeps the reason, whoever called `Reach` hears it as its end, and no timer asks again. `Seek` does, for any account. The row holds the number of the newest attempt, which each `Reach` and each `Seek` takes anew, and an answer to an attempt another one followed is refused `wrong_state`. An attempt waits in a frame, which the kernel cancels as crosspond takes new code, so an upgrade ends the one under way with that for its reason. Validators that moved on past what the pack pinned are one such reason, and no later attempt mends that one: the vote opens the link with `Open` and today's validators.
 
+## What is decided about a network
+
+`Port` and `Close` name a link by its number, which nobody knows before the link is open, and `Port` sets the whole list of links a role is taken from. Whoever decides about one network while it is still being linked with, as a founding does, can say neither. `Decide` names the network by its id and touches no other network's links (`src/rules/deciding.rs`).
+
+- **`Take { role, welcome }`** keeps `takes/<network>/<role>` and names each link to that network for the role whose other end is known, now and as each later one's comes to be (`carriage::paired`, the one place that passes). A link the door let in is named too, since the door gives less (`OpenedBy`). `welcome`, the start of an op of the program filling the role, is sent it with the link's handle appended, once over each link the role was not open to before, as the door's is. So chat's `pond_welcome` opens the room both networks share.
+- While that row stands, a `Port` that leaves out one of that network's links is refused `wrong_state`: it says something of one link, the decision of the network, and only `StopTaking` takes the decision back.
+- **`StopTaking { role }`** drops that row and shuts the role on every open link to that network, whichever way it was open: by a `Port`, by a `Take` or because the link joined while the door named the role. A role its program takes from every link (`EveryLink`) is refused `wrong_state`, as it is by `Port`, since it would stay open.
+- **`Part`** drops every such row, gives up a link `Reach` is still opening and closes each open link to that network. What the founding offered stays, so a vote may link the two again.
+
+`RoleFrom` and `LinkedWith` ask by the network's id too: whether a link to it is open, was, or never was, a link whose other end is not known yet counting for nothing. So whoever waits for a link sees that the yes was given and that the link has yet to open.
+
 ## This network's id
 
 Networks are named by the digest of their genesis block. The kernel makes that block, and at founding init takes this network's own id from the kernel's record of it, which valset keeps (`ProtocolStart`); a founding with no such record is refused `wrong_state`. What the block says is kept for its relay's join: the name and time (`genesis`), and what it began with (`beginning`): the protocol version, the epoch length and, from version 21, the first validators. The digest itself is made in one place, core's `light::genesis`, which core tests against the block its node founds. Naming its validators is what makes an id belong to one network, and every reader of a link takes its id as who is there: the name its accounts are called by, the releases a network follows. A name, a time, a version and an epoch length are all public, so before version 21 anyone can found a network whose id is another's. Such a network joins through no door; whoever votes on its `Open` says which validators speak for it.
@@ -434,6 +445,7 @@ Each row that no section here names yet, by the op that writes it. `src/state.rs
 | `spoken/<role>`, `every-link/<role>` | the versions the role's program speaks, and whether its code takes every link. A role no longer spoken keeps an empty row, so that another network proves it | `Spoken` |
 | `hearing/<link>/<role>`, `heard/…`, `unspoken/…` | the wait to hear a role, what was proven with its height (an older proof is `stale`), and the answer that there is none | `Learn` and `Port`, `Rows`, `Unspoken` |
 | `recording/<link>/<version>`, `records/<version>`, `unrecorded/…` | the wait for a version's record, the record, and the answer that there is none | `Rows`, `Recorded`, `Unrecorded` |
+| `takes/<network>/<role>` | that the role is taken from that network over every link to it, with the op it is welcomed by | `Decide` |
 | `watch/<link>/<port>` | the op a program is sent once as the link closes | `Watch` |
 | `written-at/<row>` | the height a row that a link waits for was written at | with that row |
 

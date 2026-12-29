@@ -32,7 +32,6 @@ mod whose;
 mod workspace;
 
 pub use chat_contract::*;
-use conversations_contract::Block;
 pub use description::describe;
 pub use program::Chat;
 
@@ -47,9 +46,3 @@ pub const ROLE: &str = "chat";
 pub const LISTED: &str = "listed";
 
 pub const INVOLVED: &str = "involved";
-
-pub fn pond_welcome(greeting: Vec<Block>) -> Vec<u8> {
-    let whole = abi::encode(&Op::Pond { greeting, link: 0 });
-    let tail = abi::encode(&LinkId::default()).len();
-    whole[..whole.len() - tail].to_vec()
-}

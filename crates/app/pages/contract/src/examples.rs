@@ -21,6 +21,10 @@ pub(crate) fn bring_back() -> Op {
     Op::BringBack { page: PAGE }
 }
 
+pub(crate) fn removed_by() -> Query {
+    Query::RemovedBy { page: 7 }
+}
+
 pub(crate) fn removed() -> Query {
     Query::Removed {
         account: 21,

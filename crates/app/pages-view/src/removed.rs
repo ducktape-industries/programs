@@ -7,6 +7,8 @@ use view::Paged;
 use view::host::Page;
 use view::prelude::*;
 
+use crate::doc::Doc;
+use crate::unsent::Saving;
 use crate::{Cx, Pages, store, words};
 
 const ROWS: u64 = 20;
@@ -109,6 +111,31 @@ impl Pages {
         });
         self.removed.returning.insert(page, returning);
         cx.notify();
+    }
+
+    /// The page on the screen is gone. One its reader deleted away from here, by a button on it or with
+    /// the folder it stood in, leaves as one deleted here does; of any other it is said.
+    pub(crate) fn open_page_went(&mut self, page: PageId, cx: Cx) {
+        let (host, me) = (cx.host(), self.me);
+        let asked = async move { host.query(pages_contract::ask::RemovedBy { page }).await };
+        let went = cx.hear(asked, move |view, by, cx| {
+            cx.notify();
+            let is_hers = me.is_some() & (by == Ok(me));
+            let saved = view.doc.as_ref();
+            let saved = saved.filter(|doc| doc.saving == Saving::Saved);
+            let title = saved.map(Doc::called).filter(|_| is_hers);
+            let Some(title) = title else {
+                return view.says_of_the_page(words::GONE.to_owned());
+            };
+            view.lets_go_of(page, cx);
+            let became = Became::Deleted;
+            view.removed.told = Some(Told {
+                page,
+                title,
+                became,
+            });
+        });
+        self.open_page.went = Some(went);
     }
 
     fn is_back(&mut self, page: PageId, title: String, opens: bool, cx: Cx) {

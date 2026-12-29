@@ -646,6 +646,15 @@ impl Sidebar {
         (over.iter()).any(|at| matches!(at, Holder::Folder(folder) if self.kept_folder(*folder)))
     }
 
+    /// The Personal Workspace `folder` is within or is.
+    pub(crate) fn kept_over(&self, folder: u64) -> Option<u64> {
+        let over = holder_and_those_over_it(&Holder::Folder(folder), &self.drawn_under());
+        over.into_iter().find_map(|at| match at {
+            Holder::Folder(at) if self.kept_folder(at) => Some(at),
+            _ => None,
+        })
+    }
+
     pub(crate) fn leaves_kept(&self, held: &Holding, landing: &Landing) -> bool {
         let Holding::Resource(address) = held else {
             return false;
@@ -1052,7 +1061,7 @@ fn refusal(sent: &Result<Submitted, Error>) -> Option<&Error> {
     }
 }
 
-fn refused_words(sent: &Result<Submitted, Error>) -> Option<String> {
+pub(crate) fn refused_words(sent: &Result<Submitted, Error>) -> Option<String> {
     let said = view::design::failure(sent)?;
     Some(match refusal(sent).map(|refusal| refusal.code.as_str()) {
         Some(code::NOT_FOUND) => say!(that_didnt_go_through_that).into(),

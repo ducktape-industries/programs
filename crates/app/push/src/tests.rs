@@ -1,6 +1,7 @@
 mod batches;
 mod registration;
 mod says;
+mod through;
 
 use super::*;
 use crosspond_trait::mock::{self, StandIn};
@@ -165,9 +166,11 @@ fn only_the_holder_or_vote_can_delegate_and_local_delivery_needs_no_link() {
         relay: relay(),
     };
     let guest = host.exec(env().signed(vec![1], Some(GUEST)));
-    assert!(delegation(&guest, Some(&route)).is_err());
+    assert!(may_set_route(&guest).is_err());
     let owner = host.exec(env().signed(vec![2], Some(OWNER)));
     let vote = host.exec(env().from_program("valset", Some(GUEST)));
+    may_set_route(&owner).unwrap();
+    may_set_route(&vote).unwrap();
     let check = |packet: Packet, key| {
         assert_eq!(packet.to, LINK);
         assert_eq!(packet.role, ROLE);
@@ -177,15 +180,14 @@ fn only_the_holder_or_vote_can_delegate_and_local_delivery_needs_no_link() {
     let change = delegation(&owner, Some(&route)).unwrap();
     assert_eq!(change.grant, Some((LINK, KEY)));
     assert_eq!(change.revoke, None);
-    check(packet(&owner, LINK, Some(KEY)).unwrap(), Some(KEY));
+    check(packet(LINK, Some(KEY), OWNER), Some(KEY));
     ROUTED.put(&owner, &route);
     assert_eq!(sender(&owner, None).unwrap(), None);
-    assert!(delegation(&guest, None).is_err());
     assert_eq!(delegation(&owner, Some(&route)).unwrap().revoke, None);
     let change = delegation(&vote, None).unwrap();
     assert_eq!(change.revoke, Some(LINK));
     assert_eq!(change.grant, None);
-    check(packet(&vote, LINK, None).unwrap(), None);
+    check(packet(LINK, None, OWNER), None);
     let moved = delegation(
         &vote,
         Some(&Routed {

@@ -102,7 +102,8 @@ right one asked anew. A task that depends on a request waits for its link (task'
 - `duck://example-0a1b2c3d/@ducktape-industries/approvals`: all that waits for the reader's signature, and what they
   answered. For somebody with more than one waiting.
 - `duck://example-0a1b2c3d/@ducktape-industries/approvals/12`: one request, with Approve and Decline for its signer and
-  Withdraw for its asker. In a message it shows as a card with the same presses.
+  Withdraw for its asker, unless they are asked alone and have yet to answer: their Decline ends it just so. In a
+  message it shows as a card with the same presses.
 
 # Inside approvals
 

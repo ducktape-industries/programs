@@ -1,13 +1,15 @@
 //! What other programs of the network ask task by a trait: of its tasks, who reads and posts on
-//! each, what each is called and which take in what is said elsewhere; to hear of what happened at an
-//! address it subscribed to, what it tells people reads as, and whether a task is one account's alone, which
-//! may then keep it for itself.
+//! each, what each is called, how an account takes one away and which take in what is said
+//! elsewhere; to hear of what happened at an address it subscribed to, what it tells people reads
+//! as, and whether a task is one account's alone, which may then keep it for itself.
 use notifier_trait::{Panel, PanelRow, PanelsFor};
 use std::future::Future;
 
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx};
 use abi::open::Open;
-use resource_trait::{Access, Address, Between, Described, Linking, Resource, Resources, To, What};
+use resource_trait::{
+    Access, Address, Between, Described, Linking, Removal, Resource, Resources, To, What,
+};
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::program::Task;
@@ -59,6 +61,14 @@ impl Resources for Task {
 
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
         crate::discussed::describe(ctx, what)
+    }
+
+    fn removal(
+        ctx: &QueryCtx,
+        tail: &[String],
+        by: AccountNumber,
+    ) -> Result<Option<Removal>, Error> {
+        crate::rules::removal(ctx, tail, by)
     }
 
     fn links(

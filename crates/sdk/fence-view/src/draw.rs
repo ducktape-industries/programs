@@ -56,7 +56,8 @@ impl<'a> Key<'a> {
 
 /// One fenced block: its key, its language, its text, what its reader may do with that text here,
 /// how its picture stands, when it was written, in milliseconds, where the place it stands in knows,
-/// and the code that stands where its picture does not.
+/// whether that place asks its reader, as a message does and a document does not, and the code that
+/// stands where its picture does not.
 pub struct Fence<'a> {
     pub key: Key<'a>,
     pub lang: &'a str,
@@ -64,6 +65,7 @@ pub struct Fence<'a> {
     pub source: Source,
     pub stance: Stance,
     pub written: Option<u64>,
+    pub asks_its_reader: bool,
     pub code: AnyElement,
 }
 
@@ -200,6 +202,7 @@ impl Fences {
             lang,
             text,
             written,
+            asks_its_reader,
             ..
         } = fence;
         let unread = match look.source {
@@ -236,6 +239,7 @@ impl Fences {
             stance,
             written,
             place: Some(key.place),
+            asks_its_reader,
         };
         let screen = (self.screens).draw_as(setting, key.block, text, ladder, theme, cx);
         match look.source {

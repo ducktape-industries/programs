@@ -134,6 +134,68 @@
       }
     ],
     [
+      "Fate",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Gone",
+              "Fate__Gone"
+            ],
+            [
+              1,
+              "Ended",
+              "Fate__Ended"
+            ],
+            [
+              2,
+              "OverAlready",
+              "Fate__OverAlready"
+            ],
+            [
+              3,
+              "Stays",
+              "Fate__Stays"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Fate__Ended",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__Gone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__OverAlready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__Stays",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Filing",
       {
         "struct": {
@@ -293,6 +355,33 @@
               [
                 "kept",
                 "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Leaving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "child",
+                "Child"
+              ],
+              [
+                "fate",
+                "Fate"
+              ],
+              [
+                "with_all",
+                "Option<Vec<Sends>>"
+              ],
+              [
+                "alone",
+                "Option<Vec<Sends>>"
               ]
             ]
           }
@@ -909,6 +998,26 @@
       }
     ],
     [
+      "Option<Vec<Sends>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Sends>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<Step>>",
       {
         "enum": {
@@ -981,6 +1090,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Leaving>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Leaving>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1240,8 +1372,36 @@
               11,
               "WholeLevel",
               "Query__WholeLevel"
+            ],
+            [
+              12,
+              "Emptying",
+              "Query__Emptying"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Emptying",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1565,8 +1725,25 @@
               11,
               "WholeLevel",
               "Reply__WholeLevel"
+            ],
+            [
+              12,
+              "Emptying",
+              "Reply__Emptying"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Emptying",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Leaving>"
+            ]
+          }
         }
       }
     ],
@@ -1723,6 +1900,25 @@
               [
                 "FileKept",
                 "Shown"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sends",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2221,6 +2417,19 @@
       }
     ],
     [
+      "Vec<Leaving>",
+      {
+        "sequence": {
+          "elements": "Leaving",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<FoundLink>>",
       {
         "sequence": {
@@ -2251,6 +2460,19 @@
       {
         "sequence": {
           "elements": "Registration",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sends>",
+      {
+        "sequence": {
+          "elements": "Sends",
           "length_range": {
             "end": 4294967295,
             "start": 0

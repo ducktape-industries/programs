@@ -22,6 +22,8 @@ personal-trait = { path = "../../traits/personal" }
 ducklink = { workspace = true }
 # the name a markdown mention shows: the mentioned account's card
 identity-contract = { path = "../../system/identity/contract" }
+# which fence is a screen, whose source no search shows
+json-render-spec = { path = "../../sdk/json-render-spec" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }

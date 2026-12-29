@@ -83,7 +83,8 @@ fn onboarding(out: &mut String) {
         .unwrap_or_default();
     writeln!(
         out,
-        "pub const ONBOARDING: Onboarding = Onboarding {{ room: {:?}, rooms: &{:?}, max_tokens: {max_tokens}, members: &[",
+        "pub const ONBOARDING: Onboarding = Onboarding {{ folder: {:?}, room: {:?}, rooms: &{:?}, max_tokens: {max_tokens}, members: &[",
+        word(&manifest, "folder"),
         word(&manifest, "room"),
         words(&manifest, "rooms"),
     )

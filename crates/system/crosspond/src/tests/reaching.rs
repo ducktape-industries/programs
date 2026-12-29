@@ -161,7 +161,7 @@ fn meeting_of(built: &Built) -> Found {
     }
 }
 
-fn offered() -> MockChain {
+pub(super) fn offered() -> MockChain {
     let mut chain = seated_at_founding(roles());
     chain.seat_awaiting::<Web>(web());
     chain.at(0, GENESIS);
@@ -184,14 +184,14 @@ fn offered() -> MockChain {
     chain
 }
 
-fn reach(network: NetworkId) -> Op {
+pub(super) fn reach(network: NetworkId) -> Op {
     Op::Reach {
         network,
         origin: ORIGIN.into(),
     }
 }
 
-fn reaching(chain: &MockChain) -> Option<Reaching> {
+pub(super) fn reaching(chain: &MockChain) -> Option<Reaching> {
     let asked = Query::Reaching { network: THERE };
     ask(chain, &asked, |reply| match reply {
         Reply::Reaching(reaching) => Some(reaching),

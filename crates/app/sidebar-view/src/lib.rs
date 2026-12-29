@@ -13,6 +13,7 @@ mod begins;
 mod carried;
 mod choices;
 mod coming;
+mod deleting;
 mod desk;
 mod errands;
 mod finding;
@@ -208,12 +209,18 @@ struct Reader {
     signer: Option<String>,
     account: Option<u64>,
     quickchat_runs_as: String,
+    pages_runs_as: String,
+    task_runs_as: String,
+    chat_runs_as: String,
 }
 
 impl Reader {
     fn of(session: Session) -> Reader {
         Reader {
             quickchat_runs_as: session.runs_as(quickchat_contract::PROGRAM).to_owned(),
+            pages_runs_as: session.runs_as(pages_contract::PROGRAM).to_owned(),
+            task_runs_as: session.runs_as(task_contract::PROGRAM).to_owned(),
+            chat_runs_as: session.runs_as(chat_contract::PROGRAM).to_owned(),
             chain: session.chain_id,
             signer: Some(session.signer),
             account: session.account,
@@ -744,7 +751,7 @@ impl Sidebar {
             return;
         }
         (self.mode, self.picked, self.apps.puts_on_desk) = (mode, None, false);
-        self.over.close_menu_or_ask();
+        self.over.close_menu_or_question();
         self.carrying.rest();
         shape::keep_mode(&cx.store(), mode);
         cx.notify();

@@ -8,6 +8,8 @@ license.workspace = true
 hierarchy-contract = { path = "contract" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 personal-trait = { path = "../../traits/personal" }
+# how an account takes away what is in a folder it deletes
+resource-trait = { path = "../../traits/resource" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
