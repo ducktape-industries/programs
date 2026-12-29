@@ -1287,9 +1287,12 @@ More.
 They are placed by where the host last laid the message, its list and the room (`stand`), and stay in the
 room, short of the field. Where the room under the message holds what is done with it and some of More,
 the reactions stand over the message and the rest under it. Otherwise all of it is one panel, over the
-message or under it, whichever has room. Beside a message that leaves neither, the panel stands at the
-foot of the room, takes at most three quarters of it, and the message stays sharp down to where the panel
-begins. More unfolds in place and never turns what floats to another side.
+message or under it, whichever has room for the folded panel and some of More. Beside a message that
+leaves neither, the panel stands at the end of the room where it hides less of the message, the foot for
+one that fills the room. It takes at most three quarters of the room or what the folded panel needs, and
+the message stays sharp up to the panel.
+The folded panel is cut, and scrolls, only in a room lower than it is. More unfolds in place and never
+turns what floats to another side.
 
 The host tells the rows a list shows before the list itself, so a message still unheard when the list is
 told is out of sight, as one a new message pushed up may be, and the list is asked to bring it back

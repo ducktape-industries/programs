@@ -93,6 +93,13 @@ impl Span {
             end: self.end.min(end).max(self.start),
         }
     }
+
+    fn down_from(self, start: f32) -> Self {
+        Self {
+            start: self.start.max(start).min(self.end),
+            end: self.end,
+        }
+    }
 }
 
 /// How tall what opens is, the reactions only where the reader may react.
@@ -144,6 +151,10 @@ struct Stand {
     sharp: Span,
 }
 
+/// Around the message where there is room for that, else all of it in one panel on the side that has
+/// enough. Where neither has, the panel stands at the end of the room where it hides less of the
+/// message, and at the foot beside one that begins where the room does. Folded it is cut only in a room
+/// lower than it is.
 fn stand(message: Span, room: Span, parts: Parts, keeps: Keeps) -> Stand {
     let above = message.start - keeps.gap - room.start;
     let below = room.end - keeps.gap - message.end;
@@ -163,14 +174,25 @@ fn stand(message: Span, room: Span, parts: Parts, keeps: Keeps) -> Stand {
     }
     let whole = parts.together() + parts.unfolded();
     let least = parts.together() + parts.more.min(keeps.more);
-    let enough = least.min(room.tall() * ENOUGH_OF_THE_ROOM);
+    let uncut = Some(parts.together()).filter(|folded| *folded <= room.tall());
+    let uncut = uncut.unwrap_or_default();
+    let enough = least.min((room.tall() * ENOUGH_OF_THE_ROOM).max(uncut));
     let (top, most, sharp) = match (above >= enough, below >= enough) {
         (true, _) => (message.start - keeps.gap - whole.min(above), above, message),
         (false, true) => (under_it, below, message),
         (false, false) => {
-            let most = room.tall() * MOST_OF_THE_ROOM;
-            let top = under_it.min(room.end - whole.min(most));
-            (top, most, message.up_to(top))
+            let most = (room.tall() * MOST_OF_THE_ROOM).max(uncut);
+            let tall = whole.min(most);
+            match (above > 0.) & (above > below) {
+                true => {
+                    let top = (message.start - keeps.gap - tall).max(room.start);
+                    (top, most, message.down_from(top + tall))
+                }
+                false => {
+                    let top = under_it.min(room.end - tall);
+                    (top, most, message.up_to(top))
+                }
+            }
         }
     };
     let left_for_more = most - parts.together();
@@ -633,6 +655,30 @@ mod tests {
         let unfolded = stand(words, ROOM, UNFOLDED, KEEPS);
         assert_eq!(panel(unfolded, UNFOLDED), message(139., 393.));
         assert_eq!(unfolded.sharp, message(0., 139.));
+        let laid = message(56.2, 300.2);
+        let stands = stand(laid, laid.within(8.), FOLDED, KEEPS);
+        assert_eq!(stands.sharp.start, laid.start, "at a part of a pixel");
+        assert_eq!(stands.sharp.end, stands.top);
+    }
+
+    #[test]
+    fn a_low_room_shows_the_panel_whole_where_it_hides_less_of_the_message() {
+        let room = Span {
+            start: 8.,
+            end: 193.,
+        };
+        let last = stand(message(104., 89.), room, FOLDED, KEEPS);
+        assert_eq!(panel(last, FOLDED), message(8., 102.));
+        assert_eq!(last.sharp, message(110., 83.));
+        let first = stand(message(8., 89.), room, FOLDED, KEEPS);
+        assert_eq!(panel(first, FOLDED), message(91., 102.));
+        assert_eq!(first.sharp, message(8., 83.));
+        assert!(!last.is_one_scroller & !first.is_one_scroller);
+        let lower = room.up_to(98.);
+        let words = message(60., 38.);
+        let cut = stand(words, lower, FOLDED, KEEPS);
+        assert!(cut.is_one_scroller);
+        assert_eq!((panel(cut, FOLDED), cut.sharp), (message(8., 44.), words));
     }
 
     #[test]
@@ -679,10 +725,13 @@ mod tests {
                     let is_under_it = panel.start >= stands.sharp.end;
                     let is_all_veiled = stands.sharp.tall() == 0.;
                     assert!(is_over_it | is_under_it | is_all_veiled, "{case}");
-                    let is_at_the_foot = stands.sharp != shown;
-                    let most = room.tall() * MOST_OF_THE_ROOM;
-                    assert!(!is_at_the_foot | (panel.tall() <= most + 0.01), "{case}");
+                    let hides_some = stands.sharp != shown;
+                    let most = (room.tall() * MOST_OF_THE_ROOM).max(parts.together());
+                    assert!(!hides_some | (panel.tall() <= most + 0.01), "{case}");
+                    let is_whole = stands.quick.is_some() | (stands.most >= parts.together());
+                    assert!(is_whole, "{case}");
                 }
+                assert!(!folded.is_one_scroller, "{case}");
                 start += 7.;
             }
         }
