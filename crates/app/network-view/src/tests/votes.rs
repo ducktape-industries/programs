@@ -609,7 +609,7 @@ fn a_link_that_names_nothing_here_says_so_until_another_screen_is_opened() {
             touch,
             ..Net::default()
         });
-        for route in ["nowhere", "vote/"] {
+        for route in ["nowhere", "vote/", "settings/nowhere"] {
             cx.simulate_link_to_nothing(route);
         }
         press(&mut cx, "network-to-settings");

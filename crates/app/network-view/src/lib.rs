@@ -9,9 +9,11 @@ use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Contract as Valset, Motion, Op};
-use view::Whence;
 use view::host::{Ended, is_declined};
-use view::methods::{ChainHeads, Head, HostSession, NamedSubmit, Session, Submit};
+use view::methods::{
+    AnswerItem, ChainHeads, Head, HostSession, ItemIs, NamedSubmit, Session, Submit, WatchItemAsks,
+    refusal,
+};
 use view::prelude::*;
 
 mod following;
@@ -78,8 +80,6 @@ pub struct Operations {
     vote: Option<String>,
     opened: bool,
     #[serde(skip)]
-    kept_vote: Option<Task<()>>,
-    #[serde(skip)]
     visits: view::Visits,
     #[serde(skip)]
     network: Reread<Network>,
@@ -124,7 +124,14 @@ pub struct Operations {
 
 fn is_a_route(route: &str) -> bool {
     let vote = route.strip_prefix(VOTE_ROUTE);
-    vote.is_some_and(|vote| !vote.is_empty()) || matches!(route, NODES_ROUTE | SETTINGS_ROUTE)
+    vote.is_some_and(|vote| !vote.is_empty())
+        || setting_at(route).is_some()
+        || matches!(route, NODES_ROUTE | SETTINGS_ROUTE)
+}
+
+fn setting_at(address: &str) -> Option<Setting> {
+    let setting = address.strip_prefix(SETTINGS_ROUTE)?;
+    Setting::named(setting.strip_prefix('/')?)
 }
 
 impl View for Operations {
@@ -159,7 +166,9 @@ impl View for Operations {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.follow_the_kept_vote(cx);
+        if !self.opened {
+            self.vote = None;
+        }
         let logo = cx.new(|_| Logo::default());
         self.sees_the_logo = Some(cx.observe(&logo, |_, _, cx| cx.notify()));
         self.logo = Some(logo);
@@ -174,6 +183,17 @@ impl View for Operations {
             |route| is_a_route(route).then(|| route.to_owned()),
             Self::route_to,
         );
+        cx.follow::<WatchItemAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                let no_item = String::new();
+                let (ask, item) = (asked.ask, no_item);
+                cx.host().notify::<AnswerItem>(ItemIs { ask, item });
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
+        cx.set_showing(self.address());
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -216,29 +236,6 @@ impl Operations {
             Self::read_network,
             Self::shows_what_came,
         );
-    }
-
-    fn follow_the_kept_vote(&mut self, cx: &mut Context<Self>) {
-        let Some(vote) = self.vote.clone() else {
-            return;
-        };
-        self.kept_vote = Some(cx.keep_with_whence(
-            move |_, reading| votes::is_open(reading.host(), vote.clone()),
-            |view, is_open, whence, cx| match (is_open, whence) {
-                (Ok(true), Whence::Node) => view.kept_vote = None,
-                (Ok(false), Whence::Node) => view.leaves_the_kept_vote(cx),
-                (_, Whence::Memory) | (Err(_), Whence::Node) => {}
-            },
-        ));
-    }
-
-    fn leaves_the_kept_vote(&mut self, cx: &mut Context<Self>) {
-        self.kept_vote = None;
-        self.vote = None;
-        cx.notify();
-        if self.screen == Screen::Votes {
-            self.turn_to(Screen::Votes, cx);
-        }
     }
 
     fn read_following(&mut self, cx: &mut Context<Self>) {
@@ -300,7 +297,6 @@ impl Operations {
                 screen: self.screen,
                 setting: self.setting,
                 vote: self.vote.take(),
-                kept_vote: self.kept_vote.take(),
                 opened: self.opened,
                 visits: std::mem::take(&mut self.visits),
                 offers_nodes: self.offers_nodes,
@@ -338,13 +334,13 @@ impl Operations {
             self.show(Screen::Votes, cx);
             return self.select(Place::Vote(vote.to_owned()), cx);
         }
-        let Some(setting) = address.strip_prefix(SETTINGS_ROUTE) else {
+        if !address.starts_with(SETTINGS_ROUTE) {
             self.vote = None;
             self.show(Screen::Votes, cx);
             return self.name_the_page(cx);
-        };
+        }
         self.show(Screen::Settings, cx);
-        match setting.strip_prefix('/').and_then(Setting::named) {
+        match setting_at(address) {
             Some(setting) => self.select(Place::Setting(setting), cx),
             None => self.name_the_page(cx),
         }
@@ -363,6 +359,7 @@ impl Operations {
     }
 
     fn name_the_page(&mut self, cx: &mut Context<Self>) {
+        cx.set_showing(self.address());
         self.visits.settle(self.where_it_stands(), cx);
     }
 
@@ -468,7 +465,6 @@ impl Operations {
                 let network = self.network.ready();
                 let is_open = network.is_some_and(|network| network.vote(&id).is_some());
                 self.vote = Some(id);
-                self.kept_vote = None;
                 if !is_open {
                     self.network.ask_anew();
                     self.read_network(cx);

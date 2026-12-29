@@ -14,23 +14,26 @@ answers a request in Approvals, wherever they are. A press on this page asks, an
 
 ## The two screens
 
-The view's own door opens the votes at first, and from then on the screen its reader left. The settings are
-a place inside the view (route `settings`), which `MENUS` puts on the network's page in the app's own Settings
-and `PLACES` names for search and for older apps. Each screen's header leads to the other, a press inside the
-view, since a pane brought to the front by hand stands where it stood and only a link carries a route.
-The screen, the setting and the vote a reader stands on are kept: new code of the view, or a node heard again
-after a silence, leaves them where they were. The view starts from what it remembers, so only a node's answer
-says whether a kept vote is still open. Where the first one says that it is over, the vote gives way to the
-list, and a door pressed later never stays on it. A link to a vote that is over opens it, and a page whose
-vote ends while it is open stays.
+The view's own door opens Operations. The settings are a place inside it (route `settings`), which `MENUS`
+puts on the network's page in the app's own Settings and `PLACES` names for search and for older apps. Each
+screen's header leads to the other, a press inside the view, since a pane brought to the front by hand stands
+where it stood and only a link carries a route.
+The screen, the setting and the vote a reader opened are kept: new code of the view, or a node heard again after
+a silence, leaves them there, also where the vote is over by then. A vote that only stands beside the list is
+not kept.
+The view tells the app which page is open (`cx.set_showing` with `Operations::address`, empty for the votes
+themselves). The app keeps what a closed pane held under that page, so only a link to a vote opens on it again,
+never the view's own door, and a view that starts again is handed the page as a link. No page is an item
+(`AnswerItem` with nothing), so none that was opened is a row on the Desk.
 
 | Route | Opens |
 | --- | --- |
 | `vote/<id>` | that vote; `id` is the sha256 of its motion's bytes in hex, as valset links it |
 | `settings` | the settings |
+| `settings/<setting>` | that setting, by its key (`Setting::key`) |
 | `here` | the settings, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
 
-A vote or a setting on a page of its own is a visit of the window's history (`Operations::address`): Back from
+A vote or a setting on a page of its own is a visit of the window's history, named by the same address: Back from
 one a link opened leaves for where the link was pressed, and its list is the button beside its title. Beside
 the list a picked row, and the other screen's button, only rename the visit that stands.
 

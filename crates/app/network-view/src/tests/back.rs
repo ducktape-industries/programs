@@ -1,7 +1,10 @@
 //! The page of a vote or a setting in the window's history: whose Back leaves one a link opened, the way
 //! from it to its list, and what a return shows.
 use valset::{Motion, Setting as Voted};
-use view::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Navigation};
+use view::methods::{
+    AnswerItem, HostBefore, HostNavigate, HostReturn, HostShowing, ItemAsk, ItemIs, Navigation,
+    WatchItemAsks,
+};
 use view::testing::TestAppContext;
 
 use super::host::*;
@@ -21,7 +24,11 @@ fn row() -> String {
 }
 
 fn a_link_opens_the_vote(touch: bool) -> TestAppContext {
-    open(Net {
+    a_link_opens_the_vote_on_chain(touch).0
+}
+
+fn a_link_opens_the_vote_on_chain(touch: bool) -> (TestAppContext, Held) {
+    on_chain(Net {
         waiting: vec![waits(&MOTION, vec![node_key(1)])],
         touch,
         route: Some(vote()),
@@ -122,10 +129,59 @@ fn beside_the_list_a_picked_row_and_the_other_screen_are_the_visit_that_stands()
     assert_eq!(steps(&cx), stood);
 }
 
+fn pages_told(cx: &TestAppContext) -> Vec<String> {
+    cx.host().requests::<HostShowing>()
+}
+
 fn is_redeployed(cx: &mut TestAppContext) {
+    let told = pages_told(cx);
     let state = cx.snapshot().expect("the page hands its state over");
     cx.restore::<Operations>(&state).expect("new code takes it");
     reads_again_under_another_key(cx);
+    let told_anew = &pages_told(cx)[told.len()..];
+    assert_eq!(told_anew, &told[told.len() - 1..]);
+}
+
+#[test]
+fn the_app_hears_which_page_is_open_and_that_none_is_an_item() {
+    let mut cx = open(Net {
+        waiting: vec![waits(&MOTION, vec![node_key(1)])],
+        touch: true,
+        ..Net::default()
+    });
+    press(&mut cx, &row());
+    goes_back(&mut cx);
+    press(&mut cx, "network-to-settings");
+    press(&mut cx, "block-time");
+    let pages = ["", &vote(), "", "settings", "settings/block-time"];
+    assert_eq!(pages_told(&cx), pages);
+    let route = vote();
+    let asks = cx.host().stream::<WatchItemAsks>();
+    asks.send(ItemAsk { ask: 4, route });
+    cx.run_until_parked();
+    let no_item = ItemIs {
+        ask: 4,
+        item: String::new(),
+    };
+    assert_eq!(cx.host().requests::<AnswerItem>(), [no_item]);
+}
+
+#[test]
+fn the_page_a_closed_pane_told_is_a_link_that_opens_it_again() {
+    for setting in ["settings/block-time", "settings/logo"] {
+        let cx = settings_at(setting);
+        assert!(cx.find(PAGE).is_some(), "{setting}: {:?}", cx.texts());
+        has_none(&cx, &[view::design::OPENS_NOTHING]);
+        assert_eq!(pages_told(&cx), ["", setting]);
+    }
+}
+
+fn settings_at(route: &str) -> TestAppContext {
+    open(Net {
+        touch: true,
+        route: Some(route.to_owned()),
+        ..Net::alone()
+    })
 }
 
 #[test]
@@ -148,37 +204,22 @@ fn new_code_leaves_the_reader_on_the_setting_or_the_vote_they_stood_on() {
     assert!(cx.find(PAGE).is_some(), "{:?}", cx.texts());
 }
 
-fn a_vote_is_open_on_its_page() -> (TestAppContext, Held) {
-    on_chain(Net {
-        waiting: vec![waits(&MOTION, vec![node_key(1)])],
-        touch: true,
-        route: Some(vote()),
-        ..Net::default()
-    })
-}
-
 #[test]
-fn a_kept_vote_that_is_over_gives_way_to_the_votes_and_a_link_to_it_does_not() {
-    let (mut cx, held) = a_vote_is_open_on_its_page();
-    let state = cx.snapshot().expect("the page hands its state over");
+fn a_vote_that_is_over_as_new_code_comes_stays_on_its_page() {
+    let (mut cx, held) = a_link_opens_the_vote_on_chain(true);
     held.borrow_mut().waiting.clear();
-    cx.restore::<Operations>(&state).expect("new code takes it");
-    cx.run_until_parked();
-    has_none(&cx, &[PAGE]);
-    reads_again_under_another_key(&mut cx);
-    has_none(&cx, &[PAGE]);
-    reads(&cx, &["No vote is open"]);
-    cx.host().stream::<HostRoute>().send(vote());
-    cx.run_until_parked();
-    assert!(cx.find(PAGE).is_some(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_kept_vote_that_ends_while_its_page_is_open_stays_there() {
-    let (mut cx, held) = a_vote_is_open_on_its_page();
     is_redeployed(&mut cx);
-    held.borrow_mut().waiting.clear();
-    cx.host().landed();
-    cx.run_until_parked();
     assert!(cx.find(PAGE).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_vote_shown_only_beside_the_list_is_not_what_the_door_opens_on() {
+    let (mut cx, held) = a_link_opens_the_vote_on_chain(false);
+    press(&mut cx, "network-to-settings");
+    press(&mut cx, "network-to-votes");
+    let list = Navigation::Replace(Vec::new());
+    assert_eq!(steps(&cx).last(), Some(&list));
+    held.borrow_mut().waiting.clear();
+    is_redeployed(&mut cx);
+    reads(&cx, &["No vote is open"]);
 }
