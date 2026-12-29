@@ -1,4 +1,5 @@
-//! Which of what harness answers is worth following over time: who works now, and how each model does.
+//! Which of what harness answers is worth following over time: who works now, who stands without an answer,
+//! and how each model does.
 use figures_trait::{
     Definition, Figures, Kind, Named, Of, Own, Source, Takes, Tongue, Unit, Worded,
 };
@@ -44,6 +45,34 @@ fn how_long_an_answer_takes() -> Own {
     own
 }
 
+fn unanswered() -> Own {
+    let said = Tongue::each(&PACK, || (say!(unanswered), say!(unanswered_means)));
+    let (title, meaning, also) = said;
+    let (conversations, others) = Named::each(&PACK, || say!(conversations));
+    let source = Source {
+        query: r#"{"all_final_errors":{"page":{"limit":500}}}"#.to_owned(),
+        at: "/final_errors/items/*/count".to_owned(),
+        thing: Some("/final_errors/items/*/thread".to_owned()),
+        per: None,
+    };
+    Own {
+        word: "unanswered".to_owned(),
+        figure: Definition {
+            title,
+            meaning,
+            also,
+            unit: Unit::Count,
+            of: Of::Things(Kind {
+                name: "conversation".to_owned(),
+                title: conversations,
+                also: others,
+            }),
+            takes: Takes::Standing,
+            source,
+        },
+    }
+}
+
 fn at_work() -> Own {
     let said = Tongue::each(&PACK, || (say!(at_work), say!(at_work_means)));
     let (title, meaning, also) = said;
@@ -77,6 +106,7 @@ impl Figures for Harness {
         let cached = Tongue::each(&PACK, || (say!(tokens_cached), say!(tokens_cached_means)));
         vec![
             at_work(),
+            unanswered(),
             of_a_model("model-answers", "answers", answers),
             of_a_model("model-failures", "failed", failed),
             how_long_an_answer_takes(),

@@ -21,10 +21,14 @@ halo-contract = { path = "../../system/halo/contract" }
 harness-contract = { path = "../../app/harness/contract" }
 hierarchy-contract = { path = "../../app/hierarchy/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+metrics-contract = { path = "../../app/metrics/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
+triggers-contract = { path = "../../app/triggers/contract" }
+valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
 borsh = { workspace = true }
 files = { path = "../../app/files" }
+futures = { workspace = true }

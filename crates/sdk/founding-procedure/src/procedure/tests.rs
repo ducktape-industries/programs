@@ -306,6 +306,10 @@ impl Fake {
             }),
             "valset" => abi::encode(&match decoded::<valset::Query>(query) {
                 valset::Query::Web => valset::Reply::Web(chain.web),
+                valset::Query::BlockTime => valset::Reply::BlockTime {
+                    now: Some(1_000),
+                    next: None,
+                },
                 valset::Query::Voices { .. } => valset::Reply::Voices(match chain.voter_keyed {
                     true => vec![NODE.to_vec()],
                     false => Vec::new(),

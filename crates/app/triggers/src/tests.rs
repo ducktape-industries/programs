@@ -32,6 +32,18 @@ const OWNER: &[u8] = b"owner-key";
 const MAKER: &[u8] = b"maker-key";
 const OTHER: &[u8] = b"other-key";
 const START: u64 = 1_800_000_000_000;
+/// Which programs run here beside the shop's.
+const SEATED: [&str; 9] = [
+    identity::PROGRAM,
+    awaits::PROGRAM,
+    scheduler::PROGRAM,
+    ownership::PROGRAM,
+    subscriptions::PROGRAM,
+    "programs",
+    ROOMS,
+    FIGURES,
+    PROGRAM,
+];
 const CODE_KIND: &str = "program";
 /// The first two figures somebody makes of the shop's answers.
 const WAITING: &str = "1";
@@ -118,12 +130,13 @@ impl Program for Programs {
         Ok(match asked {
             Asked::Program(program) => {
                 let code = match program.as_str() {
-                    SHOP => shops,
-                    _ => own,
+                    SHOP => Some(shops),
+                    seated if SEATED.contains(&seated) => Some(own),
+                    _ => None,
                 };
                 Answered::Program {
                     height: ctx.env().height,
-                    entry: Some(entry(program, code)),
+                    entry: code.map(|code| entry(program, code)),
                 }
             }
             Asked::Landed { page } => {

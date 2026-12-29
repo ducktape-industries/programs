@@ -1,14 +1,16 @@
 //! Conditions on the network's figures, and who is woken once one is met. `set` is what people and agents do
-//! with a trigger, `figures` what is asked of the figures, `weighed` what a reading says of each thing,
-//! `judging` when that turns a trigger, `firing` the time it was met from its opening to its end, `saying`
-//! what whoever is woken is told, `talked` the conversation that is told in, `telling` how all of it is
-//! announced, `accounts` what is asked of who is who, and `queries` and `by_trait` what is answered.
+//! with a trigger, `figures` what is asked of metrics, `said` what a program says of a figure of its own that
+//! metrics has not come to, `weighed` what a reading says of each thing, `judging` when that turns a trigger,
+//! `firing` the time it was met from its opening to its end, `saying` what whoever is woken is told, `talked`
+//! the conversation that is told in, `telling` how all of it is announced, `accounts` what is asked of who is
+//! who, and `queries` and `by_trait` what is answered.
 mod accounts;
 mod by_trait;
 mod figures;
 mod firing;
 mod judging;
 mod queries;
+mod said;
 mod saying;
 mod set;
 pub mod state;

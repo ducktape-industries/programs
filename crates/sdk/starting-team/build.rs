@@ -90,18 +90,20 @@ fn onboarding(out: &mut String) {
     )
     .expect("a string takes a write");
     for member in rows(&manifest, "members") {
-        let single = member
-            .get("single_conversation")
-            .and_then(toml::Value::as_bool);
+        let said = |key: &str| {
+            let said = member.get(key).and_then(toml::Value::as_bool);
+            said.unwrap_or_default()
+        };
         let prompt = read(&format!("{PACK}/{}", word(member, "prompt")));
         writeln!(
             out,
-            "    Seeded {{ name: {:?}, about: {:?}, prompt: {prompt:?}, face: {}, listen: &{:?}, single_conversation: {} }},",
+            "    Seeded {{ name: {:?}, about: {:?}, prompt: {prompt:?}, face: {}, listen: &{:?}, single_conversation: {}, woken: {} }},",
             word(member, "name"),
             word(member, "about"),
             face(word(member, "face")),
             words(member, "listen"),
-            single.unwrap_or_default(),
+            said("single_conversation"),
+            said("woken"),
         )
         .expect("a string takes a write");
     }

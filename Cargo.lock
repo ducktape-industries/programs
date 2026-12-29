@@ -12343,15 +12343,19 @@ dependencies = [
  "egress-contract",
  "files",
  "files-contract",
+ "futures",
  "halo-contract",
  "harness-contract",
  "hierarchy-contract",
  "identity-contract",
+ "metrics-contract",
  "ownership-contract",
  "program",
  "programs-contract",
  "sentences",
  "toml 0.9.12+spec-1.1.0",
+ "triggers-contract",
+ "valset-contract",
 ]
 
 [[package]]

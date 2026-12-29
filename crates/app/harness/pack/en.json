@@ -6,6 +6,7 @@
     "answers_means": "How many answers each AI model gave the agents here.",
     "at_work": "Conversations at work",
     "at_work_means": "How many conversations each agent works in right now.",
+    "conversations": "Conversations",
     "failed": "Model asks that failed",
     "failed_means": "How many times an agent asked a model and got no answer. Each try counts.",
     "models": "AI models",
@@ -16,7 +17,9 @@
     "tokens_kept": "Tokens read and kept",
     "tokens_kept_means": "Tokens each model read that its provider kept for a later ask, which cost somewhat more.",
     "tokens_out": "Tokens written",
-    "tokens_out_means": "Tokens each model wrote in its answers."
+    "tokens_out_means": "Tokens each model wrote in its answers.",
+    "unanswered": "Conversations no model answers",
+    "unanswered_means": "An agent's conversations whose last ask of a model brought no answer, each with how many asks in a row went so. Whoever wrote there waits for nothing until this is mended."
   },
   "no_network_may_word": {}
 }

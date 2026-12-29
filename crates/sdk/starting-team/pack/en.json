@@ -1,10 +1,22 @@
 {
   "a_network_may_word": {
     "folder_of_the_first_rooms": "Where you and your agents talk about what to make (#founders) and what isn't working (#qa).",
+    "full_disk": "A computer that keeps this network's files is nearly full",
+    "full_disk_why": "Less than 10 GB is left, and a full disk stops the computer and, where it is the only one, the network. metrics says what of this network grows there (stored, blobs-kept, blobs-to-free). Where it is something else on that computer, tell its owner how much is left.",
+    "late_writes": "What a computer sends reaches a block late",
+    "late_writes_why": "It is there within a block or two where all is well. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that makes the blocks, and at how busy it is. After a vote that changes the pace of blocks, set this again by the new one.",
     "no_account_came_back_for": "No account came back for {member}.",
     "nobody_has_asked_yet": "Nobody has asked it for anything yet.",
     "pack_names_no_team": "The pack's onboarding names no team.",
-    "team_was_just_set_up": "This network's team was just set up"
+    "slow_blocks": "Blocks come at less than half their pace",
+    "slow_blocks_why": "Everything people and agents do waits for the next block. The limit is half of the pace this network was set to when this was made. Look at what went live around then, at which program blocks work on (metrics block-time) and at the computer that makes them. After a vote that changes the pace, set this again at half of the new one.",
+    "slow_op": "One op holds up a block each time it runs",
+    "slow_op_why": "It takes over half of the time from one block to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several blocks. After a vote that changes the pace of blocks, set this again by the new one.",
+    "team_was_just_set_up": "This network's team was just set up",
+    "unanswered": "An agent has stood without an answer for 15 minutes",
+    "unanswered_why": "It asked its model and no answer came, so whoever writes to it waits for nothing until this is mended. harness final_error says why for each conversation: no AI account that can answer, settings that can't be read, or a model that refuses. What only the owner of an AI account can do, such as signing in again, ask of them.",
+    "unjudged_trigger": "A trigger has watched nothing for half an hour",
+    "unjudged_trigger_why": "It would not wake anybody now. triggers longest_unjudged names it, and trigger says in silent why, most often a figure that is not read any more. Where the program it is read from changed, metrics mend says where the same thing stands now. It takes two readings in a row, since the first one after a network slept counts the time asleep."
   },
   "no_network_may_word": {}
 }

@@ -1,5 +1,8 @@
 use abi::BlobId;
 use abi::bulk;
+use metrics_contract::Counted;
+use program::Interface;
+use triggers_contract::{Is, Than};
 
 use super::*;
 use crate::sentences::PACK;
@@ -17,6 +20,15 @@ fn planned() -> Plan {
     Plan {
         files: files_of(&model),
         rooms: opened_all(Filed::InTheFolderMadeForThem),
+        watched: Some(watched()),
+    }
+}
+
+fn watched() -> Watched {
+    Watched {
+        harness: harness_contract::PROGRAM.to_owned(),
+        triggers: triggers_contract::PROGRAM.to_owned(),
+        pace: Some(1_000),
     }
 }
 
@@ -280,4 +292,120 @@ fn chief_is_called_in_the_language_its_founder_reads_and_in_english_otherwise() 
     let (subject, detail) = notice(&["ko-KR", "en"]);
     assert_eq!(subject, "이 네트워크의 팀이 방금 만들어졌습니다");
     assert!(detail.ends_with("한국어를 읽습니다."), "{detail}");
+}
+
+fn set_in(languages: &[String], plan: &Plan) -> Vec<triggers_contract::Terms> {
+    let ran = PACK.speech(languages).saying(|| run(&steps(plan)));
+    let set = ops(&ran, triggers_contract::PROGRAM).into_iter();
+    set.map(|op| match op {
+        triggers_contract::Op::Set { terms, .. } => terms,
+        other => panic!("the team sets triggers and nothing else: {other:?}"),
+    })
+    .collect()
+}
+
+#[test]
+fn tech_is_woken_for_what_goes_wrong_in_words_its_founder_reads() {
+    let plan = planned();
+    let english = set_in(&[], &plan);
+    let korean = set_in(&["ko-KR".to_owned()], &plan);
+    assert_eq!(english.len(), watched().terms().len());
+    for (one, other) in english.iter().zip(&korean) {
+        assert_eq!(one.wake, [CHIEF + 1], "{}", one.words);
+        assert_eq!(one.when, other.when);
+        assert_ne!((&one.words, &one.why), (&other.words, &other.why));
+    }
+}
+
+#[test]
+fn a_network_that_reads_no_figures_gets_a_team_and_no_triggers() {
+    let unwatched = Plan {
+        watched: None,
+        ..planned()
+    };
+    assert_eq!(set_in(&[], &unwatched), []);
+}
+
+/// A network on which harness runs under another name, and where a block comes and is to come this often.
+struct Renamed {
+    now: Option<u64>,
+    next: Option<u64>,
+}
+
+const HARNESS: &str = "acme/agents";
+
+impl Reader for Renamed {
+    async fn asked<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, String> {
+        let query: <A::Program as Interface>::Query = ask.into();
+        let query = abi::encode(&query);
+        let reply = match <A::Program as Interface>::NAME {
+            programs_contract::PROGRAM => match abi::decode(&query).unwrap() {
+                programs_contract::Query::Program(program) => {
+                    let program = match program.as_str() {
+                        harness_contract::PROGRAM => HARNESS.to_owned(),
+                        _ => program,
+                    };
+                    abi::encode(&programs_contract::Reply::Program {
+                        height: 1,
+                        entry: Some(programs_contract::Entry {
+                            program,
+                            code: BlobId::Sha256([1; 32]),
+                            params: Vec::new(),
+                        }),
+                    })
+                }
+                other => panic!("which programs run is all this asks: {other:?}"),
+            },
+            valset_contract::PROGRAM => abi::encode(&valset_contract::Reply::BlockTime {
+                now: self.now,
+                next: (self.next).map(|millis| valset_contract::NextBlockTime { millis, from: 64 }),
+            }),
+            other => panic!("nothing is read of {other}"),
+        };
+        Ok(A::answer(abi::decode(&reply).unwrap()).unwrap())
+    }
+}
+
+/// Each figure that is watched there, with its limit.
+fn limits(now: Option<u64>, next: Option<u64>) -> Vec<(String, u64)> {
+    let network = Renamed { now, next };
+    let watched = futures::executor::block_on(watched::on(&network)).unwrap();
+    let watched = watched.unwrap();
+    let each = PACK.speech(&[]).saying(|| watched.terms());
+    let limit = |is: &Is| match is {
+        Is::Over(Than::Number(number)) | Is::Under(Than::Number(number)) => *number,
+        other => panic!("each limit is a number: {other:?}"),
+    };
+    let parts = each.iter().flat_map(|terms| &terms.when);
+    parts
+        .map(|part| (part.figure.clone(), limit(&part.is)))
+        .collect()
+}
+
+#[test]
+fn a_figure_is_named_by_the_name_its_program_runs_under() {
+    let watched = limits(Some(1_000), None);
+    let unanswered = metrics_contract::own_figure(HARNESS, "unanswered");
+    let unjudged = metrics_contract::own_figure(triggers_contract::PROGRAM, "unjudged-for");
+    for figure in [unanswered, unjudged] {
+        let is_watched = watched.iter().any(|(named, _)| *named == figure);
+        assert!(is_watched, "{figure}: {watched:?}");
+    }
+}
+
+#[test]
+fn what_is_slow_is_told_by_the_pace_the_network_set_for_its_blocks() {
+    let slow = |now, next| {
+        let limits: BTreeMap<String, u64> = limits(now, next).into_iter().collect();
+        let of = |figure: Counted| limits.get(figure.name()).copied();
+        [Counted::BlockPace, Counted::OpTime, Counted::WriteTime].map(of)
+    };
+    let by_the_second = [Some(30), Some(500_000), Some(5_000_000)];
+    let by_five_seconds = [Some(6), Some(2_500_000), Some(25_000_000)];
+    assert_eq!(slow(Some(1_000), None), by_the_second);
+    assert_eq!(slow(Some(5_000), None), by_five_seconds);
+    assert_eq!(slow(Some(1_000), Some(5_000)), by_five_seconds);
+    let by_the_minute = [None, Some(30_000_000), Some(300_000_000)];
+    assert_eq!(slow(Some(60_000), None), by_the_minute);
+    assert_eq!(slow(None, None), [None; 3], "no pace is guessed");
 }

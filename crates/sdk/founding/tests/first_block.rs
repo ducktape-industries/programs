@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
 use abi::kernel::identity::Ask::RegisterProgram;
+use abi::kernel::validators::BLOCK_TIME_MS;
 use abi::kernel::{Ask, programs::Entry};
 use abi::protocol::{Beginning, Founding};
 use abi::version::Version;
@@ -110,7 +111,8 @@ fn seated(rules: Version) -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8
         epoch_length: began.epoch_length,
         version: began.version,
     };
-    (genesis, founding, BTreeMap::new())
+    let pace = (BLOCK_TIME_MS.to_owned(), abi::encode(&1_000_u64));
+    (genesis, founding, BTreeMap::from([pace]))
 }
 
 fn genesis(picked: &[&Offer], code: impl Fn(&Offer) -> BlobId) -> programs::Genesis {
@@ -663,7 +665,9 @@ fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_compute
 #[test]
 fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     let offers = offers();
-    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let wakes = [metrics::PROGRAM, triggers::PROGRAM];
+    let runs = |offer: &&Offer| offer.founded || wakes.contains(&offer.id.as_str());
+    let picked: Vec<&Offer> = offers.iter().filter(runs).collect();
     let chain = founded(&picked);
     let founder = account(&chain);
     let by_founder = Origin::Signed(FOUNDER.to_vec());
@@ -713,6 +717,15 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         in_the_teams_folder(&chain),
         starting_team::rooms().collect::<Vec<_>>()
     );
+    let every = triggers::PageRequest::every();
+    let watching = asked(&chain, triggers::ask::Triggers { page: every }).items;
+    assert!(!watching.is_empty(), "somebody is woken from the first day");
+    let tech = made[1].1;
+    for card in &watching {
+        let card = card.read().unwrap();
+        assert_eq!(card.trigger.terms.wake, [tech]);
+        assert_eq!(card.silent, None, "{}", card.trigger.terms.words);
+    }
     let chief = made[0].1;
     let greeting = starting_team::first_greeting(chief, founder, None);
     chain

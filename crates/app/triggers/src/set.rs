@@ -136,9 +136,9 @@ fn may_stand(ctx: &QueryCtx, terms: &Terms, set_by: AccountNumber) -> Result<(),
     for part in &terms.when {
         may_be_read(part)?;
     }
-    let of_the_first = figures::figure(ctx, &first.figure)?.of;
+    let of_the_first = figures::of(ctx, &first.figure)?;
     for other in terms.figures() {
-        let of_this = figures::figure(ctx, other)?.of;
+        let of_this = figures::of(ctx, other)?;
         if !are_of_the_same(&of_the_first, &of_this) {
             return Err(invalid(format!(
                 "`{}` and `{other}` are figures of different things, so nothing is ever both: set a trigger on each, or make a figure of the same things with metrics define",
@@ -166,7 +166,10 @@ fn absent(ctx: &QueryCtx, terms: &Terms) -> Result<Vec<String>, Error> {
     let Some(first) = first else {
         return Ok(Vec::new());
     };
-    let standings = figures::standings(ctx, &first.figure, &terms.things)?;
+    let standings = match figures::has_come(ctx, &first.figure)? {
+        true => figures::standings(ctx, &first.figure, &terms.things)?,
+        false => Vec::new(),
+    };
     let there: Vec<&String> = standings.iter().map(|one| &one.series.thing).collect();
     Ok(terms.absent_from(&there))
 }

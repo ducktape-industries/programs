@@ -332,3 +332,43 @@ fn how_long_the_longest_was_not_judged_is_a_figure_whatever_their_number() {
     assert_eq!(world.longest_unjudged(), Some(2));
     assert_eq!(world.silent(2), None);
 }
+
+#[test]
+fn a_trigger_stands_on_what_a_programs_code_says_before_metrics_has_come_to_it() {
+    let world = world();
+    let own = metrics_contract::own_figure(PROGRAM, "unjudged-for");
+    let on = |figure: &str| Terms {
+        when: vec![Part {
+            figure: figure.to_owned(),
+            ..over(20)
+        }],
+        ..world.terms()
+    };
+    let asked = metrics_contract::Query::Figure {
+        figure: own.clone(),
+    };
+    let known = world.chain.query(FIGURES, &asked).unwrap();
+    let is_unknown = matches!(known, metrics_contract::Reply::Figure(None));
+    assert!(is_unknown, "{known:?}");
+    let of_the_dock = Terms {
+        things: vec!["Dock".into()],
+        ..on(&own)
+    };
+    assert_eq!(world.sets(of_the_dock).absent, ["Dock"]);
+    let every = Query::Triggers {
+        page: PageRequest::every(),
+    };
+    let Reply::Triggers(listed) = world.ask(&every) else {
+        panic!("Triggers answers those that stand");
+    };
+    assert_eq!(listed.items[0].read().unwrap().silent, None);
+    assert!(is("watching")(world.stands_as("1")));
+    for nobodys in ["unjudged", "unjudged-for-long"] {
+        let set = Op::Set {
+            terms: on(&metrics_contract::own_figure(PROGRAM, nobodys)),
+            in_place_of: None,
+        };
+        let refused = world.submit(MAKER, &set).unwrap_err();
+        assert_eq!(refused.code, code::NOT_FOUND, "{refused:?}");
+    }
+}

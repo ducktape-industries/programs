@@ -8,7 +8,7 @@ pub(crate) use metrics_contract::{
 
 use metrics_contract::{PROGRAM as METRICS, PageRequest, Query, Reply, own_figure, program_in};
 
-use crate::{Is, Silent, Terms, Than, Trigger};
+use crate::{Is, Silent, Terms, Than, Trigger, said};
 
 fn ask(ctx: &QueryCtx, query: &Query) -> Result<Reply, Error> {
     ctx.query(METRICS, query)
@@ -29,12 +29,33 @@ fn named(ctx: &QueryCtx, id: &str) -> Result<Option<Figure>, Error> {
     }
 }
 
+fn there_is_none(id: &str) -> Error {
+    not_found(format!(
+        "this network has no figure `{id}`: {METRICS} figures lists those there are, each with its id, and define makes one of anything a program answers"
+    ))
+}
+
 pub(crate) fn figure(ctx: &QueryCtx, id: &str) -> Result<Figure, Error> {
-    named(ctx, id)?.ok_or_else(|| {
-        not_found(format!(
-            "this network has no figure `{id}`: {METRICS} figures lists those there are, each with its id, and define makes one of anything a program answers"
-        ))
-    })
+    named(ctx, id)?.ok_or_else(|| there_is_none(id))
+}
+
+/// Whether metrics has this figure already, though nothing of it may have been read yet.
+pub(crate) fn has_come(ctx: &QueryCtx, id: &str) -> Result<bool, Error> {
+    Ok(named(ctx, id)?.is_some())
+}
+
+/// What a figure is of, also one that a program's code says and metrics has not come to yet.
+pub(crate) fn of(ctx: &QueryCtx, id: &str) -> Result<Of, Error> {
+    match named(ctx, id)? {
+        Some(figure) => Ok(figure.of),
+        None => said::of(ctx, id)?.ok_or_else(|| there_is_none(id)),
+    }
+}
+
+/// Whether a figure metrics doesn't have ended, and is not one still to come. Where its program can't be
+/// asked, since it is itself asking here, nobody says that it ended.
+fn ended(ctx: &QueryCtx, id: &str) -> bool {
+    matches!(said::of(ctx, id), Ok(None))
 }
 
 /// Which figures say nothing new now and why, each asked once however many triggers stand on it.
@@ -57,7 +78,7 @@ impl<'c> Asked<'c> {
         }
         let figure = || id.to_owned();
         let silent = match named(self.ctx, id)? {
-            None => Some(Silent::Ended { figure: figure() }),
+            None => ended(self.ctx, id).then(|| Silent::Ended { figure: figure() }),
             Some(named) => named.trouble.map(|trouble| Silent::Unread {
                 figure: figure(),
                 why: trouble.why,
@@ -164,8 +185,7 @@ pub(crate) fn are_of_the_same(one: &Of, other: &Of) -> bool {
 }
 
 fn is_of_programs(ctx: &QueryCtx, id: &str) -> bool {
-    let of = figure(ctx, id).map(|figure| figure.of);
-    matches!(of, Ok(Of::Programs | Of::Parts(_)))
+    matches!(of(ctx, id), Ok(Of::Programs | Of::Parts(_)))
 }
 
 fn called(figure: &str, from: &str, to: &str) -> String {

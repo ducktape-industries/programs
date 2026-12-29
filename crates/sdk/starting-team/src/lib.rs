@@ -7,6 +7,7 @@ extern crate design as _;
 mod steps;
 #[cfg(test)]
 mod tests;
+mod watched;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -21,9 +22,10 @@ use harness_contract::config::{Config, Pin, ServerTool};
 use hierarchy_contract::{Op, PageRequest, Parent, Placed, Spot, ask};
 use identity_contract as identity;
 use ownership_contract::{self as ownership, Party, Writers};
-use program::Ask;
+use program::{Ask, ProgramId};
 
 use steps::Steps;
+use watched::Watched;
 
 include!(concat!(env!("OUT_DIR"), "/pack.rs"));
 
@@ -51,6 +53,8 @@ pub struct Seeded {
     pub face: Face,
     pub listen: &'static [&'static str],
     pub single_conversation: bool,
+    /// Whether it is woken for what goes wrong on the network.
+    pub woken: bool,
 }
 
 /// The pictures a member is shown with from its first moment: one for everywhere, and one for each
@@ -74,6 +78,8 @@ pub trait Reader {
 pub struct Plan {
     pub files: Vec<(String, Vec<u8>)>,
     rooms: Vec<Step>,
+    /// None where the network reads no figures, or wakes nobody by them.
+    watched: Option<Watched>,
 }
 
 pub async fn plan(reader: &impl Reader, model: &Model) -> Result<Plan, String> {
@@ -84,13 +90,19 @@ pub async fn plan(reader: &impl Reader, model: &Model) -> Result<Plan, String> {
     Ok(Plan {
         files,
         rooms: opening(reader).await?,
+        watched: watched::on(reader).await?,
     })
 }
 
-async fn runs(reader: &impl Reader, program: &str) -> Result<bool, String> {
+/// The name a program runs under now, which a rename may have given it, and none where it doesn't run.
+async fn runs_as(reader: &impl Reader, program: &str) -> Result<Option<ProgramId>, String> {
     let asked = programs_contract::ask::Program(program.to_owned());
     let (_, entry) = reader.asked(asked).await?;
-    Ok(entry.is_some())
+    Ok(entry.map(|entry| entry.program))
+}
+
+async fn runs(reader: &impl Reader, program: &str) -> Result<bool, String> {
+    Ok(runs_as(reader, program).await?.is_some())
 }
 
 async fn catalog_answers(reader: &impl Reader) -> Result<bool, String> {
@@ -367,6 +379,11 @@ impl Plan {
             })?;
         }
         steps.0.extend(self.rooms.iter().cloned());
+        let mut members = ONBOARDING.members.iter().zip(&accounts);
+        let woken = members.find(|(member, _)| member.woken);
+        if let (Some(watched), Some((_, account))) = (&self.watched, woken) {
+            wakes(&mut steps, watched, *account)?;
+        }
         Ok(steps.0)
     }
 }
@@ -388,6 +405,19 @@ fn wears(
             account: of[0],
             look: *look,
             picture: Some(picture),
+        })?;
+    }
+    Ok(())
+}
+
+fn wakes(steps: &mut Steps, watched: &Watched, account: u32) -> Result<(), String> {
+    for terms in watched.terms() {
+        steps.add::<triggers_contract::Contract>(&[account], |of| triggers_contract::Op::Set {
+            terms: triggers_contract::Terms {
+                wake: of.to_vec(),
+                ..terms.clone()
+            },
+            in_place_of: None,
         })?;
     }
     Ok(())

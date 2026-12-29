@@ -7,7 +7,8 @@ moment a trigger is met, the agent it names is woken in a conversation of its ow
 limit, how it went until then, what went live around that time and what it was the last time. It finds the
 cause and mends it. It isn't told again while the trouble lasts, and it hears once it is over.
 
-A new network's limits are its own to set, and no limit moves by itself.
+A new network starts with a few, set in its founder's name together with its team: only such as are wrong on any
+network, a laptop that sleeps at night among them. They are its own to move and to end, and no limit moves by itself.
 
 ## Set one
 
@@ -128,6 +129,11 @@ limits. Where a value was not read, the thing is left as it was: silence is neit
 its figures ended or is not read now, the trigger is not judged at all. Nothing need tell this program so: a figure
 that is not read announces nothing. `silent` is therefore asked of metrics each time a trigger is answered, and says
 which figure it is and why; where all of them are read, it says why the last judging was refused (`stuck`).
+
+A figure that a program's code says of itself comes to metrics within a round after that code runs. A trigger
+can be set on it before that: where metrics has none by that id, the program is asked itself (`said.rs`), which is
+how a new network has its first ones from the first minute. Until it was read such a trigger waits and is not
+`silent`; a word no program says is refused.
 
 As many readings in a row as `readings` turn a thing, and one that says otherwise begins the count anew. The last
 reading looked at is kept for each thing, since the computers say theirs at different moments, so no reading
