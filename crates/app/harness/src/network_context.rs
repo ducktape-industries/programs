@@ -11,6 +11,7 @@ use crate::turns::continue_turn;
 use crate::{Body, ThreadRow};
 use identity_contract::AccountNumber;
 use store::{Item, Map};
+pub(crate) use written::written;
 
 pub const NETWORK_CONTEXT: Map<String, ContextRoot> = Map::new("network-context/");
 pub(crate) const CONTEXT_KEPT: Map<String, ContextTold> = Map::new("network-context-kept/");
@@ -60,6 +61,8 @@ pub(crate) fn set(ctx: &ExecCtx, root: String) -> Result<(), Error> {
             "a network context's root is an absolute files path",
         ));
     }
+    let root = root.trim_end_matches('/').to_owned();
+    files_trait::stat(ctx, &root, None)?;
     moved(ctx, root);
     Ok(())
 }
@@ -68,6 +71,10 @@ pub(crate) fn root(ctx: &QueryCtx) -> Result<Option<String>, Error> {
     Ok(NETWORK_CONTEXT
         .get(ctx, &NETWORK.to_owned())?
         .map(|context| context.root))
+}
+
+pub(crate) fn manifest(ctx: &QueryCtx) -> Result<Option<String>, Error> {
+    Ok(root(ctx)?.map(|root| read::manifest(&root)))
 }
 
 pub(crate) fn moved(ctx: &ExecCtx, root: String) {
@@ -212,3 +219,4 @@ mod notices;
 mod read;
 #[cfg(test)]
 mod tests;
+mod written;

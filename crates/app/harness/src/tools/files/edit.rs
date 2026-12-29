@@ -10,11 +10,9 @@ use serde_json::{Value, json};
 
 use identity_contract::AccountNumber;
 
-use super::{
-    chunked, commit_text, committed, keeps_its_writer_running, message_schema, snapshot, stat,
-    with_file,
-};
+use super::{chunked, commit_noted, committed, message_schema, snapshot, stat, with_file};
 use crate::tools::{Run, Seat, Tool, object};
+use crate::written::Written;
 use text_reads::edits::{EditArg, applied, edit_schema, steps};
 
 #[derive(Deserialize)]
@@ -86,9 +84,14 @@ impl Tool for Edit {
             let text = String::from_utf8(bytes)
                 .map_err(|_| invalid(format!("{} is not text", args.path)))?;
             let text = applied(text, steps, &args.path)?;
-            for named in [&args.path, &path] {
-                keeps_its_writer_running(ctx, agent, named, &text)?;
-            }
+            let written = Written {
+                by: agent,
+                named: &args.path,
+                path: &path,
+                text: &text,
+            };
+            written.keeps_its_writer_running(ctx)?;
+            let note = written.comes_to(ctx)?;
             let held_for_the_call = crate::tools::held_for(thread, &call);
             let put = Change::Put {
                 path,
@@ -97,7 +100,7 @@ impl Tool for Edit {
                 content: chunked(ctx, &held_for_the_call, text.as_bytes())?,
             };
             let base = base.or(Some(read_at));
-            Ok(commit_text(ctx, base, args.message, (put, &text)))
+            Ok(commit_noted(base, args.message, put, note))
         })
     }
 

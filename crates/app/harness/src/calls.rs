@@ -768,6 +768,9 @@ async fn ready_to_run(ctx: &Ctx, id: u64, call: &str, made: u64) -> Result<bool,
     let agent = thread(ctx, id)?.agent;
     let mut files = crate::copies::settings(ctx, [agent])?;
     files.extend(written_in(ctx, id, agent, [call.to_owned()])?);
+    if let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? {
+        files.extend(crate::written::judged_by(ctx, &row.tool)?);
+    }
     crate::copies::ready(ctx, files).await?;
     still_booked(ctx, id, call, made)
 }

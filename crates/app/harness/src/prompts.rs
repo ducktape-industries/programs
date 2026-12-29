@@ -19,6 +19,8 @@ const NOTE: &str = "=== note ===";
 const RULE: &str = "revise.md";
 pub(crate) const RULE_WHERE_NONE_IS_KEPT: &str = include_str!("prompts/revise.md");
 const COMPACTION: &str = "compaction.md";
+/// What harness reads of the network's context that no section of it names.
+pub(crate) const READ_BESIDE_A_CONTEXT: [&str; 2] = [RULE, COMPACTION];
 
 fn sending_agent(ctx: &QueryCtx) -> Result<Agent, Error> {
     let by = match ctx.env().sender {
@@ -334,6 +336,14 @@ pub(crate) async fn revise(
         "revise {path}\n\nsource: {}/{} by {:?}\nreason: {reason}\nnote: {note}",
         source.channel, source.seq, message.author
     );
+    let as_written = crate::written::Written {
+        by,
+        named: &path,
+        path: &path,
+        text: &written,
+    };
+    crate::copies::ready(ctx, crate::network_context::manifest(ctx)?).await?;
+    let comes_to = as_written.comes_to(ctx)?;
     let at = put_as(
         ctx,
         by,
@@ -349,7 +359,11 @@ pub(crate) async fn revise(
         replaced: snapshot.id(),
         before: body.len() as u64,
         after: new_body.len() as u64,
-        note,
+        note: [Some(note), comes_to]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n"),
     };
     ctx.set_return_data(abi::encode(&answer));
     Ok(())

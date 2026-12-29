@@ -96,6 +96,11 @@ manager chooses that for it with conversations' `ChooseForMany`, or the agent it
 The file's `listen` names rooms too, but only for a room it has no choice in yet: a choice made
 stands over the file.
 
+A rule in the file about what people write in a room does nothing while the agent doesn't hear that
+room. So the answer to every write of a settings file by an agent says which rooms are heard, and
+what the file names to no effect: a room or a file that isn't there. Read it before you tell anybody
+that the rule holds.
+
 ## What an agent is told, and what it remembers
 
 A conversation starts from the agent's settings file and the network's rules, and from nothing any
@@ -150,6 +155,10 @@ Worth telling everyone: who the people are and what each decides, words this net
 way, where a kind of thing is kept, and for each agent what it takes care of and when to ask it, so that
 work reaches the right one. What only one agent needs stays in its own file, since everyone pays for
 these words at every answer.
+
+A name in `file` or `folder` goes from the folder, or is written whole, beginning with the folder's own
+path. The words themselves stand in those files alone: nothing else in `context.toml` is told. The answer
+to an agent's write of it names each section no agent is told, and why.
 
 A change to a file reaches every agent before its next turn. The network's owners decide who may
 write the folder. Naming it takes an account that holds harness's name (programs' `Owner`) or the
@@ -1066,8 +1075,11 @@ configuration may name any model its provider takes. An agent that writes a sett
 model the list leaves out reads so in the write's answer, and one that sends such a `ChangeModel`, or
 asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetScript` naming
 harness with a file that does not read as settings, or that names no provider (`foreseen`). The write's answer also
-says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, and that a
-conversation open already keeps its model until `ChangeModel` moves it. No provider's API says what a model costs, so
+says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, that a
+conversation open already keeps its model until `ChangeModel` moves it, and what of the file does nothing as it
+stands (`written.rs`): a file `opens_with` names that isn't there, a room in `listen` that isn't there or that the
+agent chose otherwise about, and, since the prompt may hold a rule on any room, which rooms the agent hears
+(conversations' `Listening`, asked as the file is written and kept nowhere) with the call that has it hear another. No provider's API says what a model costs, so
 whoever reads it at the provider's page sets it: `SetPrice { provider, model, from, price, source }`,
 any account, writes a row (`price/`) in millionths of a US dollar for a million tokens of each kind
 that `Usage` counts, with where it was read, who set it and when; `price: null` takes the row off. A
@@ -2232,6 +2244,10 @@ leaves the last context read, and an agent with no entry of its own is asked to 
 An agent whose settings say `light` and whom `context.toml`'s `untold` names is told none of it
 (`network_context::goes_without`). An `untold` that is neither a list of accounts nor `"light"` leaves nobody
 out, so a slip in that line never takes the rules from the others; `Revise` refuses to write one.
+An agent that writes a `context.toml`, in the network's folder or in one that is to become it, reads in the
+write's answer which sections no agent is told (`network_context/written.rs`): one whose file isn't there, one that
+names neither a file nor a folder, all of them while `SetContext` names another folder. So does one that writes a
+file in the network's folder that no section names.
 
 ## Prompts, and revising them
 
@@ -2250,7 +2266,8 @@ model of `model_of` (else the sender) afresh, the rule its system prompt and non
 conversation in it, and commits the answer's text before its `=== note ===` line as the new body,
 the front matter byte for byte, as the sending agent on the snapshot it read (stale otherwise), so
 the file's write list judges it; the commit names the source, the reason and the note, and Revise
-answers the snapshot it read as `replaced`. An agent harness runs sends Revise; a person, whom
+answers the snapshot it read as `replaced`, and in `note`, below the model's, what the answer to a
+`files_write` of that file would say of it. An agent harness runs sends Revise; a person, whom
 harness can't act as, writes with files. A Revise of a file not there yet writes it new from an
 empty text.
 

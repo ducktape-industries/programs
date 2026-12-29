@@ -123,6 +123,7 @@ mod waits_cleared;
 mod wakes;
 mod working;
 mod workspace;
+mod written;
 
 use ::program::{Error, MockChain, Origin, Principal, code};
 use egress::{Egress, RELAY, Request, RequestRow, http};

@@ -11,9 +11,27 @@ use crate::config::LIGHT;
 const UNTOLD: &str = "untold";
 
 pub(super) struct Section {
-    name: String,
-    file: Option<String>,
-    folder: Option<String>,
+    pub(super) name: String,
+    pub(super) file: Option<String>,
+    pub(super) folder: Option<String>,
+}
+
+impl Section {
+    /// Whether what stands at `path` is told with it, in the context of `root`.
+    pub(super) fn tells(&self, root: &str, path: &str) -> bool {
+        let is_its_file = (self.file.as_ref()).is_some_and(|file| within(root, file) == path);
+        let is_an_entry = (self.folder.as_ref().zip(path.rsplit_once('/')))
+            .is_some_and(|(folder, (stands_in, _))| within(root, folder) == stands_in);
+        is_its_file || is_an_entry
+    }
+}
+
+/// Where a name that a section gives leads: from the context's folder, or written whole.
+pub(super) fn within(root: &str, named: &str) -> String {
+    let beneath = named.strip_prefix(root);
+    let beneath = beneath.filter(|beneath| beneath.starts_with('/'));
+    let named = beneath.unwrap_or(named).trim_matches('/');
+    format!("{root}/{named}")
 }
 
 pub(super) fn tree(ctx: &QueryCtx, root: &str) -> Result<Option<BlobId>, Error> {
@@ -41,7 +59,7 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
     for section in sections {
         let name = section.name;
         if let Some(file) = section.file {
-            let path = format!("{root}/{file}");
+            let path = within(root, &file);
             let said = text(ctx, &path)?.unwrap_or_else(|| format!("({path} is not there)"));
             told.pieces.push(Piece {
                 section: name.clone(),
@@ -50,7 +68,7 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
             });
         }
         if let Some(folder) = section.folder {
-            let path = format!("{root}/{folder}");
+            let path = within(root, &folder);
             told.entry_folders.push((name.clone(), path.clone()));
             for (key, said) in entries(ctx, &path)? {
                 told.pieces.push(Piece {
@@ -62,6 +80,20 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
         }
     }
     Ok(told)
+}
+
+/// The sections as files holds them now, and never by a copy of what the manifest was: none where the
+/// frame that asks has not taken it as it is.
+pub(super) fn sections_now(
+    ctx: &QueryCtx,
+    root: &str,
+) -> Result<Option<Result<Vec<Section>, String>>, Error> {
+    let path = manifest(root);
+    let is_taken = match files_trait::file_at(ctx, &path, None)? {
+        Some(now) => crate::copies::has(ctx, &path, now.file)?,
+        None => true,
+    };
+    is_taken.then(|| sections(ctx, root)).transpose()
 }
 
 fn sections(ctx: &QueryCtx, root: &str) -> Result<Result<Vec<Section>, String>, Error> {
@@ -223,9 +255,9 @@ pub(super) fn files(ctx: &QueryCtx, root: &str) -> Result<Vec<String>, Error> {
         return Ok(files);
     };
     for section in sections {
-        files.extend(section.file.map(|file| format!("{root}/{file}")));
+        files.extend(section.file.map(|file| within(root, &file)));
         if let Some(folder) = section.folder {
-            files.extend(listed(ctx, &format!("{root}/{folder}"))?);
+            files.extend(listed(ctx, &within(root, &folder))?);
         }
     }
     Ok(files)

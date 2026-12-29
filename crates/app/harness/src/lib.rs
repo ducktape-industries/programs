@@ -119,6 +119,7 @@ mod waits;
 mod wakes;
 mod watches;
 mod wire;
+mod written;
 
 sentence::sentences!();
 

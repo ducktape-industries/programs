@@ -28,6 +28,7 @@ use super::{
     object, page, principal, principal_words, unexpected,
 };
 use crate::network_list::say_elsewhere;
+use crate::written::Written;
 pub(crate) use files_contract::client::{named_snapshot, snapshot};
 use files_trait::Snapshot;
 
@@ -587,15 +588,15 @@ impl Tool for History {
     }
 }
 
-/// A write of one text file, its answer saying what an agent run from it would come to.
-pub(super) fn commit_text(
-    ctx: &QueryCtx,
+/// A write of one text file, its answer saying what comes of it (`crate::written`).
+pub(super) fn commit_noted(
     base: Option<BlobId>,
     message: Option<String>,
-    (put, text): (Change, &str),
+    put: Change,
+    note: Option<String>,
 ) -> Run {
     let writes = vec![committing(base, message, put)];
-    let Some(note) = crate::foreseen::settings_written(ctx, text) else {
+    let Some(note) = note else {
         return Run::Write(writes);
     };
     let read: super::Reading = Box::new(move |output: &[u8]| {
@@ -1300,26 +1301,6 @@ pub(crate) fn hold_chunks(ctx: &ExecCtx, line: &[u8], chunks: &[BlobId]) -> Resu
     Ok(())
 }
 
-// an agent whose settings file stops reading takes no turn, so it could neither mend it nor say so
-pub(super) fn keeps_its_writer_running(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    path: &str,
-    text: &str,
-) -> Result<(), Error> {
-    let its_own =
-        crate::agents::harnessed_agent(ctx, agent)?.is_some_and(|settings| settings.path == path);
-    if !its_own {
-        return Ok(());
-    }
-    match crate::config::PromptConfig::parse(text.as_bytes()) {
-        Ok(_) => Ok(()),
-        Err(malformed) => Err(invalid(format!(
-            "{path} is your own settings file, and written so it would stop you: {malformed}. Nothing was written. Its keys are in harness's guide under ## The settings file; how you are to speak and act is plain words below the closing +++, not a key"
-        ))),
-    }
-}
-
 fn put(
     ctx: &ExecCtx,
     seat: &Seat,
@@ -1402,15 +1383,22 @@ impl Tool for Write {
             left_by_the_agent(ctx, seat.agent, &args.path)?;
         }
         let path = args.path.clone();
-        let (change, text) = match (args.content, args.link_to) {
+        let (change, note) = match (args.content, args.link_to) {
             (Some(content), None) => {
-                keeps_its_writer_running(ctx, seat.agent, &path, &content)?;
+                let written = Written {
+                    by: seat.agent,
+                    named: &path,
+                    path: &path,
+                    text: &content,
+                };
+                written.keeps_its_writer_running(ctx)?;
+                let note = written.comes_to(ctx)?;
                 let change = put(ctx, seat, stands, args.path, args.executable, &content)?;
-                (change, content)
+                (change, note)
             }
             (None, Some(target)) => {
                 let change = link(ctx, seat.agent, args.path, target)?;
-                (change, String::new())
+                (change, None)
             }
             _ => {
                 return Err(invalid(format!(
@@ -1419,11 +1407,9 @@ impl Tool for Write {
             }
         };
         let Some(list) = args.write else {
-            let put = (change, text.as_str());
-            return Ok(commit_text(ctx, base, args.message, put));
+            return Ok(commit_noted(base, args.message, change, note));
         };
         let commit = committing(base, args.message, change);
-        let note = crate::foreseen::settings_written(ctx, &text);
         let by = (seat.thread, seat.agent);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
             let mut answer = committed(output)?;

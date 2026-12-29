@@ -65,6 +65,31 @@ fn a_conversation_is_told_the_network_context_whole_then_only_what_changed() {
 }
 
 #[test]
+fn a_root_that_files_takes_as_no_path_is_refused_and_the_context_stays() {
+    let world = world();
+    let chain = &world.chain;
+    told_of_a_network(chain);
+    for root in ["/", "/shared//net", "/shared/../net", "shared/net"] {
+        let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+        let set = Op::SetContext { root: root.into() };
+        assert!(chain.submit(vote, harness(), &set).is_err(), "{root}");
+    }
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    assert_eq!(told(chain, thread, "## Network\nA test network."), 1);
+}
+
+#[test]
+fn a_section_that_names_its_file_by_its_whole_path_is_told() {
+    let world = world();
+    let chain = &world.chain;
+    told_of_a_network(chain);
+    let whole = format!("[[section]]\nname = \"Network\"\nfile = \"{ROOT}/network.md\"\n");
+    commit(chain, ADA, &format!("{ROOT}/context.toml"), &whole);
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    assert_eq!(told(chain, thread, "## Network\nA test network."), 1);
+}
+
+#[test]
 fn a_conversation_told_it_all_reads_the_context_kept_no_more_until_it_changes() {
     use crate::network_context::CONTEXT_KEPT;
     let world = world();

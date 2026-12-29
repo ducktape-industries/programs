@@ -95,6 +95,15 @@ fn a_changed_context_tells_only_what_changed_and_nothing_when_its_words_are_the_
 }
 
 #[test]
+fn a_name_in_a_section_leads_from_the_contexts_folder_whether_written_whole_or_not() {
+    let within = |named: &str| super::read::within("/a/net", named);
+    for named in ["rules.md", "/a/net/rules.md", "/rules.md"] {
+        assert_eq!(within(named), "/a/net/rules.md", "{named}");
+    }
+    assert_eq!(within("/a/network/rules.md"), "/a/net/a/network/rules.md");
+}
+
+#[test]
 fn a_context_names_the_light_agents_it_leaves_out() {
     use super::read::{Untold, untold};
     let sections = "\n[[section]]\nname = \"Rules\"\nfile = \"rules.md\"\n";
