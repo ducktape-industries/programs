@@ -582,11 +582,14 @@ fn opens_with(
         agent(40, "shed", 3, false),
         agent(41, "studio", 3, false),
     ];
-    serve_identity(
-        &cx,
-        vec![(SHED.to_vec(), 40), (STUDIO.to_vec(), 41)],
-        agents.into_iter().chain(others).collect(),
-    );
+    let mut profiles = agents;
+    for other in others {
+        if profiles.iter().all(|one| one.number != other.number) {
+            profiles.push(other);
+        }
+    }
+    let keys = vec![(SHED.to_vec(), 40), (STUDIO.to_vec(), 41)];
+    serve_identity(&cx, keys, profiles);
     let (halos, votes) = (world.clone(), world.clone());
     cx.host().handle::<Query<Halo>>(move |query| {
         let world = halos.borrow();

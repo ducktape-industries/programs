@@ -173,6 +173,21 @@ impl Nodes {
         }
     }
 
+    /// Whether no person and no agent acts from an account: it is a program's of the network, or the
+    /// computer's own, which one of its keys is on and no script answers for.
+    pub(crate) fn is_nobodys(&self, account: u64, keys: &[Listed]) -> bool {
+        let names = self.accounts.names();
+        let Some(face) = names.face(&Principal::Account(account)) else {
+            return false;
+        };
+        let holds = |one: &Listed| names.holder(&one.key) == Holder::Account(account);
+        match face.kind {
+            Kind::System(_) => true,
+            Kind::Program { script: None, .. } => keys.iter().any(holds),
+            Kind::User | Kind::Program { .. } | Kind::Foreign { .. } => false,
+        }
+    }
+
     /// Whose a computer is, in words; none of them until it is read.
     pub(crate) fn whose(&self, keys: &[Listed]) -> String {
         let Some(first) = keys.first() else {

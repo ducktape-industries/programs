@@ -42,8 +42,9 @@ pub struct Halo {
     pub optional: &'static [Capability],
 }
 
-/// What the program's node code does on a computer, in the words a person who may lend theirs reads.
-/// Never what a network calls itself: the words are the same on each one.
+/// What the program's node code does on a computer, in words for whoever reads them: its owner, who may
+/// switch it on, and anybody of the network, who may see what each computer runs. So they never say
+/// `your`, nor what a network calls itself: they are the same for every reader on each one.
 #[derive(Clone, Copy, Debug)]
 pub struct OnAComputer {
     /// What its owner switches on, or the app's own name where there is no switch.

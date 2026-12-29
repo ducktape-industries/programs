@@ -136,6 +136,29 @@ fn what_somebody_elses_computer_runs_is_read_and_not_changed() {
 }
 
 #[test]
+fn a_program_only_the_computer_itself_may_call_is_for_the_network() {
+    let whom = |holds_its_key: identity::Profile, callers| {
+        let mut machine = owned_by(STUDIO, Some(41));
+        machine.lets(SHELL);
+        machine.slots = vec![slot(5, SHELL, Some(callers))];
+        let accounts = agents().into_iter().chain([holds_its_key]).collect();
+        let (mut cx, _) = opens_with(accounts, &THIS, vec![machine]);
+        click(&mut cx, &others_row(&STUDIO));
+        texts_of(&cx, &format!("nodes-app-{SHELL}")).pop().unwrap()
+    };
+    let studio = || agent(41, "studio", KEEPER, false);
+    assert_eq!(whom(studio(), vec![41]), "For the network itself");
+    assert_eq!(whom(studio(), vec![41, 20]), "For scout");
+    let nadia = identity::Profile {
+        kind: identity::Kind::User,
+        ..agent(41, "Nadia", KEEPER, false)
+    };
+    assert_eq!(whom(nadia, vec![41]), "For Nadia");
+    let writer = agent(41, "writer", KEEPER, true);
+    assert_eq!(whom(writer, vec![41, 20]), "For writer and scout");
+}
+
+#[test]
 fn a_program_runs_without_the_part_its_computer_cannot_do() {
     let lacking = |lacks_a_part| {
         let mut machine = owned_by(ANNEX, Some(30));

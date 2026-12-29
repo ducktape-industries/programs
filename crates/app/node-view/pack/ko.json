@@ -387,6 +387,10 @@
     "For {others}, and for all your agents once you have one",
     "{others}에게, 그리고 내 에이전트가 생기면 그 모두에게"
   ],
+  "for_the_network_itself": [
+    "For the network itself",
+    "네트워크가 스스로 하는 일에만"
+  ],
   "form_is_ready_to_fill": [
     "The form is ready to fill in.",
     "양식이 준비됐습니다. 내용을 채우세요."

@@ -978,7 +978,7 @@ among its needs. A `Set` over running code runs no `init`, so a lane that code n
 the placed code that serves it, as it loads
 ([halo](../halo/README.md)). **A program with node code says what that does on a computer in
 `Program::ON_A_COMPUTER`**, in the same part: a title and one sentence, for the person whose computer it
-is. `has_switch` says that they turn it on from the computer's page in Nodes, for the accounts they
+is and for anybody who looks at what that computer runs, so it never says `your`. `has_switch` says that they turn it on from the computer's page in Nodes, for the accounts they
 choose. A program that works for the whole network has none there: the network runs it on the computers
 it may, and it goes by the name the catalog gives it. Nodes shows a program that says nothing by its id
 alone, and founding's `catalog` test fails on a founded one. The part

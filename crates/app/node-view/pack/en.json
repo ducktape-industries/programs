@@ -86,6 +86,7 @@
     "for_no_agent_yet_once": "For no agent yet. Once you have one in {network}, choose it here.",
     "for_nobody_yet": "For nobody yet",
     "for_others_and_for_all": "For {others}, and for all your agents once you have one",
+    "for_the_network_itself": "For the network itself",
     "form_is_ready_to_fill": "The form is ready to fill in.",
     "full_in_lasts_at_that": "full in {lasts} at that rate",
     "full_node_keeps_copy_of": "A full node keeps a copy of everything in {network}, and can help run the network. Paste this line on a computer that stays on.",

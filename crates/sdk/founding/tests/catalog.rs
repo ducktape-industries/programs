@@ -106,6 +106,10 @@ fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_
         let does = stated.on_a_computer.unwrap_or_else(|| {
             panic!("{program} runs on computers and says nothing of it: Program::ON_A_COMPUTER")
         });
+        let says = does.says.to_lowercase();
+        let mut words = says.split(|letter: char| !letter.is_alphabetic());
+        let to_its_owner = words.find(|word| ["you", "your", "yours"].contains(word));
+        assert_eq!(to_its_owner, None, "{program}: anybody reads what it says");
         let offered_as = titles.get(founding::name(program).unwrap());
         if let Some(title) = offered_as.filter(|_| !does.has_switch) {
             without_a_switch += 1;

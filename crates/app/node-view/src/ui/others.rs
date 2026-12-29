@@ -8,6 +8,7 @@ use view::{Div, Stateful};
 use super::{computers, list};
 use crate::computers::short;
 use crate::others::Other;
+use crate::queries::Listed;
 use crate::{Nodes, Pick, words};
 
 pub(super) fn row_key(key: &[u8]) -> String {
@@ -158,18 +159,25 @@ pub(super) fn runs(
     if seen.runs.is_empty() {
         return section.child(design::quiet(say!(it_runs_nothing_for_network), theme));
     }
+    let keys = view.keys_of(key).unwrap_or_default();
     let programs = seen.runs.iter().enumerate().map(|(at, runs)| {
         div()
             .id(("nodes-run", at))
-            .child(program(view, runs, ladder, theme))
+            .child(program(view, &keys, runs, ladder, theme))
     });
     section.child(div().flex().flex_col().children(programs))
 }
 
-fn program(view: &Nodes, runs: &Runs, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn program(
+    view: &Nodes,
+    keys: &[Listed],
+    runs: &Runs,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
     let whom = match &runs.callers {
         None => words::for_anyone(&computers::network(view)),
-        Some(callers) => words::for_whom(&computers::called(view, callers), runs.for_its_owner),
+        Some(callers) => for_whom(view, keys, callers, runs.for_its_owner),
     };
     let line = computers::AppLine {
         program: &runs.program,
@@ -179,4 +187,14 @@ fn program(view: &Nodes, runs: &Runs, ladder: &Ladder, theme: &Theme) -> Statefu
         fails: runs.fails.as_deref().map(words::fails),
     };
     computers::app_line(view, line, ladder, theme)
+}
+
+fn for_whom(view: &Nodes, keys: &[Listed], named: &[u64], for_its_owner: bool) -> String {
+    let callers = named.iter().copied();
+    let callers: Vec<u64> = callers.filter(|one| !view.is_nobodys(*one, keys)).collect();
+    let is_for_somebody = named.is_empty() | for_its_owner | !callers.is_empty();
+    match is_for_somebody {
+        true => words::for_whom(&computers::called(view, &callers), for_its_owner),
+        false => say!(for_the_network_itself).to_owned(),
+    }
 }

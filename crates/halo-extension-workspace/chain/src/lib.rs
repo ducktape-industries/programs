@@ -59,7 +59,7 @@ impl Program for Workspace {
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Commands and files",
-        says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open your other files.",
+        says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open other files on it.",
         has_switch: true,
     });
 

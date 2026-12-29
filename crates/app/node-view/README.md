@@ -127,7 +127,9 @@ be, or that it is nobody's yet, and its key, since a computer calls itself what 
 
 The page of a computer that is not the reader's says the same, with its key to copy, and what it runs: each
 program that halo has standing there (`Does`), with its name and its sentence as its code states them, whom it
-answers there, and why it does not run where it does not (hosting-view's `seen`). A press opens the program in
+answers there, and why it does not run where it does not (hosting-view's `seen`). Where only a program of the
+network or the computer's own account may call it there, it says that it is for the network itself; a person
+or an agent whose account the computer's key is on is named like any other. A press opens the program in
 Software. Nothing on it can be changed, since only its owner may. What a member runs stands under its page the
 same way.
 
