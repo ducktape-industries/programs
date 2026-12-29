@@ -382,10 +382,10 @@ that asks for a power over the computer (halo's `Does::asks`), with that power i
 ticked, so each yes is the founder's own; the first row lets in every app listed with it. What they tick goes
 as halo's `AllowProgram`, app by app, ahead of the votes that place them.
 An app they leave out is not placed: without model there is no question of a provider, and the rooms open with no
-team; without egress no update installs by itself and no catalog is read; without workspace the team
-gets no folder on that computer. A last row leaves all of them out, since a client takes no answer with
-nothing ticked. A founding taken up again asks none of this twice: what halo kept no yes to then is what the
-founder left out.
+team; without egress no catalog is read, and the updates the votes below ask for do not come until a computer
+runs it; without workspace the team gets no folder on that computer. A last row leaves all of them out, since
+a client takes no answer with nothing ticked. A founding taken up again asks none of this twice: what halo kept
+no yes to then is what the founder left out.
 Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),

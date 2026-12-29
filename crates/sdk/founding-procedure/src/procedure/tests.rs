@@ -696,9 +696,12 @@ impl Fake {
                     abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
                         crosspond::Op::Halos { halos } => chain.halos = halos,
                         crosspond::Op::Reach { network, origin } => {
-                            let mut placed = chain.placed.iter();
-                            let web = placed.any(|program| program == egress_contract::PROGRAM);
-                            assert!(web, "crosspond reaches out through egress");
+                            let holds = |programs: &[String]| {
+                                let mut programs = programs.iter();
+                                programs.any(|program| program == egress_contract::PROGRAM)
+                            };
+                            let is_in_time = holds(&chain.placed) || !holds(&chain.let_in);
+                            assert!(is_in_time, "crosspond tries once, through egress");
                             chain.reached.push((network, origin));
                         }
                         other => panic!("unexpected crosspond vote {other:?}"),

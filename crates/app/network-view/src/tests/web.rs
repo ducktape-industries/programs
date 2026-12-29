@@ -129,7 +129,14 @@ fn web_access_no_computer_answers_for_says_so_until_one_does() {
         ..Web::on()
     };
     let (mut cx, held) = shows_on_chain(unserved, Net::alone());
-    reads(&cx, &["Needs a node", "Start a vote to turn it off"]);
+    reads(
+        &cx,
+        &[
+            "Needs a node",
+            "Open Egress in Software",
+            "Start a vote to turn it off",
+        ],
+    );
     held.borrow_mut().web = Some(Web::on());
     cx.host().stand::<egress::Contract>().moved();
     cx.run_until_parked();

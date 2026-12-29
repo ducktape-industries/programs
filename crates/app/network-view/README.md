@@ -159,7 +159,8 @@ network's first one:
 - **Unfollow** stands in every state: while a vote waits, while the network's programs is too old for
   the switch, before there is a link and after it closed.
 - **Try again** stands where the last try to link opened none, whose reason (crosspond `Reaching`) the line
-  says. It is crosspond `Seek`, which anyone with an account sends: the vote for that link stands.
+  says. It is crosspond `Seek`, which anyone with an account sends: the vote for that link stands. Where Web access
+  needs a node, that is why, so the line says where to run Egress and its page in Software is one press away.
 
 Whoever holds release's name (schedule-view `holds_name`) does these at once. Anyone else with an account
 starts a vote for the same.

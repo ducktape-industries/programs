@@ -94,6 +94,7 @@
     "too_many_random_bytes": "{len, number} random bytes are too many",
     "try_again": "Try again",
     "updates_install_by_themselves": "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
+    "updates_wait_for_egress": "Updates from {from} do not come yet, since you left Egress out. Network settings says how to start them.",
     "vote_is_counted": "Your vote for “{about}” is counted, {votes, number} of the {needed, number} it needs: it holds once the other validators vote for it.",
     "vote_not_answered_yet": "The validators' vote for “{about}” passed, but it has not been answered yet.",
     "vote_was_refused": "The validators' vote for “{about}” passed, but it was refused: {why}",

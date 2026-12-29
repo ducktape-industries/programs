@@ -35,6 +35,9 @@ validators' people asked for the rest, once, with valset `ask`:
   one, then takes the first part's place.
 - Nothing more is asked. Where the link does not come up, `reaching` says why, and crosspond `seek`, which any account sends,
   tries once more after the cause is gone. Never have a person copy keys.
+- Where it says that no node runs egress, a founder kept that off their computer, which is theirs to change: halo's request for
+  everybody's work on a computer, with `http` for `ducktape-industries/egress` (halo's guide, `## Put a program to work on a
+  computer`). Once it ran, send `seek`. What a founding wanted stands meanwhile, so nothing else is asked.
 - Where no program fills the role `crosspond/release`, a person adds Releases in Software first (updates' guide,
   `## Add an app`).
 

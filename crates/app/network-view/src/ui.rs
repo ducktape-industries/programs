@@ -59,23 +59,21 @@ fn quiet(words: impl Into<SharedString>, on: On) -> Div {
 #[derive(Clone, Copy)]
 enum Elsewhere {
     Software,
-    Nodes,
+    /// Egress's own page in Software, which runs it on a computer of the reader's.
+    Egress,
 }
 
 fn opens(on: On, place: Elsewhere) -> Option<Div> {
-    let (id, label, program) = match place {
-        Elsewhere::Software => (
-            "network-to-software",
-            say!(open_software),
-            updates_contract::PROGRAM,
-        ),
-        Elsewhere::Nodes => (
-            "network-to-the-nodes",
-            say!(open_nodes),
-            halo_contract::PROGRAM,
+    let (id, label, app) = match place {
+        Elsewhere::Software => ("network-to-software", say!(open_software), None),
+        Elsewhere::Egress => (
+            "network-to-egress",
+            say!(open_egress_in_software),
+            Some(egress_contract::PROGRAM),
         ),
     };
-    let link = ducklink::mint(&on.view.chain, program, &[])?;
+    let path: Vec<&str> = app.into_iter().flat_map(|app| app.split('/')).collect();
+    let link = ducklink::mint(&on.view.chain, updates_contract::PROGRAM, &path)?;
     let open = design::open_button(id, label, link, on.ladder, on.theme);
     Some(div().flex().child(open.kind(design::Kind::Outline)))
 }

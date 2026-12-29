@@ -61,7 +61,7 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
         .then(|| quiet(say!(they_go_through_every_computer), on));
     let elsewhere = match web.state {
         State::On | State::Off => None,
-        State::NeedsNode => opens(on, Elsewhere::Nodes),
+        State::NeedsNode => opens(on, Elsewhere::Egress),
         State::NeedsUpdate | State::PageTooOld => opens(on, Elsewhere::Software),
     };
     let top = group()

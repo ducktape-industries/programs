@@ -459,9 +459,13 @@
     "Not known",
     "알 수 없음"
   ],
+  "not_linked_yet_no_egress": [
+    "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
+    "아직 이어지지 않았습니다. 상대 네트워크에는 Egress가 인터넷으로 닿는데, 이 네트워크를 위해 Egress를 돌리는 컴퓨터가 여기 없습니다. ‘소프트웨어’의 Egress 화면에서 내 노드에 실행한 다음 다시 시도하세요."
+  ],
   "not_linked_yet_why": [
-    "Not linked yet: {why}",
-    "아직 이어지지 않았습니다: {why}"
+    "Not linked yet. The last try failed: {why}",
+    "아직 이어지지 않았습니다. 지난번 시도가 실패한 까닭: {why}"
   ],
   "nothing_changes_until_until_leaving": [
     "Nothing changes until {until}. Leaving it alone keeps the network as it is.",
@@ -491,9 +495,9 @@
     "Only people here",
     "여기 있는 사람만"
   ],
-  "open_nodes": [
-    "Open Nodes",
-    "노드 열기"
+  "open_egress_in_software": [
+    "Open Egress in Software",
+    "소프트웨어에서 Egress 열기"
   ],
   "open_software": [
     "Open Software",

@@ -11,6 +11,7 @@ use view::prelude::*;
 use vote_view::open;
 
 use crate::votes::of_a_role;
+use crate::web::{self, State};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Following {
@@ -58,6 +59,8 @@ pub enum Stands {
     Refused(String),
     /// No link to it is up, and why the last try opened none.
     Unlinked(Option<String>),
+    /// As above, where no computer here runs Egress, over which the two networks link.
+    NeedsEgress,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,13 +114,13 @@ impl Network {
         }
     }
 
-    fn wanted(wanted: Wanted, name: String, why: Option<String>) -> Self {
+    fn wanted(wanted: Wanted, name: String, stands: Stands) -> Self {
         Self {
             whom: Whom::Unlinked(wanted.network),
             name,
             followed: Some(Followed {
                 channel: wanted.channel,
-                stands: Stands::Unlinked(why),
+                stands,
                 auto: wanted.auto,
                 ring: wanted.ring,
             }),
@@ -206,7 +209,7 @@ impl Following {
                 channel: followed.channel.clone(),
             }),
             (Act::Seek, Some(followed)) => match (&followed.stands, self.account) {
-                (Stands::Unlinked(Some(_)), Some(_)) => Press::Seeks(whose),
+                (Stands::Unlinked(Some(_)) | Stands::NeedsEgress, Some(_)) => Press::Seeks(whose),
                 _ => Press::NotTheirs,
             },
             _ => Press::NotTheirs,
@@ -373,7 +376,17 @@ async fn unlinked(host: &Host, wanted: Wanted) -> Result<Network, Error> {
     let (name, reaching) = futures::join!(name_of(host, network), reaching);
     let (name, reaching) = (name?, known(reaching)?.flatten());
     let why = reaching.and_then(|reaching| reaching.why);
-    Ok(Network::wanted(wanted, name, why))
+    let needs_egress = why.is_some() && needs_egress(host).await?;
+    let stands = match needs_egress {
+        true => Stands::NeedsEgress,
+        false => Stands::Unlinked(why),
+    };
+    Ok(Network::wanted(wanted, name, stands))
+}
+
+async fn needs_egress(host: &Host) -> Result<bool, Error> {
+    let web = web::read(host.clone()).await?;
+    Ok(web.is_some_and(|web| web.state == State::NeedsNode))
 }
 
 async fn installer(host: &Host, program: String) -> Result<Option<Installer>, Error> {

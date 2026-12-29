@@ -1,4 +1,5 @@
 //! Which networks this one takes new versions from, and whether they install by themselves.
+use egress_contract as egress;
 use programs::Op as ProgramsOp;
 use valset::{Motion, Part};
 use view::testing::TestAppContext;
@@ -336,18 +337,44 @@ fn a_holder_who_manages_no_validator_ends_each_alone() {
     assert!(sent(&cx).is_empty());
 }
 
-#[test]
-fn a_network_followed_before_it_is_linked_says_why_it_is_not_and_is_sought_again_or_dropped() {
-    let releases = Releases {
+fn wants_harbor() -> Releases {
+    Releases {
         follows: Vec::new(),
         linked: Some(Vec::new()),
         wanted: vec![wanted(HARBOR, true)],
         may_update: Some(true),
         has_asked: true,
         ..Releases::default()
+    }
+}
+
+#[test]
+fn a_network_not_linked_for_want_of_egress_says_where_to_run_it_until_a_computer_does() {
+    let unserved = Web {
+        served: false,
+        ..Web::on()
     };
-    let (mut cx, held) = shows_on_chain(releases, Net::alone());
-    let why = format!("Not linked yet: {WHY}");
+    let net = Net {
+        web: Some(unserved),
+        ..Net::alone()
+    };
+    let (mut cx, held) = shows_on_chain(wants_harbor(), net);
+    let needs = "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.";
+    reads(&cx, &["harbor", needs, "Open Egress in Software"]);
+    held.borrow_mut().web = Some(Web::on());
+    cx.host().stand::<egress::Contract>().moved();
+    cx.run_until_parked();
+    reads(
+        &cx,
+        &[&format!("Not linked yet. The last try failed: {WHY}")],
+    );
+    has_none(&cx, &["network-to-egress"]);
+}
+
+#[test]
+fn a_network_followed_before_it_is_linked_says_why_it_is_not_and_is_sought_again_or_dropped() {
+    let (mut cx, held) = shows_on_chain(wants_harbor(), Net::alone());
+    let why = format!("Not linked yet. The last try failed: {WHY}");
     reads(&cx, &["harbor", &why, "Automatic"]);
     let row = format!("{}-stable", abi::hex(&HARBOR));
     press(&mut cx, &format!("try-again-{row}"));

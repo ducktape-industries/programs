@@ -64,9 +64,7 @@ fn an_app_left_out_is_not_placed_and_the_network_opens_without_what_it_does() {
     let fake = leaving_out(vec![EGRESS]);
     recommending(Some(RECOMMENDED), &fake, new()).unwrap();
     assert_eq!(placed(&fake), ["crosspond", MODEL, WORKSPACE]);
-    let chain = fake.chain.borrow();
-    assert!(chain.reached.is_empty() & chain.followed.is_empty() & chain.catalog.is_none());
-    assert_eq!(fake.shown.borrow()[0].about, "", "no update is promised");
+    assert!(fake.chain.borrow().catalog.is_none());
 
     let fake = leaving_out(vec![MODEL]);
     run(&fake, new()).unwrap();
@@ -75,6 +73,24 @@ fn an_app_left_out_is_not_placed_and_the_network_opens_without_what_it_does() {
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+}
+
+#[test]
+fn without_egress_the_network_still_wants_its_updates_and_the_founder_is_told_where_they_start() {
+    let fake = leaving_out(vec![EGRESS]);
+    recommending(Some(RECOMMENDED), &fake, new()).unwrap();
+    let chain = fake.chain.borrow();
+    let Recommended {
+        network,
+        name,
+        origin,
+    } = RECOMMENDED;
+    assert_eq!(chain.reached, [(network, origin.to_owned())]);
+    assert!(!chain.followed.is_empty() & chain.installer.is_some());
+    let told = format!(
+        "Updates from {name} do not come yet, since you left Egress out. Network settings says how to start them."
+    );
+    assert_eq!(fake.shown.borrow()[0].about, told);
 }
 
 #[test]

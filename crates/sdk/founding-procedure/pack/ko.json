@@ -371,6 +371,10 @@
     "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
     "업데이트는 {from}에서 저절로 받아 설치됩니다. 네트워크 설정에서 끌 수 있습니다."
   ],
+  "updates_wait_for_egress": [
+    "Updates from {from} do not come yet, since you left Egress out. Network settings says how to start them.",
+    "Egress를 고르지 않아 {from}의 업데이트가 아직 오지 않습니다. 받는 방법은 네트워크 설정에 나와 있습니다."
+  ],
   "vote_is_counted": [
     "Your vote for “{about}” is counted, {votes, number} of the {needed, number} it needs: it holds once the other validators vote for it.",
     "‘{about}’ 투표에 내 표를 냈습니다. 필요한 {needed, number}표 가운데 {votes, number}표가 모였고, 다른 검증인도 찬성해야 통과됩니다."

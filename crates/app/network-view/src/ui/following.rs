@@ -6,7 +6,7 @@ use view::Div;
 use view::prelude::*;
 use vote_view::ui::{NEEDS_AN_ACCOUNT, STARTING};
 
-use super::{On, group, quiet, vote, waits_for};
+use super::{Elsewhere, On, group, opens, quiet, vote, waits_for};
 use crate::following::{Act, Followed, Following, Network, Press, Stands, is_the_same};
 use crate::setting::Setting;
 use crate::{Busy, Operations};
@@ -49,6 +49,7 @@ fn notes(shown: Shown) -> Vec<String> {
         Stands::Refused(why) => Some(say!(it_does_not_send_its, why)),
         Stands::Unlinked(None) => Some(say!(followed_as_soon_as_two).to_owned()),
         Stands::Unlinked(Some(why)) => Some(say!(not_linked_yet_why, why)),
+        Stands::NeedsEgress => Some(say!(not_linked_yet_no_egress).to_owned()),
         Stands::Sends => {
             is_too_old(shown.following).then(|| say!(by_itself_once_programs_and).to_owned())
         }
@@ -60,6 +61,11 @@ fn notes(shown: Shown) -> Vec<String> {
 
 fn has_a_switch(followed: &Followed) -> bool {
     followed.stands != Stands::LinkClosed
+}
+
+fn needs_egress(network: &Network) -> bool {
+    let followed = network.followed.as_ref();
+    followed.is_some_and(|followed| followed.stands == Stands::NeedsEgress)
 }
 
 fn is_too_old(following: &Following) -> bool {
@@ -208,13 +214,16 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
     for network in &following.networks {
         rows.push(row(shown(network), cx));
     }
+    let needs_egress = following.networks.iter().any(needs_egress);
+    let to_egress = needs_egress.then(|| opens(on, Elsewhere::Egress)).flatten();
     let about = group().child(quiet(say!(new_versions_of_this_networks), on));
     let starts = match following.way {
         Some(Way::Held) => say!(turning_automatic_on_starts_vote),
         Some(Way::Vote) => STARTING.said(),
         None => NEEDS_AN_ACCOUNT.said(),
     };
-    let body = about.children(head).children(rows).child(quiet(starts, on));
+    let body = about.children(head).children(rows).children(to_egress);
+    let body = body.child(quiet(starts, on));
     let votes = vote::open_for(on, Setting::Following).map(|open| vote::open(on, open));
     [body].into_iter().chain(votes).collect()
 }

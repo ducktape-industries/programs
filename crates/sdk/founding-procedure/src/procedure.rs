@@ -89,7 +89,7 @@ impl<'a, P: Port> Stages<'a, P> {
         let steps = vec![
             stage(
                 say!(making_your_network),
-                updating(recommended),
+                updating(recommended, true),
                 vec![part("network", &named.network), part("person", &named.name)],
             ),
             stage(
@@ -109,8 +109,8 @@ impl<'a, P: Port> Stages<'a, P> {
         self.port.show(self.steps.clone());
     }
 
-    fn says_whose_updates_come(&mut self, recommended: Option<Recommended>) {
-        self.steps[0].about = updating(recommended);
+    fn says_whose_updates_come(&mut self, recommended: Option<Recommended>, reaches_out: bool) {
+        self.steps[0].about = updating(recommended, reaches_out);
     }
 
     fn complete(&mut self) {
@@ -179,10 +179,15 @@ pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
     founding(&port, opened, pack::RECOMMENDED.filter(|_| takes_updates)).await
 }
 
-fn updating(recommended: Option<Recommended>) -> String {
-    recommended.map_or_else(String::new, |Recommended { name: from, .. }| {
-        say!(updates_install_by_themselves, from)
-    })
+/// `reaches_out` is whether the founder let Egress use the internet, over which the two networks link.
+fn updating(recommended: Option<Recommended>, reaches_out: bool) -> String {
+    let Some(Recommended { name: from, .. }) = recommended else {
+        return String::new();
+    };
+    match reaches_out {
+        true => say!(updates_install_by_themselves, from),
+        false => say!(updates_wait_for_egress, from),
+    }
 }
 
 struct Runs {
@@ -304,13 +309,13 @@ pub(crate) async fn founding(
     let asked = allows::ask(port, &genesis.halo, &asks, answered_before);
     let asking = doing(say!(asking_what_apps_may_do), say!(no_app_may_run_yet));
     let answered = stages.run(MADE, asking, asked).await?;
+    let recommended = recommended.filter(|_| runs.takes_updates());
     let runs = runs.let_in(&answered);
     let works = match works {
         Works::Here if answered.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
-    let recommended = recommended.filter(|_| runs.takes_updates());
-    stages.says_whose_updates_come(recommended);
+    stages.says_whose_updates_come(recommended, runs.egress.is_some());
     let let_in = (&runs, &answered);
     let started = network::start(port, &genesis.halo, number, voter, let_in, recommended);
     let starting = doing(

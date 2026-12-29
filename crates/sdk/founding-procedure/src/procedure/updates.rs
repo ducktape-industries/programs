@@ -1,6 +1,7 @@
 //! The network the pack recommends: linked with, and what it publishes installed by itself, each by a
 //! vote of the founder's own. A vote that passed once is cast no more, so a founding that goes on
-//! after its founder turned one of them back leaves it as they left it.
+//! after its founder turned one of them back leaves it as they left it. They stand where the founder let
+//! nothing use the internet too, so what is wanted, and where it is, is known once something may.
 
 use abi::role;
 use crosspond_contract as crosspond;
