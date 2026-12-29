@@ -168,3 +168,24 @@ fn votes_are_enough_only_by_as_many_different_validators() {
     assert!(by_another.passes_with(&own, &motion));
     assert!(!by_another.passes_with(&own, &Motion::Door { open: false }));
 }
+
+#[test]
+fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
+    use crate::open::Vote;
+    use valset_contract::Motion;
+
+    let vote = |motion: Motion, voters: usize| Vote {
+        id: String::new(),
+        motion: abi::encode(&motion),
+        voters: (0..voters).map(|voter| vec![voter as u8]).collect(),
+        request: None,
+        unasked: vec![],
+        approval: None,
+    };
+    let key = vec![7];
+    let seats = Motion::Promote { key: key.clone() };
+    assert!(vote(seats.clone(), 2).waits_for_its_computer(2));
+    assert!(!vote(seats, 1).waits_for_its_computer(2));
+    let stuck = vote(Motion::Demote { key }, 1);
+    assert!(!stuck.waits_for_its_computer(1), "the last validator's");
+}

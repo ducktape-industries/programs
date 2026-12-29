@@ -8,6 +8,7 @@
     "it_can_run_any_command": "It can run any command there, as you.",
     "it_can_run_commands_in_sandbox": "It can run commands there, shut in a sandbox.",
     "it_can_see_your_screen": "It can see your screen.",
+    "it_can_start_what_you_approve": "It can start commands there that you approve one by one.",
     "it_can_talk_to_apps_there": "It can talk to any app that runs there, such as an AI model or a database.",
     "it_can_use_internet": "It can use the internet.",
     "let_program_do_this": "Let {program} do this on your computer?",

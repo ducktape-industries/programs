@@ -1,0 +1,168 @@
+//! What gives a computer a validator's seat beside the votes for it: its own word that it caught up with
+//! the network, said once the seat was decided for it, and a limit on the memory of a run, without which
+//! two validators can come to different results. The row that asks for the word is one the computer's
+//! node reads as it is stored (`abi::protocol::Awaited`).
+use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
+use valset_contract::protocol::{AWAITED, Awaited};
+
+use crate::rules::{self, MEMBERS, RUNS, VOTES, quorum, validators};
+use crate::{Motion, Role, Seating, turns};
+
+/// The computer a motion seats.
+pub(crate) fn seats(motion: &Motion) -> Option<&Vec<u8>> {
+    match motion {
+        Motion::Promote { key } => Some(key),
+        _ => None,
+    }
+}
+
+fn promotion_of(key: &[u8]) -> Motion {
+    Motion::Promote { key: key.to_vec() }
+}
+
+fn has_its_votes(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
+    let validators = validators(ctx)?;
+    let mut voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    voters.retain(|voter| validators.contains(voter));
+    Ok(voters.len() >= quorum(validators.len()))
+}
+
+/// Whether a seat is decided for the computer, so that its word alone is waited for.
+pub(crate) fn is_decided(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
+    has_its_votes(ctx, &promotion_of(key))
+}
+
+/// Whether a motion waits for the word of the computer it seats, and for no vote more.
+pub(crate) fn waits_for_a_word(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
+    seats(motion).map_or(Ok(false), |key| is_decided(ctx, key))
+}
+
+fn row(key: &[u8]) -> Option<[u8; 32]> {
+    key.try_into().ok()
+}
+
+/// Asks the computer's node for its word, said from this block on. Nothing moves that block while a seat
+/// is decided for the computer, so nobody can keep its answer from counting.
+pub(crate) fn call(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
+    if !is_decided(ctx, key)? {
+        call_now(ctx, key);
+    }
+    Ok(())
+}
+
+fn call_now(ctx: &ExecCtx, key: &[u8]) {
+    let since = ctx.env().height;
+    if let Some(row) = row(key) {
+        AWAITED.put(ctx, &row, &Awaited { since });
+    }
+}
+
+/// Calls each computer whose votes are enough only now that fewer than `before` validators are left. The
+/// votes of those that are gone still stand in the rows as it does.
+pub(crate) fn call_where_votes_suffice_now(ctx: &ExecCtx, before: usize) -> Result<(), Error> {
+    for (record, cast) in VOTES.all(ctx)? {
+        let motion = rules::motion_of(&record)?;
+        let was_decided = cast.len() >= quorum(before);
+        if let Some(key) = seats(&motion).filter(|_| !was_decided)
+            && is_decided(ctx, key)?
+        {
+            call_now(ctx, key);
+        }
+    }
+    Ok(())
+}
+
+/// Asks the computer for its word no more once no vote stands for the motion.
+pub(crate) fn let_go(ctx: &ExecCtx, motion: &Motion) {
+    let is_voted_for = VOTES.has(ctx, &abi::encode(motion));
+    if let Some(row) = seats(motion)
+        .filter(|_| !is_voted_for)
+        .and_then(|key| row(key))
+    {
+        AWAITED.remove(ctx, &row);
+    }
+}
+
+fn awaited(ctx: &QueryCtx, key: &[u8]) -> Result<Option<u64>, Error> {
+    let awaited = row(key).map_or(Ok(None), |row| AWAITED.get(ctx, &row))?;
+    Ok(awaited.map(|awaited| awaited.since))
+}
+
+fn caught_up(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<u64>, Error> {
+    let told = RUNS.get(ctx, key)?.and_then(|told| told.read());
+    Ok(told.and_then(|told| told.caught_up.0))
+}
+
+/// The motion whose seat the computer takes now that its node has said its word.
+pub(crate) fn answered(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Motion>, Error> {
+    let Some(since) = awaited(ctx, key)? else {
+        return Ok(None);
+    };
+    let is_its_word = caught_up(ctx, key)?.is_some_and(|block| block >= since);
+    let takes_it = is_its_word && is_decided(ctx, key)?;
+    Ok(takes_it.then(|| promotion_of(key)))
+}
+
+/// Whether a computer can sit beside the validators there are.
+pub(crate) fn fits(ctx: &QueryCtx, key: &Vec<u8>) -> Result<(), Error> {
+    if !turns::told_here(ctx)? {
+        return Err(wrong_state(
+            "no computer can say here that it follows this network, and a new validator has to: begin the network's newest rules first",
+        ));
+    }
+    if caught_up(ctx, key)?.is_none() {
+        return Err(wrong_state(
+            "this computer hasn't said yet that it follows this network: turn it on with the newest Ducktape first",
+        ));
+    }
+    let limited = rules::spending(ctx)?.stands().is_some();
+    if !limited {
+        return Err(wrong_state(
+            "no memory limit has been voted for this network, so two validators could come to different results: vote its work limits in Network settings first",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn seating(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Seating>, Error> {
+    let member = MEMBERS.get(ctx, key)?;
+    let is_resident = member.is_some_and(|member| member.role == Role::Resident);
+    if !is_resident {
+        return Ok(None);
+    }
+    let refused = rules::fits_here(ctx, &promotion_of(key)).err();
+    Ok(Some(Seating {
+        refused: refused.map(|refused| refused.message),
+        caught_up: caught_up(ctx, key)?,
+        awaited: awaited(ctx, key)?,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_computer_that_is_on_never_leaves_a_network_short_of_a_signature() {
+        for validators in 1..=1024 {
+            assert!(quorum(validators + 1) <= quorum(validators) + 1);
+        }
+    }
+
+    #[test]
+    fn people_are_told_that_a_network_stops_where_every_validator_has_to_sign() {
+        for validators in 2..=1024 {
+            let all_have_to_sign = quorum(validators) == validators;
+            let told = valset_contract::stops_with_one_away(validators);
+            assert_eq!(told, all_have_to_sign);
+        }
+        assert!(!valset_contract::stops_with_one_away(1));
+    }
+
+    #[test]
+    fn a_node_finds_the_row_that_waits_for_its_word_under_its_key() {
+        let mut key = [7; 32];
+        key[3] = 0;
+        assert_eq!(AWAITED.key(&key), abi::protocol::awaited_key(&key));
+    }
+}

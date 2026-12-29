@@ -26,6 +26,7 @@ fn runs(starts_again: bool) -> Runs {
         leaves: Later(None),
         went_back: Later(None),
         starts_again: Later(starts_again),
+        caught_up: Later(None),
     }
 }
 

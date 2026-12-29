@@ -3,10 +3,12 @@
 //! the press. A storage's votes (`storages.rs`)
 //! are cast here too; what else the whole network agrees on is voted in Network settings, which
 //! valset carries.
-//! A press the reader's uncast voices would carry to the quorum enacts, so it waits for a yes first
-//! ([`Voting::confirming`]).
+//! A press the reader's uncast voices would carry to the quorum, or after which the network stops with
+//! one computer away, waits for a yes first ([`Voting::confirming`]).
+//! A promotion with its votes in waits for the computer's own word, and can be taken back until it
+//! comes. What the computer said of itself is valset's `Seating`, read for the member shown ([`Seat`]).
 use abi::hex;
-use valset_contract::{Contract as Valset, Motion, Op, Voted};
+use valset_contract::{Contract as Valset, Motion, Op, Seating, Voted};
 use view::Ended;
 use view::prelude::*;
 use vote_view::Waits;
@@ -15,12 +17,20 @@ use crate::Nodes;
 use crate::computers::Owned;
 use crate::queries::{self, Motions, Node};
 
+/// What valset tells of the member shown, before a vote that would seat it.
+#[derive(Default)]
+pub(crate) struct Seat {
+    of: Option<Vec<u8>>,
+    reading: Reread<Option<Seating>>,
+}
+
 #[derive(Default)]
 pub(crate) struct Voting {
     pub(crate) signer: Option<Vec<u8>>,
     pub(crate) voices: Vec<Vec<u8>>,
     pub(crate) hearing: Option<Task<()>>,
     pub(crate) motions: Reread<Motions>,
+    pub(crate) seat: Seat,
     pub(crate) confirming: Vec<Asked>,
     // the motions that waited as the press was made
     pub(crate) waits: Waits,
@@ -107,7 +117,28 @@ impl Voting {
         motions.map_or_else(Waits::default, |motions| motions.waits.clone())
     }
 
-    pub(crate) fn enacts(&self, motion: &Motion) -> bool {
+    /// What valset tells of `node`, none until it answered.
+    pub(crate) fn seating(&self, node: &Node) -> Option<&Seating> {
+        let is_shown = self.seat.of.as_ref() == Some(&node.key);
+        let told = self.seat.reading.ready().filter(|_| is_shown)?;
+        told.as_ref()
+    }
+
+    /// The motion that seats `node` where the votes for it are in, so its computer alone is waited for.
+    pub(crate) fn waits_for(&self, node: &Node) -> Option<Motion> {
+        let motion = Act::Promote.asked(node).motion;
+        let motions = self.motions.ready().filter(|_| !node.validator)?;
+        motions.has_its_votes(&motion).then_some(motion)
+    }
+
+    pub(crate) fn voted_for(&self, motion: &Motion) -> bool {
+        let voters = self.motions.ready().map(|motions| motions.voters(motion));
+        let mut voices = self.voices.iter();
+        voices.any(|voice| voters.is_some_and(|voters| voters.contains(voice)))
+    }
+
+    /// Whether a press now brings the last vote it needs.
+    pub(crate) fn completes(&self, motion: &Motion) -> bool {
         let Some(motions) = self.motions.ready() else {
             return true;
         };
@@ -153,6 +184,7 @@ impl Nodes {
                 Ok(voices) => {
                     view.voting.voices = voices;
                     view.read_motions(cx);
+                    view.show_seat(cx);
                 }
                 Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
             }
@@ -173,13 +205,48 @@ impl Nodes {
         );
     }
 
+    /// Reads how the member shown stands for a seat, for a reader who votes.
+    pub(crate) fn show_seat(&mut self, cx: &mut Context<Self>) {
+        let shown = self.member_shown(cx).filter(|_| self.voting.votes());
+        if shown != self.voting.seat.of {
+            self.voting.seat = Seat {
+                of: shown,
+                ..Seat::default()
+            };
+            self.read_seat(cx);
+        }
+    }
+
+    fn read_seat(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.voting.seat.of.clone() else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.voting.seat.reading,
+            move |_, reading| queries::seating(reading.host(), key),
+            Self::read_seat,
+        );
+    }
+
+    /// What the network's people hear before this vote: that it then stops with one computer away.
+    pub(crate) fn stops_after(&self, motion: &Motion) -> Option<String> {
+        let nodes = self.nodes.ready()?.iter();
+        let validators = nodes.filter(|node| node.validator);
+        let validators: Vec<Vec<u8>> = validators.map(|node| node.key.clone()).collect();
+        let left = valset_contract::stops_after(&validators, motion)?;
+        Some(vote_view::ui::stops_with(left))
+    }
+
     pub(crate) fn press_asked(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
         if !self.voting.pressable() {
             return;
         }
         self.voting.waits = self.voting.shown();
-        let enacts = |asked: &Asked| self.voting.enacts(&asked.motion);
-        match asked.iter().any(enacts) {
+        let asks_first = |asked: &Asked| {
+            self.voting.completes(&asked.motion) || self.stops_after(&asked.motion).is_some()
+        };
+        match asked.iter().any(asks_first) {
             true => self.voting.confirming = asked,
             false => self.vote(asked, cx),
         }
@@ -210,14 +277,26 @@ impl Nodes {
     }
 
     pub(crate) fn vote(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
+        let waits = self.voting.waits.clone();
+        let votes = asked.into_iter().map(|asked| waits.vote(asked.motion));
+        self.send(votes.collect(), cx);
+    }
+
+    pub(crate) fn take_back(&mut self, motion: Motion, cx: &mut Context<Self>) {
+        if self.voting.pressable() {
+            self.send(vec![Op::Unvote(motion)], cx);
+            cx.notify();
+        }
+    }
+
+    fn send(&mut self, votes: Vec<Op>, cx: &mut Context<Self>) {
         self.voting.outcome = None;
         self.voting.pressed_on = self.open();
-        let waits = self.voting.waits.clone();
         let host = cx.host();
         let outcome = async move {
             let mut last = Ok(String::new());
-            for Asked { motion, .. } in asked {
-                last = cast(&host, waits.vote(motion)).await;
+            for vote in votes {
+                last = cast(&host, vote).await;
                 if last.is_err() {
                     break;
                 }
@@ -251,11 +330,11 @@ pub(crate) async fn cast(host: &Host, vote: Op) -> Result<String, String> {
             let vote = vote_view::submitted(host, vote, answer).await;
             vote.map(|vote| vote.message()).map_err(|undone| undone.why)
         }
-        false => said(host.ended(valset_contract::PROGRAM, answer).await),
+        false => said(&vote, host.ended(valset_contract::PROGRAM, answer).await),
     }
 }
 
-pub(crate) fn said(ended: Ended) -> Result<String, String> {
+pub(crate) fn said(vote: &Op, ended: Ended) -> Result<String, String> {
     if let Some(why) = design::ended(&ended) {
         return Err(why);
     }
@@ -263,9 +342,15 @@ pub(crate) fn said(ended: Ended) -> Result<String, String> {
         Ended::Applied(output) => abi::decode::<Voted>(&output).ok(),
         _ => None,
     };
-    Ok(match voted {
-        Some(Voted::Enacted) => say!(enacted).to_owned(),
-        Some(Voted::Counted { votes, needed }) => say!(vote_counted_votes_of_needed, votes, needed),
-        None => say!(voted).to_owned(),
+    Ok(match (vote, voted) {
+        (Op::Unvote(_), _) => say!(your_vote_is_taken_back).to_owned(),
+        (_, Some(Voted::Enacted)) => say!(enacted).to_owned(),
+        (_, Some(Voted::Counted { votes, needed })) if votes >= needed => {
+            say!(votes_are_in).to_owned()
+        }
+        (_, Some(Voted::Counted { votes, needed })) => {
+            say!(vote_counted_votes_of_needed, votes, needed)
+        }
+        (_, None) => say!(voted).to_owned(),
     })
 }

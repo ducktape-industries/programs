@@ -13,13 +13,13 @@ use scheduler_contract::run_apart;
 use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
-use crate::notices::{carried_out, managed, proposed, tell_apart};
+use crate::notices::{carried_out, managed, proposed, stops, tell_apart};
 use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
 use crate::stands::{Stands, stands, stands_whole};
 use crate::together::{RULES, code_brought, takes_the_place_of, things};
-use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part};
+use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part, seating};
 
 pub(crate) const ASKED: Map<Vec<u8>, Asked> = Map::new("asked/");
 /// Every motion people are asked for, under each thing it changes (`things`).
@@ -29,6 +29,7 @@ type Place = (String, Vec<u8>);
 
 const PAGE: u64 = 20;
 const RESTARTS: &str = "Each computer then restarts into the new version by itself, and the network may pause for a moment. Its rules stay the same, so another vote can take it back to the version before.";
+const TAKES_ITS_SEAT: &str = "The computer then becomes a validator once it is on and has caught up. Until it is, the network runs as it does now.";
 
 fn seat(ctx: &QueryCtx) -> Option<ProgramId> {
     ctx.env().role(abi::role::APPROVALS).ok().cloned()
@@ -54,6 +55,11 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     let by = ctx.sender_account()?;
     ctx.env().role(abi::role::APPROVALS)?;
     let stands = stands_whole(ctx, &motion)?;
+    if seating::waits_for_a_word(ctx, &motion)? {
+        return Err(wrong_state(
+            "nobody is left to ask: the votes are in, and the computer becomes a validator once it is on and has caught up",
+        ));
+    }
     match stands {
         Stands::Now | Stands::OnceRun(_) => {}
         Stands::From(block, _) => schedule::book(ctx, block, &Op::TellAsked { after: None })?,
@@ -77,6 +83,9 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
         return Err(wrong_state(
             "nobody is left to ask: each validator whose node key is on an account someone manages has voted, and any other votes with its node's own key (ducktape vote)",
         ));
+    }
+    if let Some(key) = seating::seats(&motion) {
+        seating::call(ctx, key)?;
     }
     MOVED.put(ctx, &id, &ctx.env().time);
     tell_apart(ctx);
@@ -230,6 +239,9 @@ fn still_to_vote(
     motion: &Motion,
     declined: &[AccountNumber],
 ) -> Result<Vec<AccountNumber>, Error> {
+    if seating::waits_for_a_word(ctx, motion)? {
+        return Ok(Vec::new());
+    }
     let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
     let mut left = Vec::new();
     for who in managed(ctx)?.still_to_vote(&voters) {
@@ -345,8 +357,9 @@ fn withdraw(
 }
 
 fn take_back(ctx: &ExecCtx, id: &Vec<u8>, send: fn(&ExecCtx, &Approvals)) -> Result<(), Error> {
-    if withdraw(ctx, id, send)?.is_some() {
+    if let Some(asked) = withdraw(ctx, id, send)? {
         ctx.blob_release_lines(files_line(id));
+        seating::let_go(ctx, &rules::motion_of(asked.motion.bytes())?);
     }
     Ok(())
 }
@@ -601,20 +614,20 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
     let (asks, then, otherwise) = match motion {
         Motion::CoreUpdate(_) => (
             "to update the software this network runs".to_owned(),
-            RESTARTS,
+            RESTARTS.to_owned(),
             "If you decline, nothing changes.",
         ),
         Motion::Together(parts) => (
             format!("to {}", carried_out(parts)),
             match parts.iter().any(|part| matches!(part, Part::Core(_))) {
-                true => RESTARTS,
-                false => "Each then changes over by itself.",
+                true => RESTARTS.to_owned(),
+                false => "Each then changes over by itself.".to_owned(),
             },
             "If you decline, nothing changes.",
         ),
         Motion::Begin(_) => (
             "to begin the new rules of this network's software".to_owned(),
-            "The new rules then begin for every computer a little later. This cannot be undone, and a computer still on an older version stops following the network until it is updated.",
+            "The new rules then begin for every computer a little later. This cannot be undone, and a computer still on an older version stops following the network until it is updated.".to_owned(),
             "If you decline, the network keeps the rules it has.",
         ),
         other => {
@@ -622,11 +635,18 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
             let instead = proposed.instead.unwrap_or_default();
             let asks = format!("for {}. {instead}", proposed.called);
             let asks = asks.trim_end_matches(['.', ' ']).to_owned();
-            (asks, "", "If you decline, nothing changes.")
+            let takes_its_seat = seating::seats(other).map(|_| TAKES_ITS_SEAT.to_owned());
+            (
+                asks,
+                takes_its_seat.unwrap_or_default(),
+                "If you decline, nothing changes.",
+            )
         }
     };
     let headline = format!("{by} asks for your vote {asks}");
-    let lines = [&headline, asked.note.trim(), &once, then, otherwise];
+    let stops = stops(ctx, motion)?.unwrap_or_default();
+    let note = asked.note.trim();
+    let lines = [&headline, note, &once, &then, &stops, otherwise];
     let said: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
     Ok(said.join("\n"))
 }

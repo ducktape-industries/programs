@@ -21,6 +21,7 @@ mod founding;
 mod notices;
 mod passed;
 mod protocol;
+mod seating;
 mod settings;
 mod together;
 mod two_writers;
@@ -497,27 +498,26 @@ fn a_full_network_refuses_a_newcomer_and_a_key_is_32_bytes() {
 fn only_a_validator_votes() {
     let store = founded();
     run(&store, 3, enroll(3, Some(invite(1, 1)))).unwrap();
-    let promote = Motion::Promote { key: key(3) };
+    let door = Motion::Door { open: true };
     assert_eq!(
-        refused(&store, 3, Op::Vote(promote.clone())),
+        refused(&store, 3, Op::Vote(door.clone())),
         code::UNAUTHORIZED
     );
-    assert_eq!(refused(&store, 9, Op::Vote(promote)), code::UNAUTHORIZED);
+    assert_eq!(refused(&store, 9, Op::Vote(door)), code::UNAUTHORIZED);
 }
 
 #[test]
 fn a_motion_passes_at_the_quorum_of_the_current_validators() {
     let store = found(&[1, 2, 3, 4], 8).unwrap();
-    run(&store, 5, enroll(5, Some(invite(1, 1)))).unwrap();
-    let promote = Motion::Promote { key: key(5) };
+    let demote = Motion::Demote { key: key(4) };
     let counted = |votes| Voted::Counted { votes, needed: 3 };
-    assert_eq!(vote(&store, 1, promote.clone()).unwrap(), counted(1));
-    assert_eq!(vote(&store, 1, promote.clone()).unwrap(), counted(1));
-    assert_eq!(vote(&store, 2, promote.clone()).unwrap(), counted(2));
-    assert_eq!(held(&store, 5).unwrap().role, Role::Resident);
-    assert_eq!(vote(&store, 3, promote.clone()).unwrap(), Voted::Enacted);
-    assert_eq!(held(&store, 5).unwrap().role, Role::Validator);
-    let again = vote(&store, 4, promote).unwrap_err();
+    assert_eq!(vote(&store, 1, demote.clone()).unwrap(), counted(1));
+    assert_eq!(vote(&store, 1, demote.clone()).unwrap(), counted(1));
+    assert_eq!(vote(&store, 2, demote.clone()).unwrap(), counted(2));
+    assert_eq!(held(&store, 4).unwrap().role, Role::Validator);
+    assert_eq!(vote(&store, 3, demote.clone()).unwrap(), Voted::Enacted);
+    assert_eq!(held(&store, 4).unwrap().role, Role::Resident);
+    let again = vote(&store, 1, demote).unwrap_err();
     assert_eq!(again.code, code::WRONG_STATE);
 }
 
@@ -543,13 +543,14 @@ fn a_voter_no_longer_a_validator_is_dropped_at_tally() {
 
 #[test]
 fn a_removal_clears_the_open_motions_that_name_the_member() {
-    let store = found(&[1, 2, 3, 4], 8).unwrap();
-    run(&store, 5, enroll(5, Some(invite(1, 1)))).unwrap();
+    let store = seating::network(&[1, 2, 3, 4]);
+    seating::joins(&store, 5);
     vote(&store, 1, Motion::Promote { key: key(5) }).unwrap();
     vote(&store, 2, Motion::Promote { key: key(5) }).unwrap();
     pass(&store, &[1, 2, 3], Motion::Remove { key: key(5) });
     assert_eq!(held(&store, 5), None);
     run(&store, 5, enroll(5, Some(invite(1, 2)))).unwrap();
+    seating::follows(&store, 5, 2, 1);
     assert_eq!(
         vote(&store, 3, Motion::Promote { key: key(5) }).unwrap(),
         Voted::Counted {
@@ -743,12 +744,17 @@ fn a_motion_the_validators_left_already_passed_is_enacted_as_one_leaves() {
 
 #[test]
 fn a_vote_goes_with_its_validators_seat_and_does_not_come_back_with_it() {
-    let store = found(&[1, 2, 3, 4], 8).unwrap();
+    let store = seating::network(&[1, 2, 3, 4]);
+    seating::follows(&store, 4, 2, 1);
     let remove = || Motion::Remove { key: key(1) };
     vote(&store, 4, remove()).unwrap();
     pass(&store, &[1, 2, 3], Motion::Demote { key: key(4) });
     assert!(motions(&store, 3).1.is_empty());
-    pass(&store, &[1, 2, 3], Motion::Promote { key: key(4) });
+    for voter in [1, 2, 3] {
+        vote(&store, voter, Motion::Promote { key: key(4) }).unwrap();
+    }
+    seating::follows(&store, 4, 4, 3);
+    assert!(validators(&store).contains(&key(4)));
     assert_eq!(
         vote(&store, 2, remove()).unwrap(),
         Voted::Counted {
@@ -1367,6 +1373,7 @@ fn each_members_node_says_what_it_runs_and_the_row_leaves_with_the_member() {
             leaves: crate::Later(None),
             went_back: crate::Later(None),
             starts_again: crate::Later(false),
+            caught_up: crate::Later(None),
         })
     };
     let newer = |commit: u8| {

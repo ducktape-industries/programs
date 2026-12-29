@@ -1,5 +1,5 @@
 //! Nodes under a finger: the list as the root page and the one picked as its own page with Back,
-//! a vote that enacts asked first, a vote's outcome on the page it was pressed on, and the width
+//! a vote that brings the last one asked first, a vote's outcome on the page it was pressed on, and the width
 //! sweep at 360, 390 and 430.
 use super::voting::{joined, one_vote_for_the_resident, sheet, submitted};
 use super::*;
@@ -68,11 +68,11 @@ fn a_row_opens_its_page_and_back_returns_to_the_list() {
 }
 
 #[test]
-fn a_vote_that_enacts_asks_first_and_back_sends_nothing() {
+fn a_vote_that_brings_the_last_one_asks_first_and_back_sends_nothing() {
     let mut cx = voter();
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
-    assert!(cx.has_text(say!(your_vote_reaches_quorum_this)));
+    assert!(cx.has_text(say!(your_vote_is_last_one)));
     assert!(cx.back_handler().is_some());
     cx.simulate_back();
     cx.run_until_parked();
@@ -96,6 +96,7 @@ fn a_landed_vote_says_so_on_the_page_it_was_pressed_on_only() {
         .handle::<Submit<Valset>>(|_| Ok(testing::applied(abi::encode(&Voted::Enacted))));
     click(&mut cx, "nodes-row-1");
     click(&mut cx, "nodes-demote");
+    click(&mut cx, "nodes-confirm-yes");
     assert!(cx.has_text("Enacted"));
     assert!(cx.lies_over_content("nodes-outcome"));
     cx.simulate_back();

@@ -6,6 +6,7 @@ use valset::protocol::{Activation, Upgrade};
 use valset::{Asked, Begin, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
 use view::methods::LinkPlace;
 use view::testing::TestAppContext;
+use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, stops_with};
 
 use super::host::*;
 
@@ -263,6 +264,46 @@ fn a_vote_about_a_computer_names_it_and_whose_it_is() {
             "It then votes with the others.",
         ],
     );
+}
+
+#[test]
+fn a_vote_says_once_that_the_network_then_stops_with_one_computer_away() {
+    let out = |n: usize| {
+        let op = halo_contract::Op::TakeOut { node: node_key(n) };
+        part(abi::role::HALO, abi::encode(&op))
+    };
+    let promotes = Motion::Promote { key: node_key(4) };
+    let removes = Motion::Remove { key: node_key(1) };
+    for (motion, validators, left) in [
+        (promotes, 2, 3),
+        (removes, 3, 2),
+        (out(1).motion(), 3, 2),
+        (Motion::Together(vec![out(1), out(2)]), 5, 3),
+        (Motion::Together(vec![out(1), out(2)]), 4, 2),
+    ] {
+        let cx = open(Net {
+            validators,
+            needed: validators as u64,
+            ..asked_by_kevin(&motion, "")
+        });
+        let warns = |text: &String| text.contains("the network stops");
+        let said: Vec<String> = cx.texts().into_iter().filter(warns).collect();
+        assert_eq!(said, [stops_with(left)], "{motion:?}");
+    }
+}
+
+#[test]
+fn a_promotion_with_its_votes_waits_for_its_computer_and_asks_nobody() {
+    let promotes = Motion::Promote { key: node_key(4) };
+    let cx = open(Net {
+        validators: 1,
+        needed: 1,
+        waiting: vec![waits(&promotes, vec![node_key(0)])],
+        ..Net::default()
+    });
+    reads(&cx, &["Passed, waiting", WAITS_FOR_ITS_COMPUTER.said()]);
+    has_none(&cx, &[&named("ask", &promotes)]);
+    assert!(cx.find(&named("take-back", &promotes)).is_some());
 }
 
 #[test]

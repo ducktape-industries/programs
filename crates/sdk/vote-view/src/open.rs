@@ -91,6 +91,13 @@ impl Vote {
         voices.iter().any(|voice| self.voters.contains(voice))
     }
 
+    /// Whether it has the votes it needs and seats a computer whose own word is still to come. A vote of
+    /// another kind that has them and is open waits for no computer: valset could not carry it out.
+    pub fn waits_for_its_computer(&self, needed: u64) -> bool {
+        let has_its_votes = self.voters.len() as u64 >= needed;
+        has_its_votes && matches!(self.read(), Some(Motion::Promote { .. }))
+    }
+
     pub fn waits_on(&self, account: Option<u64>) -> bool {
         let mut people = self.request.iter().flat_map(|request| &request.waits_on);
         people.any(|person| Some(person.account) == account)

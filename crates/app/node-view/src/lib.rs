@@ -571,6 +571,7 @@ impl Nodes {
         tell(&self.traffic, cx, |traffic, cx| traffic.stand(is_this, cx));
         tell(&self.storage, cx, |storage, cx| storage.stand(shown, cx));
         tell(&self.stowed, cx, |stowed, cx| stowed.told_by(this, cx));
+        self.show_seat(cx);
     }
 
     pub(crate) fn validators(&self) -> Option<usize> {

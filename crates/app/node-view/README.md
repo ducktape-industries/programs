@@ -190,7 +190,7 @@ refused range leaves facts-derived history available and shows processing as una
 
 A row of the list is named by its key or the network's name and describes itself by its state, so a
 person who doesn't see the dots hears which node is behind. A row of a table is read with the name of
-each value beside it, the columns a phone leaves out among them. A vote that would enact asks at the
+each value beside it, the columns a phone leaves out among them. A vote that asks first does so at the
 top of the page: the keys go to its Not now and back to what was pressed once it is answered, and
 what it did is said.
 
@@ -295,15 +295,28 @@ computer runs (Other computers, above), unless it is the reader's, whose own pag
 A reader whose key votes for a validator (valset `Voices`) has Promote, or Demote and Remove, on each
 member's page, this node's too. The only validator has neither, since valset refuses to leave a network with
 none, and says so in their place. A press joins the vote already open for the same thing (valset `Waiting`)
-and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says
-so and nothing opens anew. One that would enact asks first, and its outcome shows on the page it was
-pressed on. No press is offered before the votes are read and it is known whether anybody is asked for
-this computer's, since what is said of that stands above the presses. Where valset refuses to read the
-votes the page says why. A vote whose answer never came is in doubt until the last block that could carry it has passed,
-and is then told as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the
-operation's own result, a refusal included even when the vote passed. Remove is one too: halo's `TakeOut`,
-which takes the computer out of the network whole, off halo's list with what ran on it as well as out of
-valset's members.
+and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says so
+and nothing opens anew. One that brings the last vote it needs asks first, and so does one after which the
+network stops with a single computer away, where two or three validators are left: it says that in vote-view's
+words (`stops_with`). The outcome shows on the page it was pressed on. No press is offered before the votes
+are read and it is known whether anybody is asked for this computer's, since what is said of that stands above
+the presses. Where valset refuses to read the votes the page says why. A vote whose answer never came is in
+doubt until the last block that could carry it has passed, and is then told as that block leaves it
+(`Host::ended`). A role vote, as a storage's are, shows the operation's own result, a refusal included even
+when the vote passed. Remove is one too: halo's `TakeOut`, which takes the computer out of the network whole,
+off halo's list with what ran on it as well as out of valset's members.
+
+### A computer voted in
+
+valset gives no computer a seat on votes alone: that computer's own node has to say, after the votes, that it
+is on and has caught up (the [valset guide](../../system/valset/README.md)). So before the vote its page says
+what valset tells of it (`Seating`, read for the member shown): the block at which it last said so, whether
+it answered the vote that is open, or why no vote for it can pass now, and then Promote is not offered. A
+valset from before `Seating` says nothing and takes the vote as it always did.
+
+Once the votes are in, Promote gives way to a line that the computer is waited for, for as long as that takes,
+with the network running on as before. Take back my vote (`Unvote`) is there for whoever cast one of the
+votes, and ends the wait.
 
 ### Whose votes nobody is asked for
 

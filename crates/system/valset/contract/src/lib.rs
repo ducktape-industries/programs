@@ -11,7 +11,7 @@ pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo}
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
 pub use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use passed::{Done, Passed, programs_changed, programs_op};
+pub use passed::{Done, Passed, programs_changed, programs_op, taken_out};
 use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
 pub use store::{PageRequest, PageResponse};
 use web::Web;
@@ -417,7 +417,7 @@ pub enum Query {
     #[tool_query(description = "What the network lets one op and one block use up: now, the fuel of one frame, the memory_bytes of one run and the block_fuel of one block, or null for no limits; next, the limits a vote has coming and from, the block they begin at, or null. To change them, Ask for the motion setting.", example = crate::tools::limits)]
     Limits,
     #[ask(Reply::Running(PageResponse<Running>))]
-    #[tool_query(description = "What each member's computer says it runs, a page at a time in key order: the commit it was built from, the core a vote chose that it became (null for a binary a person put there), and the highest protocol version it can follow. One that has said nothing is absent.", example = crate::tools::running)]
+    #[tool_query(description = "What each member's computer says it runs, a page at a time in key order: the commit it was built from, the core a vote chose that it became (null for a binary a person put there), the highest protocol version it can follow, and caught_up, the last block at which it said that it follows the network (null where it never did: it says so once as it first catches up, and again as a vote would seat it). One that has said nothing is absent.", example = crate::tools::running)]
     Running { page: PageRequest },
     #[ask(Reply::Decisions(u64))]
     #[tool_query(description = "How many times the network has decided what its computers run or which protocol version they follow. A core_update names this number as its previous, so it is void once anything else is decided: read it right before you write one.", example = crate::tools::decisions)]
@@ -446,7 +446,7 @@ pub enum Query {
     #[tool_query(description = "For whoever is about to wait at a link: what ends that wait, for each path given. web, core and rules always Comes: the next web app, core or newer rules the network takes up. Null for any other. An omitted limit answers one path.", example = crate::tools::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
     #[ask(Reply::Asked(PageResponse<Open<Asked>>))]
-    #[tool_query(description = "What people were asked to vote for (Ask) and has not passed, a page at a time: the motion, who asked with which note, waits_on, the accounts that have not answered, and declined, those that turned it down. Both empty: the motion waits for something else first, a core for the last decision to begin or newer rules for enough validators that can follow them. A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number.", example = crate::tools::asked)]
+    #[tool_query(description = "What people were asked to vote for (Ask) and has not passed, a page at a time: the motion, who asked with which note, waits_on, the accounts that have not answered, and declined, those that turned it down. Both empty: the motion waits for something else first, a core for the last decision to begin, newer rules for enough validators that can follow them, or a new validator for its computer to say that it is on and has caught up. A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number.", example = crate::tools::asked)]
     Asked { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "What the votes behind vote/<sha256 in hex> links change, in words, also once they passed, a page at a time in the paths' own order, sorted and once each. Null for a path that names none, a motion nobody voted or asked for, and one that passed before valset kept them. An omitted limit answers one path; next goes on with the same paths.", example = crate::tools::link_previews)]
@@ -463,6 +463,9 @@ pub enum Query {
     #[ask(Reply::RulesAsked(Option<Open<Asked>>))]
     #[tool_query(description = "The one ask for newer rules that can still pass, as Asked answers it. Read it before you ask for some, since an Ask for others takes its place and one for the same asks again those who declined. Null where nobody asked for any.", example = crate::tools::rules_asked)]
     RulesAsked,
+    #[ask(Reply::Seating(Option<Open<Seating>>))]
+    #[tool_query(description = "Whether a resident can become a validator, for whoever is about to vote for its Promote: refused, why the vote is refused now, or null where it can pass; caught_up, the last block at which its node said that it follows the network, null where it never did; and awaited, the block from which its word is waited for while a vote for it is open. Once the votes are in, the computer takes its seat as caught_up reaches awaited. Null for a key that is a validator or no member.", example = crate::tools::seating)]
+    Seating { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -518,6 +521,54 @@ pub enum Reply {
     Passed(Option<Box<Passed>>),
     AllPassed(PageResponse<Passed>),
     RulesAsked(Option<Open<Asked>>),
+    Seating(Option<Open<Seating>>),
+}
+
+/// How a resident stands before a vote that would seat it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Seating {
+    /// Why the vote for it is refused now.
+    pub refused: Option<String>,
+    /// The last block at which its node said that it follows the network.
+    pub caught_up: Option<u64>,
+    /// The block from which its word is waited for, while a vote for it is open.
+    pub awaited: Option<u64>,
+}
+
+/// How many validators a network has from which it goes on with one of them away.
+pub const GOES_ON_WITH_ONE_AWAY: usize = 4;
+
+/// Whether a network of so many validators stops whenever one of them is away: all of them then have to
+/// sign. One alone waits for nobody.
+pub fn stops_with_one_away(validators: usize) -> bool {
+    (2..GOES_ON_WITH_ONE_AWAY).contains(&validators)
+}
+
+/// How many validators a motion leaves, where the network then stops with one of them away: whoever is
+/// asked to vote for it is told first. None where it moves no seat or leaves another number.
+pub fn stops_after(validators: &[Vec<u8>], motion: &Motion) -> Option<usize> {
+    let comes = matches!(motion, Motion::Promote { key } if !validators.contains(key));
+    let goes = unseats(motion);
+    let goes = validators.iter().filter(|key| goes.contains(key)).count();
+    let left = validators.len() + usize::from(comes) - goes;
+    let moves_a_seat = left != validators.len();
+    (moves_a_seat && stops_with_one_away(left)).then_some(left)
+}
+
+/// The computers a motion leaves without a validator's seat, if they had one.
+fn unseats(motion: &Motion) -> Vec<Vec<u8>> {
+    match motion {
+        Motion::Demote { key } | Motion::Remove { key } => vec![key.clone()],
+        Motion::Role { role, op } => taken_out(role, op).into_iter().collect(),
+        Motion::Together(parts) => {
+            let roles = parts.iter().filter_map(|part| match part {
+                Part::Role { role, op, .. } => taken_out(role, op),
+                Part::Core(_) | Part::Web(_) => None,
+            });
+            roles.collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// A motion people were asked to approve, who asked, and whose answer it waits on.

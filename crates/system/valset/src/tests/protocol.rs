@@ -416,6 +416,7 @@ fn says(store: &MockHost, member: u8, height: u64, core: u8, protocol: u64) {
         leaves: Later(None),
         went_back: Later(None),
         starts_again: Later(false),
+        caught_up: Later(None),
     };
     let act = Act::Valset(valset::Act::Runs(crate::Open::of(&runs)));
     store

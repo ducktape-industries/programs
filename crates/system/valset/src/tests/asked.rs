@@ -13,7 +13,7 @@ use super::*;
 use crate::asked::UNDER;
 use crate::protocol::{Activation, Binary, Platform, Upgrade, after_opening};
 use crate::rules::named;
-use crate::{Asked, Begin, CoreUpdate, Later, Runs};
+use crate::{Asked, Begin, CoreUpdate, Later, Limits, Runs};
 
 const RULES: u64 = abi::version::Version::Running as u64;
 const PUBLISHER: &str = "a-network/release";
@@ -57,7 +57,7 @@ pub(super) fn network_of(roles: abi::Roles) -> MockChain {
     let params = (
         settings::genesis(&[1, 2, 3, NOBODYS]),
         settings::founding(RULES),
-        settings::named(None),
+        settings::named(Some(Limits::default())),
     );
     chain.init(crate::PROGRAM, &params).unwrap();
     passes(&chain, 6);
@@ -215,15 +215,47 @@ fn node_executes(chain: &MockChain, validator: u8, protocol: u64) {
         leaves: Later(None),
         went_back: Later(None),
         starts_again: Later(false),
+        caught_up: Later(None),
     };
-    let act = Act::Valset(valset::Act::Runs(Open::of(&runs)));
-    chain.carry(&key(validator), crate::PROGRAM, act).unwrap();
+    its_node_tells(chain, validator, &runs);
 }
 
 fn every_node_executes(chain: &MockChain, protocol: u64) {
     for validator in [1, 2, 3, NOBODYS] {
         node_executes(chain, validator, protocol);
     }
+}
+
+fn its_node_tells(chain: &MockChain, member: u8, runs: &Runs) {
+    let act = Act::Valset(valset::Act::Runs(Open::of(runs)));
+    chain.carry(&key(member), crate::PROGRAM, act).unwrap();
+}
+
+/// The node of a member says that it follows the network.
+fn follows(chain: &MockChain, member: u8) {
+    let block = chain.env(crate::PROGRAM).height;
+    its_node_tells(chain, member, &seating::says(Some(block)));
+    passes(chain, SETTLED);
+}
+
+/// Joins a computer whose person is account 15, on a network that asks about something else.
+fn joins(chain: &MockChain) {
+    let invited = signed(
+        1,
+        Grant {
+            network: chain.env(crate::PROGRAM).chain_id,
+            nonce: [7; 16],
+            expires: u64::MAX,
+        },
+    );
+    chain.host(crate::PROGRAM).borrow_mut().verifier =
+        Some(Box::new(|_, key, _, message, signature| {
+            signature == [key, message].concat()
+        }));
+    chain.profile(profile(15, Kind::User));
+    chain.profile(managed(14 + 2, 15));
+    chain.hold(key(5), 16);
+    sends(chain, 5, &enroll(5, Some(invited))).unwrap();
 }
 
 pub(super) fn next_rules(chain: &MockChain) -> Motion {
@@ -640,28 +672,59 @@ fn people_are_asked_for_newer_rules_once_enough_of_their_nodes_execute_them() {
 fn a_seat_given_meanwhile_is_asked_too() {
     let chain = network();
     asks(&chain, &opens());
-    let invited = signed(
-        1,
-        Grant {
-            network: chain.env(crate::PROGRAM).chain_id,
-            nonce: [7; 16],
-            expires: u64::MAX,
-        },
-    );
-    chain.host(crate::PROGRAM).borrow_mut().verifier =
-        Some(Box::new(|_, key, _, message, signature| {
-            signature == [key, message].concat()
-        }));
-    chain.profile(profile(15, Kind::User));
-    chain.profile(managed(14 + 2, 15));
-    chain.hold(key(5), 16);
-    sends(&chain, 5, &enroll(5, Some(invited))).unwrap();
+    joins(&chain);
+    follows(&chain, 5);
     for voter in [1, 2, 3] {
         let seats = Op::Vote(Motion::Promote { key: key(5) });
         sends(&chain, voter, &seats).unwrap();
     }
+    assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB]);
+    follows(&chain, 5);
     assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB, 15]);
     request(&chain, 15);
+}
+
+#[test]
+fn nobody_is_asked_for_a_seat_that_waits_for_the_computers_word_alone() {
+    let chain = network();
+    joins(&chain);
+    let seats = Motion::Promote { key: key(5) };
+    let never_on = sends(&chain, ADAS, &asks_for(&seats)).unwrap_err();
+    assert!(never_on.message.contains("hasn't said yet"), "{never_on:?}");
+    follows(&chain, 5);
+    asks(&chain, &seats);
+    let hers = request(&chain, ADA);
+    assert!(hers.why.contains("once it is on and has caught up"));
+    for voter in [2, 3, NOBODYS] {
+        sends(&chain, voter, &Op::Vote(seats.clone())).unwrap();
+    }
+    assert!(asked(&chain)[0].waits_on.is_empty());
+    assert!(requests(&chain, ADA).is_empty());
+    let again = sends(&chain, ADAS, &asks_for(&seats)).unwrap_err();
+    assert!(again.message.contains("the votes are in"), "{again:?}");
+    follows(&chain, 5);
+    assert_eq!(outcome(&chain, &seats), Some(Outcome::Applied));
+    assert!(asked(&chain).is_empty());
+}
+
+#[test]
+fn whoever_is_asked_reads_that_the_network_then_stops_with_one_computer_away() {
+    let out = |n: u8| crate::Part::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&halo_contract::Op::TakeOut { node: key(n) }),
+        with: Vec::new(),
+    };
+    for (unseats, left) in [
+        (Motion::Demote { key: key(NOBODYS) }, 3),
+        (Motion::Together(vec![out(3), out(NOBODYS)]), 2),
+    ] {
+        let chain = network();
+        asks(&chain, &unseats);
+        let why = request(&chain, ADA).why;
+        let stops = crate::notices::stops_with(left);
+        let said: Vec<&str> = why.lines().filter(|line| line.contains("stops")).collect();
+        assert_eq!(said, [stops], "{why}");
+    }
 }
 
 #[test]

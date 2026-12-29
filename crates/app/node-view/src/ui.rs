@@ -20,6 +20,7 @@ mod parts;
 mod peer;
 mod processing;
 mod pulse;
+mod seat;
 mod storages;
 mod taking;
 

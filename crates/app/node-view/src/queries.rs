@@ -2,7 +2,7 @@
 //! votes that wait, with whose voices a key casts.
 use futures::future::try_join_all;
 use serde::{Deserialize, Serialize};
-use valset_contract::{Membership, Motion, PageRequest, Role, ask};
+use valset_contract::{Membership, Motion, PageRequest, Role, Seating, ask};
 use view::prelude::*;
 use vote_view::Waits;
 
@@ -122,6 +122,11 @@ impl Motions {
         let row = self.waiting.iter().find(row);
         row.map_or(&[], |row| row.voters.as_slice())
     }
+
+    /// Whether the votes for it are in. A promotion then waits for the word of the computer it seats.
+    pub(crate) fn has_its_votes(&self, motion: &Motion) -> bool {
+        self.voters(motion).len() as u64 >= self.needed
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,6 +137,12 @@ pub(crate) struct Waiting {
 
 pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Error> {
     host.query(ask::Voices { key }).await
+}
+
+/// None for a key that is a validator already or no member, and where valset is from before it told.
+pub(crate) async fn seating(host: Host, key: Vec<u8>) -> Result<Option<Seating>, Error> {
+    let told = vote_view::known(host.query(ask::Seating { key }).await)?;
+    Ok(told.flatten().and_then(|told| told.read()))
 }
 
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {

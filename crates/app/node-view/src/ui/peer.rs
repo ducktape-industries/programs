@@ -4,7 +4,7 @@ use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{parts, taking};
+use super::{parts, seat, taking};
 use crate::Nodes;
 use crate::queries::Node;
 use crate::row::Status;
@@ -171,6 +171,11 @@ pub(super) fn motions(
     if !is_offered {
         return None;
     }
+    if let Some(motion) = view.voting.waits_for(node) {
+        return Some(seat::waits(view, motion, ladder, theme, cx));
+    }
+    let seating = view.voting.seating(node);
+    let is_refused = seating.is_some_and(|seating| seating.refused.is_some());
     let is_the_only_one = node.validator && view.validators() == Some(1);
     let stays = is_the_only_one
         .then(|| design::quiet(say!(this_is_only_validator_so), theme).id("nodes-only-validator"));
@@ -187,7 +192,7 @@ pub(super) fn motions(
         design::button(act.id(), act.label(), ladder, theme, press)
             .kind(Kind::Outline)
             .small()
-            .enabled(view.voting.pressable())
+            .enabled(view.voting.pressable() && !is_refused)
     });
     let refused = view.voting.motions.failed().map(|refusal| {
         let why = say!(
@@ -204,5 +209,13 @@ pub(super) fn motions(
         .gap(design::space::XS)
         .children(presses)
         .children(refused);
-    Some(div().pt(design::space::XS).children(stays).child(presses))
+    let block = div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .pt(design::space::XS)
+        .children(stays)
+        .children(seating.and_then(|seating| seat::says(seating, theme)))
+        .child(presses);
+    Some(block)
 }

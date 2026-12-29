@@ -1,7 +1,12 @@
 //! The validators role: the consensus set the kernel seats each epoch.
 //! [`run`] checks every rule below.
 
+use std::collections::BTreeMap;
+
+use abi::kernel::validators::{LIMITS, Limits};
+use abi::version::Version;
 use program::{Error, MockHost, Program};
+use valset_contract::protocol::Founding;
 use valset_contract::{Genesis, Member, Query, QueryPolicy, Reply};
 
 use crate::{ask, init, same_bytes};
@@ -11,7 +16,7 @@ use crate::{ask, init, same_bytes};
 pub trait Fixture {
     type Program: Program;
 
-    /// Seats `member` as a validator, by the program's own op.
+    /// Seats `member` as a validator, by the program's own ops and what the member's node tells it.
     fn seat(&self, host: &MockHost, member: Member) -> Result<(), Error>;
 
     /// Unseats the validator `key`, by the program's own op.
@@ -46,7 +51,14 @@ fn founded_with_two_validators<F: Fixture>() -> MockHost {
         member_cap: 3,
         queries: valset_contract::QueryPolicy::Signed,
     };
-    init::<F::Program>(&host, &program(), &genesis);
+    let founding = Founding {
+        genesis: [7; 32],
+        epoch_length: 64,
+        version: Version::Limits as u64,
+    };
+    let limits = abi::encode(&Some(Limits::default()));
+    let settings = BTreeMap::from([(LIMITS.to_owned(), limits)]);
+    init::<F::Program>(&host, &program(), &(genesis, founding, settings));
     host
 }
 

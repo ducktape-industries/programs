@@ -4,6 +4,7 @@
 use halo_contract::Capability;
 use hosting_view::May;
 use node_wire::traffic::{Peer, PeerPath};
+use valset_contract::Seating;
 use view::prelude::*;
 
 use crate::Unheard;
@@ -249,6 +250,16 @@ impl EpochPlace {
     pub(crate) fn next(&self) -> String {
         say!(next_in_blocks, length = self.length - self.into)
     }
+}
+
+/// What a computer's own node said of itself, for whoever is about to vote it in.
+pub(crate) fn follows(seating: &Seating) -> Option<String> {
+    let at = seating.caught_up?;
+    Some(match seating.awaited {
+        Some(since) if at >= since => say!(it_answered_at_block, at),
+        Some(_) => say!(it_hasnt_answered_this_vote).to_owned(),
+        None => say!(it_said_at_block, at),
+    })
 }
 
 pub(crate) fn operated_by(operator: &str, computer: Option<String>) -> String {

@@ -8,7 +8,11 @@ const CLOSED: u64 = Version::Closed as u64;
 
 fn founded_on(protocol: u64) -> MockHost {
     let store = reads_invites();
-    let params = abi::encode(&(genesis(&[1, 2]), founding(protocol), named(None)));
+    let params = abi::encode(&(
+        genesis(&[1, 2]),
+        founding(protocol),
+        named(Some(crate::Limits::default())),
+    ));
     Valset::init(&store.exec(env(Origin::Root)), &params).unwrap();
     store
 }

@@ -217,6 +217,10 @@ impl Program for Valset {
             Query::RulesAsked => {
                 Reply::RulesAsked(crate::asked::rules_asked(ctx)?.map(|asked| Open::of(&asked)))
             }
+            Query::Seating { key } => {
+                let seating = crate::seating::seating(ctx, &key)?;
+                Reply::Seating(seating.map(|seating| Open::of(&seating)))
+            }
             Query::Words { change } => {
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }

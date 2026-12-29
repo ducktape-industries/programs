@@ -110,9 +110,12 @@
     "in_storage": "In storage",
     "in_sync": "In sync",
     "in_sync_in_text": "in sync",
+    "it_answered_at_block": "It answered at block {at, number}: on, and caught up.",
+    "it_hasnt_answered_this_vote": "It hasn't answered this vote yet. It becomes a validator only once it does.",
     "it_is_on_but_does": "It is on, but does not run: {why}.",
     "it_keeps_copy_of_everything": "It keeps a copy of everything in {network}, and can help run the network. Its line is made in the app on a computer that already runs one of the network's validators.",
     "it_runs_nothing_for_network": "It runs nothing for the network now.",
+    "it_said_at_block": "It said at block {at, number} that it was on and caught up. A vote asks it again.",
     "its_key": "its key",
     "its_key_is_on_no": "Its key is on no account. Once it is a validator, nobody is asked for its votes until someone takes them on, on this page.",
     "its_line_is_made_in": "Its line is made in the app on a computer that already runs one of the network's validators.",
@@ -342,6 +345,7 @@
     "vote_counted_votes_of_needed": "Vote counted: {votes} of {needed}",
     "vote_gathering": "Vote gathering",
     "voted": "Voted",
+    "votes_are_in": "The votes are in",
     "votes_cant_be_read_refusal": "The votes can’t be read: {refusal}",
     "waiting_for_computer_it_shows": "Waiting for the computer. It shows up here by itself.",
     "waiting_for_computer_it_shows_up": "Waiting for the computer. It shows up here once it has copied the network, in a few minutes.",
@@ -357,7 +361,8 @@
     "you_vote_for_this_computer": "You vote for this computer now. Approvals asks you for each vote that is open.",
     "you_vote_for_this_computer_now": "You vote for this computer now. Approvals asks you from the next vote on.",
     "your_computer": "Your computer",
-    "your_computers": "Your computers"
+    "your_computers": "Your computers",
+    "your_vote_is_taken_back": "Your vote is taken back"
   },
   "no_network_may_word": {
     "agent_you_leave_out_asks": "An agent you leave out asks you when it needs {name}.",
@@ -398,6 +403,7 @@
     "remove_from_network": "Remove from {network}",
     "remove_name_from_network": "Remove {name} from {network}?",
     "remove_named_from_network": "Remove {named} from the network",
+    "take_back_my_vote": "Take back my vote",
     "take_on_its_votes": "Take on its votes",
     "take_out": "Take out",
     "take_out_anyway": "Take out anyway",
@@ -413,6 +419,7 @@
     "up_to_alone_of_what": "Up to {alone} of what is in it is nowhere else. Those files stop opening until {name} is added again.",
     "validators_can_run_it_there": "The validators, and whoever they put in charge of an app, can run it there too. Turned off, only you can, and what is on answers you alone, or all your agents where you chose all of them.",
     "validators_will_delete_file_once": "Validators will delete a file once {left}, instead of {now}.",
+    "vote": "Vote",
     "vote_and_enact": "Vote and enact",
     "what_it_may_do": "What it may do",
     "what_you_allow": "What you allow",
@@ -420,6 +427,7 @@
     "who_has_every_file_so": "{who} has every file, so nothing is lost and every file still opens.",
     "who_may_use_title_on": "Who may use {title, lower} on {name}",
     "whoever_is_let_in_here": "Whoever is let in here may use every computer of yours, new ones too, and so may the agents they manage. They can also restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds.",
+    "your_vote_is_last_one": "Your vote is the last one it needs. The network then asks this computer, and it becomes a validator once it answers that it is on and has caught up. You can take the vote back until then.",
     "your_vote_reaches_quorum_this": "Your vote reaches the quorum: this happens now, and a vote can't be taken back."
   },
   "the_manifest_says": {

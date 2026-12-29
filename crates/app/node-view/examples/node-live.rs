@@ -1,7 +1,7 @@
 //! `cargo run -p node-view --features examples --example node-live`: Nodes in the real app over a
 //! fake node whose validators are a computer the dev account claimed and one
-//! bob did, beside a resident; the dev account votes, and the
-//! resident's promotion waits.
+//! bob did, beside a resident; both vote for the resident, whose
+//! promotion has its votes and waits for that computer.
 use valset::{Motion, Op};
 
 fn main() {
@@ -18,16 +18,21 @@ fn main() {
         let bob = net.person("bob");
         let vps = net.agent(bob, "validator vps")?;
         net.submit(vps, valset::PROGRAM, &enroll("10.0.0.3"))?;
+        net.follows(vps)?;
         let seat = Motion::Promote {
             key: net.key_of(vps),
         };
         net.submit(me, valset::PROGRAM, &Op::Vote(seat))?;
+        net.follows(vps)?;
         let ada = net.person("ada");
         net.submit(ada, valset::PROGRAM, &enroll("10.0.0.2"))?;
+        net.follows(ada)?;
         let promote = Motion::Promote {
             key: net.key_of(ada),
         };
-        net.submit(me, valset::PROGRAM, &Op::Vote(promote))
-            .map(drop)
+        for voter in [vps, me] {
+            net.submit(voter, valset::PROGRAM, &Op::Vote(promote.clone()))?;
+        }
+        Ok(())
     })
 }

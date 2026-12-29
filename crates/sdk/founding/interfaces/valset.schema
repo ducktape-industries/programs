@@ -162,6 +162,21 @@
       }
     ],
     [
+      "Awaited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Away",
       {
         "struct": {
@@ -2507,6 +2522,19 @@
       }
     ],
     [
+      "Open<Seating>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Source>",
       {
         "sequence": {
@@ -2893,6 +2921,26 @@
               1,
               "Some",
               "Open<Asked>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Seating>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Seating>"
             ]
           ]
         }
@@ -3763,6 +3811,11 @@
               32,
               "RulesAsked",
               "Query__RulesAsked"
+            ],
+            [
+              33,
+              "Seating",
+              "Query__Seating"
             ]
           ]
         }
@@ -4107,6 +4160,21 @@
       }
     ],
     [
+      "Query__Seating",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Speaks",
       {
         "struct": {
@@ -4370,6 +4438,11 @@
               31,
               "RulesAsked",
               "Reply__RulesAsked"
+            ],
+            [
+              32,
+              "Seating",
+              "Reply__Seating"
             ]
           ]
         }
@@ -4698,6 +4771,18 @@
       }
     ],
     [
+      "Reply__Seating",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Seating>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Speaks",
       {
         "struct": {
@@ -4907,6 +4992,33 @@
               [
                 "starts_again",
                 "Later<bool>"
+              ],
+              [
+                "caught_up",
+                "Later<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seating",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "refused",
+                "Option<String>"
+              ],
+              [
+                "caught_up",
+                "Option<u64>"
+              ],
+              [
+                "awaited",
+                "Option<u64>"
               ]
             ]
           }
@@ -5261,6 +5373,10 @@
               [
                 "protocol/turns",
                 "Turns"
+              ],
+              [
+                "protocol/awaited/",
+                "Awaited"
               ],
               [
                 "protocol/updated",

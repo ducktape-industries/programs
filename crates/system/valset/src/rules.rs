@@ -25,7 +25,7 @@ use crate::together::{not_taken, sends_on, takes_the_place_of};
 use crate::voters::{manager_of, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
-    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, ready, turns,
+    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, ready, seating, turns,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -72,7 +72,7 @@ impl<T: Copy> Moving<T> {
         }
     }
 
-    fn stands(&self) -> T {
+    pub(crate) fn stands(&self) -> T {
         self.next.map_or(self.now, |(next, _)| next)
     }
 }
@@ -101,6 +101,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
 pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> Result<(), Error> {
     if let Some(limits) = settings.get(LIMITS) {
         let now = decoded::<Option<Limits>>(PROGRAM, "Limits", limits)?;
+        seats_agree_under(ctx, now)?;
         SPENDING.put(ctx, &Moving::founded(now));
     }
     if let Some(millis) = settings.get(BLOCK_TIME_MS) {
@@ -446,7 +447,11 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     }
     crate::asked::voted(ctx, &motion)?;
     let needed = quorum(validators.len());
-    let passed = voters.len() >= needed;
+    let seated = seating::seats(&motion);
+    if let Some(key) = seated {
+        seating::call(ctx, key)?;
+    }
+    let passed = voters.len() >= needed && seated.is_none();
     let work = named(ctx, &motion);
     if !passed {
         if !VOTES.has(ctx, &record) {
@@ -607,6 +612,7 @@ pub(crate) fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<()
         return Ok(());
     }
     VOTES.remove(ctx, &record);
+    seating::let_go(ctx, motion);
     let work = named(ctx, motion);
     let had_passed_before = DECIDED.has(ctx, &work);
     if had_passed_before {
@@ -646,11 +652,16 @@ fn recount(ctx: &ExecCtx, seated: usize) -> Result<(), Error> {
     if none_lost_its_seat {
         return Ok(());
     }
-    while let Some(motion) = passed_by_those_left(ctx)? {
+    let mut before = seated;
+    loop {
+        seating::call_where_votes_suffice_now(ctx, before)?;
+        before = validators(ctx)?.len();
+        let Some(motion) = passed_by_those_left(ctx)? else {
+            return Ok(());
+        };
         VOTES.remove(ctx, &abi::encode(&motion));
         enact(ctx, motion)?;
     }
-    Ok(())
 }
 
 fn passed_by_those_left(ctx: &ExecCtx) -> Result<Option<Motion>, Error> {
@@ -664,7 +675,8 @@ fn passed_by_those_left(ctx: &ExecCtx) -> Result<Option<Motion>, Error> {
         if voters.len() != cast.len() {
             keep_votes(ctx, &motion, &voters)?;
         }
-        let stays_open = passed.is_some() || voters.len() < needed;
+        let stays_open =
+            passed.is_some() || voters.len() < needed || seating::seats(&motion).is_some();
         if stays_open {
             continue;
         }
@@ -942,6 +954,7 @@ pub(crate) fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
 fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     let work = named(ctx, &motion);
     let passed = motion.clone();
+    seating::let_go(ctx, &passed);
     crate::passed::keep(ctx, &passed)?;
     put_in_force(ctx, motion)?;
     crate::asked::passed(ctx, &passed)?;
@@ -1016,6 +1029,7 @@ pub(crate) fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
 
 fn promotable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
     let held = holding(ctx, key, Role::Resident)?;
+    seating::fits(ctx, &held.key)?;
     ready::to_change_a_seat(ctx, &held.key, Some(Role::Validator))
 }
 
@@ -1092,10 +1106,30 @@ pub(crate) fn runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
     if before != executes(&told) {
         crate::asked::runs_another(ctx)?;
     }
-    match told.read() {
-        Some(told) => turns::told(ctx, &key, &told),
+    if let Some(told) = told.read() {
+        turns::told(ctx, &key, &told)?;
+    }
+    match seating::answered(ctx, &key)? {
+        Some(motion) => take_the_seat(ctx, motion),
         None => Ok(()),
     }
+}
+
+/// The word of the computer came after its votes. Days may lie between them, so what the vote was
+/// allowed under is judged again, and a vote that fits no more ends with why: what the node said stands.
+fn take_the_seat(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+    match admissible(ctx, &motion) {
+        Ok(()) => {
+            VOTES.remove(ctx, &abi::encode(&motion));
+            enact(ctx, motion)?;
+        }
+        Err(refusal) => {
+            let why = format!("the computer can't be a validator now: {}", refusal.message);
+            dropped(ctx, &motion, WorkEnd::failed(why))?;
+        }
+    }
+    crate::notices::tell_apart(ctx);
+    Ok(())
 }
 
 pub(crate) fn validators_run(ctx: &QueryCtx) -> Result<Vec<Option<Runs>>, Error> {
@@ -1122,6 +1156,7 @@ fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     ] {
         let gone = WorkEnd::withdrawn("the member the motion names is gone");
         dropped(ctx, &motion, gone)?;
+        seating::let_go(ctx, &motion);
     }
     HALOLESS.remove(ctx, &key);
     SPEAKS.remove(ctx, &key);
@@ -1160,6 +1195,17 @@ pub(crate) fn spending(ctx: &QueryCtx) -> Result<Moving<Option<Limits>>, Error> 
     Ok(kept.at(ctx.env().height))
 }
 
+/// Without a limit on its memory, whether a run gets what it asks for is up to the computer it runs on.
+fn seats_agree_under(ctx: &QueryCtx, limits: Option<Limits>) -> Result<(), Error> {
+    let seated = validators(ctx)?.len();
+    if limits.is_none() && seated > 1 {
+        return Err(wrong_state(format!(
+            "a network of {seated} validators runs with a memory limit: without one they could come to different results"
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn block_time(ctx: &QueryCtx) -> Result<Moving<Option<u64>>, Error> {
     let kept = BLOCK_TIME.get(ctx)?.unwrap_or_default();
     Ok(kept.at(ctx.env().height))
@@ -1196,6 +1242,7 @@ fn moves(ctx: &QueryCtx, setting: &Setting) -> Result<(), Error> {
                     "{name} is under {least}, the least a vote that raises it again runs on"
                 )));
             }
+            seats_agree_under(ctx, *limits)?;
         }
         Setting::MemberCap { members } => capped(*members)?,
         Setting::BlockTime { millis: 0 } => {

@@ -12,6 +12,7 @@ mod program;
 mod ready;
 mod rules;
 mod schedule;
+mod seating;
 mod serving;
 mod stands;
 #[cfg(test)]

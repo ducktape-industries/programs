@@ -168,11 +168,24 @@
               "Capability__Loopback"
             ],
             [
+              11,
+              "Command",
+              "Capability__Command"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Capability__Command",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3349,6 +3362,10 @@
               [
                 "starts_again",
                 "Later<bool>"
+              ],
+              [
+                "caught_up",
+                "Later<Option<u64>>"
               ]
             ]
           }

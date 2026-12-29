@@ -523,6 +523,10 @@
     "Passed in part",
     "일부만 통과"
   ],
+  "passed_waiting": [
+    "Passed, waiting",
+    "통과, 기다리는 중"
+  ],
   "people_with_account_here_and": [
     "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.",
     "여기에 계정이 있는 사람과 이 네트워크의 컴퓨터가 읽습니다. 새 사람과 새 컴퓨터는 초대로만 들어옵니다."

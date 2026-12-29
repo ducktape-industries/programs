@@ -93,6 +93,10 @@ An account for the other person is another matter: identity's `## Invites`.
 
 `{"ask": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also signs blocks, so the network has a third."}}` asks for its seat. Say first what a number of validators is worth: the network stands still as soon as a third or more of them are away, so two or three stop when one is, and four go on. Seat a computer that is always on, not a laptop.
 
+`{"seating": {"key": "<its node key>"}}` answers beforehand whether it can have the seat. `refused` says why not. Mostly its computer has never said that it follows the network, and its person has to turn it on with the newest Ducktape; or this network has no limit on the memory of a run, which more than one validator needs (`## Change what the network runs on`).
+
+The votes decide the seat, and the computer takes it once its own node says that it is on and has caught up. Until then, however long it is off, the network goes on as before and `Unvote` takes the vote back.
+
 `demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op.
 
 Nobody is asked for a new validator's votes until its person takes them on. A computer that joined by invite is on no account, so only `ducktape vote` on that computer casts its vote. The Nodes page does this once the computer is a validator; by hand, also before it is one:
@@ -123,7 +127,7 @@ Each of these is a motion for `Ask`, and a query answers what stands now and wha
 | To change | Motion | Read | From when |
 |---|---|---|---|
 | how fast blocks come | `{"setting": {"block_time": {"millis": 500}}}` | `BlockTime` | next epoch |
-| what one op and one block may use up | `{"setting": {"limits": {"fuel": …, "memory_bytes": …, "block_fuel": …}}}`, or null for no limits | `Limits` | next epoch |
+| what one op and one block may use up | `{"setting": {"limits": {"fuel": …, "memory_bytes": …, "block_fuel": …}}}`, or null for no limits, which a network of several validators can't have | `Limits` | next epoch |
 | the memory a node may use to prepare new code | `{"setting": {"preparation_memory": {"bytes": …}}}` | `PreparationMemory` | next epoch |
 | how many computers may be members | `{"setting": {"member_cap": {"members": 20}}}` | `MemberCap` | at once |
 | who may read this network | `{"queries": {"policy": "closed"}}` | `QueryPolicy` | at once |
@@ -134,13 +138,13 @@ Each of these is a motion for `Ask`, and a query answers what stands now and wha
 - **Who may read** is also who may make an account, and nothing read is taken back: `## Opening the network to the public` before you ask for it. It hides nothing from whoever is in: what only some of them may read is sealed, by the program that keeps it.
 - **A new version of the computers' own program, of the web page or of the rules** mostly comes from the network this one takes updates from, and release asks for the vote by itself. Its guide says how, so write one of these motions yourself only for files somebody built here.
 - **Newer rules can't be taken back.** They begin only once enough validators run a core that knows them, and `Running` says who does. An `Ask` for `begin` waits for that by itself.
-- **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `Limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did.
+- **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `Limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did. `memory_bytes` belongs well below the memory of the smallest computer that validates: a computer that can't give a run what the limit allows stops.
 
 ## When a vote does not pass
 
 `{"asked": {…}}` names whom it waits on (`waits_on`) and who turned it down (`declined`). Tell the requester that, by name, instead of asking again: a request stands until it is answered, and asking anew with other words only takes the first one back. Asked again after a decline, that person is asked once more, so do it only with something new to say.
 
-Nobody listed and still not passed: a validator whose key sits on no account is asked by nobody (above). The computer of a validator may also be away; `Running` and halo's guide help there. A core or newer rules may be waiting for the last one to begin.
+Nobody listed and still not passed: a validator whose key sits on no account is asked by nobody (above). The computer of a validator may also be away; `Running` and halo's guide help there. A core or newer rules may be waiting for the last one to begin. A new validator may have its votes and wait for its own computer: `Seating` says from which block (`awaited`), and turning that computer on is all it takes.
 
 Passed and nothing happened: `Decision` of the same motion answers `refused` with why, or for several at once what became of each part. Mend that and ask again.
 
@@ -153,7 +157,7 @@ Passed and nothing happened: `Decision` of the same motion answers `refused` wit
 
 # Inside valset
 
-What a change to this program needs, or another node, program or client that speaks with it. It fills the `validators` role. `contract/` holds its `Op`, `Query` and `Reply`; `src/rules.rs` the checks, `src/asked.rs`, `src/passed.rs`, `src/together.rs`, `src/notices.rs` and `src/ready.rs` one matter each, as below.
+What a change to this program needs, or another node, program or client that speaks with it. It fills the `validators` role. `contract/` holds its `Op`, `Query` and `Reply`; `src/rules.rs` the checks, `src/asked.rs`, `src/passed.rs`, `src/together.rs`, `src/notices.rs`, `src/ready.rs` and `src/seating.rs` one matter each, as below.
 
 ## Members and what their nodes say
 
@@ -185,11 +189,56 @@ it through `$carrier`, read every member's with the carrier read `Speaking`, and
 
 A member's node also tells what it runs through `$carrier` (`Runs`): the commit it was built
 from (none where the build names none), the voted core it became (none for a binary a person
-put there) and the highest protocol it executes. valset keeps it as the node wrote it (`Open`), so
-a node built later may say more, and an older valset still hands back all of it. It refuses more
-than `Runs::BYTES`, core's limit beside the shape, so no member decides how much a page reads.
+put there), the highest protocol it executes and the last block at which it said that it follows the
+network. valset keeps it as the node wrote it (`Open`), so a node built later may say more, and an older
+valset still hands back all of it. It refuses more than `Runs::BYTES`, core's limit beside the shape, so no
+member decides how much a page reads.
 The node writes whenever that differs from the row, and the row leaves with the member. `Running`
 pages through every member's, so whether a voted core reached them all is one read.
+
+## Who takes a validator's seat
+
+Two or three validators all have to sign each block, so a seat given to a computer that is off stops the
+network from the next epoch on, and no vote takes it back, since a vote needs blocks. So the votes decide a
+seat and the computer takes it, by its own word (`src/seating.rs`):
+
+- A member's node says in `Runs` the block it had applied as it heard a quorum of the validators sign it
+  (`caught_up`): once as it first catches up, and again each time the network waits for its word. Only it can
+  say so, and nobody else's guess, no clock and no count of missed blocks stands in for it.
+- The row `protocol/awaited/<its key>` (`Awaited { since }`) is what its node reads at each block. valset
+  writes it at a vote or an `Ask` for a `Promote`, so that whoever votes next reads a fresh answer, and at the
+  moment the votes are enough. While a seat is decided for the computer (`seating::is_decided`) nothing moves
+  it, so neither a vote cast again nor another `Ask` keeps the computer's word from counting.
+- As a word of `since` or later comes and the votes are still enough, the whole of what the vote was allowed
+  under is judged again, since days may lie between. Where it fits, the computer is seated in that op. Where
+  it does not, the vote ends with the reason. What the node said is kept either way.
+- A `Promote` whose votes are in therefore answers `Counted`, with `votes` at `needed`, and its end comes to
+  whoever voted or asked as the computer sits. Until then the network runs as before, however long the
+  computer is off, and `Unvote` takes the vote back. As a validator leaves and the votes of those left are
+  enough, the computer is called in that op.
+
+`Seating { key }` answers how a resident stands before anyone votes: why the vote is refused, if it is, the
+last block its node said, and the block its word is waited for from. The vote is refused where the computer
+never said that it follows the network, and where the protocol in force is older than `Version::Running`,
+under which no node can say so.
+
+More than one validator needs a limit on the memory of a run (`Setting::Limits`). Without one, whether a run
+gets the memory it asks for is up to the computer it runs on, so two could come to different results and the
+network would stop in a way that no computer coming back on cures. So a `Promote` is refused while no limit is
+voted, a vote for no limits is refused while several validate, and so is a founding that seats several and
+names none. A network founded before its limits were told to valset has none voted here: its vote names them
+once.
+
+The limit does its work only well below the memory of the smallest validator's computer. Above it that
+computer cannot give a run what the limit allows, and its node ends (core's README, "What a run may spend").
+valset does not know how much memory a computer has, so whoever votes the limit looks.
+
+`valset_contract::stops_after` answers whether a vote leaves so few validators that the network stops with one
+computer away, counted for the whole vote: one that adds a validator, or one that takes some out, halo's
+`TakeOut` too where it names the key the computer validates with. Which other key a computer has is halo's to
+know, so nothing is said before a `TakeOut` that names that one. The request, the notice and the pages say so
+before the vote. Taking one out waits for nothing: the vote may be what removes a computer that harms the
+network, and it must not hang on what others answer.
 
 ## How votes are counted
 
@@ -219,9 +268,10 @@ messages.
 
 ## How a vote ends
 
-A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted,
-left with no vote, its member gone, or no longer able to pass, which valset looks at after each
-protocol decision and at the block a motion's own activation closes (`Lapse`, booked by valset alone).
+A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted, refused
+as the computer it seats says its word, left with no vote, its member gone, or no longer able to pass, which
+valset looks at after each protocol decision and at the block a motion's own activation closes (`Lapse`,
+booked by valset alone).
 
 A passed `Role` motion's op goes out in a run of valset's own (`Carry`, valset alone), by a call, so
 the last vote answers `Enacted` at once and takes no part in what the op does. `Decision` answers
@@ -323,8 +373,9 @@ its vote.
 a reader built before a kind of motion reads past it. `RulesAsked` answers the one that is for newer rules,
 which whoever would ask for some reads first. `Ask` is refused where nothing fills the approvals
 role, for a motion `Vote` would refuse that waits for no block and no node as above, and where nobody is
-left to ask: a validator whose node key sits on no managed account, or on one whose manager nobody signs
-for, votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
+left to ask: where the votes for a new validator are in and its word alone is waited for, or where whoever
+still has to vote is a validator whose node key sits on no managed account, or on one whose manager nobody
+signs for, which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
 (`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
 
 ## Several at once
@@ -534,7 +585,7 @@ holds one nothing enforces.
 
 - `Limits`, from `Version::Limits`: the fuel a frame may spend, the memory a run may hold and the
   fuel a block may spend, voted together so no block runs on half a vote, or none at all: a network
-  runs with limits or without. `Limits { now, next }` answers them. A vote under `Limits::LEAST` is
+  of one validator runs with limits or without, and one of several with them. `Limits { now, next }` answers them. A vote under `Limits::LEAST` is
   refused: the vote that raises them again has to run on them.
 - `BlockTime`, from `Version::Growth`: the milliseconds between blocks. `BlockTime { now, next }`
   answers it. A network founded before that version has no row, so `now` is null and its nodes keep

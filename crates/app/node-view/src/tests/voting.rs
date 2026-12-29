@@ -3,7 +3,7 @@
 use super::*;
 use crate::voting::said;
 use abi::open::Open;
-use valset::{Motion, Op, Voted, Waiting};
+use valset::{Motion, Op, Seating, Voted, Waiting};
 use view::Ended;
 use view::methods::{HostSession, NamedChanges, ProgramDescribe, Session, Submit, Submitted};
 
@@ -14,20 +14,74 @@ pub(super) fn sheet(signer: &[u8], needed: u64, waiting: Vec<Open<Waiting>>) -> 
 }
 
 pub(super) fn sheet_over(
-    mut cx: TestAppContext,
+    cx: TestAppContext,
     signer: &[u8],
     needed: u64,
     waiting: Vec<Open<Waiting>>,
 ) -> (TestAppContext, Entity<Nodes>) {
-    let members = vec![
-        membership(&RESIDENT, "10.0.0.9:4000", valset::Role::Resident),
-        membership(&OTHER, "10.0.0.2:4000", valset::Role::Validator),
-        membership(&THIS, "10.0.0.1:4000", valset::Role::Validator),
-    ];
+    let network = Network {
+        needed,
+        waiting,
+        ..Network::default()
+    };
+    sheet_of(cx, signer, network)
+}
+
+/// What valset answers of its validators, the votes that are open, and the resident a vote would seat.
+#[derive(Clone)]
+pub(super) struct Network {
+    pub(super) validators: Vec<[u8; 2]>,
+    pub(super) needed: u64,
+    pub(super) waiting: Vec<Open<Waiting>>,
+    /// None where valset is from before it told.
+    pub(super) seating: Option<Seating>,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self {
+            validators: vec![THIS, OTHER, UNLISTED],
+            needed: 3,
+            waiting: Vec::new(),
+            seating: Some(Seating {
+                refused: None,
+                caught_up: Some(4100),
+                awaited: None,
+            }),
+        }
+    }
+}
+
+pub(super) fn sheet_of(
+    mut cx: TestAppContext,
+    signer: &[u8],
+    network: Network,
+) -> (TestAppContext, Entity<Nodes>) {
+    let Network {
+        validators,
+        needed,
+        waiting,
+        seating,
+    } = network;
+    let listed = [(OTHER, "10.0.0.2:4000"), (THIS, "10.0.0.1:4000")];
+    let listed = listed.map(|(key, address)| {
+        let role = match validators.contains(&key) {
+            true => valset::Role::Validator,
+            false => valset::Role::Resident,
+        };
+        membership(&key, address, role)
+    });
+    let resident = membership(&RESIDENT, "10.0.0.9:4000", valset::Role::Resident);
+    let members: Vec<_> = [resident].into_iter().chain(listed).collect();
+    let validators: Vec<Vec<u8>> = validators.iter().map(|key| key.to_vec()).collect();
     cx.host().handle::<Query<Valset>>(move |query| {
         Ok(match query {
-            valset::Query::Validators => {
-                valset::Reply::Validators(vec![THIS.to_vec(), OTHER.to_vec(), UNLISTED.to_vec()])
+            valset::Query::Validators => valset::Reply::Validators(validators.clone()),
+            valset::Query::Seating { key } => {
+                let from_before = || Error::new(abi::reason::INVALID_INPUT, "no such query");
+                let seating = seating.as_ref().ok_or_else(from_before)?;
+                let is_resident = key == RESIDENT;
+                valset::Reply::Seating(is_resident.then(|| Open::of(seating)))
             }
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(members.clone())),
             valset::Query::Voices { key } => valset::Reply::Voices(match key == THIS {
@@ -86,7 +140,7 @@ pub(super) fn sheet_over(
     (cx, nodes)
 }
 
-fn promotes() -> Motion {
+pub(super) fn promotes() -> Motion {
     Motion::Promote {
         key: RESIDENT.to_vec(),
     }
@@ -234,6 +288,7 @@ fn the_only_validator_is_offered_neither_way_out_and_is_told_why() {
                 needed: 1,
                 page: page(Vec::new()),
             },
+            valset::Query::Seating { .. } => valset::Reply::Seating(None),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -281,7 +336,7 @@ fn a_vote_on_its_way_says_so_until_it_is_answered() {
 }
 
 #[test]
-fn a_press_that_enacts_says_what_happens_and_asks_once() {
+fn a_press_that_brings_the_last_vote_says_what_happens_and_asks_once() {
     let mut cx = sheet(&THIS, 2, one_vote_for_the_resident());
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
@@ -289,16 +344,23 @@ fn a_press_that_enacts_says_what_happens_and_asks_once() {
         "Promote {} to validator",
         design::short_hex(&abi::hex(&RESIDENT))
     );
-    assert!(texts_of(&cx, "nodes-confirm").contains(&said));
+    let asks = texts_of(&cx, "nodes-confirm");
+    assert!(asks.contains(&said));
+    assert!(asks.contains(&say!(your_vote_is_last_one).to_owned()));
+    assert!(asks.contains(&say!(vote).to_owned()), "it enacts nothing");
     assert!(submitted(&cx).is_empty());
     click(&mut cx, "nodes-confirm-no");
     assert!(cx.find("nodes-confirm").is_none() && submitted(&cx).is_empty());
-    cx.host()
-        .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
+    cx.host().handle::<Submit<Valset>>(|_| {
+        Ok(view::testing::applied(abi::encode(&Voted::Counted {
+            votes: 2,
+            needed: 2,
+        })))
+    });
     click(&mut cx, "nodes-promote");
     click(&mut cx, "nodes-confirm-yes");
     assert_eq!(submitted(&cx), [joined(promotes())]);
-    assert!(cx.has_text("Enacted") && cx.find("nodes-confirm").is_none());
+    assert!(cx.has_text(say!(votes_are_in)) && cx.find("nodes-confirm").is_none());
 }
 
 #[test]
@@ -313,7 +375,7 @@ fn a_vote_of_a_later_kind_costs_no_press() {
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
     assert!(
-        cx.has_text(say!(your_vote_reaches_quorum_this)),
+        cx.has_text(say!(your_vote_is_last_one)),
         "the grown row counts"
     );
 }
@@ -361,6 +423,7 @@ fn respond_voter(cx: &mut TestAppContext, votes: Result<valset::Reply, Error>) {
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![])),
             valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
             valset::Query::Waiting { .. } => return votes.clone(),
+            valset::Query::Seating { .. } => valset::Reply::Seating(None),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -369,7 +432,15 @@ fn respond_voter(cx: &mut TestAppContext, votes: Result<valset::Reply, Error>) {
 #[test]
 fn a_vote_says_what_it_came_to() {
     let applied = |voted: Voted| Ended::Applied(abi::encode(&voted));
+    let said = |ended| said(&Op::Vote(promotes()), ended);
     assert_eq!(said(applied(Voted::Enacted)), Ok("Enacted".into()));
+    assert_eq!(
+        said(applied(Voted::Counted {
+            votes: 2,
+            needed: 2
+        })),
+        Ok(say!(votes_are_in).into())
+    );
     assert_eq!(
         said(Ended::Applied(Vec::new())),
         Ok("Voted".into()),
@@ -458,6 +529,7 @@ fn a_vote_to_remove_a_member_takes_its_computer_out_of_the_network_whole() {
     let mut cx = sheet(&THIS, 2, Vec::new());
     click(&mut cx, "nodes-row-0");
     click(&mut cx, "nodes-remove");
+    click(&mut cx, "nodes-confirm-yes");
     let out = halo_contract::Op::TakeOut {
         node: THIS.to_vec(),
     };

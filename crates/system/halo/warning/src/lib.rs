@@ -81,6 +81,7 @@ fn can(power: Capability) -> &'static str {
         Capability::Screen => say!(it_can_see_your_screen),
         Capability::Input => say!(it_can_move_mouse_and_type),
         Capability::Loopback => say!(it_can_talk_to_apps_there),
+        Capability::Command => say!(it_can_start_what_you_approve),
         Capability::Submit | Capability::Lane | Capability::Other(_) => {
             say!(it_can_do_what_has_no_words)
         }

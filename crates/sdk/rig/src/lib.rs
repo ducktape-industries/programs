@@ -43,11 +43,14 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_cryptography::{Signer as _, ed25519};
 use node_wire::tells::{Network as Members, Tell};
 use program::abi;
+use program::abi::carrier;
+use program::abi::kernel::validators;
 use program::{
     AccountNumber, Awaiting, ExecCtx, Kept, MockChain, MockHost, Origin, Program, ProgramId, hook,
 };
 use programs::{Entry, Genesis as Roster, Stored};
-use valset_contract::{Genesis as Validators, Member};
+use valset_contract::protocol::Founding;
+use valset_contract::{Genesis as Validators, Later, Member, Open};
 use view_wire::methods::{self, Method};
 
 use view::testing::{FakeHost, WeakHost};
@@ -60,6 +63,10 @@ pub const CHAIN: &str = "live";
 pub const DEV_SEED: u64 = 1;
 const ANCHOR_WINDOW: u64 = 256;
 pub(crate) const TELLS: &str = methods::Tells::<Members>::KIND;
+const EPOCH: u64 = 100;
+/// The rules the chain is founded with: from these on a computer can say that it follows the network,
+/// and a run has limits, without either of which none becomes a validator.
+const RULES: u64 = abi::version::Version::Limits as u64;
 
 type Override = Box<dyn FnMut(&[u8]) -> Result<Vec<u8>, Error>>;
 type Writes = Vec<(Vec<u8>, Option<Vec<u8>>)>;
@@ -197,15 +204,26 @@ impl Network {
             .chain
             .init(
                 valset::PROGRAM,
-                &Validators {
-                    validators: vec![Member {
-                        key: public(&validator),
-                        address: Some("127.0.0.1:1".into()),
-                        halo: "dev.example.org:9100".into(),
-                    }],
-                    member_cap: 8,
-                    queries: valset_contract::QueryPolicy::Signed,
-                },
+                &(
+                    Validators {
+                        validators: vec![Member {
+                            key: public(&validator),
+                            address: Some("127.0.0.1:1".into()),
+                            halo: "dev.example.org:9100".into(),
+                        }],
+                        member_cap: 8,
+                        queries: valset_contract::QueryPolicy::Signed,
+                    },
+                    Founding {
+                        genesis: [0; 32],
+                        epoch_length: EPOCH,
+                        version: RULES,
+                    },
+                    BTreeMap::from([(
+                        validators::LIMITS.to_owned(),
+                        abi::encode(&Some(validators::Limits::default())),
+                    )]),
+                ),
             )
             .expect("valset founds with its validator");
         let me = net.account(key_from_seed(DEV_SEED), "dev");
@@ -487,6 +505,28 @@ impl Network {
             program.to_owned(),
             methods::encode(op),
         ))
+    }
+
+    /// The computer of `who`'s key tells valset that it follows the network, as its node does by itself:
+    /// once it has caught up, and again when a vote would seat it. What valset then sends is dropped.
+    pub fn follows(&self, who: AccountNumber) -> Result<(), Error> {
+        let env = self.0.borrow().chain.env(valset::PROGRAM);
+        let runs = carrier::Runs {
+            commit: None,
+            core: None,
+            protocol: RULES,
+            leaves: Later(None),
+            went_back: Later(None),
+            starts_again: Later(false),
+            caught_up: Later(Some(env.height)),
+        };
+        let origin = Origin::Signed(self.key_of(who));
+        let told = carrier::valset::Act::Runs(Open::of(&runs));
+        let host = self.host(valset::PROGRAM);
+        let ctx = host.exec(program::Env { origin, ..env });
+        valset::Valset::carrier(&ctx, carrier::Act::Valset(told))?;
+        host.take_emissions();
+        Ok(())
     }
 
     /// `op` to `program` from the system itself (`Origin::Root`), as one
@@ -921,7 +961,7 @@ impl Network {
             chain_id: CHAIN.into(),
             time: state.founded,
             block_time_ms: BLOCK_TIME_MS,
-            epoch_length: 100,
+            epoch_length: EPOCH,
             height: tip.height,
             tip: tip.id,
             root: [0; 32],

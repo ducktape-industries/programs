@@ -118,6 +118,7 @@ pub fn runs(core: Option<u8>, commit: u8) -> Option<Runs> {
         leaves: Later(None),
         went_back: Later(None),
         starts_again: Later(false),
+        caught_up: Later(None),
     })
 }
 

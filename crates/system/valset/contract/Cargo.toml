@@ -13,6 +13,8 @@ borsh = { workspace = true }
 identity-contract = { path = "../../identity/contract" }
 # which programs an op of a vote's changes
 programs-contract = { path = "../../programs/contract" }
+# which computer an op of a vote's takes out of the network
+halo-contract = { path = "../../halo/contract" }
 # how a notice of a waiting vote is asked its words
 notifications-contract = { path = "../../../app/attribution/contract" }
 

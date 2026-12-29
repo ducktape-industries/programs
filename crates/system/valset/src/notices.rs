@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
 use abi::kernel::validators::PREPARATION_BYTES;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract::Op as Halo;
 use identity_contract::CallsAccount as _;
 use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
@@ -23,7 +22,10 @@ use crate::rules::{
 use crate::schedule::Schedule;
 use crate::stands::can_pass;
 use crate::voters::{account_of, manager_of};
-use crate::{Motion, OBJECT, Op, Part, QueryPolicy, Setting, programs_op};
+use crate::{
+    GOES_ON_WITH_ONE_AWAY, Motion, OBJECT, Op, Part, QueryPolicy, Setting, programs_op, seating,
+    stops_after, taken_out,
+};
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
 pub(crate) const REPORTS: Item<u64> = Item::new("reports");
@@ -114,7 +116,8 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
         let can_pass = can_pass(ctx, &schedule, &read);
         let to = managed.still_to_vote(&voters);
         let hears_by_a_request = is_asked(ctx, &motion);
-        let calls_for_someone = can_pass.is_ok() && !to.is_empty() && !hears_by_a_request;
+        let needs_votes = can_pass.is_ok() && !seating::waits_for_a_word(ctx, &read)?;
+        let calls_for_someone = needs_votes && !to.is_empty() && !hears_by_a_request;
         let Some(first) = voters.first().filter(|_| calls_for_someone) else {
             continue;
         };
@@ -196,7 +199,10 @@ fn of_a_vote_that_waits(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, E
         None => return Ok(None),
     };
     let Proposed { called, instead } = proposed(ctx, &motion)?;
-    let body = instead.map(|instead| format!("{instead} {YOUR_VOTE}"));
+    let body = instead
+        .into_iter()
+        .chain(stops(ctx, &motion)?)
+        .chain([YOUR_VOTE.to_owned()]);
     let item = [OBJECT.to_owned(), abi::hex(id)];
     Ok(Some(Words {
         waits: true,
@@ -205,7 +211,7 @@ fn of_a_vote_that_waits(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, E
             &item,
             called.clone(),
             format!("{by} proposes {called}"),
-            body.unwrap_or_else(|| YOUR_VOTE.to_owned()),
+            body.collect::<Vec<_>>().join(" "),
         )
     }))
 }
@@ -213,6 +219,17 @@ fn of_a_vote_that_waits(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, E
 pub(crate) struct Proposed {
     pub(crate) called: String,
     pub(crate) instead: Option<String>,
+}
+
+/// That the network then stops with one validator away, for whoever is asked for a vote that leaves so few.
+pub(crate) fn stops(ctx: &QueryCtx, motion: &Motion) -> Result<Option<String>, Error> {
+    Ok(stops_after(&validators(ctx)?, motion).map(stops_with))
+}
+
+pub(crate) fn stops_with(validators: usize) -> String {
+    format!(
+        "With {validators} validators the network stops whenever one of them is off or can't be reached. From {GOES_ON_WITH_ONE_AWAY} it goes on with one away."
+    )
 }
 
 pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
@@ -376,14 +393,6 @@ fn voter(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
     match manager_of(ctx, key)? {
         Some(manager) => ctx.called(manager),
         None => computer(ctx, key),
-    }
-}
-
-fn taken_out(role: &str, op: &[u8]) -> Option<Vec<u8>> {
-    let to_halo = role == abi::role::HALO;
-    match to_halo.then(|| abi::decode::<Halo>(op))? {
-        Ok(Halo::TakeOut { node }) => Some(node),
-        _ => None,
     }
 }
 

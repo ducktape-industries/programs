@@ -159,6 +159,22 @@ impl Valset {
         ))
     }
 
+    fn follows(host: &MockHost, key: &[u8], caught_up: u64) -> Result<(), Error> {
+        use abi::carrier;
+        let runs = carrier::Runs {
+            commit: None,
+            core: None,
+            protocol: abi::version::Version::Limits as u64,
+            leaves: valset::Later(None),
+            went_back: valset::Later(None),
+            starts_again: valset::Later(false),
+            caught_up: valset::Later(Some(caught_up)),
+        };
+        let told = carrier::valset::Act::Runs(valset::Open::of(&runs));
+        let env = env("valset", 1, Origin::Signed(key.to_vec()), None);
+        valset::Valset::carrier(&host.exec(env), carrier::Act::Valset(told))
+    }
+
     fn invite(host: &MockHost, invitee: &[u8]) -> valset::Invite {
         host.borrow_mut().verifier = Some(Box::new(|_, key, _, message, signature| {
             signature == [key, message].concat()
@@ -188,7 +204,13 @@ impl conformance::validators::Fixture for Valset {
             invite: Some(Self::invite(host, &member.key)),
         };
         Self::run(host, &member.key, enroll)?;
-        Self::pass(host, valset::Motion::Promote { key: member.key })
+        Self::follows(host, &member.key, 0)?;
+        for voter in Self::validators(host) {
+            let key = member.key.clone();
+            let promote = valset::Op::Vote(valset::Motion::Promote { key });
+            Self::run(host, &voter, promote)?;
+        }
+        Self::follows(host, &member.key, 1)
     }
 
     fn unseat(&self, host: &MockHost, key: &[u8]) -> Result<(), Error> {

@@ -19,6 +19,8 @@
     "nobody_is_asked_for_votes": "Nobody is asked for the votes of {several}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
     "only_someone_with_account_here": "Only someone with an account here can start a vote.",
     "starting_vote_changes_nothing_yet": "Starting a vote changes nothing yet. Each validator's person gets a request in Approvals, and it happens by itself once enough of them approve.",
-    "this_waits_for_your_approval": "This waits for your approval."
+    "this_waits_for_your_approval": "This waits for your approval.",
+    "vote_passed_this_computer_becomes": "The vote passed. This computer becomes a validator once it is on and has caught up. Until then the network runs as it does now.",
+    "with_validators_network_stops": "With {validators} validators the network stops whenever one of them is off or can't be reached. From {goes_on} it goes on with one away."
   }
 }

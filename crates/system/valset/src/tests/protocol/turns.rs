@@ -30,6 +30,7 @@ fn runs(core: Option<u8>, protocol: u64) -> Runs {
         leaves: Later(None),
         went_back: Later(None),
         starts_again: Later(false),
+        caught_up: Later(None),
     }
 }
 

@@ -1,5 +1,7 @@
-//! The vote on the sheet, for a reader who votes: what a press about to enact asks first, that it is
-//! being sent, and what the last vote did. `render` reads the state and changes nothing; presses land in `voting.rs`.
+//! The vote on the sheet, for a reader who votes: what a press asks first where it brings the last vote
+//! or leaves a network that stops with one computer away, that it is being sent, and what the last vote
+//! did. `render` reads the state and changes nothing; presses land in `voting.rs`.
+use valset_contract::Motion;
 use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
@@ -7,7 +9,22 @@ use view::{Div, Rems, Stateful};
 use crate::Nodes;
 use view::design::Ladder;
 
-const WORDS: Rems = design::rem(200.);
+/// Wide enough that on a phone the presses go under the words, both on one line.
+const WORDS: Rems = design::rem(240.);
+
+/// What the press does as it is sent, if it does anything at once, and the word on it.
+fn does(view: &Nodes) -> (Option<&'static str>, &'static str) {
+    let mut asked = view.voting.confirming.iter().map(|asked| &asked.motion);
+    let last = asked.find(|motion| view.voting.completes(motion));
+    match last {
+        Some(Motion::Promote { .. }) => (Some(say!(your_vote_is_last_one)), say!(vote)),
+        Some(_) => (
+            Some(say!(your_vote_reaches_quorum_this)),
+            say!(vote_and_enact),
+        ),
+        None => (None, say!(vote)),
+    }
+}
 
 pub(crate) fn confirm(
     view: &Nodes,
@@ -18,11 +35,20 @@ pub(crate) fn confirm(
     if view.voting.confirming.is_empty() {
         return None;
     }
-    let asked = view.voting.confirming.iter().map(|asked| {
+    let confirming = view.voting.confirming.iter();
+    let warns = confirming
+        .clone()
+        .filter_map(|asked| view.stops_after(&asked.motion));
+    let asked = confirming.map(|asked| {
         div()
             .font_weight(view::FontWeight::MEDIUM)
             .child(asked.words.clone())
     });
+    let (does, yes_word) = does(view);
+    let does = does.map(str::to_owned);
+    let says = warns
+        .chain(does)
+        .map(|says| div().text_size(design::text::SECONDARY).child(says));
     let yes = cx.listener(|view: &mut Nodes, _: &ClickEvent, window, cx| {
         view.confirm(cx);
         window.focus(view.voting.asked_by.clone());
@@ -48,25 +74,20 @@ pub(crate) fn confirm(
                     .flex_col()
                     .gap(design::space::XXS)
                     .children(asked)
+                    .children(says),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(design::space::SM)
                     .child(
-                        div()
-                            .text_size(design::text::SECONDARY)
-                            .child(say!(your_vote_reaches_quorum_this)),
+                        design::button("nodes-confirm-yes", yes_word, ladder, theme, yes)
+                            .kind(Kind::Primary),
+                    )
+                    .child(
+                        design::button("nodes-confirm-no", say!(not_now), ladder, theme, no)
+                            .kind(Kind::Outline),
                     ),
-            )
-            .child(
-                design::button(
-                    "nodes-confirm-yes",
-                    say!(vote_and_enact),
-                    ladder,
-                    theme,
-                    yes,
-                )
-                .kind(Kind::Primary),
-            )
-            .child(
-                design::button("nodes-confirm-no", say!(not_now), ladder, theme, no)
-                    .kind(Kind::Outline),
             ),
     )
 }

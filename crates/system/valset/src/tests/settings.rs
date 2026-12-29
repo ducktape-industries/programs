@@ -115,6 +115,7 @@ fn its_node_executes(store: &MockHost, protocol: u64) {
         leaves: crate::Later(None),
         went_back: crate::Later(None),
         starts_again: crate::Later(false),
+        caught_up: crate::Later(None),
     };
     let mut at = env(Origin::Signed(key(1)));
     at.height = 4;
@@ -191,8 +192,9 @@ fn limits_the_vote_that_raises_them_again_could_not_run_on_are_refused() {
 #[test]
 fn a_setting_waits_for_its_votes_where_waiting_alone_tells_of_it() {
     let store = founded_on(&[1, 2], Some(Limits::default()));
+    let least = || limits(Some(Limits::LEAST));
     assert!(matches!(
-        vote(&store, 1, limits(None)).unwrap(),
+        vote(&store, 1, least()).unwrap(),
         Voted::Counted {
             votes: 1,
             needed: 2
@@ -204,7 +206,7 @@ fn a_setting_waits_for_its_votes_where_waiting_alone_tells_of_it() {
         panic!()
     };
     let rows = waiting.items.iter().map(|row| row.read().unwrap().motion);
-    assert_eq!(rows.collect::<Vec<_>>(), [Open::of(&limits(None))]);
+    assert_eq!(rows.collect::<Vec<_>>(), [Open::of(&least())]);
     let older = [
         Query::Motions { page: page.clone() },
         Query::Ballots { page },
@@ -215,7 +217,7 @@ fn a_setting_waits_for_its_votes_where_waiting_alone_tells_of_it() {
         };
         assert!(page.items.is_empty());
     }
-    assert_eq!(vote(&store, 2, limits(None)).unwrap(), Voted::Enacted);
+    assert_eq!(vote(&store, 2, least()).unwrap(), Voted::Enacted);
 }
 
 fn cap(members: u32) -> Motion {

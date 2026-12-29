@@ -78,6 +78,11 @@ its votes on (vote-view `ui::unasked`). It offers:
 - a command to run on each validator's own computer, for a vote that speaks for what that computer runs
   (`Motion::UpgradeVouched`), which nobody answering a request has looked at.
 
+A computer voted in to be a validator takes its seat once its own node answers that it is on and has caught
+up (the [valset guide](../../system/valset/README.md)). Until then its vote stands here as passed and waiting
+for the computer, asks nobody more, and can still be taken back. A vote that leaves two or three validators
+says, in vote-view's words (`stops_with`), that the network then stops whenever one of them is away.
+
 There is no press against a vote: valset has none, and leaving one alone keeps the network as it is, which
 the pane says.
 

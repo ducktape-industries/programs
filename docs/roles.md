@@ -642,7 +642,9 @@ sits on.
   the role's program judges it when the vote passes, and a refusal there
   undoes that program's writes while the vote stands and the motion is
   gone, so a vote never enacts it again. A motion passes at `n - (n-1)/3`
-  of the current validators. The output is `Voted::Counted { votes, needed }` or
+  of the current validators, and a `Promote` then waits for the computer's own node to say that it
+  follows the network (`Runs`, `caught_up`), answering `Counted` with the votes in; `Seating { key }`
+  says how a resident stands (valset's README, "Who takes a validator's seat"). The output is `Voted::Counted { votes, needed }` or
   `Voted::Enacted`. For `Role`, enactment means dispatch, not that the role's program
   accepted the operation: valset keeps what became of it, and `Decision { motion }` answers it
   (sent, applied, or refused with its code and why) with the block of the last vote that passed

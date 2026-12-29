@@ -389,6 +389,7 @@ fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
                 Capability::Shell,
                 Capability::Screen,
                 Capability::Loopback,
+                Capability::Command,
             ],
         }),
         fills: vec!["bells".into()],

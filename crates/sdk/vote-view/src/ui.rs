@@ -12,6 +12,15 @@ pub const COMPUTER: &str = "node";
 pub const YOURS: Words = crate::sentences::this_waits_for_your_approval;
 pub const STARTING: Words = crate::sentences::starting_vote_changes_nothing_yet;
 pub const NEEDS_AN_ACCOUNT: Words = crate::sentences::only_someone_with_account_here;
+/// Where a computer has the votes for a validator's seat and its own word is waited for.
+pub const WAITS_FOR_ITS_COMPUTER: Words = crate::sentences::vote_passed_this_computer_becomes;
+
+/// What people read before a vote that leaves so many validators that the network stops with one away
+/// (`valset_contract::stops_after`).
+pub fn stops_with(validators: usize) -> String {
+    let goes_on = valset_contract::GOES_ON_WITH_ONE_AWAY;
+    say!(with_validators_network_stops, validators, goes_on)
+}
 
 /// Whom a page is drawn for, on which network, and how.
 #[derive(Clone, Copy)]
@@ -126,6 +135,7 @@ pub fn open(
 pub fn stands(vote: &Vote, needed: u64, page: Option<String>, shown: Shown) -> Div {
     let Shown { ladder, theme, .. } = shown;
     let words = match vote.waits_on(shown.reader) {
+        _ if vote.waits_for_its_computer(needed) => WAITS_FOR_ITS_COMPUTER.said(),
         true => say!(this_waits_for_your_approval),
         false => say!(it_happens_by_itself_once),
     };

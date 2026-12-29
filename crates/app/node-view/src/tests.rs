@@ -18,6 +18,7 @@ mod processing;
 mod pulse;
 mod rows;
 mod screens;
+mod seat;
 mod sections;
 mod storages;
 mod taking;

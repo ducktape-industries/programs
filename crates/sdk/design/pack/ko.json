@@ -71,6 +71,10 @@
     "see your screen",
     "화면 보기"
   ],
+  "start_commands_you_approve": [
+    "start commands you approve",
+    "내가 승인한 명령 실행"
+  ],
   "suspended": [
     "suspended",
     "정지됨"

@@ -5,7 +5,7 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 use vote_view::open::Person;
-use vote_view::ui::{YOURS, agreed, approves, unasked};
+use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, YOURS, agreed, approves, stops_with, unasked};
 
 use super::list::{self, Row, State};
 use super::{Elsewhere, On, Pane, fact, group, heading, opens, quiet, verbs, vote};
@@ -27,7 +27,14 @@ fn asked_by(on: On, vote: &Vote) -> Option<(&'static str, String)> {
     asked.or_else(started)
 }
 
+fn waits_for_its_computer(on: On, vote: &Vote) -> bool {
+    vote.open.waits_for_its_computer(on.network.needed)
+}
+
 fn state(on: On, vote: &Vote) -> State {
+    if waits_for_its_computer(on, vote) {
+        return State::plain(say!(passed_waiting));
+    }
     let agreed = agreed(vote.open.voters.len(), on.network.needed);
     match vote.open.waits_on(on.view.reader.account) {
         true => State::marked(agreed),
@@ -69,7 +76,10 @@ pub fn none_open(on: On) -> Stateful<Div> {
     .children(opens(on, Elsewhere::Software))
 }
 
-fn until(on: On) -> String {
+fn until(on: On, vote: &Vote) -> String {
+    if waits_for_its_computer(on, vote) {
+        return WAITS_FOR_ITS_COMPUTER.said().to_owned();
+    }
     let network = on.network;
     let until = match network.validators.len() as u64 {
         1 => say!(its_one_validator_agrees).to_owned(),
@@ -139,6 +149,14 @@ fn by_each(on: On, vote: &Vote, cx: &Context<Operations>) -> Option<Div> {
     )
 }
 
+/// That the network then stops with one computer away, where the vote as a whole leaves so few validators.
+fn stops(on: On, vote: &Vote) -> Option<Div> {
+    let validators = on.network.validators.iter();
+    let validators: Vec<Vec<u8>> = validators.map(|each| each.key.clone()).collect();
+    let left = valset_contract::stops_after(&validators, &vote.open.read()?)?;
+    Some(quiet(stops_with(left), on))
+}
+
 fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> Div {
     let by = asked_by(on, vote).map(|(by, who)| fact(by, who, on));
     let does = match lines {
@@ -147,7 +165,8 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
     };
     let top = group()
         .children(does)
-        .child(quiet(until(on), on))
+        .children(stops(on, vote))
+        .child(quiet(until(on, vote), on))
         .children(by);
     let Some(motion) = vote.open.read() else {
         return top
@@ -160,8 +179,9 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
     let nobody_is_asked_yet = vote.open.voters.is_empty()
         & request.is_some_and(|each| is_answered(&each.waits_on) & is_answered(&each.declined));
     let command = by_each(on, vote, cx);
-    let nobody = unasked(&vote.open, vote::shown(on)).filter(|_| command.is_none());
-    let asks = match command.is_some() {
+    let asks_nobody = command.is_some() | waits_for_its_computer(on, vote);
+    let nobody = unasked(&vote.open, vote::shown(on)).filter(|_| !asks_nobody);
+    let asks = match asks_nobody {
         true => None,
         false => asks(on, vote, &motion, cx),
     };

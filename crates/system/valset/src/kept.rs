@@ -7,7 +7,7 @@ use crate::rules::{
 };
 use crate::schedule::{DECISIONS, RULES_DECIDED, UPDATED};
 use ::program::schema::Table;
-use valset_contract::protocol::{CHANGES, CORES, LATEST, START, TURNS};
+use valset_contract::protocol::{AWAITED, CHANGES, CORES, LATEST, START, TURNS};
 
 pub(crate) const TABLES: &[Table] = &[
     START.table(),
@@ -15,6 +15,7 @@ pub(crate) const TABLES: &[Table] = &[
     LATEST.table(),
     CORES.table(),
     TURNS.table(),
+    AWAITED.table(),
     UPDATED.table(),
     DECISIONS.table(),
     RULES_DECIDED.table(),

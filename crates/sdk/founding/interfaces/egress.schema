@@ -226,11 +226,24 @@
               "Capability__Loopback"
             ],
             [
+              11,
+              "Command",
+              "Capability__Command"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Capability__Command",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

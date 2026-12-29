@@ -6,9 +6,9 @@ use notifications_contract::{
 };
 
 use super::*;
-use crate::notices::carried_out;
+use crate::notices::{carried_out, stops_with};
 use crate::protocol::{Activation, Upgrade, after_opening};
-use crate::{Part, Setting};
+use crate::{Limits, Part, Setting};
 
 const CID: AccountNumber = 15;
 pub(super) const FEED: &str = "feed";
@@ -41,7 +41,7 @@ fn network_of_newest_rules() -> MockHost {
     let params = (
         settings::genesis(&[1, 2, 3, 4]),
         founded,
-        settings::named(None),
+        settings::named(Some(Limits::default())),
     );
     Valset::init(&store.exec(env(Origin::Root)), &abi::encode(&params)).unwrap();
     managed_by_people(store)
@@ -264,12 +264,8 @@ fn a_vote_whose_block_has_come_is_worded_no_longer_and_its_notice_is_taken_back(
 
 #[test]
 fn a_new_validator_hears_the_votes_that_wait() {
-    let store = network();
-    run(&store, 1, Op::Vote(opens())).unwrap();
-    for voter in [2, 3] {
-        run(&store, voter, Op::Vote(opens())).unwrap();
-    }
-    run(&store, 5, enroll(5, None)).unwrap();
+    let store = managed_by_people(seating::network(&[1, 2, 3, 4]));
+    seating::joins(&store, 5);
     let agents = vec![managed(11, ADA), managed(14 + 2, CID)];
     store.identity(roster(&[(1, 11), (5, 16)], agents));
     let reads = Op::Vote(Motion::Queries {
@@ -278,9 +274,14 @@ fn a_new_validator_hears_the_votes_that_wait() {
     let waits = sends(&store, 2, None, reads);
     assert_eq!(told(&waits[0]), [ADA]);
     let seats = || Op::Vote(Motion::Promote { key: key(5) });
-    sends(&store, 2, None, seats());
+    let first = sends(&store, 2, None, seats());
+    assert_eq!(told(&first[0]), [ADA]);
     sends(&store, 3, None, seats());
-    let seated = sends(&store, 4, None, seats());
+    let decided = sends(&store, 4, None, seats());
+    assert_eq!(decided[0].object, first[0].object);
+    assert!(told(&decided[0]).is_empty(), "no vote is waited for");
+    seating::follows(&store, 5, 4, 3);
+    let seated = tells(&store);
     let about_reading = seated
         .iter()
         .find(|report| report.object == waits[0].object);
@@ -296,6 +297,11 @@ fn a_vote_on_a_validator_names_its_computer() {
     assert_eq!(
         said.title,
         "account 10 proposes taking node-4 out of the validators"
+    );
+    let stops = stops_with(3);
+    assert_eq!(
+        said.body,
+        format!("It stays in the network as an ordinary computer. {stops} Your vote is needed.")
     );
 }
 
@@ -318,6 +324,8 @@ fn a_vote_that_takes_a_computer_out_whole_says_so_alone_and_among_others() {
         carried_out(&[among_others]),
         format!("take the computer {first_digits} out of the network")
     );
+    let stops = stops_with(3);
+    assert_eq!(said.body, format!("{stops} Your vote is needed."));
 }
 
 #[test]

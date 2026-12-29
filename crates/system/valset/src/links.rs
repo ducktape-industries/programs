@@ -7,7 +7,9 @@ use crate::asked::ASKED;
 use crate::notices::proposed;
 use crate::passed::{PASSED, done};
 use crate::rules::{MOVED, VOTES, motion_of, named, quorum, validators};
-use crate::{Done, Motion, OBJECT};
+use crate::{Done, Motion, OBJECT, seating};
+
+const CATCHES_UP: &str = "the computer to catch up";
 
 fn linked(path: &[String]) -> Option<Vec<u8>> {
     match path {
@@ -64,6 +66,9 @@ pub(crate) fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standin
 }
 
 fn agreed(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
+    if seating::waits_for_a_word(ctx, motion)? {
+        return Ok(CATCHES_UP.to_owned());
+    }
     let validators = validators(ctx)?;
     let mut voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
     voters.retain(|voter| validators.contains(voter));
