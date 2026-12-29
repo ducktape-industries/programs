@@ -11,6 +11,9 @@ pub const PLACED_FOR: Map<(String, Vec<u8>), PlacementId> = Map::new("g/");
 /// The tag of the op each program hears by when a node takes less of its work, as its Hears named it.
 pub const HEARS: Map<String, u8> = Map::new("e/");
 pub const COORDINATORS: Item<Coordinators> = Item::new("coordinators");
+/// The coordinators that keep the network's name, the digest of its first block and the keys of the
+/// computers that run it, for whoever has its link, by key. No row says none.
+pub const OPENS_BY_LINK: Item<Vec<Vec<u8>>> = Item::new(abi::role::halo::OPENS_BY_LINK);
 pub const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
 pub const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new(abi::role::halo::OWNER_GRANTS);

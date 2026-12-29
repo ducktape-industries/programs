@@ -138,6 +138,8 @@ pub use look::Look;
 
 pub use ::sentence::kit as sentence;
 pub use ::sentence::{as_is, say, sentences};
+mod found_by_link;
+pub use found_by_link::kept_for_a_link;
 mod powers;
 pub use powers::powers;
 mod words;

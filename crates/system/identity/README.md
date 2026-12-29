@@ -114,7 +114,8 @@ by whoever made it. An invite lets nobody in while its maker is suspended or rev
 of their own, in no team and in few rooms: seat them in the rooms (chat) and teams (ownership) they need.
 
 Nobody who has an account here needs one, and on a network anyone may join nobody does: the network's link,
-`duck://example-0a1b2c3d`, is enough (valset's guide, `## Opening the network to the public`).
+`duck://example-0a1b2c3d`, is enough on a device that was here before, and on any device once the network chose to be
+found by it (valset's guide, `## Opening the network to the public`).
 
 Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
@@ -139,7 +140,8 @@ says how one is named. An unused line is withdrawn as any invite is.
 ## Add a device, or take a lost one off
 
 To use an account on one more device, its person opens the app there, puts in the network's link,
-`duck://example-0a1b2c3d`, chooses to add the device to an account they have, and gets a code of 8 letters. On a device already in, they type the code under Add a device… (in the menu of their own name;
+`duck://example-0a1b2c3d`, or an invite they make themselves where the network did not choose to be found by that link.
+There they choose to add the device to an account they have, and get a code of 8 letters. On a device already in, they type the code under Add a device… (in the menu of their own name;
 on a phone in Settings) and press yes when both show the same fingerprint. No agent can do either half.
 
 A lost device is one key: `Get { number }` lists the keys by the name each device was added under, and `RemoveKey` takes
@@ -219,8 +221,8 @@ to the network. The computer believes that text as it believes whoever handed it
 and nobody else's word: a network of the same name that others run does not pass for this one.
 
 The link leads somewhere for as long as an introducer takes the network's card, which the node of a validator then
-declares (`found-by-link`, valset's `Speaks`). Where none does, on a network whose computers run an older core or that no
-coordinator knows by its link, the line holds the text `node_seal::reach` reads in its place: the secret, the network's
+declares (`found-by-link`, valset's `Speaks`). Where none does, on a network that did not choose to be found by its link (halo's
+`OpenByLink`), whose computers run an older core, or that no coordinator took yet, the line holds the text `node_seal::reach` reads in its place: the secret, the network's
 name, its coordinators and every seated validator, any of which lets the computer in.
 
 The answer's `join` is the command every such line begins with. That older text names a validator by its key alone, by

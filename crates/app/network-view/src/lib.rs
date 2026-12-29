@@ -15,6 +15,7 @@ use view::methods::{ChainHeads, Head, HostSession, NamedSubmit, Session, Submit}
 use view::prelude::*;
 
 mod following;
+mod link;
 mod network;
 mod passed;
 mod setting;
@@ -28,6 +29,7 @@ mod words;
 mod tests;
 
 use following::{Act, Following, Press, Whom};
+use link::Link;
 use network::Network;
 use setting::Setting;
 use values::{Entries, Wrong};
@@ -83,6 +85,8 @@ pub struct Operations {
     network: Reread<Network>,
     #[serde(skip)]
     following: Reread<Option<Following>>,
+    #[serde(skip)]
+    link: Reread<Option<Link>>,
     #[serde(skip)]
     web: Reread<Option<Web>>,
     #[serde(skip)]
@@ -196,9 +200,10 @@ impl Operations {
         }
     }
 
-    /// What release, egress and profile keep, which only the settings show.
+    /// What release, halo, egress and profile keep, which only the settings show.
     fn read_the_settings_of_others(&mut self, cx: &mut Context<Self>) {
         self.read_following(cx);
+        self.read_link(cx);
         self.read_web(cx);
         self.read_whether_it_has_a_logo(cx);
     }
@@ -243,6 +248,15 @@ impl Operations {
             |view, reading| following::read(reading.host(), view.reader.clone()),
             Self::read_following,
             Self::shows_what_came,
+        );
+    }
+
+    fn read_link(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.link,
+            |_, reading| link::read(reading.host()),
+            Self::read_link,
         );
     }
 
@@ -390,6 +404,7 @@ impl Operations {
     fn has(&self, setting: Setting) -> Option<bool> {
         match setting {
             Setting::Following => answered(&self.following, Option::is_some),
+            Setting::Link => answered(&self.link, Option::is_some),
             Setting::Web => answered(&self.web, Option::is_some),
             Setting::Logo => answered(&self.has_a_logo, |has| *has),
             _ => Some(true),

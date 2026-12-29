@@ -100,6 +100,7 @@ and what a vote would make it:
 | Who joins and reads | New computers | valset `Door` | `Door` |
 | | Computer limit | valset `MemberCap` | `MemberCap` |
 | | Reading | valset `QueryPolicy` | `Queries` |
+| | Short link | halo `OpensByLink`, `Coordinators`, valset `Speaks` | halo `OpenByLink` |
 | How it runs | Block time | valset `BlockTime`, else the node's status | `BlockTime` |
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
@@ -112,8 +113,8 @@ A block a setting changes in is said as the time it comes, which each head corre
 block that an answer it holds calls yet to come (`Network::blocks_to_come`), whatever the tip was when it
 read.
 
-Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are
-read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
+Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are,
+like Short link, read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
 shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
 with `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now and that it waits
 for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses
@@ -131,6 +132,23 @@ Software shows one in (vote-view `ui`). The entry stays, under *Propose somethin
 proposal would keep the others from making one: two values may stand in two votes, and each is asked for by
 itself. An entry for exactly what is open starts nothing and says that the vote is open, since asking again
 sends every request anew.
+
+### Short link
+
+Whether the network's own link opens it from anywhere (`link.rs`), which the network chooses for itself,
+since a server then keeps something of it for whoever has the link:
+
+- On where the vote chose coordinators and a validator's node says that one took the network from it
+  (`found-by-link`, valset's `Speaks`); its press chooses none.
+- Not working yet where the vote chose and no validator says so. The pane names what they need: the newest Core
+  and Halo, and what `ducktape link` on one of them says, which is also how a network of an early release
+  learns that whoever runs the server enters it by hand.
+- Off otherwise. Its press chooses every coordinator the network names.
+- Needs a server where the network names none, and Invites, where that vote is started, is one press away.
+
+What a server keeps, who can look it up and for how long stands in the pane whether it is on or off, and in the
+vote's own line, so nobody agrees to it unread. Those words are design's (`kept_for_a_link`), which a founding
+asks with too, and no network words them its own way. A halo from before the choice leaves the row out.
 
 ### Web access
 

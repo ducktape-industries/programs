@@ -46,6 +46,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::Beside { .. }
         | Op::Coordinators { .. }
         | Op::ChangeCoordinators { .. }
+        | Op::OpenByLink { .. }
         | Op::Hears { .. }
         | Op::Lacks { .. }
         | Op::CarryOn

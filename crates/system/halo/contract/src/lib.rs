@@ -285,6 +285,10 @@ pub enum Op {
         add: Vec<Capability>,
         remove: Vec<Capability>,
     } = 39,
+    /// The vote has the network found by its link through these of its coordinators, by key, the
+    /// whole choice; through none, it is found nowhere. Each keeps what `OPENS_BY_LINK` says for as
+    /// long as it is chosen, and one taken off the list is chosen no more.
+    OpenByLink { through: Vec<Vec<u8>> } = 40,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -504,6 +508,9 @@ pub enum Query {
         after: Option<String>,
         limit: Option<u32>,
     },
+    /// The coordinators the network is found by its link through, by key (`Op::OpenByLink`).
+    #[ask(Reply::OpensByLink(Vec<Vec<u8>>))]
+    OpensByLink,
 }
 
 /// What a computer's owner lets one program do there.
@@ -633,6 +640,7 @@ pub enum Reply {
         programs: Vec<ProgramMay>,
         next: Option<String>,
     },
+    OpensByLink(Vec<Vec<u8>>),
 }
 
 /// What one listed node's halo says it runs.
@@ -723,7 +731,8 @@ fn op_variants_only_append() {
             "PlaceFor",
             "ForOwners",
             "LendTo",
-            "AllowProgram"
+            "AllowProgram",
+            "OpenByLink"
         ]
     );
 }

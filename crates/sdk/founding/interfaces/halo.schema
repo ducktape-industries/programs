@@ -807,6 +807,11 @@
               39,
               "AllowProgram",
               "Op__AllowProgram"
+            ],
+            [
+              40,
+              "OpenByLink",
+              "Op__OpenByLink"
             ]
           ]
         }
@@ -1191,6 +1196,21 @@
               [
                 "cap",
                 "Class"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenByLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -2075,6 +2095,11 @@
               37,
               "May",
               "Query__May"
+            ],
+            [
+              38,
+              "OpensByLink",
+              "Query__OpensByLink"
             ]
           ]
         }
@@ -2381,6 +2406,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__OpensByLink",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2805,6 +2838,11 @@
               37,
               "May",
               "Reply__May"
+            ],
+            [
+              38,
+              "OpensByLink",
+              "Reply__OpensByLink"
             ]
           ]
         }
@@ -3075,6 +3113,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Slot>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OpensByLink",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
             ]
           }
         }
@@ -3519,6 +3569,10 @@
               [
                 "coordinators",
                 "Coordinators"
+              ],
+              [
+                "opens-by-link",
+                "Vec<Vec<u8>>"
               ],
               [
                 "s/",

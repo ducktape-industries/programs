@@ -812,6 +812,45 @@ fn a_coordinator_needs_a_node_key_and_a_host_port_and_is_listed_once() {
     assert_eq!(coordinators(&chain), Coordinators::default());
 }
 
+fn opens_by_link(chain: &MockChain) -> Vec<Vec<u8>> {
+    match chain.query(PROGRAM, &Query::OpensByLink).unwrap() {
+        Reply::OpensByLink(through) => through,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn open_by_link(through: &[u8]) -> Op {
+    Op::OpenByLink {
+        through: through.iter().map(|n| key(*n)).collect(),
+    }
+}
+
+#[test]
+fn a_network_is_found_by_its_link_through_the_listed_coordinators_the_vote_chose_and_no_other() {
+    let chain = chain();
+    let list = vec![coordinator(7), coordinator(8)];
+    enacted(&chain, &Op::Coordinators { list }).unwrap();
+    assert!(opens_by_link(&chain).is_empty(), "to list one says nothing");
+    for through in [&[9][..], &[7, 7]] {
+        let refused = enacted(&chain, &open_by_link(through)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    enacted(&chain, &open_by_link(&[7, 8])).unwrap();
+    assert_eq!(opens_by_link(&chain), [key(7), key(8)]);
+    let off_the_list = Op::ChangeCoordinators {
+        add: Vec::new(),
+        remove: vec![key(7)],
+    };
+    enacted(&chain, &off_the_list).unwrap();
+    assert_eq!(opens_by_link(&chain), [key(8)]);
+    enacted(&chain, &open_by_link(&[])).unwrap();
+    assert!(opens_by_link(&chain).is_empty());
+
+    chain.hold(key(1), STRANGER);
+    let one_alone = chain.submit(Origin::Signed(key(1)), PROGRAM, &open_by_link(&[8]));
+    assert_eq!(one_alone.unwrap_err().code, code::UNAUTHORIZED);
+}
+
 #[test]
 fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
     let mut chain = MockChain::default();

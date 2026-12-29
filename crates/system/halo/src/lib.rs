@@ -15,6 +15,7 @@ mod tools;
 mod upgrade;
 mod waiting;
 
+use abi::role::halo::REMEMBERED_DAYS;
 pub use halo_contract::*;
 pub use program::Halo;
 
@@ -31,6 +32,10 @@ fn does(grants: &[Capability]) -> describe::Value {
 }
 
 const LENT_FOR: &str = "use what works for you on every computer of yours, new ones too, and restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds";
+
+const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its first block, and the public keys of the computers that run it with each change of them. None of their addresses";
+
+const FORGOTTEN: &str = "forgets this network once one of its computers is connected to it again";
 
 const GIVEN_BACK: &str = "each program already there, to everyone it answered before the chain was stopped, unless you ruled it anew since";
 
@@ -337,6 +342,36 @@ pub fn describe(op: &Op) -> describe::Description {
                 fields.into_iter().flatten().collect(),
             )
         }
+        Op::OpenByLink { through } => match through.is_empty() {
+            true => (
+                "Let this network be found by its link no longer".to_owned(),
+                vec![field("each server that kept it", Value::text(FORGOTTEN))],
+            ),
+            false => (
+                "Let this network be found by its link".to_owned(),
+                vec![
+                    field(
+                        "through",
+                        Value::text(
+                            (through.iter().map(|key| abi::hex(key)))
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                        ),
+                    ),
+                    field("that server keeps", Value::text(KEPT_FOR_ITS_LINK)),
+                    field(
+                        "who can look it up",
+                        Value::text("anyone who has this network's link"),
+                    ),
+                    field(
+                        "until",
+                        Value::text(format!(
+                            "this network votes it off, or none of its computers was connected for {REMEMBERED_DAYS} days"
+                        )),
+                    ),
+                ],
+            ),
+        },
     };
     describe::Description { title, fields }
 }

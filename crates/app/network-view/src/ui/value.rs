@@ -36,7 +36,7 @@ fn about(on: On, setting: Setting) -> &'static str {
         Setting::Preparing => {
             say!(before_new_code_of_app)
         }
-        Setting::Following | Setting::Web | Setting::Logo => "",
+        Setting::Following | Setting::Link | Setting::Web | Setting::Logo => "",
     }
 }
 

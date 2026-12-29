@@ -129,7 +129,7 @@ pub fn stands(network: &Network, setting: Setting) -> Option<String> {
         }
         Setting::Limits => values.limits.map(|kept| limits(kept.now)),
         Setting::Preparing => values.preparing.map(|kept| megabytes(kept.now)),
-        Setting::Following | Setting::Web | Setting::Logo => None,
+        Setting::Following | Setting::Link | Setting::Web | Setting::Logo => None,
     }
 }
 

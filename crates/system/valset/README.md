@@ -11,14 +11,15 @@ People mean different things by this, and each shows outsiders more than the one
 | They want | It takes | What outsiders then see | Who approves |
 |---|---|---|---|
 | to use the network away from home, or bring in invited people from anywhere | a coordinator on halo's list, which most new networks have | nothing | the validators' vote, and only where the list is empty |
+| its own short link to open it from anywhere, on a new phone too | the validators' choice to be found by it, at a coordinator on that list | at that coordinator, to whoever has the link: the network's name, a fingerprint of its first block, and the keys of the computers that run it; no address | the validators' vote |
 | to open it in a browser, or let an outside service call in | a web address | the network's name, that people come in by invite, the keys of its computers, the addresses of its coordinators and of the computers that carry its links, the programs it runs and how its blocks come; no other computer's address, and nothing anyone wrote | the owner of the computer it leads to |
 | anyone to read it, or anyone to join | `signed`, one setting for both, and the network's link to hand out | everything that is not sealed, and they can make an account | the validators' vote |
 
-A family needs the first row alone. So does a team, with a web address if somebody works in a browser. An open community needs the first and the last, and a web address for whoever comes without the app, best on a network founded for it, where nothing private was ever written.
+A family needs the first row. So does a team, with a web address if somebody works in a browser. The short link is a choice on top of it: a new phone then needs no invite, and a server keeps word of the network for that. An open community needs the first two and the last, and a web address for whoever comes without the app, best on a network founded for it, where nothing private was ever written.
 
 ### Reach it from outside
 
-This takes no Tailscale, no web address and no port opened by hand. Every network has a link of its own, `duck://example-0a1b2c3d`: the start of every link to something on it, short enough to read out. A *coordinator* is a small server that knows which computer keeps the network of that link. It tells a phone and that computer where the other one is, and the two then connect directly. Until somebody is in, it passes on what their app and the computer say to each other, sealed between the two, and tells them no address of the computer. So it learns their keys and internet addresses, and none of what is said. The link lets nobody in by itself: that takes an account or an invite.
+This takes no Tailscale, no web address and no port opened by hand. Every network has a link of its own, `duck://example-0a1b2c3d`: the start of every link to something on it, short enough to read out. A *coordinator* is a small server that introduces devices to each other and, for a network that chose so, knows which computer keeps the network of that link. It tells a phone and that computer where the other one is, and the two then connect directly. Until somebody is in, it passes on what their app and the computer say to each other, sealed between the two, and tells them no address of the computer. So it learns their keys and internet addresses, and none of what is said. The link lets nobody in by itself: that takes an account or an invite.
 
 1. Ask halo `"coordinators"`. If `list` names one, go on to step 2. Networks founded by an older release have an empty list, and then no invite leads anybody in. Ask for the coordinator new networks start with, which the makers of ducktape run:
 
@@ -26,20 +27,27 @@ This takes no Tailscale, no web address and no port opened by hand. Every networ
    {"ask": {"motion": {"role": {"role": "halo", "op": {"change_coordinators": {"add": [{"at": "relay.ducktape.industries:9100", "key": "7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"}], "remove": []}}}}, "note": "Your phones and computers can then open this network away from home, and people you invite can come in from anywhere. A small server run by the makers of ducktape tells them where this network's computer is. It learns their internet addresses, never what is said. The same kind of vote takes it back."}}
    ```
 
-   A network that would rather depend on nobody names its own: the command `halo coordinate`, on a computer with an internet address.
-2. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
-3. See that the link leads there. A coordinator takes it for as long as the computer declares `found-by-link`: ask `"validators"` for its key, then `{"speaks": {"key": "<that key>"}}`. Without that word its ducktape is older, and an update brings it (`## Change what the network runs on`). A network of an early release does not say in its first block which computers keep it, and `ducktape link` on one of them then says so: a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
-4. How each person comes in. All of them open the app, and under Join a network put in what they have:
+   A network that would rather depend on nobody names its own: the command `halo coordinate --keeps 256 --carries 32`, on a computer with an internet address. Without those two numbers it introduces devices, and no link is found there.
+2. Only where they want the short link, have the network found by it; everyone else goes on with step 3. A coordinator on the list keeps nothing of the network until the network chooses that, and until then the link by itself opens it only on a device that was here before. So an empty answer to halo's `"opens_by_link"` is a choice too, and no fault to mend. For whoever wants it, tell those who vote the three things in the note below, then ask, with the `key` of each coordinator that is to keep it:
+
+   ```json
+   {"ask": {"motion": {"role": {"role": "halo", "op": {"open_by_link": {"through": ["7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"]}}}}, "note": "This network's link then opens it from anywhere. For that, relay.ducktape.industries:9100 keeps its name, a fingerprint of its first block, and the public keys of the computers that run it, with each change of them; none of their addresses. Anyone who has the link can look this up there. It is deleted when the validators vote this off, or once none of those computers has been connected there for 90 days."}}
+   ```
+
+   A person can do the same under Network settings, Short link. `{"open_by_link": {"through": []}}` takes it back.
+3. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
+4. Where the network chose the short link, see that it leads there. A coordinator it chose takes it for as long as the computer declares `found-by-link`: ask `"validators"` for its key, then `{"speaks": {"key": "<that key>"}}`. Without that word its ducktape is older, and an update brings it (`## Change what the network runs on`). A network of an early release does not say in its first block which computers keep it, and `ducktape link` on one of them then says so: a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
+5. How each person comes in. All of them open the app, and under Join a network put in what they have:
    - **Somebody with an account** puts in the network's link and is in, on any device they used here before. It stands on the network's page under Settings, Networks, to copy or read out.
-   - **A new phone of somebody here** takes the same link, and there they choose Add this phone from another device.
+   - **A new phone of somebody here** takes the same link where the network chose it, else an invite somebody here makes, and there they choose Add this phone from another device.
    - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/programs/invites). An invite made while the list was empty never leads in: withdraw it and make another.
-5. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
+6. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
 
 If it fails, the app says why:
 
 | It says | What to do |
 |---|---|
-| no network was found for this link | The letters and numbers after the name are mistyped, or no coordinator has taken the link: step 3. |
+| no network was found for this link | The letters and numbers after the name are mistyped, or the network did not choose to be found by its link, or no coordinator has taken it yet: steps 2 and 4. |
 | the computer is asleep, off or not on the internet | Have it switched on and kept from sleeping. |
 | the link leads to a different network than the one this phone knows | Other computers keep a network under this link now. Where that is right, since the old computer is gone for good, have somebody here make an invite, which says which computers are the right ones. Where nobody here knows of it, do not go on. |
 | the link could not be looked up | The phone's own connection blocks it, or the coordinator is down. Try mobile data or another Wi-Fi. |
@@ -187,7 +195,7 @@ enrolling again with an address, leaving and removal take it off. Nothing else m
 
 `Declare { speaks }` records what a member's node can do that others must know before they count on it,
 replacing what it declared before; an empty list clears it, and leaving or removal drops it. Most names are
-node-wire extensions the node reads. `found-by-link` says that a coordinator the network lists takes the
+node-wire extensions the node reads. `found-by-link` says that a coordinator the network chose for it (halo's `OpenByLink`) takes the
 network's card from it, so the network's link leads there: while a validator says so, identity writes a
 computer's line as that link.
 A name is 1 to `MAX_EXTENSION` (halo's lane-name bound, 64) bytes of `a-z`, `0-9` and `-`, and one declaration

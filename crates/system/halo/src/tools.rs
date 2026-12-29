@@ -14,7 +14,7 @@ pub const ENDS: &str = "\
     ChangeTerms at_once\nChangeGrants at_once\nChangeOptional at_once\n\
     ChangeCoordinators at_once\nStartAgain at_once\nPlaceFor at_once\n\
     ForOwners at_once\nLendTo at_once\nTakeOut at_once\nBeside at_once\n\
-    RegisterInvited at_once\nAllowProgram at_once\n";
+    RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n";
 
 pub(crate) struct Ops;
 
@@ -206,7 +206,7 @@ impl Described for Ops {
             ),
             op(
                 "Coordinators",
-                "Name the coordinators the network's nodes meet at, the whole list: each a 32-byte node key and the host:port it takes halo links on over UDP, at most 100, no key twice; an empty list names none. Each node keeps a link to every one listed and is introduced through them to the nodes it has no direct link to. The sequence goes up by one. The validators' vote alone. ChangeCoordinators lists and takes off one and leaves the rest.",
+                "Name the coordinators the network's nodes meet at, the whole list: each a 32-byte node key and the host:port it takes halo links on over UDP, at most 100, no key twice; an empty list names none. Each node keeps a link to every one listed and is introduced through them to the nodes it has no direct link to. The sequence goes up by one. One the new list leaves out no longer has the network found by its link either (OpenByLink): it forgets the network, and where no other was chosen the link opens the network no more. The validators' vote alone. ChangeCoordinators lists and takes off one and leaves the rest.",
                 Op::Coordinators {
                     list: vec![Coordinator {
                         key: node_key(),
@@ -295,13 +295,20 @@ impl Described for Ops {
             ),
             op(
                 "ChangeCoordinators",
-                "List coordinators the network's nodes meet at and take others off by key, and leave the rest as they are; one listed already is listed at the address named now. The sequence goes up by one where the list changes. The validators' vote alone. Which one to name, and what it opens: valset's guide, ## Opening the network to the public.",
+                "List coordinators the network's nodes meet at and take others off by key, and leave the rest as they are; one listed already is listed at the address named now. The sequence goes up by one where the list changes. One taken off no longer has the network found by its link either, and one listed in its place is not chosen for that by itself. So to replace a coordinator the query OpensByLink names, list the new one, choose it with OpenByLink, and take the old one off last. The validators' vote alone. Which one to name, and what it opens: valset's guide, ## Opening the network to the public.",
                 Op::ChangeCoordinators {
                     add: vec![Coordinator {
                         key: node_key(),
                         at: "coordinator.example.org:9100".into(),
                     }],
                     remove: Vec::new(),
+                },
+            ),
+            op(
+                "OpenByLink",
+                "Let this network be found by its link, duck://<name>-<eight characters>, from anywhere, or no longer. through is the whole choice, by key, among the coordinators listed; empty turns it off. Listing a coordinator is no such choice, and taking one off the list ends its part in this one. Each one chosen keeps the network's name, the digest of its first block and the public keys of the computers that run it with each change of them, never an address, and tells that to whoever has the link. It forgets the network once the choice is taken back and a computer of the network that caught up is connected to it, or once none was for 90 days. The validators' vote alone. Before you ask for it, tell whoever votes those three things: what is kept, that anyone with the link can look it up, and for how long. Whether the link leads here yet is in valset's Speaks: found-by-link.",
+                Op::OpenByLink {
+                    through: vec![node_key()],
                 },
             ),
             op(
@@ -465,6 +472,11 @@ impl Described for Queries {
                 "Coordinators",
                 "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back. They introduce a phone or computer that is somewhere else to this network's, so while the list is empty no invite leads anybody in: valset's guide, ## Opening the network to the public, says which to name.",
                 Query::Coordinators,
+            ),
+            query(
+                "OpensByLink",
+                "The coordinators this network is found by its link through, by key, and none where its link opens it only for who has been here or holds an invite. OpenByLink says what each keeps of the network.",
+                Query::OpensByLink,
             ),
             query(
                 "Writes",

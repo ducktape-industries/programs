@@ -1,9 +1,10 @@
 //! The coordinators the network's nodes meet at: the validators' vote names the whole list, each a
 //! node key and the host:port it takes halo links on over UDP, and each change raises the sequence
-//! by one, from where the founding left it.
+//! by one, from where the founding left it. And those of them the network is found by its link
+//! through, which the vote chooses apart: such a one keeps the network, one listed keeps nothing.
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
-use halo_contract::tables::COORDINATORS;
+use halo_contract::tables::{COORDINATORS, OPENS_BY_LINK};
 
 use crate::placements::voted;
 use crate::{Coordinator, Coordinators, MAX_PAGE};
@@ -26,6 +27,9 @@ pub(crate) fn name(ctx: &ExecCtx, list: Vec<Coordinator>) -> Result<(), Error> {
     listable(&list)?;
     let held = coordinators(ctx)?;
     let sequence = held.sequence + 1;
+    let mut chosen = opens_by_link(ctx)?;
+    chosen.retain(|key| list.iter().any(|coordinator| coordinator.key == *key));
+    choose(ctx, chosen);
     COORDINATORS.put(ctx, &Coordinators { sequence, list });
     Ok(())
 }
@@ -49,6 +53,45 @@ pub(crate) fn change(
         true => Ok(()),
         false => name(ctx, list),
     }
+}
+
+pub(crate) fn open_by_link(ctx: &ExecCtx, through: Vec<Vec<u8>>) -> Result<(), Error> {
+    ctx.env().authority().map_err(|_| {
+        voted(
+            ctx,
+            "whether the network is found by its link is the validators' vote",
+        )
+    })?;
+    let listed = coordinators(ctx)?.list;
+    for (at, key) in through.iter().enumerate() {
+        let is_listed = listed.iter().any(|coordinator| coordinator.key == *key);
+        if !is_listed {
+            return Err(invalid(format!(
+                "{} is no coordinator of this network: ChangeCoordinators lists one",
+                abi::hex(key)
+            )));
+        }
+        let repeated = through[..at].contains(key);
+        if repeated {
+            return Err(invalid(format!(
+                "the coordinator {} is named twice",
+                abi::hex(key)
+            )));
+        }
+    }
+    choose(ctx, through);
+    Ok(())
+}
+
+fn choose(ctx: &ExecCtx, chosen: Vec<Vec<u8>>) {
+    match chosen.is_empty() {
+        true => OPENS_BY_LINK.remove(ctx),
+        false => OPENS_BY_LINK.put(ctx, &chosen),
+    }
+}
+
+pub(crate) fn opens_by_link(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+    Ok(OPENS_BY_LINK.get(ctx)?.unwrap_or_default())
 }
 
 pub(crate) fn coordinators(ctx: &QueryCtx) -> Result<Coordinators, Error> {

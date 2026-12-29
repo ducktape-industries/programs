@@ -6,7 +6,7 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, dec
 use abi::carrier;
 
 use crate::changed::{self, Changed};
-use crate::coordinators::{coordinators, found, name};
+use crate::coordinators::{coordinators, found, name, open_by_link, opens_by_link};
 use crate::open_slots::newest;
 use crate::owners::{does, for_owners, lend_to, lent_to, place_for, set_for_owners, takes_call};
 use crate::placements::{
@@ -175,6 +175,7 @@ impl Program for Halo {
                 remove,
             } => changed::optional(ctx, program, add, remove),
             Op::ChangeCoordinators { add, remove } => crate::coordinators::change(ctx, add, remove),
+            Op::OpenByLink { through } => open_by_link(ctx, through),
             Op::StartAgain { node } => start_again(ctx, node),
         }
     }
@@ -347,6 +348,7 @@ impl Program for Halo {
             }
             Query::Beside { key } => Reply::Beside(other_key(ctx, &key)?),
             Query::Coordinators => Reply::Coordinators(coordinators(ctx)?),
+            Query::OpensByLink => Reply::OpensByLink(opens_by_link(ctx)?),
             Query::Writes { key } => Reply::Writes(writes(ctx, &key)?),
             Query::Unrunnable { node, after, limit } => {
                 let (slots, next) = unrunnable(ctx, node, after, limit)?;

@@ -100,7 +100,7 @@ Only its person can start one whose halo is down, whose release is older than th
 
 ## What is kept
 
-halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, what its owner rules for it, what its owner lets each program do there, the commit, core and protocol its halo says it runs, each program's grants row, optional grants, placers and word on working for owners, the coordinators, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
+halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, what its owner rules for it, what its owner lets each program do there, the commit, core and protocol its halo says it runs, each program's grants row, optional grants, placers and word on working for owners, the coordinators and those of them the network is found by its link through, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
 
 A program's node code rides the program's own wasm as its `halo_call` entry, and a node runs it from the program's live code in programs, so one programs Set moves chain and node code at one height.
 
@@ -171,3 +171,5 @@ The node's halo follows the row `start_again` writes, the height it was asked at
 ## Coordinators
 
 A coordinator introduces the network's nodes to each other and carries no traffic. The list has a sequence that goes up by one at each change. A founding may hand over the list and sequence its founder's node held, after its `Genesis`, and the sequence goes on from there.
+
+To list a coordinator and to be found by the network's link through it are two choices (`src/coordinators.rs`), since one chosen keeps the network's name and the keys of its computers for whoever has the link, and one only listed keeps nothing. Both are the vote's. The second stands in a row of its own (`tables::OPENS_BY_LINK`), which each node of the network reads as it is stored; with no such row nobody is told of the network. How many days one keeps a network none of whose computers connects is core's number (`abi::role::halo::REMEMBERED_DAYS`), which the coordinator goes by and the op says to whoever votes.

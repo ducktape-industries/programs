@@ -28,6 +28,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
     let cx = settings(Net {
         has_a_logo: true,
         web: Some(Web::on()),
+        link: Some(Link::on()),
         releases: Some(Releases::follows_sealpond()),
         ..Net::default()
     });
@@ -42,6 +43,8 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "16",
             "Reading",
             "Anyone",
+            "Short link",
+            "Whether its link works anywhere",
             "Block time",
             "1 second",
             "Work limits",
@@ -61,7 +64,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
 #[test]
 fn what_the_network_does_not_run_has_no_row() {
     let cx = settings(Net::default());
-    has_none(&cx, &["updates-from", "web-access", "logo"]);
+    has_none(&cx, &["short-link", "updates-from", "web-access", "logo"]);
     assert!(cx.find("block-time").is_some(), "{:?}", cx.texts());
 }
 

@@ -187,6 +187,10 @@
     "{fuel} and {memory_bytes} a run, {block_fuel} a block",
     "실행당 {fuel}, {memory_bytes} · 블록당 {block_fuel}"
   ],
+  "halo_which_keeps_this_choice": [
+    "Halo, which keeps this choice, is too old here. Update it in Software.",
+    "이 설정을 보관하는 Halo가 오래된 버전입니다. 소프트웨어에서 업데이트해 주세요."
+  ],
   "how_it_looks": [
     "How it looks",
     "보이는 모습"
@@ -235,6 +239,10 @@
     "It does not send its updates here: {why}",
     "업데이트를 여기로 보내지 않습니다: {why}"
   ],
+  "it_is_on_but_no": [
+    "It is on, but no server has this network yet. The validators need the newest Core and Halo. On one of them, the command ducktape link says what is still missing.",
+    "켜져 있지만 아직 이 네트워크를 받은 서버가 없습니다. 검증인 컴퓨터에 최신 Core와 Halo가 필요합니다. 그중 한 컴퓨터에서 ducktape link 명령을 실행하면 무엇이 남았는지 나옵니다."
+  ],
   "it_keeps_what_it_runs": [
     "It keeps what it runs now.",
     "지금 돌리는 것을 그대로 둡니다."
@@ -274,6 +282,18 @@
   "link_link": [
     "link {link}",
     "링크 {link}"
+  ],
+  "link_opens_it_only_for": [
+    "{link} opens this network only on a device that has been here before.",
+    "{link} 링크는 전에 들어온 적이 있는 기기에서만 이 네트워크를 엽니다."
+  ],
+  "link_opens_it_to_anyone": [
+    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.",
+    "{link} 링크로 어디서나 이 네트워크를 엽니다. 멤버는 바로 들어오고, 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 누구나 계정을 만들 수 있습니다."
+  ],
+  "link_opens_this_network_from": [
+    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.",
+    "{link} 링크로 어디서나 이 네트워크를 엽니다. 멤버는 바로 들어오고, 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 초대가 필요합니다."
   ],
   "link_with_network": [
     "Link with {network}",
@@ -379,6 +399,10 @@
     "Needs a node",
     "노드 필요"
   ],
+  "needs_server": [
+    "Needs a server",
+    "서버 필요"
+  ],
   "network_network": [
     "network {network}",
     "네트워크 {network}"
@@ -467,6 +491,10 @@
     "Not linked yet. The last try failed: {why}",
     "아직 이어지지 않았습니다. 지난번 시도가 실패한 까닭: {why}"
   ],
+  "not_working_yet": [
+    "Not working yet",
+    "아직 안 됨"
+  ],
   "nothing_changes_until_until_leaving": [
     "Nothing changes until {until}. Leaving it alone keeps the network as it is.",
     "{until} 때까지 아무것도 바뀌지 않습니다. 그대로 두면 네트워크도 그대로입니다."
@@ -498,6 +526,10 @@
   "open_egress_in_software": [
     "Open Egress in Software",
     "소프트웨어에서 Egress 열기"
+  ],
+  "open_invites": [
+    "Open Invites",
+    "초대 열기"
   ],
   "open_software": [
     "Open Software",
@@ -579,6 +611,18 @@
     "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.",
     "누군가 등록한 서비스는 여전히 웹에 닿습니다. ‘노드’ 화면에서 컴퓨터의 웹 권한을 거두면 그곳에서는 멈춥니다."
   ],
+  "short_link": [
+    "Short link",
+    "짧은 링크"
+  ],
+  "short_link_off": [
+    "Short link: Off",
+    "짧은 링크: 꺼짐"
+  ],
+  "short_link_on": [
+    "Short link: On",
+    "짧은 링크: 켜짐"
+  ],
   "someone_with_account_can_still": [
     "Someone with an account can still read a private room or a personal page by asking this network’s computers directly. Only what is sealed stays hidden from them.",
     "계정이 있는 사람은 이 네트워크의 컴퓨터에 직접 물어 비공개 방이나 개인 페이지를 읽을 수 있습니다. 봉인한 것만 보이지 않습니다."
@@ -650,6 +694,10 @@
   "this_network_can_take_no": [
     "This network can take no updates from another yet.",
     "이 네트워크는 아직 다른 네트워크의 업데이트를 받을 수 없습니다."
+  ],
+  "this_network_names_no_server": [
+    "A link is looked up at a server that introduces devices to each other, and this network names none. A vote in Invites names one.",
+    "링크는 기기들을 서로 소개하는 서버에서 찾습니다. 이 네트워크에는 정해진 서버가 없습니다. 초대 화면에서 투표로 정합니다."
   ],
   "this_page_cannot_say_what": [
     "This page cannot say what it is.",
@@ -755,6 +803,10 @@
     "the web app",
     "웹 앱"
   ],
+  "what_is_kept": [
+    "What is kept",
+    "보관되는 것"
+  ],
   "what_it_changes": [
     "What it changes",
     "바뀌는 것"
@@ -786,6 +838,10 @@
   "whether_agents_open_web_pages": [
     "Whether agents open web pages",
     "에이전트가 웹 페이지를 열지"
+  ],
+  "whether_its_link_works_anywhere": [
+    "Whether its link works anywhere",
+    "링크로 어디서나 열리는지"
   ],
   "who_becomes_validator": [
     "{who} becomes a validator",

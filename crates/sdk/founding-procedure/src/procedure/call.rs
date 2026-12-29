@@ -30,34 +30,71 @@ pub fn unread(program: &str, refusal: Refusal) -> Refused {
     say!(answer_not_read, program, why = refusal.sentence)
 }
 
-pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
+async fn replied<Q: BorshSerialize, R: BorshDeserialize>(
     port: &impl Port,
     program: &str,
     query: &Q,
-) -> Result<R, Refused> {
+) -> Result<Result<R, Refusal>, Refused> {
     let request = Request::Query {
         program: program.to_owned(),
         query: abi::encode(query),
     };
     match port.call(request).await {
         Answer::Queried(Ok(bytes)) => {
-            abi::decode(&bytes).map_err(|refusal| unread(program, refusal))
+            let reply = abi::decode(&bytes).map_err(|refusal| unread(program, refusal));
+            reply.map(Ok)
         }
-        Answer::Queried(Err(refusal)) => Err(refused(program, refusal)),
+        Answer::Queried(Err(refusal)) => Ok(Err(refusal)),
         other => Err(unexpected(as_is!("Query"), &other)),
     }
 }
 
+pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
+    port: &impl Port,
+    program: &str,
+    query: &Q,
+) -> Result<R, Refused> {
+    let reply = replied(port, program, query).await?;
+    reply.map_err(|refusal| refused(program, refusal))
+}
+
 pub async fn asked<A: Ask>(port: &impl Port, program: &str, ask: A) -> Result<A::Reply, Refused> {
+    let reply = posed(port, program, ask).await?;
+    reply.map_err(|refusal| refused(program, refusal))
+}
+
+/// None where the program that runs is from before the question.
+pub async fn known<A: Ask>(
+    port: &impl Port,
+    program: &str,
+    ask: A,
+) -> Result<Option<A::Reply>, Refused> {
+    match posed(port, program, ask).await? {
+        Ok(reply) => Ok(Some(reply)),
+        Err(refusal) if refusal.reason == abi::reason::INVALID_INPUT => Ok(None),
+        Err(refusal) => Err(refused(program, refusal)),
+    }
+}
+
+async fn posed<A: Ask>(
+    port: &impl Port,
+    program: &str,
+    ask: A,
+) -> Result<Result<A::Reply, Refusal>, Refused> {
     let asked: <A::Program as Interface>::Query = ask.into();
-    let reply: <A::Program as Interface>::Reply = query(port, program, &asked).await?;
-    A::answer(reply).ok_or_else(|| {
+    let reply = replied::<_, <A::Program as Interface>::Reply>(port, program, &asked).await?;
+    let reply = match reply {
+        Ok(reply) => reply,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    let answer = A::answer(reply).ok_or_else(|| {
         say!(
             program_answered_another_question,
             program,
             asked = format!("{asked:?}")
         )
-    })
+    });
+    answer.map(Ok)
 }
 
 pub async fn awaited<A, T>(

@@ -12,8 +12,8 @@ use crate::rules::{LANES, NEXT};
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use ::program::schema::Table;
 use halo_contract::tables::{
-    ACCEPTS, COORDINATORS, GRANTS, HEARS, MAY, NODES, OPEN_SLOTS, OWNER_GRANTS, PLACED_FOR,
-    STARTS_AGAIN, TERMS, UNRUNNABLE,
+    ACCEPTS, COORDINATORS, GRANTS, HEARS, MAY, NODES, OPEN_SLOTS, OPENS_BY_LINK, OWNER_GRANTS,
+    PLACED_FOR, STARTS_AGAIN, TERMS, UNRUNNABLE,
 };
 
 pub(crate) const TABLES: &[Table] = &[
@@ -24,6 +24,7 @@ pub(crate) const TABLES: &[Table] = &[
     ALL_NOTED.table(),
     HEARS.table(),
     COORDINATORS.table(),
+    OPENS_BY_LINK.table(),
     SLOTS.table(),
     PLACED.table(),
     NODE_OF.table(),

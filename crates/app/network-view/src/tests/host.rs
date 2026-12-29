@@ -70,6 +70,8 @@ pub struct Net {
     pub unlanded: Option<Vec<programs::Unlanded>>,
     pub releases: Option<Releases>,
     pub web: Option<Web>,
+    /// None where halo is from before a network chose to be found by its link.
+    pub link: Option<Link>,
     pub has_a_logo: bool,
     pub touch: bool,
     /// identity tells the reader whose each key is.
@@ -95,6 +97,36 @@ pub struct Web {
     pub servers: Option<egress::Servers>,
     pub offered: bool,
     pub states: &'static [Grant],
+}
+
+/// The servers the network names, each by its address and a key of its own, and what it chose of them.
+#[derive(Clone)]
+pub struct Link {
+    pub servers: &'static [&'static str],
+    pub chosen: Vec<Vec<u8>>,
+    /// A server has taken the network from one of its validators.
+    pub is_taken: bool,
+}
+
+impl Link {
+    pub fn on() -> Self {
+        Self {
+            chosen: vec![server_key(0)],
+            ..Self::off()
+        }
+    }
+
+    pub fn off() -> Self {
+        Self {
+            servers: &["relay.example:9100"],
+            chosen: Vec::new(),
+            is_taken: true,
+        }
+    }
+}
+
+pub fn server_key(at: usize) -> Vec<u8> {
+    vec![at as u8 + 101; 32]
 }
 
 impl Web {
@@ -176,6 +208,7 @@ impl Default for Net {
             unlanded: Some(Vec::new()),
             releases: None,
             web: None,
+            link: None,
             has_a_logo: false,
             touch: false,
             tells_whose: true,
@@ -335,10 +368,16 @@ impl Net {
                 web.served = servers != egress::Servers::Nobody;
                 web.servers = Some(servers);
             }
-            abi::role::HALO => {
-                let web = self.web.as_mut();
-                web.expect("a network that runs egress").offered = true;
-            }
+            abi::role::HALO => match abi::decode(op).expect("a halo op") {
+                halo::Op::OpenByLink { through } => {
+                    let link = self.link.as_mut();
+                    link.expect("a halo that has the choice").chosen = through;
+                }
+                _ => {
+                    let web = self.web.as_mut();
+                    web.expect("a network that runs egress").offered = true;
+                }
+            },
             role => panic!("unexpected role: {role}"),
         }
     }
@@ -479,6 +518,12 @@ fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Err
     let older = || is_older(valset::PROGRAM);
     Ok(match query {
         Ask::Validators => Reply::Validators((0..net.validators).map(node_key).collect()),
+        Ask::Speaks { .. } => {
+            let link = net.link.as_ref();
+            let is_taken = link.is_some_and(|link| link.is_taken & !link.chosen.is_empty());
+            let found = abi::carrier::valset::FOUND_BY_LINK.to_owned();
+            Reply::Speaks(is_taken.then_some(found).into_iter().collect())
+        }
         Ask::Members => {
             let members = (0..net.members()).map(|at| valset::Member {
                 key: node_key(at),
@@ -730,6 +775,26 @@ fn halo_answers(cx: &TestAppContext, held: Held) {
                 targets: Vec::new(),
             })),
             halo::Query::ForOwners { .. } => halo::Reply::ForOwners(None),
+            halo::Query::OpensByLink => {
+                let net = held.borrow();
+                let link = net.link.as_ref().ok_or_else(|| is_older(halo::PROGRAM))?;
+                halo::Reply::OpensByLink(link.chosen.clone())
+            }
+            halo::Query::Coordinators => {
+                let net = held.borrow();
+                let servers = net.link.as_ref().map_or(&[][..], |link| link.servers);
+                let listed = servers
+                    .iter()
+                    .enumerate()
+                    .map(|(at, server)| halo::Coordinator {
+                        key: server_key(at),
+                        at: (*server).to_owned(),
+                    });
+                halo::Reply::Coordinators(halo::Coordinators {
+                    sequence: 1,
+                    list: listed.collect(),
+                })
+            }
             halo::Query::Optional { .. } => {
                 let net = held.borrow();
                 let offered = net.web.as_ref().is_some_and(|web| web.offered);

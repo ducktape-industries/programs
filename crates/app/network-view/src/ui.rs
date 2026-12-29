@@ -9,6 +9,7 @@ use crate::network::Network;
 use crate::{Operations, Place, Screen};
 
 mod following;
+mod link;
 mod list;
 mod operations;
 mod settings;
@@ -20,6 +21,8 @@ const PAGE: &str = "network-page";
 pub const START: &str = "network-start";
 const PANE_PAGE: &str = "network-pane-page";
 pub const BACK: &str = "network-pane-page-back";
+/// The section of the page about one's own account that makes invites, which programs carries.
+const INVITES: &str = "invites";
 const READING: Words = crate::sentences::reading_networks_settings;
 
 #[derive(Clone, Copy)]
@@ -61,19 +64,30 @@ enum Elsewhere {
     Software,
     /// Egress's own page in Software, which runs it on a computer of the reader's.
     Egress,
+    /// Where a network names the server that introduces its devices.
+    Invites,
 }
 
 fn opens(on: On, place: Elsewhere) -> Option<Div> {
-    let (id, label, app) = match place {
-        Elsewhere::Software => ("network-to-software", say!(open_software), None),
+    let software = updates_contract::PROGRAM;
+    let (id, label, (program, path)) = match place {
+        Elsewhere::Software => (
+            "network-to-software",
+            say!(open_software),
+            (software, Vec::new()),
+        ),
         Elsewhere::Egress => (
             "network-to-egress",
             say!(open_egress_in_software),
-            Some(egress_contract::PROGRAM),
+            (software, egress_contract::PROGRAM.split('/').collect()),
+        ),
+        Elsewhere::Invites => (
+            "network-to-invites",
+            say!(open_invites),
+            (programs_contract::PROGRAM, vec![INVITES]),
         ),
     };
-    let path: Vec<&str> = app.into_iter().flat_map(|app| app.split('/')).collect();
-    let link = ducklink::mint(&on.view.chain, updates_contract::PROGRAM, &path)?;
+    let link = ducklink::mint(&on.view.chain, program, &path)?;
     let open = design::open_button(id, label, link, on.ladder, on.theme);
     Some(div().flex().child(open.kind(design::Kind::Outline)))
 }

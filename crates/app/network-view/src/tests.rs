@@ -4,6 +4,7 @@ mod back;
 mod following;
 mod heard;
 mod host;
+mod link;
 mod passed;
 mod screens;
 mod settings;

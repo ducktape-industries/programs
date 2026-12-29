@@ -5,6 +5,7 @@ use abi::role;
 use abi::version::Version;
 use egress_contract as egress;
 use futures::future::try_join_all;
+use halo_contract::Op as Halo;
 use programs_contract::{Does, Doing, Op as Programs};
 use valset_contract::protocol::Upgrade;
 use valset_contract::{Motion, Part, Setting as Voted};
@@ -12,9 +13,8 @@ use view::methods::ProgramDescribe;
 use view::prelude::*;
 use vote_view::{open, who};
 
-use crate::following;
 use crate::setting::Setting;
-use crate::words;
+use crate::{following, link, words};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Vote {
@@ -130,6 +130,10 @@ fn set_by(role: &str, op: &[u8]) -> Option<Setting> {
             follows.then_some(Setting::Following)
         }
         role::EGRESS => turns_the_web(op).map(|_| Setting::Web),
+        role::HALO => match abi::decode(op).ok()? {
+            Halo::OpenByLink { .. } => Some(Setting::Link),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -231,12 +235,15 @@ async fn by_a_role(host: &Host, roles: &abi::Roles, role: &str, op: &[u8]) -> Ve
             let line = turned.map(|turned| Line::of(What::Setting, turned, ""));
             line.into_iter().collect()
         }
-        role::HALO => {
-            let op = abi::decode::<halo_contract::Op>(op).ok();
-            let allows = op.as_ref().and_then(halo_contract::allows);
-            let line = allows.map(|allows| Line::of(What::Other, allows, ""));
-            line.into_iter().collect()
-        }
+        role::HALO => match abi::decode::<Halo>(op) {
+            Ok(Halo::OpenByLink { through }) => vec![link::said(host, &through).await],
+            Ok(op) => {
+                let allows = halo_contract::allows(&op);
+                let line = allows.map(|allows| Line::of(What::Other, allows, ""));
+                line.into_iter().collect()
+            }
+            Err(_) => Vec::new(),
+        },
         _ => Vec::new(),
     };
     match own.is_empty() {

@@ -3,7 +3,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::list::{self, Row, State};
-use super::{On, Pane, following, value, vote, web};
+use super::{On, Pane, following, link, value, vote, web};
 use crate::network::Network;
 use crate::setting::{GROUPS, Setting};
 use crate::{Operations, Place, values};
@@ -23,6 +23,10 @@ fn stands(on: On, setting: Setting, value: Value) -> State {
             let caption = following.map(|following| following.caption());
             caption.map_or_else(|| State::to_come(READING), State::plain)
         }
+        Setting::Link => match view.link.ready().and_then(Option::as_ref) {
+            Some(link) => link::state(link.state),
+            None => State::to_come(READING),
+        },
         Setting::Web => match view.web.ready().and_then(Option::as_ref) {
             Some(web) => web::state(web.state),
             None => State::to_come(READING),
@@ -73,6 +77,7 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Sta
 pub fn pane(on: On, setting: Setting, cx: &mut Context<Operations>) -> Pane {
     let sections = match setting {
         Setting::Following => following::sections(on, cx),
+        Setting::Link => link::sections(on, cx),
         Setting::Web => web::sections(on, cx),
         Setting::Logo => vec![div().children(on.view.logo.clone())],
         setting => value::sections(on, setting, cx),
