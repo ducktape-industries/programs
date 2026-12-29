@@ -64,7 +64,7 @@ fn a_program_row_opens_its_page() {
         cx.has_text("Chat · Chat, as the suite plays it.") && cx.has_text("480 px"),
         "{texts:?}"
     );
-    assert!(cx.has_text("any account"), "chat fills no role: {texts:?}");
+    assert!(cx.has_text("Ada"), "chat is Ada's to change: {texts:?}");
     assert!(
         cx.has_text("Nothing is scheduled for it.") && !cx.has_text("forge"),
         "forge's removal is another program's: {texts:?}"

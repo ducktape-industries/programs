@@ -941,7 +941,8 @@ impl Pack {
             return Err(refusal.clone());
         }
         let publishes = matches!(self.change(app), Some(Change::Publish { .. }));
-        schedule_view::whose(host, reader, true, &app.id, publishes).await
+        let roles = self.roles.iter().cloned().collect();
+        schedule_view::whose(host, reader, &roles, true, &app.id, publishes).await
     }
 }
 

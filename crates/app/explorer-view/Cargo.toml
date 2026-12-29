@@ -26,9 +26,11 @@ required-features = ["examples"]
 abi.workspace = true
 view = { path = "../../sdk/view" }
 vote-view = { path = "../../sdk/vote-view" }
+schedule-view = { path = "../../sdk/schedule-view" }
 # mints the `duck://<chain>/explorer/…` link a page copies
 ducklink = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 activity-contract = { path = "../activity/contract" }
 valset-contract = { path = "../../system/valset/contract" }

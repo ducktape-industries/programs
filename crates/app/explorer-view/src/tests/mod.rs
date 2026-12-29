@@ -43,6 +43,9 @@ pub(crate) const ADAS_PHONE: [u8; 32] = [3; 32];
 pub(crate) const STRANGER: [u8; 32] = [2; 32];
 pub(crate) const VALIDATOR: [u8; 32] = [9; 32];
 pub(crate) const T0: u64 = 1_790_000_000_000;
+const BUILDERS: u64 = 4;
+/// the account of the program `release`, which the vote let put new code under every name
+pub(crate) const RELEASE: u64 = 7;
 
 pub(crate) fn renamed(channel: &str, text: &str) -> Vec<u8> {
     borsh::to_vec(&chat::Op::RenameChannel {
@@ -473,6 +476,10 @@ pub(crate) fn recorded(
         if let identity::Query::Blocks { pairs } = &query {
             return Ok(identity::Reply::Blocks(vec![false; pairs.len()]));
         }
+        if let identity::Query::OfProgram { program } = &query {
+            let account = (program == "release").then_some(RELEASE);
+            return Ok(identity::Reply::Number(account));
+        }
         let answer = identity_contract::mock::held(&accounts, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     }
@@ -654,6 +661,7 @@ pub(crate) fn programs_hooking(
                     (abi::role::AWAITS, "awaits"),
                     (abi::role::EGRESS, "egress"),
                     (abi::role::HALO, "halo"),
+                    (abi::role::CROSSPOND, "crosspond"),
                 ];
                 let filled = filled.map(|(role, program)| programs::Filled {
                     role: role.to_owned(),
@@ -666,9 +674,36 @@ pub(crate) fn programs_hooking(
                 height: 1,
                 entry: programs.iter().find(|entry| entry.program == name).cloned(),
             },
+            programs::Query::Owner(name) => programs::Reply::Owner {
+                height: 1,
+                holder: Some(match name.as_str() {
+                    "chat" | "forge" | "crosspond" | "release" => programs::Holder::Account(3),
+                    "explorer" => programs::Holder::Group(BUILDERS),
+                    _ => programs::Holder::Vote,
+                }),
+            },
+            programs::Query::MayUpdate { account } => {
+                programs::Reply::MayUpdate((account == RELEASE).then_some(true))
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });
+    cx.host()
+        .handle::<Query<ownership_contract::Contract>>(|query| {
+            Ok(match query {
+                ownership_contract::Query::Group { id } => {
+                    ownership_contract::Reply::Group(Some(ownership_contract::Group {
+                        id,
+                        name: "Builders".into(),
+                        manager: ownership_contract::Party::Account(3),
+                    }))
+                }
+                ownership_contract::Query::Members { .. } => {
+                    ownership_contract::Reply::Members(whole(vec![3, 5]))
+                }
+                other => panic!("unexpected query: {other:?}"),
+            })
+        });
 }
 
 pub(crate) fn ready() -> (TestAppContext, Rc<RefCell<u64>>) {
@@ -750,6 +785,7 @@ pub(crate) fn quiet_host(cx: &TestAppContext) {
     host.never::<Query<Identity>>();
     host.never::<Query<Valset>>();
     host.never::<Query<Programs>>();
+    host.never::<Query<ownership_contract::Contract>>();
     host.never::<Query<Activity>>();
     host.never::<ProgramDescribe>();
     host.never::<BlobManifest>();

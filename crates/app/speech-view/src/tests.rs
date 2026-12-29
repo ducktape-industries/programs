@@ -19,7 +19,7 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
-use crate::call::{CHANNEL, HUDDLE, Stage};
+use crate::call::{CHANNEL, Stage};
 
 mod apart;
 mod heard;
@@ -1583,7 +1583,7 @@ fn huddle_room(query: chat::Query) -> chat::Reply {
     }
 }
 
-const RENAMED_HUDDLE: &str = "ducktape-industries/huddle";
+const RENAMED_HUDDLE: &str = "acme/huddle";
 
 #[test]
 fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_thread() {
@@ -1592,14 +1592,16 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
         .handle::<Asked<chat::Chat>>(|query| Ok(huddle_room(query)));
     cx.host()
         .handle::<Asked<programs::Programs>>(|query| match query {
-            programs::Query::Program(name) if name == HUDDLE => Ok(programs::Reply::Program {
-                height: 1,
-                entry: Some(programs::Entry {
-                    code: abi::BlobId::Sha256([41; 32]),
-                    program: RENAMED_HUDDLE.to_owned(),
-                    params: Vec::new(),
-                }),
-            }),
+            programs::Query::Program(name) if name == huddle_contract::PROGRAM => {
+                Ok(programs::Reply::Program {
+                    height: 1,
+                    entry: Some(programs::Entry {
+                        code: abi::BlobId::Sha256([41; 32]),
+                        program: RENAMED_HUDDLE.to_owned(),
+                        params: Vec::new(),
+                    }),
+                })
+            }
             _ => panic!("unexpected programs question"),
         });
     cx.host()

@@ -30,7 +30,6 @@ use crate::{Language, called, failed, log, refused, why_not};
 pub const CHANNEL: &str = "oai-events";
 pub const REPLIES_PAGE: u64 = 50;
 pub const WORK_PAGE: u64 = 4;
-pub const HUDDLE: &str = "huddle";
 
 /// Where the call stands, as the person sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -281,9 +280,9 @@ impl Call {
             let connection = cx.follow::<VoiceConnect>(open, Self::heard);
             return self.connected(connection, cx);
         };
-        let asked = cx
-            .host()
-            .query(programs_contract::ask::Program(HUDDLE.to_owned()));
+        let asked = cx.host().query(programs_contract::ask::Program(
+            huddle_contract::PROGRAM.to_owned(),
+        ));
         let reaching = cx.land(asked, move |call, answered, cx| {
             let program = match answered {
                 Ok((_, Some(entry))) => entry.program,

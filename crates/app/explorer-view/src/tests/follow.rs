@@ -286,6 +286,10 @@ fn a_change_the_head_reached_is_read_again_and_runs_once_programs_lists_it_no_mo
                 height,
                 entry: None,
             },
+            programs::Query::Owner(_) => programs::Reply::Owner {
+                height,
+                holder: Some(programs::Holder::Vote),
+            },
             programs::Query::Sources => programs::Reply::Sources {
                 height: 1,
                 programs: Vec::new(),

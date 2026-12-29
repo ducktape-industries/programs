@@ -777,11 +777,11 @@ fn the_programs_page_lists_what_is_scheduled_runs_and_is_listed() {
     click(&mut cx, "explorer-tab-programs");
     shows(&cx, "Remove forge at block 120");
     shows(&cx, "by vote");
-    shows(&cx, "sha256:abababab…abab · Any account");
-    shows(&cx, "view only · sha256:efefefef…efef · Any account");
+    shows(&cx, "sha256:abababab…abab · Ada");
+    shows(&cx, "view only · sha256:efefefef…efef · Builders");
     shows(
         &cx,
-        "Any account changes a program that fills no role. Only the validators' vote changes a role's program.",
+        "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role.",
     );
 }
 
@@ -907,8 +907,8 @@ fn a_reader_with_no_account_has_no_add() {
 }
 
 #[test]
-fn any_account_cancels_a_change_an_account_made() {
-    let mut cx = reader(Some(6), STRANGER, false, waiting());
+fn the_names_holder_cancels_a_change_an_account_made() {
+    let mut cx = reader(Some(3), ADA, false, waiting());
     phone(&mut cx);
     click(&mut cx, "explorer-cancel-700-chat");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);

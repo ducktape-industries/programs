@@ -17,7 +17,7 @@ use crate::paths::{Roots, change_path, join, segments};
 use crate::queries::NO_PATH_OF_FILES;
 use crate::sight::Sight;
 use crate::state::{GUARDED, PathGuard};
-use crate::{AccountNumber, Op, PROGRAM, PageRequest, PageRows, TAKEN_OUT_BY};
+use crate::{AccountNumber, Op, PageRequest, PageRows, TAKEN_OUT_BY};
 
 pub(crate) fn nearest(
     ctx: &QueryCtx,
@@ -185,7 +185,8 @@ pub(crate) fn rename(
         }
         vacated.push(path);
     }
-    ctx.emit(PROGRAM, &Op::Vacate { paths: vacated }, Reply::None);
+    let files = ctx.env().program.clone();
+    ctx.emit(files, &Op::Vacate { paths: vacated }, Reply::None);
     Ok(())
 }
 

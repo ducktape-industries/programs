@@ -131,6 +131,15 @@ impl Explorer {
         );
     }
 
+    pub(crate) fn read_changers(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.changers,
+            |_, reading| queries::changers(reading.host()),
+            Self::read_changers,
+        );
+    }
+
     pub(crate) fn show_newer(
         &mut self,
         pressed: &ClickEvent,

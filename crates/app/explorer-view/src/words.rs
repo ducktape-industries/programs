@@ -148,13 +148,6 @@ pub(crate) fn account_wait(minutes: Option<u64>) -> String {
     }
 }
 
-pub(crate) fn changed_by(fills_a_role: bool) -> String {
-    match fills_a_role {
-        true => design::capital(say!(validators_vote)),
-        false => design::capital(say!(any_account)),
-    }
-}
-
 pub(crate) fn code_words(code: &abi::BlobId) -> String {
     format!("{}:{}", blob_kind(code), short(code.digest()))
 }

@@ -70,7 +70,7 @@ fn detail(
     scroller("explorer-page")
         .children(standing(network, name, k))
         .child(section("explorer-about-header", say!(about), None, k))
-        .children(about(view, network, name, code, cx, k))
+        .children(about(view, name, code, cx, k))
         .children(scheduled(view, network, name, k))
         .children((!listed).then(|| super::send::row(cx, k)))
         .children((!listed).then(|| transactions(name, cx, k)))
@@ -176,14 +176,7 @@ fn its_code(blob: &Manifested, listed: bool, k: &Look) -> Div {
         .children(declares.into_iter().flatten())
 }
 
-fn about(
-    view: &Explorer,
-    network: &Network,
-    name: &str,
-    code: &abi::BlobId,
-    cx: Cx,
-    k: &Look,
-) -> Vec<AnyElement> {
+fn about(view: &Explorer, name: &str, code: &abi::BlobId, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let look = (&k.ladder, &k.theme);
     let code = code_id(view, code, cx, look);
     let built = match view.source_of(name) {
@@ -191,7 +184,7 @@ fn about(
         None => view.reads_source(name).then(|| div().min_h(k.ladder.hit)),
     };
     let params = view.runs(name).map(|entry| params(&entry.params));
-    let changed_by = words::changed_by(network.fills_a_role(name));
+    let changed_by = view.changed_by(name).unwrap_or_else(|| "\u{a0}".to_owned());
     [
         Some(key_value("explorer-field-code", say!(code), code, k)),
         built.map(|built| key_value("explorer-field-built", say!(built_from), built, k)),

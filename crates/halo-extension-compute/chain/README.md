@@ -27,7 +27,7 @@ turn = "ahead"
 keep = { to = "/home/ada-helper/runs/shop" }
 ```
 
-Name a folder you may write in `keep.to`, your home's for one, or one whose write list lets compute in. The end says `passed` or `failed` with the command's exit code, `errored` where the run itself could not be done and so says nothing of the code, or `cancelled`. The log is then at `<keep.to>/log`, and each file the command wrote to `$OUT` is under `<keep.to>/out`.
+Name a folder in `keep.to` that nobody guards, your home's for one, or one whose write list lets compute in: compute writes there itself, whoever asked, so where a list leaves it out the command runs and nothing is kept. The end says `passed` or `failed` with the command's exit code, `errored` where the run itself could not be done and so says nothing of the code, or `cancelled`. The log is then at `<keep.to>/log`, and each file the command wrote to `$OUT` is under `<keep.to>/out`.
 
 What makes runs worth asking for:
 

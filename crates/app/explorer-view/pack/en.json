@@ -12,7 +12,6 @@
     "all_blocks": "All blocks",
     "all_transactions": "All transactions",
     "anchor": "Anchor",
-    "any_account": "any account",
     "at_block": "At block",
     "at_height": "at {height}",
     "block": "Block",
@@ -221,7 +220,6 @@
     "add": "Add",
     "add_program": "Add a program",
     "add_program_or_view": "Add a program or a view",
-    "any_account_changes_program_that": "Any account changes a program that fills no role. Only the validators' vote changes a role's program.",
     "by_vote": "by vote",
     "new_program": "a new program",
     "params_changed": "params changed",
@@ -256,7 +254,8 @@
     "set_view_program": "Set view {program}",
     "upgrade": "Upgrade",
     "upgrade_name": "Upgrade {name}",
-    "validators_get_blocks_to_look": "The validators get {blocks} blocks to look, and can cancel it by vote until it lands."
+    "validators_get_blocks_to_look": "The validators get {blocks} blocks to look, and can cancel it by vote until it lands.",
+    "whoever_row_names_changes_its": "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role."
   },
   "the_manifest_says": {
     "explorer": "Explorer",

@@ -123,9 +123,9 @@ impl Explorer {
                     page.update(cx, OpenBlock::ask);
                 }
             }
-            Route::Programs => self.ask_built(cx),
+            Route::Programs => self.ask_programs(cx),
             Route::Program(name) => {
-                self.ask_built(cx);
+                self.ask_programs(cx);
                 match self.program_page(&name) {
                     Some(page) => page.update(cx, |page, _| page.ask()),
                     None => self.open_program = Some(cx.new(|_| OpenProgram::open(name))),
@@ -149,12 +149,18 @@ impl Explorer {
         }
     }
 
-    fn ask_built(&mut self, cx: &mut Context<Self>) {
+    fn ask_programs(&mut self, cx: &mut Context<Self>) {
         if self.built.failed().is_some() {
             self.built = Reread::default();
         }
         if self.built.rests() {
             self.read_built(cx);
+        }
+        if self.changers.failed().is_some() {
+            self.changers = Reread::default();
+        }
+        if self.changers.rests() {
+            self.read_changers(cx);
         }
     }
 

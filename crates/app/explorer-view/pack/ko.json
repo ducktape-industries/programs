@@ -59,14 +59,6 @@
     "Anchor",
     "기준 블록"
   ],
-  "any_account": [
-    "any account",
-    "모든 계정"
-  ],
-  "any_account_changes_program_that": [
-    "Any account changes a program that fills no role. Only the validators' vote changes a role's program.",
-    "역할이 없는 프로그램은 어느 계정이든 바꿀 수 있습니다. 역할이 있는 프로그램은 검증인 투표로만 바꿀 수 있습니다."
-  ],
   "at_block": [
     "At block",
     "적용할 블록"
@@ -1026,6 +1018,10 @@
   "what_it_is": [
     "The chain as this node keeps it: blocks, transactions, accounts and programs.",
     "이 노드에 저장된 체인: 블록, 트랜잭션, 계정과 프로그램."
+  ],
+  "whoever_row_names_changes_its": [
+    "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role.",
+    "프로그램의 코드는 그 줄에 적힌 쪽이 바꿉니다. 역할을 맡은 프로그램을 빼는 일은 검증인 투표로만 할 수 있습니다."
   ],
   "wire": [
     "Wire",

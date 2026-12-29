@@ -78,6 +78,17 @@ A link that names no account (`tx/<height>/<position>`) says from which block on
 `Sources` opens every running program's code, so it is asked only once the Programs list or a
 program's page is on show, and stands from then on.
 
+## Who changes a program
+
+Who holds a name and whose word changes what runs under it are worked out in one place for every view,
+`schedule_view::held`: the changer is the holder (an account, several, or a team of ownership's), or the
+validators' vote alone. A program's row and page name the changer, who alone is offered a change by
+their account. A change that waits is another question: programs lets the name's holder take back one an
+account made, also where only the vote may schedule one, so Cancel goes by the holder. A reader whose
+key has a voice is offered the vote. That takes up to three small questions a name, so it is asked where
+`Sources` is. Until it is read no name stands there and a
+reader with an account is offered nothing, and where it is refused a voter still proposes to the vote.
+
 ## An account's days
 
 Under Activity an account's page draws a square for each day, a column a week

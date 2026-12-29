@@ -1,5 +1,7 @@
 //! What Explorer keeps beside its pages: where it is, what it read of the chain and the network,
 //! who reads. Rows are the programs' own types, worded only when drawn (`ui/`).
+use std::collections::BTreeMap;
+
 use identity_contract::Account;
 use serde::{Deserialize, Serialize};
 use view::Paged;
@@ -205,6 +207,20 @@ pub struct Network {
     pub roles: Option<abi::Roles>,
 }
 
+/// Who holds each program's name and whose word changes it (`schedule_view::held`), and the teams,
+/// ownership's groups, among them by number.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changers {
+    pub of: BTreeMap<String, schedule_view::Held>,
+    pub teams: BTreeMap<u64, Team>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Team {
+    pub name: String,
+    pub members: Vec<u64>,
+}
+
 /// The page a link named by a hash (`block/<hash>`, `tx/<hash>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Linked {
@@ -304,6 +320,9 @@ pub struct Explorer {
     /// what each running program's code says it was built from, read once Programs is on show
     #[serde(skip)]
     pub(crate) built: Reread<Vec<programs_contract::Built>>,
+    /// who holds and who changes each program, read once Programs is on show
+    #[serde(skip)]
+    pub(crate) changers: Reread<Changers>,
     /// the page each kind of thing was last opened on, kept so that going back draws it at once
     #[serde(skip)]
     pub(crate) account_list: Option<Entity<AccountList>>,

@@ -3,7 +3,9 @@
 //! seals each to its readers as they come to keep a key (`Moved`), deletes the file once the owner
 //! has a copy (`Deleted`), and has its slot taken away once nothing is left there. Each value has a
 //! number, so a late word about one never moves another.
-use ::program::{Cause, Error, ExecCtx, QueryCtx, Reply, invalid, not_found, unauthorized};
+use ::program::{
+    Cause, Error, ExecCtx, QueryCtx, Reply, not_found, unauthorized, unexpected_reply,
+};
 use awaits_contract::{Ends as _, WorkEnd};
 use halo_contract::{Query as Halo, Reply as Halos, Slot};
 
@@ -26,9 +28,10 @@ fn slot(ctx: &QueryCtx, node: &Key) -> Result<Option<Slot>, Error> {
         program: ctx.env().program.to_string(),
         node: node.clone(),
     };
-    match ctx.query(halo_contract::PROGRAM, &asked)? {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    match ctx.query(&halo, &asked)? {
         Halos::PlacedSlot(slot) => Ok(slot),
-        _ => Err(invalid("halo answered PlacedSlot with another reply")),
+        other => Err(unexpected_reply(&halo, "PlacedSlot", &other)),
     }
 }
 

@@ -4,14 +4,20 @@ What a view asks before it changes what a network runs: whose a name is to chang
 to add, which roles are filled, which protocol the network runs, and the votes that wait. Software
 (crates/app/software-view) reads all of it; other pages read the parts they show.
 
-`whose` asks programs `Owner` for the name's holder, then `Namespace` for a free name's namespace:
+`held` says how programs judges what an account sends about a name, and is the one place where a view
+works that out: Explorer asks it for every name, and `whose` measures one reader against it. Its
+`holder` is programs `Owner`, who also takes back a change to the name that an account made. Its
+`changer` is whose word changes what runs under it: the holder's, and the validators' vote's alone in
+three cases: the program fills a role that sends as other accounts (`the_votes_alone`); it may
+itself put new code under every name that runs (programs `MayUpdate` of the account identity `OfProgram`
+names); or its holder is a key. programs answers the account of a key that holds a name, so a key it
+still answers has none and is nobody's: whom the key acts as now holds nothing by it.
 
-- the reader's, where the reader's account holds the name (a group holder is asked of ownership
+`whose` asks `held`, then `Namespace` for a free name's namespace:
+
+- the reader's, where the name is the reader's account's to change (a group is asked of ownership
   `InGroup`), or nobody holds the name or its namespace, so the reader's change claims it; a change
-  that publishes roles is never the reader's. programs answers the account of a key that holds a
-  name, so a key it still answers has none and is nobody's: whom the key acts as now holds nothing
-  by it. Nor is a program the reader holds while it may put new code under every name that runs
-  (programs `MayUpdate` of the account identity `OfProgram` names), which programs leaves to the vote;
+  that publishes roles is never the reader's;
 - else the validators' vote's, where the reader's key has a voice (valset `Voices`, read by
   `voices`);
 - else neither (`NotYours`); and a free name without a namespace only at founding (`AtFounding`),

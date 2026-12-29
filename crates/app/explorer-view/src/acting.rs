@@ -1,13 +1,15 @@
-//! Who reads, and what they change on the Programs page: by their account a program that fills no
-//! role, else by the validators' vote (a `Role` motion for the programs role), else nothing. The
-//! app's confirm card is the yes for every op, and a form's op is built by a pure function.
-use programs_contract::{Change, Contract as Programs, NOTICE, Pending, Scheduled};
+//! Who reads, and what they change on the Programs page: by their account a program that is theirs
+//! to change and a change to a name they hold (`schedule_view::held`), else by the validators' vote
+//! (a `Role` motion for the programs role), else nothing. The app's confirm card is the yes for every
+//! op, and a form's op is built by a pure function.
+use programs_contract::{Change, Contract as Programs, Holder, NOTICE, Pending, Scheduled};
+use schedule_view::Held;
 use valset_contract::{Contract as Valset, Motion};
 use view::prelude::*;
 use view::{Task, WeakEntity};
 
 use crate::Explorer;
-use crate::state::{Network, Note};
+use crate::state::{Changers, Network, Note};
 
 const SLACK: u64 = 30;
 const LEAD_MS: u64 = 10 * 60 * 1000;
@@ -281,10 +283,10 @@ impl Reader {
 
 impl Explorer {
     pub(crate) fn path(&self, program: &str) -> Option<Path> {
-        if self.account_changes(program) {
-            return Some(Path::Account);
+        match self.is_the_accounts(program, |held| held.changer.as_ref())? {
+            true => Some(Path::Account),
+            false => self.reader.votes().then_some(Path::Vote),
         }
-        self.reader.votes().then_some(Path::Vote)
     }
 
     pub(crate) fn edits(&self, network: &Network, name: &str, listed: bool) -> Vec<Offer> {
@@ -321,17 +323,49 @@ impl Explorer {
     }
 
     pub(crate) fn cancels(&self, pending: &Pending) -> Option<Path> {
-        match pending.by {
-            Some(_) if self.account_changes(pending.change.program()) => Some(Path::Account),
-            _ => self.reader.votes().then_some(Path::Vote),
+        let is_the_accounts = match pending.by {
+            Some(_) => {
+                self.is_the_accounts(pending.change.program(), |held| held.holder.as_ref())?
+            }
+            None => false,
+        };
+        match is_the_accounts {
+            true => Some(Path::Account),
+            false => self.reader.votes().then_some(Path::Vote),
         }
     }
 
-    pub(crate) fn account_changes(&self, program: &str) -> bool {
-        let (Some(network), Some(_)) = (self.network.ready(), self.reader.account) else {
-            return false;
+    /// Whether the reader's account is one `whose` names of `program`, or none while that is still
+    /// read.
+    fn is_the_accounts(&self, program: &str, whose: fn(&Held) -> Option<&Holder>) -> Option<bool> {
+        let Some(account) = self.reader.account else {
+            return Some(false);
         };
-        network.roles.is_some() && !network.fills_a_role(program)
+        match self.changers.ready() {
+            Some(changers) => {
+                let whose = changers.of.get(program).and_then(whose);
+                Some(whose.is_some_and(|holder| changers.lists(holder, account)))
+            }
+            None => self.changers.failed().map(|_| false),
+        }
+    }
+
+    /// Who changes `program`, or none where that is not read.
+    pub(crate) fn changed_by(&self, program: &str) -> Option<String> {
+        let changers = self.changers.ready()?;
+        let changer = changers.of.get(program);
+        Some(match changer.and_then(|held| held.changer.as_ref()) {
+            None | Some(Holder::Vote | Holder::Key(_)) => say!(validators_vote).to_owned(),
+            Some(Holder::Account(held)) => self.name_of(*held),
+            Some(Holder::Accounts(held)) => {
+                let names: Vec<String> = held.iter().map(|held| self.name_of(*held)).collect();
+                names.join(", ")
+            }
+            Some(holder @ Holder::Group(group)) => match changers.teams.get(group) {
+                Some(team) => team.name.clone(),
+                None => holder.to_string(),
+            },
+        })
     }
 
     pub(crate) fn adds(&self) -> bool {
@@ -535,11 +569,19 @@ impl Network {
             .find(|(_, program)| program.as_str() == name)
             .map(|(role, _)| role)
     }
+}
 
-    pub(crate) fn fills_a_role(&self, name: &str) -> bool {
-        self.roles
-            .as_ref()
-            .is_some_and(|roles| programs_contract::role_bound(roles, name))
+impl Changers {
+    fn lists(&self, holder: &Holder, account: u64) -> bool {
+        match holder {
+            Holder::Account(held) => *held == account,
+            Holder::Accounts(held) => held.contains(&account),
+            Holder::Group(group) => {
+                let team = self.teams.get(group);
+                team.is_some_and(|team| team.members.contains(&account))
+            }
+            Holder::Key(_) | Holder::Vote => false,
+        }
     }
 }
 

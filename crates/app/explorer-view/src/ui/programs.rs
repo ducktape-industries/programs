@@ -118,10 +118,10 @@ fn running(
             let row = row(
                 SharedString::from(format!("explorer-program-{}", entry.program)).into(),
                 entry.program.clone(),
-                says(network, &entry.program),
+                says(view, network, &entry.program),
                 theme,
             )
-            .child(named(network, &entry.program, theme, ladder))
+            .child(named(view, network, &entry.program, theme, ladder))
             .child(
                 div()
                     .text_size(design::text::SECONDARY)
@@ -155,11 +155,11 @@ fn listed(
             format!(
                 "{}, {}",
                 say!(view_only_in_text),
-                says(network, &listed.name)
+                says(view, network, &listed.name)
             ),
             theme,
         )
-        .child(named(network, &listed.name, theme, ladder))
+        .child(named(view, network, &listed.name, theme, ladder))
         .child(muted(say!(view_only_in_text), theme))
         .child(mono(short(listed.view.digest())).text_color(theme.muted))
         .children(presses(view, network, &listed.name, true, cx, theme));
@@ -168,11 +168,11 @@ fn listed(
     Some(list.build(cx))
 }
 
-fn says(network: &Network, name: &str) -> String {
-    let changed_by = words::changed_by(network.fills_a_role(name));
-    match network.is_hook(name) {
-        true => say!(hook_changed_by, changed_by),
-        false => changed_by,
+fn says(view: &Explorer, network: &Network, name: &str) -> String {
+    match (network.is_hook(name), view.changed_by(name)) {
+        (true, Some(changed_by)) => say!(hook_changed_by, changed_by),
+        (true, None) => say!(hook).to_owned(),
+        (false, changed_by) => changed_by.unwrap_or_default(),
     }
 }
 
@@ -185,7 +185,7 @@ fn stamp(view: &Explorer, name: &str, theme: &Theme) -> Option<AnyElement> {
     Some(built.id(id).into_any_element())
 }
 
-fn named(network: &Network, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
+fn named(view: &Explorer, network: &Network, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
     let hook = network.is_hook(name);
     div()
         .flex_1()
@@ -196,14 +196,7 @@ fn named(network: &Network, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
         .overflow_hidden()
         .child(mono(name.to_owned()))
         .children(hook.then(|| chip(format!("explorer-hook-{name}"), say!(hook), theme, ladder)))
-        .child(changers(network, name, theme))
-}
-
-fn changers(network: &Network, name: &str, theme: &Theme) -> AnyElement {
-    match network.fills_a_role(name) {
-        true => muted(say!(validators_vote), theme),
-        false => muted(say!(any_account), theme),
-    }
+        .children(view.changed_by(name).map(|by| muted(&by, theme)))
 }
 
 pub(super) fn program(
@@ -284,12 +277,13 @@ pub(super) fn program(
             mono(bytes_preview(&entry.params)).into_any_element()
         }
     });
+    let changed_by = view.changed_by(name);
     let about = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::SM)
-        .child(changers(network, name, theme));
+        .child(muted(changed_by.as_deref().unwrap_or("\u{a0}"), theme));
     let transactions = (!listed).then(|| {
         line("explorer-program-transactions".into(), theme).child(link(
             view,
@@ -553,7 +547,7 @@ fn access(view: &Explorer, theme: &Theme) -> Div {
         ))
         .child(quiet(
             "explorer-access-rule",
-            say!(any_account_changes_program_that),
+            say!(whoever_row_names_changes_its),
             theme,
         ))
 }

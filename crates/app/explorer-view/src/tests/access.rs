@@ -1,5 +1,5 @@
 //! What a reader changes on the Programs page: by its account, on a program
-//! that fills no role, the op goes to the programs role; by its voices, a
+//! that is its to change, the op goes to the programs role; by its voices, a
 //! motion goes to valset; with neither, nothing is pressable. The ops are read as the host receives them:
 //! `requests::<Submit<P>>` answers only an `op.submit` addressed to `P`,
 //! decoded from the bytes the view sent.
@@ -186,8 +186,20 @@ fn an_accounts_upgrade_goes_to_the_programs_as_it_was_typed() {
 }
 
 #[test]
-fn every_account_changes_a_program_that_fills_no_role_and_a_voter_proposes_a_roles() {
+fn whoever_holds_a_name_changes_its_program_and_a_voter_proposes_the_rest() {
     let cx = reader(Some(6), STRANGER, false, waiting());
+    for press in [
+        "explorer-upgrade-chat",
+        "explorer-remove-chat",
+        "explorer-upgrade-explorer",
+        "explorer-cancel-1",
+    ] {
+        assert!(
+            cx.find(press).is_none(),
+            "{press} is Ada's, not account 6's"
+        );
+    }
+    let cx = ada();
     assert!(cx.find("explorer-upgrade-chat").is_some());
     assert!(cx.find("explorer-remove-chat").is_some());
     assert!(cx.find("explorer-upgrade-identity").is_none());
@@ -201,6 +213,54 @@ fn every_account_changes_a_program_that_fills_no_role_and_a_voter_proposes_a_rol
         cx.has_text("Propose upgrade · identity"),
         "{:?}",
         cx.texts()
+    );
+}
+
+#[test]
+fn a_team_that_holds_a_name_is_named_and_each_of_its_members_changes_it() {
+    let cx = reader(Some(5), STRANGER, false, waiting());
+    assert!(cx.has_text("Builders"), "{:?}", cx.texts());
+    assert!(cx.find("explorer-upgrade-explorer").is_some());
+    assert!(
+        cx.find("explorer-upgrade-chat").is_none(),
+        "chat is Ada's alone"
+    );
+}
+
+#[test]
+fn what_programs_leaves_to_the_vote_is_not_offered_to_its_holder() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let running = ["chat", "crosspond", "release"].map(|name| entry(name, 0xab));
+    let its_own = Pending {
+        height: 700,
+        change: Change::Set(entry("release", 0x88)),
+        by: Some(RELEASE),
+    };
+    programs_with(&cx, running.into(), Vec::new(), vec![its_own]);
+    let session = cx.host().stream::<HostSession>();
+    cx.open::<Explorer>();
+    session.send(session_of(Some(3), ADA));
+    cx.run_until_parked();
+    cx.simulate_click("explorer-tab-programs");
+    cx.run_until_parked();
+    assert!(
+        cx.find("explorer-upgrade-chat").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    for (name, why) in [
+        ("crosspond", "it sends as other accounts"),
+        ("release", "it may put new code under every name"),
+    ] {
+        for press in ["upgrade", "remove"] {
+            let press = format!("explorer-{press}-{name}");
+            assert!(cx.find(&press).is_none(), "{press}: {why}");
+        }
+    }
+    assert!(
+        cx.find("explorer-cancel-0").is_some(),
+        "the change release made waits, and its holder takes it back"
     );
 }
 
@@ -243,17 +303,17 @@ fn a_reader_with_neither_an_account_nor_voices_sees_who_and_presses_nothing() {
         assert!(cx.find(press).is_none(), "{press}");
     }
     assert!(cx.has_text("validators' vote"), "identity is a role's");
-    assert!(cx.has_text("any account"), "chat fills no role");
+    assert!(cx.has_text("Builders"), "the explorer is a team's");
     assert!(cx.has_text("by vote") && cx.has_text("by Ada"));
 }
 
 #[test]
-fn access_says_any_account_changes_a_program_that_fills_no_role() {
+fn access_says_who_changes_a_program() {
     let cx = ada();
     assert!(cx.has_text("Access"));
     assert!(cx.has_text("changes by an account wait 60 blocks (about 1 min)"));
     assert!(cx.has_text(
-        "Any account changes a program that fills no role. Only the validators' vote changes a role's program."
+        "Whoever a program's row names changes its code. Only the validators' vote takes out a program that fills a role."
     ));
 }
 
@@ -269,7 +329,7 @@ fn the_waits_read_in_minutes_at_the_nodes_block_time() {
 }
 
 #[test]
-fn a_hook_is_upgraded_by_any_account_and_removed_only_by_vote() {
+fn a_hook_is_upgraded_by_its_holder_and_removed_only_by_vote() {
     let hooked = || vec!["chat".to_owned()];
     let cx = reader_on(Some(3), ADA, false, waiting(), hooked(), 1000);
     assert!(cx.find("explorer-hook-chat").is_some());
@@ -353,14 +413,14 @@ fn a_change_that_is_due_and_has_not_landed_is_still_listed_and_says_it_waits() {
 }
 
 #[test]
-fn a_scheduled_change_says_who_made_it_and_any_account_cancels_it() {
+fn a_scheduled_change_says_who_made_it_and_the_names_holder_cancels_it() {
     let mut scheduled = waiting();
     scheduled.push(Pending {
         height: 800,
         change: Change::Set(entry("chat", 0x88)),
         by: None,
     });
-    let mut cx = reader(Some(6), STRANGER, false, scheduled);
+    let mut cx = reader(Some(3), ADA, false, scheduled);
     assert!(cx.has_text("by Ada") && cx.has_text("by vote"));
     assert!(cx.has_text("validators can cancel for 12 min"));
     assert!(
@@ -400,7 +460,7 @@ fn a_cancel_on_its_way_is_busy_until_it_is_answered_and_the_next_one_waits() {
         change: Change::Set(entry("forge", 0x88)),
         by: Some(3),
     });
-    let mut cx = reader(Some(6), STRANGER, false, scheduled);
+    let mut cx = reader(Some(3), ADA, false, scheduled);
     cx.host().never::<Submit<Programs>>();
     cx.simulate_click("explorer-cancel-1");
     cx.run_until_parked();

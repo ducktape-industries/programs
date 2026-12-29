@@ -46,8 +46,8 @@ pub(super) fn programs(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
     } else {
         [
             scheduled(view, network, cx, k),
-            running(network, cx, k),
-            views(network, cx, k),
+            running(view, network, cx, k),
+            views(view, network, cx, k),
         ]
         .into_iter()
         .flatten()
@@ -156,7 +156,7 @@ fn cancel(view: &Explorer, pending: &Pending, cx: Cx, k: &Look) -> Option<AnyEle
     Some(verb.into_any_element())
 }
 
-fn running(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
+fn running(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let head = section(
         "explorer-running-header",
         say!(running),
@@ -164,11 +164,13 @@ fn running(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
         k,
     );
     let rows = network.programs.iter().map(|entry| {
-        let caption = format!(
-            "{} · {}",
-            words::code_words(&entry.code),
-            words::changed_by(network.fills_a_role(&entry.program))
-        );
+        let code = Some(words::code_words(&entry.code));
+        let caption = [code, view.changed_by(&entry.program)];
+        let caption = caption
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
         entry_row(network, &entry.program, caption, cx, k)
     });
     vec![
@@ -177,7 +179,7 @@ fn running(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     ]
 }
 
-fn views(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
+fn views(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     if network.views.is_empty() {
         return Vec::new();
     }
@@ -188,12 +190,14 @@ fn views(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
         k,
     );
     let rows = network.views.iter().map(|listed| {
-        let caption = format!(
-            "{} · {} · {}",
-            say!(view_only_in_text),
-            words::code_words(&listed.view),
-            words::changed_by(network.fills_a_role(&listed.name))
-        );
+        let code = words::code_words(&listed.view);
+        let what = Some(format!("{} · {code}", say!(view_only_in_text)));
+        let caption = [what, view.changed_by(&listed.name)];
+        let caption = caption
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
         entry_row(network, &listed.name, caption, cx, k)
     });
     vec![
@@ -261,7 +265,7 @@ fn access(view: &Explorer, k: &Look) -> Vec<AnyElement> {
         head.into_any_element(),
         quiet(
             "explorer-access-rule",
-            say!(any_account_changes_program_that),
+            say!(whoever_row_names_changes_its),
             k,
         ),
     ]

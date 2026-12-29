@@ -451,7 +451,7 @@ impl Applying<'_> {
                 self.entries.push(entry(&to, DiffKind::Added));
                 if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
                     let carried = access_contract::Op::Move {
-                        program: crate::PROGRAM.into(),
+                        program: ctx.env().program.clone(),
                         from: join(&from),
                         to: join(&to),
                     };

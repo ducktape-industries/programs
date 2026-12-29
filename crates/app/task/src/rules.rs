@@ -162,7 +162,7 @@ pub(crate) fn address(ctx: &QueryCtx, link: String) -> Result<String, Error> {
 fn links_here(ctx: &QueryCtx) -> String {
     let network = messaging_trait::this_chain(ctx);
     let network = network.map_or("<name>-<salt>".to_owned(), |here| here.authority());
-    let task = format!("duck://{network}/@{}/1", crate::PROGRAM);
+    let task = format!("duck://{network}/@{}/1", ctx.env().program);
     format!("A link to something on this network starts duck://{network}/, like {task} for task 1.")
 }
 

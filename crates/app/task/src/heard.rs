@@ -88,7 +88,7 @@ pub(crate) fn named_at(
     let Ok(parsed) = ducklink::Link::parse(link) else {
         return Ok(None);
     };
-    let names_a_task = ctx.same_program(&parsed.program, crate::PROGRAM)?;
+    let names_a_task = ctx.same_program(&parsed.program, &ctx.env().program)?;
     if names_a_task {
         return Ok(None);
     }
@@ -288,7 +288,7 @@ fn own_room(ctx: &QueryCtx, program: &str, tail: &[String]) -> Result<Option<Tas
         return Ok(None);
     };
     let is_a_tasks =
-        at.resource.kind == TASK && ctx.same_program(&at.resource.program, crate::PROGRAM)?;
+        at.resource.kind == TASK && ctx.same_program(&at.resource.program, &ctx.env().program)?;
     Ok(at.resource.id.parse().ok().filter(|_| is_a_tasks))
 }
 
@@ -300,7 +300,7 @@ pub(crate) fn is_its_own_talk(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<
     if !is_here {
         return Ok(false);
     }
-    let talked_in = match ctx.same_program(&parsed.program, crate::PROGRAM)? {
+    let talked_in = match ctx.same_program(&parsed.program, &ctx.env().program)? {
         true => crate::discussed::link(&parsed.tail).and_then(|named| named.id.parse().ok()),
         false => own_room(ctx, &parsed.program, &parsed.tail)?,
     };

@@ -216,18 +216,44 @@ pub async fn motions(host: &Host) -> Result<Motions, Error> {
     })
 }
 
+/// How programs judges what an account sends about a name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    /// whose the name is, and who takes back a change to it that an account made; none for a free name
+    pub holder: Option<Holder>,
+    /// whose word changes what runs under it: the validators' vote's alone where the program there
+    /// sends as other accounts or may itself put new code under every name, else its holder's; none
+    /// where nobody's word is needed to claim it
+    pub changer: Option<Holder>,
+}
+
+pub async fn held(host: &Host, roles: &abi::Roles, name: &str) -> Result<Held, Error> {
+    let (_, holder) = host
+        .query(programs_contract::ask::Owner(name.to_owned()))
+        .await?;
+    let is_the_votes = match &holder {
+        _ if programs_contract::the_votes_alone(roles, name) => true,
+        Some(Holder::Vote | Holder::Key(_)) => true,
+        _ => updates_every_name(host, name).await?,
+    };
+    let changer = match is_the_votes {
+        true => Some(Holder::Vote),
+        false => holder.clone(),
+    };
+    Ok(Held { holder, changer })
+}
+
 pub async fn whose(
     host: &Host,
     reader: &Reader,
+    roles: &abi::Roles,
     voice: bool,
     name: &str,
     publishes: bool,
 ) -> Result<Whose, Error> {
-    let (_, holder) = host
-        .query(programs_contract::ask::Owner(name.to_owned()))
-        .await?;
+    let Held { changer, .. } = held(host, roles, name).await?;
     let namespace = name.split_once('/').map(|(namespace, _)| namespace);
-    if holder.is_none() && namespace.is_none() {
+    if changer.is_none() && namespace.is_none() {
         return Ok(Whose::AtFounding);
     }
     let vote = match voice {
@@ -237,19 +263,18 @@ pub async fn whose(
     if publishes {
         return Ok(vote);
     }
-    let holder = match (holder, namespace) {
-        (Some(holder), _) => Some(holder),
+    let changer = match (changer, namespace) {
+        (Some(changer), _) => Some(changer),
         (None, Some(namespace)) => {
             let asked = programs_contract::ask::Namespace(namespace.to_owned());
             host.query(asked).await?.1
         }
         (None, None) => None,
     };
-    let held = match holder {
-        Some(holder) => holds(host, reader, &holder).await?,
+    let is_the_readers = match changer {
+        Some(changer) => holds(host, reader, &changer).await?,
         None => reader.account.is_some(),
     };
-    let is_the_readers = held && !updates_every_name(host, name).await?;
     Ok(match is_the_readers {
         true => Whose::By(Way::Held),
         false => vote,

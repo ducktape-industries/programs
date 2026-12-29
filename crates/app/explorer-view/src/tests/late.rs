@@ -123,7 +123,7 @@ fn a_change_that_is_out_stays_the_only_one_when_someone_else_signs_in() {
     session.send(session_of(Some(5), STRANGER));
     cx.run_until_parked();
     assert!(cx.find("explorer-form").is_none(), "{:?}", cx.texts());
-    cx.simulate_click("explorer-remove-chat");
+    cx.simulate_click("explorer-remove-explorer");
     cx.run_until_parked();
     assert!(
         cx.interactivity("explorer-form-submit").on_click.is_none(),
