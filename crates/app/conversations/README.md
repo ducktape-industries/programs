@@ -1619,11 +1619,10 @@ long as the host has it on the screen, as in a page that slides off, and once `h
 stands no question and draws nothing until it is shown again. So the embedder keeps such a frame laid out at its size
 where the host finds it off the screen, as past the edge of a box that clips it. In a box of no display the host never
 lays it out and tells it nothing, and the conversation stays live there; `Given { full_width }` gives words the whole width of its pane;
-`Given { floats_on }` (`Ground { is_field_first, field, left, right, between }`) says the frame stands over a screen that is
+`Given { floats_on }` (`Ground { field, left, right, .. }`) says the frame stands over a screen that is
 not the conversation's, on a ground the embedder draws: the messages, what is under way and the field draw none of their own.
-The field's row is `field` pixels tall with one line in it, at the foot or, with the words under it, at the top, and leaves
-`left` and `right` clear beside it and `between` clear between it and the words for what the embedder draws there; where it
-leaves some between, `FIELD` (`FieldStands { height }`) tells how tall it stands as that moves. The frame
+The field's row is `field` pixels tall with one line in it, at the foot, and leaves `left` and `right` clear beside it for
+what the embedder draws there. The frame
 is as tall as the field in it once the first messages are read, which is how its embedder knows that they are there:
 the view draws nothing before that, but an app draws a line of its own in a frame whose view loads, so any height will not do;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws

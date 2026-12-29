@@ -13,6 +13,7 @@ use view::prelude::*;
 pub(crate) use place::Place;
 use place::{Held, Screen, in_design};
 
+use crate::asking::Opener;
 use crate::talk::{Reader, Talk};
 use crate::{Quickchats, asking, words};
 
@@ -57,9 +58,6 @@ pub(crate) struct Circle {
     /// The question just asked, until its conversation shows it.
     #[serde(skip)]
     asked: Option<String>,
-    /// How tall the conversation says its field stands.
-    #[serde(skip)]
-    field: Option<u16>,
     /// How tall the conversation stood last, so that it opens as tall again.
     #[serde(skip)]
     stood: Option<f32>,
@@ -124,7 +122,6 @@ impl Circle {
             self.front = front;
             self.shown = None;
             self.asked = None;
-            self.field = None;
             self.stood = None;
         }
     }
@@ -361,20 +358,34 @@ impl Quickchats {
     }
 
     /// A press on the closed circle opens it, and one on the picture in the open one lists the agents to
-    /// ask in place of that one. Where there is none to pick it folds.
+    /// ask in place of that one, and what can be done with a talk. Where there is neither it folds.
     fn press_the_circle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.circle.is_open {
             false => self.unfold(cx),
-            true if self.lists_the_agents() => self.toggle_the_agents(window, cx),
+            true if self.lists_the_agents() => self.toggle_the_agents(Opener::Picture, window, cx),
             true => self.fold(cx),
         }
     }
 
-    /// Whether a press on the picture lists the agents. While a question has no conversation yet, whom it
-    /// went to is settled.
+    /// Whether a press on the picture or on the name in the open circle opens the list.
     fn lists_the_agents(&self) -> bool {
+        self.circle.is_open & (self.circle.front.is_some() | self.lets_another_be_asked())
+    }
+
+    /// While a question has no conversation yet, whom it went to is settled.
+    pub(crate) fn lets_another_be_asked(&self) -> bool {
         let is_settled = self.asking().sending() | self.agent_asked().is_some();
-        self.circle.is_open & self.offered.is_a_choice() & !is_settled
+        self.offered.is_a_choice() & !is_settled
+    }
+
+    /// Puts away what is open. A talk goes to the history, but while its agent is at work, or asks the
+    /// reader for something, it stays in the folded circle.
+    fn close(&mut self, cx: &mut Context<Self>) {
+        let front = self.circle.front_talk();
+        match front.is_some_and(|talk| talk.tells(Talk::stays_by)) {
+            true => self.fold(cx),
+            false => self.let_go(cx),
+        }
     }
 
     /// Lets the talk in it go: it is found in the history from here on.
@@ -387,7 +398,7 @@ impl Quickchats {
         self.fold(cx);
     }
 
-    fn open_whole(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_whole(&mut self, cx: &mut Context<Self>) {
         let link = self.circle.front.and_then(|front| self.link_to(front));
         if let Some(link) = link {
             cx.host().open_link_beside(&link);
@@ -518,14 +529,6 @@ impl Quickchats {
         if self.circle.front == Some(quickchat) {
             self.circle.stood = Some(height);
             self.frame_is_there(quickchat, cx);
-        }
-    }
-
-    fn field_stands(&mut self, quickchat: QuickchatId, height: u16, cx: &mut Context<Self>) {
-        let moved = self.circle.field != Some(height);
-        if moved & (self.circle.front == Some(quickchat)) {
-            self.circle.field = Some(height);
-            cx.notify();
         }
     }
 

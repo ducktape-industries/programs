@@ -59,7 +59,8 @@ pub struct Pieces<'a> {
     pub tools: Vec<AnyElement>,
     pub tokens: Vec<(String, Div)>,
     pub(crate) seen: Option<PicturePlace<'a>>,
-    /// The ground under it is another's, and so is the room round it.
+    /// The ground under it is another's, and so is the room round it: the microphone gives its place to
+    /// Send there once there is something to send.
     pub(crate) is_bare: bool,
 }
 
@@ -486,7 +487,10 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         let control = tool_control(key, "attach", clip, words::ATTACH, attach, theme);
         controls = controls.child(control);
     }
-    controls = controls.children(pieces.tools);
+    let speaks = pieces.is_bare && !pieces.tools.is_empty() && !draft.holds_something();
+    if speaks || !pieces.is_bare {
+        controls = controls.children(pieces.tools);
+    }
     let selects = draft.field.selects();
     let formats = (selects & draft.note.is_empty()).then(|| {
         let theme = cx.global::<Theme>();
@@ -506,6 +510,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     });
     let commits = commits(draft, key, editable, &editor_id, &handle, cx);
     controls = match commit {
+        Commit::Send if speaks => controls,
         Commit::Send => {
             let theme = cx.global::<Theme>();
             controls.child(send_button(key, draft.can_send(), commits, &ladder, theme))

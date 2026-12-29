@@ -1,7 +1,6 @@
 //! Words over a screen that is not their own, on a ground their embedder draws (`Given::floats_on`):
 //! the reader's own in a soft box at the right, anyone else's bare, and the field in a row of its own
-//! at the foot, or at the top where the ground hangs down from it. No name, time or day is drawn
-//! beside them: who hears the row is told each.
+//! at the foot. No name, time or day is drawn beside them: who hears the row is told each.
 use view::design::{Afloat, Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful, relative};
@@ -34,88 +33,48 @@ pub(super) fn clear_beside_the_bar(ladder: &Ladder) -> Rems {
     }
 }
 
-/// The words and the field in the order the ground has them, with what the embedder draws between them
-/// left clear.
-pub(super) fn stacked(
-    chat: &Conversation,
-    place: Stateful<Div>,
-    words: Vec<AnyElement>,
-    field: AnyElement,
-) -> Stateful<Div> {
-    let ground = chat.ground;
-    if !ground.is_field_first {
-        return place.children(words).child(field);
-    }
-    let between = design::rem(f64::from(ground.between));
-    let place = place.child(field).child(div().flex_none().h(between));
-    place.children(words)
-}
-
 /// The row a field stands in, whose controls are this tall and keep as much clear at the sides as over
 /// and under them, but `begins` at the left where that is another.
 pub(super) fn fields_row(
     chat: &Conversation,
     field: AnyElement,
     (controls, begins): (Rems, Option<Rems>),
-    cx: &mut Context<Conversation>,
     theme: &Theme,
-) -> Div {
+) -> Stateful<Div> {
     let row = design::rem(f64::from(chat.ground.field) - LINE);
     let around = Rems((row.0 - controls.0).max(0.) / 2.);
     let sides = (begins.unwrap_or(around), around);
-    row_of(chat, field, sides, cx, theme, |row| row.py(around))
+    row_of(chat, field, sides, theme).py(around)
 }
 
 /// The row where a notice stands in the field's place, which brings its own room.
-pub(super) fn notices_row(
-    chat: &Conversation,
-    notice: AnyElement,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-) -> Div {
-    let none = (Rems(0.), Rems(0.));
-    row_of(chat, notice, none, cx, theme, |row| row)
+pub(super) fn notices_row(chat: &Conversation, notice: AnyElement, theme: &Theme) -> Stateful<Div> {
+    row_of(chat, notice, (Rems(0.), Rems(0.)), theme)
 }
 
-/// An embedder that draws between the field and the words is told how tall the row stands.
 fn row_of(
     chat: &Conversation,
     holds: AnyElement,
     (left, right): (Rems, Rems),
-    cx: &mut Context<Conversation>,
     theme: &Theme,
-    of: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
-) -> Div {
+) -> Stateful<Div> {
     let ground = chat.ground;
     let clear = |pixels: u16, else_clear: Rems| match pixels {
         0 => else_clear,
         pixels => design::rem(f64::from(pixels)),
     };
-    let row = div()
+    div()
         .id("chat-field-row")
+        .flex_none()
         .min_h(design::rem(f64::from(ground.field)))
         .flex()
         .flex_col()
         .justify_center()
         .pl(clear(ground.left, left))
         .pr(clear(ground.right, right))
+        .border_t_1()
         .border_color(theme.border)
-        .child(holds);
-    let row = match ground.is_field_first {
-        true => row.border_b_1(),
-        false => row.border_t_1(),
-    };
-    let tells = (ground.between > 0).then(|| {
-        let stands = cx.listener(
-            |chat: &mut Conversation, row: &Bounds<Pixels>, window, cx| {
-                let height = row.size.height / window.rem_size() * design::ROOT as f32;
-                chat.tell_the_field(height.round() as u16, cx);
-            },
-        );
-        let measured = view::sensor("chat-room-field", div().size_full());
-        measured.absolute().inset_0().on_bounds(stands)
-    });
-    div().relative().flex_none().child(of(row)).children(tells)
+        .child(holds)
 }
 
 /// A message's parts and what a press on it lands on.

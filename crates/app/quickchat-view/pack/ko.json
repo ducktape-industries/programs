@@ -23,10 +23,6 @@
     "Ask {name}…",
     "{name}에게 묻기…"
   ],
-  "ask_something_else": [
-    "Ask something else",
-    "다른 질문 하기"
-  ],
   "cancel": [
     "Cancel",
     "취소"
@@ -47,6 +43,10 @@
     "Fold the quickchat",
     "퀵챗 접기"
   ],
+  "hide_the_circle": [
+    "Hide it. Quickchat brings it back.",
+    "숨기기. 퀵챗 화면에서 다시 꺼낼 수 있습니다."
+  ],
   "name_at_time": [
     "{name} · {time}",
     "{name} · {time}"
@@ -55,9 +55,9 @@
     "{name}, Choose an agent",
     "{name}, 에이전트 고르기"
   ],
-  "new_question_to": [
-    "New question to…",
-    "새로 물어볼 에이전트…"
+  "new_question": [
+    "New question",
+    "새 질문"
   ],
   "new_quickchat": [
     "New quickchat",
@@ -91,8 +91,8 @@
     "Open Agents",
     "‘에이전트’ 열기"
   ],
-  "open_it_whole": [
-    "Open it whole",
+  "open_full_size": [
+    "Open full size",
     "전체 화면으로 열기"
   ],
   "open_quickchat": [
@@ -174,10 +174,6 @@
   "what_it_is": [
     "A light conversation with an agent, opened at once and named by the agent.",
     "에이전트와 바로 시작하는 가벼운 대화. 제목은 에이전트가 붙입니다."
-  ],
-  "what_to_do_with_this_quickchat": [
-    "What to do with this quickchat",
-    "이 퀵챗으로 할 수 있는 일"
   ],
   "with_name": [
     "with {name}",

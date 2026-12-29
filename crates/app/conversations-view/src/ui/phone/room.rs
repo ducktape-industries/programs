@@ -59,17 +59,17 @@ pub(super) fn screen(
         .chain([timeline::list(Pane::Timeline, cx, theme, ladder)])
         .chain(unanswered)
         .chain(under_way);
-    let place = match band {
-        Some(band) if chat.floats => {
-            let row = match chat.write_gate().is_some() {
-                true => floating::notices_row(chat, band, cx, theme),
-                false => floating::fields_row(chat, band, (ladder.hit, None), cx, theme),
-            };
-            floating::stacked(chat, place, words.collect(), row.into_any_element())
+    let band = band.map(|band| match (chat.floats, chat.write_gate()) {
+        (false, _) => band,
+        (true, Some(_)) => floating::notices_row(chat, band, theme).into_any_element(),
+        (true, None) => {
+            let row = floating::fields_row(chat, band, (ladder.hit, None), theme);
+            row.into_any_element()
         }
-        band => place.children(words).children(band),
-    };
+    });
     let place = place
+        .children(words)
+        .children(band)
         .children(lit(chat, Pane::Timeline, theme))
         .into_any_element();
     if chat.framed {

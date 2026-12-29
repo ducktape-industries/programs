@@ -57,9 +57,6 @@ pub struct Conversation {
     pub(crate) floats: bool,
     #[serde(skip)]
     pub(crate) ground: conversations_contract::frame::Ground,
-    /// How tall the field stands, as its embedder was last told.
-    #[serde(skip)]
-    pub(crate) field_told: Option<u16>,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]

@@ -363,9 +363,6 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   could not read it. Where a room's message stands in a thread, `THREAD_OPEN` was answered before.
   A route that then names that room or thread alone, as the embedder's address does once it drops
   the landing, leaves the view where it stands.
-- `FIELD` (`FieldStands { height }`): how many pixels tall the field stands, told as that moves by a
-  conversation that floats and leaves room between its field and the words (`Ground::between`), so what the
-  embedder draws there stays beside a field that grows with its lines. It is never answered.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
   `Rows { items, next, reached, time, said_to }`): an embedder that supplies rows of its own names their
   revision, and the view asks them in pages, newest first, each row whole under a key that stays
@@ -847,9 +844,9 @@ told all of it. Its colours are those `design::Afloat` gives a ground over anoth
 is drawn in too.
 
 `Ground` says where the field's row stands. It is `field` pixels tall while it holds one line, so what the
-embedder draws beside it, clear by `left` or `right`, stands level with it. It is at the foot, or at the top
-with the words under it (`is_field_first`) for a ground that hangs down, and `between` pixels are left clear
-between the two for a row of the embedder's own.
+embedder draws beside it, clear by `left` or `right`, stands level with it. It is at the foot wherever the ground
+stands. There is one button in it beside the paperclip: the microphone, and Send in its place once there is
+something to send. The debug line over a post's words is drawn on no such ground.
 
 The view draws nothing at all, and takes no keyboard, before the first messages are read
 (`Conversation::is_yet_to_float`), and from then on its field, or a notice in its place with the messages over it.

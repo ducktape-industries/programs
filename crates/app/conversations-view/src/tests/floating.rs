@@ -5,7 +5,7 @@ use super::full_width::{IN_THE_ROOM, at_a_desk, at_work, drawn, framed, page_wid
 use super::linked::{Works, says};
 use super::titles::hints;
 use super::*;
-use conversations::frame::{FIELD, FieldStands, Given, Ground};
+use conversations::frame::{Given, Ground};
 use view::methods::LinkPlace;
 use view::testing::laid::{Place, laid};
 use view::wire::gpui::AlignItems;
@@ -25,6 +25,7 @@ const STANDS: Ground = Ground {
     right: 60,
     between: 0,
 };
+/// As an earlier embedder gave it, whose ground hung down from the field.
 const HANGS: Ground = Ground {
     is_field_first: true,
     field: 55,
@@ -115,50 +116,48 @@ fn the_fields_row_is_as_tall_as_told_and_clear_of_what_the_embedder_draws_beside
 }
 
 #[test]
-fn the_words_stand_over_the_field_or_under_it_past_what_the_embedder_draws_between() {
+fn the_words_stand_over_the_field_on_any_ground() {
     for touch in [true, false] {
-        let works = at_work();
-        let cx = floating(touch, STANDS, &works);
-        let [row, words] = places(&cx, touch, [FIELDS_ROW, IN_THE_ROOM]);
-        assert!(words.bottom <= row.top, "{touch}");
-        let cx = floating(touch, HANGS, &works);
-        let [row, words] = places(&cx, touch, [FIELDS_ROW, IN_THE_ROOM]);
-        assert!(row.top == 0. && words.top >= row.bottom + 36., "{touch}");
+        for stands in [STANDS, HANGS] {
+            let cx = floating(touch, stands, &at_work());
+            let [row, words] = places(&cx, touch, [FIELDS_ROW, IN_THE_ROOM]);
+            assert!(words.bottom <= row.top, "{touch}");
+        }
     }
+}
+
+#[test]
+fn no_line_of_the_debug_setting_stands_over_its_words() {
+    for touch in [true, false] {
+        let mut cx = floating(touch, STANDS, &Works::default());
+        super::debug::debug(&mut cx, true);
+        let lines = ["m1", "m2", "m3"].map(|message| has(&cx, message, "debug"));
+        assert_eq!(lines, [false; 3], "{touch}");
+    }
+}
+
+#[test]
+fn the_microphone_gives_its_place_to_send_once_something_is_written() {
+    let mut cx = floating(false, STANDS, &Works::default());
+    let draft = format!("draft-{}", Address::of(a_page()).place_key());
+    let stand = |cx: &TestAppContext| {
+        ["voice", "send"].map(|part| cx.find(&format!("{draft}/{part}")).is_some())
+    };
+    assert_eq!(stand(&cx), [true, false]);
+    cx.simulate_input(&format!("{draft}/editor"), "is it up?");
+    cx.run_until_parked();
+    assert_eq!(stand(&cx), [false, true]);
 }
 
 #[test]
 fn what_is_looked_for_in_it_is_typed_at_the_head_of_the_words() {
-    for stands in [STANDS, HANGS] {
-        let mut cx = floating(false, stands, &at_work());
-        let editor = format!("draft-{}/editor", Address::of(a_page()).place_key());
-        cx.simulate_focus(&editor);
-        cx.simulate_key_down(&editor, "ctrl-f");
-        cx.run_until_parked();
-        let [row, find] = places(&cx, false, [FIELDS_ROW, crate::find::FIELD]);
-        let [words, _] = places(&cx, false, [IN_THE_ROOM, FIELDS_ROW]);
-        assert!(find.bottom <= words.top);
-        assert!(!stands.is_field_first || find.top >= row.bottom + 36.);
-    }
-}
-
-#[test]
-fn its_embedder_is_told_how_tall_the_field_stands_where_it_draws_beyond_it() {
-    for touch in [true, false] {
-        let mut cx = floating(touch, STANDS, &Works::default());
-        assert!(cx.find("chat-room-field").is_none(), "{touch}");
-        let told = super::frame::told(&mut cx);
-        framed(&mut cx, &over_a_screen(HANGS));
-        for (top, tall) in [(0., 55.), (8., 55.), (0., 75.)] {
-            cx.simulate_bounds("chat-room-field", (0., top), (380., tall));
-        }
-        let told = told.borrow();
-        let told = told.iter().filter(|asking| asking.kind == FIELD);
-        let told = told.map(|asking| conversations::frame::decode(&asking.body));
-        let told: Vec<Option<FieldStands>> = told.collect();
-        let stood = [55, 75].map(|height| Some(FieldStands { height }));
-        assert_eq!(told, stood, "{touch}");
-    }
+    let mut cx = floating(false, STANDS, &at_work());
+    let editor = format!("draft-{}/editor", Address::of(a_page()).place_key());
+    cx.simulate_focus(&editor);
+    cx.simulate_key_down(&editor, "ctrl-f");
+    cx.run_until_parked();
+    let [find, words] = places(&cx, false, [crate::find::FIELD, IN_THE_ROOM]);
+    assert!(find.bottom <= words.top);
 }
 
 #[test]

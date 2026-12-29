@@ -41,8 +41,6 @@ pub const ROOMS_OFFERED: &str = "conversations.rooms.offered";
 
 pub const LANDED: &str = "conversations.landed";
 
-pub const FIELD: &str = "conversations.field";
-
 pub const ACCESSORIES: &str = "conversations.accessories";
 
 pub const ACCESSORY_ACT: &str = "conversations.accessory.act";
@@ -101,21 +99,15 @@ pub struct RoomLeft {
 /// leaves clear there for what else its embedder draws.
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ground {
-    /// It stands at the top with the words under it, for a ground that hangs down from the field.
+    // an earlier embedder had the field at the top by it: the field stands under the words wherever it
+    // floats now, no view reads this, and it is kept for the fields after it
     pub is_field_first: bool,
     /// How tall it stands with one line in it, the line that parts it from the words among that.
     pub field: u16,
     pub left: u16,
     pub right: u16,
-    /// Left clear between it and the words.
+    // what the same embedder drew between a field at the top and the words, as little read
     pub between: u16,
-}
-
-/// How many pixels tall the field of a conversation that floats stands, told as that moves where its
-/// embedder has it leave room between the field and the words.
-#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FieldStands {
-    pub height: u16,
 }
 
 /// Whether the embedder sends the files a post in a sealed place attaches (`PostAsk::files`): `Untold`

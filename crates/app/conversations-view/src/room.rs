@@ -397,19 +397,6 @@ impl Conversation {
         cx.host().notify::<view::methods::FrameTell>(tell);
     }
 
-    pub(crate) fn tell_the_field(&mut self, height: u16, cx: &mut Context<Self>) {
-        if self.field_told.replace(height) == Some(height) {
-            return;
-        }
-        let stands = conversations_contract::frame::FieldStands { height };
-        let Ok(body) = borsh::to_vec(&stands) else {
-            return;
-        };
-        let kind = conversations_contract::frame::FIELD.to_owned();
-        let tell = view::methods::FrameAsking { kind, body };
-        cx.host().notify::<view::methods::FrameTell>(tell);
-    }
-
     pub(crate) fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
         let land = landing.seq();
         let routed = matches!(landing, Landing::Routed(_));

@@ -1,5 +1,6 @@
 //! The conversation's debug setting controls block metadata and recorded agent diagnostics: a line
-//! over a post's words, or where words take the whole width, with the post's origin in a sheet.
+//! over a post's words, or where words take the whole width, with the post's origin in a sheet. Words that
+//! float over another's screen have no such line.
 use crate::message::ChatMessage;
 use crate::{Conversation, words};
 use view::design::Ladder;
@@ -111,7 +112,7 @@ pub(crate) fn draw(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let line = chat.post_debug_line(message)?;
+    let line = (!chat.floats).then(|| chat.post_debug_line(message))??;
     Some(
         div()
             .id(format!("chat-message-{}-debug", message.id))

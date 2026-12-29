@@ -71,14 +71,12 @@ pub fn render(
                 ladder,
             ))
             .chain(super::strip::strip(chat, Pane::Timeline, cx, theme, ladder));
-        let words = words.collect();
+        let words: Vec<AnyElement> = words.collect();
         let field = compose(chat, room, false, cx, theme, ladder);
-        let pane = takes_files(chat, pane, Pane::Timeline, cx);
-        return floating::stacked(chat, pane, words, field).children(lit(
-            chat,
-            Pane::Timeline,
-            theme,
-        ));
+        return takes_files(chat, pane, Pane::Timeline, cx)
+            .children(words)
+            .child(field)
+            .children(lit(chat, Pane::Timeline, theme));
     }
     let foot = super::full::beside_the_bar(chat, Pane::Timeline, ladder)
         .id("chat-room-composer")
@@ -244,7 +242,7 @@ fn compose(
         let notice = over_what_is_written(chat, &target, notice, cx, theme, ladder);
         let notice = chat.with_close(notice, cx, ladder);
         return match chat.floats {
-            true => floating::notices_row(chat, notice, cx, theme).into_any_element(),
+            true => floating::notices_row(chat, notice, theme).into_any_element(),
             false => notice,
         };
     }
@@ -253,8 +251,8 @@ fn compose(
     if chat.floats {
         let field = chat.with_close(field, cx, ladder);
         let around = (design::size::CONTROL, Some(floating::CLEAR));
-        let row = floating::fields_row(chat, field, around, cx, theme);
-        let row = row.id("chat-room-compose");
+        let row = floating::fields_row(chat, field, around, theme);
+        let row = div().id("chat-room-compose").flex_none().child(row);
         return keeps_the_pointer(chat, row, Pane::Timeline, cx).into_any_element();
     }
     let field = div().shadow_md().bg(theme.background).child(field);

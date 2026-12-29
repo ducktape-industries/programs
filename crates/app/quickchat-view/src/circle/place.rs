@@ -1,6 +1,7 @@
 //! Where the circle stands and where what belongs to it goes round it, in design pixels. It keeps its
 //! distance from the two edges nearest it, and what it opens goes towards the middle of the screen from
-//! the corner the agent's picture stands in, so the picture never moves as anything opens.
+//! the corner the agent's picture stands in, so the picture never moves as anything opens: it stands in
+//! the row at the foot of that, or, where that hangs down from it, in the row at its head.
 //!
 //! What stands on a whole pixel is whole here: the app draws a box from one pixel to another, and a line
 //! round a face where it falls, so a half would leave more room on one side of the face than on the other.
@@ -8,6 +9,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use conversations_contract::frame::Ground;
 use view::prelude::*;
 use view::{Anchor, Rems};
+
+use crate::asking::Opener;
 
 pub(crate) const FACE: f32 = 42.;
 /// The square the picture stands in the middle of, with the line of the ground round it.
@@ -28,13 +31,13 @@ const HALF: f32 = ZONE / 2.;
 const SMALL_HALF: f32 = SMALL_ZONE / 2.;
 const REACH: f32 = 32.;
 const CLEAR: f32 = 16.;
-const WIDE: f32 = 436.;
+const WIDE: f32 = 400.;
 const LINE_AT_MOST: f32 = 380.;
 const TALLEST: f32 = 520.;
 const NARROW: f32 = 600.;
 const DOCKS: f32 = CLEAR + HALF;
-const STRIP: f32 = 36.;
-const STRIP_UNDER_A_FINGER: f32 = 44.;
+/// How tall the row at the head is where the picture stands at the foot.
+const HEAD: f32 = 44.;
 const FIRST_BESIDE: f32 = 54.;
 const NEXT_BESIDE: f32 = 46.;
 
@@ -141,7 +144,6 @@ impl Place {
             down,
             wide: WIDE.min(room(screen.width, opens_from)),
             tall: TALLEST.min(room(screen.height, down)),
-            touch: screen.touch,
         }
     }
 }
@@ -160,7 +162,6 @@ pub(crate) struct Stands {
     down: f32,
     pub(crate) wide: f32,
     tall: f32,
-    touch: bool,
 }
 
 impl Stands {
@@ -187,19 +188,12 @@ impl Stands {
         }
     }
 
-    /// `shape` with the two corners at the circle's side as round as this, or that of the two alone in
-    /// which the picture stands: every other corner is square.
-    fn rounds<E: Styled>(&self, shape: E, radius: f32, is_one_row: bool) -> E {
+    /// The one row of `shape` with its two corners at the circle's side as round as this.
+    fn rounds<E: Styled>(&self, shape: E, radius: f32) -> E {
         let radius = px_of(radius);
-        let shape = match (is_one_row | self.at_top, self.at_left) {
-            (false, _) => shape,
-            (true, true) => shape.rounded_tl(radius),
-            (true, false) => shape.rounded_tr(radius),
-        };
-        match (is_one_row | !self.at_top, self.at_left) {
-            (false, _) => shape,
-            (true, true) => shape.rounded_bl(radius),
-            (true, false) => shape.rounded_br(radius),
+        match self.at_left {
+            true => shape.rounded_l(radius),
+            false => shape.rounded_r(radius),
         }
     }
 
@@ -207,15 +201,22 @@ impl Stands {
         self.pins(picture, self.across - HALF, self.down - HALF)
     }
 
-    /// What stands open: one shape with the picture in its corner, whose outline goes round that.
-    pub(crate) fn opened<E: Styled>(&self, shape: E, is_one_row: bool) -> E {
-        let shape = self.rounds(self.picture(shape), HALF, is_one_row);
+    /// What stands open: one shape with the picture in its corner, whose outline goes round that. Every
+    /// other corner is square.
+    pub(crate) fn opened<E: Styled>(&self, shape: E) -> E {
+        let (shape, radius) = (self.picture(shape), px_of(HALF));
+        let shape = match (self.at_top, self.at_left) {
+            (true, true) => shape.rounded_tl(radius),
+            (true, false) => shape.rounded_tr(radius),
+            (false, true) => shape.rounded_bl(radius),
+            (false, false) => shape.rounded_br(radius),
+        };
         shape.w(px_of(self.wide)).max_h(px_of(self.tall))
     }
 
     /// The closed circle with one line beside it.
     pub(crate) fn line<E: Styled>(&self, shape: E) -> E {
-        let shape = self.rounds(self.picture(shape), HALF, true);
+        let shape = self.rounds(self.picture(shape), HALF);
         shape.h(px_of(ZONE)).max_w(px_of(self.line_at_most()))
     }
 
@@ -223,13 +224,15 @@ impl Stands {
     pub(crate) fn other<E: Styled>(&self, shape: E, nth: usize) -> E {
         let away = FIRST_BESIDE + NEXT_BESIDE * nth as f32;
         let shape = self.pins(shape, self.across - HALF, self.down + away - SMALL_HALF);
-        let shape = self.rounds(shape, SMALL_HALF, true);
+        let shape = self.rounds(shape, SMALL_HALF);
         shape.h(px_of(SMALL_ZONE)).max_w(px_of(self.line_at_most()))
     }
 
-    /// The corner of the picture that the list of agents goes out from.
-    pub(crate) fn list_corner(&self) -> Anchor {
-        match (self.at_top, self.at_left) {
+    /// The corner of what opens the list of agents that it goes out from: of the picture, or of the name,
+    /// which it stands along from its left end.
+    pub(crate) fn list_corner(&self, opener: Opener) -> Anchor {
+        let is_along_the_left = self.at_left | (opener == Opener::Name);
+        match (self.at_top, is_along_the_left) {
             (true, true) => Anchor::BottomLeft,
             (true, false) => Anchor::BottomRight,
             (false, true) => Anchor::TopLeft,
@@ -241,47 +244,59 @@ impl Stands {
         LINE_AT_MOST.min(self.wide)
     }
 
-    /// `row` clear of the picture at one side, and of this much at the other.
-    pub(crate) fn beside_the_picture<E: Styled>(&self, row: E, far: Rems) -> E {
+    /// `row` clear by this much at its two ends, but of the picture at the end where that stands in it.
+    fn clear<E: Styled>(&self, row: E, has_the_picture: bool, (left, right): (Rems, Rems)) -> E {
         let picture = px_of(PICTURES_SIDE);
-        match self.at_left {
-            true => row.pl(picture).pr(far),
-            false => row.pl(far).pr(picture),
+        match (has_the_picture, self.at_left) {
+            (false, _) => row.pl(left).pr(right),
+            (true, true) => row.pl(picture).pr(right),
+            (true, false) => row.pl(left).pr(picture),
         }
+    }
+
+    pub(crate) fn beside_the_picture<E: Styled>(&self, row: E, far: Rems) -> E {
+        self.clear(row, true, (far, far))
+    }
+
+    /// The row over all else that is open.
+    pub(crate) fn at_the_head<E: Styled>(&self, row: E, ends: (Rems, Rems)) -> E {
+        self.clear(row, self.at_top, ends).h(px_of(self.head()))
+    }
+
+    /// The row the field stands in, under all else that is open.
+    pub(crate) fn at_the_foot<E: Styled>(&self, row: E, ends: (Rems, Rems)) -> E {
+        self.clear(row, !self.at_top, ends).min_h(px_of(FIELD))
     }
 
     /// Where the conversation's field stands on the ground that is drawn here for it.
     pub(crate) fn ground(&self) -> Ground {
-        let picture = PICTURES_SIDE as u16;
+        let clear = |has_the_picture| match has_the_picture {
+            true => PICTURES_SIDE as u16,
+            false => 0,
+        };
         Ground {
-            is_field_first: self.at_top,
             field: FIELD as u16,
-            left: if self.at_left { picture } else { 0 },
-            right: if self.at_left { 0 } else { picture },
-            between: if self.at_top { self.strip() as u16 } else { 0 },
+            left: clear(!self.at_top & self.at_left),
+            right: clear(!self.at_top & !self.at_left),
+            ..Ground::default()
         }
     }
 
-    /// How tall the strip of buttons over the words is.
-    pub(crate) fn strip(&self) -> f32 {
-        match self.touch {
-            true => STRIP_UNDER_A_FINGER,
-            false => STRIP,
+    fn head(&self) -> f32 {
+        match self.at_top {
+            true => ROW,
+            false => HEAD,
         }
     }
 
     /// The most a talk's conversation may take of the shape it stands in.
     pub(crate) fn frame_at_most(&self) -> f32 {
-        let strip = match self.at_top {
-            true => 0.,
-            false => self.strip(),
-        };
-        (self.tall - 2. * LINE - strip).max(0.)
+        (self.tall - 2. * LINE - self.head()).max(0.)
     }
 
-    /// The most the words may take there beside the field.
+    /// The most the words may take there over the field.
     pub(crate) fn words_at_most(&self) -> f32 {
-        (self.tall - 2. * LINE - self.strip() - FIELD).max(0.)
+        (self.frame_at_most() - FIELD).max(0.)
     }
 }
 
@@ -391,31 +406,25 @@ mod tests {
     }
 
     #[test]
-    fn the_field_keeps_clear_of_the_picture_and_of_the_strip_where_that_is_under_it() {
+    fn the_field_keeps_clear_of_the_picture_where_that_stands_beside_it() {
         let stands = Place::dropped((120., 500.), &PHONE).stands_in(&PHONE);
-        let ground = Ground {
-            is_field_first: false,
+        let over_it = Ground {
             field: 55,
+            ..Ground::default()
+        };
+        let beside_it = Ground {
             left: 60,
-            right: 0,
-            between: 0,
+            ..over_it
         };
-        assert_eq!(stands.ground(), ground);
+        assert_eq!(stands.ground(), beside_it);
         let hangs = Place::dropped((1200., 90.), &DESK).stands_in(&DESK);
-        let ground = Ground {
-            is_field_first: true,
-            field: 55,
-            left: 0,
-            right: 60,
-            between: 36,
-        };
-        assert_eq!(hangs.ground(), ground);
+        assert_eq!(hangs.ground(), over_it, "the picture is at the head");
     }
 
     #[test]
     fn a_talk_is_as_tall_as_the_room_over_it_and_no_taller_than_reads_well() {
         let stands = Place::at_rest(false).stands_in(&DESK);
-        assert_eq!((stands.wide, stands.tall), (436., 520.));
+        assert_eq!((stands.wide, stands.tall), (400., 520.));
         let low = Screen {
             height: 400.,
             ..DESK
@@ -423,9 +432,9 @@ mod tests {
         let lowered = Place::at_rest(false).stands_in(&low);
         assert_eq!(lowered.tall, 400. - 108. + 28. - 16.);
         let (frame, words) = (stands.frame_at_most(), stands.words_at_most());
-        assert_eq!((frame, words), (520. - 2. - 36., 520. - 2. - 36. - 55.));
+        assert_eq!((frame, words), (520. - 2. - 44., 520. - 2. - 44. - 55.));
         let hangs = Place::dropped((330., 120.), &DESK).stands_in(&DESK);
-        assert_eq!(hangs.frame_at_most(), 520. - 2., "the strip is over it");
+        assert_eq!(hangs.frame_at_most(), 520. - 2. - 54.);
     }
 
     #[test]

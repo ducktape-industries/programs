@@ -71,6 +71,11 @@ impl Offered {
         (self.goes_on() & !typed.is_empty()).then_some(typed)
     }
 
+    /// Whether what is typed is asked of the network, and not found in what is listed.
+    pub(crate) fn is_sought(&self) -> bool {
+        self.typed().is_some()
+    }
+
     pub(crate) fn listed(&self) -> Listed<'_> {
         if self.typed().is_none() {
             let first = self.first_page().iter();

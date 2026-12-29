@@ -219,6 +219,35 @@ fn opening_numbers_from_one_has_the_opener_follow_and_refuses_an_account_that_is
 }
 
 #[test]
+fn a_question_is_refused_whole_where_nobody_keeps_conversations() {
+    let host = two_people_and_two_agents();
+    let everyone = env();
+    let roles = everyone.roles.iter();
+    let roles = roles.filter(|(role, _)| *role != messaging_trait::NAME);
+    let roles = roles.map(|(role, program)| (role.to_owned(), program.clone()));
+    let env = Env {
+        roles: roles.collect(),
+        ..env()
+    };
+    let env = env.signed(b"key-15".to_vec(), Some(ORTHORY));
+    let op = Op::Ask {
+        agent: TECH,
+        message_id: "ask-15-1".into(),
+        blocks: vec![said("Why is the release build slow?")],
+    };
+    let refused = host.attempt(|| Quickchat::execute(&host.exec(env), op));
+    let refused = refused.expect_err("the question would be lost");
+    assert!(
+        refused.message.contains(messaging_trait::NAME),
+        "{refused:?}"
+    );
+    assert_eq!(
+        ask(&host, Query::Quickchat { quickchat: 1 }),
+        Reply::Quickchat(None)
+    );
+}
+
+#[test]
 fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
     let host = two_people_and_two_agents();
     let blocks = vec![conversations::Block::Paragraph(vec![conversations::Span {
