@@ -203,7 +203,7 @@
   "no_network_may_word": {
     "add_them": "Add them",
     "anyone": "Anyone",
-    "anyone_can_edit_here": "Anyone can edit here",
+    "anyone_with_account_can_edit": "Anyone with an account can edit here",
     "delete": "Delete",
     "delete_path": "Delete {path}?",
     "delete_path_and_everything_in": "Delete {path} and everything in it?",

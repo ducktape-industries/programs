@@ -86,7 +86,7 @@ pub fn changes_note(row: &SnapshotRow, changes: &[DiffEntry]) -> Option<&'static
 /// A place's title, and the caption under it.
 pub fn place(place: Place) -> (&'static str, &'static str) {
     match place {
-        Place::Shared => (say!(shared), say!(anyone_can_edit_here)),
+        Place::Shared => (say!(shared), say!(anyone_with_account_can_edit)),
         Place::Everything => (say!(everything), say!(whole_tree)),
     }
 }

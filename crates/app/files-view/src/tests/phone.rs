@@ -24,7 +24,7 @@ fn the_root_lists_the_places_and_the_newest_snapshot() {
     let cx = phone(&net);
     assert!(cx.has_text(say!(files)), "{:?}", cx.texts());
     assert!(cx.has_text("/home/dev"));
-    assert!(cx.has_text(say!(anyone_can_edit_here)));
+    assert!(cx.has_text(say!(anyone_with_account_can_edit)));
     assert!(
         cx.has_text("Say more"),
         "the history row names the newest snapshot"
