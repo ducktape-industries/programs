@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "account_number": "account {number}",
     "agent_called_by_caller_spoken": "Agent called by {caller} · {spoken}",
     "agent_left_why": "The agent left: {why}",
     "allow_camera_when_your_phone": "Allow the camera when your phone asks.",
@@ -49,7 +48,6 @@
     "couldnt_call_your_agent_why": "Couldn't call your agent: {why}",
     "count_of_public_huddles": "{count, plural, one {# public huddle} other {# public huddles}}",
     "creator_participants_joined": "{creator} · {participants} joined",
-    "creator_s_huddle": "{creator}'s huddle",
     "declined": "Declined",
     "dismiss": "Dismiss",
     "drawing": "Drawing",
@@ -170,7 +168,6 @@
     "this_app_cant_show_picture": "· this app can't show the picture",
     "this_copy_of_ducktape_was": "This copy of Ducktape was built without camera and microphone support, so a huddle has nothing to carry. Install a full build.",
     "this_device_cant_share_its": "This device can't share its screen yet",
-    "title_by_creator": "{title} by {creator}",
     "transcript": "Transcript",
     "try_again": "Try again",
     "try_again_with_camera": "Try again with the camera",
@@ -198,7 +195,9 @@
     "zoom_times": "Zoom {times}%"
   },
   "no_network_may_word": {
+    "account_number": "account {number}",
     "ask_to_join": "Ask to join",
+    "creator_s_huddle": "{creator}'s huddle",
     "decline": "Decline",
     "decline_caller": "Decline {caller}",
     "invite": "Invite",
@@ -218,6 +217,7 @@
     "start_private_huddle": "Start a private huddle",
     "start_public_huddle": "Start a public huddle",
     "stop": "Stop",
+    "title_by_creator": "{title} by {creator}",
     "turn_away": "Turn away",
     "turn_away_name": "Turn away {name}"
   },

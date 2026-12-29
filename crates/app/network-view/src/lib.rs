@@ -483,7 +483,9 @@ impl Operations {
                 let following = self.following.ready().and_then(Option::as_ref);
                 let mut networks = following.into_iter().flat_map(|each| &each.networks);
                 let network = networks.find(|network| network.whom == *whom);
-                let name = network.map(following::Network::title).unwrap_or_default();
+                let name = network
+                    .map(following::Network::name_and_channel)
+                    .unwrap_or_default();
                 let does = following::words(*act, &name);
                 let is_asked = following.is_some_and(|following| {
                     let press = network.map(|network| following.press(network, *act));

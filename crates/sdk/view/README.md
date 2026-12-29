@@ -1870,8 +1870,11 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   person signs, votes for, allows, installs, deletes, leaves, stops, shows of a secret or gives away, the question before
   it, and what tells them who may. Whoever could word that button could have a person press it for another. Which it is
   stands with the sentence, so it holds on every screen that says it, and the build refuses one that stands under neither.
-  Where in doubt, no network may word it. The crates of a program that answers with words, which read no network's lines,
-  have all of theirs there.
+  Where in doubt, no network may word it. Nor may it hold one a network may, whose words it would then show:
+  `tools/check-sentences.py` refuses that, and follows each value to its `let`, to the functions that answer with it,
+  in this crate or another, and to whoever calls the function that says it. A field or a name a `match` arm gives is as
+  far as it goes, so one kept in state would pass it by, one more reason to keep none there (below). The crates of a
+  program that answers with words, which read no network's lines, have all of theirs there.
 - **A sentence is whole.** What a count, a name and a verb do to each other differs by language, so a sentence is never
   joined from translated parts. One that differs by a case is a sentence for each case.
 - **State keeps what happened, not the sentence about it**: an enum, a count, a `Words`. A sentence kept as a `String` stays

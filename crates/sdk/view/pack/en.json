@@ -37,7 +37,6 @@
     "days_ago": "{count, plural, one {# day} other {# days}} ago",
     "december_day": "{day} Dec",
     "dismiss": "Dismiss",
-    "do_this": "do this",
     "done_of_of_done": "{done} of {of} done",
     "failed": "Failed",
     "february_day": "{day} Feb",
@@ -60,8 +59,6 @@
     "move_up": "Move up",
     "moving_called_onto_enter_puts": "Moving {called}. {onto}. Enter puts it there, Escape leaves it",
     "n1_match_more": "1 match{more}",
-    "named_and_others_others": "{named} and {others} others",
-    "names_and_last": "{names} and {last}",
     "new_of": "New {of}",
     "next_match_enter": "Next match (Enter)",
     "no_account_on_this_network": "No account on this network",
@@ -117,6 +114,9 @@
     "you_can_only_read_here": "You can only read here."
   },
   "no_network_may_word": {
+    "do_this": "do this",
+    "named_and_others_others": "{named} and {others} others",
+    "names_and_last": "{names} and {last}",
     "nothing_was_done_it_wasnt": "Nothing was done: it wasn’t approved.",
     "this_needs_name_s_approval": "This needs {name}’s approval.",
     "this_needs_vote_of_networks": "This needs a vote of the network’s validators.",

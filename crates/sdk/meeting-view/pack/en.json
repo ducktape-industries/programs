@@ -7,7 +7,6 @@
     "no_network_linked_to_this": "No network linked to this one is known to use one. Ask an agent here to put one to the validators, by its address and its key. Anyone can run one on a computer that others can reach from outside.",
     "no_phone_or_computer_can": "No phone or computer can come in with an invite yet",
     "reading_which_server_this_network": "Reading which server this network could name",
-    "this_network_in_text": "this network",
     "validators_are_asked_for_server": "The validators are asked for the server",
     "validators_cant_be_asked_for": "The validators can't be asked for it from here yet. Update this network in Software first."
   },
@@ -17,6 +16,7 @@
     "invite_then_leads_through_shared": "{count, plural, one {An invite then leads them through {at}, which {networks} uses too.} other {An invite then leads them through {at}, which {networks} use too.}}",
     "name_server": "Name a server",
     "such_server_tells_new_device": "Such a server tells a new device and a computer of {network} where the other is, so they can connect. It sees their keys and outside addresses, and nothing they say to each other. While it is down, new devices can't find {network}. The same kind of vote takes it off again.",
+    "this_network_in_text": "this network",
     "use_the_server_of": "{count, plural, one {Use the server {networks} uses} other {Use the server {networks} use}}",
     "use_the_servers_of": "{count, plural, one {Use the servers {networks} uses} other {Use the servers {networks} use}}",
     "use_these_servers": "Use these servers",

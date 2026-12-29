@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "account_number": "account {number}",
     "another_network_has_no_device": "Another network, has no device here",
     "approve_or_decline_it_in": "Approve or decline it in Approvals",
     "approved_waiting_for_vault": "Approved. Waiting for the vault",
@@ -72,6 +71,7 @@
     "your_secrets_did_not_read": "Your secrets did not read"
   },
   "no_network_may_word": {
+    "account_number": "account {number}",
     "agent_opens_with_a_key_of_its_own": "Agent. It opens this only with a key of its own",
     "agent_with_a_key_of_its_own": "Agent, only with a key of its own",
     "ask_to_take_who_off": "Take {who} off?",

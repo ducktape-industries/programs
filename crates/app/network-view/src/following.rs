@@ -124,7 +124,7 @@ impl Network {
         }
     }
 
-    pub fn title(&self) -> String {
+    pub fn name_and_channel(&self) -> String {
         match &self.followed {
             Some(followed) => title(&self.name, &followed.channel),
             None => self.name.clone(),
@@ -147,7 +147,7 @@ impl Following {
     pub fn caption(&self) -> String {
         let followed = self.networks.iter();
         let followed = followed.filter(|network| network.followed.is_some());
-        let named: Vec<String> = followed.map(Network::title).collect();
+        let named: Vec<String> = followed.map(Network::name_and_channel).collect();
         match named.is_empty() {
             true => say!(no_network_yet).to_owned(),
             false => named.join(", "),
@@ -429,7 +429,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
     if networks.is_empty() {
         return Ok(None);
     }
-    networks.sort_by_cached_key(|network| (network.title(), network.whom));
+    networks.sort_by_cached_key(|network| (network.name_and_channel(), network.whom));
     let installer = async {
         match followable.is_some() {
             true => installer(host, releaser.program.clone()).await,

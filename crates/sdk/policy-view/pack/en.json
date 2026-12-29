@@ -9,8 +9,6 @@
     "cancel": "Cancel",
     "chat_channels": "Chat channels",
     "chat_messages": "Chat messages",
-    "count_of_items": "{count, plural, one {# item} other {# items}}",
-    "counted_items": "{counted}+ items",
     "egress_services": "Egress services",
     "every_language": "Every language",
     "everything": "Everything",
@@ -50,15 +48,15 @@
     "several_accounts_go_by_that": "Several accounts go by that name: type the number.",
     "state": "State",
     "type_name_or_account_number": "Type a name or an account number.",
-    "working": "Working…",
-    "you": "You",
-    "you_in_text": "you"
+    "working": "Working…"
   },
   "no_network_may_word": {
     "anyone": "Anyone",
     "anyone_no_policy_yet": "Anyone (no policy yet)",
     "change_policy": "Change policy…",
     "change_policy_of_label": "Change the policy of {label}",
+    "count_of_items": "{count, plural, one {# item} other {# items}}",
+    "counted_items": "{counted}+ items",
     "find_new_owner": "Find the new owner",
     "name_becomes_owner_of_label": "{name} becomes the owner of {label}. You can't take it back: only {name} can give it back to you.",
     "new_owner": "New owner",
@@ -75,6 +73,8 @@
     "validators_vote": "the validators' vote",
     "who_can_edit": "Who can edit",
     "who_can_edit_label": "Who can edit {label}",
-    "who_should_own_it_their": "Who should own it: their name or account number."
+    "who_should_own_it_their": "Who should own it: their name or account number.",
+    "you": "You",
+    "you_in_text": "you"
   }
 }

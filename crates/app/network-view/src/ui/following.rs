@@ -105,7 +105,7 @@ fn button(
         on.theme,
         pressed,
     )
-    .named(format!("{label} {}", network.title()))
+    .named(format!("{label} {}", network.name_and_channel()))
     .enabled(busy.is_none() & !is_in_a_vote(shown, act))
     .busy(*busy == Some(Busy::Following { whom, act }));
     Some(button.into_any_element())
@@ -139,7 +139,7 @@ fn switch(shown: Shown, cx: &mut Context<Operations>) -> AnyElement {
     };
     let label = say!(
         install_updates_from_network_automatically,
-        network = network.title()
+        network = network.name_and_channel()
     );
     let id = ElementId::Name(format!("automatic-{}", network.key()).into());
     let enabled = is_theirs & on.view.busy.is_none() & !is_in_a_vote(shown, act);
@@ -165,7 +165,7 @@ fn controls(shown: Shown, cx: &mut Context<Operations>) -> Vec<AnyElement> {
 
 fn row(shown: Shown, cx: &mut Context<Operations>) -> Div {
     let On { ladder, theme, .. } = shown.on;
-    let title = design::row_title(shown.network.title(), ladder, theme);
+    let title = design::row_title(shown.network.name_and_channel(), ladder, theme);
     let notes = notes(shown).into_iter().map(|words| {
         div()
             .text_type(ladder.caption)

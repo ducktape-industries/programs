@@ -425,7 +425,7 @@
   ],
   "next_in_blocks": [
     "Next in {blocks, plural, one {# block} other {# blocks}}",
-    "블록 {blocks}개 뒤 다음"
+    "다음까지 블록 {blocks}개"
   ],
   "next_next": [
     "Next {next, number}",

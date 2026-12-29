@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Drives check-sentences.py over crates that write a word in their code, say it by name, or where no reader sees it."""
+import json
 import pathlib
 import subprocess
 import sys
@@ -51,6 +52,49 @@ is_named("a view's name", "impl View for Halls {\n    const NAME: &'static str =
 is_named("a notifier's name", "impl Notifier for Halls {\n    const NAME: &'static str = /*HERE*/\"Halls\";\n}\n")
 is_named("a sentence after a test", '#[cfg(test)]\nmod tests {\n    const A: &str = "Any words";\n}\n' + BARE)
 
+WORDED = {"a_network_may_word": {"others": "others", "rooms": "Rooms"}, "no_network_may_word": {"end": "End {what}"}}
+KIT = """pub fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        _ => say!(rooms),
+    }
+}
+"""
+
+
+def holds(what, held, source):
+    """`held` is each sentence, by its crate, that the check finds the one no network may word to hold."""
+    path = "app/rooms-view/src/lib.rs"
+    files = {**PACK, "sdk/view/pack/ko.json": "{}", "sdk/view/src/words.rs": KIT, path: VIEW + source}
+    files.update({f"{crate}/pack/en.json": json.dumps(WORDED) for crate in ("app/rooms-view", "sdk/view")})
+    code, said = checked(files)
+    line = files[path].count("\n", 0, files[path].index("say!(end")) + 1
+    named = [f"crates/{path}:{line}: no network may word end, and may word {name} of {crate}, which it holds" for crate, name in held]
+    assert said[: len(said) - code] == (named or said[:1]) and code == bool(held), f"{what}: {said}"
+
+
+OTHERS = [("rooms-view", "others")]
+LISTED = [("view", "rooms")]
+for what, held, body in (
+    ("one in its values", OTHERS, "say!(end, what = say!(others))"),
+    ("a let", OTHERS, "let what = match n {\n        0 => String::new(),\n        _ => say!(others),\n    };\n    say!(end, what)"),
+    ("a let of more names", OTHERS, "let (of, what) = (room.of, say!(others));\n    say!(end, what)"),
+    ("a let else", OTHERS, "let Some(what) = room.what.or(say!(others)) else {\n        return Words::default();\n    };\n    say!(end, what)"),
+    ("a let through another", OTHERS, "let kind = say!(others);\n    let what = design::quoted(kind);\n    say!(end, what)"),
+    ("a name set after its let", OTHERS, "let what;\n    what = say!(others);\n    say!(end, what)"),
+    ("one by its path", OTHERS, "say!(end, what = crate::sentences::others)"),
+    ("a closure", OTHERS, "let named = |n| say!(others, n);\n    say!(end, what = named(2))"),
+    ("a function of another crate", LISTED, "say!(end, what = view::words::listed(&room.names))"),
+    ("what the room is called", [], "say!(end, what = room.what)"),
+    ("one said beside it", [], "let title = say!(others);\n    say!(end, what = room.what)"),
+    ("a let else that says one as it leaves", [], "let Some(what) = room.what() else {\n        return say!(others);\n    };\n    say!(end, what)"),
+):
+    holds(what, held, f"fn drawn(room: &Room, n: u64) -> Words {{\n    {body}\n}}\n")
+CALLED = "fn called(room: &Room) -> String {\n    room.name.clone().unwrap_or_else(|| say!(others))\n}\n"
+ENDS = "fn ends(what: &str) -> Words {\n    say!(end, what)\n}\n"
+holds("a function that answers", OTHERS, CALLED + "fn drawn(room: &Room) -> Words {\n    say!(end, what = called(room))\n}\n")
+holds("what a caller hands it", OTHERS, ENDS + CALLED + "fn drawn(room: &Room) -> Words {\n    let called = called(room);\n    ends(&called)\n}\n")
+holds("what a caller hands another", [], ENDS + CALLED + "fn drawn(room: &Room) -> Words {\n    titled(called(room));\n    ends(&room.id)\n}\n")
 passes("a sentence by its name", 'fn drawn() {\n    say!(rooms, n)\n}\n')
 passes("a name", 'const CLAUDE: Words = Words::as_is("Claude Code");\n')
 passes("what a view takes and opens", "impl View for Halls {\n    const ICON: &'static str = \"icons/house.svg\";\n    const TAKES: &'static [&'static str] = &[\"rooms/room\"];\n}\n")

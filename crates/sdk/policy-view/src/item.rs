@@ -253,7 +253,7 @@ impl Held {
             _ => None,
         };
         let words = format!("{id}/words");
-        let words = match shown.said() {
+        let words = match shown.what_stands() {
             Some(said) => caption(said, ladder, theme).id(words),
             None => to_come(words, ladder, theme),
         };
@@ -559,7 +559,7 @@ impl Editing {
         cx.notify();
     }
 
-    fn said(&self) -> Option<String> {
+    fn what_stands(&self) -> Option<String> {
         match &*self.standing {
             Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
                 Some(about(standing, self.reader.as_ref()))

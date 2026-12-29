@@ -2,7 +2,6 @@
   "a_network_may_word": {
     "account_deleted": "Account deleted",
     "account_name": "Account name",
-    "account_number": "account {number}",
     "active": "active",
     "active_again": "Active again",
     "add_computer": "Add a computer",
@@ -104,7 +103,6 @@
     "photo_removed": "Photo removed",
     "policy_created": "Policy created",
     "policy_removed": "Policy removed",
-    "program": "program",
     "program_program": "Program · {program}",
     "programs": "{programs, plural, one {# program} other {# programs}}",
     "reading_takes_no_account": "You can read here without an account. Writing takes one.",
@@ -155,7 +153,6 @@
     "this_invite_is_used_up": "This invite is used up",
     "this_key": "this key",
     "this_key_belongs_to_name": "This key belongs to {name}, {note} by its manager.",
-    "this_network": "this network",
     "unregistered_key": "Unregistered key",
     "unused_invites": "Unused invites",
     "unused_invites_in_text": "unused invites",
@@ -176,6 +173,7 @@
     "zoom": "Zoom"
   },
   "no_network_may_word": {
+    "account_number": "account {number}",
     "add": "Add",
     "add_device": "Add a device…",
     "add_key": "Add key",
@@ -216,6 +214,7 @@
     "paste_key_request_agents_device": "Paste the key request the agent's device shows.",
     "pick_policy_they_move_to": "Pick the policy they move to. This one is removed once they have moved.",
     "policy_says_who_may_change": "A policy says who may change what you own: your channels, messages, repositories, changes, reviews, models and agents' conversations. You always may.",
+    "program": "program",
     "remove": "Remove",
     "remove_and_sign_out": "Remove and sign out",
     "remove_name": "Remove {name}",
@@ -225,6 +224,7 @@
     "suspend_stops_it_acting_until": "Suspend stops it acting until you resume it. Revoke stops it for good.",
     "this_device_makes_no_invites": "This device can’t make invites. Make one in the Ducktape app on another phone or computer of yours.",
     "this_device_signs_with_this": "This device signs with this key. Removing it signs this device out of your account.",
+    "this_network": "this network",
     "type_name_to_confirm": "Type {name} to confirm",
     "who_agent_answers": "Who {agent} answers",
     "who_it_answers": "Who it answers",

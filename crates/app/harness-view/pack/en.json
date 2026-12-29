@@ -13,7 +13,6 @@
     "after_took": "after {took}",
     "agent": "Agent",
     "agent_actions": "Agent actions",
-    "agent_agent": "Agent {agent}",
     "agent_called": "agent · {called}",
     "agent_frames_opened_at_block": "{agent} · {frames, plural, one {# frame} other {# frames}} · opened at block {opened, number}",
     "agent_opened_at_block": "{agent} · opened at block {opened, number} · {asks}",
@@ -444,7 +443,6 @@
     "posting_message": "posting a message",
     "prices": "Prices",
     "prices_as_of_oldest": "Prices as of {oldest}",
-    "program_program": "the {program} program",
     "progress": "Progress",
     "provider": "Provider",
     "provider_ready_ready": "{provider} · {ready} ready",
@@ -682,6 +680,7 @@
     "you_confirm_them_together_on": "You confirm them together on one card, and they land together or not at all."
   },
   "no_network_may_word": {
+    "agent_agent": "Agent {agent}",
     "anyone": "Anyone",
     "anyone_may_change_it": "anyone may change it",
     "anyone_may_change_it_by": "anyone may change it, by the list on {at}",
@@ -699,6 +698,7 @@
     "make_it_yours_alone_to": "Make it yours alone to change",
     "only_me": "Only me",
     "only_owner": "only {owner}",
+    "program_program": "the {program} program",
     "read_at_each_model_call_only": "Read at each model call. Only you may change it.",
     "resume": "Resume",
     "revoke": "Revoke",

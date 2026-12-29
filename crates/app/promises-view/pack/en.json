@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "account_number": "account {number}",
     "again_at_the_next_done": "Kept again at the next that is done in time",
     "again_at_the_next_in_time": "Kept again at the next that is in time",
     "again_at_the_next_told": "Kept again at the next that is kept",
@@ -57,7 +56,6 @@
     "of_the_last_told": "{broken, plural, =0 {{kept} kept} other {{kept} kept, # not kept}}",
     "on_it": "On it",
     "open_conversation": "Open the conversation",
-    "others_or_last": "{others} or {last}",
     "passed_over": "{times, plural, one {One was} other {# were}} passed over, since counting was refused: {why}.",
     "pick_promise": "Pick a promise",
     "promise": "Promise",
@@ -91,12 +89,14 @@
     "why": "Why"
   },
   "no_network_may_word": {
+    "account_number": "account {number}",
     "agree": "Agree",
     "drop_it": "Drop it",
     "drop_takes": "It is counted no more and leaves the list.",
     "leave_it_as_it_is": "Leave it as it is",
     "nobody_can_agree_yet": "Nobody can agree yet: this network has not named its owners.",
     "opens_work_once_agreed": "It opens work by itself once agreed.",
+    "others_or_last": "{others} or {last}",
     "owner_agrees_for_everyone": "An owner of this network agrees for everyone: {named}.",
     "proposal_says_who_made_it": "A proposal says who made it.",
     "propose_change": "Propose a change",

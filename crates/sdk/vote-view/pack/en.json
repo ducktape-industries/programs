@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "account_number": "account {number}",
     "open_approvals": "Open Approvals",
     "open_nodes": "Open Nodes",
     "see_vote": "See the vote",
@@ -13,6 +12,7 @@
     "votes_of_needed_agreed": "{votes} of {needed} agreed"
   },
   "no_network_may_word": {
+    "account_number": "account {number}",
     "it_happens_by_itself_once": "It happens by itself once enough validators agree.",
     "its_owner": "its owner",
     "nobody_is_asked_for_vote": "Nobody is asked for the vote of {one}: that computer is on no account. Whoever runs it can take its votes on in Nodes.",

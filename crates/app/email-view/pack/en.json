@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "account_number": "account {number}",
     "add_address": "Add an address",
     "add_one_like_support_example": "Add one, like support@example.org. Its mail comes here, sealed to the people you pick.",
     "adding": "Adding",
@@ -108,6 +107,7 @@
     "your_addresses_did_not_read": "Your addresses did not read"
   },
   "no_network_may_word": {
+    "account_number": "account {number}",
     "add": "Add",
     "add_someone": "Add someone",
     "change": "Change",
