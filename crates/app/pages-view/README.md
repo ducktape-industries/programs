@@ -315,10 +315,13 @@ changed those same blocks since, nothing tells. The words then stay on the page 
 reason, until the reader saves them.
 
 Every other op the view sends (a page made, moved or deleted, a version, one's own place shown or
-hidden) is told by its end (`Host::ended`): where the node gave no answer, the view waits until a
-block is found to have carried the op or none can any more, and says which. Until then the page
-being deleted or frozen shows it is on its way, also when its reader comes back to it, and **New
-page** waits. A page made after its maker went elsewhere is not opened over what she reads.
+hidden) is told by its end (`Host::ended`): where the node gave no answer, the view waits until a block
+is found to have carried the op or none can any more, and says which. Until then the page being deleted
+or frozen shows it is on its way, also when its reader comes back to it, and **New page** waits. A page
+made after its maker went elsewhere is not opened over what she reads. A pane the app opened to make a
+page (`WatchCreateAsks`) stands at that page from the ask on, blank until it is read
+(`Pages::was_opened_to_make_a_page`): Back leads to the list from there as from any page, and so does a
+page that was not made, under the reason.
 
 A page deleted leaves the screen, and a line over the list says so with **Undo delete**, which brings
 it back and opens it (`crates/app/pages-view/src/removed.rs`). The line goes by itself once there was

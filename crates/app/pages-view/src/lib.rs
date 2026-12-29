@@ -157,6 +157,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) making: Option<Task<()>>,
     #[serde(skip)]
+    pub(crate) was_opened_to_make_a_page: bool,
+    #[serde(skip)]
     pub(crate) just_made: Option<pages_contract::PageId>,
     #[serde(skip)]
     pub(crate) freezes: BTreeMap<pages_contract::PageId, history::Freezing>,
@@ -254,6 +256,7 @@ impl Default for Pages {
             open_page: Default::default(),
             opening: None,
             making: None,
+            was_opened_to_make_a_page: false,
             just_made: None,
             freezes: BTreeMap::new(),
             removals: BTreeMap::new(),

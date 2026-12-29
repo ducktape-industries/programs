@@ -14,9 +14,10 @@ use view::{Div, FontWeight, Stateful, wire};
 use super::parts;
 use crate::Forge;
 use crate::id;
+use crate::select::Standing;
 use crate::state::{ChangeForm, Menu, Scope, Sheet, change_key};
+use crate::ui::to_come;
 use crate::words::{self, ref_label};
-use forge_contract::Reply;
 
 const CHIP_CROSS: Rems = design::rem(14.);
 
@@ -129,14 +130,17 @@ fn endpoints(
         .gap(design::space::SM)
         .child(parts::caption(say!(source_target), ladder, theme))
         .child(pair)
-        .children(comparison(forge).map(|said| parts::caption(said, ladder, theme)))
+        .children(comparison(forge, ladder, theme))
 }
 
-fn comparison(forge: &Forge) -> Option<String> {
-    let Reply::Compare { comparison, .. } = forge.ready(&forge.form_compare_query()?)? else {
-        return None;
-    };
-    Some(words::compared(comparison))
+fn comparison(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Div> {
+    Some(match forge.form_standing()? {
+        Standing::Said(said) => parts::caption(said, ladder, theme),
+        Standing::Comparing => {
+            let line = to_come::standing(to_come::NEW_CHANGE, ladder.caption, theme);
+            parts::caption(line, ladder, theme)
+        }
+    })
 }
 
 fn title_field(

@@ -159,6 +159,12 @@ pub(crate) struct Published {
     pub outdated: bool,
 }
 
+/// How two branches stand: still compared, or what came of it.
+pub(crate) enum Standing {
+    Comparing,
+    Said(String),
+}
+
 /// A read, in the three states a screen draws.
 pub(crate) enum Stage<'a, T = Reply> {
     Loading,
@@ -541,6 +547,18 @@ impl Forge {
             repo: form.repo.clone(),
             from: Revision::Ref(form.from.clone()),
             into: Revision::Ref(form.into.clone()),
+        })
+    }
+
+    pub(crate) fn form_standing(&self) -> Option<Standing> {
+        let query = self.form_compare_query()?;
+        Some(match self.stage(&query) {
+            Stage::Loading => Standing::Comparing,
+            Stage::Failed(refusal) => Standing::Said(design::sentence(refusal)),
+            Stage::Ready(Reply::Compare { comparison, .. }) => {
+                Standing::Said(words::compared(comparison))
+            }
+            Stage::Ready(_) => return None,
         })
     }
 

@@ -1031,15 +1031,20 @@ pub fn describe(op: &Op) -> describe::Description {
             (title, fields)
         }
         Op::ScheduleTogether { blocks, changes } => {
-            let mut fields = Vec::new();
+            let (mut titles, mut fields) = (Vec::new(), Vec::new());
             for step in changes {
                 let when = field("in", Value::Text(format!("{blocks} blocks")));
-                fields.extend(change_fields(&step.change, when).1);
+                let (title, said) = change_fields(&step.change, when);
+                titles.push(title);
+                fields.extend(said);
                 fields.push(field("expected", expected_value(step.expected)));
                 let after = step.after.iter().cloned().map(Value::Program);
                 fields.extend(after.map(|program| field("after", program)));
             }
-            let title = format!("Schedule {} changes together", changes.len());
+            let title = match titles.as_slice() {
+                [alone] => alone.clone(),
+                titles => format!("Schedule {} changes together", titles.len()),
+            };
             (title, fields)
         }
         #[allow(deprecated)]

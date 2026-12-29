@@ -128,12 +128,12 @@
     "그룹 #{id}"
   ],
   "its_manager_renames_suspends_or": [
-    "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
-    "이름을 바꾸거나 멈추거나 없애는 일과 키 관리는 이 에이전트의 관리자가 ‘계정’의 ‘에이전트’에서 합니다."
+    "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
+    "이름을 바꾸거나 멈추거나 없애는 일과 키 관리는 이 에이전트의 관리자가 ‘계정’의 ‘내 에이전트’에서 합니다."
   ],
   "its_manager_renames_suspends_or_revokes": [
-    "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → Agents.",
-    "이름을 바꾸거나 멈추거나 없애는 일은 이 에이전트의 관리자가 ‘에이전트’에서 하고, 사진은 ‘계정’의 ‘에이전트’에서 바꿉니다."
+    "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → My agents.",
+    "이름을 바꾸거나 멈추거나 없애는 일은 이 에이전트의 관리자가 ‘에이전트’에서 하고, 사진은 ‘계정’의 ‘내 에이전트’에서 바꿉니다."
   ],
   "key_short": [
     "Key {short}",

@@ -425,7 +425,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
         "1 device",
         "sandbox",
         "block 12 · 1",
-        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
+        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -444,7 +444,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
 #[test]
 fn who_keeps_an_agent_is_said_once_what_stands_over_it_is_read() {
     let kept =
-        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.";
+        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.";
     for touch in [false, true] {
         let (mut cx, view) = ready();
         if touch {

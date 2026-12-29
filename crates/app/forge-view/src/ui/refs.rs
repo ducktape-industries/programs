@@ -6,6 +6,7 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use crate::Forge;
+use crate::select::Standing;
 use crate::ui::components::{
     badge, button, empty_state, id, name_cell, quiet, ref_label, rest_of, row, short_hex,
     whole_name,
@@ -113,8 +114,8 @@ pub(crate) fn render(
             let row = |index: usize| match listed.rows().get(index) {
                 Some(info) => {
                     let standing = match forge.awaits_standing(&info.name, comparing) {
-                        true => Standing::Comparing,
-                        false => Standing::Said(forge.standing(&info.name)),
+                        true => Some(Standing::Comparing),
+                        false => forge.standing(&info.name).map(Standing::Said),
                     };
                     let info = (info, forge.ref_link(info, listed.rows()));
                     let at = (index, standing);
@@ -151,14 +152,9 @@ struct Marks {
     active: (usize, usize),
 }
 
-enum Standing {
-    Comparing,
-    Said(Option<String>),
-}
-
 fn ref_row(
     (info, address): (&RefInfo, Option<String>),
-    (index, standing): (usize, Standing),
+    (index, standing): (usize, Option<Standing>),
     marks: &Marks,
     items: &design::Items,
     start: &Route<Vec<u8>>,
@@ -205,9 +201,9 @@ fn ref_row(
                 .child(short_hex(&info.target)),
         )
         .cell(match standing {
-            Standing::Said(Some(standing)) => quiet(standing, theme),
-            Standing::Said(None) => div().into_any_element(),
-            Standing::Comparing => {
+            Some(Standing::Said(standing)) => quiet(standing, theme),
+            None => div().into_any_element(),
+            Some(Standing::Comparing) => {
                 to_come::standing(&named, ladder.secondary, theme).into_any_element()
             }
         })

@@ -9,6 +9,8 @@ use crate::words::COMPARING;
 
 const STANDING_W: Pixels = px(88.);
 
+pub(crate) const NEW_CHANGE: &str = "new-change";
+
 type Shape = for<'a> fn(design::Coming<'a>) -> design::Coming<'a>;
 
 #[derive(Clone, Copy)]

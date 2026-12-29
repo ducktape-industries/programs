@@ -386,15 +386,19 @@ fn the_door_it_stands_behind_brings_it_to_its_newest() {
 
 #[test]
 fn where_the_app_does_not_seat_it_as_the_list_it_says_where_the_list_is() {
-    let mut cx = TestAppContext::new();
-    cx.host()
-        .refuse::<WatchNotifyHeld>(refusal::UNKNOWN_REQUEST, "no such request");
-    let framing = cx.host().stream::<FramingGiven>();
-    cx.open::<Notices>();
-    framing.send(Framing::default());
-    cx.run_until_parked();
-    assert!(cx.has_text("Your notifications aren’t listed here"));
-    assert!(cx.has_text("They are under the bell, or in the Notifications tab on a phone."));
+    let on_a_phone = "Go back, then press the Notifications tab.";
+    for (touch, there) in [(false, "They are under the bell."), (true, on_a_phone)] {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<WatchNotifyHeld>(refusal::UNKNOWN_REQUEST, "no such request");
+        let framing = cx.host().stream::<FramingGiven>();
+        cx.open::<Notices>();
+        cx.simulate_touch(touch);
+        framing.send(Framing::default());
+        cx.run_until_parked();
+        assert!(cx.has_text("Your notifications aren’t listed here"));
+        assert!(cx.has_text(there), "{:?}", cx.texts());
+    }
 }
 
 #[test]

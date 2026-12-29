@@ -9,6 +9,7 @@
     "count_unread": "{count} unread",
     "earlier": "Earlier",
     "i_will_be_here": "I’ll be here.",
+    "in_the_tab": "Go back, then press the Notifications tab.",
     "mark_all_read": "Mark all read",
     "nights_d": "{nights}d",
     "no_new_notifications": "No new notifications",
@@ -20,8 +21,8 @@
     "show_less": "Show less",
     "show_less_in_thing": "Show less in {thing}",
     "today": "Today",
+    "under_the_bell": "They are under the bell.",
     "unread_title": "Unread. {title}",
-    "where_they_are": "They are under the bell, or in the Notifications tab on a phone.",
     "yesterday": "Yesterday",
     "yesterday_in_text": "yesterday"
   },

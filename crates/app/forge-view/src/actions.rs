@@ -207,6 +207,7 @@ impl Forge {
             form.from = from;
         }
         window.focus(crate::id("forge-change-title"));
+        self.sync(cx);
         cx.notify();
     }
 

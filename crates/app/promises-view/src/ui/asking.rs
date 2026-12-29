@@ -174,6 +174,12 @@ fn agents(view: &Promises, look: Look, cx: &mut Context<Promises>) -> Option<Pic
     Some(choices.into_iter().fold(list, PickerList::choice))
 }
 
+fn who_was_asked(view: &Promises, asked: &AskedOf) -> String {
+    let read = view.accounts.faces().name(asked.agent);
+    let offered = Some(asked.name_as_it_was_asked.as_str()).filter(|name| !name.is_empty());
+    words::account(asked.agent, read.or(offered))
+}
+
 /// What was asked of whom, and the way to what it answers.
 fn asked_of(view: &Promises, asked: &AskedOf, look: Look) -> impl IntoElement + use<> {
     let (ladder, theme) = (look.ladder, look.theme);
@@ -184,7 +190,7 @@ fn asked_of(view: &Promises, asked: &AskedOf, look: Look) -> impl IntoElement + 
         .gap(design::space::SM)
         .child(design::face(face, ladder.avatar_inline, theme))
         .child(design::quiet(
-            say!(who_is_working_on_it, who = view.named(asked.agent)),
+            say!(who_is_working_on_it, who = who_was_asked(view, asked)),
             theme,
         ));
     let link = asked

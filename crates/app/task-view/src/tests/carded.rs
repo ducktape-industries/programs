@@ -2,7 +2,7 @@
 //! else what the task says of itself now over its conversation, and nothing the card or the screen
 //! around it says already.
 use conversations::frame::{LANDED, Landed};
-use view::methods::{Framing, FramingGiven};
+use view::methods::{Framing, FramingGiven, LinkVisit};
 use view::testing::drawn_px;
 
 use super::*;
@@ -104,6 +104,28 @@ fn a_task_says_what_it_says_now_once_over_its_conversation_in_what_the_card_leav
         assert!(oldest.items.iter().all(|row| row.blocks != now));
         assert_eq!(oldest.items.len(), 1, "the asking: {oldest:?}");
     }
+}
+
+#[test]
+fn a_link_in_what_a_task_says_opens_what_it_names_and_not_the_task_it_stands_in() {
+    const OTHER: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/1105/1";
+    let cx = hosted(false);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Task { task: 1111 } => {
+                let now = format!("Waits on [the notes on the boards]({OTHER})");
+                let task = row(1111, "Op cards", Status::Active, &now, 90 * DAY);
+                Ok(Reply::Task(Some(task)))
+            }
+            query => answer(query, false),
+        });
+    let mut cx = unframed(cx, "1111", WINDOW);
+    in_the_card(&mut cx, WINDOW);
+    cx.simulate_rich_click("task-card-words-0", 0);
+    cx.run_until_parked();
+    let visits = cx.host().requests::<LinkVisit>();
+    let opened: Vec<&str> = visits.iter().map(|visit| visit.link.as_str()).collect();
+    assert_eq!(opened, [OTHER]);
 }
 
 #[test]

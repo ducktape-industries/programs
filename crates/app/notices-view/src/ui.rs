@@ -34,7 +34,7 @@ pub(crate) fn screen(
             "notices-elsewhere",
             "bell",
             words::ELSEWHERE,
-            words::ELSEWHERE_HINT,
+            words::where_the_list_is_on(ladder.touch),
             ladder,
             theme,
         )),

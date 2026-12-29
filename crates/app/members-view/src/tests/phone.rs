@@ -319,7 +319,7 @@ fn an_agent_opens_over_its_manager_and_its_manager_over_that() {
         "eddy",
         " · 1 device",
         "Active",
-        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
+        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

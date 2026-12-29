@@ -283,7 +283,8 @@ commits a diff never changes, so one read to its end is followed by its first pa
 repository's screen counts from its one
 `RepoCard`, reads the ref it browses by name, and lists refs only where they show; the Refs tab reads
 the standing of the branches it lists in one `Compares`, and in the next the branches its answer did
-not come to. Accounts are read by number as they are drawn (`view::accounts`), and by name in the pickers of people. A change's conversation carries its checks: forge's
+not come to. A new change says how its two branches stand (`Forge::form_standing`): asked in the press that
+opens it or picks one, its line holding its place until then. Accounts are read by number as they are drawn (`view::accounts`), and by name in the pickers of people. A change's conversation carries its checks: forge's
 `Statuses` of its head. A check that ends while its row is on screen closes its ring into a check
 once; one that had ended before the row was drawn stands closed, and one that failed, or was
 superseded, takes a still mark.

@@ -158,6 +158,7 @@ impl Pages {
         let page = self.page_stood_at();
         let title = match &self.doc {
             Some(doc) => Some(doc.called()),
+            None if self.was_opened_to_make_a_page => Some(words::UNTITLED.to_owned()),
             None => self.listed_title(),
         };
         cx.set_showing(page.map_or_else(String::new, |page| page.to_string()));
@@ -213,7 +214,7 @@ impl Pages {
     }
 
     pub(crate) fn shows_the_list(&self) -> bool {
-        self.page_stood_at().is_none()
+        self.page_stood_at().is_none() & !self.was_opened_to_make_a_page
     }
 
     pub(crate) fn unopened(&self) -> Option<&Unopened> {
@@ -239,6 +240,7 @@ impl Pages {
 
     pub(crate) fn visit(&mut self, page: PageId, landing: Option<Landing>, cx: &mut Context<Self>) {
         self.opening = None;
+        self.was_opened_to_make_a_page &= self.just_made == Some(page);
         cx.notify();
         if self.shown_page() == Some(page) {
             return;
@@ -271,7 +273,7 @@ impl Pages {
             }
             cx.notify();
         });
-        let on_the_list = self.kept.is_none() & self.places.lists_pages();
+        let on_the_list = self.shows_the_list() & self.places.lists_pages();
         let has_what_stays = self.doc.is_some() | on_the_list;
         if !has_what_stays {
             self.begin_visit(page, landing);
@@ -287,6 +289,7 @@ impl Pages {
     }
 
     fn does_not_open(&mut self, why: Unopened, cx: &mut Context<Self>) {
+        self.was_opened_to_make_a_page = false;
         let stands_there = self.stands_unread();
         match self.opening.as_mut().filter(|_| stands_there) {
             Some(opening) => {
@@ -312,6 +315,7 @@ impl Pages {
 
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
         self.opening = None;
+        self.was_opened_to_make_a_page = false;
         self.leave_page(cx);
         self.put_by(cx);
         self.kept = None;
@@ -334,6 +338,7 @@ impl Pages {
             doc.stands_unfolded(as_left);
         }
         let is_just_made = self.just_made.take() == Some(doc.page.id);
+        self.was_opened_to_make_a_page = false;
         self.removed.told = None;
         self.doc = Some(doc);
         self.stands(cx);
@@ -427,7 +432,9 @@ impl Pages {
         if !Self::CREATES.contains(&ask.label.as_str()) {
             return;
         }
+        self.was_opened_to_make_a_page |= self.shows_the_list() & self.wanted_page().is_none();
         self.make(Place::Shared, Some(asked), cx).detach();
+        cx.notify();
     }
 
     fn make(
@@ -437,6 +444,7 @@ impl Pages {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         let stood_at = (self.me, self.wanted_page());
+        let began = self.was_opened_to_make_a_page;
         let host = cx.host();
         let made = async move {
             let page = store::random(host.clone()).await? >> 1;
@@ -449,10 +457,14 @@ impl Pages {
             if is_pressed {
                 view.making = None;
             }
-            let opens = !is_pressed | ((view.me, view.wanted_page()) == stood_at);
+            let opens = match (is_pressed, began) {
+                (true, _) => (view.me, view.wanted_page()) == stood_at,
+                (false, true) => view.was_opened_to_make_a_page,
+                (false, false) => true,
+            };
             match made {
                 Ok((page, ended)) => view.make_ended(page, &ended, asked, opens, cx),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+                Err(refusal) => view.does_not_make(design::sentence(&refusal)),
             }
             cx.notify();
         })
@@ -467,8 +479,7 @@ impl Pages {
         cx: &mut Context<Self>,
     ) {
         if let Some(why) = words::not_done(ended) {
-            self.note = Some(why);
-            return;
+            return self.does_not_make(why);
         }
         if let Some(asked) = asked {
             asked.made(page.to_string());
@@ -477,6 +488,11 @@ impl Pages {
             self.just_made = Some(page);
             self.open(page, cx);
         }
+    }
+
+    fn does_not_make(&mut self, why: String) {
+        self.was_opened_to_make_a_page = false;
+        self.note = Some(why);
     }
 }
 

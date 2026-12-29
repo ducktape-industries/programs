@@ -15,6 +15,8 @@ pub(crate) struct AskedOf {
     /// The promise it was said of, or none for a new one.
     over: Option<PromiseId>,
     pub(crate) agent: u64,
+    #[serde(default)]
+    pub(crate) name_as_it_was_asked: String,
     pub(crate) conversation: Option<u64>,
 }
 
@@ -72,6 +74,10 @@ impl Promises {
     }
 
     pub(crate) fn ask_agent(&mut self, agent: u64, cx: &mut Context<Self>) {
+        let offered = self.offered.ready().into_iter().flatten();
+        let mut listed = self.agents_offered().iter().chain(offered);
+        let asked = listed.find(|listed| listed.agent == agent);
+        let name_as_it_was_asked = asked.map(|asked| asked.name.clone()).unwrap_or_default();
         self.close_picker(cx);
         let sentence = self.typed.text().trim().to_owned();
         let is_on_its_way = self.asking.question().is_some() | self.asking.sending();
@@ -94,6 +100,7 @@ impl Promises {
             sentence,
             over,
             agent,
+            name_as_it_was_asked,
             conversation: None,
         });
         let runs_as = self.quickchat_runs_as.clone();

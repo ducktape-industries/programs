@@ -17,8 +17,7 @@ its own.
 The app seats the program that the view in the network's `sidebar` role names with `View::NOTICES`, where
 the network lists it (`ducktape-industries/notices` here). It carries a copy of this one for a
 network that names none, so the list is never missing; after a change here that a phone or a computer
-on such a network should have too, the app's copy is built again (`assets/notices/README.md` in the
-app's repository).
+on such a network should have too, the app's copy is built again (app's `assets/notices/README.md`).
 
 With every notice let go, the duck comes up in their place, nods once and is still (`src/emptied.rs`).
 `assets/awake.webp` and `assets/shut.webp` are its two pictures, clear around the drawing. The second is
@@ -28,7 +27,7 @@ how far its head goes down and the way back up.
 To list notices another way, start from this crate and name yours in your sidebar's view: a view
 whose manifest asks for `Capability::Notify` and `Capability::Host` and follows `WatchNotifyHeld`. Where
 the app did not seat it as the list, in a pane, an embed or an app from before `notify.held`, it hears
-nothing and says where the notifications are.
+nothing and says where the notifications are on the device it is read on.
 
 Two layouts, told by how the app frames it: under the bell it stands as tall as what it holds, up to
 the room there is (`FrameLayout::Fit`), and in a phone's tab it fills its place (`FrameLayout::Fill`). Out

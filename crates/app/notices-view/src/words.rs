@@ -15,7 +15,13 @@ pub(crate) const EARLIER: Words = crate::sentences::earlier;
 pub(crate) const NONE: Words = crate::sentences::no_new_notifications;
 pub(crate) const HERE: Words = crate::sentences::i_will_be_here;
 pub(crate) const ELSEWHERE: Words = crate::sentences::not_listed_here;
-pub(crate) const ELSEWHERE_HINT: Words = crate::sentences::where_they_are;
+
+pub(crate) fn where_the_list_is_on(is_a_phone: bool) -> Words {
+    match is_a_phone {
+        true => crate::sentences::in_the_tab,
+        false => crate::sentences::under_the_bell,
+    }
+}
 
 pub(crate) fn unread(count: usize) -> String {
     say!(count_unread, count)

@@ -8,10 +8,11 @@ use view::prelude::*;
 use view::{Div, Stateful, UntilRead, wire};
 
 use crate::Forge;
+use crate::select::Standing;
 use crate::state::{ChangeForm, Filter, RepoTab};
 use crate::turned::Turned;
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, rest_of};
-use crate::ui::{landed, pending, reading, staged, under};
+use crate::ui::{landed, pending, reading, staged, to_come, under};
 use crate::words;
 use forge_contract::{ChangeState, ChangeSummary, Query, ReviewCounts};
 use view::design::Ladder;
@@ -415,6 +416,19 @@ pub(crate) fn form(
         forge.cancel_change(cx);
         window.focus(id(gives_back));
     });
+    let standing = forge.form_standing().map(|standing| match standing {
+        Standing::Said(said) => quiet(said, theme),
+        Standing::Comparing => {
+            to_come::standing(to_come::NEW_CHANGE, ladder.secondary, theme).into_any_element()
+        }
+    });
+    let endpoints = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::SM)
+        .child(quiet(words::endpoints(&form.from, &form.into), theme))
+        .children(standing);
     let card = div()
         .id(id("forge-change-form"))
         .flex()
@@ -434,7 +448,7 @@ pub(crate) fn form(
             2,
             theme,
         ))
-        .child(quiet(words::endpoints(&form.from, &form.into), theme))
+        .child(endpoints)
         .child(form_fields(form, forge, cx, theme))
         .child(reviewers(form, forge, cx, theme, ladder));
     card.child(

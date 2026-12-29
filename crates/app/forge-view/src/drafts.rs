@@ -175,6 +175,7 @@ impl Writes for Forge {
                     away: held.away,
                     ..form.fresh()
                 };
+                self.sync(cx);
             }
             Written::Review(key, review) => {
                 let held = self.reviews.entry(key).or_default();

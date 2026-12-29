@@ -812,8 +812,8 @@
     "이 네트워크에 닿는 누구나 봉인하지 않은 것을 읽고, 누구나 여기서 계정을 만들 수 있습니다."
   ],
   "whoever_can_reach_this_network_then": [
-    "Whoever can reach this network then reads what is not sealed, and anyone can make an account.",
-    "그러면 이 네트워크에 닿는 누구나 봉인하지 않은 것을 읽고, 누구나 계정을 만들 수 있습니다."
+    "Whoever can reach this network then reads what is not sealed, and anyone can make an account. Reading takes a key, which the app makes by itself.",
+    "그러면 이 네트워크에 닿는 누구나 봉인하지 않은 것을 읽고, 누구나 계정을 만들 수 있습니다. 읽는 데 필요한 키는 앱이 알아서 만듭니다."
   ],
   "whole_decimals_seconds": [
     "{whole}.{decimals} seconds",

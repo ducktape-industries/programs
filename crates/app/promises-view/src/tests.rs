@@ -444,6 +444,16 @@ fn a_sentence_goes_to_an_agent_with_what_it_needs() {
 }
 
 #[test]
+fn whoever_was_asked_is_called_by_name_before_their_account_is_read() {
+    let mut cx = opened(a_world(Vec::new()), "new");
+    cx.host().never::<Asked<identity_contract::Contract>>();
+    cx.simulate_input("promises-sentence", "The shelves are full every morning");
+    cx.run_until_parked();
+    press(&mut cx, "promises-ask");
+    says(&cx, "bo is working on it");
+}
+
+#[test]
 fn a_change_names_the_promise_it_is_of() {
     let promises = vec![agreed(7, "A paid order is sent within 20 minutes")];
     let mut cx = opened(a_world(promises), "7");

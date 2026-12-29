@@ -205,7 +205,7 @@
     "who_joins_and_reads": "Who joins and reads",
     "who_stops_being_validator": "{who} stops being a validator",
     "whoever_can_reach_this_network": "Whoever can reach this network reads what is not sealed, and anyone can make an account here.",
-    "whoever_can_reach_this_network_then": "Whoever can reach this network then reads what is not sealed, and anyone can make an account.",
+    "whoever_can_reach_this_network_then": "Whoever can reach this network then reads what is not sealed, and anyone can make an account. Reading takes a key, which the app makes by itself.",
     "whole_decimals_seconds": "{whole}.{decimals} seconds",
     "work_in_one_block": "Work in one block",
     "work_in_one_run": "Work in one run",

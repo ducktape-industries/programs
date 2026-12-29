@@ -335,6 +335,93 @@ fn the_apps_new_and_the_phones_plus_make_a_page_anyone_writes_in() {
     }
 }
 
+fn opened_by_the_app_for_a_new_page(touch: bool) -> (TestAppContext, Entity<Pages>) {
+    let mut cx = TestAppContext::new();
+    answer(&cx, Rc::new(Cell::new(true)));
+    cx.host().never::<Makes>();
+    let asks = cx.host().stream::<WatchCreateAsks>();
+    let pages = cx.open::<Pages>();
+    cx.simulate_touch(touch);
+    let width = match touch {
+        true => 390.,
+        false => 1200.,
+    };
+    cx.simulate_resize(width, 844.);
+    cx.update(&pages, |view, _, cx| {
+        view.me = Some(ME);
+        cx.notify();
+    });
+    asks.send(CreateAsk {
+        ask: 1,
+        label: "Page".to_owned(),
+    });
+    cx.run_until_parked();
+    (cx, pages)
+}
+
+fn lists_the_pages(cx: &TestAppContext) -> bool {
+    let lists = ["pages-nav", "pages-places-list"];
+    lists.iter().any(|list| cx.find(list).is_some())
+}
+
+fn ends_as(cx: &mut TestAppContext, ended: Submitted) {
+    cx.host().handle::<Makes>(move |_| Ok(ended.clone()));
+    cx.host().answer_held::<Makes>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_pane_opened_for_a_new_page_stands_at_it_untitled_and_never_shows_the_list() {
+    for touch in [false, true] {
+        let (mut cx, pages) = opened_by_the_app_for_a_new_page(touch);
+        assert_eq!(shown(&mut cx, &pages), (None, None), "it is still made");
+        assert!(!lists_the_pages(&cx), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::UNTITLED), "{:?}", cx.texts());
+        let called = cx.host().requests::<HostTitle>().pop();
+        assert_eq!(called.as_deref(), Some(words::UNTITLED.said()));
+
+        cx.host().never::<Asked<pages::Pages>>();
+        ends_as(&mut cx, landed());
+        assert_eq!(shown(&mut cx, &pages), (None, None), "it is still read");
+        assert!(!lists_the_pages(&cx), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::UNTITLED), "{:?}", cx.texts());
+
+        answer(&cx, Rc::new(Cell::new(true)));
+        cx.host().answer_held::<Asked<pages::Pages>>();
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(PAGE)));
+    }
+}
+
+#[test]
+fn a_pane_opened_for_a_page_that_is_not_made_shows_the_list_and_says_why() {
+    for touch in [false, true] {
+        let (mut cx, pages) = opened_by_the_app_for_a_new_page(touch);
+        let why = "a page takes an account";
+        let refused = Submitted::Refused {
+            frame: FRAME,
+            until: UNTIL,
+            refusal: view::host::Error::new("unauthorized", why),
+        };
+        ends_as(&mut cx, refused);
+        let (note, open) = shown(&mut cx, &pages);
+        assert_eq!(open, None);
+        assert!(note.is_some_and(|note| note.contains(why)));
+        assert!(lists_the_pages(&cx), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_page_whose_maker_went_back_while_it_was_made_opens_over_nothing() {
+    let (mut cx, pages) = opened_by_the_app_for_a_new_page(true);
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(lists_the_pages(&cx), "{:?}", cx.texts());
+    ends_as(&mut cx, landed());
+    assert_eq!(shown(&mut cx, &pages), (None, None));
+    assert!(lists_the_pages(&cx), "{:?}", cx.texts());
+}
+
 #[test]
 fn a_page_just_made_has_the_keys_in_its_empty_title_and_enter_goes_on_under_it() {
     let (mut cx, _pages) = new_page(Access::OPEN, ADA);

@@ -4,7 +4,7 @@ use super::{answer, booted, change_screen, configure, focused, opened, opened_as
 use crate::api::Ask;
 use crate::state::ChangeTab;
 use crate::words;
-use forge::{ChangeState, CheckState, CommitStatus, Principal, Query, Reply};
+use forge::{ChangeState, CheckState, CommitStatus, Principal, Query, Reply, Revision};
 use view::host::Error;
 use view::methods::{ClipboardWrite, LinkPlace, Query as Asked};
 use view::testing::TestAppContext;
@@ -572,6 +572,55 @@ fn a_change_whose_author_is_not_named_yet_says_its_branches_alone() {
     let ends = words::wanted(summary, "");
     assert!(!ends.contains('·'), "{ends}");
     assert_eq!(words::wanted(summary, "ada"), format!("{ends} · ada"));
+}
+
+fn times_it_says_how_they_compare(cx: &TestAppContext) -> usize {
+    let two = Query::Compare {
+        repo: "project".into(),
+        from: Revision::Ref(b"refs/heads/clean".to_vec()),
+        into: Revision::Ref(b"refs/heads/main".to_vec()),
+    };
+    let Reply::Compare { comparison, .. } = answer(&two, "default") else {
+        panic!("the fixture compares two branches");
+    };
+    let said = words::compared(&comparison);
+    cx.texts().iter().filter(|text| **text == said).count()
+}
+
+#[test]
+fn compare_opens_a_change_that_says_how_its_branches_stand_with_no_other_press() {
+    const SHAPE: &str = "forge-ref-comparing-new-change";
+    for mut cx in [opened("default").0, repository("default")] {
+        cx.host().handle_or_hold::<Ask>(|query| {
+            let is_answered = !matches!(query, Query::Compare { .. });
+            is_answered.then(|| Ok(answer(&query, "default")))
+        });
+        press(&mut cx, "forge-tab-refs");
+        press(&mut cx, "forge-compare-refs/heads/clean");
+        assert!(is_drawn(&cx, SHAPE), "{:?}", cx.texts());
+        let without = times_it_says_how_they_compare(&cx);
+        cx.host()
+            .handle::<Ask>(|query| Ok(answer(&query, "default")));
+        cx.host().answer_held::<Ask>();
+        cx.run_until_parked();
+        assert!(!is_drawn(&cx, SHAPE), "{:?}", cx.texts());
+        assert_eq!(
+            times_it_says_how_they_compare(&cx),
+            without + 1,
+            "{:?}",
+            cx.texts()
+        );
+    }
+}
+
+#[test]
+fn a_new_change_whose_branches_do_not_compare_says_why() {
+    for mut cx in [opened("default").0, repository("default")] {
+        answers_all_but(&cx, |query| matches!(query, Query::Compare { .. }));
+        press(&mut cx, "forge-tab-refs");
+        press(&mut cx, "forge-compare-refs/heads/clean");
+        assert!(cx.has_text("forge is behind"), "{:?}", cx.texts());
+    }
 }
 
 #[test]

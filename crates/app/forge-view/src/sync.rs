@@ -403,9 +403,7 @@ impl Forge {
         wanted.extend(self.linked_refs_query());
         wanted.extend(self.refs_past_browsed());
         wanted.extend(self.menu_query());
-        if self.touch {
-            wanted.extend(self.form_compare_query());
-        }
+        wanted.extend(self.form_compare_query());
         match self.nav.change {
             Some(n) => wanted.extend(self.change_reads(&repo, n)),
             None => wanted.extend(self.tab_reads(repo)),

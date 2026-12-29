@@ -86,8 +86,8 @@
     "you": "you"
   },
   "no_network_may_word": {
-    "its_manager_renames_suspends_or": "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
-    "its_manager_renames_suspends_or_revokes": "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → Agents."
+    "its_manager_renames_suspends_or": "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
+    "its_manager_renames_suspends_or_revokes": "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → My agents."
   },
   "the_manifest_says": {
     "members": "Members",

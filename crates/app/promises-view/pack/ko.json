@@ -308,8 +308,8 @@
     "불러오는 중"
   ],
   "say_what_should_stay_true": [
-    "Say what should stay true. Once an owner agrees, it is counted, and it opens work by itself when it breaks.",
-    "앞으로도 지켜져야 할 일을 적어 주세요. 소유자가 동의하면 그때부터 세고, 깨지면 저절로 작업이 열립니다."
+    "Say what should stay true. Once an owner agrees, it opens work by itself when it breaks.",
+    "앞으로도 지켜져야 할 일을 적어 주세요. 소유자가 동의하면 그때부터는 깨질 때 저절로 작업이 열립니다."
   ],
   "search_agents": [
     "Search agents",
@@ -336,8 +336,8 @@
     "{since}부터"
   ],
   "stays_true_like": [
-    "A question from outside is answered within a day",
-    "밖에서 온 질문에 하루 안에 답한다"
+    "Every question is answered within a day",
+    "모든 질문에 하루 안에 답한다"
   ],
   "stop_keeping_it": [
     "Stop keeping it",
