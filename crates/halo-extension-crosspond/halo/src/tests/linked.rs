@@ -12,13 +12,13 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond::Crosspond;
 use crosspond_contract::{
     Carrying, CertificateKind, EveryLink, Link, LinkId, Op, Place, Query, Relay, Reply, Status,
-    Taken, Version, older,
+    Taken, Version, Way, older,
 };
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
 use program::{
     Blob, Called, Cause, Error, ExecCtx, Kept, MockChain, MockHost, Origin, Program, QueryCtx,
-    Roles, Scheme, Ticket,
+    Roles, Scheme, Ticket, code,
 };
 
 use crate::wire::{Ask, Frames, Letter, Meta, Told};
@@ -308,6 +308,24 @@ impl Side {
         assert!(held.is_some(), "{} holds no such row", self.name);
     }
 
+    /// As the other end's `meeting` proves it here.
+    fn hears_where_the_other_end_meets(&self, over: LinkId) {
+        let at = "coordinator.example:9100".to_owned();
+        let meeting = halo::Coordinators {
+            list: vec![halo::Coordinator {
+                key: vec![9; 32],
+                at,
+            }],
+            ..halo::Coordinators::default()
+        };
+        let meets = store::Map::<LinkId, halo::Coordinators>::new("meets/").key(&over);
+        let crosspond = self.chain.host(CROSSPOND);
+        crosspond
+            .borrow_mut()
+            .state
+            .insert(meets, abi::encode(&meeting));
+    }
+
     fn reads_only(&self, known: Version) {
         let letters = Op::Letters {
             link: LINK,
@@ -316,6 +334,14 @@ impl Side {
         };
         let signed = Origin::Signed(self.key.clone());
         self.chain.submit(signed, CROSSPOND, &letters).unwrap();
+    }
+
+    /// Which way the last reason this side's relay gave for a link is stuck.
+    fn stuck(&self, over: LinkId) -> Option<Way> {
+        self.landed.iter().rev().find_map(|op| match op {
+            Op::Stuck { link, way, .. } if *link == over => Some(*way),
+            _ => None,
+        })
     }
 
     fn formats(&self) -> crosspond_contract::Letters {
@@ -639,6 +665,7 @@ struct Rig {
     follows: BTreeMap<(usize, Vec<u8>), BTreeMap<u32, Followed>>,
     silent: BTreeSet<Vec<u8>>,
     cut: BTreeSet<Vec<u8>>,
+    away: BTreeSet<Vec<u8>>,
     pools: BTreeSet<usize>,
     proves_later: BTreeSet<usize>,
     proves_none: BTreeSet<usize>,
@@ -671,6 +698,7 @@ impl Rig {
             follows: BTreeMap::new(),
             silent: BTreeSet::new(),
             cut: BTreeSet::new(),
+            away: BTreeSet::new(),
             pools: BTreeSet::new(),
             proves_later: BTreeSet::new(),
             proves_none: BTreeSet::new(),
@@ -1181,6 +1209,10 @@ impl Rig {
             halo::LaneAsk::Open { lane, to, meta, .. } => {
                 if self.silent.contains(&to) {
                     return None;
+                }
+                if self.away.contains(&to) {
+                    let gone = "its coordinator holds no link to it";
+                    return Some(Err(Error::new(code::AWAY, gone)));
                 }
                 let from = self.runs[at].side;
                 let node = self.runs[at].node.clone();
@@ -1884,11 +1916,46 @@ fn a_link_whose_letters_reach_no_relay_says_so_until_one_is_reached() {
         rig.head(HERE).await;
         let refused = rig.sides[HERE].link(LINK).refused;
         assert!(refused.is_some_and(|why| why.contains("no relay of the linked network")));
+        assert_eq!(rig.sides[HERE].stuck(LINK), Some(Way::Writing));
         assert!(rig.failed.is_empty(), "{:?}", rig.failed);
         rig.sides[THERE].key = there;
         rig.rounds(4).await;
         assert_eq!(rig.sides[HERE].link(LINK).refused, None);
         assert_eq!(rig.sides[THERE].posts(), ["to nobody yet"]);
+    });
+}
+
+#[test]
+fn a_network_is_away_only_where_one_it_meets_at_says_so_of_each_of_its_relays() {
+    Clocked::default().start(|context| async move {
+        const FAR: usize = 2;
+        let mut rig = Rig::linked(&context).await;
+        rig.found(&context, "far", 3).await;
+        let over = rig.link(HERE, FAR, LINK);
+        assert_eq!(rig.link(FAR, HERE, over), LINK);
+        assert_ne!(over, LINK, "each end has a number of its own for the link");
+        rig.rounds(3).await;
+        let (here, far) = (rig.sides[HERE].key.clone(), rig.sides[FAR].key.clone());
+        rig.away.insert(far);
+        rig.sides[HERE].post(over, "to nobody yet");
+        rig.beats(3).await;
+        let unknown = "it named no coordinator, so none would know of it";
+        assert_eq!(rig.sides[HERE].stuck(over), Some(Way::Writing), "{unknown}");
+        rig.sides[HERE].hears_where_the_other_end_meets(over);
+        rig.round().await;
+        rig.beats(6).await;
+        assert_eq!(rig.sides[HERE].stuck(over), Some(Way::Away));
+        rig.away.clear();
+        rig.cut.insert(here);
+        rig.round().await;
+        rig.beats(6).await;
+        let on = "it is back on, and this end does not get through to it";
+        assert_eq!(rig.sides[HERE].stuck(over), Some(Way::Writing), "{on}");
+        rig.cut.clear();
+        rig.round().await;
+        rig.beats(6).await;
+        assert_eq!(rig.sides[FAR].posts(), ["to nobody yet"]);
+        assert_eq!(rig.sides[HERE].link(over).refused, None);
     });
 }
 
@@ -1924,6 +1991,7 @@ fn a_letter_cut_while_it_is_written_gives_its_reason_until_one_is_written_whole(
         rig.beats(2).await;
         let refused = rig.sides[HERE].link(LINK).refused;
         assert!(refused.is_some_and(|why| why.contains("the stream broke")));
+        assert_eq!(rig.sides[HERE].stuck(LINK), Some(Way::Writing));
         rig.breaks.clear();
         rig.round().await;
         assert_eq!(rig.sides[THERE].posts(), [long]);

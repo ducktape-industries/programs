@@ -1,5 +1,5 @@
 //! What crosspond announces at the subscriptions role: each link once, as its other end is known, and
-//! each packet as it is sent and as it is over.
+//! each packet as it is sent, while the network it is for is away, and as it is over.
 use subscriptions_contract::{Announced, ROLE};
 
 use super::*;
@@ -72,8 +72,26 @@ fn heard_of_packets(chain: &MockChain) -> Vec<(String, String, bool)> {
     let told: Vec<Announced> = chain.query(LISTENER, &()).unwrap();
     let of_packets = told.into_iter().filter(|said| said.kind != LINKED_KIND);
     of_packets
-        .map(|mut said| (said.addresses.remove(0), said.kind, said.closed))
+        .flat_map(|said| {
+            let at = said.addresses.into_iter();
+            at.map(move |at| (at, said.kind.clone(), said.closed))
+        })
         .collect()
+}
+
+fn said(seq: u64, kind: &str, closed: bool) -> (String, String, bool) {
+    let address = format!("{PROGRAM}/sent/{LINK}/{seq}");
+    (address, kind.to_owned(), closed)
+}
+
+fn send(chain: &MockChain, text: &str) {
+    let send = Op::Send {
+        to: LINK,
+        port: PORT.into(),
+        op: abi::encode(&Note::Post(text.into())),
+        deadline: None,
+    };
+    submit(chain, USER, &send).unwrap();
 }
 
 #[test]
@@ -82,18 +100,8 @@ fn a_packet_is_announced_as_it_is_sent_and_again_as_it_is_answered_or_its_link_c
     chain.seat::<Listener>(LISTENER);
     open(&chain, &[1, 2, 3, 4]);
     for text in ["one", "two", "three"] {
-        let send = Op::Send {
-            to: LINK,
-            port: PORT.into(),
-            op: abi::encode(&Note::Post(text.into())),
-            deadline: None,
-        };
-        submit(&chain, USER, &send).unwrap();
+        send(&chain, text);
     }
-    let said = |seq: u64, kind: &str, closed: bool| {
-        let address = format!("{PROGRAM}/sent/{LINK}/{seq}");
-        (address, kind.to_owned(), closed)
-    };
     let sent = [1, 2, 3].map(|seq| said(seq, "asked", false));
     assert_eq!(heard_of_packets(&chain), sent);
 
@@ -115,4 +123,56 @@ fn a_packet_is_announced_as_it_is_sent_and_again_as_it_is_answered_or_its_link_c
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     let last = heard_of_packets(&chain).pop();
     assert_eq!(last, Some(said(3, "errored", true)));
+}
+
+#[test]
+fn a_packet_is_said_once_to_wait_while_every_halo_here_finds_the_other_network_away() {
+    const HALOS: [u8; 2] = [0x0e, 0x0f];
+    let mut chain = chain_with(MockHost::roles_and(roles(), ROLE, LISTENER));
+    chain.seat::<Listener>(LISTENER);
+    open(&chain, &[1, 2, 3, 4]);
+    for halo in HALOS {
+        rig::place(&chain, &[halo; 32]);
+    }
+    name(&chain, &HALOS);
+    let stuck = |halo: u8, way: Way, why: Option<&str>| {
+        let why = why.map(str::to_owned);
+        let op = Op::Stuck {
+            link: LINK,
+            way,
+            why,
+        };
+        submit(&chain, &[halo; 32], &op).unwrap();
+    };
+    let mut told = 0;
+    let mut hears = |new: &[(String, String, bool)], why: &str| {
+        let heard = heard_of_packets(&chain).split_off(told);
+        assert_eq!(heard, new, "{why}");
+        told += heard.len();
+    };
+    let [asked, away] = ["asked", "away"].map(|kind| move |seq: u64| said(seq, kind, false));
+
+    send(&chain, "one");
+    send(&chain, "two");
+    hears(&[asked(1), asked(2)], "each is sent");
+    stuck(HALOS[0], Way::Away, Some("each relay is away"));
+    hears(&[], "the other halo has not said so");
+    stuck(HALOS[1], Way::Writing, Some("the stream broke"));
+    hears(&[], "the other halo found somebody there");
+    stuck(HALOS[1], Way::Away, Some("each relay is away"));
+    hears(&[away(1), away(2)], "every halo says so");
+    send(&chain, "three");
+    hears(&[asked(3), away(3)], "one sent meanwhile waits too");
+    stuck(HALOS[0], Way::Away, Some("its relay is away"));
+    hears(&[], "each is said to wait once");
+    stuck(HALOS[1], Way::Writing, None);
+    send(&chain, "four");
+    hears(&[asked(4)], "a halo writes over the link again");
+    stuck(HALOS[1], Way::Away, Some("each relay is away"));
+    hears(&[away(4)], "only what was sent since is new");
+    stuck(HALOS[1], Way::Writing, None);
+    send(&chain, "five");
+    hears(&[asked(5)], "the other halo writes over the link");
+    name(&chain, &HALOS[..1]);
+    hears(&[away(5)], "the halo that had not said so speaks no more");
 }

@@ -83,7 +83,7 @@ pub(crate) enum Went {
 fn waits_on_the_other_end(went: &Result<Went, Failed>) -> bool {
     matches!(
         went,
-        Ok(Went::Told | Went::Waits(_)) | Err(Failed::Theirs(_))
+        Ok(Went::Told | Went::Waits(_)) | Err(Failed::Theirs(_) | Failed::Away(_))
     )
 }
 
@@ -113,6 +113,10 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
         Ok(Went::Nowhere | Went::Told | Went::Ended) => (Ok(()), None),
         Err(Failed::Ours(error) | Failed::Theirs(error)) => {
             let kept = stuck(ctx, link, Way::Writing, Some(error.message)).await;
+            (kept, None)
+        }
+        Err(Failed::Away(error)) => {
+            let kept = stuck(ctx, link, Way::Away, Some(error.message)).await;
             (kept, None)
         }
     };
@@ -149,8 +153,10 @@ pub(crate) async fn stuck(
     let crosspond = hosted::crosspond(ctx)?;
     let node = hosted::placement(ctx).await?.node;
     let kept = placed::stuck(ctx, &crosspond, link, way, &node)?;
-    let known = reason(kept.as_deref()) == reason(why.as_deref());
-    let waits = way == Way::Writing && why.is_some();
+    let is_away = placed::is_away(ctx, &crosspond, link, &node)?;
+    let is_of_this_way = way == Way::Reading || is_away == (way == Way::Away);
+    let known = is_of_this_way && reason(kept.as_deref()) == reason(why.as_deref());
+    let waits = way != Way::Reading && why.is_some();
     if known && (!waits || placed::looked_at_again(ctx, &crosspond, link)?) {
         return Ok(());
     }
@@ -333,7 +339,7 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
         network,
         peer: link,
     };
-    let Some(mut there) = reach(ctx, &pairing, relays).await? else {
+    let Some(mut there) = reach(ctx, link, &pairing, relays).await? else {
         let unnamed = "the linked network names no relay, and pairing opens a stream to one";
         return Err(program::wrong_state(unnamed).into());
     };
@@ -725,30 +731,42 @@ pub(crate) async fn acks(
     })
 }
 
+/// A stream to the first relay that takes one. Where none does, the other network is away if the halo
+/// says so of each. The halo has it from coordinators, which know only who meets others at one, so its
+/// word counts for a network that named where it does.
 pub(crate) async fn reach(
     ctx: &Ctx,
+    link: LinkId,
     meta: &Meta,
     relays: &[Relay],
-) -> Result<Option<Stream>, Theirs> {
+) -> Result<Option<Stream>, Failed> {
     if relays.is_empty() {
         return Ok(None);
     }
     let meta = abi::encode(meta);
     let mut unreached = Vec::new();
+    let mut every_one_is_away = true;
     for relay in relays {
         let abi::role::halo::KeptPeer { key, at } = kept(relay);
         match hosted::open(ctx, &key, at.as_deref(), &meta).await {
             Ok(stream) => return Ok(Some(Stream::new(stream))),
             Err(error) => {
+                every_one_is_away &= error.code == code::AWAY;
                 let reached_by = at.unwrap_or_else(|| "a punch".to_owned());
                 unreached.push(format!("{reached_by}: {}", error.message));
             }
         }
     }
-    Err(Theirs(program::wrong_state(format!(
+    let why = program::wrong_state(format!(
         "no relay of the linked network was reached: {}",
         unreached.join("; ")
-    ))))
+    ));
+    let meeting = placed::meets(ctx, &hosted::crosspond(ctx)?, link)?;
+    let meets_others = meeting.is_some_and(|meeting| !meeting.list.is_empty());
+    Err(match every_one_is_away && meets_others {
+        true => Failed::Away(why),
+        false => Failed::Theirs(why),
+    })
 }
 
 pub(crate) async fn prove(ctx: &Ctx, mut rows: Vec<Sought>) -> Result<Proof, Error> {

@@ -6710,6 +6710,14 @@
                 "String"
               ],
               [
+                "away/",
+                "()"
+              ],
+              [
+                "said-away/",
+                "u64"
+              ],
+              [
                 "sent/",
                 "()"
               ],
@@ -7325,8 +7333,21 @@
               1,
               "Reading",
               "Way__Reading"
+            ],
+            [
+              2,
+              "Away",
+              "Way__Away"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Way__Away",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

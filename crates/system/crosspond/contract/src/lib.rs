@@ -265,13 +265,15 @@ pub enum StandingRow {
     } = 2,
 }
 
-/// Which of a link's letters did not get through: those this end writes or those it reads.
+/// Which of a link's letters did not get through: those this end writes, for a reason of either end or
+/// because every computer of the other end is away, or those it reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Way {
     Writing = 0,
     Reading = 1,
+    Away = 2,
 }
 
 /// One blob this network asked a linked network for: the link, the protocol role whose offer it
@@ -743,6 +745,9 @@ pub enum Tried {
 
 /// The kind of what crosspond announces at the subscriptions role once a link's other end is known.
 pub const LINKED_KIND: &str = "linked";
+
+/// Announced at a packet that waits because every computer of the other network is away.
+pub const AWAY_KIND: &str = "away";
 
 /// What that announcement says: the link packets go over from now on, and the network it leads to.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

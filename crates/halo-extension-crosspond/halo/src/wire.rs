@@ -256,10 +256,12 @@ impl Frames {
 #[derive(Debug)]
 pub struct Theirs(pub Error);
 
-/// Why something between the two ends did not come about, by which of them can put it right.
+/// Why something between the two ends did not come about, by which of them can put it right. `Away`
+/// is the other end's too: each of its computers is off or cut off, so none said anything.
 pub enum Failed {
     Ours(Error),
     Theirs(Error),
+    Away(Error),
 }
 
 impl From<Theirs> for Error {
@@ -283,7 +285,7 @@ impl From<Theirs> for Failed {
 impl From<Failed> for Error {
     fn from(failed: Failed) -> Error {
         match failed {
-            Failed::Ours(error) | Failed::Theirs(error) => error,
+            Failed::Ours(error) | Failed::Theirs(error) | Failed::Away(error) => error,
         }
     }
 }

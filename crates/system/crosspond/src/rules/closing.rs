@@ -9,9 +9,9 @@ use super::{
     carriage, link, note_open_links, open_link, over, put_link, reaching, steward, tell, unowed,
 };
 use crate::state::{
-    AGAIN, ASKED, AWAITED, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED, OUTBOX,
-    PORTS, RECORDING, REPEATED, STOOD, UNTOLD, UNWRITTEN, WATCHES, WRITTEN, WRITTEN_AT, WROTE,
-    written_now,
+    AGAIN, ASKED, AWAITED, AWAY, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED,
+    OUTBOX, PORTS, RECORDING, REPEATED, SAID_AWAY, STOOD, UNTOLD, UNWRITTEN, WATCHES, WRITTEN,
+    WRITTEN_AT, WROTE, written_now,
 };
 use crate::{LinkId, MAX_PAGE, Op, Status};
 
@@ -30,6 +30,11 @@ pub(super) fn closed_there(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
         said_closed(ctx, id);
         return shut(ctx, id, row);
     }
+    tells_no_more(ctx, id)
+}
+
+/// The other end closed too, or it is gone for good and no relay of it is named to tell.
+pub(super) fn tells_no_more(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     UNTOLD.remove(ctx, &id);
     forget_letters(ctx, id)
 }
@@ -64,7 +69,9 @@ fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     }
     for (key, _) in UNWRITTEN.scan(ctx, UNWRITTEN.prefix_of(&id))? {
         UNWRITTEN.remove(ctx, &key);
+        AWAY.remove(ctx, &key);
     }
+    SAID_AWAY.remove(ctx, &id);
     AGAIN.remove(ctx, &id);
     Ok(())
 }

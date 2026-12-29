@@ -44,3 +44,5 @@ and no letter carries: a link whose ends both know only `009` loses nothing by i
 both know only `010` loses nothing by it.
 `012` is `011` with `Op::CloseAll`, which a network runs only for itself: a link whose ends both know
 only `011` loses nothing by it.
+`013` is `012` with `Way::Away` in `Op::Stuck`, which a network runs only for itself: a link whose
+ends both know only `012` loses nothing by it.

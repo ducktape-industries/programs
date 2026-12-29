@@ -3,7 +3,10 @@
 //! blobs a protocol role's program offers or asks for over a link, each request claimed by one halo
 //! here and ended Received, Failed or Cancelled: the row goes once the program that asked takes the
 //! news, or cancels it. Beside them, what this network's halos keep of the letters they write and
-//! read: the letter written last, the newest format they read and why a way is stuck.
+//! read: the letter written last, the newest format they read and why a way is stuck. While all of
+//! them find the other network's computers away, each packet that waits is said to, once.
+use std::collections::BTreeSet;
+
 use ::program::{
     Error, ExecCtx, Origin, Outcome, ProgramId, QueryCtx, Reply as Wanted, code, invalid,
     not_found, stale, unauthorized, wrong_state,
@@ -13,16 +16,16 @@ use awaits_contract::WorkEnd;
 
 use super::ends::{Work, ends, starts};
 use super::{again, not_yet, open_link, open_or_untold, peer_of};
-use crate::hosts;
 use crate::queries::{every_link, fills, open_to_every_link, speaking};
 use crate::state::{
-    ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, EVERY_LINK, FORMATS, HEARD, HEARING, Heard, JOINED,
-    NEXT_CARRIAGE, OFFERS, PORTS, REPEATED, SAID, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED,
-    UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
+    ASKED, ASKED_WHOLE, AWAY, CARRIAGES, CLAIMS, EVERY_LINK, FORMATS, HALOS, HEARD, HEARING, Heard,
+    JOINED, NEXT_CARRIAGE, OFFERS, OUTBOX, PORTS, REPEATED, SAID, SAID_AWAY, SPOKE, SPOKEN, STUCK,
+    TELLING, UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
     Carriage, Carried, Carrying, EveryLink, LinkId, Relay, Stood, Version, Way, is_protocol_role,
 };
+use crate::{announced, hosts};
 use abi::BlobId;
 
 pub(super) fn protocol_role(role: &str) -> Result<(), Error> {
@@ -94,14 +97,54 @@ pub(crate) fn stuck(
     let halo = our_halo(ctx)?;
     super::link(ctx, link)?;
     match (way, why) {
-        (Way::Writing, Some(why)) => {
+        (Way::Writing | Way::Away, Some(why)) => {
             open_or_untold(ctx, link)?;
-            UNWRITTEN.put(ctx, &(link, halo), &why);
+            let key = (link, halo);
+            UNWRITTEN.put(ctx, &key, &why);
+            match way {
+                Way::Away => AWAY.insert(ctx, &key),
+                Way::Writing | Way::Reading => AWAY.remove(ctx, &key),
+            }
+            say_away(ctx, link)?;
             again::wait(ctx, link)?;
         }
-        (Way::Writing, None) => UNWRITTEN.remove(ctx, &(link, halo)),
+        (Way::Writing | Way::Away, None) => {
+            let key = (link, halo);
+            UNWRITTEN.remove(ctx, &key);
+            AWAY.remove(ctx, &key);
+        }
         (Way::Reading, Some(why)) => STUCK.put(ctx, &(link, way as u8), &why),
         (Way::Reading, None) => STUCK.remove(ctx, &(link, way as u8)),
+    }
+    Ok(())
+}
+
+fn is_away(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+    let speaking = HALOS.get(ctx)?.unwrap_or_default();
+    let mut tried = speaking.iter().map(|halo| (link, halo.key.clone()));
+    Ok(!speaking.is_empty() && tried.all(|key| AWAY.has(ctx, &key)))
+}
+
+/// As a halo that had not found a link's other end away speaks for this network no more, the ones left
+/// may all have.
+pub(super) fn say_each_away(ctx: &ExecCtx) -> Result<(), Error> {
+    let found = AWAY.all(ctx)?;
+    let links: BTreeSet<LinkId> = found.into_iter().map(|(link, _)| link).collect();
+    links.into_iter().try_for_each(|link| say_away(ctx, link))
+}
+
+pub(super) fn say_away(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    let says = is_away(ctx, link)? && !super::link(ctx, link)?.closed;
+    if !says {
+        return Ok(());
+    }
+    let said = SAID_AWAY.get(ctx, &link)?.unwrap_or(0);
+    let unsaid = OUTBOX.prefix_of(&link).after(OUTBOX.key(&(link, said)));
+    let owed = OUTBOX.scan(ctx, unsaid)?;
+    let waiting: Vec<u64> = owed.into_iter().map(|((_, seq), _)| seq).collect();
+    if let Some(last) = waiting.last() {
+        SAID_AWAY.put(ctx, &link, last);
+        announced::away(ctx, link, &waiting);
     }
     Ok(())
 }
@@ -184,7 +227,7 @@ fn taken_from_every_link(ctx: &ExecCtx, role: &str) -> Result<(), Error> {
 }
 
 pub(super) fn paired(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
-    crate::announced::linked(ctx, link, open_link(ctx, link)?.network);
+    announced::linked(ctx, link, open_link(ctx, link)?.network);
     for (_, open) in open_to_every_link(ctx)? {
         tell_of_links(ctx, &open, Some(link));
     }

@@ -225,9 +225,15 @@ pub fn stuck(
     halo: &[u8],
 ) -> Result<Option<String>, Error> {
     match way {
-        crate::Way::Writing => crate::state::UNWRITTEN.row_of(ctx, program, &(link, halo.to_vec())),
+        crate::Way::Writing | crate::Way::Away => {
+            crate::state::UNWRITTEN.row_of(ctx, program, &(link, halo.to_vec()))
+        }
         crate::Way::Reading => crate::state::STUCK.row_of(ctx, program, &(link, way as u8)),
     }
+}
+
+pub fn is_away(ctx: &QueryCtx, program: &str, link: LinkId, halo: &[u8]) -> Result<bool, Error> {
+    crate::state::AWAY.row_of(ctx, program, &(link, halo.to_vec()))
 }
 
 pub fn formats_told(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Version>, Error> {

@@ -477,6 +477,7 @@ mod tests {
             (code::INVALID_INPUT, r::INVALID_INPUT),
             (code::CAPACITY, r::CAPACITY),
             (code::NOT_YET, r::NOT_YET),
+            (code::AWAY, r::AWAY),
             (code::EXHAUSTED, r::EXHAUSTED),
             (code::UNAUTHORIZED, r::UNAUTHORIZED),
             (code::UNSUPPORTED, r::UNSUPPORTED),

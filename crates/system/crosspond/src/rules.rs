@@ -624,13 +624,17 @@ fn unowed(ctx: &ExecCtx, key: &(LinkId, u64)) {
 
 pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<(), Error> {
     steward(ctx)?;
-    link(ctx, id)?;
+    let closed = link(ctx, id)?.closed;
     let relays = named(relays)?;
-    match relays.is_empty() {
-        true => RELAYS.remove(ctx, &id),
-        false => RELAYS.put(ctx, &id, &relays),
+    if !relays.is_empty() {
+        RELAYS.put(ctx, &id, &relays);
+        return Ok(());
     }
-    Ok(())
+    RELAYS.remove(ctx, &id);
+    match closed {
+        true => closing::tells_no_more(ctx, id),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn halos(ctx: &ExecCtx, halos: Vec<Relay>) -> Result<(), Error> {
@@ -655,7 +659,7 @@ fn hosted(ctx: &ExecCtx) -> Result<(), Error> {
     carriage::left(ctx, &before, &speaking)?;
     HALOS.put(ctx, &speaking);
     standing::moved(ctx);
-    Ok(())
+    carriage::say_each_away(ctx)
 }
 
 pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result<(), Error> {
@@ -866,6 +870,7 @@ async fn commit(
         )
     })?;
     put_link(ctx, to, &row)?;
+    carriage::say_away(ctx, to)?;
     Ok(seq)
 }
 

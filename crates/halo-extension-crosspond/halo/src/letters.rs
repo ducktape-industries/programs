@@ -60,7 +60,7 @@ pub(crate) async fn deliver(
         return Ok(Went::Told);
     }
     let opening = Opening {
-        link: peer,
+        peer,
         collects: false,
         version,
         takes_letters: opens_with_letters(ctx, link, &version)?,
@@ -96,9 +96,9 @@ async fn write(
         name_ours(ctx, link).await?;
     }
     let mut unsaid = std::mem::take(&mut letters.unsaid);
-    let told = letters.told(ctx, opening.link, theirs).await?;
+    let told = letters.told(ctx, opening.peer, theirs).await?;
     let told = spelt(&opening.version, told, &mut unsaid);
-    let posted = Posted::open(ctx, opening, relays, &told).await?;
+    let posted = Posted::open(ctx, link, opening, relays, &told).await?;
     posted.finish(ctx).await?;
     Ok(unsaid)
 }
@@ -233,9 +233,9 @@ async fn untaken(ctx: &Ctx, link: LinkId, sent: Vec<Op>) -> Result<Option<String
     Ok(None)
 }
 
-async fn reached(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Failed> {
+async fn reached(ctx: &Ctx, link: LinkId, meta: &Meta, relays: &[Relay]) -> Result<Stream, Failed> {
     let unnamed = || program::wrong_state("the linked network names no relay to write to");
-    let stream = reach(ctx, meta, relays).await?;
+    let stream = reach(ctx, link, meta, relays).await?;
     Ok(stream.ok_or_else(unnamed)?)
 }
 
@@ -272,14 +272,14 @@ pub(crate) async fn closing(
         return Ok(Went::Nowhere);
     }
     let opening = Opening {
-        link: peer,
+        peer,
         collects: true,
         version,
         takes_letters: opens_with_letters(ctx, link, &version)?,
     };
     let mut unsaid = Vec::new();
     let letters = spelt(&version, letters, &mut unsaid);
-    let mut posted = Posted::open(ctx, opening, relays, &letters).await?;
+    let mut posted = Posted::open(ctx, link, opening, relays, &letters).await?;
     posted.finish(ctx).await?;
     let wrote = Op::Wrote {
         link,
@@ -589,7 +589,7 @@ async fn shows_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error
         collects: false,
         version: chosen(ctx, link)?.map_err(program::wrong_state)?,
     };
-    let shown = reached(ctx, &meta, &relays_of(ctx, link)?).await?;
+    let shown = reached(ctx, link, &meta, &relays_of(ctx, link)?).await?;
     Ok(shown.said(ctx).await?)
 }
 
@@ -630,7 +630,7 @@ async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Failed> {
         link: peer,
         known: VERSIONS.to_vec(),
     };
-    match reach(ctx, &meta, &relays_of(ctx, link)?).await? {
+    match reach(ctx, link, &meta, &relays_of(ctx, link)?).await? {
         Some(back) => Ok(back.said(ctx).await?),
         None => Ok(()),
     }
@@ -731,13 +731,13 @@ async fn respond(
         return Ok(unsaid);
     }
     let opening = Opening {
-        link: peer,
+        peer,
         collects: false,
         version: message.version,
         takes_letters,
     };
     let relays = relays_of(ctx, message.link)?;
-    let posted = Posted::open(ctx, opening, &relays, &letters).await?;
+    let posted = Posted::open(ctx, message.link, opening, &relays, &letters).await?;
     posted.finish(ctx).await?;
     Ok(unsaid)
 }
@@ -880,8 +880,9 @@ async fn recorded(
     Ok(letters)
 }
 
+/// `peer` is the link's number at the other end, which a letter names it by; ours goes beside it.
 struct Opening {
-    link: LinkId,
+    peer: LinkId,
     collects: bool,
     version: Version,
     takes_letters: bool,
@@ -896,29 +897,30 @@ struct Posted<'a> {
 impl<'a> Posted<'a> {
     async fn open(
         ctx: &Ctx,
+        link: LinkId,
         opening: Opening,
         relays: &[Relay],
         letters: &'a [Letter],
     ) -> Result<Posted<'a>, Failed> {
         let Opening {
-            link,
+            peer,
             collects,
             version,
             takes_letters,
         } = opening;
         let carried: Vec<&Letter> = letters.iter().collect();
         let (meta, rest) = match takes_letters {
-            true => wire::opening(link, collects, version, &carried),
+            true => wire::opening(peer, collects, version, &carried),
             false => {
                 let meta = Meta::Message {
-                    link,
+                    link: peer,
                     collects,
                     version,
                 };
                 (meta, carried)
             }
         };
-        let stream = reached(ctx, &meta, relays).await?;
+        let stream = reached(ctx, link, &meta, relays).await?;
         Ok(Posted {
             stream,
             collects,

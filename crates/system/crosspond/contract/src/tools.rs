@@ -601,10 +601,10 @@ impl Described for Ops {
             ),
             op(
                 "Stuck",
-                "Relay work, only for a computer that carries this network's links (Hosts): say why a link's letters do not get through, which Link then answers in refused, or null once one did.",
+                "Relay work, only for a computer that carries this network's links (Hosts): say why a link's letters do not get through, which Link then answers in refused, or null once one did. way is away where the other network's computers are off or cut off, as the coordinator they meet at says, and not where one is on and only not reached: while every computer that carries the links says so, each packet that waits is announced once as away at its address, sent/<link>/<seq>.",
                 Op::Stuck {
                     link: LINK,
-                    way: Way::Writing,
+                    way: Way::Away,
                     why: Some("no relay of the linked network answers: wss://halo.example".into()),
                 },
             ),

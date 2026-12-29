@@ -283,4 +283,19 @@ fn a_link_closed_here_is_untold_until_its_other_end_proves_it_closed() {
     };
     submit(&chain, STRANGER, &there_too).unwrap();
     assert_eq!(untold(&chain, None, None), (vec![second], None));
+    spoken_for(&chain);
+    let unreached = Op::Stuck {
+        link: second,
+        way: Way::Writing,
+        why: Some("no relay was reached".into()),
+    };
+    submit(&chain, &[0x0f; 32], &unreached).unwrap();
+    assert!(link_of(&chain, second).unwrap().refused.is_some());
+    let nobody_left = Op::Relays {
+        link: second,
+        relays: Vec::new(),
+    };
+    vote(&chain, &nobody_left).unwrap();
+    assert_eq!(untold(&chain, None, None), (Vec::new(), None));
+    assert_eq!(link_of(&chain, second).unwrap().refused, None);
 }
