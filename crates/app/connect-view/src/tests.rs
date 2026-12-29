@@ -157,7 +157,7 @@ fn stated() -> Option<Vec<u8>> {
 
 fn valset_answers(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>>>) {
     use valset_contract::{
-        Contract as Valset, Decision, Op, PageResponse, Query, Reply, Voted, Waiting,
+        Contract as Valset, Decision, Later, Op, PageResponse, Query, Reply, Voted, Waiting,
     };
     let (votes, needed) = (scene.votes, scene.voters);
     let pending = Rc::new(RefCell::new(Vec::new()));
@@ -194,6 +194,7 @@ fn valset_answers(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>
             _ => taken.borrow_mut().push(Open::from(Waiting {
                 motion: motion.into(),
                 voters: vec![vec![9; 32]],
+                from: Later(None),
             })),
         }
         Ok(applied(Vec::new()))

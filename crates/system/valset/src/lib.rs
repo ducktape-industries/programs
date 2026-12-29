@@ -6,6 +6,7 @@ mod announced;
 mod asked;
 mod by_trait;
 mod entrusted;
+mod followed;
 mod kept;
 mod links;
 mod notices;
@@ -95,6 +96,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::CastRefused { motion, .. } => voted("Ask the voters of", motion),
         Op::TellPassed { .. } => ("Tell what a vote left out".into(), vec![]),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
+        Op::EpochOpened => ("Carry out what waited for this epoch".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),
         Op::CarryOn => ("Move valset's older rows on by a page".into(), vec![]),
     };

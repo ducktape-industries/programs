@@ -90,7 +90,11 @@ program, a user's account and a revoked one are refused.
 `Validators` and `Members` at tags 0 and 1 and `QueryPolicy` at tag 6;
 init with the role's `Genesis` seats exactly its validators, each a member
 at its address, and `QueryPolicy` answers its `queries`, whichever of the three it is; every key is 32 bytes and every validator a member;
-seating and unseating (the fixture's `seat`/`unseat`) change the answers.
+seating and unseating (the fixture's `seat`/`unseat`) change the answers;
+however many seats change in one epoch, a phone or a linked network that
+goes by its validators can take the ones answered after from them
+(`valset_contract::follows`), whether the program refuses what would
+break that or does it later.
 
 **programs**: `Query::At` and `Reply::Programs` are the program's at tag
 0, and `Query::Hooks` and `Reply::Hooks` at tag 5;

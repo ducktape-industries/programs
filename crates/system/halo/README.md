@@ -72,7 +72,7 @@ Nothing runs on it yet, whichever line it came by. Its page opens as it joins, w
 - **One account off a slot**: `change_terms` where the slot names accounts. Where it works for its owner, `lend_to` takes back whom they lent to, or `place_for` names who may stay.
 - **The network's say on a computer**: `attach` with false. What stands there goes back to answering its owner, and answers whom it did before once you attach it again.
 - **A computer that stops lending itself**: `unlist`. It stays a member of the network if it was one.
-- **A computer that was sold, broke or is no longer wanted**: `take_out`, from any device its owner signs on. It takes the seat of a validator with it and can't be undone for that key.
+- **A computer that was sold, broke or is no longer wanted**: `take_out`, from any device its owner signs on. It takes the seat of a validator with it and can't be undone for that key. A validator that would go a moment after others changed is refused with the block to send it again from: leave the computer on until it is out.
 
 ## When a computer is in trouble
 

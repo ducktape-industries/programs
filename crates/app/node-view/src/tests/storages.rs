@@ -917,6 +917,7 @@ fn a_storage_whose_vote_waits_is_shown_gathering_it() {
             op,
         }),
         voters: vec![OTHER.to_vec()],
+        from: valset::Later(None),
     };
     let mut cx = TestAppContext::new();
     node(&mut cx);

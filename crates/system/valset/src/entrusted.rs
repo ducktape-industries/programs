@@ -96,7 +96,7 @@ pub(crate) fn any_for(ctx: &QueryCtx, motion: &Motion, by: AccountNumber) -> Res
 fn wants_votes(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
     let record = abi::encode(motion);
     let is_open = is_asked(ctx, &record) || VOTES.has(ctx, &record);
-    Ok(is_open && !seating::waits_for_a_word(ctx, motion)?)
+    Ok(is_open && seating::waits_for(ctx, motion)?.is_none())
 }
 
 pub(crate) fn book(ctx: &ExecCtx, motion: &Motion, by: AccountNumber) -> Result<(), Error> {

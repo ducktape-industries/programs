@@ -118,6 +118,7 @@ pub async fn read(host: &Host, id: &str) -> Result<Option<Passed>, Error> {
         id: id.to_owned(),
         motion: kept.motion.bytes().to_vec(),
         voters: Vec::new(),
+        from: None,
         request: None,
         unasked: Vec::new(),
         approval: None,

@@ -17,9 +17,10 @@ use crate::notices::{carried_out, proposed, stops, tell_apart, voters_of};
 use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
+use crate::seating::{self, WaitsFor};
 use crate::stands::{Stands, stands, stands_whole};
 use crate::together::{RULES, code_brought, takes_the_place_of, things};
-use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part, seating};
+use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part};
 
 pub(crate) const ASKED: Map<Vec<u8>, Asked> = Map::new("asked/");
 /// Every motion people are asked for, under each thing it changes (`things`).
@@ -58,10 +59,18 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     let by = ctx.sender_account()?;
     ctx.env().role(abi::role::APPROVALS)?;
     let stands = stands_whole(ctx, &motion)?;
-    if seating::waits_for_a_word(ctx, &motion)? {
-        return Err(wrong_state(
-            "nobody is left to ask: the votes are in, and the computer becomes a validator once it is on and has caught up",
-        ));
+    if let Some(waits_for) = seating::waits_for(ctx, &motion)? {
+        let then = match waits_for {
+            WaitsFor::ItsComputer => {
+                "the computer becomes a validator once it is on and has caught up".to_owned()
+            }
+            WaitsFor::Epoch(block) => format!(
+                "it is done by itself from block {block} on, once an earlier change of validators has taken effect"
+            ),
+        };
+        return Err(wrong_state(format!(
+            "nobody is left to ask: the votes are in, and {then}"
+        )));
     }
     match stands {
         Stands::Now | Stands::OnceRun(_) => {}
@@ -271,7 +280,7 @@ fn still_to_vote(
     motion: &Motion,
     declined: &[AccountNumber],
 ) -> Result<Vec<AccountNumber>, Error> {
-    if seating::waits_for_a_word(ctx, motion)? {
+    if seating::waits_for(ctx, motion)?.is_some() {
         return Ok(Vec::new());
     }
     let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();

@@ -7,7 +7,7 @@ use abi::kernel::validators::{LIMITS, Limits};
 use abi::version::Version;
 use program::{Error, MockHost, Program};
 use valset_contract::protocol::Founding;
-use valset_contract::{Genesis, Member, Query, QueryPolicy, Reply};
+use valset_contract::{Genesis, Member, Query, QueryPolicy, Reply, follows};
 
 use crate::{ask, init, same_bytes};
 
@@ -29,6 +29,7 @@ pub fn run(fixture: &impl Fixture) {
     genesis_seats_the_given_set(fixture);
     genesis_sets_the_query_policy(fixture);
     an_update_changes_the_answer(fixture);
+    whoever_goes_by_the_validators_can_follow_a_change_of_them(fixture);
     the_cap_bounds_the_members(fixture);
 }
 
@@ -161,6 +162,24 @@ pub fn an_update_changes_the_answer<F: Fixture>(fixture: &F) {
         [member(2).key, member(3).key],
         "validators: an unseated validator is no longer answered"
     );
+}
+
+/// Whatever is asked in one epoch, whoever goes by the validators that sign it can take the ones answered
+/// after from them. Whether a program refuses what would break that or does it later is its own.
+pub fn whoever_goes_by_the_validators_can_follow_a_change_of_them<F: Fixture>(fixture: &F) {
+    let host = founded_with_two_validators::<F>();
+    let (signed, _) = answers::<F>(&host);
+    fixture
+        .seat(&host, member(3))
+        .unwrap_or_else(|e| panic!("validators: seating a validator: {e:?}"));
+    for leaves in [member(1), member(2)] {
+        let _ = fixture.unseat(&host, &leaves.key);
+        let (validators, _) = answers::<F>(&host);
+        assert!(
+            follows(&signed, &validators),
+            "validators: nobody who goes by {signed:?} can follow the network to {validators:?}"
+        );
+    }
 }
 
 /// Past the cap genesis names, a newcomer is not seated: the third member

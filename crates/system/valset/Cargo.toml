@@ -36,5 +36,7 @@ subscriptions = { path = "../../app/subscriptions" }
 scheduler = { path = "../scheduler" }
 programs = { path = "../programs" }
 halo = { path = "../halo" }
+# what a phone takes the next validators by, for the rule that keeps them within its reach
+light = { workspace = true }
 # who entrusts a vote to whom, kept and judged as it runs
 identity = { path = "../identity" }

@@ -1,5 +1,6 @@
 //! The validators program's interface: its members and queries, its ops and votes.
 pub mod candidates;
+mod followed;
 mod passed;
 pub mod protocol;
 pub mod tools;
@@ -14,6 +15,7 @@ pub use abi::open::{Later, Open};
 use awaits_contract::AwaitedCall;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use candidates::{Candidates, Few};
+pub use followed::{follows, may_be_away};
 pub use passed::{Done, Passed, programs_changed, programs_op, taken_out};
 use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
 use scheduler_contract::RunRefused;
@@ -107,6 +109,10 @@ pub enum Op {
         motion: Motion,
         refused: RunRefused,
     },
+    /// valset's own, booked for the block an epoch opens at, or for the next one where several votes on
+    /// halo's `TakeOut` pass at once: carries out one motion that waited for it (`Waiting::from`) and books
+    /// itself for the one after.
+    EpochOpened,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -452,7 +458,7 @@ pub enum Query {
     #[tool_query(description = "What came of a motion that passed: the block it passed in, and whether the program it went to applied its op (applied), refused it with a code and why (refused), or has yet to answer (sent). A Together answers each, one outcome a part in order. What valset carries out itself is applied as it passes. Null for a motion that never passed as you wrote it.", example = crate::tools::decision)]
     Decision { motion: Motion },
     #[ask(Reply::Waiting { needed: u64, page: PageResponse<Open<Waiting>> })]
-    #[tool_query(description = "The motions that have a vote and wait for more, a page at a time, each with the validators that voted for it, and needed, how many votes pass one. Those nobody has voted for yet are in Asked. Each stands in its own bytes, so a reader passes over a kind it does not know. A page can be empty and still have a next. height is the block it was read at, which VoteSince takes.", example = crate::tools::waiting)]
+    #[tool_query(description = "The motions that have a vote and wait for more, a page at a time, each with the validators that voted for it, and needed, how many votes pass one. One that has as many waits for no vote more: a Promote for its computer to say that it is on and has caught up, or, where from holds a block, any change of validators for the epoch that opens there, since too many seats changed in this one already. Those nobody has voted for yet are in Asked. Each stands in its own bytes, so a reader passes over a kind it does not know. A page can be empty and still have a next. height is the block it was read at, which VoteSince takes.", example = crate::tools::waiting)]
     Waiting { page: PageRequest },
     #[ask(Reply::Limits { now: Option<Limits>, next: Option<NextLimits> })]
     #[tool_query(description = "What the network lets one op and one block use up: now, the fuel of one frame, the memory_bytes of one run and the block_fuel of one block, or null for no limits; next, the limits a vote has coming and from, the block they begin at, or null. To change them, Ask for the motion setting.", example = crate::tools::limits)]
@@ -487,7 +493,7 @@ pub enum Query {
     #[tool_query(description = "For whoever is about to wait at a link: what ends that wait, for each path given. web, core and rules always Comes: the next web app, core or newer rules the network takes up. Null for any other. An omitted limit answers one path.", example = crate::tools::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
     #[ask(Reply::Asked(PageResponse<Open<Asked>>))]
-    #[tool_query(description = "What people were asked to vote for (Ask) and has not passed, a page at a time: the motion, who asked with which note, waits_on, the accounts that have not answered, and declined, those that turned it down. Both empty: the motion waits for something else first, a core for the last decision to begin, newer rules for enough validators that can follow them, or a new validator for its computer to say that it is on and has caught up. A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number.", example = crate::tools::asked)]
+    #[tool_query(description = "What people were asked to vote for (Ask) and has not passed, a page at a time: the motion, who asked with which note, waits_on, the accounts that have not answered, and declined, those that turned it down. Both empty: the motion waits for something else first, a core for the last decision to begin, newer rules for enough validators that can follow them, a new validator for its computer to say that it is on and has caught up, or a change of validators for the next epoch (Waiting, from). A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number.", example = crate::tools::asked)]
     Asked { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "What the votes behind vote/<sha256 in hex> links change, in words, also once they passed, a page at a time in the paths' own order, sorted and once each. Null for a path that names none, a motion nobody voted or asked for, and one that passed before valset kept them. An omitted limit answers one path; next goes on with the same paths.", example = crate::tools::link_previews)]
@@ -505,13 +511,13 @@ pub enum Query {
     #[tool_query(description = "The one ask for newer rules that can still pass, as Asked answers it. Read it before you ask for some, since an Ask for others takes its place and one for the same asks again those who declined. Null where nobody asked for any.", example = crate::tools::rules_asked)]
     RulesAsked,
     #[ask(Reply::Seating(Option<Open<Seating>>))]
-    #[tool_query(description = "Whether a resident can become a validator, for whoever is about to vote for its Promote: refused, why the vote is refused now, or null where it can pass; caught_up, the last block at which its node said that it follows the network, null where it never did; and awaited, the block from which its word is waited for while a vote for it is open. Once the votes are in, the computer takes its seat as caught_up reaches awaited. Null for a key that is a validator or no member.", example = crate::tools::seating)]
+    #[tool_query(description = "Whether a resident can become a validator, for whoever is about to vote for its Promote: refused, why the vote is refused now, or null where it can pass; caught_up, the last block at which its node said that it follows the network, null where it never did; and awaited, the block from which its word is waited for while a vote for it is open. Once the votes are in, the computer takes its seat as caught_up reaches awaited, or, where other seats changed just before, once the next epoch opened and it said so again. Null for a key that is a validator or no member.", example = crate::tools::seating)]
     Seating { key: Vec<u8> },
     #[ask(Reply::Candidates(Open<Candidates>))]
     #[tool_query(description = "Whether more of the network's computers should validate, for whoever adds a computer, is asked about validators, or wants the network to outlive the loss of one. A computer that joins follows the network and keeps a full copy of it, and that needs no vote. enough is how many validators the network is better run by; validators, how many it has; caught_up, how many residents a vote could seat, by what their own nodes said. While validators and caught_up together are under enough, propose no Promote by yourself: with two or three validators a network stops whenever one is off. A node says once that it has caught up, so caught_up counts computers that have been off for months: have all of them on before the first vote. refused says why nobody can be voted in here yet, such as a memory limit nobody voted, or null.", example = crate::tools::candidates)]
     Candidates,
     #[ask(Reply::EpochValidators(Vec<Vec<u8>>))]
-    #[tool_query(description = "Whose signatures the blocks of this epoch carry, by node key, in key order: the validators as they stood when the epoch opened. A computer a vote seats or unseats is in Validators, or gone from it, at once, and here as the next epoch opens. Read this one for whatever is held against a proof of a block later, such as which computers a link to this network goes by, since two votes in one epoch can leave a list in Validators that no block was ever signed by. For who votes now, read Validators.", example = crate::tools::epoch_validators)]
+    #[tool_query(description = "Whose signatures the blocks of this epoch carry, by node key, in key order: the validators as they stood when the epoch opened. A computer a vote seats or unseats is in Validators, or gone from it, at once, and here as the next epoch opens, so one that is to be turned off stays on until it is gone from here. Read this one for whatever is held against a proof of a block later, such as which computers a link to this network goes by, since two votes in one epoch can leave a list in Validators that no block was ever signed by. For who votes now, read Validators.", example = crate::tools::epoch_validators)]
     EpochValidators,
 }
 
@@ -587,11 +593,19 @@ pub struct Seating {
 /// How many validators a network has from which it goes on with one of them away.
 pub const GOES_ON_WITH_ONE_AWAY: usize = 4;
 
-pub fn stops_after(validators: &[Vec<u8>], motion: &Motion) -> Option<Few> {
-    let comes = matches!(motion, Motion::Promote { key } if !validators.contains(key));
+/// Who validates once a motion is carried out.
+pub fn validators_after(validators: &[Vec<u8>], motion: &Motion) -> Vec<Vec<u8>> {
     let goes = unseats(motion);
-    let goes = validators.iter().filter(|key| goes.contains(key)).count();
-    let left = validators.len() + usize::from(comes) - goes;
+    let stay = validators.iter().filter(|key| !goes.contains(key));
+    let comes = match motion {
+        Motion::Promote { key } if !validators.contains(key) => Some(key),
+        _ => None,
+    };
+    stay.chain(comes).cloned().collect()
+}
+
+pub fn stops_after(validators: &[Vec<u8>], motion: &Motion) -> Option<Few> {
+    let left = validators_after(validators, motion).len();
     let moves_a_seat = left != validators.len();
     Few::of(left).filter(|_| moves_a_seat)
 }
@@ -633,6 +647,8 @@ pub fn request_key(motion: &[u8], account: AccountNumber) -> String {
 pub struct Waiting {
     pub motion: Open<Motion>,
     pub voters: Vec<Vec<u8>>,
+    /// The block a motion that has its votes is carried out from, where it waits for an epoch to open.
+    pub from: Later<Option<u64>>,
 }
 
 /// The kinds of `Motion` there were before `Waiting`, in the same bytes: what `Motions` and
@@ -725,7 +741,8 @@ fn op_variants_only_append() {
             "TellPassed",
             "TakenOut",
             "CastEntrusted",
-            "CastRefused"
+            "CastRefused",
+            "EpochOpened"
         ]
     );
 }

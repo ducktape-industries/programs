@@ -13476,6 +13476,7 @@ dependencies = [
  "halo-contract",
  "identity",
  "identity-contract",
+ "light",
  "moves",
  "notifications-trait",
  "notifier-trait",

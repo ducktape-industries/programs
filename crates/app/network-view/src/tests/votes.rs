@@ -3,10 +3,10 @@
 use abi::open::Open;
 use programs::{Change, Entry, Step};
 use valset::protocol::{Activation, Upgrade};
-use valset::{Asked, Begin, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
+use valset::{Asked, Begin, Later, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
 use view::methods::LinkPlace;
 use view::testing::TestAppContext;
-use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, stops_with};
+use vote_view::ui::{WAITS_FOR_AN_EPOCH, WAITS_FOR_ITS_COMPUTER, stops_with};
 
 use super::host::*;
 
@@ -309,6 +309,24 @@ fn a_promotion_with_its_votes_waits_for_its_computer_and_asks_nobody() {
 }
 
 #[test]
+fn a_change_of_validators_too_soon_after_another_waits_for_it_and_asks_nobody() {
+    let demotes = Motion::Demote { key: node_key(0) };
+    let cx = open(Net {
+        validators: 2,
+        needed: 2,
+        waiting: vec![Open::of(&Waiting {
+            motion: Open::of(&demotes),
+            voters: vec![node_key(0), node_key(1)],
+            from: Later(Some(128)),
+        })],
+        ..Net::default()
+    });
+    reads(&cx, &["Passed, waiting", WAITS_FOR_AN_EPOCH.said()]);
+    has_none(&cx, &[&named("ask", &demotes)]);
+    assert!(cx.find(&named("take-back", &demotes)).is_some());
+}
+
+#[test]
 fn a_change_only_its_program_can_name_is_told_in_that_programs_words() {
     let fold = part(abi::role::PROGRAMS, abi::encode(&programs::Op::Fold));
     let cx = open(asked_by_kevin(&fold.motion(), ""));
@@ -412,6 +430,7 @@ fn a_vote_of_a_later_kind_is_shown_with_what_to_update_and_nothing_to_press_on_i
         waiting: vec![Open::of(&Waiting {
             motion: later.clone(),
             voters: vec![node_key(1)],
+            from: Later(None),
         })],
         ..Net::default()
     });

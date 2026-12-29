@@ -1380,6 +1380,7 @@ fn cast(motion: &Motion, voters: &[usize]) -> valset::Waiting {
     valset::Waiting {
         motion: Open::of(motion),
         voters: voters.collect(),
+        from: valset::Later(None),
     }
 }
 

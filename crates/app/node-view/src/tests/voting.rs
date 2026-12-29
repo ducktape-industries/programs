@@ -3,7 +3,7 @@
 use super::*;
 use crate::voting::said;
 use abi::open::Open;
-use valset::{Candidates, Motion, Op, Seating, Voted, Waiting};
+use valset::{Candidates, Later, Motion, Op, Seating, Voted, Waiting};
 use view::Ended;
 use view::methods::{HostSession, NamedChanges, ProgramDescribe, Session, Submit, Submitted};
 
@@ -160,6 +160,7 @@ pub(super) fn one_vote_for_the_resident() -> Vec<Open<Waiting>> {
     vec![Open::of(&Waiting {
         motion: Open::of(&promotes()),
         voters: vec![OTHER.to_vec()],
+        from: Later(None),
     })]
 }
 
@@ -384,6 +385,7 @@ fn a_vote_of_a_later_kind_costs_no_press() {
     let later = Open::of(&Waiting {
         motion: Open::carried(vec![200, 1, 2, 3]),
         voters: vec![OTHER.to_vec(), UNLISTED.to_vec()],
+        from: Later(None),
     });
     let mut grown = one_vote_for_the_resident().remove(0).into_bytes();
     grown.extend([9, 9]);

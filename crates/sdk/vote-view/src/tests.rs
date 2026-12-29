@@ -149,7 +149,7 @@ fn an_unanswered_older_or_missing_decision_is_not_application() {
 #[test]
 fn votes_are_enough_only_by_as_many_different_validators() {
     use crate::open::Counted;
-    use valset_contract::{Motion, Open, Waiting};
+    use valset_contract::{Later, Motion, Open, Waiting};
 
     let motion = Motion::Door { open: true };
     let counted = |voters: &[&[u8]]| Counted {
@@ -157,6 +157,7 @@ fn votes_are_enough_only_by_as_many_different_validators() {
         waiting: vec![Waiting {
             motion: Open::of(&motion),
             voters: voters.iter().map(|voter| voter.to_vec()).collect(),
+            from: Later(None),
         }],
         read_at: None,
     };
@@ -178,6 +179,7 @@ fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
         id: String::new(),
         motion: abi::encode(&motion),
         voters: (0..voters).map(|voter| vec![voter as u8]).collect(),
+        from: None,
         request: None,
         unasked: vec![],
         approval: None,
@@ -188,4 +190,18 @@ fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
     assert!(!vote(seats, 1).waits_for_its_computer(2));
     let stuck = vote(Motion::Demote { key }, 1);
     assert!(!stuck.waits_for_its_computer(1), "the last validator's");
+    assert!(crate::ui::waits(&stuck, 1).is_none());
+    let put_off = Vote {
+        from: Some(128),
+        ..stuck
+    };
+    let waits = crate::ui::waits(&put_off, 1).unwrap();
+    assert_eq!(waits.said(), crate::ui::WAITS_FOR_AN_EPOCH.said());
+}
+
+#[test]
+fn a_vote_that_is_counted_with_enough_votes_has_passed() {
+    let counted = |votes| RoleVote::Counted { votes, needed: 2 }.message();
+    assert_eq!(counted(1), "Vote counted, 1 of 2");
+    assert_eq!(counted(2), "Vote passed, the change follows by itself");
 }

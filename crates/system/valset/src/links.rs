@@ -7,9 +7,11 @@ use crate::asked::ASKED;
 use crate::notices::proposed;
 use crate::passed::{PASSED, done};
 use crate::rules::{MOVED, VOTES, motion_of, named, quorum, validators};
-use crate::{Done, Motion, OBJECT, seating};
+use crate::seating::{self, WaitsFor};
+use crate::{Done, Motion, OBJECT};
 
 const CATCHES_UP: &str = "the computer to catch up";
+const SIGNS_FIRST: &str = "an earlier change of validators to take effect";
 
 fn linked(path: &[String]) -> Option<Vec<u8>> {
     match path {
@@ -66,8 +68,12 @@ pub(crate) fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standin
 }
 
 fn agreed(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
-    if seating::waits_for_a_word(ctx, motion)? {
-        return Ok(CATCHES_UP.to_owned());
+    let waits_for = seating::waits_for(ctx, motion)?.map(|waits_for| match waits_for {
+        WaitsFor::ItsComputer => CATCHES_UP,
+        WaitsFor::Epoch(_) => SIGNS_FIRST,
+    });
+    if let Some(waits_for) = waits_for {
+        return Ok(waits_for.to_owned());
     }
     let validators = validators(ctx)?;
     let mut voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();

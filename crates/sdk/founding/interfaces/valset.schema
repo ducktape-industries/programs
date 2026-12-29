@@ -2214,6 +2214,11 @@
               "Op__CastRefused"
             ],
             [
+              23,
+              "EpochOpened",
+              "Op__EpochOpened"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -2381,6 +2386,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__EpochOpened",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5665,6 +5678,10 @@
                 "Vec<Vec<u8>>"
               ],
               [
+                "put-off/",
+                "u64"
+              ],
+              [
                 "haloless/",
                 "()"
               ],
@@ -6296,6 +6313,10 @@
               [
                 "voters",
                 "Vec<Vec<u8>>"
+              ],
+              [
+                "from",
+                "Later<Option<u64>>"
               ]
             ]
           }

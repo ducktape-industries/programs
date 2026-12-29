@@ -7,9 +7,10 @@ use abi::{carrier, kernel};
 
 use crate::notices::tell;
 use crate::rules::{
-    MEMBERS, Moving, RUNS, answered, block_time, carry, decision, door_open, epoch_validators,
-    execute, halo_cleared, lapse, member_cap, memberships, preparation_memory, query_policy, runs,
-    settings, speaking, speaks, spending, validators, voices, waiting,
+    MEMBERS, Moving, RUNS, answered, ballots, block_time, carry, decision, door_open, epoch_opened,
+    epoch_validators, execute, halo_cleared, lapse, member_cap, memberships, motions,
+    preparation_memory, query_policy, runs, settings, speaking, speaks, spending, validators,
+    voices, waiting,
 };
 use crate::voters::account_of;
 use crate::{
@@ -144,11 +145,13 @@ impl Program for Valset {
             }
             Query::Membership { key } => Reply::Membership(MEMBERS.get(ctx, &key)?),
             Query::Motions { page } => {
-                let (needed, page) = waiting(ctx, &page, crate::rules::motions)?;
+                let (needed, page) =
+                    waiting(ctx, &page, |record, voters, _| motions(record, voters))?;
                 Reply::Motions { needed, page }
             }
             Query::Ballots { page } => {
-                let (needed, page) = waiting(ctx, &page, crate::rules::ballots)?;
+                let (needed, page) =
+                    waiting(ctx, &page, |record, voters, _| ballots(record, voters))?;
                 Reply::Motions { needed, page }
             }
             Query::Waiting { page } => {
@@ -269,6 +272,7 @@ impl Awaiting for Valset {
                 crate::asked::ask_the_rest(&ctx, &motion)
             }
             Op::Begun if from_itself => crate::announced::begun(&ctx),
+            Op::EpochOpened if from_itself => epoch_opened(&ctx),
             Op::TellPassed { vote } if from_itself => crate::passed::tell(&ctx, &vote),
             op => execute(&ctx, op),
         }

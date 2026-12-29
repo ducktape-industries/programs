@@ -1,5 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
+use crate::followed::PUT_OFF;
 use crate::notices::TOLD;
 use crate::rules::{
     BLOCK_TIME, CAP, DECIDED, DOOR, DROPPED, HALOLESS, MEMBERS, MOVED, PREPARATION, QUERIES, RUNS,
@@ -26,6 +27,7 @@ pub(crate) const TABLES: &[Table] = &[
     QUERIES.table(),
     SPENT.table(),
     VOTES.table(),
+    PUT_OFF.table(),
     HALOLESS.table(),
     SPEAKS.table(),
     RUNS.table(),

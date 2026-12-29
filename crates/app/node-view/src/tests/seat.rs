@@ -4,7 +4,7 @@
 use super::voting::{Network, joined, promotes, sheet_of, submitted, voted};
 use super::*;
 use abi::open::Open;
-use valset::{Candidates, Few, Motion, Op, Seating, Waiting};
+use valset::{Candidates, Few, Later, Motion, Op, Seating, Waiting};
 use view::testing;
 use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, stops_with};
 
@@ -57,6 +57,7 @@ fn votes_of(voters: &[[u8; 2]]) -> Vec<Open<Waiting>> {
     vec![Open::of(&Waiting {
         motion: Open::of(&promotes()),
         voters: voters.iter().map(|voter| voter.to_vec()).collect(),
+        from: Later(None),
     })]
 }
 

@@ -46,9 +46,11 @@ waits for the reader, its `approval` is the number of their request in Approvals
 by valset's `request_key`), so the way there opens the request itself and not a list to look for it in.
 
 A `Promote` that is open with the votes it needs seats a computer whose own word is still to come
-(`Vote::waits_for_its_computer`), and `ui` has the one line every page says of it. A vote of another kind can
-be open with enough votes too, waiting for no computer: one that a validator's leaving left with enough, and
-that valset can't carry out, such as a vote that would unseat the last validator.
+(`Vote::waits_for_its_computer`). Any other change of validators that came too soon after others is open with
+its votes until the next epoch opens (`Vote::from`; valset's README, "Who can follow a change of validators").
+`ui::waits` has the one line every page says of each. A vote of another kind can be open with enough votes too
+and wait for neither: one that a validator's leaving left with enough, and that valset can't carry out, such as
+a vote that would unseat the last validator.
 
 `counted` is only what valset counts votes for, a page at a time. A valset from before `Waiting` is asked
 `Ballots`, which tells every kind of vote that valset knows. One from before `Asked` has asked nobody, and

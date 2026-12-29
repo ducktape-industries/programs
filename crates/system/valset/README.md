@@ -111,6 +111,10 @@ Each computer is a vote of its own. On the way from one to six the network is fo
 
 The votes decide the seat, and the computer takes it once its own node says that it is on and has caught up. Until then, however long it is off, the network goes on as before and `Unvote` takes the vote back.
 
+A phone, and each network linked with this one, follows it from the validators of one epoch to those of the next, and only while enough of the ones it knows sign on. So a change of validators that comes too soon after others is kept with its votes, and carried out by itself as the next epoch opens. On the way from one to six, the fourth waits so. `"waiting"` answers the block as `from`, and nobody has to press anything again.
+
+To move a network to another computer, vote the new one in and the old one out. Both votes can be given right after each other: the network then runs on the two for an epoch, and on the new one alone after that. Tell whoever does it to leave the old computer on until its key is gone from `"epoch_validators"`. Being gone from `"validators"` is not enough, since it signs until the epoch ends, and turning it off before then stops the network. A `Leave` it sends itself, and a `TakeOut` its owner sends, are refused while they would come too soon, and say from which block to send them again.
+
 `demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op. Ask for that vote as soon as a validator is gone for good: until it passes, the lost computer still counts among those that have to sign. Six that lose two before either is voted out are four where five have to sign, so the network stops, and those four can't pass the vote either.
 
 Nobody is asked for a new validator's votes until its person takes them on. A computer that joined by invite is on no account, so only `ducktape vote` on that computer casts its vote. The Nodes page does this once the computer is a validator; by hand, also before it is one:
@@ -236,7 +240,7 @@ all have to sign, so the network stops whenever any one is off. Four or five go 
 computer that is gone for good is voted out, and four that lose one, or five that lose two, are three again.
 Of six, two can be lost, each voted out before the next one goes, and the four left still go on with one more
 away. So a network is better run by one validator or by six, and passes the numbers between them as quickly as
-its votes can.
+its votes can and as whoever follows it from outside allows ("Who can follow a change of validators").
 
 `Candidates` is where every reader learns that, so no page, command or agent counts by itself
 (`contract/src/candidates.rs`, `seating::candidates`): `enough`, the six; `validators`, how many there are; and
@@ -294,8 +298,8 @@ them can be lost before those left all have to be on, counted for the whole vote
 or one that takes some out, halo's `TakeOut` too where it names the key the computer validates with. Which
 other key a computer has is halo's to know, so nothing is said before a `TakeOut` that names that one. The
 request and the notice say it in this program's words, the pages in vote-view's, before the vote. Taking one
-out waits for nothing: the vote may be what removes a computer that harms the network, and it must not hang on
-what others answer.
+out waits for no other computer: the vote may be what removes one that harms the network, and it must not hang on
+what others answer. It waits for blocks alone, and only where other seats changed in the same epoch (below).
 
 `Validators` answers who sits now, which a vote changes at once. Whose signatures the blocks carry changes only as
 the next epoch opens, and `EpochValidators` answers that: the row `stood` keeps the seats from before the first
@@ -304,13 +308,43 @@ change in an epoch until the epoch ends (`rules::before_a_seat_changes`). Two vo
 line for a computer, and what an account's devices note beside their recovery words. A network that kept no word of
 its epochs (`ProtocolStart` null) keeps no `stood` either.
 
+## Who can follow a change of validators
+
+A phone keeps no copy of the chain, and neither does a network linked with this one. Each goes by the validators
+of one epoch and takes those of the next where a quorum of them signed a block and more than a third of the ones
+it goes by are among the signers (core's `light::Trust`). One that was away goes through every change since, each
+from the one before. So once the validators of two epochs in a row have too few in common, nobody outside can
+follow the network any more: a phone refuses it for good, and a linked network until its own vote names the new
+validators (crosspond's `Repin`). The network's own computers notice nothing, since they ran the votes.
+
+One seat that changes in an epoch never comes to that. Several can: one validator that is voted out a moment
+after a second was voted in leaves none that signed both epochs. So valset holds each change of a seat against
+the validators that sign this epoch (`src/followed.rs`), by `valset_contract::follows`: whichever quorum of
+the next ones signs, more than a third of today's have to be in it.
+
+- A vote that would break that is put off. Its votes stay, `Unvote` takes them back, `Waiting` answers the
+  block the next epoch opens at as `from`, and nobody is asked for a vote more. valset books itself for that
+  block (`EpochOpened`) and carries out one motion a run, judged again as things stand then. What still does not
+  fit is put off once more, and the first of an epoch always fits, so each epoch brings the network nearer. A
+  computer that was to take a seat is asked for its word again there, since it may have gone off meanwhile.
+- A `Leave`, and halo's `TakeOut` by the computer's owner or its own key, is refused with the block to send it
+  again from, and not put off. Whoever hears that a computer is out turns it off, and while it has to sign, that
+  stops the network.
+- No part of a `Together` is put off: one vote that takes out more computers than an epoch can lose would wait
+  for ever. Nor is a vote on a `TakeOut` that names the other key of a validator's computer, which only halo can
+  tell. Such an op is refused as it is sent to halo, and `Decision` says why.
+
+A network that kept no word of its epochs changes its validators at once, as before.
+
 ## How votes are counted
 
-A vote stands until its motion passes, its voter takes it back (`Unvote`) or its validator loses
-its seat. An op that unseats a validator (`Leave`, `TakenOut`, a passed `Demote` or `Remove`) drops that
-validator's votes and counts every open motion again among those left: a motion with no vote is
-gone, and one that now has enough is enacted in the same op. That count walks the open motions,
-which only a validator can add.
+A vote stands until its motion passes, its voter takes it back (`Unvote`) or its validator loses its seat. An
+op that unseats a validator (`Leave`, `TakenOut`, a passed `Demote` or `Remove`) drops that validator's votes
+and counts every open motion again among those left: a motion with no vote is gone, and one that now has
+enough is enacted in the same op, or put off where it is a change of validators too soon after others. A vote
+on halo's `TakeOut` that has enough then is put off to the next block at least, and several are done one after
+another (`followed::waits_among_others`): each moves its seat only once halo took it, and the next is judged by
+what became of it, also where halo refused. That count walks the open motions, which only a validator can add.
 
 Two who vote for one motion at once may each hold the vote that passes it. The later names the last
 block whose state they knew (`VoteSince { motion, since }`): where the motion passed in a later block,
@@ -333,10 +367,10 @@ messages.
 
 ## How a vote ends
 
-A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted, refused
-as the computer it seats says its word, left with no vote, its member gone, or no longer able to pass, which
-valset looks at after each protocol decision and at the block a motion's own activation closes (`Lapse`,
-booked by valset alone).
+A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted, refused as
+the computer it seats says its word or as the epoch it waited for opens, left with no vote, its member gone,
+or no longer able to pass, which valset looks at after each protocol decision and at the block a motion's own
+activation closes (`Lapse`, booked by valset alone).
 
 A passed `Role` motion's op goes out in a run of valset's own (`Carry`, valset alone), by a call, so
 the last vote answers `Enacted` at once and takes no part in what the op does. `Decision` answers
@@ -437,12 +471,12 @@ its vote.
 
 `Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so
 a reader built before a kind of motion reads past it. `RulesAsked` answers the one that is for newer rules,
-which whoever would ask for some reads first. `Ask` is refused where nothing fills the approvals
-role, for a motion `Vote` would refuse that waits for no block and no node as above, and where nobody is
-left to ask: where the votes for a new validator are in and its word alone is waited for, or where whoever
-still has to vote is a validator whose node key sits on nobody's account, or on one whose manager nobody
-signs for, which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
-(`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
+which whoever would ask for some reads first. `Ask` is refused where nothing fills the approvals role, for a
+motion `Vote` would refuse that waits for no block and no node as above, and where nobody is left to ask:
+where the votes are in and the motion waits for a new validator's word or for an epoch, or where whoever still
+has to vote is a validator whose node key sits on nobody's account, or on one whose manager nobody signs for,
+which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node (`UpgradeVouched`)
+is a poor thing to ask for, since whoever answers has not looked at that node.
 
 ## Votes that are entrusted
 

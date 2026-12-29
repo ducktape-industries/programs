@@ -65,6 +65,9 @@ pub enum RoleVote {
 impl RoleVote {
     pub fn message(&self) -> String {
         match self {
+            Self::Counted { votes, needed } if votes >= needed => {
+                say!(vote_passed_change_follows).into()
+            }
             Self::Counted { votes, needed } => say!(vote_counted_votes_of_needed, votes, needed),
             Self::Applied => say!(vote_passed_change_applied).into(),
             Self::ChangeRefused(error) => say!(vote_passed_change_refused_error, error),

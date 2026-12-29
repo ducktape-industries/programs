@@ -7,7 +7,7 @@ use valset_contract::candidates::{Candidates, LOSES_TWO_AND_SPARES_ONE};
 use valset_contract::protocol::{AWAITED, Awaited};
 
 use crate::rules::{self, MEMBERS, RUNS, VOTES, quorum, validators};
-use crate::{Motion, Role, Seating, ready, turns};
+use crate::{Motion, Role, Seating, followed, ready, turns};
 
 /// The computer a motion seats.
 pub(crate) fn seats(motion: &Motion) -> Option<&Vec<u8>> {
@@ -21,7 +21,7 @@ fn promotion_of(key: &[u8]) -> Motion {
     Motion::Promote { key: key.to_vec() }
 }
 
-fn has_its_votes(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
+pub(crate) fn has_its_votes(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
     let validators = validators(ctx)?;
     let mut voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
     voters.retain(|voter| validators.contains(voter));
@@ -33,9 +33,21 @@ pub(crate) fn is_decided(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
     has_its_votes(ctx, &promotion_of(key))
 }
 
-/// Whether a motion waits for the word of the computer it seats, and for no vote more.
-pub(crate) fn waits_for_a_word(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
-    seats(motion).map_or(Ok(false), |key| is_decided(ctx, key))
+/// What a motion waits for that has its votes, so that nobody is asked for one any more.
+pub(crate) enum WaitsFor {
+    /// The word of the computer it seats.
+    ItsComputer,
+    /// The block it is done from, the one an epoch opens at unless other votes go before it (`followed`).
+    Epoch(u64),
+}
+
+pub(crate) fn waits_for(ctx: &QueryCtx, motion: &Motion) -> Result<Option<WaitsFor>, Error> {
+    let epoch = followed::PUT_OFF.get(ctx, &abi::encode(motion))?;
+    let its_computer = seats(motion).map(|_| WaitsFor::ItsComputer);
+    let Some(waits_for) = epoch.map(WaitsFor::Epoch).or(its_computer) else {
+        return Ok(None);
+    };
+    Ok(has_its_votes(ctx, motion)?.then_some(waits_for))
 }
 
 fn row(key: &[u8]) -> Option<[u8; 32]> {
@@ -51,7 +63,7 @@ pub(crate) fn call(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn call_now(ctx: &ExecCtx, key: &[u8]) {
+pub(crate) fn call_now(ctx: &ExecCtx, key: &[u8]) {
     let since = ctx.env().height;
     if let Some(row) = row(key) {
         AWAITED.put(ctx, &row, &Awaited { since });
@@ -73,13 +85,14 @@ pub(crate) fn call_where_votes_suffice_now(ctx: &ExecCtx, before: usize) -> Resu
     Ok(())
 }
 
-/// Asks the computer for its word no more once no vote stands for the motion.
+/// Once no vote stands for the motion, it waits no more: neither for its computer's word nor for an epoch.
 pub(crate) fn let_go(ctx: &ExecCtx, motion: &Motion) {
-    let is_voted_for = VOTES.has(ctx, &abi::encode(motion));
-    if let Some(row) = seats(motion)
-        .filter(|_| !is_voted_for)
-        .and_then(|key| row(key))
-    {
+    let record = abi::encode(motion);
+    if VOTES.has(ctx, &record) {
+        return;
+    }
+    followed::PUT_OFF.remove(ctx, &record);
+    if let Some(row) = seats(motion).and_then(|key| row(key)) {
         AWAITED.remove(ctx, &row);
     }
 }

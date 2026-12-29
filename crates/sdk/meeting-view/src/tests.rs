@@ -19,6 +19,7 @@ fn vote(motion: &Motion) -> open::Vote {
         id: open::id(&motion),
         motion,
         voters: Vec::new(),
+        from: None,
         request: None,
         unasked: Vec::new(),
         approval: None,

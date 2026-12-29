@@ -7,7 +7,7 @@ use futures::future::{join_all, try_join_all};
 use identity_contract::Reference;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use valset_contract::{Asked, Motion, Open as Carried, PageRequest, Waiting};
+use valset_contract::{Asked, Later, Motion, Open as Carried, PageRequest, Waiting};
 use view::prelude::*;
 
 use crate::who;
@@ -32,12 +32,15 @@ pub struct Counted {
 
 /// `id` is what a link to it names: the sha256 of `motion`, the bytes the votes are counted by.
 /// `unasked` are the validators still to vote whose key is on no account, so nobody is asked for theirs.
+/// `from` is the block one that has its votes is carried out at, where it waits for an epoch to open.
 /// `approval` is the number in Approvals of what the reader is asked for it, where theirs is waited on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vote {
     pub id: String,
     pub motion: Vec<u8>,
     pub voters: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub from: Option<u64>,
     pub request: Option<Request>,
     #[serde(default)]
     pub unasked: Vec<Vec<u8>>,
@@ -92,7 +95,8 @@ impl Vote {
     }
 
     /// Whether it has the votes it needs and seats a computer whose own word is still to come. A vote of
-    /// another kind that has them and is open waits for no computer: valset could not carry it out.
+    /// another kind that has them and is open waits for no computer: it waits for an epoch (`from`), or valset
+    /// could not carry it out.
     pub fn waits_for_its_computer(&self, needed: u64) -> bool {
         let has_its_votes = self.voters.len() as u64 >= needed;
         has_its_votes && matches!(self.read(), Some(Motion::Promote { .. }))
@@ -179,6 +183,7 @@ async fn ballots(host: &Host) -> Result<Counted, Error> {
             Some(Waiting {
                 motion: Carried::of(&abi::decode(&abi::encode(&pending.motion)).ok()?),
                 voters: pending.voters,
+                from: Later(None),
             })
         }));
         match page.next {
@@ -246,6 +251,7 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
         id: id(motion),
         motion: motion.to_vec(),
         voters: Vec::new(),
+        from: None,
         request: None,
         unasked: Vec::new(),
         approval: None,
@@ -254,6 +260,7 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
         let motion = waiting.motion.bytes();
         let voted = votes.entry(motion.to_vec()).or_insert_with(|| vote(motion));
         voted.voters = waiting.voters;
+        voted.from = waiting.from.0;
     }
     let asked = asked.iter().flatten();
     for asked in asked.filter_map(|row| row.read()) {

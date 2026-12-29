@@ -5,7 +5,7 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 use vote_view::open::Person;
-use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, YOURS, agreed, approves, stops_with, unasked};
+use vote_view::ui::{YOURS, agreed, approves, stops_with, unasked};
 
 use super::list::{self, Row, State};
 use super::{Elsewhere, On, Pane, fact, group, heading, opens, quiet, verbs, vote};
@@ -27,12 +27,12 @@ fn asked_by(on: On, vote: &Vote) -> Option<(&'static str, String)> {
     asked.or_else(started)
 }
 
-fn waits_for_its_computer(on: On, vote: &Vote) -> bool {
-    vote.open.waits_for_its_computer(on.network.needed)
+fn waits(on: On, vote: &Vote) -> Option<Words> {
+    vote_view::ui::waits(&vote.open, on.network.needed)
 }
 
 fn state(on: On, vote: &Vote) -> State {
-    if waits_for_its_computer(on, vote) {
+    if waits(on, vote).is_some() {
         return State::plain(say!(passed_waiting));
     }
     let agreed = agreed(vote.open.voters.len(), on.network.needed);
@@ -77,8 +77,8 @@ pub fn none_open(on: On) -> Stateful<Div> {
 }
 
 fn until(on: On, vote: &Vote) -> String {
-    if waits_for_its_computer(on, vote) {
-        return WAITS_FOR_ITS_COMPUTER.said().to_owned();
+    if let Some(waits) = waits(on, vote) {
+        return waits.said().to_owned();
     }
     let network = on.network;
     let until = match network.validators.len() as u64 {
@@ -178,7 +178,7 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
     let nobody_is_asked_yet = vote.open.voters.is_empty()
         & request.is_some_and(|each| is_answered(&each.waits_on) & is_answered(&each.declined));
     let command = by_each(on, vote, cx);
-    let asks_nobody = command.is_some() | waits_for_its_computer(on, vote);
+    let asks_nobody = command.is_some() | waits(on, vote).is_some();
     let nobody = unasked(&vote.open, vote::shown(on)).filter(|_| !asks_nobody);
     let asks = match asks_nobody {
         true => None,

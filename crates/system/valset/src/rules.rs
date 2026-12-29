@@ -11,12 +11,13 @@ use ::program::{
 use abi::kernel::validators::{
     BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS, PREPARATION_BYTES, PREPARATION_MEMORY,
 };
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::version::Version;
 use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
-use valset_contract::VoteCame;
+use valset_contract::{VoteCame, may_be_away};
 
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
@@ -24,7 +25,8 @@ use crate::together::{not_taken, sends_on, takes_the_place_of};
 use crate::voters::{voter_for, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
-    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, ready, seating, turns,
+    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, followed, ready, seating,
+    turns,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -48,8 +50,8 @@ pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("runs/");
 /// Whose signatures the blocks before `until` carry, kept as the first seat of that epoch changes.
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct Stood {
-    validators: Vec<Vec<u8>>,
-    until: u64,
+    pub(crate) validators: Vec<Vec<u8>>,
+    pub(crate) until: u64,
 }
 
 pub(crate) const STOOD: Item<Stood> = Item::new("stood");
@@ -177,7 +179,8 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         | Op::TellPassed { .. }
         | Op::CastEntrusted { .. }
         | Op::CastRefused { .. }
-        | Op::Begun => Err(not_its_own()),
+        | Op::Begun
+        | Op::EpochOpened => Err(not_its_own()),
     }?;
     if moves_votes {
         crate::notices::tell_apart(ctx);
@@ -254,9 +257,14 @@ pub(crate) fn validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
         .collect())
 }
 
-pub(crate) fn epoch_validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+/// Who signs this epoch, where a seat changed in it.
+pub(crate) fn stood(ctx: &QueryCtx) -> Result<Option<Stood>, Error> {
     let height = ctx.env().height;
-    match STOOD.get(ctx)?.filter(|stood| height < stood.until) {
+    Ok(STOOD.get(ctx)?.filter(|stood| height < stood.until))
+}
+
+pub(crate) fn epoch_validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+    match stood(ctx)? {
         Some(stood) => Ok(stood.validators),
         None => validators(ctx),
     }
@@ -451,6 +459,7 @@ fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let held = member(ctx, &key)?;
     unseatable(ctx, &held)?;
     ready::to_change_a_seat(ctx, &key, None)?;
+    followed::may_leave(ctx, &key)?;
     let seated = validators(ctx)?.len();
     remove(ctx, key)?;
     recount(ctx, seated)
@@ -507,13 +516,21 @@ pub(crate) fn put_in(
         seating::call(ctx, key)?;
     }
     let is_enough = voters.len() >= needed && seated.is_none();
-    if is_enough {
+    let waits_until = match is_enough {
+        true => followed::waits_until(ctx, motion)?,
+        false => None,
+    };
+    let passes_now = is_enough && waits_until.is_none();
+    if passes_now {
         return Ok(Voted::Enacted);
     }
     if !VOTES.has(ctx, &record) {
         crate::schedule::lapses(ctx, motion)?;
     }
     VOTES.put(ctx, &record, &voters);
+    if let Some(until) = waits_until {
+        followed::put_off(ctx, motion, until)?;
+    }
     moved(ctx, &named(ctx, motion));
     Ok(counted(&voters, needed))
 }
@@ -749,12 +766,17 @@ fn passed_by_those_left(ctx: &ExecCtx) -> Result<Option<Motion>, Error> {
         if voters.len() != cast.len() {
             keep_votes(ctx, &motion, &voters)?;
         }
-        let stays_open =
-            passed.is_some() || voters.len() < needed || seating::seats(&motion).is_some();
-        if stays_open {
+        let stays_open = passed.is_some()
+            || voters.len() < needed
+            || seating::seats(&motion).is_some()
+            || followed::PUT_OFF.has(ctx, &record);
+        if stays_open || admissible(ctx, &motion).is_err() {
             continue;
         }
-        passed = admissible(ctx, &motion).is_ok().then_some(motion);
+        match followed::waits_among_others(ctx, &motion)? {
+            Some(until) => followed::put_off(ctx, &motion, until)?,
+            None => passed = Some(motion),
+        }
     }
     Ok(passed)
 }
@@ -928,17 +950,25 @@ pub(crate) fn ballots(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {
     (motion != unknown_to_old_readers).then_some(Pending { motion, voters })
 }
 
-pub(crate) fn waits(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Open<Waiting>> {
-    let motion = Open::carried(record.to_vec());
-    Some(Open::of(&Waiting { motion, voters }))
+pub(crate) fn waits(
+    record: &[u8],
+    voters: Vec<Vec<u8>>,
+    from: Option<u64>,
+) -> Option<Open<Waiting>> {
+    Some(Open::of(&Waiting {
+        motion: Open::carried(record.to_vec()),
+        voters,
+        from: Later(from),
+    }))
 }
 
 pub(crate) fn waiting<T>(
     ctx: &QueryCtx,
     page: &PageRequest,
-    told: impl Fn(&[u8], Vec<Vec<u8>>) -> Option<T>,
+    told: impl Fn(&[u8], Vec<Vec<u8>>, Option<u64>) -> Option<T>,
 ) -> Result<(u64, PageResponse<T>), Error> {
     let validators = validators(ctx)?;
+    let needed = quorum(validators.len());
     let schedule = crate::schedule::Schedule::read(ctx)?;
     let prefix = VOTES.key(&());
     let listing = page.listing(ctx, prefix.clone())?;
@@ -947,8 +977,12 @@ pub(crate) fn waiting<T>(
     for (record, mut voters) in VOTES.scan(ctx, scan)? {
         let motion = motion_of(&record)?;
         voters.retain(|voter| validators.contains(voter));
+        let from = match voters.len() >= needed {
+            true => followed::PUT_OFF.get(ctx, &record)?,
+            false => None,
+        };
         let row = match can_pass(ctx, &schedule, &motion) {
-            Ok(()) => told(&record, voters),
+            Ok(()) => told(&record, voters, from),
             Err(_) => None,
         };
         rows.push((VOTES.key(&record), row));
@@ -963,7 +997,7 @@ pub(crate) fn waiting<T>(
         items: items.into_iter().flatten().collect(),
         next,
     };
-    Ok((quorum(validators.len()) as u64, page))
+    Ok((needed as u64, page))
 }
 
 /// Whether a motion fits the network beside its protocol schedule.
@@ -1162,21 +1196,42 @@ pub(crate) fn runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
         turns::told(ctx, &key, &told)?;
     }
     match seating::answered(ctx, &key)? {
-        Some(motion) => take_the_seat(ctx, motion),
+        Some(motion) => carry_out_after_a_wait(ctx, motion),
         None => Ok(()),
     }
 }
 
-/// The word of the computer came after its votes. Days may lie between them, so what the vote was
-/// allowed under is judged again, and a vote that fits no more ends with why: what the node said stands.
-fn take_the_seat(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
-    match admissible(ctx, &motion) {
-        Ok(()) => {
-            VOTES.remove(ctx, &abi::encode(&motion));
-            enact(ctx, motion)?;
+/// Carries out one motion that waited for this block and books the next, since what one sends to halo moves
+/// a seat only once halo took it. A computer that is to be seated is asked for its word anew: it may have
+/// gone off since.
+pub(crate) fn epoch_opened(ctx: &ExecCtx) -> Result<(), Error> {
+    let Some(motion) = followed::take_due(ctx)? else {
+        return Ok(());
+    };
+    if seating::has_its_votes(ctx, &motion)? {
+        match seating::seats(&motion) {
+            Some(key) => seating::call_now(ctx, key),
+            None => carry_out_after_a_wait(ctx, motion)?,
         }
+    }
+    let itself = ctx.env().program.clone();
+    run_apart(ctx, itself, abi::encode(&Op::EpochOpened));
+    Ok(())
+}
+
+/// The motion had its votes before what it waited for came, days ago maybe, so what it was allowed under is
+/// judged again, and one that fits no more ends with why.
+fn carry_out_after_a_wait(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+    match admissible(ctx, &motion) {
+        Ok(()) => match followed::waits_until(ctx, &motion)? {
+            Some(until) => followed::put_off(ctx, &motion, until)?,
+            None => pass(ctx, motion)?,
+        },
         Err(refusal) => {
-            let why = format!("the computer can't be a validator now: {}", refusal.message);
+            let why = format!(
+                "the votes were in, and it can't be done now: {}",
+                refusal.message
+            );
             dropped(ctx, &motion, WorkEnd::failed(why))?;
         }
     }
@@ -1342,7 +1397,7 @@ pub(crate) fn door_open(ctx: &QueryCtx) -> Result<bool, Error> {
 }
 
 pub(crate) fn quorum(validators: usize) -> usize {
-    validators - (validators - 1) / 3
+    validators - may_be_away(validators)
 }
 
 fn door_word(open: bool) -> &'static str {

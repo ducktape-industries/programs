@@ -220,6 +220,7 @@ fn a_reader_s_votes_are_in_once_every_row_that_is_missing_has_all_of_them() {
     let pending = |op: &Op, voters: &[u8]| valset_contract::Waiting {
         motion: motion(op).into(),
         voters: voters.iter().map(|voter| vec![*voter; 32]).collect(),
+        from: valset_contract::Later(None),
     };
     let lacks = [
         voted(row(vec![Http, Lane, Submit], &["identity"])),
@@ -319,6 +320,7 @@ fn a_row_the_vote_has_yet_to_decide_of_lacks_nothing_and_says_what_a_vote_brings
     let waits = [valset_contract::Waiting {
         motion: motion(&for_owners).into(),
         voters: vec![vec![1; 32]],
+        from: valset_contract::Later(None),
     }];
     let standing = undecided.standing(&[vec![1; 32]], &waits);
     assert_eq!((standing.cast, standing.mine_are_in), (1, true));

@@ -4,7 +4,7 @@ use ::program::implements::Called;
 use ::program::{Env, Error, MockHost, Origin, Principal, Program, code};
 use identity_contract::mock::HostIdentity as _;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use identity_contract::mock::Roster;
 use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 use programs::{Change, Scheduled};
@@ -19,6 +19,7 @@ mod asked;
 mod closed;
 mod ends;
 mod entrusted;
+mod followed;
 mod founding;
 mod notices;
 mod passed;
@@ -1253,10 +1254,12 @@ fn motions_list_what_vote_stored_and_voices_are_the_set_vote_uses() {
             Waiting {
                 motion: Open::of(&open),
                 voters: vec![key(1), key(4)],
+                from: Later(None),
             },
             Waiting {
                 motion: Open::of(&schedule(5)),
                 voters: vec![key(2)],
+                from: Later(None),
             },
         ]
     );

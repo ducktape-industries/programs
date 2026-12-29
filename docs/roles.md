@@ -717,7 +717,9 @@ or who manages the active program account it sits on.
   term, and this ends the invite before it.
 - `SetHalo { halo }`: a member registers its first halo address or moves it, under the same rule. Either removes the member from `HaloCleared`.
 - `ClearHalo`: the signing enrolled member marks no direct halo, preserving its role and any previous `Member.halo` registration. `HaloCleared` lists it until `SetHalo`, re-enrollment with an address, leaving or removal. Current core seats it without a direct dial address and uses its existing relay/punch paths. The op has no target-key argument: a member cannot clear another member.
-- `Leave`: the signer leaves; the last validator cannot.
+- `Leave`: the signer leaves; the last validator cannot, and neither can one whose leaving, after other
+  seats changed in this epoch, would keep phones and linked networks from following the network. That refusal
+  names the block to send it again from.
 - `Vote(motion)`: a validator votes for `Promote` (a resident),
   `Demote` (a validator), `Remove` (a member), `Door { open }` (the other
   state, never open while the policy is `Closed`), `Queries { policy }` (another query policy; `Closed` shuts the door in the same op), `ImportProtocol` (record history and the first protocol once), `Upgrade` (extend an active decision at a future block) or `Role { role, op }` (enacted by emitting `op` to the program
@@ -727,8 +729,10 @@ or who manages the active program account it sits on.
   gone, so a vote never enacts it again. A motion passes at `n - (n-1)/3`
   of the current validators, and a `Promote` then waits for the computer's own node to say that it
   follows the network (`Runs`, `caught_up`), answering `Counted` with the votes in; `Seating { key }`
-  says how a resident stands (valset's README, "Who takes a validator's seat"), `Candidates` whether
-  a network should seat one at all yet (its "When a computer should validate"), and `EpochValidators` whose
+  says how a resident stands (valset's README, "Who takes a validator's seat"). A change of validators too
+  soon after others is put off to the next epoch, also `Counted` with the votes in, and `Waiting` answers its
+  block as `from` (its "Who can follow a change of validators"). `Candidates` answers whether
+  a network should seat one at all yet ("When a computer should validate"), and `EpochValidators` whose
   signatures the blocks of this epoch carry, which a vote changes only as the next epoch opens. The output is
   `Voted::Counted { votes, needed }` or
   `Voted::Enacted`. For `Role`, enactment means dispatch, not that the role's program

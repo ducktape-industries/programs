@@ -114,7 +114,7 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
         let can_pass = can_pass(ctx, &schedule, &read);
         let to = voters_of.still_to_vote(&voters);
         let hears_by_a_request = is_asked(ctx, &motion);
-        let needs_votes = can_pass.is_ok() && !seating::waits_for_a_word(ctx, &read)?;
+        let needs_votes = can_pass.is_ok() && seating::waits_for(ctx, &read)?.is_none();
         let calls_for_someone = needs_votes && !to.is_empty() && !hears_by_a_request;
         let Some(first) = voters.first().filter(|_| calls_for_someone) else {
             continue;

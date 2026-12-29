@@ -447,6 +447,7 @@ pub fn waits(motion: &Motion, voters: Vec<Vec<u8>>) -> Open<Waiting> {
     Open::of(&Waiting {
         motion: Open::of(motion),
         voters,
+        from: Later(None),
     })
 }
 
