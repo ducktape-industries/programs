@@ -383,3 +383,16 @@ pub(crate) fn links_found() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub(crate) fn outside() -> Query {
+    Query::Outside {
+        list: PageRequest::first(100),
+    }
+}
+
+pub(crate) fn outside_picture() -> Query {
+    Query::OutsidePicture {
+        block: 14,
+        offset: 0,
+    }
+}

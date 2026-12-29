@@ -4,7 +4,7 @@ use ::program::Scheme;
 
 use crate::{
     Being, Consent, Crossing, DeviceKind, Holder, HomeCard, NamedOp, Op, Ownership, PageRequest,
-    Party, Query, Reference, Script, SentAt, Sort,
+    Party, Query, Reference, ResourceAddress, Script, SentAt, Sort,
 };
 
 fn key() -> Vec<u8> {
@@ -904,5 +904,35 @@ pub(crate) fn had_sent() -> Query {
             program: "ducktape-industries/forge".into(),
             height: 6_100_000,
         }],
+    }
+}
+
+fn a_page() -> ResourceAddress {
+    ResourceAddress {
+        program: "ducktape-industries/pages".into(),
+        kind: "page".into(),
+        id: "1200".into(),
+    }
+}
+
+pub(crate) fn open_outside() -> Op {
+    Op::OpenOutside {
+        place: a_page(),
+        key: key(),
+    }
+}
+
+pub(crate) fn close_outside() -> Op {
+    Op::CloseOutside { key: key() }
+}
+
+pub(crate) fn outside_link() -> Query {
+    Query::OutsideLink { key: key() }
+}
+
+pub(crate) fn outside_links() -> Query {
+    Query::OutsideLinks {
+        place: Some(a_page()),
+        page: PageRequest::first(20),
     }
 }

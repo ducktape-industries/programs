@@ -23,6 +23,7 @@ mod invites;
 mod kept;
 mod line;
 mod operators;
+mod outside;
 mod program;
 mod recovery;
 mod refusals;
@@ -456,6 +457,18 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("key", Value::Key(key.clone())),
                 field("invite", Value::Key(invite.clone())),
             ],
+        ),
+        Op::OpenOutside { place, key } => (
+            "Open to whoever holds a link".into(),
+            vec![
+                field("program", Value::Program(place.program.clone())),
+                field(&place.kind, Value::text(&place.id)),
+                field("link", Value::Key(key.clone())),
+            ],
+        ),
+        Op::CloseOutside { key } => (
+            "Close a link".into(),
+            vec![field("link", Value::Key(key.clone()))],
         ),
         Op::ResourceAccount { kind, id, name } => (
             "Account of a resource".into(),

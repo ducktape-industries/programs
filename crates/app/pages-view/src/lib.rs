@@ -30,6 +30,7 @@ mod lists;
 mod more;
 mod offer;
 mod open_page;
+mod outside;
 mod page;
 mod page_lines;
 mod pictures;
@@ -374,6 +375,7 @@ impl Pages {
         self.settle_side(cx);
         self.settle_menu(cx);
         self.settle_access(cx);
+        self.settle_outside(cx);
         self.settle_offer(cx);
         self.settle_fields(window);
         self.settle_here(cx);

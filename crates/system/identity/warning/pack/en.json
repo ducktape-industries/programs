@@ -10,11 +10,13 @@
     "key_can_no_longer_sign": "{key} can no longer sign as this account.",
     "manager_decides_what_it_does": "{manager} manages that account, directly or through other agents, and decides what it does and whom it listens to.",
     "no_program_acts_for_it": "No program acts for it until it is given one again.",
+    "nobody_here_sees_who_read": "The link can be passed on, and nobody here sees who reads it. It opens this alone, and stands until somebody closes it.",
     "owners_can_do_this_as_you": "From now on whoever owns this network can do this as you, without asking you each time",
     "who_can_do_this_as_you": "From now on {who} can do this as you, without asking you each time",
     "who_changes_the_owners_decides": "Whoever adds people to the network's owners decides who can.",
     "who_stops_for_good": "{who} stops for good",
     "who_stops_running": "{who} stops running",
-    "who_stops_until_resumed": "{who} stops until it is resumed"
+    "who_stops_until_resumed": "{who} stops until it is resumed",
+    "whoever_gets_link_reads_this": "Whoever gets the link reads this, with no account"
   }
 }

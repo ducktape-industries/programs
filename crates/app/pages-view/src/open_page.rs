@@ -13,7 +13,7 @@ use crate::pointer::{Pointer, Selection};
 use crate::{
     Menu, byline, columns, discussion, find, focus, fresh, history, linking, more, page_lines,
 };
-use crate::{Pages, offer, present, sections, sight, store};
+use crate::{Pages, offer, outside, present, sections, sight, store};
 
 #[derive(Default)]
 pub(crate) struct OpenPage {
@@ -57,6 +57,7 @@ pub(crate) struct OpenPage {
     pub(crate) struck: BTreeSet<BlockId>,
     pub(crate) offer: offer::Offer,
     pub(crate) access: Reread<Option<Access>>,
+    pub(crate) outside: outside::Outside,
     pub(crate) is_just_made: bool,
 }
 

@@ -7,6 +7,7 @@ mod history;
 mod kept;
 pub mod markdown;
 mod notes;
+mod outside;
 mod people;
 mod program;
 mod reword;
@@ -30,6 +31,8 @@ mod tests_labels;
 mod tests_links_found;
 #[cfg(test)]
 mod tests_markdown;
+#[cfg(test)]
+mod tests_outside;
 #[cfg(test)]
 mod tests_presence;
 #[cfg(test)]

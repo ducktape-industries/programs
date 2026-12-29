@@ -147,6 +147,14 @@ page ask the same of `only_reads`. A version of the page and a card draw through
 which has sizes of its own and shortens an address to its label; here a find's places count in the
 words as they were written.
 
+## While a link opens the page to somebody with no account
+
+A page that identity's `OutsideLinks` names has a line under its title that says so (`src/outside.rs`, `ui/outside.rs`),
+drawn for everyone who has the page open, on a phone too, for as long as one link stands. The view reads that of identity
+and keeps nothing of it. A button on the line closes each link that this reader may close: her own, and any where she
+operates the network (`Operates`). It asks with the slide that deletes a page, since a closed network opens a link again
+only by a vote. The view makes no link: that is identity's guide, `## Show one thing to somebody with no account`.
+
 ## In a link's card
 
 The card's own line says the page's title and a press on it opens the page, so in one (`view::Given::inline`)

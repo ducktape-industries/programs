@@ -247,6 +247,7 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
         &theme,
         discussion,
     ))
+    .children(super::outside::line(view, cx, k))
     .children(super::removing(view, cx, k))
     .children(super::nobody(view, cx, k))
     .children(super::find::bar(view, cx, k))

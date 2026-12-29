@@ -58,6 +58,12 @@ pub fn warning(op: &Op) -> Description {
             managed_by,
             ops,
         } => entrusted(*to, *managed_by, ops),
+        Op::OpenOutside { .. } => said(|| {
+            [
+                vec![Value::text(say!(whoever_gets_link_reads_this))],
+                vec![Value::text(say!(nobody_here_sees_who_read))],
+            ]
+        }),
         Op::SetScript {
             script: Some(_), ..
         }
@@ -96,6 +102,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::Invite { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
+        | Op::CloseOutside { .. }
         | Op::CreateInvited { .. }
         | Op::AddKeyInvited { .. }
         | Op::AskToJoin { .. }

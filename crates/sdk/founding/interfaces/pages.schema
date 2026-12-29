@@ -3735,6 +3735,45 @@
       }
     ],
     [
+      "Open<Outside>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<OutsideBlock>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<OutsidePicture>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Presence>",
       {
         "sequence": {
@@ -4103,6 +4142,95 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Outside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "by",
+                "String"
+              ],
+              [
+                "blocks",
+                "Vec<Open<OutsideBlock>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OutsideBlock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "pos",
+                "Vec<u8>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ],
+              [
+                "checked",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OutsidePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "ends",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4958,6 +5086,16 @@
               42,
               "Removed",
               "Query__Removed"
+            ],
+            [
+              43,
+              "Outside",
+              "Query__Outside"
+            ],
+            [
+              44,
+              "OutsidePicture",
+              "Query__OutsidePicture"
             ]
           ]
         }
@@ -5331,6 +5469,40 @@
               [
                 "sender",
                 "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Outside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OutsidePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "offset",
+                "u64"
               ]
             ]
           }
@@ -5995,6 +6167,16 @@
               36,
               "Removed",
               "Reply__Removed"
+            ],
+            [
+              37,
+              "Outside",
+              "Reply__Outside"
+            ],
+            [
+              38,
+              "OutsidePicture",
+              "Reply__OutsidePicture"
             ]
           ]
         }
@@ -6211,6 +6393,30 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Outside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Outside>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OutsidePicture",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<OutsidePicture>"
             ]
           }
         }
@@ -7617,6 +7823,19 @@
       {
         "sequence": {
           "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<OutsideBlock>>",
+      {
+        "sequence": {
+          "elements": "Open<OutsideBlock>",
           "length_range": {
             "end": 4294967295,
             "start": 0

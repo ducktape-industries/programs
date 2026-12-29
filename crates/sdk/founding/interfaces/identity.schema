@@ -63,6 +63,18 @@
       }
     ],
     [
+      "(u64, String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Vec<u8>)",
       {
         "tuple": {
@@ -2040,6 +2052,16 @@
               55,
               "UseEntrusted",
               "Op__UseEntrusted"
+            ],
+            [
+              56,
+              "OpenOutside",
+              "Op__OpenOutside"
+            ],
+            [
+              57,
+              "CloseOutside",
+              "Op__CloseOutside"
             ]
           ]
         }
@@ -2238,6 +2260,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__CloseOutside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2559,6 +2596,25 @@
               ],
               [
                 "proof",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenOutside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "ResourceAddress"
+              ],
+              [
+                "key",
                 "Vec<u8>"
               ]
             ]
@@ -3260,6 +3316,19 @@
       }
     ],
     [
+      "Open<OutsideLink>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<ResourceAddress>",
       {
         "sequence": {
@@ -3295,6 +3364,29 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "(u64, String, String)"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3579,6 +3671,26 @@
       }
     ],
     [
+      "Option<Open<OutsideLink>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<OutsideLink>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<ResourceAddress>>",
       {
         "enum": {
@@ -3633,6 +3745,26 @@
               1,
               "Some",
               "Profile"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ResourceAddress>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ResourceAddress"
             ]
           ]
         }
@@ -3795,6 +3927,33 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "OutsideLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "place",
+                "ResourceAddress"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4224,6 +4383,25 @@
               [
                 "items",
                 "Vec<Open<Face>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<OutsideLink>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<OutsideLink>>"
               ],
               [
                 "next",
@@ -4679,6 +4857,16 @@
               71,
               "HadSent",
               "Query__HadSent"
+            ],
+            [
+              72,
+              "OutsideLink",
+              "Query__OutsideLink"
+            ],
+            [
+              73,
+              "OutsideLinks",
+              "Query__OutsideLinks"
             ]
           ]
         }
@@ -5635,6 +5823,40 @@
       }
     ],
     [
+      "Query__OutsideLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OutsideLinks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Option<ResourceAddress>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Profile",
       {
         "struct": {
@@ -6408,6 +6630,16 @@
               54,
               "Sent",
               "Reply__Sent"
+            ],
+            [
+              55,
+              "OutsideLink",
+              "Reply__OutsideLink"
+            ],
+            [
+              56,
+              "OutsideLinks",
+              "Reply__OutsideLinks"
             ]
           ]
         }
@@ -6871,6 +7103,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OutsideLink",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<OutsideLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OutsideLinks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<OutsideLink>>"
             ]
           }
         }
@@ -7656,6 +7912,14 @@
                 "()"
               ],
               [
+                "outside-link/",
+                "Opened"
+              ],
+              [
+                "outside-links-of/",
+                "()"
+              ],
+              [
                 "asking/",
                 "Asking"
               ],
@@ -8076,6 +8340,19 @@
       {
         "sequence": {
           "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<OutsideLink>>",
+      {
+        "sequence": {
+          "elements": "Open<OutsideLink>",
           "length_range": {
             "end": 4294967295,
             "start": 0

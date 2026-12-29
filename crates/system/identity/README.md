@@ -119,6 +119,47 @@ found by it (valset's guide, `## Opening the network to the public`).
 
 Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
+An invite lets a person in to everything everybody here reads. To show them one page and nothing more, open a link to it:
+`## Show one thing to somebody with no account`.
+
+## Show one thing to somebody with no account
+
+Dana wants to show the club's picnic plan to a baker who has no account here. A link opens that one page: whoever holds
+it reads the page as it is now, and nothing else. The program that keeps a thing says whether it can be shown so, and
+what of it: for a page, pages' guide, `## Show a page to somebody with no account`.
+
+Tell Dana these three before you open anything:
+
+- The baker can pass the link on, and nobody here sees who read the page.
+- It has no last day. It ends when somebody closes it, and what was read or copied stays with whoever did.
+- Where anyone may join (valset's `QueryPolicy` says `Signed` or `Open`), whoever has the link can make an account too and read the rest. Should the network close later, the link opens nothing from then on, until the network opens again: on a closed one, only what the vote opened is shown.
+
+The baker reads it in a browser or an app that shows such links, which asks this network at its web address: without one
+(valset's guide, `### Give it a web address`) a browser can't reach it.
+
+1. Make a secret for this link alone, on the computer of whoever hands the link out:
+
+   ```sh
+   openssl genpkey -algorithm ed25519 -out picnic-link.pem
+   openssl pkey -in picnic-link.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
+   ```
+
+   The second line prints the link's `key`, which everybody may see. The file holds the secret, so what is in it goes to
+   the baker outside this network and never into a message or an op here.
+2. Open the page by that key:
+
+   ```json
+   {"open_outside": {"place": {"program": "ducktape-industries/pages", "kind": "page", "id": "1200"}, "key": "<64 hex digits>"}}
+   ```
+
+   On a network that answers its own accounts and computers alone, the validators' vote sends it. Ask them with valset's
+   `{"ask": {"motion": {"role": {"role": "identity", "op": <the op above>}}, "note": "Whoever has the link reads the picnic plan, and nothing else here, without an account."}}`.
+   Each vote opens one place.
+3. `{"outside_link": {"key": "<the same>"}}` answers the page once it is open, and null before.
+4. When the picnic is over, `{"close_outside": {"key": "<the same>"}}` ends it, sent by whoever opened it, by an operator
+   of the network or by the vote. `{"outside_links": {"place": null, "page": {"after": null, "limit": 50}}}` lists all
+   that is open here, so look through it now and then.
+
 ## Add a computer
 
 A computer joins to run things for the network or for its owner; a person who only wants to use the app needs
@@ -276,6 +317,26 @@ Whoever holds the secret of a person's own line can use it once, before its make
 maker's under a name it chose, and where the network starts programs for owners (halo's `ForOwners`) the maker's agents
 may run commands there. So the line goes from the page to the terminal and nowhere else, one that went elsewhere is
 withdrawn, and a computer the maker does not know is taken off the list (`Unlist`).
+
+## What a link's holder asks
+
+A link is its secret. `OpenOutside` keeps the public key of it beside the place it opens (`src/outside.rs`), in tables of
+its own: `CreateInvited`, `AddKeyInvited` and the node's halo read `INVITES` alone, so no link lets a person or a
+computer in. A key that is an account's or an invite's already is refused, since its secret would open more than the place.
+
+The reader's client signs a query with the secret, as any query is signed with a key. The program that keeps the place
+asks here which place that key opens (`OutsideLink`, or `ctx.opened_outside()` of `identity_contract::OpenedOutside`) and
+answers that place alone, so the secret never leaves the reader's device. A browser asks at the network's web address,
+which has to be there first (valset's guide, `### Give it a web address`); how a query is signed is in core's README,
+under `## Use a network`. For the query to be let through on a network
+that answers its own alone, the program names it in `Program::anyone`; whoever asks for it there can read that program's
+code as well.
+
+A link that an account opened opens nothing while that account does not act, nor on a network that answers its own alone,
+which `stands` asks as the link is used and not as it was made: a network that closes shuts it with no step of its own.
+
+A link says which place it opens. What is there to see is its program's to answer: a page somebody removed shows
+nothing, and shows again once it is brought back while the link stands.
 
 ## Acting as a person
 

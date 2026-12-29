@@ -140,6 +140,38 @@ pub struct PageBlock {
     pub by: AccountNumber,
 }
 
+/// The page a link opens, as somebody with no account reads it: who made it, as this network calls
+/// them, and its blocks by number, on while `next` is there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Outside {
+    pub page: PageId,
+    pub by: String,
+    pub blocks: Vec<Open<OutsideBlock>>,
+    pub next: Option<Vec<u8>>,
+}
+
+/// A block as [`Outside`] shows it. An image's `url` is its file's name alone, and
+/// `outside_picture` answers its bytes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OutsideBlock {
+    pub id: BlockId,
+    pub parent: Option<BlockId>,
+    pub pos: Vec<u8>,
+    pub kind: Kind,
+    pub text: String,
+    pub marks: Vec<Marked>,
+    pub checked: bool,
+}
+
+/// Bytes of the picture an image block shows, from the offset asked: `file` is another once the
+/// picture is, and `ends` says whether it ends with these.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OutsidePicture {
+    pub file: ::program::BlobId,
+    pub bytes: Vec<u8>,
+    pub ends: bool,
+}
+
 /// Words that stand once in a block, letter for letter, and the inline markdown put in their place.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Rewording {
@@ -472,7 +504,7 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's Personal Workspace, which its owner alone writes and reads, so no agent makes one for a person. Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed."
+    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's Personal Workspace, which its owner alone writes and reads, so no agent makes one for a person; a link can show one page to somebody with no account (## Show a page to somebody with no account). Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -722,6 +754,12 @@ pub enum Query {
         account: AccountNumber,
         list: PageRequest,
     } = 42,
+    #[ask(Reply::Outside(Open<crate::Outside>))]
+    #[tool_query(description = "The page a link opens to somebody with no account, for the program that shows it to them, which signs this with the link's key: identity's OpenOutside says which key opens which page, so none is named here. It answers who made the page and its blocks as they stand now, as blocks does, but for their revisions and authors; an image's url is its file's name, and outside_picture has its bytes. Refused, in the same words each time, where the key opens no page: no link was opened by it, it was closed, or the page was removed or is in a Personal Workspace.", example = crate::examples::outside)]
+    Outside { list: PageRequest } = 43,
+    #[ask(Reply::OutsidePicture(Open<crate::OutsidePicture>))]
+    #[tool_query(description = "The bytes of the picture that an image block shows on the page a link opens, signed as outside is: as many from offset as one answer carries, so ask on from there until ends is true. file is the same in every answer while the picture is; where it differs, begin again at 0. Refused where the block shows no picture.", example = crate::examples::outside_picture)]
+    OutsidePicture { block: BlockId, offset: u64 } = 44,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -761,6 +799,8 @@ pub enum Reply {
     Changed(PageRows<ChangedBlock>) = 34,
     LinksFound(::store::found::Found) = 35,
     Removed(PageRows<RemovedPage>) = 36,
+    Outside(Open<Outside>) = 37,
+    OutsidePicture(Open<OutsidePicture>) = 38,
 }
 
 #[test]
@@ -864,7 +904,9 @@ fn query_variants_only_append() {
             "RunBlocks",
             "ChangedSince",
             "LinksFound",
-            "Removed"
+            "Removed",
+            "Outside",
+            "OutsidePicture"
         ]
     );
 }
@@ -910,7 +952,9 @@ fn reply_variants_only_append() {
             "RunBlocks",
             "Changed",
             "LinksFound",
-            "Removed"
+            "Removed",
+            "Outside",
+            "OutsidePicture"
         ]
     );
 }

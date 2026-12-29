@@ -22,7 +22,7 @@ fn key(account: u64) -> Vec<u8> {
     vec![account as u8; 32]
 }
 
-fn with_workspace(env: Env) -> Env {
+pub(crate) fn with_workspace(env: Env) -> Env {
     let roles = (env.roles.iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain([(hierarchy_trait::NAME.to_owned(), WORKSPACE.to_owned())])

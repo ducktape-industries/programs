@@ -13,6 +13,7 @@ People mean different things by this, and each shows outsiders more than the one
 | to use the network away from home, or bring in invited people from anywhere | a coordinator on halo's list, which most new networks have | nothing | the validators' vote, and only where the list is empty |
 | its own short link to open it from anywhere, on a new phone too | the validators' choice to be found by it, at a coordinator on that list | at that coordinator, to whoever has the link: the network's name, a fingerprint of its first block, and the keys of the computers that run it; no address | the validators' vote |
 | to open it in a browser, or let an outside service call in | a web address | the network's name, that people come in by invite, the keys of its computers, the addresses of its coordinators and of the computers that carry its links, the programs it runs and how its blocks come; no other computer's address, and nothing anyone wrote | the owner of the computer it leads to |
+| to show one page to somebody with no account | a web address, and a link to that page (identity's guide, `## Show one thing to somebody with no account`) | that page as it is now, to whoever has the link, and nothing else anyone wrote | the validators' vote, one page at a time |
 | anyone to read it, or anyone to join | `signed`, one setting for both, and the network's link to hand out | everything that is not sealed, and they can make an account | the validators' vote |
 
 A family needs the first row. So does a team, with a web address if somebody works in a browser. The short link is a choice on top of it: a new phone then needs no invite, and a server keeps word of the network for that. An open community needs the first two and the last, and a web address for whoever comes without the app, best on a network founded for it, where nothing private was ever written.
@@ -62,7 +63,7 @@ Who may read and who may make an account are one setting, which `QueryPolicy` an
 - **`closed`**, as a new network starts: its own people and computers read, and an account takes an invite, which any of them can make.
 - **`signed`**: whoever reaches the network reads everything that is not sealed, and makes an account with no invite. `open` is the same, and lets a script read with no key.
 
-Nothing lies between them: a network strangers can read is one they can join. To show outsiders one thing only, put it somewhere public, or share a room with their network over a link (crosspond).
+Nothing lies between them: a network strangers can read is one they can join. To show outsiders one thing only, open a link to it, which leaves the network closed (identity's guide, `## Show one thing to somebody with no account`), or share a room with their network (crosspond).
 
 **Closing it again takes nothing back. Tell the person that, and what follows, before you ask for the vote:**
 
@@ -71,7 +72,7 @@ Nothing lies between them: a network strangers can read is one they can join. To
 - A newcomer can do what a member can: write in open rooms, change shared pages, ask your agents and make agents of their own. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
 - Every agent here runs on the network's AI accounts, a newcomer's agents too, and nothing keeps those off them. The bill stays with whoever added the account (model), so ask them before you open.
 
-Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers need nothing more than the network's link, so hand out that; the coordinator from `### Reach it from outside` has to know it. Whoever comes without the app needs a web address. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
+Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers need nothing more than the network's link, so hand out that; the coordinator from `### Reach it from outside` has to know it. Whoever comes without the app needs a web address. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once, and with it each link by which an account showed something to outsiders; one that a vote opened stays, until somebody closes it. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
 
 ### Give it a web address
 

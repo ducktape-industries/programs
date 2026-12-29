@@ -346,6 +346,16 @@ pub struct ResourceAddress {
     pub id: String,
 }
 
+/// A link that opens one place to whoever holds its secret: the secret's public key, the place, who
+/// opened it, none for the validators' vote, and when.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OutsideLink {
+    pub key: Vec<u8>,
+    pub place: ResourceAddress,
+    pub by: Option<AccountNumber>,
+    pub at: u64,
+}
+
 /// What a screen shows of an account: no keys, and nothing it takes another question to read. It
 /// crosses in an [`Open`], so it may gain fields at its end.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -813,7 +823,7 @@ pub struct AskingAnswer {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, or take a lost device off an account. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'; letting people in from outside, or anyone at all, is valset's guide, ## Opening the network to the public. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Add a computer, ## When an op on an account is refused."
+    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, take a lost device off an account, or show one thing here, such as a page, to somebody with no account. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'; letting people in from outside, or anyone at all, is valset's guide, ## Opening the network to the public. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Show one thing to somebody with no account, ## Add a computer, ## When an op on an account is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -1077,6 +1087,13 @@ pub enum Op {
         by: AccountNumber,
         op: String,
     },
+    #[tool_op(ends = at_once, description = "Open one place to whoever holds a link, with no account; the guide's ## Show one thing to somebody with no account has the steps. place is a thing another program keeps, such as one page, by the kind and id that program knows it by: its own guide says whether it shows such a thing outside, and what of it. key is the 32-byte Ed25519 public key of the link's secret, made for this link alone: one that is an account's or an invite's is refused. Whoever holds the secret signs queries with it and is answered that place and nothing else, and nobody here sees who read it. On a network that answers its own accounts and computers alone (valset's QueryPolicy says Closed) the validators' vote sends it, for one place at a time; on any other, any account that acts. It stands until CloseOutside. One an account opened opens nothing while that account is suspended or revoked, nor while the network answers its own alone: closing the network shuts it, and opening the network again opens it again.", example = examples::open_outside)]
+    OpenOutside {
+        place: ResourceAddress,
+        key: Vec<u8>,
+    },
+    #[tool_op(ends = at_once, description = "End a link that OpenOutside opened, by its key: from then on it opens nothing, and what somebody read or copied stays with them. The account that opened it, an operator of the network (Operators) or the validators' vote. Refused where no link stands under the key, as when it was closed before: OutsideLinks lists those that stand.", example = examples::close_outside)]
+    CloseOutside { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1421,6 +1438,15 @@ pub enum Query {
     #[ask(Reply::Sent(Vec<Open<DoneFor>>))]
     #[tool_query(description = "Of ops a screen or a record names by their sender, the program they went to and the height they ran at, those that somebody else had sent as that person (ActFor), each naming who did. What the sender did in person is absent.", example = examples::had_sent)]
     HadSent { ops: Vec<SentAt> },
+    #[ask(Reply::OutsideLink(Option<Open<OutsideLink>>))]
+    #[tool_query(description = "The place a link opens now to whoever holds it, by its key, with who opened it (null for the validators' vote) and when. What a program that shows a thing outside asks about the key a query is signed by. Null for a key that opens nothing now: one no link has, one that was closed, one whose opener is suspended or revoked, and, on a network that answers its own alone, any the validators' vote did not open.", example = examples::outside_link)]
+    OutsideLink { key: Vec<u8> },
+    #[ask(Reply::OutsideLinks(PageRows<Open<OutsideLink>>))]
+    #[tool_query(description = "The links that open place now to whoever holds them, or with place null every place this network has open so, a page at a time, each as OutsideLink answers it. A page may hold fewer than its limit, or none, and still have next.", example = examples::outside_links)]
+    OutsideLinks {
+        place: Option<ResourceAddress>,
+        page: PageRequest,
+    },
 }
 
 /// What somebody pastes on a computer to add it, before the text that says to which network.
@@ -1518,6 +1544,8 @@ pub enum Reply {
     MayActFor(Vec<AccountNumber>),
     DoneFor(PageResponse<Open<DoneFor>>),
     Sent(Vec<Open<DoneFor>>),
+    OutsideLink(Option<Open<OutsideLink>>),
+    OutsideLinks(PageRows<Open<OutsideLink>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1566,6 +1594,30 @@ pub fn face_of(
             "Faces",
             &"another reply",
         )),
+    }
+}
+
+/// The place that the key a query is signed by opens to whoever holds it, with no account.
+pub trait OpenedOutside {
+    fn opened_outside(&self) -> Result<Option<ResourceAddress>, program::Error>;
+}
+
+impl OpenedOutside for program::QueryCtx {
+    fn opened_outside(&self) -> Result<Option<ResourceAddress>, program::Error> {
+        let Ok(key) = self.env().signer() else {
+            return Ok(None);
+        };
+        let identity = self.env().role(abi::role::IDENTITY)?.clone();
+        match self.query::<Query, Reply>(&identity, &Query::OutsideLink { key })? {
+            Reply::OutsideLink(link) => {
+                Ok(link.and_then(|link| link.read()).map(|link| link.place))
+            }
+            _ => Err(program::unexpected_reply(
+                &identity,
+                "OutsideLink",
+                &"another reply",
+            )),
+        }
     }
 }
 
@@ -1946,6 +1998,8 @@ fn op_variants_only_append() {
             "GiveBack",
             "ActFor",
             "UseEntrusted",
+            "OpenOutside",
+            "CloseOutside",
         ]
     );
 }
@@ -2027,6 +2081,8 @@ fn query_and_reply_variants_only_append() {
             "DoneFor",
             "SentBy",
             "HadSent",
+            "OutsideLink",
+            "OutsideLinks",
         ]
     );
     assert_eq!(
@@ -2087,6 +2143,8 @@ fn query_and_reply_variants_only_append() {
             "MayActFor",
             "DoneFor",
             "Sent",
+            "OutsideLink",
+            "OutsideLinks",
         ]
     );
 }
