@@ -6,6 +6,7 @@ use view::FontWeight;
 use view::prelude::*;
 
 use crate::links::{self, Rooms};
+use crate::ui::full;
 use crate::{Conversation, Pane, composer::Target, links_shown::LinksShown, words};
 
 #[derive(Default)]
@@ -44,6 +45,7 @@ pub(crate) fn card(
     key: &str,
     quoted: (String, Option<&MsgRow>),
     body: Vec<AnyElement>,
+    at_the_right: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -66,15 +68,14 @@ pub(crate) fn card(
         .child(source)
         .on_click(opens)
         .consumes_click();
+    let card = full::quote_on_its_side(chat, key.to_owned(), row, at_the_right);
     let body = div()
         .id(format!("{key}-quoted"))
         .flex()
         .flex_col()
         .gap(design::space::XXS)
         .children(body);
-    div()
-        .id(key.to_owned())
-        .flex()
+    card.flex()
         .flex_col()
         .gap(design::space::XXS)
         .border_l_2()

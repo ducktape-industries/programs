@@ -2,14 +2,16 @@
 //! own words alone have a ground, at the right with their time at its left, or under it where they
 //! need that room; anyone else's stand bare under a face and a name, a figure between two rules, and
 //! what opens in a line. Two that stand bare one under the other are parted by a line.
+use conversations_contract::MsgRow;
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
 use view::prelude::*;
 use view::{Div, Hsla, Rems, Stateful};
 
 use super::{floating, message};
-use crate::markup::{Drawn, Part};
+use crate::markup::{Drawn, Part, shows_a_figure};
 use crate::message::{ChatMessage, Lay, Parting};
+use crate::quoting::QUOTED_SOURCE;
 use crate::{Conversation, Pane};
 
 /// Under what stands beside a box, so it ends where the last line in the box does.
@@ -23,6 +25,26 @@ pub(super) const IN_A_BOX: Rems = space::SM;
 
 pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
     chat.full_width && message.is_said_by(chat.me().as_ref())
+}
+
+pub(crate) fn hands_over_at_the_right(chat: &Conversation, message: &ChatMessage) -> bool {
+    is_own(chat, message) && !chat.floats
+}
+
+pub(crate) fn on_its_side(thing: Stateful<Div>, at_the_right: bool) -> Stateful<Div> {
+    thing.when(at_the_right, Styled::ml_auto)
+}
+
+pub(crate) fn quote_on_its_side(
+    chat: &Conversation,
+    id: String,
+    quoted: Option<&MsgRow>,
+    at_the_right: bool,
+) -> Stateful<Div> {
+    let source = format!("{id}{QUOTED_SOURCE}");
+    let takes_the_line = |row: &MsgRow| shows_a_figure(chat, &source, &row.blocks, &row.author);
+    let hugs = at_the_right && !quoted.is_some_and(takes_the_line);
+    on_its_side(div().id(id).max_w_full(), hugs)
 }
 
 impl Conversation {

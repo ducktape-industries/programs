@@ -497,12 +497,13 @@ prefix it knows, so an embedder and this view on different Sets still read each 
 
 The card of what a message links stands under it whether its words write the link, the thing links the
 message itself or an agent made the thing on its way there, and one place says how wide it is
-(`ui/embedded.rs`). Folded, it is at most the design width `DETAIL` wide, so how its thing
+(`ui/embedded.rs`). Folded, it is the design width `DETAIL` wide, so how its thing
 stands and how long ago stay near its title in the widest pane, and the cards of one message
 are as wide as each other. Open, it holds a whole page or task, so it takes up to the 768 px words are
-read along (`full::COLUMN`), wider than a page's own column. It begins at the words' left edge both
-ways, or, among the reader's own words where those stand at the right, ends at their right edge. A pane
-narrower than that, a phone's too, gives it all of its width.
+read along (`full::COLUMN`), wider than a page's own column. A pane narrower than that, a phone's too,
+gives it all of its width. It begins at the words' left edge both ways, in a quote, a folded part and a
+slab too. Under the reader's own words, where those stand at the right in a box, it ends at the box's
+right edge (`full::on_its_side`).
 
 ## A press on a link
 
@@ -872,7 +873,10 @@ as they were:
   A post on its way has that room already, as wide as the newest time and block that landed
   (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
-  card, a picture and a file at the box's edge, as wide as they are (`full::own`). Anyone else's run from edge to
+  card, a quote, a picture and a file at the box's edge, as wide as they are (`full::own`,
+  `full::hands_over_at_the_right`). A quote that shows a table or code, one in a
+  part unfolded in it too, is as wide as the pane (`markup::shows_a_figure`), and what a quote holds begins
+  where the words it quotes do. Anyone else's run from edge to
   edge under its head: a face, the name and the time.
 - The head is where the eye finds the next message, so its face is taller than a line of words
   (`columns::Head`). On a phone two lines stand beside the face, the name as large as the words and the

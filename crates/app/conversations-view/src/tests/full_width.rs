@@ -956,9 +956,13 @@ struct Stands {
 
 fn card_stands(cx: &TestAppContext, card: &str) -> Stands {
     let style = cx.style(&format!("{card}-link"));
-    assert_eq!(style.size.width, Some(view::relative(1.).into()), "{card}");
+    assert_eq!(
+        style.max_size.width,
+        Some(view::relative(1.).into()),
+        "{card}"
+    );
     Stands {
-        whole_up_to: style.max_size.width,
+        whole_up_to: style.size.width,
         ends_at_the_right: style.margin.left == Some(view::Length::Auto),
     }
 }
@@ -996,6 +1000,115 @@ fn a_links_card_is_as_wide_as_a_links_preview_and_as_a_reading_column_once_open(
             cx.run_until_parked();
             assert_eq!(card_stands(&cx, &card), stands(design::widths::DETAIL));
         }
+    }
+}
+
+fn quoting(seq: u64) -> Block {
+    let link = links::message_link(&session().chain_id, &Address::of(a_page()).place_key(), seq);
+    crate::quoting::block(&link.expect("a message's link"))
+}
+
+const PANE: f32 = 360.;
+
+fn place(cx: &TestAppContext, message: &str, part: &str) -> view::testing::laid::Place {
+    let row = cx.node(&format!("chat-message-{message}-row"));
+    let row = view::testing::laid::laid(row, cx.styles(), PANE);
+    let part = format!("chat-message-{message}-{part}");
+    row.place(&part).unwrap_or_else(|| panic!("{part}"))
+}
+
+#[test]
+fn what_the_readers_own_words_quote_ends_where_they_do_and_is_as_wide_as_what_it_says() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let why = || paragraph("why is that so?", None);
+        let long = "the whole of it, told again ".repeat(20);
+        talk.rows.replace(vec![
+            of(8, 1, vec![paragraph("it broke", None)]),
+            of(8, 3, vec![paragraph(&long, None)]),
+            of(8, 4, vec![quoting(1), why()]),
+            of(7, 5, vec![quoting(1), quoting(4), why()]),
+            of(7, 6, vec![quoting(1)]),
+            of(7, 7, vec![quoting(3), why()]),
+        ]);
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let words = place(&cx, "m5", "own");
+        let whole = place(&cx, "m7", "block-0");
+        assert_eq!(
+            whole.right, words.right,
+            "{touch}: a long one takes the line"
+        );
+        assert!(whole.width() > PANE * 0.8, "{touch}: {whole:?}");
+        for (message, block) in [("m5", "block-0"), ("m5", "block-1"), ("m6", "block-0")] {
+            let quote = place(&cx, message, block);
+            assert_eq!(quote.right, words.right, "{touch}: {message} {block}");
+            assert!(
+                quote.width() < PANE / 2.,
+                "{touch}: {message} {block} {quote:?}"
+            );
+        }
+        let theirs = place(&cx, "m4", "block-0");
+        assert_eq!(theirs.left, place(&cx, "m4", "block-1").left, "{touch}");
+        assert_eq!(theirs.width(), whole.width(), "{touch}: anyone else's");
+    }
+}
+
+#[test]
+fn what_a_quote_of_the_readers_own_holds_stands_as_the_words_it_quotes_do() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let link = task(7);
+        let named = || paragraph("the task", Some(Mark::Link(link.clone())));
+        let folding = Block::Details {
+            summary: Vec::new(),
+            blocks: vec![screen()],
+        };
+        talk.rows.replace(vec![
+            of(8, 1, vec![named()]),
+            of(8, 3, vec![paragraph("it says", None), screen()]),
+            of(7, 4, vec![quoting(1), named()]),
+            of(7, 5, vec![quoting(3), named()]),
+            of(8, 6, vec![paragraph("it says", None), folding]),
+            of(7, 7, vec![quoting(6), named()]),
+        ]);
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let words = place(&cx, "m4", "own");
+        let source = format!("block-0{}", crate::quoting::QUOTED_SOURCE);
+        let (quote, quoted) = (
+            place(&cx, "m4", "block-0"),
+            place(&cx, "m4", &format!("{source}-block-0")),
+        );
+        let card = place(&cx, "m4", &format!("{source}-block-0-embed-0-link"));
+        assert_eq!(
+            (quote.right, card.left),
+            (words.right, quoted.left),
+            "{touch}"
+        );
+        assert!(
+            card.width() > PANE * 0.8,
+            "{touch}: a card in a quote keeps its width"
+        );
+        let card = place(&cx, "m4", "block-1-embed-0-link");
+        assert_eq!(card.right, words.right, "{touch}: a card under their words");
+        let holds_a_figure = place(&cx, "m5", "block-0");
+        assert_eq!(holds_a_figure.right, words.right, "{touch}");
+        assert!(
+            holds_a_figure.width() > PANE * 0.8,
+            "{touch}: a figure takes the line"
+        );
+        let folded = place(&cx, "m7", "block-0");
+        assert_eq!(folded.right, words.right, "{touch}");
+        assert!(folded.width() < PANE / 2., "{touch}: a figure not shown");
+        cx.simulate_click(&format!("chat-message-m7-{source}-block-1-summary"));
+        cx.run_until_parked();
+        let unfolded = place(&cx, "m7", "block-0");
+        assert_eq!(unfolded.width(), holds_a_figure.width(), "{touch}: shown");
     }
 }
 

@@ -1064,6 +1064,7 @@ pub(crate) struct Whose<'a> {
     pub(crate) rising: Option<usize>,
     pub(crate) written: Option<u64>,
     pub(crate) is_own: bool,
+    pub(crate) at_the_right: bool,
     /// The cards of what its words link stand under them.
     pub(crate) unfolds_links: bool,
 }
@@ -1086,6 +1087,7 @@ impl<'a> Whose<'a> {
             rising: message.rising(),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
+            at_the_right: full::hands_over_at_the_right(chat, message),
             unfolds_links: chat.host_draws_embeds,
         }
     }
@@ -1102,6 +1104,7 @@ impl<'a> Whose<'a> {
             rising: None,
             written: Some(time),
             is_own: false,
+            at_the_right: false,
             unfolds_links: false,
         }
     }
@@ -1109,7 +1112,7 @@ impl<'a> Whose<'a> {
     pub(crate) fn under(self) -> super::embedded::Under {
         super::embedded::Under {
             arrives: self.arrives,
-            is_own: self.is_own,
+            at_the_right: self.at_the_right,
         }
     }
 
@@ -1117,6 +1120,13 @@ impl<'a> Whose<'a> {
         let last = block + 1 == blocks.len();
         Self {
             rising: self.rising.filter(|_| last),
+            ..self
+        }
+    }
+
+    pub(crate) fn among_words(self) -> Self {
+        Self {
+            at_the_right: false,
             ..self
         }
     }
@@ -1133,6 +1143,7 @@ impl<'a> Whose<'a> {
             rising: None,
             written: row.edited_at.or(Some(row.time)),
             is_own: self.is_own,
+            at_the_right: false,
             unfolds_links: self.unfolds_links,
         }
     }
@@ -1246,7 +1257,7 @@ fn piece_view(
                 ),
                 None => Vec::new(),
             };
-            crate::ui::remark::view(chat, id, &link, said, cx, theme)
+            crate::ui::remark::view(chat, id, &link, said, whose.at_the_right, cx, theme)
         }
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
@@ -1682,6 +1693,7 @@ fn block_view(
             let summary = rich_line(chat, said_id, &said, found, cx, theme);
             let folded = chat.opened(&key).then(|| {
                 let folded_key = folded_key(&key);
+                let whose = whose.among_words();
                 let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
                 drawn.into_iter().map(|drawn| drawn.piece).collect()
             });
@@ -1724,7 +1736,8 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
+                let at_the_right = whose.at_the_right;
+                crate::quoting::card(chat, &key, (link, row), body, at_the_right, cx, theme)
             }
             None => div()
                 .border_l_2()

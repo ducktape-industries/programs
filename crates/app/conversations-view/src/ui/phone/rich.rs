@@ -135,7 +135,7 @@ fn piece_view(
                 ),
                 None => Vec::new(),
             };
-            crate::ui::remark::view(chat, id, &link, said, cx, theme)
+            crate::ui::remark::view(chat, id, &link, said, whose.at_the_right, cx, theme)
         }
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
@@ -213,6 +213,7 @@ fn block_view(
             let summary = runs(chat, said_id, &said, cx, theme);
             let folded = chat.opened(&id).then(|| {
                 let folded_id = folded_key(&id);
+                let whose = whose.among_words();
                 let drawn = whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder);
                 drawn.into_iter().map(|drawn| drawn.piece).collect()
             });
@@ -241,7 +242,8 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &id, (link, row), body, cx, theme)
+                let at_the_right = whose.at_the_right;
+                crate::quoting::card(chat, &id, (link, row), body, at_the_right, cx, theme)
             }
             None => div()
                 .border_l_2()

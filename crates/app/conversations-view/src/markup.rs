@@ -165,6 +165,22 @@ pub(crate) fn embedded_in(
         .collect()
 }
 
+pub(crate) fn shows_a_figure(
+    chat: &Conversation,
+    key: &str,
+    blocks: &[Block],
+    author: &Principal,
+) -> bool {
+    let pieces = pieces_of(chat, blocks, Some(author));
+    pieces.iter().any(|(index, piece)| {
+        let Piece::Conversation(Block::Details { blocks, .. }) = piece else {
+            return piece.part(chat) == Part::Figure;
+        };
+        let fold = piece.id(key, *index);
+        chat.opened(&fold) && shows_a_figure(chat, &folded_key(&fold), blocks, author)
+    })
+}
+
 pub(crate) fn holds_more_than_words(
     chat: &Conversation,
     blocks: &[Block],

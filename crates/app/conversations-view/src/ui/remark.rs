@@ -3,6 +3,7 @@
 //! place opens it as the link card does.
 use view::prelude::*;
 
+use super::full;
 use crate::Conversation;
 
 pub(crate) fn view(
@@ -10,12 +11,14 @@ pub(crate) fn view(
     id: String,
     link: &str,
     said: Vec<AnyElement>,
+    at_the_right: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
     let remark = chat.remark(link);
     let named = remark.as_ref().and_then(|remark| remark.place);
     let place = named.unwrap_or(link).to_owned();
+    let row = remark.as_ref().and_then(|remark| remark.said);
     let opens = remark.map_or_else(|| link.to_owned(), |remark| remark.opens);
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(opens.clone(), cx)
@@ -34,8 +37,7 @@ pub(crate) fn view(
         .child(place)
         .on_click(open)
         .consumes_click();
-    div()
-        .id(id)
+    full::quote_on_its_side(chat, id, row, at_the_right)
         .flex()
         .flex_col()
         .gap(design::space::XXS)

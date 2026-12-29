@@ -500,7 +500,7 @@ fn what_it_made_on_the_way_stands_as_cards_and_the_ones_past_three_fold() {
         for at in 0..3 {
             let link = of_answer(ANSWER, &format!("made-{at}-link"));
             let link = seen.cx.style(&link);
-            assert_eq!(link.max_size.width, Some(design::widths::DETAIL.into()));
+            assert_eq!(link.size.width, Some(design::widths::DETAIL.into()));
         }
         seen.says("Task 2");
         seen.says("Show 1 more");

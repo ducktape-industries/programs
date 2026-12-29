@@ -21,18 +21,20 @@ pub(crate) fn cards(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let embeds = crate::markup::embeds_links(Some(&message.from), chat.host_draws_embeds);
+    let at_the_right = super::full::hands_over_at_the_right(chat, message);
     chat.bare_links(&message.blocks)
         .into_iter()
         .enumerate()
         .filter_map(|(at, link)| {
             let id = format!("chat-message-{}-link-{at}", message.id);
-            if let Some(page) = chat.web_page(message.seq, link) {
-                let is_own = super::full::is_own(chat, message);
-                let card = web_card(chat, id, link, page, cx, theme, ladder);
-                return Some(card.when(is_own, Styled::ml_auto).into_any_element());
-            }
-            let shown = chat.link_shown(link).filter(|_| !embeds)?;
-            Some(card(id, last_part(link), shown, theme, ladder))
+            let card = match chat.web_page(message.seq, link) {
+                Some(page) => web_card(chat, id, link, page, cx, theme, ladder),
+                None => {
+                    let shown = chat.link_shown(link).filter(|_| !embeds)?;
+                    card(id, last_part(link), shown, theme, ladder)
+                }
+            };
+            Some(super::full::on_its_side(card, at_the_right).into_any_element())
         })
         .collect()
 }
@@ -111,14 +113,19 @@ fn last_part(link: &str) -> &str {
     parts.find(|part| !part.is_empty()).unwrap_or(link)
 }
 
-fn card(id: String, name: &str, shown: &LinkShown, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn card(
+    id: String,
+    name: &str,
+    shown: &LinkShown,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     match shown {
         LinkShown::Picture { image, size } => {
             in_its_shape(img(image.clone()), size_in_a_card(*size))
                 .id(id)
                 .role(Role::Image)
                 .aria_label(name.to_owned())
-                .into_any_element()
         }
         LinkShown::Text(text) => div()
             .id(id)
@@ -127,18 +134,14 @@ fn card(id: String, name: &str, shown: &LinkShown, theme: &Theme, ladder: &Ladde
             .overflow_hidden()
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(text.clone())
-            .into_any_element(),
+            .child(text.clone()),
         LinkShown::Sized {
             status,
             content_type,
             total,
         } => {
             let said = words::link_sized(*status, content_type.as_deref(), *total);
-            div()
-                .id(id)
-                .child(design::quiet(said, theme))
-                .into_any_element()
+            div().id(id).child(design::quiet(said, theme))
         }
     }
 }

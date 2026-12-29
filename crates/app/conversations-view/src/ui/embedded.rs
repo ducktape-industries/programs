@@ -24,7 +24,7 @@ fn a_third_of_the_pane(size: Size<Pixels>) -> Pixels {
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct Under {
     pub(crate) arrives: bool,
-    pub(crate) is_own: bool,
+    pub(crate) at_the_right: bool,
 }
 
 pub(crate) fn linking(
@@ -37,7 +37,7 @@ pub(crate) fn linking(
 ) -> Vec<AnyElement> {
     let under = Under {
         arrives: chat.arrives(pane, &message.id),
-        is_own: super::full::is_own(chat, message),
+        at_the_right: super::full::hands_over_at_the_right(chat, message),
     };
     (chat.linking_under(message.seq).iter())
         .map(|link| {
@@ -183,8 +183,9 @@ fn drawn(
         true => super::full::COLUMN,
         false => design::widths::DETAIL,
     };
-    design::link_card(id, linked, &card.ladder, theme, toggle, open)
-        .max_w(widest)
-        .when(card.under.is_own, Styled::ml_auto)
-        .bg(theme.background)
+    let drawn = design::link_card(id, linked, &card.ladder, theme, toggle, open)
+        .w(widest)
+        .max_w_full()
+        .bg(theme.background);
+    super::full::on_its_side(drawn, card.under.at_the_right)
 }
