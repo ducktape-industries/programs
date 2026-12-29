@@ -93,7 +93,7 @@ pub(crate) fn writes_in(
 }
 
 pub(crate) struct Reader<'a> {
-    pub(crate) ctx: &'a QueryCtx,
+    ctx: &'a QueryCtx,
     reading: OnceCell<Reading>,
 }
 

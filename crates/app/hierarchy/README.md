@@ -158,16 +158,17 @@ still names it (`link_things`, `store::things`). A room is the second: no work i
 at each `register`, so a program tells of a resource again when it ends and when it goes on again.
 Of a program that answers neither, nothing is over (`crates/app/hierarchy/src/over.rs`).
 
-- **It keeps its place and is listed nowhere.** Its row, its registration and what is filed under it
-  stay as they were, so going on again it is back where it was. `where`, `trails`, `folder` and every
-  op treat it as any other entry.
-- **What still goes on under it is listed in its place**, at any depth and in its order: `level` and
-  `ungrouped` name each such entry where the one that is over would stand. The entry's own `parent`
-  still says what it sits under, so whoever puts another beside it files under that parent. Without
-  this a page under an archived room would be found nowhere.
-- **A page is as long as it was asked to be**, however much is over. A row that lists nothing, being over
-  with nothing under it that goes on, is kept apart from the others (`w/`), and moves over as what it
-  holds comes, goes, ends or goes on (`levels.rs`, `settle`), so no query reads past the finished ones.
+- **It is listed nowhere, with all that is filed under it**, at any depth, whether that goes on or not:
+  `level` and `ungrouped` leave the one that is over out, and nobody comes to what is under it but by
+  asking `level` of that one. A page that somebody still needs is found by its name in the sidebar's search
+  and by its link, and filed elsewhere it is listed again. Nothing is lifted into the level above, where it
+  would stand loose among things nobody put it beside.
+- **It keeps its place.** Its row, its registration and what is filed under it stay as they were, so going
+  on again it is back where it was with all it holds. `where`, `trails`, `folder` and every op treat it
+  as any other entry. So something may be filed under one that is over, and is then listed nowhere too.
+- **A page is as long as it was asked to be**, however much is over: a row that is over is kept apart from
+  the others (`w/`) and moves over as its thing ends or goes on (`levels.rs`, `settle`), so no query
+  reads past the finished ones.
 - **It still counts where it would be shown to others.** An entry goes into or out of a kept folder,
   and a kept folder is deleted, only when nothing at all is under it. Since that may be something no
   list shows, the refusal names it, and `whole_level` lists every row of a level with whether it is over.
@@ -319,14 +320,15 @@ out each entry such a build left in a folder it deleted, as `sweep` does.
 
 A build before `v/` never asked how anything stands. An upgrade's walk ("what is over put away") asks
 after everything registered, 30 a run. A program that refuses then holds up no other: its resources
-go on until it next tells of them. A network that goes back to a build that knows only `o/` shows no row
+go on until it next tells of them. The build that brought `w/` left there what is over with something under it
+that goes on, so a second walk ("what is over put away with all under it") settles each row of `v/` once more. A network that goes back to a build that knows only `o/` shows no row
 kept apart in `w/`, and may file and end what is over without knowing it. So the walk empties `w/` and
 `v/` as it begins, and puts every registered resource where it belongs by what stands then.
 
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
-level's rows in one order (holder, position, child), `w/` the rows of that order that list nothing, by
+level's rows in one order (holder, position, child), `w/` the rows of that order that are over, by
 the same key, `v/` each resource that is over by program and rest of path, `l/` the rows a build before that order kept
 with a level's folders apart from its entries (holder, 0 for a folder or 1 for an entry, position,
 child), `n/` folders by parent and name, `by-name/` each folder everyone reads by its name from each

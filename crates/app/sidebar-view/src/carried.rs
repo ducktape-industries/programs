@@ -23,7 +23,7 @@ pub(crate) enum Holding {
 }
 
 impl Holding {
-    pub(crate) fn child(&self) -> Option<Child> {
+    fn child(&self) -> Option<Child> {
         match self {
             Holding::Row(_) | Holding::Group(_) => None,
             Holding::Resource(address) => Some(Child::Entry(address.clone())),

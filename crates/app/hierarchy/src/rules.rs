@@ -11,12 +11,12 @@ use crate::brought_back::placed_anew;
 use crate::finding;
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::levels;
-use crate::listed::in_level;
 use crate::names::shown;
 use crate::order::between;
+use crate::over::is_over;
 use crate::registered::{moved_rest, settle_ungrouped, unplaceable};
 use crate::state::{
-    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_BY, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER, OVER,
+    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_BY, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER,
     UNGROUPED, beneath,
 };
 use crate::{
@@ -220,7 +220,8 @@ fn place(ctx: &ExecCtx, parent: &Parent, spot: &Spot, child: &Child) -> Result<V
 }
 
 fn lift(ctx: &ExecCtx, parent: &Parent, position: &[u8], child: &Child) -> Result<(), Error> {
-    levels::remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()))
+    levels::remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()));
+    Ok(())
 }
 
 fn folder_holds(ctx: &QueryCtx, folder: FolderId, inside: Option<FolderId>) -> Result<bool, Error> {
@@ -794,7 +795,7 @@ pub(crate) fn move_entries(
         let Some(holder_now) = address::spelled(program, &rest) else {
             continue;
         };
-        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()))?;
+        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
         let moved_holder = Holder::Entry(program.to_owned(), rest);
         levels::insert(ctx, &(moved_holder, position.clone(), child.clone()))?;
         let Child::Entry(held) = child else {
@@ -830,8 +831,13 @@ fn placed(ctx: &QueryCtx, child: Child) -> Result<Placed, Error> {
     }
 }
 
-/// Whoever reads a level, and what it sits under as the rows name it.
-fn reading<'a>(ctx: &'a QueryCtx, parent: &Parent) -> Result<(Reader<'a>, Holder), Error> {
+/// A page of the rows of a level that `rows` answers, but for another account's kept folders.
+fn page_of(
+    ctx: &QueryCtx,
+    parent: &Parent,
+    page: &PageRequest,
+    rows: impl FnOnce(&QueryCtx, Range, Range) -> Result<Vec<levels::Row>, Error>,
+) -> Result<PageResponse<Child>, Error> {
     if let Parent::Folder(folder) = parent {
         stored_folder(ctx, *folder)?;
     }
@@ -841,7 +847,23 @@ fn reading<'a>(ctx: &'a QueryCtx, parent: &Parent) -> Result<(Reader<'a>, Holder
             "what sits in a Personal Workspace is read by its owner alone",
         ));
     }
-    Ok((reader, holder(parent)?))
+    let held_by = holder(parent)?;
+    let listing = page.listing(ctx, ORDER.key(&held_by))?;
+    let in_order = listing.scan_ahead(&ORDER.key(&held_by));
+    let held = rows(ctx, in_order, LEVELS.prefix_of(&held_by))?;
+    let mut page = listing.reply(held.into_iter().map(|row| (ORDER.key(&row), row.2)));
+    let mut read = Vec::new();
+    for child in page.items {
+        let kept_for = match &child {
+            Child::Folder(folder) => KEPT_FOLDERS.get(ctx, folder)?,
+            Child::Entry(_) => None,
+        };
+        if reader.sees(kept_for)? {
+            read.push(child);
+        }
+    }
+    page.items = read;
+    Ok(page)
 }
 
 pub(crate) fn level(
@@ -849,8 +871,7 @@ pub(crate) fn level(
     parent: &Parent,
     page: &PageRequest,
 ) -> Result<PageResponse<Placed>, Error> {
-    let (reader, held_by) = reading(ctx, parent)?;
-    in_level(&reader, &held_by, page)?.try_map(|child| placed(ctx, child))
+    page_of(ctx, parent, page, levels::shown)?.try_map(|child| placed(ctx, child))
 }
 
 pub(crate) fn whole_level(
@@ -858,27 +879,8 @@ pub(crate) fn whole_level(
     parent: &Parent,
     page: &PageRequest,
 ) -> Result<PageResponse<Sits>, Error> {
-    let (reader, held_by) = reading(ctx, parent)?;
-    let listing = page.listing(ctx, ORDER.key(&held_by))?;
-    let in_order = listing.scan_ahead(&ORDER.key(&held_by));
-    let held = levels::scan(ctx, in_order, LEVELS.prefix_of(&held_by))?;
-    let mut rows = listing.reply(held.into_iter().map(|row| (ORDER.key(&row), row)));
-    let mut read = Vec::new();
-    for row in rows.items {
-        let kept_for = match &row.2 {
-            Child::Folder(folder) => KEPT_FOLDERS.get(ctx, folder)?,
-            Child::Entry(_) => None,
-        };
-        if reader.sees(kept_for)? {
-            read.push(row);
-        }
-    }
-    rows.items = read;
-    rows.try_map(|(_, _, child)| {
-        let is_over = match &child {
-            Child::Folder(_) => false,
-            Child::Entry(filed) => OVER.has(ctx, &address::read(filed)?.key()),
-        };
+    page_of(ctx, parent, page, levels::scan)?.try_map(|child| {
+        let is_over = is_over(ctx, &child)?;
         let placed = placed(ctx, child)?;
         Ok(Sits { placed, is_over })
     })

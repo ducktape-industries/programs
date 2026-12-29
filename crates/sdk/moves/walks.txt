@@ -134,6 +134,7 @@ hierarchy: arrivals let go
 hierarchy: kept folders by owner
 hierarchy: folders by the words of their name
 hierarchy: what is over put away
+hierarchy: what is over put away with all under it
 identity: accounts by name, runner and sort
 identity: accounts by every part of what they are called
 identity: mark of accounts by every part of their name let go

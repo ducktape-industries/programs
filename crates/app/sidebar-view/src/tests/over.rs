@@ -1,5 +1,5 @@
-//! What is over in the tree, a room archived among them: Workspace draws none of it, and what still goes
-//! on under it in its place, where a row let go beside it lands as it is drawn.
+//! What is over in the tree, a room archived among them: Workspace draws neither it nor anything filed
+//! under it until it goes on again, and then all of it as it was left.
 use super::names::started;
 use super::*;
 use view::methods::Submit;
@@ -7,7 +7,6 @@ use view::methods::Submit;
 const PAGE: &str = "@ducktape-industries/pages/7";
 const ROOMS: [&str; 6] = ["general", "halo", "run", "jobs", "done", "closed"];
 const AT_THE_TOP: [&str; 4] = ["general", "halo", "jobs", "closed"];
-const ALL_BUT_GENERAL: [&str; 5] = ["halo", "run", "jobs", "done", "closed"];
 
 fn put_under(tree: &Tree, over: &str, address: &str) {
     let above = Parent::Entry(over.to_owned());
@@ -63,47 +62,34 @@ fn press_the_fold(cx: &mut TestAppContext, room: &str) {
 }
 
 #[test]
-fn a_room_that_is_over_is_gone_and_the_page_under_it_stands_in_its_place_until_it_goes_on() {
+fn a_room_that_is_over_is_gone_with_all_under_it_until_it_goes_on() {
     for touch in [false, true] {
         let tree = a_page_two_rooms_deep_and_a_room_that_holds_only_a_room();
         let (mut cx, _chat) = over_rooms(&tree, touch);
         assert_eq!(rooms_drawn(&cx), AT_THE_TOP, "each room starts folded");
-        assert!(!is_drawn(&cx, PAGE));
-
-        are_over(&mut cx, &tree, &ALL_BUT_GENERAL);
-        assert_eq!(rooms_drawn(&cx), ["general"]);
-        assert!(is_drawn(&cx, PAGE), "it is found with nothing unfolded");
-
-        are_over(&mut cx, &tree, &[]);
-        assert_eq!(rooms_drawn(&cx), AT_THE_TOP);
-        assert!(!is_drawn(&cx, PAGE), "it is where it was filed");
-    }
-}
-
-#[test]
-fn a_page_seen_under_an_unfolded_room_is_still_seen_as_that_room_is_over() {
-    for touch in [false, true] {
-        let tree = Rc::new(Tree::default());
-        at_the_top(&tree, "chat/run");
-        put_under(&tree, "chat/run", "chat/halo");
-        put_under(&tree, "chat/halo", PAGE);
-        let (mut cx, _chat) = over_rooms(&tree, touch);
-        press_the_fold(&mut cx, "run");
         press_the_fold(&mut cx, "halo");
+        press_the_fold(&mut cx, "run");
+        let unfolded = ["general", "halo", "run", "jobs", "closed"];
+        assert_eq!(rooms_drawn(&cx), unfolded);
         assert!(is_drawn(&cx, PAGE));
 
-        are_over(&mut cx, &tree, &["halo"]);
-        assert_eq!(rooms_drawn(&cx), ["run"]);
-        assert!(is_drawn(&cx, PAGE), "it stands right under the other");
-        are_over(&mut cx, &tree, &["halo", "run"]);
-        assert!(is_drawn(&cx, PAGE), "and at the top as that is over too");
+        are_over(&mut cx, &tree, &["run"]);
+        assert_eq!(rooms_drawn(&cx), AT_THE_TOP);
+        assert!(!is_drawn(&cx, PAGE), "it left with the room it is under");
+
+        are_over(&mut cx, &tree, &["halo", "closed"]);
+        assert_eq!(rooms_drawn(&cx), ["general", "jobs"]);
+        assert!(!is_drawn(&cx, PAGE), "it is two rooms deep in what is over");
+
+        are_over(&mut cx, &tree, &[]);
+        assert_eq!(rooms_drawn(&cx), unfolded);
+        assert!(is_drawn(&cx, PAGE), "it is back as it was left");
     }
 }
 
 #[test]
-fn a_room_filed_nowhere_that_is_over_leaves_ungrouped_and_the_page_under_it_stands_there() {
+fn a_room_filed_nowhere_that_is_over_leaves_ungrouped() {
     let tree = Rc::new(Tree::default());
-    put_under(&tree, "chat/halo", PAGE);
     let ungrouped = ["general", "halo", "closed"].map(|room| format!("chat/{room}"));
     tree.ungrouped.borrow_mut().extend(ungrouped);
     let (mut cx, chat) = over_rooms(&tree, false);
@@ -117,7 +103,6 @@ fn a_room_filed_nowhere_that_is_over_leaves_ungrouped_and_the_page_under_it_stan
 
     are_over(&mut cx, &tree, &["halo", "closed"]);
     assert_eq!(rooms_drawn(&cx), ["general"]);
-    assert!(is_drawn(&cx, PAGE));
 }
 
 #[test]
@@ -143,41 +128,19 @@ fn what_left_every_list_is_not_put_on_desk_and_a_star_holds_it_there() {
     assert!(is_on_desk(&cx, "halo"));
 }
 
-const ALONE: &str = "@ducktape-industries/pages/1";
-const FIRST_OF_TWO: &str = "@ducktape-industries/pages/2";
-const LAST_OF_TWO: &str = "@ducktape-industries/pages/3";
-const AT_THE_END: &str = "@ducktape-industries/pages/4";
-
-/// Lets a row go on the top or the bottom half of another, in a tree that draws the first page, the notes,
-/// two pages of one room, a folder and the last page, and answers where it was filed.
+/// Lets the first or the second of two rows go on a half of the other, and answers where it was filed.
 fn filed_by_letting_go(held: &str, over: &str, below: bool) -> Option<(Parent, hierarchy::Spot)> {
     let tree = Rc::new(Tree::default());
-    at_the_top(&tree, "chat/closed");
-    put_under(&tree, "chat/closed", ALONE);
     at_the_top(&tree, "chat/notes");
-    at_the_top(&tree, "chat/halo");
-    put_under(&tree, "chat/halo", FIRST_OF_TWO);
-    put_under(&tree, "chat/halo", LAST_OF_TWO);
-    tree.put(Parent::Top, folder(1, "tf"));
-    at_the_top(&tree, "chat/done");
-    put_under(&tree, "chat/done", AT_THE_END);
-    tree.ends(&["chat/closed", "chat/halo", "chat/done"]);
+    at_the_top(&tree, "chat/plans");
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &tree);
     cx.host().never::<Submit<Hierarchy>>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
 
-    let pages = [ALONE, FIRST_OF_TWO, LAST_OF_TWO, AT_THE_END].map(|page| format!("filed-{page}"));
-    let [alone, first_of_two, last_of_two, at_the_end] = pages;
-    let notes = "filed-chat/notes".to_owned();
-    let tf = "folder-1".to_owned();
-    let rows = [alone, notes, first_of_two, last_of_two, tf, at_the_end];
-    let top_of = |row: &str| {
-        let at = rows.iter().position(|drawn| drawn == row);
-        40. * at.expect("a row of the tree") as f32
-    };
-    for row in &rows {
+    let top_of = |row: &str| if row == "filed-chat/notes" { 0. } else { 40. };
+    for row in ["filed-chat/notes", "filed-chat/plans"] {
         cx.simulate_bounds(&format!("bounds-{row}"), (0., top_of(row)), (200., 40.));
     }
     let half = if below { 30. } else { 10. };
@@ -193,69 +156,18 @@ fn filed_by_letting_go(held: &str, over: &str, below: bool) -> Option<(Parent, h
             let filing = filings.into_iter().next().expect("one filing");
             (filing.parent, filing.spot)
         }
-        hierarchy::Op::MoveFolder { parent, spot, .. } => {
-            (parent.map_or(Parent::Top, Parent::Folder), spot)
-        }
         other => panic!("{other:?}"),
     })
 }
 
 #[test]
-fn a_row_let_go_beside_what_stands_for_a_room_that_is_over_is_filed_where_it_is_drawn() {
+fn a_row_let_go_where_it_stands_sends_nothing() {
     use hierarchy::{Child, Spot};
-    let row = |address: &str| format!("filed-{address}");
-    let page = |address: &str| Child::Entry(address.to_owned());
-    let notes = Child::Entry("chat/notes".to_owned());
+    let (notes, plans) = ("filed-chat/notes", "filed-chat/plans");
     let (above, below) = (false, true);
-    let cases = [
-        (
-            row("chat/notes"),
-            ALONE,
-            above,
-            Some((Parent::Top, Spot::First)),
-        ),
-        (
-            row("chat/notes"),
-            AT_THE_END,
-            below,
-            Some((Parent::Top, Spot::Last)),
-        ),
-        (
-            row("chat/notes"),
-            LAST_OF_TWO,
-            below,
-            Some((Parent::Top, Spot::Before(Child::Folder(1)))),
-        ),
-        (
-            row("chat/notes"),
-            FIRST_OF_TWO,
-            below,
-            Some((
-                Parent::Entry("chat/halo".to_owned()),
-                Spot::After(page(FIRST_OF_TWO)),
-            )),
-        ),
-        (
-            row(LAST_OF_TWO),
-            ALONE,
-            below,
-            Some((Parent::Top, Spot::Before(notes.clone()))),
-        ),
-        (
-            "folder-1".to_owned(),
-            FIRST_OF_TWO,
-            above,
-            Some((Parent::Top, Spot::After(notes))),
-        ),
-        ("folder-1".to_owned(), FIRST_OF_TWO, below, None),
-        (row("chat/notes"), FIRST_OF_TWO, above, None),
-        (row(FIRST_OF_TWO), LAST_OF_TWO, above, None),
-    ];
-    for (held, over, half, filed) in cases {
-        let by_letting_go = filed_by_letting_go(&held, &row(over), half);
-        assert_eq!(
-            by_letting_go, filed,
-            "{held} on {over}, below its middle: {half}"
-        );
-    }
+    assert_eq!(filed_by_letting_go(plans, notes, below), None);
+    assert_eq!(filed_by_letting_go(notes, plans, above), None);
+    let before_it = Spot::Before(Child::Entry("chat/notes".to_owned()));
+    let filed = filed_by_letting_go(plans, notes, above);
+    assert_eq!(filed, Some((Parent::Top, before_it)));
 }

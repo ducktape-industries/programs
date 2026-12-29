@@ -2062,35 +2062,25 @@ impl Tree {
         self.height.set(self.height.get() + 1);
     }
 
-    /// What hierarchy lists under `parent`: in the place of what is over, what goes on under it.
+    /// What hierarchy lists under `parent`: what sits right under it and is not over.
     fn listed_under(&self, rows: &[(Parent, Placed)], parent: &Parent) -> Vec<Placed> {
-        let here = rows.iter().filter(|(under, _)| under == parent);
-        here.flat_map(|(_, placed)| match placed {
-            Placed::Entry(entry) if self.over.borrow().contains(&entry.address) => {
-                self.listed_under(rows, &Parent::Entry(entry.address.clone()))
-            }
-            goes_on => vec![goes_on.clone()],
-        })
-        .collect()
+        let goes_on = |placed: &Placed| match placed {
+            Placed::Entry(entry) => !self.over.borrow().contains(&entry.address),
+            Placed::Folder(_) => true,
+        };
+        (rows.iter())
+            .filter(|(under, placed)| (under == parent) & goes_on(placed))
+            .map(|(_, placed)| placed.clone())
+            .collect()
     }
 
-    fn listed_ungrouped(&self, rows: &[(Parent, Placed)], program: &str) -> Vec<String> {
+    fn listed_ungrouped(&self, program: &str) -> Vec<String> {
+        let is_listed = |address: &&String| {
+            let is_its = crate::workspace::resource(address).is_some_and(|(of, _)| of == program);
+            is_its & !self.over.borrow().contains(*address)
+        };
         let ungrouped = self.ungrouped.borrow();
-        let of_program = (ungrouped.iter()).filter(|address| {
-            crate::workspace::resource(address).is_some_and(|(of, _)| of == program)
-        });
-        let listed = of_program.flat_map(|address| match self.over.borrow().contains(address) {
-            true => (self
-                .listed_under(rows, &Parent::Entry(address.clone()))
-                .into_iter())
-            .filter_map(|placed| match placed {
-                Placed::Entry(entry) => Some(entry.address),
-                Placed::Folder(_) => None,
-            })
-            .collect(),
-            false => vec![address.clone()],
-        });
-        listed.collect()
+        ungrouped.iter().filter(is_listed).cloned().collect()
     }
 
     fn hold(&self, question: Question) {
@@ -2194,7 +2184,7 @@ impl Tree {
                     .collect(),
             ),
             hierarchy::Query::Ungrouped { program, .. } => {
-                let listed_there = self.listed_ungrouped(rows, &program);
+                let listed_there = self.listed_ungrouped(&program);
                 hierarchy::Reply::Ungrouped(listed(listed_there, height))
             }
             hierarchy::Query::Personal { .. } => {

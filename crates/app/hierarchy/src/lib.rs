@@ -7,7 +7,6 @@ mod by_trait;
 mod finding;
 mod keep;
 mod levels;
-mod listed;
 mod names;
 mod order;
 mod over;

@@ -1,18 +1,18 @@
 //! What a level holds, over the tables that keep it: `o/`, one order of folders and entries; `w/`, the
-//! rows of that order that show nothing; and `l/`, where earlier builds kept a level's folders apart
+//! rows of that order that are over; and `l/`, where earlier builds kept a level's folders apart
 //! from its entries. A child's own row in `f/` or `e/` says where it sits; an `l/` row that disagrees
 //! was left by a build that could not see it, and counts nowhere. One that stands is read where its move
 //! puts it: before, during and after the walk.
 //!
-//! A row shows itself or, once it is over, what still goes on under it. `insert` and `remove` keep `w/`
-//! to exactly the rows that show neither: as a level fills or empties, the row of what holds it is
-//! settled, and the one over that.
+//! What is over stands apart in `w/`, so what goes on is read without passing it, and a page of a level
+//! is as long as it was asked to be however much was finished there.
 use ::program::kernel::Order;
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 
+use crate::over::is_over;
 use crate::registered::settle_ungrouped;
 use crate::rules::{filed_under, holder, stored_entry, take_out, under};
-use crate::state::{ENTRIES, FOLDERS, Holder, LEVELS, ORDER, OVER, PUT_AWAY};
+use crate::state::{ENTRIES, FOLDERS, Holder, LEVELS, ORDER, PUT_AWAY};
 use crate::{Child, address};
 
 const FOLDERS_LIST: u8 = 0;
@@ -74,7 +74,7 @@ fn stands(ctx: &QueryCtx, apart: &Apart) -> Result<bool, Error> {
     Ok(same_place && !is_in_order(ctx, &in_order))
 }
 
-/// Every row of a stretch of the order, the ones that show nothing among them.
+/// Every row of a stretch of the order, the ones that are over among them.
 pub(crate) fn scan(ctx: &QueryCtx, ordered: Range, apart: Range) -> Result<Vec<Row>, Error> {
     let mut beside = left_apart(ctx, &ordered, apart)?;
     beside.extend(PUT_AWAY.scan(ctx, among_the_put_away(ordered.clone()))?);
@@ -82,7 +82,7 @@ pub(crate) fn scan(ctx: &QueryCtx, ordered: Range, apart: Range) -> Result<Vec<R
     Ok(merged(rows, beside, &ordered))
 }
 
-/// The rows of a stretch of the order that show something.
+/// The rows of a stretch of the order that go on.
 pub(crate) fn shown(ctx: &QueryCtx, ordered: Range, apart: Range) -> Result<Vec<Row>, Error> {
     let beside = left_apart(ctx, &ordered, apart)?;
     let rows = ORDER.scan(ctx, ordered.clone())?;
@@ -141,35 +141,21 @@ pub(crate) fn first_held(ctx: &QueryCtx, held_by: &Holder) -> Result<Option<Chil
     Ok(rows.into_iter().next().map(|(_, _, child)| child))
 }
 
-/// Whether anything that still goes on sits under it, at any depth.
+/// Whether anything that goes on sits right under it.
 pub(crate) fn holds_what_goes_on(ctx: &QueryCtx, held_by: &Holder) -> Result<bool, Error> {
     let first = ORDER.prefix_of(held_by).limit(1);
     Ok(!shown(ctx, first, LEVELS.prefix_of(held_by))?.is_empty())
 }
 
-pub(crate) fn shows(ctx: &QueryCtx, key: &(String, String)) -> Result<bool, Error> {
-    let (program, rest) = key.clone();
-    Ok(!OVER.has(ctx, key) || holds_what_goes_on(ctx, &Holder::Entry(program, rest))?)
-}
-
 pub(crate) fn insert(ctx: &ExecCtx, row: &Row) -> Result<(), Error> {
-    let shows = match &row.2 {
-        Child::Folder(_) => true,
-        Child::Entry(filed) => shows(ctx, &address::read(filed)?.key())?,
-    };
-    match shows {
-        true => ORDER.insert(ctx, row),
-        false => PUT_AWAY.insert(ctx, row),
+    match is_over(ctx, &row.2)? {
+        true => PUT_AWAY.insert(ctx, row),
+        false => ORDER.insert(ctx, row),
     }
-    settle_what_holds(ctx, &row.0)
+    Ok(())
 }
 
-pub(crate) fn remove(ctx: &ExecCtx, row: &Row) -> Result<(), Error> {
-    take(ctx, row);
-    settle_what_holds(ctx, &row.0)
-}
-
-fn take(ctx: &ExecCtx, row: &Row) {
+pub(crate) fn remove(ctx: &ExecCtx, row: &Row) {
     ORDER.remove(ctx, row);
     if PUT_AWAY.has(ctx, row) {
         PUT_AWAY.remove(ctx, row);
@@ -196,29 +182,18 @@ fn as_kept_apart(ctx: &QueryCtx, (held_by, position, child): &Row) -> Vec<Apart>
         .collect()
 }
 
-fn settle_what_holds(ctx: &ExecCtx, held_by: &Holder) -> Result<(), Error> {
-    let Holder::Entry(program, rest) = held_by else {
-        return Ok(());
-    };
-    let key = (program.clone(), rest.clone());
-    match OVER.has(ctx, &key) {
-        true => settle(ctx, &key),
-        false => Ok(()),
-    }
-}
-
-/// Puts an entry's row where it belongs once it is over or goes on again, or what it holds came or
-/// went, and lists it in Ungrouped by the same.
+/// Puts an entry's row where it belongs once it is over or goes on again, and lists it in Ungrouped by
+/// the same.
 pub(crate) fn settle(ctx: &ExecCtx, key: &(String, String)) -> Result<(), Error> {
     if let Some(filed) = stored_entry(ctx, key)? {
         let child = Child::Entry(filed.address);
         let row = (holder(&filed.parent)?, filed.position, child);
-        let stands = match shows(ctx, key)? {
-            true => ORDER.has(ctx, &row) || !as_kept_apart(ctx, &row).is_empty(),
-            false => PUT_AWAY.has(ctx, &row),
+        let stands = match is_over(ctx, &row.2)? {
+            true => PUT_AWAY.has(ctx, &row),
+            false => ORDER.has(ctx, &row) || !as_kept_apart(ctx, &row).is_empty(),
         };
         if !stands {
-            take(ctx, &row);
+            remove(ctx, &row);
             keep_position(ctx, &row.2, &row.1)?;
             insert(ctx, &row)?;
         }

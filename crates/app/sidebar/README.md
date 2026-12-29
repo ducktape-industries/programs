@@ -27,6 +27,9 @@ What people ask most:
   words if they give any, and Undo puts it back. A row's menu (right click, or a long press) has Put in a group.
 - *"Where did that room go?"* It was archived, most likely: that takes a room out of the lists and out of search, and
   only a starred row of it stays. chat's `SetChannelArchived` brings it back.
+- *"Where did my page go? It was in Workspace."* The room or the task it was filed under was archived or finished, most
+  likely, which takes everything under it out of Workspace. hierarchy's `trails` says what it is under. Search still finds
+  the page by its name, and filed elsewhere it is listed again.
 - *"How do I search?"* ⌘K on a Mac, the magnifier beside a place's name on a phone. It finds things by name and by what
   they say.
 
@@ -667,10 +670,8 @@ shows as one line at the top:
   screen it opens, else as its app and where in it. Until one of these is read its row stands in its
   place with a bar where the name goes, pressed and carried as any other, so no row under it moves as
   names come. One that leaves lists and is not named to who asks is not drawn. What is over, an
-  archived room or a finished task, has no
-  row here: hierarchy lists none of it, and in its place, at any depth, what is filed under it and still goes on
-  (hierarchy's README, What is over), so a page under an archived room stands one level up and is under the room again
-  once that is unarchived. A press opens its item for a look (a `link.visit` with a number, which the host names back
+  archived room or a finished task, has no row here, and neither has anything filed under it: hierarchy lists none of
+  it (hierarchy's README, What is over), and all of it is back once the room is unarchived. A press opens its item for a look (a `link.visit` with a number, which the host names back
   on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk, which holds what has left every list only while it is starred; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
@@ -690,9 +691,7 @@ shows as one line at the top:
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
   and in between last inside it; on an entry, its top half right before it and its bottom half right
   after it, in the level it sits in; the quarters are every tree's
-  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). Beside a row that stands in the place of what
-  is over it is filed where it is drawn: beside the row on the other side, or at the level's end, and only between two such
-  rows under the one that is over, where no folder goes (`filed_at` in `workspace.rs`). Let go where it stands, nothing is sent. An entry is filed there (`File`) and a folder moved there
+  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). Let go where it stands, nothing is sent. An entry is filed there (`File`) and a folder moved there
   (`MoveFolder`); while a filed line is carried a Move to Ungrouped line shows last, and the line
   let go on it is taken out (`Unfile`). Nothing lands in itself or in what it holds, a folder never
   lands under an entry, and a direct room is not carried. A line let go is drawn there at once,

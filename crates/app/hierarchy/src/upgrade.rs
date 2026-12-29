@@ -40,6 +40,9 @@ pub(crate) const MOVES: &[Move] = &[
         over::ask_page(ctx, moves::row(after), 30)
     })
     .refilling(&[OVER.table(), PUT_AWAY.table()]),
+    Move::new("what is over put away with all under it", |ctx, after| {
+        over::put_away_page(ctx, moves::row(after), 100)
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

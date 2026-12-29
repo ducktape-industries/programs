@@ -1,8 +1,8 @@
 //! What is over over a MockHost whose rooms say how each of them stands: one that ends leaves every
-//! list and what still goes on under it is listed in its place, at any depth and in its order; going on
-//! again it is back where it was; and what is over still counts where it would be shown to others.
+//! list with all that is filed under it, at any depth, whether that goes on or not; going on again it is
+//! back where it was with all of it; and what is over still counts where it would be shown to others.
 use ::program::implements::Called;
-use ::program::{Error, ExecCtx, MockHost, Program, QueryCtx, Sibling, code};
+use ::program::{Error, ExecCtx, MockHost, Program, QueryCtx, Sibling};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use hierarchy_trait::{Made, Op as Tells};
 use identity_contract::mock::{HostIdentity as _, Roster};
@@ -254,38 +254,42 @@ fn a_thing_is_over_once_its_program_says_it_is_finished_or_put_away_and_not_when
 }
 
 #[test]
-fn what_goes_on_under_what_is_over_is_listed_in_its_place_at_any_depth_and_goes_back() {
+fn what_is_over_leaves_with_all_that_is_filed_under_it_and_comes_back_with_it() {
     let (network, feat) = filed_deep();
-    let steps: [(&str, bool, &[&str]); 10] = [
-        ("chat/b", true, &["chat/a", "chat/b1", "chat/b2", "chat/c"]),
-        (
-            "chat/b1",
-            true,
-            &["chat/a", "chat/b11", "chat/b2", "chat/c"],
-        ),
-        ("chat/b11", true, &["chat/a", "chat/b2", "chat/c"]),
-        ("chat/b2", true, &["chat/a", "chat/c"]),
-        ("chat/a", true, &["chat/c"]),
-        ("chat/b11", false, &["chat/b11", "chat/c"]),
-        ("chat/a", false, &["chat/a", "chat/b11", "chat/c"]),
-        (
-            "chat/b2",
-            false,
-            &["chat/a", "chat/b11", "chat/b2", "chat/c"],
-        ),
-        ("chat/b", false, &["chat/a", "chat/b", "chat/c"]),
-        ("chat/b1", false, &["chat/a", "chat/b", "chat/c"]),
-    ];
-    for (room, is_over, listed) in steps {
-        match is_over {
-            true => network.ends(room),
-            false => network.goes_on(room),
-        }
-        assert_eq!(network.lists(&feat), listed, "{room} is over: {is_over}");
-    }
+    network.ends("chat/b");
+    assert_eq!(network.lists(&feat), ["chat/a", "chat/c"]);
+    assert!(network.ungrouped().is_empty());
+    network.goes_on("chat/b");
+    assert_eq!(network.lists(&feat), ["chat/a", "chat/b", "chat/c"]);
     assert_eq!(network.lists(&under("chat/b")), ["chat/b1", "chat/b2"]);
     assert_eq!(network.lists(&under("chat/b1")), ["chat/b11"]);
+
+    network.ends("chat/b1");
+    assert_eq!(network.lists(&feat), ["chat/a", "chat/b", "chat/c"]);
+    assert_eq!(network.lists(&under("chat/b")), ["chat/b2"]);
+    network.ends("chat/b");
+    network.goes_on("chat/b1");
+    assert_eq!(network.lists(&feat), ["chat/a", "chat/c"], "chat/b is over");
+    network.goes_on("chat/b");
+    assert_eq!(network.lists(&under("chat/b")), ["chat/b1", "chat/b2"]);
     assert_eq!(filed(&network.host, "chat/b11"), Some(under("chat/b1")));
+}
+
+#[test]
+fn what_goes_under_or_beside_one_that_is_over_is_there_as_that_one_goes_on_again() {
+    let (network, feat) = filed_deep();
+    network.ends("chat/b");
+    network.tells(&["chat/x", "chat/y"]);
+    file(&network.host, "chat/x", under("chat/b"), Spot::Last).unwrap();
+    let after_it = Spot::After(entry("chat/b"));
+    file(&network.host, "chat/y", feat.clone(), after_it).unwrap();
+    assert_eq!(network.lists(&feat), ["chat/a", "chat/y", "chat/c"]);
+    assert!(network.ungrouped().is_empty());
+    network.goes_on("chat/b");
+    let all = ["chat/a", "chat/b", "chat/y", "chat/c"];
+    assert_eq!(network.lists(&feat), all);
+    let under_it = ["chat/b1", "chat/b2", "chat/x"];
+    assert_eq!(network.lists(&under("chat/b")), under_it);
 }
 
 #[test]
@@ -295,20 +299,11 @@ fn a_page_is_as_long_as_it_was_asked_to_be_however_much_is_over() {
     let rooms: Vec<String> = (0..40).map(|at| format!("chat/{at:02}")).collect();
     let mut goes_on = Vec::new();
     for (at, room) in rooms.iter().enumerate() {
-        let (above, below) = (format!("{room}-above"), format!("{room}-below"));
-        let tree = [
-            (above.as_str(), Parent::Folder(feat)),
-            (room.as_str(), under(&above)),
-            (below.as_str(), under(&above)),
-        ];
-        network.filed(&tree);
-        network.ends(&above);
-        match at % 9 {
-            0 => goes_on.extend([room.clone(), below]),
-            _ => {
-                network.ends(room);
-                network.ends(&below);
-            }
+        let below = format!("{room}-below");
+        network.filed(&[(room, Parent::Folder(feat)), (&below, under(room))]);
+        match at % 6 {
+            0 => goes_on.push(room.clone()),
+            _ => network.ends(room),
         }
     }
     for limit in 1..=6 {
@@ -348,10 +343,10 @@ fn whole_level_and_a_trail_name_what_is_over_and_holds_counts_only_what_goes_on(
     assert_eq!(network.whole(feat.clone()), whole);
     assert!(network.holds("chat/b"));
     network.ends("chat/b2");
+    assert!(network.holds("chat/b"));
     network.ends("chat/b1");
-    assert!(network.holds("chat/b"), "chat/b11 goes on under it");
-    network.ends("chat/b11");
-    assert!(!network.holds("chat/b"));
+    assert!(!network.holds("chat/b"), "chat/b11 leaves with chat/b1");
+    assert!(network.holds("chat/b1"));
     assert_eq!(network.whole(feat), whole);
     let below = marked(&[("chat/b1", true), ("chat/b2", true)]);
     assert_eq!(network.whole(under("chat/b")), below);
@@ -365,53 +360,20 @@ fn whole_level_and_a_trail_name_what_is_over_and_holds_counts_only_what_goes_on(
 }
 
 #[test]
-fn a_room_filed_nowhere_leaves_ungrouped_as_it_ends_and_what_goes_on_under_it_is_listed_there() {
+fn a_room_filed_nowhere_leaves_ungrouped_as_it_ends_with_what_is_filed_under_it() {
     let network = network();
     network.tells(&["chat/a", "chat/b"]);
-    network.filed(&[("chat/b1", under("chat/b")), ("chat/b2", under("chat/b"))]);
+    network.filed(&[("chat/b1", under("chat/b"))]);
     assert_eq!(network.ungrouped(), ["chat/a", "chat/b"]);
-    network.ends("chat/a");
-    assert_eq!(network.ungrouped(), ["chat/b"]);
     network.ends("chat/b");
-    assert_eq!(network.ungrouped(), ["chat/b1", "chat/b2"]);
-    for room in ["chat/a", "chat/b", "chat/b1"] {
+    assert_eq!(network.ungrouped(), ["chat/a"]);
+    assert!(network.is_ungrouped("chat/a"));
+    for room in ["chat/b", "chat/b1"] {
         assert!(!network.is_ungrouped(room), "{room}");
     }
-    network.ends("chat/b1");
-    network.ends("chat/b2");
-    assert!(network.ungrouped().is_empty());
-    network.goes_on("chat/b2");
-    assert_eq!(network.ungrouped(), ["chat/b2"]);
     network.goes_on("chat/b");
-    network.goes_on("chat/a");
     assert_eq!(network.ungrouped(), ["chat/a", "chat/b"]);
-    assert!(network.is_ungrouped("chat/a"));
-}
-
-#[test]
-fn a_row_listed_in_anothers_place_takes_others_beside_it_under_what_holds_it() {
-    let (network, feat) = filed_deep();
-    network.ends("chat/b");
-    network.tells(&["chat/x", "chat/y"]);
-    let beside = |parent: &Parent| {
-        let spot = Spot::Before(entry("chat/b2"));
-        file(&network.host, "chat/x", parent.clone(), spot)
-    };
-    let refused = beside(&feat).unwrap_err();
-    assert_eq!(refused.code, code::STALE);
-    beside(&under("chat/b")).unwrap();
-    let after_it = Spot::After(entry("chat/b"));
-    file(&network.host, "chat/y", feat.clone(), after_it).unwrap();
-    let listed = ["chat/a", "chat/b1", "chat/x", "chat/b2", "chat/y", "chat/c"];
-    assert_eq!(network.lists(&feat), listed);
-    let elsewhere = Parent::Folder(make(&network.host, "ops", None, Spot::Last));
-    for room in ["chat/b1", "chat/x", "chat/b2"] {
-        file(&network.host, room, elsewhere.clone(), Spot::Last).unwrap();
-    }
-    assert_eq!(network.lists(&feat), ["chat/a", "chat/y", "chat/c"]);
-    file(&network.host, "chat/x", under("chat/b"), Spot::Last).unwrap();
-    let back_in_its_place = ["chat/a", "chat/x", "chat/y", "chat/c"];
-    assert_eq!(network.lists(&feat), back_in_its_place);
+    assert!(network.is_ungrouped("chat/b"));
 }
 
 #[test]
@@ -421,22 +383,22 @@ fn what_is_over_is_filed_removed_and_brought_back_as_anything_is() {
     let elsewhere = Parent::Folder(make(&network.host, "ops", None, Spot::Last));
     file(&network.host, "chat/b", elsewhere.clone(), Spot::Last).unwrap();
     assert_eq!(network.lists(&feat), ["chat/a", "chat/c"]);
-    assert_eq!(network.lists(&elsewhere), ["chat/b1", "chat/b2"]);
-    network.says(Tells::Ended(vec!["chat/b".into()])).unwrap();
     assert!(network.lists(&elsewhere).is_empty());
+    network.says(Tells::Ended(vec!["chat/b".into()])).unwrap();
     assert_eq!(network.ungrouped(), ["chat/b1", "chat/b2"]);
     network.says(Tells::BroughtBack("chat/b".into())).unwrap();
-    assert_eq!(network.lists(&elsewhere), ["chat/b1", "chat/b2"]);
+    assert!(network.lists(&elsewhere).is_empty());
     assert!(network.ungrouped().is_empty());
     let moved = vec![("chat/b".to_owned(), "chat/z".to_owned())];
     network.says(Tells::Moved(moved)).unwrap();
-    assert_eq!(network.lists(&elsewhere), ["chat/b1", "chat/b2"]);
+    assert!(network.lists(&elsewhere).is_empty());
     assert_eq!(
         network.whole(elsewhere.clone()),
         [("chat/z".to_owned(), true)]
     );
     network.tells(&["chat/z"]);
     assert_eq!(network.lists(&elsewhere), ["chat/z"]);
+    assert_eq!(network.lists(&under("chat/z")), ["chat/b1", "chat/b2"]);
 }
 
 #[test]
@@ -509,5 +471,21 @@ fn an_upgrade_asks_once_after_everything_registered_and_who_does_not_answer_hold
     assert_eq!(network.lists(&feat), [page, "chat/a", "chat/b", "chat/c"]);
 
     moves::walked(|| host.exec(MockHost::env(PROGRAM)), crate::upgrade::MOVES);
-    assert_eq!(network.lists(&feat), [page, "chat/b1", "chat/c"]);
+    assert_eq!(network.lists(&feat), [page, "chat/c"]);
+}
+
+#[test]
+fn an_upgrade_puts_away_what_an_earlier_build_still_listed_though_it_is_over() {
+    let (network, feat) = filed_deep();
+    let ctx = network.host.exec(MockHost::env(PROGRAM));
+    let key = |room: &str| crate::address::read(room).unwrap().key();
+    for room in ["chat/a", "chat/b"] {
+        crate::state::OVER.insert(&ctx, &key(room));
+    }
+    assert_eq!(network.lists(&feat), ["chat/a", "chat/b", "chat/c"]);
+    let next = crate::over::put_away_page(&ctx, None, 1).unwrap();
+    assert_eq!(network.lists(&feat), ["chat/b", "chat/c"]);
+    crate::over::put_away_page(&ctx, next, 1).unwrap();
+    assert_eq!(network.lists(&feat), ["chat/c"]);
+    assert_eq!(network.lists(&under("chat/b")), ["chat/b1", "chat/b2"]);
 }

@@ -1,5 +1,5 @@
 //! Every table the workspace keeps: folders, entries and each level's order (PUT_AWAY holds the rows of
-//! it that show nothing, and LEVELS what earlier builds kept of it, read by levels.rs until its walk has
+//! it that are over, and LEVELS what earlier builds kept of it, read by levels.rs until its walk has
 //! moved it), what is over, folders by name and by the words of it, what programs register (by address,
 //! Ungrouped, per member, which register every resource), each kept folder's owner, whom what ended in
 //! one is kept for, which End each ended address went with, the places Ends took each entry from, the
@@ -18,7 +18,7 @@ pub const NAMED: Set<(Option<FolderId>, String, FolderId)> = Set::new("n/");
 /// Each folder everyone reads, by its name from one of its words on.
 pub const BY_NAME: Set<(String, FolderId)> = Set::new("by-name/");
 pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
-/// The rows of ORDER's order that show nothing: each is over, and so is all it holds.
+/// The rows of ORDER's order that are over, whatever is filed under them.
 pub const PUT_AWAY: Set<(Holder, Vec<u8>, Child)> = Set::new("w/");
 /// Each resource that is over, as its program says it stands.
 pub const OVER: Set<(String, String)> = Set::new("v/");

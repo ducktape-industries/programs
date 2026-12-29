@@ -8,9 +8,8 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, 
 
 use crate::address::{self, Address};
 use crate::brought_back::{carry_places, note_as_it_ends};
-use crate::keep::{Reader, begins_again, kept};
+use crate::keep::{begins_again, kept};
 use crate::levels;
-use crate::listed::in_ungrouped;
 use crate::names::{NAMES, shown};
 use crate::over;
 use crate::rules::{
@@ -50,13 +49,12 @@ fn forget(ctx: &ExecCtx, key: &(String, String), address: &str) -> Result<(), Er
     Ok(())
 }
 
-/// Ungrouped lists what is registered for everyone, is filed nowhere and shows something: itself, or
-/// what still goes on under it once it is over.
+/// Ungrouped lists what is registered for everyone, is filed nowhere and is not over.
 pub(crate) fn settle_ungrouped(ctx: &ExecCtx, key: &(String, String)) -> Result<(), Error> {
     let is_everyones = (REGISTERED.get(ctx, key)?).is_some_and(|row| row.members.is_empty());
     let address = address::spelled(&key.0, &key.1).filter(|_| is_everyones);
     let is_listed = match address {
-        Some(address) => filed_under(ctx, &address)?.is_none() && levels::shows(ctx, key)?,
+        Some(address) => filed_under(ctx, &address)?.is_none() && !OVER.has(ctx, key),
         None => false,
     };
     match (UNGROUPED.has(ctx, key), is_listed) {
@@ -332,16 +330,17 @@ pub(crate) fn ungrouped(
     program: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<String>, Error> {
-    let listed = in_ungrouped(&Reader::of(ctx), program, page)?;
-    Ok(listed.filter_map(|child| match child {
-        Child::Entry(address) => Some(address),
-        Child::Folder(_) => None,
-    }))
+    UNGROUPED
+        .range_of(ctx, &program.to_owned(), page)?
+        .try_map(|(program, rest)| {
+            address::spelled(&program, &rest)
+                .ok_or_else(|| invalid(format!("{program} spells no address for {rest}")))
+        })
 }
 
 pub(crate) fn are_ungrouped(ctx: &QueryCtx, addresses: &[String]) -> Vec<bool> {
-    let is_listed = |at: Address| UNGROUPED.has(ctx, &at.key()) & !OVER.has(ctx, &at.key());
-    let is_ungrouped = |address: &String| address::read(address).is_ok_and(is_listed);
+    let is_ungrouped =
+        |address: &String| address::read(address).is_ok_and(|at| UNGROUPED.has(ctx, &at.key()));
     addresses.iter().map(is_ungrouped).collect()
 }
 

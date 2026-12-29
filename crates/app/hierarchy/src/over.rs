@@ -1,24 +1,31 @@
 //! What is over: a task done, a room archived. That is its own program's fact, which it says as every
 //! program says it to anyone, so it is asked again each time the program tells of the thing: what came to
 //! its end by how it stands (`store::standings`), and what was put away by its leaving every list
-//! (`store::things`). What is over keeps its place, its registration and what is filed under it, and
-//! shows nowhere: what still goes on under it shows in its place (`listed.rs`), so nothing alive goes out
-//! of sight with it, and going on again it is back where it was.
+//! (`store::things`). What is over is listed nowhere, and so nothing filed under it is met there either, at
+//! any depth, whether that goes on or not. All of it keeps its place, its registration and what is filed
+//! under it, so going on again it is back where it was with all it holds.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, QueryCtx};
 use store::standings::{self, Standing};
 use store::things::{self, Thing};
 
-use crate::address;
 use crate::levels;
 use crate::names::NAMES;
 use crate::registered::moved_rest;
 use crate::state::{OVER, REGISTERED, beneath};
+use crate::{Child, address};
 
 type Key = (String, String);
 type Path = Vec<String>;
 type Paths = BTreeMap<Path, Key>;
+
+pub(crate) fn is_over(ctx: &QueryCtx, child: &Child) -> Result<bool, Error> {
+    match child {
+        Child::Folder(_) => Ok(false),
+        Child::Entry(filed) => Ok(OVER.has(ctx, &address::read(filed)?.key())),
+    }
+}
 
 /// Asks a program how these things of its own stand.
 pub(crate) fn ask(ctx: &ExecCtx, program: &str, things: Vec<Key>) -> Result<(), Error> {
@@ -43,6 +50,20 @@ pub(crate) fn ask_page(
         let paths = paths_of(ctx, things)?;
         let over = over_among(ctx, &program, &paths).unwrap_or_default();
         note(ctx, &paths, &over)?;
+    }
+    Ok(walked.next)
+}
+
+/// Puts away each thing that is over and still listed, as an earlier build left the ones under which
+/// something goes on.
+pub(crate) fn put_away_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let walked = OVER.batch(ctx, after.as_deref(), limit)?;
+    for (key, ()) in walked.rows {
+        levels::settle(ctx, &key)?;
     }
     Ok(walked.next)
 }

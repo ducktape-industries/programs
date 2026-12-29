@@ -281,8 +281,8 @@ other. One the network itself owns (`Principal::Root`, a pond room whose links t
 holds) has no account that makes it and is Ungrouped until someone files it. A members-only room goes to
 the top level too: everyone reads its name, sealed or not. No op removes a room, so chat ends nothing. Archiving keeps a room registered: chat tells of it
 again as it is archived and as it is opened again, and the workspace asks chat how the room stands
-(`LinkThings`, by which an archived room leaves every list), so the room leaves the workspace's lists
-and comes back to its old place, and what goes on under it is listed meanwhile.
+(`LinkThings`, by which an archived room leaves every list), so the room leaves the workspace with
+everything filed under it and comes back to its old place with all of it.
 Neither that nor an upgrade names an account that makes the room, so both leave it where it is.
 An upgrade walks the rooms made before in id order, a page a run, registers each so and, as it
 reaches the end, says it told all (`told_all`). On a network filling no hierarchy role nothing is sent.
