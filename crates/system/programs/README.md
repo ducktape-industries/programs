@@ -510,6 +510,10 @@ one answers what runs, the old code, while the kernel itself is answered what it
 (`Listed::wanted`). `Landed` lists it by the height it was scheduled for, with the time of the block
 that took it in.
 
+Only in the block a change comes due in is it answered as landed before the kernel says so
+(`Untold`): a node answers for the block to come, and a program hears of its own new code before this
+one does. There, of what is due, what takes its turn counts as landed, and the rest still waits.
+
 A change is judged as it is scheduled, by the rules of the code that runs then. When this program's own
 code changes, the new one judges what waits for a later block again as it comes (`judged_anew`), so no
 change lands by rules that no longer hold: one that they refuse ends in `Unlanded` with the reason.

@@ -526,14 +526,28 @@ fn asking_for_one_name_reads_no_more_when_more_names_run_and_wait() {
     let reads = |store: &MockHost| {
         store.borrow_mut().work = Default::default();
         assert_eq!(
-            program(store, 5, "boot"),
-            Some(("o/boot".into(), BlobId::Sha256([1; 32])))
+            program(store, 4, "boot"),
+            Some(("boot".into(), BlobId::Sha256([1; 32])))
         );
         assert_eq!(standing(store, 5, "boot").waits.len(), 1);
         let work = store.borrow().work;
         (work.gets, work.scanned)
     };
-    let among_few = reads(&store);
+    let one_more_as_it_comes_due = |store: &MockHost| {
+        let read_for = |names: &[&str]| {
+            store.borrow_mut().work = Default::default();
+            let asked = Query::Standing {
+                names: names.iter().copied().map(String::from).collect(),
+                at_height: 5,
+            };
+            Programs::query(&store.query(env(5, Origin::Root)), asked).unwrap();
+            let work = store.borrow().work;
+            (work.gets, work.scanned)
+        };
+        let (one, two) = (read_for(&["boot"]), read_for(&["boot", "lens"]));
+        (two.0 - one.0, two.1 - one.1)
+    };
+    let among_few = (reads(&store), one_more_as_it_comes_due(&store));
     for other in 0..20 {
         schedule(
             &store,
@@ -549,7 +563,11 @@ fn asking_for_one_name_reads_no_more_when_more_names_run_and_wait() {
         .unwrap();
     }
     fold_to(&store, 4);
-    assert_eq!(reads(&store), among_few);
+    assert_eq!(
+        (reads(&store), one_more_as_it_comes_due(&store)),
+        among_few,
+        "whose turn it is rests on them all, and a query works that out once"
+    );
 }
 
 #[test]

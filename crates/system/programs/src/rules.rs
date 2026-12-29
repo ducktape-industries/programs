@@ -3,6 +3,7 @@
 // holds: `faults` walks it, so no op leaves a waiting change that could not land.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
 use ::program::crosspond;
 use ::program::requires::{self, Stated};
@@ -1387,15 +1388,14 @@ fn landed_names(ctx: &QueryCtx, name: &ProgramId) -> Result<Vec<ProgramId>, Erro
     Ok(touching.flat_map(|((_, from), to)| [from, to]).collect())
 }
 
-fn names_of(ctx: &QueryCtx, height: u64, runs_as: &ProgramId) -> Result<Vec<ProgramId>, Error> {
-    let first = in_force_from(ctx, height)?;
+fn names_of(ctx: &QueryCtx, untold: &Untold, runs_as: &ProgramId) -> Result<Vec<ProgramId>, Error> {
     let mut names = vec![runs_as.clone()];
     let mut read = 0;
     while let Some(name) = names.get(read).cloned() {
         read += 1;
         let changes = touching(ctx, &name)?.into_iter();
-        let in_force = changes.filter(|((at, _), _)| (first..=height).contains(at));
-        let renames = in_force.filter_map(|(_, change)| match change {
+        let landed = changes.filter(|(at, _)| untold.landed(at));
+        let renames = landed.filter_map(|(_, change)| match change {
             Change::Rename { from, to } => Some([from, to]),
             _ => None,
         });
@@ -1407,7 +1407,7 @@ fn names_of(ctx: &QueryCtx, height: u64, runs_as: &ProgramId) -> Result<Vec<Prog
     }
     let mut called = Vec::with_capacity(names.len());
     for name in names {
-        let is_the_same = name == *runs_as || !runs(ctx, &name, height)?;
+        let is_the_same = name == *runs_as || !runs(ctx, &name, untold)?;
         if is_the_same {
             called.push(name);
         }
@@ -1415,8 +1415,8 @@ fn names_of(ctx: &QueryCtx, height: u64, runs_as: &ProgramId) -> Result<Vec<Prog
     Ok(called)
 }
 
-fn runs(ctx: &QueryCtx, name: &ProgramId, height: u64) -> Result<bool, Error> {
-    let (program, view) = under(ctx, name, height)?;
+fn runs(ctx: &QueryCtx, name: &ProgramId, untold: &Untold) -> Result<bool, Error> {
+    let (program, view) = under(ctx, name, untold)?;
     Ok(program.is_some() | view.is_some())
 }
 
@@ -2401,29 +2401,16 @@ fn pending(ctx: &QueryCtx, (at, change): (At, Change)) -> Result<Pending, Error>
 fn to_land(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<(At, Change)>, Error> {
     let table = SCHEDULE.key(&());
     let listing = page.listing(ctx, table.clone())?;
-    let mut scan = listing.scan_ahead(&table);
-    scan.start = scan.start.max(SCHEDULE.key(&first_to_land(ctx)?));
-    let rows = SCHEDULE.scan(ctx, scan)?;
-    Ok(listing.reply(rows.into_iter().map(|row| (SCHEDULE.key(&row.0), row))))
-}
-
-fn first_to_land(ctx: &QueryCtx) -> Result<u64, Error> {
-    Ok(match some_wait(ctx)? {
-        true => 0,
-        false => ctx.env().height.saturating_add(1),
-    })
+    let untold = Untold::by(ctx, ctx.env().height)?;
+    let left_out = untold.turn.as_ref().map_or(0, |turn| turn.len() as u64);
+    let ahead = listing.limit().saturating_add(1 + left_out);
+    let rows = SCHEDULE.scan(ctx, listing.scan(&table).limit(ahead))?;
+    let to_come = rows.into_iter().filter(|(at, _)| !untold.landed(at));
+    Ok(listing.reply(to_come.map(|row| (SCHEDULE.key(&row.0), row))))
 }
 
 pub(crate) fn taken_in(ctx: &QueryCtx) -> Result<u64, Error> {
     Ok(FOLDED.get(ctx)?.unwrap_or(0))
-}
-
-fn some_wait(ctx: &QueryCtx) -> Result<bool, Error> {
-    let earliest = SCHEDULE.scan(ctx, SCHEDULE.prefix_of(&()).limit(1))?;
-    match earliest.first() {
-        Some((at, _)) => Ok(at.0 <= taken_in(ctx)?),
-        None => Ok(false),
-    }
 }
 
 fn scheduled_by(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
@@ -2431,18 +2418,55 @@ fn scheduled_by(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
     Ok(due.into_iter().collect())
 }
 
-fn in_force_from(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
-    match height > ctx.env().height {
-        true => Ok(0),
-        false => Ok(taken_in(ctx)?.saturating_add(1)),
+/// What counts as landed by a height though the kernel has not told of it: of what is due since it
+/// last did, all that takes its turn, and for a height to come all that waits. It tells in the block
+/// itself, and whoever asks for that block earlier meets this: a node, which answers for the block to
+/// come, and a program the kernel tells of its own new code. A query works it out once, since whose
+/// turn it is rests on all that runs and waits.
+pub(crate) struct Untold {
+    heights: RangeInclusive<u64>,
+    turn: Option<Schedule>,
+}
+
+impl Untold {
+    pub(crate) fn by(ctx: &QueryCtx, height: u64) -> Result<Untold, Error> {
+        let is_to_come = height > ctx.env().height;
+        if is_to_come {
+            return Ok(Untold {
+                heights: 0..=height,
+                turn: None,
+            });
+        }
+        let first = taken_in(ctx)?.saturating_add(1);
+        let some_are_due = first_due(ctx, first)?.is_some_and(|due| due <= height);
+        let turn = match some_are_due {
+            true => turn(ctx, height)?.map(|turn| turn.next),
+            false => None,
+        };
+        Ok(Untold {
+            heights: first..=height,
+            turn,
+        })
     }
+
+    fn landed(&self, at: &At) -> bool {
+        let has_its_turn = |turn: &Schedule| turn.contains_key(at);
+        self.heights.contains(&at.0) && self.turn.as_ref().is_none_or(has_its_turn)
+    }
+}
+
+fn first_due(ctx: &QueryCtx, from: u64) -> Result<Option<u64>, Error> {
+    let mut first = SCHEDULE.prefix_of(&()).limit(1);
+    first.start = SCHEDULE.key(&from);
+    let rows = SCHEDULE.scan(ctx, first)?;
+    Ok(rows.into_iter().next().map(|((due, _), _)| due))
 }
 
 fn due(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
     let mut due = scheduled_by(ctx, height)?;
     if !due.is_empty() {
-        let first = in_force_from(ctx, height)?;
-        due.retain(|at, _| at.0 >= first);
+        let untold = Untold::by(ctx, height)?;
+        due.retain(|at, _| untold.landed(at));
     }
     Ok(due)
 }
@@ -2451,10 +2475,7 @@ pub(crate) fn lands(ctx: &QueryCtx, height: u64) -> Result<Option<u64>, Error> {
     if TURN.get(ctx)?.is_some() {
         return Ok(Some(height));
     }
-    let mut first = SCHEDULE.prefix_of(&()).limit(1);
-    first.start = SCHEDULE.key(&height);
-    let rows = SCHEDULE.scan(ctx, first)?;
-    Ok(rows.into_iter().next().map(|((landing, _), _)| landing))
+    first_due(ctx, height)
 }
 
 pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
@@ -2641,16 +2662,14 @@ pub(crate) fn roster(ctx: &QueryCtx, height: u64) -> Result<Roster, Error> {
     Ok(with(stored(ctx)?, &due(ctx, height)?))
 }
 
-fn roster_of(ctx: &QueryCtx, name: &str, height: u64) -> Result<Roster, Error> {
-    let first = in_force_from(ctx, height)?;
+fn roster_of(ctx: &QueryCtx, name: &str, untold: &Untold) -> Result<Roster, Error> {
     let mut names = vec![name.to_owned()];
     let mut due = Schedule::new();
     let mut read = 0;
     while let Some(name) = names.get(read).cloned() {
         read += 1;
         for (at, change) in touching(ctx, &name)? {
-            let in_force = (first..=height).contains(&at.0);
-            if !in_force {
+            if !untold.landed(&at) {
                 continue;
             }
             let renamed = match &change {
@@ -2924,21 +2943,27 @@ pub(crate) fn standing(
     names: Vec<ProgramId>,
     height: u64,
 ) -> Result<Vec<Standing>, Error> {
+    let by_then = Untold::by(ctx, height)?;
+    let now = Untold::by(ctx, ctx.env().height)?;
     names
         .into_iter()
-        .map(|name| standing_under(ctx, name, height))
+        .map(|name| standing_under(ctx, name, &by_then, &now))
         .collect()
 }
 
-fn standing_under(ctx: &QueryCtx, name: ProgramId, height: u64) -> Result<Standing, Error> {
-    let runs_as = named_at(ctx, height, name)?;
-    let names = names_of(ctx, height, &runs_as)?;
-    let (program, view) = under(ctx, &runs_as, height)?;
-    let first = first_to_land(ctx)?;
+fn standing_under(
+    ctx: &QueryCtx,
+    name: ProgramId,
+    by_then: &Untold,
+    now: &Untold,
+) -> Result<Standing, Error> {
+    let runs_as = named_at(ctx, by_then, name)?;
+    let names = names_of(ctx, by_then, &runs_as)?;
+    let (program, view) = under(ctx, &runs_as, by_then)?;
     let mut waits = BTreeMap::new();
     for name in &names {
         let changes = touching(ctx, name)?.into_iter();
-        waits.extend(changes.filter(|(at, _)| at.0 >= first));
+        waits.extend(changes.filter(|(at, _)| !now.landed(at)));
     }
     let waits = waits.into_iter().map(|row| pending(ctx, row));
     Ok(Standing {
@@ -2952,12 +2977,13 @@ fn standing_under(ctx: &QueryCtx, name: ProgramId, height: u64) -> Result<Standi
 pub(crate) fn name_label(
     ctx: &QueryCtx,
     shown: &Shown,
+    now: &Untold,
     path: &[String],
 ) -> Result<Option<String>, Error> {
     let Some(asked) = name_in(path).filter(|name| shown.reads(name)) else {
         return Ok(None);
     };
-    let name = named_at(ctx, ctx.env().height, asked)?;
+    let name = named_at(ctx, now, asked)?;
     let is_held = shown.reads(&name) && holder_of(ctx, &name)?.is_some();
     let without_its_owner = name.rsplit('/').next().unwrap_or(&name);
     Ok(is_held.then(|| without_its_owner.to_owned()))
@@ -2968,30 +2994,30 @@ pub(crate) fn program_at(
     height: u64,
     asked: ProgramId,
 ) -> Result<Option<Entry>, Error> {
+    let untold = Untold::by(ctx, height)?;
     let entry_of = |id: &ProgramId| -> Result<Option<Entry>, Error> {
-        Ok(roster_of(ctx, id, height)?.programs.remove(id))
+        Ok(roster_of(ctx, id, &untold)?.programs.remove(id))
     };
     if let Some(entry) = entry_of(&asked)? {
         return Ok(Some(entry));
     }
-    entry_of(&runs_as(ctx, height, asked)?)
+    entry_of(&runs_as(ctx, &untold, asked)?)
 }
 
-fn named_at(ctx: &QueryCtx, height: u64, asked: ProgramId) -> Result<ProgramId, Error> {
-    match runs(ctx, &asked, height)? {
+fn named_at(ctx: &QueryCtx, untold: &Untold, asked: ProgramId) -> Result<ProgramId, Error> {
+    match runs(ctx, &asked, untold)? {
         true => Ok(asked),
-        false => runs_as(ctx, height, asked),
+        false => runs_as(ctx, untold, asked),
     }
 }
 
-fn runs_as(ctx: &QueryCtx, height: u64, asked: ProgramId) -> Result<ProgramId, Error> {
+fn runs_as(ctx: &QueryCtx, untold: &Untold, asked: ProgramId) -> Result<ProgramId, Error> {
     let mut id = named_now(ctx, &asked)?;
-    let first = in_force_from(ctx, height)?;
     let mut last: Option<At> = None;
     loop {
         let changes = touching(ctx, &id)?.into_iter();
         let mut later = changes
-            .filter(|(at, _)| (first..=height).contains(&at.0) && at.1 == id)
+            .filter(|(at, _)| untold.landed(at) && at.1 == id)
             .filter(|(at, _)| last.as_ref().is_none_or(|last| at > last));
         let renamed = later.find_map(|(at, change)| match change {
             Change::Rename { to, .. } => Some((at, to)),
@@ -3007,9 +3033,9 @@ fn runs_as(ctx: &QueryCtx, height: u64, asked: ProgramId) -> Result<ProgramId, E
 fn under(
     ctx: &QueryCtx,
     name: &ProgramId,
-    height: u64,
+    untold: &Untold,
 ) -> Result<(Option<Entry>, Option<View>), Error> {
-    let mut roster = roster_of(ctx, name, height)?;
+    let mut roster = roster_of(ctx, name, untold)?;
     Ok((roster.programs.remove(name), roster.views.remove(name)))
 }
 

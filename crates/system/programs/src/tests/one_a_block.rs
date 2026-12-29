@@ -49,6 +49,22 @@ fn codes_that_come_due_together_land_a_block_each() {
 }
 
 #[test]
+fn what_comes_behind_another_still_waits_before_the_kernel_tells() {
+    let (store, _) = come_due_together();
+    let standing = |height| {
+        let run = IDS.map(|id| runs(&store, height, id).is_some());
+        (run, to_come(&store, height).len())
+    };
+    let first_alone = ([true, false, false], 2);
+    assert_eq!(standing(DUE), first_alone, "its turn, and no other's");
+    tell(&store, DUE, all_landed());
+    assert_eq!(standing(DUE), first_alone);
+    assert_eq!(standing(DUE + 1), first_alone);
+    tell(&store, DUE + 1, all_landed());
+    assert_eq!(standing(DUE + 1), ([true, true, false], 1));
+}
+
+#[test]
 fn a_code_the_kernel_has_wait_holds_up_none_of_the_others() {
     let (store, _) = come_due_together();
     tell(&store, DUE, waiting(IDS[0]));
