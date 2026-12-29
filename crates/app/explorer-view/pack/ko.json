@@ -263,6 +263,10 @@
     "Epoch",
     "에포크"
   ],
+  "example_hex_or_base64": [
+    "{example}, hex or base64",
+    "{example} 같은 JSON, 16진수, base64"
+  ],
   "explorer": [
     "Explorer",
     "탐색기"
@@ -330,10 +334,6 @@
   "its_view_carries_manifest_this": [
     "Its view carries a manifest this app cannot read: built for another wire, or asking a capability this app does not have.",
     "이 앱이 읽을 수 없는 매니페스트가 든 뷰입니다. 다른 버전으로 빌드됐거나 이 앱에 없는 기능을 요청합니다."
-  ],
-  "json_as_network_schema_shows_it": [
-    "JSON as network_schema shows it, or hex, or base64",
-    "network_schema가 보여 주는 형식의 JSON, 16진수, base64"
   ],
   "key_in_text": [
     "key",

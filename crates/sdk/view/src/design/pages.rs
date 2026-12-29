@@ -635,6 +635,7 @@ impl IntoElement for Page {
                 let words = div()
                     .flex_grow(1.)
                     .min_w_0()
+                    .py(space::XS)
                     .flex()
                     .flex_col()
                     .child(match name {
@@ -1033,6 +1034,33 @@ mod tests {
         assert_eq!(look(actions).margin.left, Some(gpui::Length::Auto));
         assert_eq!(look(state).text.color, Some(theme.muted));
         assert_eq!(look(header).border_widths.bottom, Some(px(1.).into()));
+    }
+
+    #[test]
+    fn a_name_over_its_caption_keeps_off_the_rows_edges_and_one_line_of_it_fits_the_row() {
+        fn over(node: &crate::wire::Node) -> Option<&crate::wire::Node> {
+            let mut held = node.children().iter();
+            match held.any(|child| child.key() == Some("agent-caption")) {
+                true => Some(node),
+                false => node.children().iter().find_map(over),
+            }
+        }
+        let theme = Theme::light();
+        let ladder = super::super::TOUCH;
+        let one_line = |name: Type| {
+            let edge = super::super::of_px(super::super::HAIRLINE);
+            name.line_h() + ladder.caption.line_h() + space::XS * 2. + edge
+        };
+        assert!(one_line(ladder.title).0 <= ladder.header.0);
+        assert!(one_line(ladder.big_title).0 <= ladder.header.0);
+        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            page("agent", "Scout", Nav::Child, &ladder, &theme)
+                .caption("suspended · account 12 · managed by eddy")
+        });
+        let words = over(&node).expect("the name and its caption");
+        let around = &styles[words.style().expect("styled")].padding;
+        let kept = Some(space::XS.into());
+        assert_eq!((around.top, around.bottom), (kept, kept));
     }
 
     #[test]

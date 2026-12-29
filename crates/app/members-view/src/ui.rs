@@ -896,14 +896,7 @@ fn manages(
     let mut body: Vec<AnyElement> = view::keyed(managed.rows(), |agent| {
         format!("members-manages-{}", agent.number)
     })
-    .filter_map(|(id, agent)| {
-        let identity_contract::Kind::Program {
-            category: identity_contract::Category::Agent,
-            ..
-        } = agent.kind
-        else {
-            return None;
-        };
+    .map(|(id, agent)| {
         let number = agent.number;
         let theme = *theme;
         let about = words::agent(number);
@@ -932,7 +925,7 @@ fn manages(
                 ladder,
                 &theme,
             )));
-        Some(row.into_any_element())
+        row.into_any_element()
     })
     .collect();
     body.extend(crate::owned::more(

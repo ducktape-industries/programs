@@ -361,6 +361,12 @@ fn an_operation_not_described_yet_says_it_is_being_read() {
     for cx in transaction_pages(|cx| cx.host().never::<ProgramDescribe>()) {
         let texts = cx.texts();
         assert!(cx.is_reading("Reading the operation"), "{texts:?}");
+        let heading = cx.interactivity("explorer-operation-heading");
+        let waits = heading
+            .motion
+            .as_ref()
+            .and_then(|motion| motion.enter.as_ref());
+        assert!(waits.is_some(), "it waits with what is read under it");
         assert!(cx.find("explorer-operation").is_none(), "{texts:?}");
     }
 }
@@ -413,6 +419,34 @@ fn a_list_still_read_says_neither_that_it_is_empty_nor_where_older_ones_are() {
         let older = cx.find("explorer-older-txs").is_some();
         assert_eq!(older, !touch, "a phone has no such line: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn where_the_nodes_blocks_begin_is_said_once_the_list_over_it_is_read() {
+    const TIP: u64 = 12;
+    const FROM: u64 = 8;
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(TIP)));
+    cx.host().handle::<ChainFacts>(|ask| {
+        let mut listed = rig::facts_page(&chain(TIP), &ask);
+        listed.blocks.retain(|block| block.height >= FROM);
+        listed.listed_from = Some(FROM);
+        Ok(listed)
+    });
+    cx.host().never::<ChainTxs>();
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    routes.send("txs/chat".into());
+    cx.run_until_parked();
+    let said = crate::words::unindexed(FROM);
+    assert!(cx.is_reading("Reading transactions"), "{:?}", cx.texts());
+    assert!(!cx.has_text(&said), "{:?}", cx.texts());
+    cx.host()
+        .handle::<ChainTxs>(|range| Ok(rig::tx_page(&chain(TIP), &range)));
+    cx.host().answer_held::<ChainTxs>();
+    cx.run_until_parked();
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
 }
 
 #[test]

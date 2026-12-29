@@ -334,35 +334,72 @@ fn a_link_to_an_account_shows_that_member() {
     assert!(!cx.has_text("Choose a member"));
 }
 
+fn validator() -> identity::Account {
+    let control = identity::Control::Program {
+        script: None,
+        manager: 7,
+        category: identity::Category::Computer,
+        life: identity::Life::Active { keys: Vec::new() },
+    };
+    account(35, "validator", control)
+}
+
+fn says(cx: &TestAppContext, key: &str, said: &str) -> bool {
+    fn within(node: &Node, said: &str) -> bool {
+        let is_said = node.text() == Some(said);
+        is_said || node.children().iter().any(|child| within(child, said))
+    }
+    within(cx.node(key), said)
+}
+
 #[test]
 fn a_computers_account_is_in_no_list_and_its_own_page_calls_it_a_computer() {
-    let validator = account(
-        35,
-        "validator",
-        identity::Control::Program {
-            script: None,
-            manager: 7,
-            category: identity::Category::Computer,
-            life: identity::Life::Active { keys: Vec::new() },
-        },
-    );
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        let known = knows([everyone(), vec![validator()]].concat());
+        cx.host().handle::<Query<Identity>>(known);
+        cx.host().stand::<Identity>().moved();
+        cx.run_until_parked();
+        assert!(cx.find("members-row-9").is_some(), "{:?}", cx.texts());
+        assert!(cx.find("members-row-35").is_none(), "{:?}", cx.texts());
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        assert!(cx.find("members-manages-9").is_some(), "{:?}", cx.texts());
+        assert!(cx.find("members-manages-35").is_none(), "{:?}", cx.texts());
+        assert!(says(&cx, "members-manages", "2"), "{:?}", cx.texts());
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send("35".into());
+        cx.run_until_parked();
+        let is_said = |said: &String| said.starts_with("Computer · managed by");
+        assert!(cx.texts().iter().any(is_said), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn the_agents_an_account_manages_are_read_on_past_a_page_that_holds_none() {
     let (mut cx, _) = ready();
-    let known = knows([everyone(), vec![validator]].concat());
-    cx.host().handle::<Query<Identity>>(known);
-    cx.host().stand::<Identity>().moved();
-    cx.run_until_parked();
-    assert!(cx.find("members-row-9").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("members-row-35").is_none(), "{:?}", cx.texts());
+    let known = knows(everyone());
+    let gone = agent(13, "gone", 7, identity::Life::Revoked);
+    let of_one_each = [vec![validator()], vec![gone], vec![everyone()[2].clone()]];
+    cx.host()
+        .handle::<Query<Identity>>(move |query| match query {
+            identity::Query::Managed { page: asked, .. } => {
+                let at = asked.after.map_or(0, |after| usize::from(after[0]));
+                Ok(identity::Reply::Accounts(programs::PageResponse {
+                    next: Some(vec![at as u8 + 1]),
+                    ..page(of_one_each[at].clone())
+                }))
+            }
+            query => known(query),
+        });
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     assert!(cx.find("members-manages-9").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("members-manages-35").is_none(), "{:?}", cx.texts());
-    cx.host()
-        .stream::<view::methods::HostRoute>()
-        .send("35".into());
-    cx.run_until_parked();
-    let said = "Computer · managed by";
-    assert!(cx.has_text(said), "{:?}", cx.texts());
+    assert!(says(&cx, "members-manages", "1+"), "{:?}", cx.texts());
 }
 
 #[test]

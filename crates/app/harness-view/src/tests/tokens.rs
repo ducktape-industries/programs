@@ -238,6 +238,30 @@ fn an_hour_nothing_ran_in_says_so_in_each_part_and_the_requests_say_whose_they_a
 }
 
 #[test]
+fn what_stands_under_a_head_goes_to_its_new_height_and_what_follows_goes_along() {
+    let net = Net {
+        prices: vec![price("reported-model")],
+        ..a_day_of_two()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    let holds = |cx: &TestAppContext, place: &str, said: &str| {
+        let motion = cx.interactivity(place).motion.as_ref();
+        let folds = motion.is_some_and(|motion| motion.height.is_some());
+        assert!(folds, "{place}");
+        format!("{:?}", cx.node(place)).contains(said)
+    };
+    const NONE: &str = "No tokens were used";
+    assert!(holds(&cx, "stats-agents", "Atlas"));
+    assert!(holds(&cx, "stats-models", "reported-model"));
+    press(&mut cx, "stats-hour-1");
+    assert!(holds(&cx, "stats-agents", NONE) && holds(&cx, "stats-models", NONE));
+    const PRICE: &str = "What the price is for";
+    assert!(!holds(&cx, "stats-cost", PRICE));
+    press(&mut cx, "stats-priced");
+    assert!(holds(&cx, "stats-cost", PRICE));
+}
+
+#[test]
 fn a_hand_over_an_hour_tells_it_and_asks_nothing() {
     let (mut cx, _) = seated(a_day_of_two(), EDDY);
     cx.simulate_bounds("stats-hour-places", (0., 0.), (240., 26.));

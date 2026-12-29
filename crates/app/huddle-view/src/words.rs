@@ -342,14 +342,14 @@ pub(crate) fn record(playback: &Playback) -> String {
 }
 
 /// The line under Record: what waits for the microphone, what the
-/// recording does, or what it is for. A recording's countdown follows
-/// [`say!(recording_say_something)`].
-pub(crate) fn record_line(muted: bool, playback: &Playback) -> &'static str {
+/// recording does, or what it is for. A recording's countdown stands right
+/// after it, so there it ends with the dot between them.
+pub(crate) fn record_line(muted: bool, playback: &Playback) -> String {
     match playback {
-        _ if muted => say!(unmute_to_test_your_microphone),
-        Playback::Recording => say!(recording_say_something),
-        Playback::Playing => say!(playing_it_back),
-        Playback::Idle => say!(hear_how_you_sound_to),
+        _ if muted => say!(unmute_to_test_your_microphone).to_owned(),
+        Playback::Recording => format!("{} \u{b7}\u{a0}", say!(recording_say_something)),
+        Playback::Playing => say!(playing_it_back).to_owned(),
+        Playback::Idle => say!(hear_how_you_sound_to).to_owned(),
     }
 }
 

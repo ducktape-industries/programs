@@ -362,6 +362,12 @@ pub(crate) fn send_to(program: &str) -> String {
     say!(send_op_to_program, program)
 }
 
+/// What the field of an op says while it is empty.
+pub(crate) fn op_hint() -> String {
+    const EXAMPLE: &str = r#"{"rename": {"name": "harbor"}}"#;
+    say!(example_hex_or_base64, example = EXAMPLE)
+}
+
 pub(crate) fn not_json(why: &str) -> String {
     say!(this_isnt_json_why, why)
 }

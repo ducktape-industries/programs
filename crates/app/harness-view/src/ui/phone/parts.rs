@@ -29,7 +29,8 @@ pub(super) fn note(
         return Some(notice);
     }
     let doing = view.under_way()?.to_owned();
-    let strip = strip("agents-doing", theme.surface).child(
+    let over_the_tabs = strip("agents-doing", theme.surface).min_h(ladder.strip);
+    let strip = over_the_tabs.justify_center().child(
         div()
             .flex()
             .items_center()

@@ -295,6 +295,22 @@ fn the_check_opens_on_the_front_camera_and_the_speaker() {
     );
 }
 
+/// A recording's countdown stands apart from the words before it, as on a
+/// wide window.
+#[test]
+fn a_countdown_stands_apart_from_its_words() {
+    let (mut cx, _ticks) = phone();
+    let mic = mic_key(&cx);
+    cx.simulate_media_state(mic.clone(), live("Phone microphone"));
+    cx.simulate_click("huddle-record");
+    let recording = MediaState {
+        playback: Playback::Recording,
+        ..live("Phone microphone")
+    };
+    cx.simulate_media_state(mic, recording);
+    has_all(&cx, &["Recording… say something \u{b7}\u{a0}", "0:05"]);
+}
+
 /// The flip turns to the camera on the other side and back; the back
 /// camera is never mirrored, and the mirror stands still while it is in
 /// use.

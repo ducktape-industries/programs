@@ -1000,6 +1000,7 @@ mod control {
         fn refused(self, problem: SharedString) -> Self;
         /// The words a screen reader reads after the control's name.
         fn described(self, caption: SharedString) -> Self;
+        fn takes_nothing(self) -> Self;
         fn name(&self) -> ElementId;
         /// The text's inset inside an edge `thicker` than a hairline: 12
         /// in, less that (`Field.tsx:52`), and for many lines 10 over and
@@ -1014,6 +1015,9 @@ mod control {
         }
         fn described(self, caption: SharedString) -> Self {
             self.description(caption)
+        }
+        fn takes_nothing(self) -> Self {
+            self.disabled(true)
         }
         fn name(&self) -> ElementId {
             crate::Input::name(self).clone()
@@ -1030,6 +1034,9 @@ mod control {
         }
         fn described(self, caption: SharedString) -> Self {
             self.description(caption)
+        }
+        fn takes_nothing(self) -> Self {
+            self.disabled(true)
         }
         fn name(&self) -> ElementId {
             self.0.name().clone()
@@ -1056,6 +1063,7 @@ pub fn field<C: FieldControl>(control: C, ladder: &Ladder, theme: &Theme) -> Fie
         problem: None,
         mono: false,
         small: false,
+        shut: false,
         lead: None,
         ladder: *ladder,
         theme: *theme,
@@ -1091,6 +1099,7 @@ pub struct Field<C> {
     problem: Option<SharedString>,
     mono: bool,
     small: bool,
+    shut: bool,
     lead: Option<SharedString>,
     ladder: Ladder,
     theme: Theme,
@@ -1129,6 +1138,13 @@ impl<C: FieldControl> Field<C> {
         self.small = true;
         self
     }
+    /// It takes nothing as the form stands, and keeps its place so that nothing under it moves: the
+    /// box is grey and its caption says why. One whose words are out for a moment is
+    /// [`Input::disabled`](crate::Input::disabled) instead, and looks as ever.
+    pub fn shut(mut self) -> Self {
+        self.shut = true;
+        self
+    }
     /// A Lucide glyph before the text, inside the box (`Field.tsx:58`, a
     /// search field's `Search`): at [`Ladder::icon_row`], muted, 12 in,
     /// the text 8 after it. It sits in the control's own box, so the edge
@@ -1145,9 +1161,14 @@ impl<C: FieldControl> IntoElement for Field<C> {
     type Element = Div;
     fn into_element(self) -> Div {
         let (ladder, theme) = (self.ladder, self.theme);
-        let (thicker, edge) = match self.problem {
-            Some(_) => (HAIRLINE, theme.danger),
-            None => (px(0.), theme.faint),
+        let (thicker, edge) = match (&self.problem, self.shut) {
+            (Some(_), _) => (HAIRLINE, theme.danger),
+            (None, true) => (px(0.), theme.border),
+            (None, false) => (px(0.), theme.faint),
+        };
+        let ground = match self.shut {
+            true => theme.surface_raised,
+            false => theme.background,
         };
         let small_under_a_finger = self.small && ladder.touch;
         let (height, words) = match small_under_a_finger {
@@ -1160,6 +1181,10 @@ impl<C: FieldControl> IntoElement for Field<C> {
             None => control.border_1(),
         };
         let control = grounded(control, height, edge, &theme);
+        let control = match self.shut {
+            true => (control.takes_nothing().bg(ground)).text_color(theme.muted),
+            false => control,
+        };
         let control = match self.mono {
             true => control
                 .font_family(fonts::FAMILY_MONO)
@@ -1198,7 +1223,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
         let boxed = match self.lead {
             Some(name) => div()
                 .relative()
-                .bg(theme.background)
+                .bg(ground)
                 .child(control)
                 .child(
                     div()
@@ -4954,6 +4979,29 @@ mod tests {
         let mono = control(key().mono());
         assert_eq!(mono.text.font_family, Some(fonts::FAMILY_MONO.into()));
         assert_eq!(mono.text.font_size, Some(TOUCH.secondary.size.into()));
+    }
+
+    #[test]
+    fn a_field_that_takes_nothing_is_grey_and_one_that_waits_for_its_words_looks_as_ever() {
+        let theme = Theme::light();
+        let text = crate::TextField::new("");
+        let input = || crate::Input::new("params", &text, "Params");
+        let drawn = |built: Field<crate::Input>| {
+            let (node, styles) = lower_styled(built);
+            let control = field_node(&node).expect("a field");
+            let wire::Node::Field { options, .. } = control else {
+                panic!("a field: {control:?}")
+            };
+            let look = look(control, &styles);
+            let ink = look.text.color;
+            (options.disabled, look.background, look.border_color, ink)
+        };
+        let (_, ground, edge, ink) = drawn(field(input(), &TOUCH, &theme));
+        let waits = drawn(field(input().disabled(true), &TOUCH, &theme));
+        assert_eq!(waits, (true, ground, edge, ink));
+        let grey = Some(theme.surface_raised.into());
+        let shut = drawn(field(input(), &TOUCH, &theme).shut());
+        assert_eq!(shut, (true, grey, Some(theme.border), Some(theme.muted)));
     }
 
     #[test]

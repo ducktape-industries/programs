@@ -31,7 +31,7 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
         theme,
     )
     .w(OP_W)
-    .placeholder(say!(json_as_network_schema_shows_it))
+    .placeholder(words::op_hint())
     .on_change(reread);
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, window, cx| {

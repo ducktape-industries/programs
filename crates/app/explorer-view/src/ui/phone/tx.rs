@@ -332,15 +332,12 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
 }
 
 fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Option<Div> {
-    let part = div().flex_none().child(section(
-        "explorer-operation-heading",
-        say!(operation),
-        None,
-        k,
-    ));
+    let part = div().flex_none();
+    let heading = section("explorer-operation-heading", say!(operation), None, k);
     let Some(op) = tx.op() else {
         let id = "explorer-operation-loading";
-        return Some(part.child(crate::ui::facts_to_come(
+        let heading = heading.aria_busy(true).motion(design::shows_if_it_lasts());
+        return Some(part.child(heading).child(crate::ui::facts_to_come(
             id,
             say!(reading_operation),
             &k.theme,
@@ -381,7 +378,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Option<Div> {
         .bg(k.theme.surface)
         .text_type(k.ladder.small)
         .children(fields);
-    Some(part.child(fields))
+    Some(part.child(heading).child(fields))
 }
 
 pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) -> AnyElement {

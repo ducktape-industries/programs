@@ -336,7 +336,7 @@ fn record(
     let under = design::row_caption(line, ladder, theme).id("huddle-record-line");
     let under = match playback {
         // the countdown in the data face
-        Playback::Recording => design::wraps(under.flex(), ladder).child(
+        Playback::Recording if !view.muted => design::wraps(under.flex(), ladder).child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
                 .child(view.countdown()),

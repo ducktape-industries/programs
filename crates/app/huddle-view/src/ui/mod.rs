@@ -853,7 +853,7 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
             .flex()
             .text_size(design::text::CAPTION)
             .text_color(theme.muted)
-            .child(format!("{} \u{b7}\u{a0}", say!(recording_say_something)))
+            .child(words::record_line(false, &playback))
             .child(
                 div()
                     .font_family(design::fonts::FAMILY_MONO)
@@ -877,12 +877,12 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
         .child(line)
 }
 
-fn caption(text: &'static str, theme: &Theme) -> AnyElement {
+fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
     div()
         .id("huddle-record-line")
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
-        .child(text)
+        .child(text.into())
         .into_any_element()
 }
 

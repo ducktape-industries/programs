@@ -2,7 +2,7 @@
 //! the policies it owns, its status and what it signed lately. It holds its own reads, and rests
 //! while another page is shown.
 use futures::future::try_join_all;
-use identity_contract::{AccountNumber, Face};
+use identity_contract::{Account, AccountNumber, Face, Sort};
 use ownership_contract::Party;
 use programs_contract::PageRequest;
 use view::prelude::*;
@@ -69,22 +69,31 @@ pub(crate) enum Stand<'a> {
     Is(&'a Row),
 }
 
+fn is_an_agent(account: &Account) -> bool {
+    !account.revoked() & (Sort::of(&account.kind()) == Sort::Agent)
+}
+
 fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
     let ask = move |reading: &Reading, after| {
         let host = reading.host();
         async move {
-            let managed = identity_contract::ask::Managed {
-                by,
-                page: PageRequest { after, limit: None },
-            };
-            let page = host.query(managed).await?;
-            let listed = page.items.iter().filter(|account| !account.revoked());
-            let numbers: Vec<AccountNumber> = listed.map(|account| account.number).collect();
-            let faces = match numbers.is_empty() {
-                true => Vec::new(),
-                false => shown(&host, numbers).await?,
-            };
-            Ok((faces, page.next))
+            let mut after = after;
+            loop {
+                let managed = identity_contract::ask::Managed {
+                    by,
+                    page: PageRequest { after, limit: None },
+                };
+                let page = host.query(managed).await?;
+                let agents = page.items.iter().filter(|account| is_an_agent(account));
+                let numbers: Vec<AccountNumber> = agents.map(|account| account.number).collect();
+                if !numbers.is_empty() {
+                    return Ok((shown(&host, numbers).await?, page.next));
+                }
+                after = page.next;
+                if after.is_none() {
+                    return Ok((Vec::new(), None));
+                }
+            }
         }
     };
     Paged::new(ask, managed_slot, cx)

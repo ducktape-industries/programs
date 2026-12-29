@@ -740,6 +740,8 @@ fn record_then_play_back() {
     // the command went with the frame that carried it
     assert!(mic_piece(&cx).unwrap().4.is_empty());
     assert!(cx.has_text("0:05"), "{:?}", cx.texts());
+    let before_it = "Recording… say something \u{b7}\u{a0}";
+    assert!(cx.has_text(before_it), "{:?}", cx.texts());
     assert!(cx.has_text("Stop"));
     ticks.send(());
     cx.run_until_parked();

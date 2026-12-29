@@ -566,11 +566,13 @@ impl State {
         }
         let shown = shown.child(self.over_time(used, apart, look, cx));
         let agents = self.by_agent(look, cx);
-        let models = [self.paid_for(look), self.by_model(look)];
+        let paid_for = design::unfolded("stats-cost", self.paid_for(look));
+        let models = self.by_model(look);
         let health = self.health(used, look, cx);
         let about = self.about_the_price(look, cx);
         let rest = column()
-            .children(models.into_iter().flatten())
+            .child(paid_for)
+            .children(models)
             .children(health)
             .children(about);
         let whose = match apart {

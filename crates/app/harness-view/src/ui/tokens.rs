@@ -34,6 +34,7 @@ const OF_OTHER_HOURS: f32 = 0.3;
 const PARTS_DEEP: [f32; 4] = [1., 0.62, 0.36, 0.2];
 const FIGURES: usize = 1;
 const FIRST_PIECE: usize = 2;
+const OF_AGENTS: &str = "stats-agents";
 
 pub(crate) fn short(tokens: u64) -> String {
     let units = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "k")];
@@ -442,8 +443,9 @@ fn link_of(row: &ModelPrice) -> Option<&String> {
     Some(&row.source).filter(|source| source.starts_with(WEB))
 }
 
-fn none_used(look: &Look) -> Div {
+fn none_used(look: &Look) -> Stateful<Div> {
     let said = worded(look.sizes.now, look.theme.muted, say!(no_tokens_were_used));
+    let said = said.id("stats-none-used").motion(design::slides());
     said.px(rem(look.sizes.side))
 }
 
@@ -646,7 +648,7 @@ impl State {
         let head = head.children(self.way_back(look, cx));
         let section = div().flex().flex_col().child(head);
         if each.is_empty() {
-            return Some(section.child(none_used(look)));
+            return Some(section.child(design::unfolded(OF_AGENTS, Some(none_used(look)))));
         }
         let opened = self.opened();
         let ranked = ranked(each, unit);
@@ -682,7 +684,8 @@ impl State {
                 .child(design::unfolded("stats-unfolded", held));
             rows.push(made.row(at, name, row));
         }
-        Some(section.child(list.flex().flex_col().children(rows)))
+        let list = list.flex().flex_col().children(rows);
+        Some(section.child(design::unfolded(OF_AGENTS, Some(list))))
     }
 
     /// The press that leads from the hours that are kept back to all of the range, at the end of the
@@ -777,8 +780,9 @@ impl State {
             });
         let head = section_head("models", say!(by_model).to_owned(), self.when(), look);
         let rows: Vec<_> = rows.collect();
-        let section = div().flex().flex_col().child(head);
-        Some(section.children(none).children(rows))
+        let lines = div().flex().flex_col().children(none).children(rows);
+        let lines = design::unfolded("stats-models", Some(lines));
+        Some(div().flex().flex_col().child(head).child(lines))
     }
 
     /// One price cut by what it went to, where there is one.

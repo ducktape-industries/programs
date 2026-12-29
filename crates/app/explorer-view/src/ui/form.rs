@@ -68,7 +68,6 @@ fn fields(form: &Form, tip: u64, cx: Cx, look: Look<'_>) -> Vec<AnyElement> {
 fn labelled(form: &Form, field: FormField, tip: u64, (ladder, theme): Look<'_>) -> AnyElement {
     let input =
         Input::new(field.id(), form.text(field), field.label()).required(field.is_required());
-    let input = input.disabled(form.takes_nothing(field));
     let input = match field.takes() {
         Takes::Number => input.virtual_keyboard(VirtualKeyboard::Numeric),
         Takes::Id | Takes::Hex => input,
@@ -78,6 +77,7 @@ fn labelled(form: &Form, field: FormField, tip: u64, (ladder, theme): Look<'_>) 
         .label(field.label())
         .caption(form.caption(field, tip))
         .when_some(problem, design::Field::problem)
+        .when(form.takes_nothing(field), design::Field::shut)
         .mono()
         .into_any_element()
 }

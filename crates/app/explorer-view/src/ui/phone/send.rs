@@ -32,7 +32,7 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
     let title = words::send_to(&sending.program);
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
     let input = Input::new("explorer-send-op", &sending.op, say!(op))
-        .placeholder(say!(json_as_network_schema_shows_it))
+        .placeholder(words::op_hint())
         .on_change(reread);
     let field = design::field(input, &k.ladder, &k.theme)
         .label(say!(op))

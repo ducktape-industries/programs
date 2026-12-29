@@ -42,9 +42,11 @@ pub(super) fn transactions(
         reading,
         theme,
     );
-    let older = match view.chain.unlisted_below().filter(|_| view.chain.complete) {
+    let is_whole = view.chain.complete;
+    let older = match view.chain.unlisted_below().filter(|_| is_whole) {
+        _ if to_come => None,
         Some(from) => Some(quiet("explorer-txs-unindexed", unindexed(from), theme)),
-        None => (!view.chain.complete & !reading & !to_come).then(|| {
+        None => (!is_whole & !reading).then(|| {
             quiet(
                 "explorer-older-txs",
                 say!(older_transactions_open_block_or),
@@ -413,6 +415,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme, ladder: &Ladder
             theme,
             ladder,
         );
+        let heading = heading.aria_busy(true).motion(design::shows_if_it_lasts());
         return Some(div().child(heading).child(reading));
     };
     if op.fields.is_empty() {
