@@ -45,6 +45,15 @@ away, `take` claims a computer that asks and `turn_away` takes it off the list i
 of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). A
 computer that has just come runs nothing until its owner switched something on.
 
+`seen` (`src/seen.rs`) answers any one computer as anybody may read it, by its halo's key or its node's: the keys halo
+lists it by (`listed`: the one asked, and the other where both said that they are one computer's, `Beside`), with
+the owner of each, and every program that stands there (`Does`), by the words its code states, with the accounts
+it answers, those the owner lends the computer to (`LentTo`) among them, and why it does not run. What an owner
+allows is not among it: that is for `computers`.
+
+halo's `lacks` says what a computer cannot do and also what it does in part, without which a program runs. So both
+reads hold it against what the computer can do (`Machine`): `Able::No` is the first, `Able::Partly` the second.
+
 `door` answers where a halo answers this app and which halo that is: the one at the address the app
 reaches the network by, or the one this computer runs for it, its node's or the app's (`HaloAt`). A
 halo has a key of its own, which is not its node's (`chain.status`), so a view names "this app's

@@ -46,6 +46,7 @@ impl Nodes {
         self.read_the_members_and_the_disk(cx);
         self.watch_heads(cx);
         self.read(cx);
+        self.list_the_others(cx);
         self.read_storages(cx);
     }
 

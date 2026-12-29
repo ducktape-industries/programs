@@ -18,6 +18,7 @@ use vote_view::{RoleVote, Undone, reads};
 
 mod computer;
 mod door;
+mod seen;
 mod standing;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,7 @@ pub use computer::{
     let_network_place, lets, switch_off, switch_on, take, take_out, takes_back, turn_away,
 };
 pub use door::{Door, door};
+pub use seen::{Runs, Seen, listed, listed_beside, seen};
 pub use standing::Standing;
 pub use ui::{Shown, asked, section, short};
 

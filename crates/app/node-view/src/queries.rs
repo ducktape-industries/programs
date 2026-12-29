@@ -1,5 +1,6 @@
-//! Typed reads of valset, folded into one row per key; and the votes that wait, with whose voices a key
-//! casts.
+//! Typed reads of valset, folded into one row per key, each with what halo lists of that computer; and the
+//! votes that wait, with whose voices a key casts.
+use futures::future::try_join_all;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Membership, Motion, PageRequest, Role, ask};
 use view::prelude::*;
@@ -11,15 +12,48 @@ pub struct Node {
     pub address: Option<String>,
     pub validator: bool,
     pub seat: Option<u32>,
+    /// The computer's keys as halo lists them: this one, and its halo's where that has its own.
+    #[serde(default)]
+    pub listed: Vec<Listed>,
+}
+
+/// One key of a computer as halo lists it: the account that owns it there, or that it asks to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    pub key: Vec<u8>,
+    pub owner: Option<u64>,
+    pub asks: Option<u64>,
+}
+
+impl From<halo_contract::Node> for Listed {
+    fn from(node: halo_contract::Node) -> Self {
+        Self {
+            key: node.key,
+            owner: node.owner,
+            asks: node.asks,
+        }
+    }
+}
+
+impl Listed {
+    pub fn is_of(&self, account: u64) -> bool {
+        self.owner.or(self.asks) == Some(account)
+    }
 }
 
 impl Node {
+    /// Whether `key` is one of this computer's, its node's or its halo's.
+    pub fn is(&self, key: &[u8]) -> bool {
+        self.key == key || self.listed.iter().any(|one| one.key == key)
+    }
+
     pub fn outside(key: Vec<u8>) -> Self {
         Self {
             key,
             address: None,
             validator: false,
             seat: None,
+            listed: Vec::new(),
         }
     }
 }
@@ -43,6 +77,7 @@ pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {
             validator: member.role == Role::Validator,
             key: member.key,
             address: member.address,
+            listed: Vec::new(),
         });
     }
     for key in validators {
@@ -52,6 +87,7 @@ pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {
                 address: None,
                 validator: true,
                 seat: seat(key),
+                listed: Vec::new(),
             });
         }
     }
@@ -62,7 +98,14 @@ pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {
 pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
     let members = host.query_all(|page| ask::Memberships { page });
     let (validators, members) = futures::try_join!(host.query(ask::Validators), members)?;
-    Ok(fold(&validators, members))
+    let nodes = fold(&validators, members).into_iter();
+    try_join_all(nodes.map(|node| listed(&host, node))).await
+}
+
+async fn listed(host: &Host, node: Node) -> Result<Node, Error> {
+    let listed = hosting_view::listed(host, &node.key).await?;
+    let listed = listed.into_iter().map(Listed::from).collect();
+    Ok(Node { listed, ..node })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -388,6 +388,17 @@ pub(crate) fn for_named(names: &[String], has_agents: bool, network: &str) -> St
     }
 }
 
+/// Whom a program answers on a computer that is somebody else's.
+pub(crate) fn for_whom(names: &[String], for_its_owner: bool) -> String {
+    let named = design::listed(names);
+    match (named.is_empty(), for_its_owner) {
+        (true, true) => say!(for_its_owner_and_agents).to_owned(),
+        (true, false) => say!(for_nobody_yet).to_owned(),
+        (false, true) => say!(for_its_owner_and_names, named),
+        (false, false) => say!(for_names, names = named),
+    }
+}
+
 pub(crate) fn only_on(name: &str) -> String {
     say!(only_on_name, name)
 }
@@ -397,11 +408,14 @@ pub(crate) fn cannot(name: &str, whys: &[String], is_here: bool) -> String {
         return say!(name_cannot_do_this_yet, name);
     }
     let whys = whys.join(". ");
-    let whys = whys.trim_end_matches('.');
     match is_here {
         true => say!(name_cannot_yet_switch_again, name, whys),
         false => say!(name_cannot_yet_run_line_again, name, whys),
     }
+}
+
+pub(crate) fn can_in_part(name: &str, whys: &[String]) -> String {
+    say!(name_does_this_but_not_all, name, whys = whys.join(". "))
 }
 
 pub(crate) fn fails(why: &str) -> String {

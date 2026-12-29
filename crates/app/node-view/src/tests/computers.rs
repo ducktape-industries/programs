@@ -17,6 +17,8 @@ use view::methods::{
 
 use super::*;
 
+mod others;
+
 const READER: u64 = 1;
 const SHELL: &str = "example/shell";
 const TESTS: &str = "example/tests";
@@ -58,10 +60,13 @@ fn its_owners(id: u64) -> Slot {
 struct Machine {
     key: Vec<u8>,
     owner: Option<u64>,
+    asks: Option<u64>,
     says_name: Option<&'static str>,
     /// What its owner lets each program do there.
     may: Vec<(&'static str, Vec<Capability>)>,
     lacks: Vec<(Capability, String)>,
+    /// It does what it lacks but for the part its reason names.
+    lacks_a_part: bool,
     says_why: bool,
     slots: Vec<Slot>,
     fails: Option<String>,
@@ -116,10 +121,13 @@ impl Machine {
         self.says(program, &needs(program), &[]);
     }
 
+    fn can(&self, need: &Capability) -> bool {
+        self.lacks_a_part || !self.lacks.iter().any(|(lacked, _)| lacked == need)
+    }
+
     fn runs(&self, slot: &Slot) -> bool {
         let may = self.may(&slot.program);
-        let lacked = |need: &Capability| self.lacks.iter().any(|(lacked, _)| lacked == need);
-        let has = |need: &Capability| may.contains(need) && !lacked(need);
+        let has = |need: &Capability| may.contains(need) && self.can(need);
         self.fails.is_none() & needs(&slot.program).iter().all(has)
     }
 }
@@ -135,9 +143,11 @@ fn shed() -> Machine {
     Machine {
         key: SHED.to_vec(),
         owner: Some(READER),
+        asks: Some(READER),
         says_name: None,
         may: vec![(TESTS, vec![Capability::Process])],
         lacks: Vec::new(),
+        lacks_a_part: false,
         says_why: true,
         slots: Vec::new(),
         fails: None,
@@ -202,7 +212,7 @@ fn listed(machine: &Machine) -> contract::Node {
     contract::Node {
         key: machine.key.clone(),
         owner: machine.owner,
-        asks: machine.owner.is_none().then_some(READER),
+        asks: machine.asks,
         since: 4100,
     }
 }
@@ -250,13 +260,14 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         let mut machines = world.machines.iter();
         machines.find(|machine| machine.key == key).cloned()
     };
-    let nodes = |owned: bool| Reply::Nodes {
-        height: 4200,
-        nodes: (world.machines.iter())
-            .filter(|machine| machine.owner.is_some() == owned)
-            .map(listed)
-            .collect(),
-        next: None,
+    let every = |after: Option<Vec<u8>>, limit: Option<u32>| {
+        let mut nodes: Vec<_> = world.machines.iter().map(listed).collect();
+        nodes.sort_by(|one, other| one.key.cmp(&other.key));
+        nodes.retain(|node| after.as_ref().is_none_or(|after| node.key > *after));
+        let more = limit.is_some_and(|limit| nodes.len() > limit as usize);
+        nodes.truncate(limit.unwrap_or(100) as usize);
+        let next = nodes.last().filter(|_| more).map(|node| node.key.clone());
+        (nodes, next)
     };
     let placed = |machine: &Machine, slot: &Slot| contract::Placement {
         id: slot.id,
@@ -269,11 +280,27 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         since: 4150,
     };
     match query {
-        Query::NodesOf { .. } => nodes(true),
-        Query::Asking { .. } => Reply::Asking {
+        Query::NodesOf { owner, .. } => Reply::Nodes {
             height: 4200,
             nodes: (world.machines.iter())
-                .filter(|machine| machine.owner.is_none())
+                .filter(|machine| machine.owner == Some(owner))
+                .map(listed)
+                .collect(),
+            next: None,
+        },
+        Query::Nodes { after, limit } => {
+            let (nodes, next) = every(after, limit);
+            Reply::Nodes {
+                height: 4200,
+                nodes,
+                next,
+            }
+        }
+        Query::Node { key } => Reply::Node(machine(&key).as_ref().map(listed)),
+        Query::Asking { account, .. } => Reply::Asking {
+            height: 4200,
+            nodes: (world.machines.iter())
+                .filter(|machine| machine.owner.is_none() & (machine.asks == Some(account)))
                 .map(|machine| Asking {
                     key: machine.key.clone(),
                     since: 4100,
@@ -314,6 +341,16 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
             allowed: Vec::new(),
             takes: Vec::new(),
         })),
+        Query::Machine { key } => Reply::Machine(machine(&key).map(|machine| {
+            let all = [
+                Capability::Submit,
+                Capability::Http,
+                Capability::Secrets,
+                Capability::Process,
+                Capability::Shell,
+            ];
+            all.into_iter().filter(|power| machine.can(power)).collect()
+        })),
         Query::Writes { key } => Reply::Writes(machine(&key).map(|machine| contract::Writes {
             account: machine.has_no_account.is_none().then_some(40),
             why: machine.has_no_account.map(str::to_owned),
@@ -337,7 +374,12 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .collect(),
             next: None,
         },
-        Query::Beside { key } => Reply::Beside(machine(&key).and_then(|machine| machine.node)),
+        Query::Beside { key } => {
+            let mut machines = world.machines.iter();
+            let halo = machines.find(|machine| machine.node.as_ref() == Some(&key));
+            let node = machine(&key).and_then(|machine| machine.node);
+            Reply::Beside(node.or(halo.map(|halo| halo.key.clone())))
+        }
         Query::ForOwners { program } => {
             Reply::ForOwners((program == SHELL && world.works_for_owners).then_some(false))
         }
@@ -1166,6 +1208,21 @@ fn what_is_on_and_does_not_run_says_so_and_goes_off_at_a_press() {
     click(&mut cx, "nodes-may-0");
     assert_eq!(sent(&cx), [Op::Unplace { id: 3 }]);
     assert!(!is_on(&cx, "nodes-may-0"));
+}
+
+#[test]
+fn what_a_computer_does_in_part_is_switched_on_and_counts_as_on() {
+    let mut partly = shed();
+    partly.lacks = vec![(Capability::Shell, "its kernel confines nothing".into())];
+    partly.lacks_a_part = true;
+    let (mut cx, _) = opens(&THIS, vec![partly]);
+    click(&mut cx, &row(SHED));
+    let part = "shed can do this, but not all of it: its kernel confines nothing.";
+    assert_eq!(texts_of(&cx, "nodes-may-0-why"), [part]);
+    click(&mut cx, "nodes-may-0");
+    assert!(is_on(&cx, "nodes-may-0"));
+    assert_eq!(texts_of(&cx, "nodes-may-0-why"), [part]);
+    assert!(shows(&cx, "1 on"), "{:?}", cx.texts());
 }
 
 #[test]

@@ -117,6 +117,13 @@ fn no_computers(cx: &TestAppContext) {
             accounts: Vec::new(),
             next: None,
         }),
+        Asked::Nodes { .. } => Ok(Reply::Nodes {
+            height: 4200,
+            nodes: Vec::new(),
+            next: None,
+        }),
+        Asked::Node { .. } => Ok(Reply::Node(None)),
+        Asked::Beside { .. } => Ok(Reply::Beside(None)),
         other => panic!("unexpected query: {other:?}"),
     });
 }
@@ -425,14 +432,14 @@ fn a_node_that_is_no_member_shows_its_own_page_and_nothing_to_vote_on() {
 }
 
 #[test]
-fn a_key_that_is_no_member_is_said_so_once() {
+fn a_key_no_computer_has_is_said_so_once() {
     for touch in [false, true] {
         let (mut cx, _) = ready();
         cx.simulate_touch(touch);
         let routes = cx.host().stream::<view::methods::HostRoute>();
         routes.send(format!("node/{}", abi::hex(&[0x77, 0x77])));
         cx.run_until_parked();
-        let said = say!(this_key_isnt_member_of);
+        let said = say!(no_computer_has_this_key);
         let times = cx.texts().iter().filter(|text| *text == said).count();
         assert_eq!(times, 1, "{:?}", cx.texts());
     }
@@ -610,6 +617,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     restored.host().never::<Tells<tells::Traffic>>();
     restored.host().never::<Tells<tells::Storage>>();
     restored.host().never::<Query<Valset>>();
+    restored.host().never::<Query<halo_contract::Contract>>();
     restored.host().never::<Query<blobs_contract::Contract>>();
     restored.host().never::<Query<identity::Identity>>();
     restored.restore::<Nodes>(&bytes).unwrap();

@@ -16,6 +16,7 @@ use vote_view::ui::COMPUTER;
 mod computers;
 mod health;
 mod motions;
+mod others;
 mod peers;
 mod queries;
 mod row;
@@ -32,6 +33,7 @@ mod whom;
 mod words;
 
 use health::{Blocks, History};
+use others::Others;
 use peers::Peers;
 use queries::Node;
 use storage::{Shown, Storage};
@@ -82,6 +84,8 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) owned: computers::Owned,
     #[serde(skip)]
+    pub(crate) others: Others,
+    #[serde(skip)]
     pub(crate) stowed: Told<Stowed>,
     #[serde(skip)]
     pub(crate) led: Option<Led>,
@@ -93,10 +97,12 @@ pub struct Nodes {
 pub(crate) enum Pick {
     #[default]
     Network,
+    /// What the node of a key keeps and is heard to do: a member's, or that of the node the app is
+    /// connected to.
     Member(Vec<u8>),
     /// The page of the line that adds a computer.
     Adding,
-    /// A computer of the reader's, or one that asks to be, by its halo's key.
+    /// The computer a key is of, its node's or its halo's, whoever it belongs to.
     Computer(Vec<u8>),
 }
 
@@ -255,11 +261,12 @@ impl Nodes {
     }
 
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.nodes,
             |_, cx| queries::nodes(cx.host()),
             Self::read,
+            Self::pane_moved,
         );
     }
 
@@ -268,7 +275,37 @@ impl Nodes {
     }
 
     pub(crate) fn member(&self, key: &[u8]) -> Option<&Node> {
-        self.nodes.ready()?.iter().find(|node| node.key == key)
+        self.nodes.ready()?.iter().find(|node| node.is(key))
+    }
+
+    /// The key of the node on the computer `key` is of: a member's, or that of the node the app is
+    /// connected to.
+    pub(crate) fn node_of(&self, key: &[u8]) -> Option<Vec<u8>> {
+        if let Some(member) = self.member(key) {
+            return Some(member.key.clone());
+        }
+        let beside = self.owned().and_then(|read| read.node_beside(key));
+        let tip = self.tip();
+        let mut keys = [Some(key), beside].into_iter().flatten();
+        keys.find(|key| tip.is_this(key)).map(<[u8]>::to_vec)
+    }
+
+    /// Whether the page picked is that of the computer whose keys are told by `is_its`.
+    pub(crate) fn picks(&self, is_its: impl Fn(&[u8]) -> bool) -> bool {
+        match &self.pick {
+            Pick::Member(key) | Pick::Computer(key) => is_its(key),
+            Pick::Network | Pick::Adding => false,
+        }
+    }
+
+    /// The page the one picked is reached from: what the reader's own computer may do stands over what
+    /// its node keeps.
+    fn above(&self) -> Option<Pick> {
+        let Pick::Member(key) = &self.pick else {
+            return None;
+        };
+        let own = self.owned()?.own(key)?;
+        Some(Pick::Computer(own))
     }
 
     pub(crate) fn is_outside(&self, node: &Node) -> bool {
@@ -282,6 +319,9 @@ impl Nodes {
             pages.push(Screen::Here);
         }
         if self.opened {
+            if let Some(above) = self.above() {
+                pages.push(Screen::Picked(above));
+            }
             pages.push(Screen::Picked(self.pick.clone()));
         }
         if self.opened & self.owned.asked.is_some() {
@@ -297,6 +337,7 @@ impl Nodes {
     pub(crate) fn open(&self) -> Option<Vec<u8>> {
         match (&self.pick, self.opened) {
             (Pick::Member(key), true) => Some(key.clone()),
+            (Pick::Computer(key), true) => self.node_of(key),
             _ => None,
         }
     }
@@ -317,7 +358,7 @@ impl Nodes {
         let member = route.strip_prefix(COMPUTER);
         let member = member.and_then(|key| design::unhex(key.strip_prefix('/')?));
         if let Some(key) = member {
-            return self.choose(Pick::Member(key), cx);
+            return self.choose(Pick::Computer(key), cx);
         }
         self.led = match route {
             ADD => Some(Led::Adding),
@@ -352,7 +393,10 @@ impl Nodes {
             false => self.voting.confirming.clear(),
             true if self.owned.asked.is_some() => self.owned.leaves_the_question(),
             true if on_the_network && self.storages_back(cx) => return,
-            true => self.close_page(),
+            true => match self.above() {
+                Some(above) => return self.choose(above, cx),
+                None => self.close_page(),
+            },
         }
         self.pane_moved(cx);
         cx.notify();
@@ -372,16 +416,26 @@ impl Nodes {
         }
     }
 
-    fn member_shown(&self, cx: &App) -> Option<&[u8]> {
+    pub(crate) fn computer_shown(&self, cx: &App) -> Option<&[u8]> {
         let stands = self.opened || !cx.touch();
         match &self.pick {
-            Pick::Member(key) if stands => Some(key),
+            Pick::Member(key) | Pick::Computer(key) if stands => Some(key),
             _ => None,
         }
     }
 
+    fn member_shown(&self, cx: &App) -> Option<Vec<u8>> {
+        let key = self.computer_shown(cx)?;
+        match &self.pick {
+            Pick::Computer(_) if self.is_the_readers(key) != Some(false) => None,
+            Pick::Computer(_) => self.node_of(key),
+            _ => Some(key.to_vec()),
+        }
+    }
+
     pub(crate) fn pane_moved(&mut self, cx: &mut Context<Self>) {
-        let member = self.member_shown(cx).map(<[u8]>::to_vec);
+        self.look_at_the_one_shown(cx);
+        let member = self.member_shown(cx);
         let is_this = member.is_some() && member.as_deref() == self.tip().this();
         let is_member = member.is_some();
         let lists_storages = self.storages.page == storages::Page::List;
@@ -403,30 +457,35 @@ impl Nodes {
     }
 
     pub(crate) fn operator(&self, node: &Node) -> Option<String> {
-        let names = self.accounts.names();
-        let holder = match names.holder(&node.key) {
-            Holder::Account(holder) => holder,
+        let operator = match self.who_operates(&node.key, &node.listed)? {
+            Holder::Account(operator) => operator,
             Holder::Nobody => return Some(say!(on_no_account).to_owned()),
             Holder::Coming => return self.accounts.refused().map(words::operator_unread),
         };
-        let face = names.face(&Principal::Account(holder))?;
-        let (operator, computer) = match face.kind {
-            Kind::User => (holder, None),
-            Kind::Program {
-                manager,
-                standing: Standing::Active,
-                ..
-            } => (manager, Some(face.name.clone())),
-            Kind::Program {
-                manager,
-                standing: Standing::Suspended,
-                ..
-            } => (manager, Some(words::suspended(&face.name))),
-            Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => return None,
-        };
+        let names = self.accounts.names();
         let operator = names.member(&Principal::Account(operator));
         let is_named = !operator.is_empty();
-        is_named.then(|| words::operated_by(&operator, computer))
+        is_named.then(|| words::operated_by(&operator, self.account_of_its_own(&node.key)))
+    }
+
+    /// What the account a computer's key is on is called, where that is the computer's and no person's.
+    fn account_of_its_own(&self, key: &[u8]) -> Option<String> {
+        let names = self.accounts.names();
+        let Holder::Account(holder) = names.holder(key) else {
+            return None;
+        };
+        let face = names.face(&Principal::Account(holder))?;
+        match face.kind {
+            Kind::Program {
+                standing: Standing::Active,
+                ..
+            } => Some(face.name.clone()),
+            Kind::Program {
+                standing: Standing::Suspended,
+                ..
+            } => Some(words::suspended(&face.name)),
+            Kind::User | Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => None,
+        }
     }
 }
 

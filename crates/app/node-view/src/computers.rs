@@ -186,6 +186,20 @@ impl Read {
         self.here.as_deref() == Some(key)
     }
 
+    /// The key the reader's computer is listed by here that `key` is of, its node's too.
+    pub(crate) fn own(&self, key: &[u8]) -> Option<Vec<u8>> {
+        if self.computers.holds(key) {
+            return Some(key.to_vec());
+        }
+        let mut mine = self.computers.mine.iter();
+        let own = mine.find(|computer| computer.node.as_deref() == Some(key))?;
+        Some(own.key.clone())
+    }
+
+    pub(crate) fn node_beside(&self, key: &[u8]) -> Option<&[u8]> {
+        self.computers.of(key)?.node.as_deref()
+    }
+
     pub(crate) fn this_computer(&self) -> Option<&[u8]> {
         let here = self.here.as_deref()?;
         self.keys().iter().any(|key| key == here).then_some(here)
@@ -385,15 +399,7 @@ impl Nodes {
             }
         }
         self.opens_as_led(cx);
-        let gone = match &self.pick {
-            Pick::Computer(key) => !keys.contains(key),
-            _ => false,
-        };
-        if gone {
-            self.close_page();
-            self.pick = Pick::Network;
-            self.pane_moved(cx);
-        }
+        self.pane_moved(cx);
         cx.notify();
     }
 
@@ -440,6 +446,17 @@ impl Nodes {
         work: impl Future<Output = Done> + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.sends_then(key, pressed, work, |_, _, _| (), cx);
+    }
+
+    fn sends_then(
+        &mut self,
+        key: Vec<u8>,
+        pressed: Option<(Switch, bool)>,
+        work: impl Future<Output = Done> + 'static,
+        then: fn(&mut Self, &[u8], &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) {
         if self.owned.sending.is_some() {
             return;
         }
@@ -450,12 +467,13 @@ impl Nodes {
             switch,
             is_on,
         });
-        let sent = cx.hear(work, |view, done, cx| {
+        let sent = cx.hear(work, move |view, done, cx| {
             view.owned.sending = None;
             match done {
                 Ok(()) => {
                     view.owned.asked = None;
                     view.owned.picking = None;
+                    then(view, &key, cx);
                     cx.haptic(Haptic::Done);
                 }
                 Err(why) => {
@@ -567,12 +585,26 @@ impl Nodes {
 
     pub(crate) fn turn_away(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let away = hosting_view::turn_away(cx.host(), key.clone());
-        self.sends(key, None, away, cx);
+        self.sends_then(key, None, away, Self::left, cx);
     }
 
     pub(crate) fn take_out(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let out = hosting_view::take_out(cx.host(), key.clone());
-        self.sends(key, None, out, cx);
+        self.sends_then(key, None, out, Self::left, cx);
+    }
+
+    /// A computer the reader took off the network or turned away leaves no page behind.
+    fn left(&mut self, key: &[u8], cx: &mut Context<Self>) {
+        let read = self.owned();
+        let is_shown = self.picks(|shown| {
+            let own = read.and_then(|read| read.own(shown));
+            (shown == key) | (own.as_deref() == Some(key))
+        });
+        if is_shown {
+            self.close_page();
+            self.pick = Pick::Network;
+            self.pane_moved(cx);
+        }
     }
 
     /// None until the members are read.

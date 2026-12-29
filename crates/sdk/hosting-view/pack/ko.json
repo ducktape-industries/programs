@@ -11,6 +11,14 @@
     "It can run any command on the computer it is on, so it is never opened to everyone from here.",
     "있는 컴퓨터에서 어떤 명령이든 실행할 수 있으므로, 여기서 모두에게 열지 않습니다."
   ],
+  "it_has_not_said_why": [
+    "the computer has not said why",
+    "컴퓨터가 이유를 알리지 않았습니다"
+  ],
+  "its_owner_has_not_allowed": [
+    "its owner has not allowed all it needs",
+    "소유자가 필요한 것을 모두 허용하지 않았습니다"
+  ],
   "key_this_apps_node": [
     "{key} · this app's node",
     "{key} · 이 앱의 노드"

@@ -5,6 +5,7 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::computers::short;
 use crate::queries::Node;
 use crate::row::Status;
 use crate::{Nodes, Pick, Screen, motions};
@@ -14,6 +15,7 @@ mod lending;
 mod list;
 mod network;
 mod node;
+mod others;
 mod parts;
 mod peer;
 mod processing;
@@ -191,9 +193,19 @@ fn pane(
         Pick::Adding => {
             return computers::adding(view, one_page, ladder, theme, cx).into_any_element();
         }
-        Pick::Computer(key) => {
-            return computers::computer(view, key, one_page, ladder, theme, cx).into_any_element();
-        }
+        Pick::Computer(key) => match view.is_the_readers(key) {
+            Some(true) => {
+                let own = view.owned().and_then(|read| read.own(key));
+                let own = own.as_deref().unwrap_or(key);
+                let page = computers::computer(view, own, one_page, ladder, theme, cx);
+                return page.into_any_element();
+            }
+            Some(false) => key,
+            None => {
+                let page = others::computer(view, key, one_page, ladder, theme, cx);
+                return page.into_any_element();
+            }
+        },
         Pick::Member(key) => key,
     };
     if view.reads_the_members() {
@@ -205,21 +217,27 @@ fn pane(
             .build()
             .into_any_element();
     }
-    let member = view.member(key).cloned();
-    if view.tip().is_this(key) {
-        let node = member.unwrap_or_else(|| Node::outside(key.clone()));
-        return node::render(view, node, ladder, theme, cx).into_any_element();
+    let is_another_persons = view.is_the_readers(key) != Some(true);
+    let page = div().flex().flex_col();
+    let node = view.node_of(key).unwrap_or_else(|| key.clone());
+    let member = view.member(&node).cloned();
+    if view.tip().is_this(&node) {
+        let this = member.unwrap_or_else(|| Node::outside(node));
+        let this = node::render(view, this, ladder, theme, cx);
+        let runs = is_another_persons.then(|| others::runs(view, key, ladder, theme, cx));
+        return page.child(this).children(runs).into_any_element();
     }
     if let Some(refusal) = view.nodes.failed() {
         let unread = list::members_unread("nodes-pane-unread", refusal, ladder, theme, cx);
         return unread.into_any_element();
     }
     match member {
-        Some(member) => peer::render(member, ladder, theme, cx).into_any_element(),
-        None => design::section(theme)
-            .id("nodes-gone")
-            .child(design::quiet(say!(this_key_isnt_member_of), theme))
-            .into_any_element(),
+        Some(member) => {
+            let member = peer::render(member, ladder, theme, cx);
+            let runs = is_another_persons.then(|| others::runs(view, key, ladder, theme, cx));
+            page.child(member).children(runs).into_any_element()
+        }
+        None => others::computer(view, key, one_page, ladder, theme, cx).into_any_element(),
     }
 }
 
@@ -231,11 +249,15 @@ fn title(view: &Nodes, pick: &Pick) -> String {
             .ready()
             .map_or(say!(network).to_owned(), |status| status.chain_id.clone()),
         Pick::Adding => computers::adding_title(view).to_owned(),
-        Pick::Computer(key) => match view.owned() {
-            Some(read) => read.name(key),
-            None => design::short_hex(&abi::hex(key)),
-        },
-        Pick::Member(key) => design::short_hex(&abi::hex(key)),
+        Pick::Member(key) => short(key),
+        Pick::Computer(key) => {
+            let own = view
+                .owned()
+                .and_then(|read| Some(read.name(&read.own(key)?)));
+            let node = own.or_else(|| Some(short(&view.node_of(key)?)));
+            let named = node.or_else(|| view.called(&view.keys_of(key)?));
+            named.unwrap_or_else(|| short(key))
+        }
     }
 }
 
@@ -243,15 +265,22 @@ fn subtitle(view: &Nodes, pick: &Pick) -> String {
     match pick {
         Pick::Network => say!(network).to_owned(),
         Pick::Adding => String::new(),
-        Pick::Computer(key) => match view.owned().and_then(|read| read.computers.asks(key)) {
-            Some(_) => say!(asks_to_be_yours).to_owned(),
-            None => say!(your_computer).to_owned(),
+        Pick::Computer(key) => match view.owned().filter(|read| read.own(key).is_some()) {
+            Some(read) if read.computers.asks(key).is_some() => say!(asks_to_be_yours).to_owned(),
+            Some(_) => say!(your_computer).to_owned(),
+            None => role_of(view, key),
         },
-        Pick::Member(key) if view.tip().is_this(key) => say!(this_node_in_text).to_owned(),
-        Pick::Member(key) => match view.member(key) {
-            Some(node) if node.validator => say!(validator).to_owned(),
-            Some(_) => say!(resident).to_owned(),
-            None => String::new(),
-        },
+        Pick::Member(key) => role_of(view, key),
+    }
+}
+
+fn role_of(view: &Nodes, key: &[u8]) -> String {
+    let node = view.node_of(key);
+    let is_this = node.is_some_and(|node| view.tip().is_this(&node));
+    match view.member(key) {
+        _ if is_this => say!(this_node_in_text).to_owned(),
+        Some(node) if node.validator => say!(validator).to_owned(),
+        Some(_) => say!(resident).to_owned(),
+        None => view.whose(&view.keys_of(key).unwrap_or_default()),
     }
 }

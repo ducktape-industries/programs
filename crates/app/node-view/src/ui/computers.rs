@@ -7,7 +7,7 @@ use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
 
-use super::{lending, list, parts};
+use super::{lending, list, parts, taking};
 use crate::computers::{Asked, Line, Read, Refused, Seat, Switch, short};
 use crate::whom::named_in;
 use crate::{Nodes, Pick, words};
@@ -18,7 +18,7 @@ const ENDS_OF_A_TEXT: usize = 4;
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-fn moves(
+pub(super) fn moves(
     stop: Option<&'static str>,
     cx: &mut Context<Nodes>,
     does: impl Fn(&mut Nodes, &mut Context<Nodes>) + 'static,
@@ -33,7 +33,7 @@ fn moves(
     )
 }
 
-fn network(view: &Nodes) -> String {
+pub(super) fn network(view: &Nodes) -> String {
     let tip = view.tip();
     let network = tip.status.ready().map(|status| status.chain_id.clone());
     network.unwrap_or_else(|| say!(this_network).to_owned())
@@ -61,7 +61,11 @@ fn verbs(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
         .children(buttons)
 }
 
-fn head(id: &'static str, title: impl Into<SharedString>, ladder: &Ladder) -> Stateful<Div> {
+pub(super) fn head(
+    id: &'static str,
+    title: impl Into<SharedString>,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let title = div()
         .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
@@ -184,17 +188,26 @@ fn row(
     });
     let caption: Vec<String> = which.into_iter().chain(what_runs.or(then)).collect();
     let name = read.name(&key);
-    let says = [state_heard(&key, read), caption.join(", ")].join(". ");
-    let pick = Pick::Computer(key.clone());
+    let node = view.node_of(&key);
+    let member = node.as_deref().and_then(|node| view.member(node));
+    let seat = member.map(|member| list::seat(view, member));
+    let is_this = node.is_some_and(|node| view.tip().is_this(&node));
+    let disk = is_this.then(|| view.storage().disk()).flatten();
+    let says = [Some(state_heard(&key, read)), seat.clone()];
+    let says = says.into_iter().flatten().chain([caption.join(", ")]);
+    let says = says.collect::<Vec<String>>().join(". ");
+    let seat = seat.map(|seat| list::caption_line(seat, ladder, theme).into_any_element());
+    let disk = disk.map(|disk| list::storage_meter(disk, ladder, theme));
+    let picked = view.picks(|picked| read.own(picked).as_ref() == Some(&key));
     list::row(
         row_key(&key),
         "server",
         design::row_title(name.clone(), ladder, theme).into_any_element(),
         status(&key, read, theme),
         caption.join(" · "),
-        Vec::new(),
-        list::picked(view, one_page, &pick),
-        pick,
+        seat.into_iter().chain(disk).collect(),
+        list::picked(one_page, picked),
+        Pick::Computer(key),
         (name, says),
         ladder,
         theme,
@@ -209,7 +222,7 @@ fn adds(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let picked = list::picked(view, one_page, &Pick::Adding);
+    let picked = list::picked(one_page, view.pick == Pick::Adding);
     let opens = moves(
         picked.is_none().then_some("nodes-picked-back"),
         cx,
@@ -249,7 +262,7 @@ fn drawn_short(line: &str) -> String {
     parts.collect::<Vec<_>>().join("'")
 }
 
-fn called(view: &Nodes, accounts: &[u64]) -> Vec<String> {
+pub(super) fn called(view: &Nodes, accounts: &[u64]) -> Vec<String> {
     let names = accounts.iter().map(|account| view.account_name(*account));
     names.collect()
 }
@@ -352,7 +365,7 @@ pub(super) fn adding(
     let instead = moves(Some(above), cx, |view, cx| view.add_computer(true, cx));
     let instead = goes_on(
         "nodes-full",
-        say!(make_it_full_node_instead),
+        say!(make_it_full_node_instead).to_owned(),
         words::full_node_keeps(&network),
         instead,
         ladder,
@@ -372,7 +385,7 @@ pub(super) fn adding_title(view: &Nodes) -> &'static str {
 
 fn goes_on(
     id: &'static str,
-    title: &'static str,
+    title: String,
     about: String,
     press: Click,
     ladder: &Ladder,
@@ -383,7 +396,7 @@ fn goes_on(
         .min_w_0()
         .flex()
         .flex_col()
-        .child(div().text_type(ladder.body).child(title))
+        .child(div().text_type(ladder.body).child(title.clone()))
         .child(design::quiet(about.clone(), theme));
     let line = div()
         .id(id)
@@ -398,7 +411,7 @@ fn goes_on(
         .on_click(press)
         .child(words)
         .child(design::chevron(ladder, theme));
-    design::pressed(line, ladder)
+    design::pressed_row(line, ladder)
 }
 
 pub(super) fn computer(
@@ -414,6 +427,11 @@ pub(super) fn computer(
         if view.storages.reader.is_none() {
             let not_yours = design::quiet(say!(this_computer_is_not_one), theme);
             return page.child(design::section(theme).child(not_yours));
+        }
+        if let Loadable::Failed(refusal) = &*view.owned.read {
+            let retry = moves(None, cx, |view, cx| view.read_computers(cx));
+            let why = design::sentence(refusal);
+            return page.child(design::refused("nodes-computer", why, ladder, theme, retry));
         }
         let id = "nodes-computer-loading";
         let comes = design::coming(id, say!(reading_your_computers), ladder, theme);
@@ -440,6 +458,7 @@ pub(super) fn computer(
         None => {}
     }
     page.child(standing(view, read, key, one_page, ladder, theme))
+        .children(keeps_the_network(view, key, ladder, theme, cx))
         .child(may_do(view, read, computer, ladder, theme, cx))
         .child(allows(view, read, computer, ladder, theme, cx))
         .child(removes(view, computer, ladder, theme, cx))
@@ -491,6 +510,39 @@ fn standing(
     let since = [Some(words::key(&short(key))), words::joined(read.day(key))];
     let page = named(read, key, since, one_page, ladder, theme);
     page.children(came).children(unheard)
+}
+
+/// The way to what its node keeps and how it votes, and whose votes nobody is asked for.
+fn keeps_the_network(
+    view: &Nodes,
+    key: &[u8],
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Option<Div> {
+    let node = view.node_of(key)?;
+    let member = view.member(&node);
+    let title = match member {
+        Some(member) => list::seat(view, member),
+        None => say!(follows_the_network).to_owned(),
+    };
+    let about = match view.tip().is_this(&node) {
+        true => say!(its_storage_and_traffic_here),
+        false => say!(what_this_node_hears_of_it),
+    };
+    let asked = member.and_then(|member| taking::block(view, member, ladder, theme, cx));
+    let opens = moves(Some("nodes-picked-back"), cx, move |view, cx| {
+        view.choose(Pick::Member(node.clone()), cx)
+    });
+    let opens = goes_on(
+        "nodes-computer-node",
+        title,
+        about.to_owned(),
+        opens,
+        ladder,
+        theme,
+    );
+    Some(design::section(theme).child(opens).children(asked))
 }
 
 fn may_do(
@@ -579,32 +631,62 @@ fn folded(
 }
 
 fn works(view: &Nodes, app: &AtWork, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let link = parts::link_to_app(view, &app.program);
+    let line = AppLine {
+        program: &app.program,
+        title: &app.title,
+        beside: Some(words::on_computers(app.on)),
+        says: app.says.iter().cloned().collect(),
+        fails: None,
+    };
+    app_line(view, line, ladder, theme)
+}
+
+/// A program by its name, with what is said of it on a computer.
+pub(super) struct AppLine<'a> {
+    pub(super) program: &'a str,
+    pub(super) title: &'a str,
+    pub(super) beside: Option<String>,
+    pub(super) says: Vec<String>,
+    pub(super) fails: Option<String>,
+}
+
+/// Its press opens the program in Software.
+pub(super) fn app_line(
+    view: &Nodes,
+    app: AppLine,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let link = parts::link_to_app(view, app.program);
     let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
         if let Some(link) = &link {
             cx.host().open_link(link);
         }
     };
-    let on = words::on_computers(app.on);
-    let heard: Vec<&str> = app
-        .says
-        .as_deref()
-        .into_iter()
-        .chain([on.as_str()])
-        .collect();
+    let heard = app.says.iter().chain(&app.fails).chain(&app.beside);
+    let heard: Vec<&str> = heard.map(String::as_str).collect();
+    let heard = heard.join(" ");
     let title = div()
         .flex_1()
         .min_w_0()
         .text_type(ladder.secondary)
         .font_weight(FontWeight::MEDIUM)
-        .child(app.title.clone());
+        .child(app.title.to_owned());
+    let beside = app
+        .beside
+        .map(|beside| design::quiet(beside, theme).flex_none());
     let line = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .child(title)
-        .child(design::quiet(on.clone(), theme).flex_none())
+        .children(beside)
         .child(design::chevron(ladder, theme));
+    let says = app.says.into_iter().map(|says| design::quiet(says, theme));
+    let fails = app.fails.map(|fails| {
+        let line = div().text_type(ladder.secondary);
+        line.text_color(theme.warning).child(fails)
+    });
     let row = div()
         .id(ElementId::Name(format!("nodes-app-{}", app.program).into()))
         .flex()
@@ -613,12 +695,13 @@ fn works(view: &Nodes, app: &AtWork, ladder: &Ladder, theme: &Theme) -> Stateful
         .min_h(ladder.hit)
         .py(design::space::XS)
         .role(Role::Link)
-        .aria_label(app.title.clone())
-        .aria_description(heard.join(" "))
+        .aria_label(app.title.to_owned())
+        .aria_description(heard)
         .focusable()
         .on_click(open)
         .child(line)
-        .children(app.says.clone().map(|says| design::quiet(says, theme)));
+        .children(says)
+        .children(fails);
     design::pressed_row(row, ladder)
 }
 
@@ -640,7 +723,7 @@ fn may(
     let is_on = matches!(does.stands, Stands::On { .. });
     let switch = Switch::Program(does.program.clone());
     let asks_more = (does.title.as_str(), switch.clone(), does.asks.as_slice());
-    let takes_it = does.able == Able::Yes && does.stands == Stands::Off;
+    let takes_it = does.able.is_enough() && does.stands == Stands::Off;
     let enabled = (is_on || takes_it) && view.owned.sending.is_none();
     let control = design::switch(
         ElementId::Name(format!("nodes-may-{index}").into()),
@@ -873,23 +956,28 @@ fn why(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let words = match (&does.stands, &does.able) {
+    let (words, color) = match (&does.stands, &does.able) {
         (
             Stands::On {
                 fails: Some(why), ..
             },
             _,
-        ) => words::fails(why),
+        ) => (words::fails(why), theme.warning),
         (_, Able::Yes) => return None,
+        (_, Able::Partly(whys)) => {
+            let name = read.name(&computer.key);
+            (words::can_in_part(&name, whys), theme.muted)
+        }
         (_, Able::No(whys)) => {
             let name = read.name(&computer.key);
-            words::cannot(&name, whys, read.is_here(&computer.key))
+            let here = read.is_here(&computer.key);
+            (words::cannot(&name, whys, here), theme.warning)
         }
     };
     let line = div()
         .id(ElementId::Name(format!("nodes-may-{index}-why").into()))
         .text_type(ladder.secondary)
-        .text_color(theme.warning)
+        .text_color(color)
         .child(words);
     Some(design::announced(line))
 }

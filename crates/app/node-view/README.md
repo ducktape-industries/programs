@@ -20,12 +20,19 @@ have told is said to be unavailable.
 ## The list
 
 The network first (its chain id, Connected or Not live, the block, the block time
-and an epoch meter), then Validators and Residents with their counts. A
+and an epoch meter), then the reader's own computers, Validators and Residents with their counts, and last
+every other computer. Each computer is one row, whatever it is to the network and however many keys it has: the
+node on it and its halo may each have one, and halo says that the two are one computer's (`Beside`). The reader's
+own stands under Your computers alone, with its seat said there, and the two groups are then named Other
+validators and Other residents, so that what they count is what they list. Whose a member is, is read and kept
+with the members (`queries::Listed`), so a row stands in its place from the first draw. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
 resident), this node, where it is reached, the newest block it signed as the node tells it
 (`tells::Network`), the path to it as the node has it for every member (`tells::Traffic`), and who operates
-it or that its key is on no account; this node's row carries a Storage meter of its disk. A node the app
-is connected to may follow the network without being a member: it has no row, and its page (`here`) shows
+it or that its key is on no account; this node's row carries a Storage meter of its disk. Who operates a computer
+is its owner in halo. Where it has none, or its owner is the account of the computer itself or of a program, it is
+whoever manages the account its key is on (`Nodes::who_operates`, `src/others.rs`). A node the app
+is connected to may follow the network without being a member: it has no row among them, and its page (`here`) shows
 its storage and traffic all the same, says that it isn't a member and offers no vote on it. On a phone the network's height,
 block time, epoch and validators in sync come first. Rows are buttons; beside its pane the one shown
 reads as toggled.
@@ -42,7 +49,8 @@ Above the members stand the reader's own computers (halo's `NodesOf`) and those 
 short form of its key while it has none, which one is this computer, and how many things run on it. It
 does not say whether the computer is reachable, since nothing on chain does. A computer set up anew
 comes with a new key under its old name, so where two of the rows share a name each says its key and
-the day it joined, as every computer's page does.
+the day it joined, as every computer's page does. One that is a validator or a resident too says so there, with
+how far its vote is and, where it is this node, the meter of its disk.
 
 A computer's page has a switch for each program whose own code says it has one
 (`Program::ON_A_COMPUTER`): its title and its sentence come from there too, so this view
@@ -75,6 +83,10 @@ the reader's alone, and else the row says what waits for the network (hosting-vi
 names each power, whoever sent the op. Allowing starts nothing, and what a program can do is said as what it
 could once it runs there. Where the computer got no account of its own its page says why (`Writes`).
 
+Where the computer has a seat, or is this node, a line over the switches says which and opens what its node
+keeps: the page of a member or of this node, below, from which Back leads to the switches. Whose votes nobody is
+asked for is said under that line.
+
 Remove takes the computer out of the network whole (halo's `TakeOut`), from any device its owner signs on,
 and its question says what goes with it (`Seat`): the vote of one that votes, and that a copy of the
 network stays on one that keeps it. The only validator has a sentence in the place of the press, since
@@ -83,6 +95,8 @@ whatever a computer calls itself, so its row and its page show its key in the sh
 prints, and the page asks to compare the two. The computer the reader is at asks with no key to compare,
 since no terminal stands beside it. Neither that press nor the line
 starts anything there, and both pages say so: the computer's own page then stands open with its switches.
+
+Once Remove or Turn away is done the page closes. One whose computer left otherwise says so, as any key's does.
 
 Add a computer (`src/computers.rs`) makes one line to paste on the other computer. It is an invite this
 device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
@@ -100,6 +114,22 @@ node's invite (`invite.create`), by which the network takes it as a member; its 
 one, so a full node is one of the reader's computers too. Only an app beside a validator's node is given
 one, which no view can tell before the press, so the words over it say so; it is asked for first, and a
 refusal leaves no invite behind.
+
+### Other computers
+
+Under the members stands every computer that halo lists and that is neither one of them nor the reader's
+(`src/others.rs`): others lend theirs to the network too, and anybody may see which, whose and for what. halo lists
+them by key, any key may list itself, and there may be many, so they are read a page at a time (`Paged`) with
+Show more under them. What stands elsewhere in the list is left out of the rows read, not of the question, so a
+page may bring fewer rows than it asks. The heading counts them once all are read. A row says the name of the
+account its key is on, or the short form of the key while it is on none, who operates it, or whose it asks to
+be, or that it is nobody's yet, and its key, since a computer calls itself what it likes.
+
+The page of a computer that is not the reader's says the same, with its key to copy, and what it runs: each
+program that halo has standing there (`Does`), with its name and its sentence as its code states them, whom it
+answers there, and why it does not run where it does not (hosting-view's `seen`). A press opens the program in
+Software. Nothing on it can be changed, since only its owner may. What a member runs stands under its page the
+same way.
 
 ## The network
 
@@ -210,7 +240,9 @@ storages are left, after `Unlist`, so no file is deleted on the word of the one 
 
 A `host.route` of `here` opens this pane, as soon as the node's status has landed. Until then a phone
 shows this node's own page (`Screen::Here`), which says why where the status is refused. `node/<a key in hex>`
-opens that member's (vote-view's `ui::unasked` links there). `add` opens Add a computer, once an account
+opens the page of the computer that key is of, its node's key or its halo's, as a press on its row does
+(vote-view's `ui::unasked` links there): the reader's own with its switches, a member's, any other's, or, where
+halo lists no such key and valset seats none, that no computer here has it. `add` opens Add a computer, once an account
 reads; Account links there.
 
 `this-computer` opens the page of the computer the app runs on, where its programs are switched and what
@@ -250,7 +282,8 @@ only whether the node answers and leads here for these.
 
 What the connected node hears of it: the newest block it signed and how far under the tip, the
 path to it, and the payload out and in across its lanes, with a note that
-a node reports its disk and history only to a client connected to it.
+a node reports its disk and history only to a client connected to it. It ends with what the
+computer runs (Other computers, above), unless it is the reader's, whose own page says it.
 
 A reader whose key votes for a validator (valset `Voices`) has Promote, or Demote and Remove, on each
 member's page, this node's too. The only validator has neither, since valset refuses to leave a network with
@@ -306,7 +339,7 @@ so an answer draws those parts and one that moves nothing they show draws none:
 | The table's page, each head while its pane is open | `Traffic` | the table |
 | Disk and state, each head | `Storage` | this node's pane, a storage's page by the room left, and this node's row by the whole percent or that it is refused |
 | What this node let go of, each head while the network lists a storage | `Stowed` | the Storage block and its pages |
-| Members, names, the votes open and the storages, when their programs write | the root | every part |
+| Members, names, the votes open, the other computers and the one shown, and the storages, when their programs write | the root | every part |
 
 In the list a row is drawn again only when its own words move. An older window of blocks reads nothing
 at a head, and the charts that show it rest. The page's header, which says

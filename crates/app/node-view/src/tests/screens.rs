@@ -234,6 +234,7 @@ fn sheet(touch: bool) -> TestAppContext {
     cx.host()
         .handle::<Tells<tells::Network>>(|()| Ok(sheet_network()));
     sheet_valset(&cx);
+    no_computers(&cx);
     no_storages(&cx);
     cx.open::<Nodes>();
     cx.simulate_touch(touch);
@@ -273,6 +274,7 @@ fn open(state: &str) -> TestAppContext {
             cx.host().never::<Tells<tells::Traffic>>();
             cx.host().never::<Tells<tells::Storage>>();
             cx.host().never::<Query<Valset>>();
+            cx.host().never::<Query<halo_contract::Contract>>();
             cx.host().never::<Query<blobs_contract::Contract>>();
             cx.open::<Nodes>();
             cx.run_until_parked();

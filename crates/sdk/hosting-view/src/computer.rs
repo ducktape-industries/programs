@@ -83,6 +83,8 @@ pub struct Does {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Able {
     Yes,
+    /// Not all of it: what a program runs without there, in the computer's own words.
+    Partly(Vec<String>),
     /// Why not, in the computer's own words; none while it has not said.
     No(Vec<String>),
 }
@@ -213,10 +215,17 @@ impl May {
     }
 }
 
+impl Able {
+    /// A program runs without the part a computer cannot do.
+    pub fn is_enough(&self) -> bool {
+        !matches!(self, Able::No(_))
+    }
+}
+
 impl Does {
     pub fn works(&self) -> bool {
         let runs = matches!(self.stands, Stands::On { fails: None, .. });
-        runs && self.able == Able::Yes
+        runs && self.able.is_enough()
     }
 }
 
@@ -251,14 +260,7 @@ pub async fn computers(host: Host, account: u64) -> Result<Computers, Error> {
         });
         async move { page.await.map(|(_, nodes, next)| (nodes, next)) }
     });
-    let lent = pages(|after| {
-        let page = host.query(ask::LentTo {
-            owner: account,
-            after,
-            limit: None,
-        });
-        async move { page.await.map(|(_, accounts, next)| (accounts, next)) }
-    });
+    let lent = lent_to(&host, account);
     let (mine, asking, lent) = futures::try_join!(owned, asking, lent)?;
     let asking = asking.iter().filter_map(|asking| asking.read()).collect();
     if mine.is_empty() {
@@ -280,6 +282,19 @@ pub async fn computers(host: Host, account: u64) -> Result<Computers, Error> {
         lent,
         others,
     })
+}
+
+/// Everyone `owner` lends each computer of theirs to, beside their agents.
+pub(crate) async fn lent_to(host: &Host, owner: u64) -> Result<Vec<u64>, Error> {
+    let lent = pages(|after| {
+        let page = host.query(ask::LentTo {
+            owner,
+            after,
+            limit: None,
+        });
+        async move { page.await.map(|(_, accounts, next)| (accounts, next)) }
+    });
+    lent.await
 }
 
 async fn pages<T, C, F>(mut ask: impl FnMut(Option<C>) -> F) -> Result<Vec<T>, Error>
@@ -407,8 +422,10 @@ async fn computer(
     let node = host.query(ask::Beside { key: key.clone() });
     let writes = host.query(ask::Writes { key: key.clone() });
     let hosting = host.query(ask::Hosting { key: key.clone() });
-    let (rows, node, hosting, writes) =
-        futures::try_join!(does_on(host, &key), node, hosting, writes)?;
+    let can = host.query(ask::Machine { key: key.clone() });
+    let (rows, node, hosting, writes, can) =
+        futures::try_join!(does_on(host, &key), node, hosting, writes, can)?;
+    let can = can.unwrap_or_default();
     let Some(hosting) = hosting else {
         return Ok(None);
     };
@@ -438,7 +455,7 @@ async fn computer(
             says: words.says.clone(),
             for_owners: row.for_owners,
             stands,
-            able: able(&row.lacks),
+            able: able(&row.lacks, &can),
             asks,
             may,
             waits,
@@ -500,10 +517,17 @@ pub(crate) fn each_once(told: impl Iterator<Item = String>) -> Vec<String> {
     whys
 }
 
-fn able(lacks: &[(Capability, Option<String>)]) -> Able {
-    match lacks.is_empty() {
-        true => Able::Yes,
-        false => Able::No(each_once(lacks.iter().filter_map(|(_, why)| why.clone()))),
+/// halo lists what a computer does in part, which `can` holds, beside what it cannot do.
+pub(crate) fn able(lacks: &[(Capability, Option<String>)], can: &[Capability]) -> Able {
+    let whys = |of: Vec<&(Capability, Option<String>)>| {
+        let whys = of.into_iter().filter_map(|(_, why)| why.as_ref());
+        each_once(whys.map(|why| why.trim_end_matches('.').to_owned()))
+    };
+    let (partly, none): (Vec<_>, Vec<_>) = lacks.iter().partition(|(grant, _)| can.contains(grant));
+    match (none.is_empty(), partly.is_empty()) {
+        (false, _) => Able::No(whys(none)),
+        (true, false) => Able::Partly(whys(partly)),
+        (true, true) => Able::Yes,
     }
 }
 

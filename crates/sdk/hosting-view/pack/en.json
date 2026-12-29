@@ -20,6 +20,8 @@
     "grant_it_runs_without": "{grant} (it runs without this too)",
     "it_asks_for_something_this": "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
     "it_can_run_any_command": "It can run any command on the computer it is on, so it is never opened to everyone from here.",
+    "it_has_not_said_why": "the computer has not said why",
+    "its_owner_has_not_allowed": "its owner has not allowed all it needs",
     "only_you_may_use_it": "Only you may use it there. The validators' vote opens it to everyone on this network.",
     "running_it_there_asks_you": "On your node it has no permission yet to {asks}. Running it there asks you first.",
     "stop_running_it_on_your": "Stop running it on your node",

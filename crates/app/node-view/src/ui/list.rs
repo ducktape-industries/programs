@@ -1,12 +1,13 @@
 //! The list beside the pane (where one page stands, the root): the network, the reader's own computers
-//! (`computers.rs`), then every validator and resident, each a row that picks it, with its state, where
-//! it is reached and how it signs. A block draws again the rows whose words it moved.
+//! (`computers.rs`), then every other validator and resident, each a row that picks it, with its state,
+//! where it is reached and how it signs, and last the computers that are neither (`others.rs`). A block
+//! draws again the rows whose words it moved.
 use view::Stateful;
 use view::design::{Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Rems, Toggled};
 
-use super::{computers, network, parts};
+use super::{computers, network, others, parts};
 use crate::queries::Node;
 use crate::row::Status;
 use crate::storage::Disk;
@@ -21,13 +22,19 @@ pub(super) fn row_key(view: &Nodes, pick: &Pick) -> String {
     let key = match pick {
         Pick::Network => return "nodes-network".to_owned(),
         Pick::Adding => return ADD_ROW.to_owned(),
-        Pick::Computer(key) => return computers::row_key(key),
-        Pick::Member(key) => key,
+        Pick::Member(key) | Pick::Computer(key) => key,
     };
-    let nodes = view.nodes.ready();
-    let index = nodes.and_then(|nodes| nodes.iter().position(|node| node.key == *key));
-    index.map_or("nodes-network".to_owned(), |index| {
-        format!("nodes-row-{index}")
+    if let Some(own) = view.owned().and_then(|read| read.own(key)) {
+        return computers::row_key(&own);
+    }
+    let mut nodes = view.nodes.ready().into_iter().flatten();
+    if let Some(index) = nodes.position(|node| node.is(key)) {
+        return format!("nodes-row-{index}");
+    }
+    let others = view.listed_nowhere_else();
+    let other = others.iter().find(|other| other.is(key));
+    other.map_or("nodes-network".to_owned(), |other| {
+        others::row_key(other.key())
     })
 }
 
@@ -78,6 +85,7 @@ fn drawn(
     .children(not_live(view, ladder, theme, cx))
     .children(computers::rows(view, one_page, ladder, theme, cx))
     .children(members(view, one_page, ladder, theme, cx))
+    .children(others::rows(view, one_page, ladder, theme, cx))
 }
 
 fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
@@ -196,12 +204,12 @@ pub(super) fn row(
     }
 }
 
-fn caption_line(words: String, ladder: &Ladder, theme: &Theme) -> Div {
+pub(super) fn caption_line(words: String, ladder: &Ladder, theme: &Theme) -> Div {
     design::row_caption(words, ladder, theme).min_h(ladder.caption.line_h())
 }
 
-pub(super) fn picked(view: &Nodes, one_page: bool, pick: &Pick) -> Option<bool> {
-    (!one_page).then(|| view.pick == *pick)
+pub(super) fn picked(one_page: bool, is_picked: bool) -> Option<bool> {
+    (!one_page).then_some(is_picked)
 }
 
 pub(super) fn status_to_come(
@@ -269,7 +277,7 @@ fn network_row(
         design::status("nodes-pulse", words::pulse(answering), tone, theme).into_any_element(),
         caption.join(" · "),
         meter.into_iter().collect(),
-        picked(view, one_page, &Pick::Network),
+        picked(one_page, view.pick == Pick::Network),
         Pick::Network,
         (status.chain_id.clone(), says),
         ladder,
@@ -345,21 +353,36 @@ fn members(
     }
     let tip = view.tip();
     let mut shown = Vec::new();
-    for (validator, id, title) in [
-        (true, "nodes-validators", say!(validators)),
-        (false, "nodes-residents", say!(residents)),
+    for (validator, id, title, of_the_rest) in [
+        (
+            true,
+            "nodes-validators",
+            say!(validators),
+            say!(other_validators),
+        ),
+        (
+            false,
+            "nodes-residents",
+            say!(residents),
+            say!(other_residents),
+        ),
     ] {
-        let group: Vec<(usize, &Node)> = nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, node)| node.validator == validator)
-            .collect();
-        shown.push(
-            design::section_head(id, title, ladder, theme)
-                .child(design::grouped(group.len() as u64))
-                .into_any_element(),
-        );
+        let in_it = nodes.iter().enumerate();
+        let in_it = in_it.filter(|(_, node)| node.validator == validator);
+        let (own, group): (Vec<_>, Vec<(usize, &Node)>) =
+            in_it.partition(|(_, node)| view.belongs_to_the_reader(&node.listed));
         let unheard = tip.unheard().filter(|_| validator);
+        let is_the_readers_alone = !own.is_empty() & group.is_empty();
+        if is_the_readers_alone & unheard.is_none() {
+            continue;
+        }
+        let title = match own.is_empty() | group.is_empty() {
+            true => title,
+            false => of_the_rest,
+        };
+        let count = (!is_the_readers_alone).then(|| design::grouped(group.len() as u64));
+        let head = design::section_head(id, title, ladder, theme);
+        shown.push(head.children(count).into_any_element());
         if let Some(why) = unheard {
             let id = match why {
                 Unheard::NotVoting => "nodes-no-votes",
@@ -428,7 +451,7 @@ impl Member {
             caption: caption.join(" · "),
             operator: view.operator(node).unwrap_or_default(),
             disk,
-            picked: picked(view, one_page, &Pick::Member(node.key.clone())),
+            picked: picked(one_page, view.picks(|key| node.is(key))),
         }
     }
 
@@ -485,7 +508,17 @@ impl Member {
     }
 }
 
-fn storage_meter(disk: Disk, ladder: &Ladder, theme: &Theme) -> AnyElement {
+/// What the row of a computer of the reader's says of the seat it has too.
+pub(super) fn seat(view: &Nodes, node: &Node) -> String {
+    let status = view.tip().cells(node).status.word();
+    match node.validator {
+        true if status.is_empty() => say!(validator).to_owned(),
+        true => format!("{} · {status}", say!(validator)),
+        false => say!(resident).to_owned(),
+    }
+}
+
+pub(super) fn storage_meter(disk: Disk, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let percent = match disk {
         Disk::Coming => 0,
         Disk::InUse(percent) => percent,
