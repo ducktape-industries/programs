@@ -337,6 +337,27 @@ fn a_table_with_words_takes_no_other_kind_and_the_phones_bar_offers_its_rows_and
     assert_eq!(asks, ASKS);
 }
 
+#[test]
+fn a_line_made_a_list_or_a_to_do_on_the_phones_bar_is_written_on_in() {
+    for (tool, kind) in [
+        ("pages-bar-list", Kind::Bullet { indent: 0 }),
+        ("pages-bar-todo", Kind::Todo { indent: 0 }),
+    ] {
+        let (mut cx, pages) = opened(one_empty_block(5));
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        let line = field_id(5);
+        cx.simulate_focus(&line);
+        cx.run_until_parked();
+        cx.simulate_press(tool);
+        cx.run_until_parked();
+        assert_eq!(kinds(&mut cx, &pages), [Kind::Title, kind], "{tool}");
+        let types_in = cx.focused().and_then(Node::key);
+        assert_eq!(types_in, Some(line.as_str()), "{tool}");
+    }
+}
+
 fn drawn_width(cx: &TestAppContext, id: &str) -> f32 {
     let drawn = view::testing::drawn_px(cx.style(id).size.width);
     drawn.unwrap_or_else(|| panic!("{id} draws a width of its own"))

@@ -304,11 +304,14 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
         super::blocks::says_if_on(tool(id, glyph, label, Box::new(press)), is_on, &theme)
     };
     let turn = |kind: Kind, cx: Cx| -> Press {
-        Box::new(cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-            if let Some(row) = view.open_page.focus.row() {
-                view.turn(row, kind.clone(), cx);
-            }
-        }))
+        Box::new(
+            cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
+                if let Some(row) = view.open_page.focus.row() {
+                    view.turn(row, kind.clone(), cx);
+                    view.focus_row(row, window);
+                }
+            }),
+        )
     };
     let add: Press = Box::new(
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.add_block(window, cx)),

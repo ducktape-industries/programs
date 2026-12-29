@@ -271,6 +271,8 @@ the page, to the block's comments or to another pane, and is back with them. Tha
 whose words the caret is in, which outlives an app that lies behind another: a block that joins
 another meanwhile still takes the caret along. A mark's button on the bar, and on the one over the
 keyboard, stands lit while all the words chosen have its mark, which is when a press takes it off.
+A press on the bar over the keyboard that marks the words, or makes their line a list or a to-do,
+leaves the caret in them, so the keyboard stays up and one writes on.
 
 A block whose kind shows no words (a divider, a table) keeps none: turned into one, its words go to a
 paragraph right below it, and words this view's edit lands in one go there too. What a block holds is
