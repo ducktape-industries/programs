@@ -15,7 +15,7 @@ use view::wire::{Node, gpui::Length};
 use view::{Role, ScrollDelta, ScrollEvent, TouchPhase};
 
 const CHUNK: [u8; 32] = [9; 32];
-const SAVE: &str = "chat-gallery/save";
+const SAVE: &str = "gallery/save";
 
 pub(super) fn reads_the_device(cx: &mut TestAppContext) {
     Kept::default().serve(cx);
@@ -79,7 +79,7 @@ pub(super) fn chips(view: &Entity<Conversation>, target: &Target) -> Vec<String>
 fn presses(cx: &mut TestAppContext, chip: &str) {
     cx.simulate_click(&format!("{chip}/picture"));
     cx.run_until_parked();
-    cx.simulate_bounds("chat-gallery/room", (0., 100.), (390., 400.));
+    cx.simulate_bounds("gallery/room", (0., 100.), (390., 400.));
     cx.run_until_parked();
 }
 
@@ -94,7 +94,7 @@ fn swipes_back(cx: &mut TestAppContext) {
             touch_phase,
             ..Default::default()
         };
-        cx.simulate_scroll_wheel("chat-gallery/stage", event);
+        cx.simulate_scroll_wheel("gallery/stage", event);
         cx.run_until_parked();
     }
 }
@@ -107,7 +107,7 @@ fn goes_by(cx: &TestAppContext, key: &str) -> Option<String> {
 }
 
 fn is_whole(cx: &TestAppContext) -> bool {
-    cx.find("chat-gallery/image").is_some()
+    cx.find("gallery/image").is_some()
 }
 
 fn answers(cx: &TestAppContext, button: &str) -> bool {
@@ -150,10 +150,10 @@ fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it
 
             match touch {
                 true => cx.simulate_back(),
-                false => cx.simulate_click("chat-gallery/close"),
+                false => cx.simulate_click("gallery/close"),
             }
             cx.run_until_parked();
-            assert!(cx.find("chat-gallery").is_none());
+            assert!(cx.find("gallery").is_none());
             assert_eq!(chips(&view, &target), staged);
             let written =
                 view.read(|chat| chat.drafts.get(&target.key()).expect("the draft").body());
@@ -165,7 +165,7 @@ fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it
 
 #[test]
 fn a_staged_picture_opens_out_of_its_place_and_goes_back_into_it() {
-    const WHOLE: &str = "chat-gallery/image";
+    const WHOLE: &str = "gallery/image";
     let names = |cx: &TestAppContext, keys: [&str; 3]| keys.map(|key| goes_by(cx, key));
     for touch in [false, true] {
         let (mut cx, view) = on(touch);
@@ -187,7 +187,7 @@ fn a_staged_picture_opens_out_of_its_place_and_goes_back_into_it() {
 
         match touch {
             true => cx.simulate_back(),
-            false => cx.simulate_click("chat-gallery/close"),
+            false => cx.simulate_click("gallery/close"),
         }
         cx.run_until_parked();
         assert_eq!(names(&cx, keys), rests);
@@ -240,7 +240,7 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
     assert!(is_whole(&cx));
     assert!(!answers(&cx, SAVE), "files keeps no chunk of it yet");
     assert!(cx.find("chat-picture/open").is_none());
-    assert!(cx.find("chat-gallery/ground/0").is_none());
+    assert!(cx.find("gallery/ground/0").is_none());
 
     cx.host().stream::<OpPut>().send(Putting::Held(vec![CHUNK]));
     cx.run_until_parked();
@@ -252,8 +252,8 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
     assert!(is_whole(&cx), "it stays the picture it was");
     assert!(answers(&cx, SAVE));
     assert!(cx.find("chat-picture/open").is_some());
-    assert!(cx.find("chat-gallery/ground/0").is_some());
-    cx.simulate_click("chat-gallery/close");
+    assert!(cx.find("gallery/ground/0").is_some());
+    cx.simulate_click("gallery/close");
 
     cx.update(&view, |chat, _, cx| {
         let mut draft = chat.drafts.get_mut(&target.key()).expect("the draft");
@@ -312,7 +312,7 @@ fn taking_a_picture_out_opens_nothing_and_keeps_its_press_from_the_picture_under
     cx.simulate_click(&remove);
     cx.run_until_parked();
     assert_eq!(chips(&view, &target), staged[1..]);
-    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("gallery").is_none());
 }
 
 #[test]

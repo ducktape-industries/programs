@@ -306,6 +306,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.fence-view]
 opt-level = 3
+[profile.release.package.gallery-view]
+opt-level = 3
 [profile.release.package.hosting-view]
 opt-level = 3
 [profile.release.package.hurdle-view]

@@ -865,7 +865,9 @@ impl Conversation {
                 let seen = self.enlarged.as_ref();
                 if let (Some(landed), Some(Enlarged::Gallery(gallery))) = (file.landed(), seen) {
                     let staged = attachments::on_its_way(&target.key(), file);
-                    gallery.update(cx, |gallery, cx| gallery.landed(&staged, landed, cx));
+                    gallery.update(cx, |gallery, cx| {
+                        gallery::landed(gallery, &staged, landed, cx)
+                    });
                 }
                 None
             }
@@ -1124,7 +1126,7 @@ impl Conversation {
             return false;
         };
         gallery.update(cx, |gallery, cx| {
-            gallery.unsaved = unsaved;
+            gallery.pages.unsaved = unsaved;
             cx.notify();
         });
         true

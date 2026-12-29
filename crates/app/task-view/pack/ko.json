@@ -467,6 +467,10 @@
     "Open again",
     "다시 열기"
   ],
+  "open_name": [
+    "Open {name}",
+    "{name} 열기"
+  ],
   "opened": [
     "Opened",
     "만든 시각"

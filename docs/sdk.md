@@ -48,6 +48,8 @@ than writing it twice.
   [README](../crates/sdk/writing-view/README.md) says what the view around it does.
 - `proof-view`: "Encryption details": the bytes the network holds of something sealed and the public keys of who is in its conversation now, for a view that seals something.
 - `trust-view`: reporting a message or an account, blocking and suspending someone: the dialogs, their words and their ops.
+- `gallery-view`: a picture seen whole over the view it stands in, out of its place and back, with its neighbours, zoom and
+  Download, alike in Chat and Tasks. Its [README](../crates/sdk/gallery-view/README.md) says how a view opens one.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a
   program, which can't name its chain. It is core's crate of that name,

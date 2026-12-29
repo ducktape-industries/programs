@@ -12,11 +12,11 @@ use super::*;
 
 type Posts = Submit<conversations::Conversations>;
 type Ops = Submit<::task::Task>;
-type Talk = Asked<conversations::Conversations>;
+pub(super) type Talk = Asked<conversations::Conversations>;
 
 const YES: &str = "Yes, put them in";
-const UNDO: &str = "Bring back the undo";
-const LOCK: &str = "Lock what a notice says";
+pub(super) const UNDO: &str = "Bring back the undo";
+pub(super) const LOCK: &str = "Lock what a notice says";
 const DELETE: &str = "Delete the old key";
 
 fn plain(answer: &str) -> Recommended {
@@ -27,7 +27,7 @@ fn plain(answer: &str) -> Recommended {
     }
 }
 
-fn in_parts(parts: &[(&str, bool)]) -> Recommended {
+pub(super) fn in_parts(parts: &[(&str, bool)]) -> Recommended {
     let parts = parts.iter().map(|(name, can_be_undone)| AnswerPart {
         name: (*name).into(),
         can_be_undone: *can_be_undone,
@@ -71,7 +71,7 @@ fn asks_eddy(cx: &TestAppContext, recommended: Option<Recommended>) {
         });
 }
 
-fn hosting(recommended: Option<Recommended>) -> TestAppContext {
+pub(super) fn hosting(recommended: Option<Recommended>) -> TestAppContext {
     let cx = hosted(false);
     asks_eddy(&cx, recommended);
     cx.host()
@@ -80,7 +80,7 @@ fn hosting(recommended: Option<Recommended>) -> TestAppContext {
     cx
 }
 
-fn seen(mut cx: TestAppContext, touch: bool) -> TestAppContext {
+pub(super) fn seen(mut cx: TestAppContext, touch: bool) -> TestAppContext {
     cx.open::<Tasks>();
     seat(&mut cx, Some(EDDY), touch);
     cx
@@ -125,7 +125,7 @@ fn refuses(cx: &TestAppContext, code: &'static str, why: &'static str) {
     cx.host().handle::<Posts>(move |_| Ok(refused(code, why)));
 }
 
-fn is_ticked(cx: &TestAppContext, part: usize) -> bool {
+pub(super) fn is_ticked(cx: &TestAppContext, part: usize) -> bool {
     let part = cx.interactivity(&format!("asks-part-{part}"));
     part.aria.toggled == Some(view::Toggled::True)
 }
@@ -368,32 +368,44 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-fn shown_with_it(query: conversations::Query) -> Result<conversations::Reply, Error> {
+pub(super) const LOST: &str = "lost.png";
+
+pub(super) fn shown_with(
+    names: &[&str],
+    query: conversations::Query,
+) -> Result<conversations::Reply, Error> {
     match query {
         conversations::Query::Thread { root_seq: 7, .. } => {
-            let drawn = conversations::message::Attachment {
-                path: "/shared/design/undo.png".into(),
-                snapshot: [5; 32],
-                name: "undo.png".into(),
-                size: 24,
-                content_type: "image/png".into(),
-            };
+            let drawn = names.iter().map(|name| {
+                conversations::Block::Attachment(conversations::message::Attachment {
+                    path: format!("/shared/design/{name}"),
+                    snapshot: [5; 32],
+                    name: (*name).into(),
+                    size: 24,
+                    content_type: "image/png".into(),
+                })
+            });
             let mut asked = message(7);
-            asked.blocks.push(conversations::Block::Attachment(drawn));
+            asked.blocks.extend(drawn);
             Ok(conversations::Reply::Thread {
                 root: Some(asked),
                 replies: spoken(Vec::new()),
             })
         }
-        conversations::Query::Attached { .. } => {
+        conversations::Query::Attached { path, .. } => {
             let held = abi::BlobId::Sha256([6; 32]);
-            Ok(conversations::Reply::Attached(Some(held)))
+            let is_held = !path.ends_with(LOST);
+            Ok(conversations::Reply::Attached(is_held.then_some(held)))
         }
         query => talk(query),
     }
 }
 
-fn keeps_its_file(cx: &TestAppContext) {
+fn shown_with_it(query: conversations::Query) -> Result<conversations::Reply, Error> {
+    shown_with(&["undo.png"], query)
+}
+
+pub(super) fn keeps_its_file(cx: &TestAppContext) {
     cx.host()
         .handle::<Asked<files_contract::Contract>>(|query| match query {
             files_contract::Query::Spans { .. } => {
@@ -428,8 +440,7 @@ fn the_pictures_it_was_asked_with_come_with_the_answer_and_not_after_it() {
         cx.host().answer_held::<Talk>();
         cx.run_until_parked();
         assert!(cx.find("asks-recommended").is_some());
-        press(&mut cx, "asks-picture-0");
-        assert_eq!(cx.host().visited(LinkPlace::Beside), [ASKED_IN]);
+        assert!(cx.find("asks-picture-0").is_some());
     }
 }
 

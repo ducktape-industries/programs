@@ -103,10 +103,6 @@
     "asked {when}",
     "{when}에 요청"
   ],
-  "at_of_files": [
-    "{at} of {files}",
-    "{files}개 중 {at}번째"
-  ],
   "attach_again": [
     "Attach again",
     "다시 첨부"
@@ -186,10 +182,6 @@
   "close": [
     "Close",
     "닫기"
-  ],
-  "close_gallery": [
-    "Close gallery",
-    "갤러리 닫기"
   ],
   "close_message_actions": [
     "Close message actions",
@@ -355,10 +347,6 @@
     "Download",
     "내려받기"
   ],
-  "downloaded": [
-    "Downloaded",
-    "내려받음"
-  ],
   "downloaded_name": [
     "Downloaded {name}",
     "{name} 내려받음"
@@ -447,10 +435,6 @@
     "File {name}",
     "파일 {name}"
   ],
-  "file_shown": [
-    "File shown",
-    "보고 있는 파일"
-  ],
   "files": [
     "files",
     "파일"
@@ -474,14 +458,6 @@
   "first_count_of_bytes_download": [
     "The first {count} of {bytes}: Download for the whole file",
     "전체 {bytes} 중 첫 {count}만 표시됩니다. 전체 파일을 보려면 내려받으세요"
-  ],
-  "fit": [
-    "Fit",
-    "화면에 맞추기"
-  ],
-  "fit_picture": [
-    "Fit the picture",
-    "사진 전체 보기"
   ],
   "flags": [
     "Flags",
@@ -783,10 +759,6 @@
     "New",
     "새 메시지"
   ],
-  "next": [
-    "Next",
-    "다음"
-  ],
   "no_block_took_upload_in": [
     "No block took the upload in time: remove it and attach it again",
     "업로드가 제때 블록에 반영되지 않았습니다. 파일을 빼고 다시 첨부하세요"
@@ -1002,10 +974,6 @@
   "post_wasnt_registered_in_time": [
     "The post wasn’t registered in time.",
     "메시지가 제때 등록되지 않았습니다."
-  ],
-  "previous": [
-    "Previous",
-    "이전"
   ],
   "program": [
     "Program",
@@ -1582,25 +1550,5 @@
   "your_provider_key_isnt_running": [
     "Your {provider} key isn’t running. Agents answer once you enter it again.",
     "내 {provider} 키가 작동하지 않습니다. 다시 입력하면 에이전트가 답합니다."
-  ],
-  "zoom_factor": [
-    "Zoom {factor}%",
-    "배율 {factor}%"
-  ],
-  "zoom_in": [
-    "Zoom in (+)",
-    "확대(+)"
-  ],
-  "zoom_in_on_picture": [
-    "Zoom in on a picture",
-    "사진 확대"
-  ],
-  "zoom_out": [
-    "Zoom out",
-    "사진 축소"
-  ],
-  "zoom_out_by_its_key": [
-    "Zoom out (-)",
-    "축소(-)"
   ]
 }

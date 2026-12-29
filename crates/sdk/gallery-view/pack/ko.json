@@ -1,0 +1,66 @@
+{
+  "at_of_files": [
+    "{at} of {files}",
+    "{files}개 중 {at}번째"
+  ],
+  "close_gallery": [
+    "Close gallery",
+    "갤러리 닫기"
+  ],
+  "download": [
+    "Download",
+    "내려받기"
+  ],
+  "downloaded": [
+    "Downloaded",
+    "내려받음"
+  ],
+  "downloaded_name": [
+    "Downloaded {name}",
+    "{name} 내려받음"
+  ],
+  "file_shown": [
+    "File shown",
+    "보고 있는 파일"
+  ],
+  "fit": [
+    "Fit",
+    "화면에 맞추기"
+  ],
+  "fit_picture": [
+    "Fit the picture",
+    "사진 전체 보기"
+  ],
+  "name_cant_be_shown_here": [
+    "{name} can't be shown here. Download it to open it elsewhere.",
+    "{name}: 여기서는 볼 수 없습니다. 내려받아 다른 곳에서 여세요."
+  ],
+  "next": [
+    "Next",
+    "다음"
+  ],
+  "previous": [
+    "Previous",
+    "이전"
+  ],
+  "zoom_factor": [
+    "Zoom {factor}%",
+    "배율 {factor}%"
+  ],
+  "zoom_in": [
+    "Zoom in (+)",
+    "확대(+)"
+  ],
+  "zoom_in_on_picture": [
+    "Zoom in on a picture",
+    "사진 확대"
+  ],
+  "zoom_out": [
+    "Zoom out",
+    "사진 축소"
+  ],
+  "zoom_out_by_its_key": [
+    "Zoom out (-)",
+    "축소(-)"
+  ]
+}

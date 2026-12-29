@@ -2513,6 +2513,7 @@ dependencies = [
  "files-contract",
  "files-sealed",
  "futures",
+ "gallery-view",
  "gif",
  "halo-extension-model-contract",
  "harness",
@@ -4731,6 +4732,15 @@ dependencies = [
  "serde",
  "serde_derive",
  "serde_json",
+]
+
+[[package]]
+name = "gallery-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "sentences",
+ "view",
 ]
 
 [[package]]
@@ -12154,6 +12164,7 @@ dependencies = [
  "forge",
  "forge-contract",
  "futures",
+ "gallery-view",
  "harness",
  "harness-contract",
  "identity",

@@ -32,6 +32,7 @@ mod narrow;
 mod open_until;
 mod opened;
 mod parts;
+mod seen;
 mod stages;
 mod turns;
 mod two_writers;

@@ -1,6 +1,7 @@
 //! The shortcuts a conversation hears. Edit and Delete are for a message the reader wrote: the one under
 //! the pointer, else the one the keys are on; Delete opens the usual confirmation. Shift with an arrow takes
 //! the messages it passes, as a click with Shift does, and Copy copies them, which no person moves.
+use gallery_view::{FIT, ZOOM_IN, ZOOM_OUT};
 use view::{Keystroke, Shortcut};
 use writing_view::Format;
 
@@ -32,21 +33,6 @@ pub(crate) const DELETE: Shortcut = Shortcut::new(
 )
 .while_not_typing()
 .in_part(MESSAGES);
-pub(crate) const ZOOM_IN: Shortcut = Shortcut::new(
-    "picture/zoom-in",
-    crate::sentences::zoom_in_on_picture,
-    &["+"],
-)
-.while_not_typing()
-.in_part(PICTURE);
-pub(crate) const ZOOM_OUT: Shortcut =
-    Shortcut::new("picture/zoom-out", crate::sentences::zoom_out, &["-"])
-        .while_not_typing()
-        .in_part(PICTURE);
-pub(crate) const FIT: Shortcut =
-    Shortcut::new("picture/fit", crate::sentences::fit_picture, &["0"])
-        .while_not_typing()
-        .in_part(PICTURE);
 /// The formats whose keys a composer hears.
 pub(crate) const FORMATS: [Format; 6] = [
     Format::Bold,
@@ -57,7 +43,6 @@ pub(crate) const FORMATS: [Format; 6] = [
     Format::Quote,
 ];
 const MESSAGES: &str = "messages";
-const PICTURE: &str = "picture";
 pub(crate) const TAKES_MORE: [&str; 2] = ["shift-up", "shift-down"];
 pub(crate) const COPIES: &str = "secondary-c";
 

@@ -12,17 +12,27 @@ fn pane(w: f32, h: f32) -> Action {
         size(px(w), px(h)),
     ))
 }
-fn open(n: usize) -> Gallery {
-    let file = Attachment {
-        path: "/sheet".into(),
-        snapshot: [0; 32],
-        name: "sheet.png".into(),
-        size: 1,
-        content_type: "image/png".into(),
-    };
-    Gallery::open("post".into(), vec![file; n], 0)
+struct Sheets;
+
+impl Pages for Sheets {
+    fn name(&self, _: usize) -> &str {
+        "sheet.png"
+    }
+
+    fn picture(&self, _: usize) -> Option<(Img, (u32, u32))> {
+        None
+    }
+
+    fn chunks(&self, _: usize) -> Option<Option<Vec<[u8; 32]>>> {
+        None
+    }
 }
-fn send(g: &mut Gallery, actions: &[Action]) -> Draw {
+
+fn open(n: u64) -> Gallery<Sheets> {
+    Gallery::of(("post".into(), (0..n).collect()), Sheets, 0, true)
+}
+
+fn send(g: &mut Gallery<Sheets>, actions: &[Action]) -> Draw {
     for &action in actions {
         g.apply(action, Some(IMAGE), 20.);
     }

@@ -10,7 +10,7 @@ use view::wire::TextChange;
 use view::{Div, TextField};
 
 use crate::Tasks;
-use crate::list::Made;
+use crate::list::{List, Made};
 use crate::whom;
 
 const TITLE: &str = "task-new-title";
@@ -77,6 +77,7 @@ impl Tasks {
     }
 
     pub(crate) fn begin_task(&mut self, asked: Option<Asked>, cx: &mut Context<Self>) {
+        self.list().update(cx, List::leave_pictures);
         self.picking = None;
         let making = self.making.get_or_insert_default();
         match &mut making.stands {

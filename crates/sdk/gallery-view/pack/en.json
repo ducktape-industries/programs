@@ -1,0 +1,21 @@
+{
+  "a_network_may_word": {
+    "at_of_files": "{at} of {files}",
+    "close_gallery": "Close gallery",
+    "download": "Download",
+    "downloaded": "Downloaded",
+    "downloaded_name": "Downloaded {name}",
+    "file_shown": "File shown",
+    "fit": "Fit",
+    "fit_picture": "Fit the picture",
+    "name_cant_be_shown_here": "{name} can't be shown here. Download it to open it elsewhere.",
+    "next": "Next",
+    "previous": "Previous",
+    "zoom_factor": "Zoom {factor}%",
+    "zoom_in": "Zoom in (+)",
+    "zoom_in_on_picture": "Zoom in on a picture",
+    "zoom_out": "Zoom out",
+    "zoom_out_by_its_key": "Zoom out (-)"
+  },
+  "no_network_may_word": {}
+}

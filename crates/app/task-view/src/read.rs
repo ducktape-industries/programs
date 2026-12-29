@@ -9,9 +9,10 @@ use std::rc::Rc;
 use conversations_contract::frame::RowsAsk;
 use conversations_contract::message::{Attachment, Block};
 use conversations_contract::{Address, MsgRow, every_block};
+use gallery_view::Still;
 use harness_contract::BoundConversation;
 use view::file_preview::{Shows, is_picture};
-use view::pictures::{Picture, picture_in_chunks};
+use view::pictures::picture_in_chunks;
 use view::prelude::*;
 use view::renamed::Names;
 
@@ -182,14 +183,15 @@ pub(crate) async fn read_yours(host: Host, account: u64) -> Result<Vec<Question>
     Ok(yours.into_iter().map(question).collect())
 }
 
-/// A picture a question came with, by its file's name: none where it can't be read or drawn.
+/// A picture a question came with.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Pictured {
-    pub(crate) name: String,
-    pub(crate) picture: Option<Picture>,
+pub(crate) enum Pictured {
+    Drawn(Still),
+    /// The name of one whose file can't be read or drawn.
+    NotShown(String),
 }
 
-async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Picture>, Error> {
+async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Still>, Error> {
     let attached = conversations_contract::ask::Attached {
         path: file.path.clone(),
         snapshot: file.snapshot,
@@ -197,8 +199,13 @@ async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Picture>, Error>
     let Some(blob) = host.query(attached).await? else {
         return Ok(None);
     };
-    let held = file_reads::whole(host, &blob).await?;
-    picture_in_chunks(host, &file_reads::blobs(&held), Shows::default()).await
+    let chunks = file_reads::blobs(&file_reads::whole(host, &blob).await?);
+    let picture = picture_in_chunks(host, &chunks, Shows::default()).await?;
+    Ok(picture.map(|picture| Still {
+        name: file.name.clone(),
+        chunks,
+        size: picture.size,
+    }))
 }
 
 /// The pictures the message at a link carries, in their order.
@@ -211,10 +218,9 @@ pub(crate) async fn read_pictures(host: Host, link: String) -> Result<Vec<Pictur
             continue;
         };
         if is_picture(&file.content_type, &file.name) {
-            pictures.push(Pictured {
-                name: file.name.clone(),
-                picture: drawn(&host, file).await?,
-            });
+            let still = drawn(&host, file).await?;
+            let not_shown = || Pictured::NotShown(file.name.clone());
+            pictures.push(still.map_or_else(not_shown, Pictured::Drawn));
         }
     }
     Ok(pictures)

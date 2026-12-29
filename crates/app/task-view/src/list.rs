@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use gallery_view::Pictures;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::design::{Arrivals, Press};
@@ -113,6 +114,10 @@ pub(crate) struct List {
     #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
+    pub(crate) seen: Option<Entity<Pictures>>,
+    #[serde(skip)]
+    pub(crate) app_reads_colours: bool,
+    #[serde(skip)]
     hands: Option<Entity<Hands>>,
     #[serde(skip)]
     made: Option<Made>,
@@ -128,6 +133,7 @@ impl List {
     pub(crate) fn start(&mut self, hands: Entity<Hands>, cx: &mut Context<Self>) {
         self.hands = Some(hands);
         cx.observe_self(Self::settle).detach();
+        self.learn_whether_the_app_reads_colours(cx);
         self.count(cx);
         self.list_sections(cx);
     }
@@ -149,6 +155,7 @@ impl List {
     pub(crate) fn read_for_another(&mut self, cx: &mut Context<Self>) {
         self.around.account = None;
         self.finding = None;
+        self.leave_pictures(cx);
         self.read_anew(cx);
     }
 

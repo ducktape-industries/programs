@@ -29,6 +29,10 @@ impl QuestionId {
         &self.link
     }
 
+    pub(crate) fn names_its_pictures(&self) -> String {
+        format!("asks/{}/{}", self.task, self.asked)
+    }
+
     pub(crate) fn of(question: &Question) -> Option<Self> {
         let wait = question.row.wait.as_ref()?;
         Some(Self {

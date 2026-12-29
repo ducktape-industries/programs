@@ -31,6 +31,7 @@ mod read;
 mod record;
 mod rows;
 mod sections;
+mod seen;
 mod sessions;
 mod stages;
 mod steer;
@@ -49,6 +50,7 @@ mod words;
 use std::collections::BTreeMap;
 use view::sentence;
 
+use gallery_view::{FIT, ZOOM_IN, ZOOM_OUT};
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found};
 use view::design::{Moves, Said as Tells};
@@ -240,9 +242,11 @@ impl View for Tasks {
         Capability::Link,
         Capability::Store,
         Capability::Blob,
+        Capability::File,
         Capability::Op,
         Capability::Clipboard,
     ];
+    const SHORTCUTS: &'static [view::Shortcut] = &[ZOOM_IN, ZOOM_OUT, FIT];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {

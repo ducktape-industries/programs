@@ -2,13 +2,13 @@
 //! stays low however many it carries: a finger, a wheel or the arrow keys move the line sideways,
 //! and a press opens the one pressed among the rest.
 use super::gallery::played;
-use crate::attach::gallery::PicturePlace;
 use crate::attach::line::{HIGH, wide};
 use crate::attach::{Drawing, Place, Tile};
 use crate::copy_picture::Holder;
 use crate::ui::message::Whose;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
+use gallery_view::PicturePlace;
 use std::rc::Rc;
 use view::Keystroke;
 use view::design::Ladder;

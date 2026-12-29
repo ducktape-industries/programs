@@ -18,6 +18,8 @@ view = { path = "../../sdk/view" }
 store = { path = "../../sdk/store" }
 error = { path = "../../sdk/error" }
 scene-view = { path = "../../sdk/scene-view" }
+# the pictures a question came with, seen whole
+gallery-view = { path = "../../sdk/gallery-view" }
 task-contract = { path = "../task/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }

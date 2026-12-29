@@ -15,6 +15,8 @@ doctest = false
 [dependencies]
 # the @ picker every view shares: its choices, matching, menu and token
 mention-view = { path = "../../sdk/mention-view" }
+# a message's pictures and videos, and a draft's, seen whole
+gallery-view = { path = "../../sdk/gallery-view" }
 vote-view = { path = "../../sdk/vote-view" }
 # what a room with nothing to show draws while its network is away
 hurdle-view = { path = "../../sdk/hurdle-view" }

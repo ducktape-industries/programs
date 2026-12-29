@@ -156,10 +156,10 @@ fn a_picture_turned_to_in_the_open_gallery_is_brought_into_its_line() {
         lines_moved(&cx).is_empty(),
         "a picture opened leaves its line"
     );
-    cx.simulate_click("chat-gallery/next");
+    cx.simulate_click("gallery/next");
     cx.run_until_parked();
     assert_eq!(lines_moved(&cx), [(LINE.to_owned(), 87.03)]);
-    cx.simulate_click("chat-gallery/next");
+    cx.simulate_click("gallery/next");
     cx.run_until_parked();
     assert_eq!(lines_moved(&cx)[1..], [(LINE.to_owned(), 174.06)]);
 }

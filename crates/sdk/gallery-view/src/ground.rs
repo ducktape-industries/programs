@@ -1,8 +1,9 @@
 //! The ground a picture is seen whole on: the picture's own colours, its upper half's at the top and
 //! its lower half's at the bottom, deep enough for white words over any picture.
-use crate::attach::gallery::Ground;
 use view::prelude::*;
 use view::wire::gpui::{Background, Rgba, linear_color_stop, linear_gradient};
+
+use crate::gallery::Ground;
 
 const TOP: f32 = 0.24;
 const BOTTOM: f32 = 0.09;
@@ -21,11 +22,11 @@ fn deep([red, green, blue]: [u8; 3], lightness: f32) -> Hsla {
     hsla(colour.h, saturation, lightness, 1.)
 }
 
-pub(super) fn plain() -> Hsla {
+pub(crate) fn plain() -> Hsla {
     hsla(0., 0., PLAIN, 1.)
 }
 
-pub(super) fn soaked(ground: Ground) -> Option<Background> {
+pub(crate) fn soaked(ground: Ground) -> Option<Background> {
     let (top, bottom) = match ground {
         Ground::Unread => return None,
         Ground::Plain => (plain(), plain()),
@@ -38,7 +39,7 @@ pub(super) fn soaked(ground: Ground) -> Option<Background> {
     ))
 }
 
-pub(super) fn over_it() -> Theme {
+pub(crate) fn over_it() -> Theme {
     let white = hsla(0., 0., 1., 1.);
     Theme {
         foreground: white,

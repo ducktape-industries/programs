@@ -3,11 +3,12 @@
 //! [`Draft::handle`], which asks the host for the edits.
 
 use super::draft::{Draft, MentionChoice, matching_choices};
-use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place, pictured};
+use crate::attach::gallery::pictured;
 use crate::shortcuts::FORMATS;
 use crate::threads_open::Share;
 use crate::words;
 use conversations_contract::message::Attachment;
+use gallery_view::{InPlace, PicturePlace, opens_in_place};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::design::Ladder;

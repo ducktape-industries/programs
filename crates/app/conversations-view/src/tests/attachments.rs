@@ -271,11 +271,11 @@ fn a_picture_zoomed_in_the_gallery_draws_no_message_behind_it() {
         chat.open_gallery("post".into(), vec![tape()], 0, None, cx);
     });
     cx.run_until_parked();
-    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.simulate_bounds("gallery/room", (500., 50.), (64., 64.));
     cx.run_until_parked();
     assert!(cx.has_text("1×"));
     cx.memo_checks(false);
-    cx.simulate_click("chat-gallery/grow");
+    cx.simulate_click("gallery/grow");
     cx.run_until_parked();
     assert!(!cx.has_text("1×"), "{:?}", cx.texts());
     assert!(cx.heard().iter().any(|said| said.starts_with("Zoom ")));
@@ -629,15 +629,15 @@ fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
                 chat.open_gallery("post".into(), vec![tape(); count], 0, None, cx);
             });
             cx.run_until_parked();
-            cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+            cx.simulate_bounds("gallery/room", (500., 50.), (64., 64.));
             cx.run_until_parked();
             assert!(cx.has_text("1×"));
         };
         open(&mut cx);
-        assert_eq!(cx.find("chat-gallery/next").is_some(), count > 1);
+        assert_eq!(cx.find("gallery/next").is_some(), count > 1);
         assert_eq!(cx.find("chat-picture/open").is_some(), count == 1);
         cx.simulate_pinch(
-            "chat-gallery/stage",
+            "gallery/stage",
             PinchEvent {
                 position: point(px(532.), px(82.)),
                 delta: 1.,
@@ -647,21 +647,22 @@ fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
         );
         cx.run_until_parked();
         assert!(cx.has_text("2×"));
-        cx.simulate_key_down("chat-gallery", "right");
+        cx.simulate_focus("gallery");
+        cx.simulate_key_down("gallery", "right");
         cx.run_until_parked();
         assert!(cx.has_text("2×"));
-        cx.simulate_key_down("chat-gallery", "0");
+        cx.simulate_key_down("gallery", "0");
         cx.run_until_parked();
         assert!(cx.has_text("1×"));
-        cx.simulate_key_down("chat-gallery", "right");
+        cx.simulate_key_down("gallery", "right");
         cx.run_until_parked();
         assert_eq!(cx.has_text("2 / 2"), count > 1);
-        cx.simulate_click("chat-gallery/grow");
+        cx.simulate_click("gallery/grow");
         cx.run_until_parked();
         assert!(cx.has_text("2×"));
-        cx.simulate_click("chat-gallery/close");
+        cx.simulate_click("gallery/close");
         cx.run_until_parked();
-        assert!(cx.find("chat-gallery").is_none());
+        assert!(cx.find("gallery").is_none());
         open(&mut cx);
         assert_eq!(cx.host().requests::<BlobGet>().len(), reads);
     }
@@ -670,7 +671,7 @@ fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
 #[test]
 fn a_picture_opened_whole_takes_its_name_from_the_post_and_gives_it_back() {
     const POSTED: &str = "chat-message-m4-block-0/picture";
-    const WHOLE: &str = "chat-gallery/image";
+    const WHOLE: &str = "gallery/image";
     let shared = |cx: &TestAppContext, key: &str| {
         cx.find(key)?;
         let moves = cx.interactivity(key).motion.as_ref()?.moves.as_ref();
@@ -681,22 +682,22 @@ fn a_picture_opened_whole_takes_its_name_from_the_post_and_gives_it_back() {
     assert!(name.is_some());
     assert!(cx.interactivity("chat-message-m4-block-0").consumes_click);
     let covers = |cx: &TestAppContext| {
-        let opacity = cx.style("chat-gallery").opacity;
-        (opacity != Some(0.), cx.find("chat-gallery/under").is_some())
+        let opacity = cx.style("gallery").opacity;
+        (opacity != Some(0.), cx.find("gallery/under").is_some())
     };
     cx.simulate_click("chat-message-m4-block-0");
     cx.run_until_parked();
     assert_eq!(covers(&cx), (false, false), "no room for the picture yet");
     assert_eq!(shared(&cx, POSTED), name, "it stays in the post meanwhile");
     assert!(cx.find(WHOLE).is_none());
-    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.simulate_bounds("gallery/room", (500., 50.), (64., 64.));
     cx.run_until_parked();
     assert_eq!(covers(&cx), (true, true));
     assert_eq!(
         (shared(&cx, POSTED), shared(&cx, WHOLE)),
         (None, name.clone())
     );
-    cx.simulate_click("chat-gallery/close");
+    cx.simulate_click("gallery/close");
     cx.run_until_parked();
     assert_eq!((shared(&cx, POSTED), shared(&cx, WHOLE)), (name, None));
 }
@@ -718,7 +719,7 @@ fn device_preview_keeps_the_original_files_in_order_and_the_tapped_index() {
     assert_eq!(sent[0].files[0].name, "tape.png");
     assert_eq!(sent[0].files[1].name, "other.png");
     assert_eq!(sent[0].files[1].blobs, vec![CHUNK]);
-    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("gallery").is_none());
 }
 
 const CLIP: &str = "/chat/general/m4/clip.mp4";
@@ -765,17 +766,17 @@ fn a_video_in_a_messages_gallery_plays_whole_and_stops_once_the_gallery_steps_of
     cx.run_until_parked();
     assert!(cx.has_text("2 / 2"));
     assert!(cx.find("chat-gallery/video").is_some());
-    assert!(cx.find("chat-gallery/grow").is_none());
+    assert!(cx.find("gallery/grow").is_none());
     assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
     cx.simulate_click("chat-gallery/screen");
     cx.run_until_parked();
     assert_eq!(watched(&view), Some((CLIP.into(), Gallery, true)));
-    cx.simulate_click("chat-gallery/previous");
+    cx.simulate_click("gallery/previous");
     cx.run_until_parked();
     assert!(cx.has_text("1 / 2"));
-    assert!(cx.find("chat-gallery/grow").is_some());
+    assert!(cx.find("gallery/grow").is_some());
     assert_eq!(watched(&view), None);
-    cx.simulate_key_down("chat-gallery", "right");
+    cx.simulate_key_down("gallery", "right");
     cx.run_until_parked();
     assert!(cx.find("chat-gallery/poster").is_some());
     assert_eq!(watched(&view), None);
@@ -783,9 +784,9 @@ fn a_video_in_a_messages_gallery_plays_whole_and_stops_once_the_gallery_steps_of
     cx.run_until_parked();
     assert!(cx.find("chat-gallery/video").is_some());
     assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
-    cx.simulate_click("chat-gallery/close");
+    cx.simulate_click("gallery/close");
     cx.run_until_parked();
-    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("gallery").is_none());
     assert_eq!(watched(&view), None);
 }
 
@@ -801,7 +802,7 @@ fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps
     assert!(cx.find(&format!("{card}/poster")).is_some());
     assert!(cx.find(&format!("{card}/video")).is_none());
     assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
-    cx.simulate_click("chat-gallery/close");
+    cx.simulate_click("gallery/close");
     cx.run_until_parked();
     assert_eq!(watched(&view), None);
     cx.simulate_click(&format!("{card}/play"));
@@ -810,7 +811,7 @@ fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps
     assert_eq!(watched(&view), Some((CLIP.into(), Card, false)));
     cx.simulate_click(&format!("{card}/screen"));
     cx.run_until_parked();
-    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("gallery").is_none());
     assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
 }
 
@@ -887,13 +888,13 @@ fn an_open_pictures_download_is_seen_to_go_on_a_desktop_and_on_a_phone() {
         });
         cx.run_until_parked();
         cx.host().never::<FileSave>();
-        cx.simulate_click("chat-gallery/save");
+        cx.simulate_click("gallery/save");
         cx.run_until_parked();
-        assert!(cx.interactivity("chat-gallery/save").aria.busy, "{phone}");
+        assert!(cx.interactivity("gallery/save").aria.busy, "{phone}");
         cx.host().handle::<FileSave>(|_| Ok(true));
         cx.host().answer_held::<FileSave>();
         cx.run_until_parked();
-        assert!(!cx.interactivity("chat-gallery/save").aria.busy, "{phone}");
+        assert!(!cx.interactivity("gallery/save").aria.busy, "{phone}");
         assert_eq!(cx.answers().len(), 1, "{phone}: {:?}", cx.answers());
     }
 }
@@ -941,7 +942,7 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
     on_a_phone(&mut cx);
     cx.simulate_click("chat-message-m4-gallery/0");
     cx.run_until_parked();
-    cx.simulate_bounds("chat-gallery/room", (0., 100.), (390., 400.));
+    cx.simulate_bounds("gallery/room", (0., 100.), (390., 400.));
     cx.run_until_parked();
     assert!(cx.host().requests::<FilePreview>().is_empty());
     let halves = ShrinkPicture {
@@ -951,16 +952,16 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
     };
     assert_eq!(cx.host().requests::<FileShrink>(), vec![halves; 2]);
     assert!(cx.has_text("1 of 2"));
-    let bled = cx.interactivity("chat-gallery").full_bleed;
+    let bled = cx.interactivity("gallery").full_bleed;
     assert_eq!(bled, Some(FullBleed { dark: true }));
     let covers = |cx: &TestAppContext, at: usize| {
-        let ground = cx.style(&format!("chat-gallery/ground/{at}"));
+        let ground = cx.style(&format!("gallery/ground/{at}"));
         assert!(ground.background.is_some());
         ground.opacity
     };
     assert_eq!([covers(&cx, 0), covers(&cx, 1)], [Some(1.), Some(0.)]);
     let goes = |cx: &TestAppContext, at: usize| {
-        let motion = cx.interactivity("chat-gallery/image").motion.as_ref();
+        let motion = cx.interactivity("gallery/image").motion.as_ref();
         let motion = motion.expect("the picture in front goes by a name");
         let moves = motion.moves.as_ref().expect("it goes from where it was");
         let name = moves.name.as_deref().unwrap_or_default();
@@ -969,8 +970,8 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
     };
     goes(&cx, 0);
     cx.update(&view, |chat, _, cx| {
-        let next = crate::attach::gallery::Step::Next;
-        chat.picture_action(crate::attach::gallery::Action::Select(next), cx);
+        let next = gallery_view::Step::Next;
+        chat.picture_action(gallery_view::Action::Select(next), cx);
     });
     cx.run_until_parked();
     assert!(cx.has_text("2 of 2"));
@@ -978,7 +979,7 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
     goes(&cx, 1);
     cx.simulate_back();
     cx.run_until_parked();
-    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("gallery").is_none());
 }
 
 #[test]
@@ -988,10 +989,10 @@ fn a_picture_whose_colours_the_host_cannot_read_stands_on_the_plain_dark_ground(
         .refuse::<FileShrink>("malformed_request", "no picture");
     cx.simulate_click("chat-message-m4-block-0");
     cx.run_until_parked();
-    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.simulate_bounds("gallery/room", (500., 50.), (64., 64.));
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<FileShrink>().len(), 1);
-    assert!(cx.find("chat-gallery/ground/0").is_some());
+    assert!(cx.find("gallery/ground/0").is_some());
 }
 
 #[test]
@@ -1022,7 +1023,7 @@ fn a_phone_that_reads_no_colours_hands_its_pictures_to_the_device_viewer() {
     let sent = cx.host().requests::<FilePreview>();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].selected, 1);
-    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("gallery").is_none());
 }
 
 #[test]
@@ -1045,7 +1046,7 @@ fn a_phone_hands_a_tapped_video_to_the_device_viewer_with_the_pictures_beside_it
         assert_eq!(sent[0].selected, selected);
         let sent: Vec<String> = sent[0].files.iter().map(|file| file.name.clone()).collect();
         assert_eq!(sent, named);
-        assert!(cx.find("chat-gallery").is_none());
+        assert!(cx.find("gallery").is_none());
         assert_eq!(watched(&view), None);
     }
 }
@@ -1122,33 +1123,34 @@ fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_downloaded() 
         chat.open_gallery("post".into(), two_pictures(), 0, None, cx);
     });
     cx.run_until_parked();
-    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.simulate_bounds("gallery/room", (500., 50.), (64., 64.));
     cx.run_until_parked();
     let says = |cx: &TestAppContext, words: &str| {
         let told = told(cx);
         assert!(told.iter().any(|said| said == words), "{words}: {told:?}");
     };
-    cx.simulate_key_down("chat-gallery", "right");
+    cx.simulate_focus("gallery");
+    cx.simulate_key_down("gallery", "right");
     cx.run_until_parked();
     says(&cx, "other.png, 2 of 2");
-    cx.simulate_click("chat-gallery/grow");
+    cx.simulate_click("gallery/grow");
     cx.run_until_parked();
     says(&cx, "Zoom 200%");
     cx.host().handle::<FileSave>(|_| Ok(true));
-    let named = cx.interactivity("chat-gallery/save").aria.label.as_deref();
+    let named = cx.interactivity("gallery/save").aria.label.as_deref();
     assert_eq!(named, Some("Download"));
-    cx.simulate_click("chat-gallery/save");
+    cx.simulate_click("gallery/save");
     cx.run_until_parked();
     says(&cx, "Downloaded");
     assert_eq!(cx.answers(), [(1, "Downloaded")]);
     let refusal = Error::new("host_fault", "the disk is full");
     let why = view::design::sentence(&refusal);
     cx.host().handle::<FileSave>(move |_| Err(refusal.clone()));
-    cx.simulate_click("chat-gallery/save");
+    cx.simulate_click("gallery/save");
     cx.run_until_parked();
     says(&cx, &why);
     assert!(
-        cx.find("chat-gallery/unsaved").is_some(),
+        cx.find("gallery/unsaved").is_some(),
         "over the picture, not behind it"
     );
 }
@@ -1163,14 +1165,14 @@ fn a_phones_screen_reader_turns_a_gallery_a_file_at_a_time() {
     });
     cx.run_until_parked();
     let place = |cx: &TestAppContext| {
-        let value = cx.interactivity("chat-gallery/place").aria.value.clone();
+        let value = cx.interactivity("gallery/place").aria.value.clone();
         value.expect("where it stands").to_string()
     };
     assert_eq!(place(&cx), "1 of 2");
-    cx.simulate_a11y_action("chat-gallery/place", Action::Increment, None);
+    cx.simulate_a11y_action("gallery/place", Action::Increment, None);
     cx.run_until_parked();
     assert_eq!(place(&cx), "2 of 2");
-    cx.simulate_a11y_action("chat-gallery/place", Action::Decrement, None);
+    cx.simulate_a11y_action("gallery/place", Action::Decrement, None);
     cx.run_until_parked();
     assert_eq!(place(&cx), "1 of 2");
 }

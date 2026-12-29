@@ -2,16 +2,16 @@
 //! where the host plays it (a press opens either whole, `Conversation::see`), a voice's card, else a
 //! row with its name, Download (`file.save`) and its size once read. What a voice says stands under it.
 mod gallery;
-mod ground;
 pub(crate) mod line;
 
 use conversations_contract::message::Attachment;
+use gallery_view::{Around, InPlace, PicturePlace, opens_in_place};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Img, Stateful};
 
 use super::{button, full};
-use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
+use crate::attach::gallery::seen;
 use crate::attach::{DrawnFrom, Enlarged, Place, Unread, Watching};
 use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
@@ -19,7 +19,6 @@ use crate::{Conversation, words};
 
 pub(crate) const FILE_W: Pixels = px(360.);
 pub(crate) const PICTURE_H: Pixels = px(240.);
-const INSET: Pixels = px(24.);
 const WHOLE: &str = "chat-picture";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 
@@ -548,29 +547,22 @@ pub(crate) fn over(
         chat.enlarge(None);
         cx.notify();
     });
-    let around = (INSET, hsla(0., 0., 0., 0.55));
-    let (label, (inset, backdrop), whole) = match chat.enlarged.as_ref() {
+    let (label, around, whole) = match chat.enlarged.as_ref() {
         Some(Enlarged::Gallery(gallery)) => {
             let gallery = gallery.get();
-            let around = match chat.files().host_shrinks_pictures {
-                true => (px(0.), Hsla::transparent_black()),
-                false => around,
-            };
-            let whole = self::gallery::whole(chat, &gallery, cx, theme, ladder);
-            (gallery.file().name.clone(), around, Some(whole))
+            let around = Around::a_gallery(gallery.reads_colours());
+            let whole = gallery_view::whole(chat, &gallery, cx, theme, ladder)
+                .children(crate::heard::told_of_the_files(chat, cx));
+            let name = seen(&gallery).name.clone();
+            (name, around, Some(whole.into_any_element()))
         }
         Some(Enlarged::Face { account, name }) => {
-            (name.clone(), around, face(chat, *account, name))
+            (name.clone(), Around::dim(), face(chat, *account, name))
         }
-        None => (String::new(), around, None),
+        None => (String::new(), Around::dim(), None),
     };
-    modal_overlay(WHOLE_OVERLAY, label, screen, whole)
+    gallery_view::over(WHOLE_OVERLAY, (label, around), screen, whole)
         .fit_base(chat.fits_frame())
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(inset)
-        .backdrop(backdrop)
         .on_dismiss(dismiss)
         .into_any_element()
 }

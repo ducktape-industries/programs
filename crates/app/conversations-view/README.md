@@ -607,7 +607,8 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
   never lands on another thread or room.
 - `Files` (`src/attach/files.rs`): each file a message or a draft carries, read once, and the one sound,
   video or voice that plays.
-- `Gallery` (`src/attach/gallery.rs`): the pictures opened whole over the room, their zoom and colours.
+- `Gallery` (`src/attach/gallery.rs`): the files opened whole over the room, as the pages of a
+  [`gallery-view`](../../sdk/gallery-view/README.md) gallery, which holds which is seen, its zoom and its colours.
 - `Picking` (`src/attach/picking.rs`): what the attach button opened, the composer it is over and the
   files conversations lists for it (`AttachedIn`), read as it opens. Which of them the draft has is the
   draft's to say, by the chunks both are in. It closes with its composer.
@@ -753,44 +754,23 @@ and bring that one in. A picture turned to in the open modal is brought into the
 from, so closing goes back to it (`Conversation::slide_line`). One picture alone keeps its own box and
 stands in no line.
 
-A single picture and a gallery share the same modal (`ui::attachment::gallery`). On desktop, pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Download uses.
-
-A phone sees a picture in the same modal, laid out for a finger: the name, `1 of 3`, Download and Close
-over it, dots under it. A finger carries the picture and the one beside it, and lets go to turn to it;
-one that turns back before it lets go stays, and past the first or the last nothing follows. Fingers
-that part enlarge it. The whole screen is the modal's, the clock's strip and the home bar's too
-(`Interactivity.full_bleed`). A press on a video, or on a file that is no picture,
-goes to the device viewer with the whole gallery, as every sent picture does on a phone that cannot read a
+A single picture and a gallery share the same modal, on a desktop and on a phone:
+[`gallery-view`](../../sdk/gallery-view/README.md) draws it, out of the picture's place and back, and says what a
+person can do in it. The files its pages show are Chat's (`attach::gallery::Attached`), and so is a page with
+no picture (`ui::attachment::gallery`). A press on a video, or on a file that is no picture, goes to a
+phone's device viewer with the whole gallery, as every sent picture does on a phone that cannot read a
 picture's colours: `Conversation::see` is the one place that says which.
-
-A picture grows out of its place, in a post or in a composer, and goes back into it as it is closed:
-the place and the modal draw it under one name (`PicturePlace`), and the place stands empty meanwhile.
-The pictures beside it have no name then, so one turned to does not fly. The modal is laid out unseen
-first, over the messages as they are, until the host tells the room its picture has
-(`Gallery::has_its_room`): the picture, its ground and the controls come in one frame, and there is
-none with neither the messages nor the picture. An older app draws its own sheet under the modal, so
-there that sheet is seen while the room is told.
 
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
 or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone
 and desktop. It needs no connection and no finished upload: the modal draws the device's own copy
-(`Gallery.photos`), so one still going up or one that failed opens too. Download, Open in Files and the
+(`Attached.photos`), so one still going up or one that failed opens too. Download, Open in Files and the
 picture's ground wait for files to keep it, and come on in the open modal as it lands
-(`Gallery::landed`). A picture restored from a kept draft has no copy on the device, and opens once it
+(`attach::gallery::landed`). A picture restored from a kept draft has no copy on the device, and opens once it
 is read back from files. The press changes nothing in the draft and raises no keyboard on a phone; the
 × over the picture's corner takes it out of the draft and opens nothing. The row of files keeps room
 over it and at its end for each × and its press, since a row that scrolls cuts what hangs out of it
 (`composer::Around`): a field says only what it leaves clear around its files.
-
-The ground the modal stands on is the picture's own. `file.shrink` answers the picture as one column
-of two cells, the mean colours of its upper and lower half, and `ui::attachment::ground` makes them deep enough for white words whatever the
-picture: the hue stays, the lightness is fixed, and a picture with hardly any colour gives hardly any
-tint. They are asked for when the modal opens, for the file shown and then the ones beside it, and
-nothing is kept, so a picture sent years ago has its ground too. Each near file's ground is a layer
-over the one before it, as far drawn in as the pages have moved toward it, so under a finger the two
-colours mix by how far the finger went. Until a ground is known its place shows the one under it, and
-a file with no colours to read (a video, a picture that does not decode) stands on near black. A
-desktop's ground is the same; where the host does not answer `file.shrink` it is the theme's.
 
 A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
@@ -959,7 +939,7 @@ as they were:
   its panes, and why no AI account answers here is among it.
 - **What a draft tells is drawn with the composer** (`told_of_the_draft`), so a key typed draws the
   composer alone. The field names the list its arrows walk (`mention_view::list`), so the person picked
-  after an `@` is heard as they move. What a step or a zoom in the gallery tells is the `Gallery`'s own
+  after an `@` is heard as they move. What a step or a zoom in the gallery tells is the gallery's own
   for the same reason: it draws the gallery and no message behind it.
 - Nothing live is drawn in a message's row: a row scrolled away and back would be told again.
 

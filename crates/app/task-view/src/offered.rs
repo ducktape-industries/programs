@@ -3,6 +3,7 @@
 //! it comes at once, when the pictures are read, and what its asker changes since waits for a press,
 //! so nobody answers with words they never saw. Beside where it is answered stands the press that
 //! clears it off the list instead.
+use gallery_view::{InPlace, PicturePlace, Still, Up, opens_in_place};
 use view::design::{Kind, Ladder, Says, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
@@ -105,9 +106,15 @@ fn asked_with(
     if pictures.is_empty() {
         return Some(None);
     }
-    let pictures = (pictures.iter().enumerate())
-        .map(|(n, held)| picture(n, held, at, look, cx))
-        .collect::<Vec<_>>();
+    let place = PicturesAt {
+        among: view.yours.shown.question.as_ref()?.names_its_pictures(),
+        up: view.picture_up(),
+    };
+    let pictures = pictures.iter().enumerate().map(|(n, held)| match held {
+        Pictured::Drawn(still) => picture(n, still, &place, look, cx),
+        Pictured::NotShown(name) => not_shown(n, name, at, look, cx),
+    });
+    let pictures: Vec<_> = pictures.collect();
     let line = div()
         .id("asks-pictures")
         .flex()
@@ -117,40 +124,79 @@ fn asked_with(
     Some(Some(line.into_any_element()))
 }
 
+/// Where a question's pictures stand on its card, and which of them is seen whole.
+struct PicturesAt {
+    among: String,
+    up: Option<Up>,
+}
+
 fn picture(
     n: usize,
-    held: &Pictured,
-    at: usize,
+    still: &Still,
+    at: &PicturesAt,
     look: &Look,
     cx: &mut Context<List>,
 ) -> Stateful<Div> {
     let Look { ladder, theme, .. } = look;
     let opens = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| {
-        view.pressed_yours(Pressed::Answer(at), cx);
+        view.see_picture(n, cx);
     });
     let high: f32 = match ladder.touch {
         true => 150.,
         false => 132.,
     };
-    let not_shown = {
-        let (said, theme) = (say!(name_cant_be_shown_here, name = held.name), *theme);
-        move || design::quiet(said.clone(), &theme).p(space::SM)
+    let (wide, high) = view::picture::fit(still.size, (WIDEST_PICTURE, high));
+    let (ground, plain) = (theme.surface, *theme);
+    let cannot = say!(name_cant_be_shown_here, name = still.name);
+    let image = (still.drawn())
+        .size_full()
+        .object_fit(ObjectFit::Contain)
+        .with_loading(move || div().size_full().bg(ground).into_any_element())
+        .with_fallback(move || cannot_show(cannot.clone(), &plain).into_any_element());
+    let stands = div()
+        .id(format!("asks-picture-{n}/stands"))
+        .w(rem(f64::from(wide)))
+        .h(rem(f64::from(high)))
+        .max_w_full();
+    let place = PicturePlace {
+        files: &at.among,
+        which: n as u64,
     };
-    let drawn = match &held.picture {
-        Some(picture) => {
-            let (wide, high) = view::picture::fit(picture.size, (WIDEST_PICTURE, high));
-            let ground = theme.surface;
-            blob_img(picture.blobs.clone())
-                .w(rem(f64::from(wide)))
-                .h(rem(f64::from(high)))
-                .max_w_full()
-                .object_fit(ObjectFit::Contain)
-                .with_loading(move || div().size_full().bg(ground).into_any_element())
-                .with_fallback(move || not_shown().into_any_element())
-                .into_any_element()
-        }
-        None => not_shown().into_any_element(),
+    let stands = match place.holds(at.up.as_ref().map(Up::place)) {
+        InPlace::Named(name) => stands.motion(opens_in_place(name)).child(image),
+        InPlace::Beside => stands.child(image),
+        InPlace::Gone => stands.bg(ground),
     };
+    tile(n, say!(open_name, name = still.name), look)
+        .on_click(opens)
+        .child(stands)
+}
+
+fn not_shown(
+    n: usize,
+    name: &str,
+    at: usize,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Stateful<Div> {
+    let opens = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| {
+        view.pressed_yours(Pressed::Answer(at), cx);
+    });
+    tile(n, name.to_owned(), look)
+        .aria_description(say!(opens_where_it_was_asked))
+        .on_click(opens)
+        .child(cannot_show(
+            say!(name_cant_be_shown_here, name),
+            &look.theme,
+        ))
+}
+
+fn cannot_show(said: String, theme: &Theme) -> Div {
+    design::quiet(said, theme).p(space::SM)
+}
+
+fn tile(n: usize, named: String, look: &Look) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
     let tile = div()
         .id(format!("asks-picture-{n}"))
         .flex_none()
@@ -158,11 +204,8 @@ fn picture(
         .border_1()
         .border_color(theme.border)
         .role(Role::Button)
-        .aria_label(held.name.clone())
-        .aria_description(say!(opens_where_it_was_asked))
-        .focusable()
-        .on_click(opens)
-        .child(drawn);
+        .aria_label(named)
+        .focusable();
     design::focus_shown(design::pressed(tile, ladder), theme, |style| style)
 }
 

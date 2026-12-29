@@ -114,6 +114,7 @@
     "on_hold_until_who_speaks": "On hold until {who} speaks",
     "on_hold_until_you_speak": "On hold until you speak",
     "open_again": "Open again",
+    "open_name": "Open {name}",
     "opened": "Opened",
     "opened_by": "Opened by",
     "opened_this_task": "opened this task",

@@ -427,7 +427,6 @@ pub(crate) const FROM_THIS_DEVICE: Words = crate::sentences::from_this_device;
 pub(crate) const ALREADY_HERE: Words = crate::sentences::already_in_this_conversation;
 pub(crate) const NO_FILES_HERE: Words = crate::sentences::no_files_here_yet;
 pub(crate) const DOWNLOAD: Words = crate::sentences::download;
-pub(crate) const DOWNLOADED: Words = crate::sentences::downloaded;
 pub(crate) const DETAILS: Words = crate::sentences::details;
 pub(crate) const SHOW_LESS: Words = crate::sentences::show_less;
 
@@ -659,22 +658,6 @@ pub(crate) fn program_burst(
 pub(crate) fn agents_burst(names: &[String], count: usize) -> String {
     let messages = say!(count_of_messages, count);
     format!("{}, {messages}", design::listed(names))
-}
-
-pub(crate) const PREVIOUS_FILE: Words = crate::sentences::previous;
-pub(crate) const NEXT_FILE: Words = crate::sentences::next;
-pub(crate) const ZOOM_IN: Words = crate::sentences::zoom_in;
-pub(crate) const ZOOM_OUT: Words = crate::sentences::zoom_out_by_its_key;
-pub(crate) const FIT: Words = crate::sentences::fit;
-pub(crate) const CLOSE_GALLERY: Words = crate::sentences::close_gallery;
-pub(crate) fn of_files(at: usize, files: usize) -> String {
-    say!(at_of_files, at, files)
-}
-
-pub(crate) const FILE_SHOWN: Words = crate::sentences::file_shown;
-
-pub(crate) fn zoomed(factor: f32) -> String {
-    say!(zoom_factor, factor = format_args!("{:.0}", factor * 100.))
 }
 
 pub(crate) fn not_drawn(name: &str) -> String {

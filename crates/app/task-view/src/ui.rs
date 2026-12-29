@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use gallery_view::pictures_over;
 use view::design::{Items, Ladder, Nav, Page, Press, rem, space};
 use view::prelude::*;
 use view::{Div, Memo, Rems, Stateful};
@@ -468,11 +469,20 @@ impl Render for Tasks {
         let is_pushed = drafting || (self.opened.is_some() && self.visits.pops(1));
         let pushed = shows_details || (!beside && is_pushed);
         let (told_at, told) = self.tells();
+        let panes = div()
+            .id("tasks-panes")
+            .relative()
+            .size_full()
+            .flex()
+            .children(list_pane)
+            .children(list_edge)
+            .children(task_pane)
+            .child(self.told.tells(told_at, told, cx));
+        let pictures = self.list().tells(|list| list.seen.clone());
         div()
             .id("tasks")
             .relative()
             .size_full()
-            .flex()
             .bg(theme.background)
             .text_color(theme.foreground)
             .when(pushed, |root| {
@@ -487,10 +497,7 @@ impl Render for Tasks {
                     }),
                 )
             })
-            .children(list_pane)
-            .children(list_edge)
-            .children(task_pane)
-            .child(self.told.tells(told_at, told, cx))
+            .child(pictures_over("tasks-pictures", panes, pictures))
             .into_any_element()
     }
 }

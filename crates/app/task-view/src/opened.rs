@@ -10,6 +10,7 @@ use view::labels::{Labels, Standings};
 use view::prelude::*;
 
 use crate::flow::{Flow, Landing};
+use crate::list::List;
 use crate::read::{links_page, people_page, read_brief, read_head, read_speakers};
 use crate::record::Record;
 use crate::sessions::Sessions;
@@ -66,6 +67,7 @@ impl OpenTask {
 
 impl Tasks {
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
+        self.list().update(cx, List::leave_pictures);
         if self.opened != task {
             self.leave_details_in_place(cx);
             self.opened = task;
