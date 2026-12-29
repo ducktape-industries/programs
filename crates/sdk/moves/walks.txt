@@ -19,6 +19,7 @@ chat: rooms in the workspace, told of again as one ends
 chat: rooms not archived
 chat: history handed to conversations
 chat: rooms by every part of their name
+chat: archived rooms by every part of their name
 chat: mark of rooms by the words of their name let go
 chat: rooms by whose list shows them
 chat: rooms handed to another owner

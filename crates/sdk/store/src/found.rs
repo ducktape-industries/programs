@@ -28,15 +28,20 @@ pub struct FoundLink {
 }
 
 abi::words! {
-    /// What of it holds the text; one a reader's build has no name for reads as its words.
+    /// What of it holds the text; one a reader's build has no name for reads as its words, so it
+    /// stands below what is called that.
     pub enum FoundBy {
         Name = 0,
         Words = 1,
+        /// Its name, and it is put away: no list shows it, and it is found so that whoever wants it
+        /// back gets to it, as an archived room is. It stands below all the rest.
+        NamePutAway = 2,
     }
 }
 
-/// A page of links found: every one found by its name before any found by its words. A page may hold
-/// fewer than its limit, or none, and still go on: what is found is all read once `next` is null.
+/// A page of links found: every one found by its name before any found by its words, and those put
+/// away last. A page may hold fewer than its limit, or none, and still go on: what is found is all
+/// read once `next` is null.
 pub type Found = PageResponse<Open<FoundLink>>;
 
 pub fn is_between_words(c: char) -> bool {
@@ -95,6 +100,7 @@ fn link(item: &serde_json::Value) -> Option<FoundLink> {
         beside: said("beside").unwrap_or_default(),
         by: match item.get("by").and_then(serde_json::Value::as_str) {
             Some("name") => FoundBy::Name,
+            Some("name_put_away") => FoundBy::NamePutAway,
             _ => FoundBy::Words,
         },
     })
@@ -139,6 +145,7 @@ mod tests {
     fn what_a_link_was_found_by_keeps_its_place_on_the_wire() {
         assert_eq!(FoundBy::Name.byte(), 0);
         assert_eq!(FoundBy::Words.byte(), 1);
+        assert_eq!(FoundBy::NamePutAway.byte(), 2);
     }
 
     #[cfg(feature = "json")]
@@ -148,13 +155,16 @@ mod tests {
             "address": "chat/general", "name": "general", "beside": "", "by": "name", "sung": 3,
         });
         let said = serde_json::json!({ "address": "chat/general/4", "name": "hi", "by": "sung" });
+        let away = serde_json::json!({
+            "address": "chat/old", "name": "old", "beside": "Archived", "by": "name_put_away",
+        });
         let page = |items: Vec<&serde_json::Value>| {
             let reply = serde_json::json!({ QUERY: { "items": items, "next": null, "height": 3 } });
             super::page(&reply).unwrap()
         };
-        let read = page(vec![&room, &said]);
+        let read = page(vec![&room, &said, &away]);
         let by: Vec<FoundBy> = read.links.iter().map(|link| link.by).collect();
-        assert_eq!(by, [FoundBy::Name, FoundBy::Words]);
+        assert_eq!(by, [FoundBy::Name, FoundBy::Words, FoundBy::NamePutAway]);
         assert_eq!((read.is_short, read.next), (false, None));
         assert!(page(vec![&room, &serde_json::Value::Null]).is_short);
         assert!(super::page(&serde_json::json!({ "labels": [] })).is_none());

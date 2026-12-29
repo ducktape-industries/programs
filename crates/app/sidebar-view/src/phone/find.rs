@@ -1,6 +1,7 @@
 //! Finding anything by its name under a finger: a page over the place it was opened on, with every
 //! app until something is typed. Then come an app, a place in one, a page of the app's own and what
-//! any program holds that is called so, the best fit first, and under them what says it, by program.
+//! any program holds that is called so, the best fit first, and under them, by program, what says it
+//! and what is put away.
 //! An app and a place are called by their English name too, whatever language they are drawn in.
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -196,9 +197,14 @@ impl Sidebar {
             sections.push(names.into_any_element());
         }
         let found = self.finder.found();
-        let said: Vec<&SlotFoundRow> = found.rows.iter().filter(|row| !row.by_name).collect();
-        for of_one in said.chunk_by(|row, next| row.program == next.program) {
-            let program = &of_one[0].program;
+        let mut beneath: Vec<(&String, Vec<&SlotFoundRow>)> = Vec::new();
+        for row in found.rows.iter().filter(|row| !row.by_name) {
+            match beneath.iter_mut().find(|(of, _)| **of == row.program) {
+                Some((_, rows)) => rows.push(row),
+                None => beneath.push((&row.program, vec![row])),
+            }
+        }
+        for (program, of_one) in beneath {
             let label = self.slot.label(program);
             let head = SharedString::from(format!("found-in-{program}-head"));
             let head = design::section_head(head, label.clone(), ladder, theme).px(space::BLOCK);

@@ -30,10 +30,10 @@ pub(crate) fn thing(
     let Some(title) = room_title(ctx, reader, room)? else {
         return Ok(Some(Thing::named(vec![room.clone()], "").leaves_lists()));
     };
-    let thing = Thing::named(vec![room.clone()], title);
+    let thing = Thing::named(vec![room.clone()], title).found();
     Ok(Some(match channel.archived {
         true => thing.leaves_lists(),
-        false => thing.found(),
+        false => thing,
     }))
 }
 

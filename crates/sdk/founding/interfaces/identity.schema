@@ -972,6 +972,11 @@
               "FoundBy__Words"
             ],
             [
+              2,
+              "NamePutAway",
+              "FoundBy__NamePutAway"
+            ],
+            [
               255,
               "Other",
               "FoundBy__Other"
@@ -982,6 +987,14 @@
     ],
     [
       "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__NamePutAway",
       {
         "struct": {
           "fields": "empty"

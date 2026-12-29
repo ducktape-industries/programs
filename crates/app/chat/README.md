@@ -244,11 +244,16 @@ page of rooms a run, from where the last run stopped, a run a block, and then ma
 
 ## Finding a room
 
-`by-name/` holds a row for each word of each open shared room's name (`finding.rs`), kept by the same
-function in `opened.rs`. Until it holds the rooms from before it too (`by-name-whole`), the rooms' own rows are
-read instead. In a script written without spaces every letter starts a word (the words library's `starts`), so
-`의실` finds `회의실`. A direct room's name is its two people, whom identity's `Named` finds, so it is in no
-such row and `LinksFound` asks identity for it.
+`by-name/` holds a row for each word of each open shared room's name (`finding.rs`), and `archived-by-name/`
+the same of each archived one, both kept by the same function in `opened.rs`. `RoomsNamed` reads the first.
+`LinksFound` reads both and says of a room of the second that it is put away (`FoundBy::NamePutAway`), with
+Archived beside it: no list shows an archived room, so its name is what leads whoever wants it back to it,
+and its own screen opens it again. Until a table holds the rooms from before it too (`by-name-whole`,
+`archived-by-name-whole`), the rooms' own rows are read instead. Each has a walk of its own, since a network
+holds many more archived rooms than open ones: the walk over those ends a page by the rows it wrote. In a script
+written without spaces every letter starts a word (the words library's `starts`), so `의실` finds `회의실`. A direct
+room's name is its two people, whom identity's `Named` finds, so it is in no such row and `LinksFound` asks
+identity for it.
 
 ## Rooms in a list
 

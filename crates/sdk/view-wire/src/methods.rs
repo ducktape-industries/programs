@@ -3561,8 +3561,9 @@ pub struct SlotFound {
     pub missed: bool,
 }
 /// One thing found: its title, the few words beside it that tell it from another so called, the
-/// `duck://` link a press opens and the program it is in. `by_name` is found by what it is called,
-/// and otherwise by something it says, which its title then quotes.
+/// `duck://` link a press opens and the program it is in. `by_name` stands among what is called that,
+/// the best fit first; a row without it stands below, under its program's name: something it says holds
+/// the text, which its title then quotes, or it is called that and put away, as an archived room is.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]

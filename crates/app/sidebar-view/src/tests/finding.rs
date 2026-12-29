@@ -230,6 +230,41 @@ fn what_one_program_finds_of_another_stands_once_by_its_own_program_or_with_who_
 }
 
 #[test]
+fn what_is_put_away_stands_below_all_the_rest_however_well_it_is_called_that() {
+    let mut held = harbors();
+    let old = found(
+        "guild/rooms",
+        "old",
+        "Harbor",
+        "Archived",
+        FoundBy::NamePutAway,
+    );
+    held[1].1[0].push(old.clone());
+    let mut cx = looking_at(held);
+    types(&mut cx, "Harb");
+    let called = [row("guild/rooms", "h"), row("guild/notes", "7")];
+    assert_eq!(rows_in(&cx, "found-names"), called);
+    let sections = rows_in(&cx, "phone-found");
+    let sections: Vec<&str> = sections.iter().map(String::as_str).collect();
+    let stand = [
+        "found-names",
+        "found-in-guild/notes",
+        "found-in-guild/rooms",
+    ];
+    assert_eq!(sections, stand);
+    let away = [row("guild/rooms", "old")];
+    assert_eq!(rows_in(&cx, "found-in-guild/rooms"), away);
+    assert!(cx.has_text("Archived"), "{:?}", cx.texts());
+
+    let mut alone = harbors();
+    alone[1].1[0] = vec![old];
+    answers(&cx.host(), alone);
+    types(&mut cx, "Harbo");
+    assert_eq!(rows_in(&cx, "found-names"), [row("guild/notes", "7")]);
+    assert_eq!(rows_in(&cx, "found-in-guild/rooms"), away);
+}
+
+#[test]
 fn what_was_found_stands_until_something_is_found_for_the_next_letter() {
     let mut cx = looking();
     types(&mut cx, "harbor");

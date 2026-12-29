@@ -301,7 +301,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Untaken(crate::delivery::untaken(ctx, &channel_id, &page)?)
         }
         Query::RoomsNamed { starts, page } => {
-            Reply::RoomNames(crate::finding::named(ctx, &starts, &page)?.into())
+            Reply::RoomNames(crate::finding::named(ctx, false, &starts, &page)?.into())
         }
         Query::Directs { reader, page } => {
             let directs = crate::shown::directs(ctx, &reader, &page)?;

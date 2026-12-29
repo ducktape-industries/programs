@@ -1,7 +1,7 @@
 //! Rooms found by the words of their name and by how their id starts, the same before the rooms
 //! opened earlier are noted as after.
 use super::*;
-use crate::finding::BY_NAME;
+use crate::finding::{ARCHIVED_BY_NAME, BY_NAME};
 
 fn found(chat: &Chat, starts: &str, limit: u64) -> (Vec<String>, bool) {
     let asked = Query::RoomsNamed {
@@ -51,10 +51,13 @@ fn a_few_rooms() -> Chat {
 
 fn as_before_the_index(chat: &Chat) {
     let ctx = chat.store.exec(MockHost::env(crate::PROGRAM));
-    for word in BY_NAME.all(&ctx).unwrap() {
-        BY_NAME.remove(&ctx, &word);
+    for by_name in [BY_NAME, ARCHIVED_BY_NAME] {
+        for word in by_name.all(&ctx).unwrap() {
+            by_name.remove(&ctx, &word);
+        }
     }
     ctx.delete(b"by-name-whole".to_vec());
+    ctx.delete(b"archived-by-name-whole".to_vec());
 }
 
 #[test]
@@ -87,7 +90,7 @@ fn a_room_is_found_by_any_word_of_its_name_and_by_how_its_id_starts() {
 }
 
 #[test]
-fn a_renamed_room_is_found_by_its_new_name_alone_and_an_archived_one_by_none() {
+fn a_renamed_room_is_found_by_its_new_name_alone_and_an_archived_one_by_no_finder_of_rooms() {
     let mut chat = a_few_rooms();
     let renamed = Op::RenameChannel {
         channel_id: "r1".into(),
@@ -131,8 +134,11 @@ fn links(chat: &Chat, who: &Principal, text: &str, limit: u64) -> Vec<[String; 3
         let Reply::LinksFound(page) = crate::Chat::query(&ctx, asked).unwrap() else {
             panic!("LinksFound answers links");
         };
-        let found = page.items.iter().map(|link| link.read().unwrap());
-        links.extend(found.map(|link| [link.address, link.name, link.beside]));
+        for link in page.items.iter().map(|link| link.read().unwrap()) {
+            let is_put_away = link.by == ::store::found::FoundBy::NamePutAway;
+            assert_eq!(is_put_away, link.beside == "Archived", "{}", link.name);
+            links.push([link.address, link.name, link.beside]);
+        }
         after = page.next;
         if after.is_none() {
             return links;
@@ -172,4 +178,72 @@ fn whoever_looks_for_a_name_finds_rooms_and_then_the_direct_rooms_they_have_by_w
         );
         assert_eq!(links(&chat, &ADA, "bo", limit), Vec::<[String; 3]>::new());
     }
+}
+
+#[test]
+fn whoever_looks_for_a_name_finds_an_archived_room_last_and_marked_until_it_is_opened_again() {
+    let mut chat = a_few_rooms();
+    let keys = (1..=7u64).map(|number| (number.to_be_bytes().to_vec(), number));
+    let profiles = roster().into_iter().map(|p| (p.number, p));
+    chat.store.identity(identity_contract::mock::Roster {
+        keys: keys.collect(),
+        profiles: profiles.collect(),
+    });
+    let archive = |archived| Op::SetChannelArchived {
+        channel_id: "r1".into(),
+        archived,
+    };
+    let row = |id: &str, name: &str, beside: &str| {
+        let address = ducklink::path(crate::PROGRAM, &[id]).unwrap();
+        [address, name.to_owned(), beside.to_owned()]
+    };
+    let of_old = row("r2", "notes-of-old", "");
+    chat.ok(&ADA, archive(true));
+    let expected = [of_old.clone(), row("r1", "Release notes", "Archived")];
+    for limit in [1, 20] {
+        assert_eq!(links(&chat, &ADA, "notes", limit), expected);
+        assert_eq!(links(&chat, &CY, "notes", limit), expected);
+    }
+    as_before_the_index(&chat);
+    assert_eq!(links(&chat, &ADA, "notes", 1), expected);
+    let ctx = chat.store.exec(MockHost::env(crate::PROGRAM));
+    while !crate::finding::note_page(&ctx, 2).unwrap() {}
+    assert_eq!(links(&chat, &ADA, "notes", 1), expected);
+    while !crate::finding::note_archived_page(&ctx, 2).unwrap() {}
+    assert_eq!(links(&chat, &ADA, "notes", 1), expected);
+
+    chat.ok(&ADA, archive(false));
+    let opened = [row("r1", "Release notes", ""), of_old];
+    assert_eq!(links(&chat, &ADA, "notes", 20), opened);
+}
+
+#[test]
+fn a_page_over_archived_rooms_ends_with_the_room_that_brings_its_rows() {
+    const LETTERS: usize = 40;
+    let mut chat = a_few_rooms();
+    for nth in 0..10 {
+        let channel_id = format!("old-{nth}");
+        chat.ok(&ADA, named(&channel_id, &"가".repeat(LETTERS)));
+        let archived = Op::SetChannelArchived {
+            channel_id,
+            archived: true,
+        };
+        chat.ok(&ADA, archived);
+    }
+    let rows = |chat: &Chat| {
+        let ctx = chat.store.exec(MockHost::env(crate::PROGRAM));
+        ARCHIVED_BY_NAME.all(&ctx).unwrap().len()
+    };
+    let every = rows(&chat);
+    assert_eq!(every, 10 * LETTERS);
+    as_before_the_index(&chat);
+    let ctx = chat.store.exec(MockHost::env(crate::PROGRAM));
+    let most = crate::upgrade::NAME_ROWS_A_PAGE;
+    let mut held = 0;
+    while !crate::finding::note_archived_page(&ctx, most).unwrap() {
+        let wrote = rows(&chat) - held;
+        assert!(wrote < most + LETTERS, "one page wrote {wrote} rows");
+        held += wrote;
+    }
+    assert_eq!(rows(&chat), every);
 }

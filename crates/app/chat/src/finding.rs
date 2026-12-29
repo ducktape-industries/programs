@@ -1,6 +1,7 @@
 //! Rooms found by the words of their name or by how their id starts, each noted by `opened::keep`
 //! alone; a search reads every room until those from before are. links_found adds the direct rooms a
-//! reader has, by whom each is with, whom identity finds.
+//! reader has, by whom each is with, whom identity finds, and last the archived rooms, which are put
+//! away and stand in no list, so that whoever wants one back gets to it.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply};
 use identity_contract::name;
 use store::found::{FoundBy, FoundLink};
@@ -12,15 +13,27 @@ use crate::{ChannelRow, RoomName, direct_room, is_direct};
 
 const ROOMS: u8 = 0;
 const DIRECT_ROOMS: u8 = 1;
+const ARCHIVED_ROOMS: u8 = 2;
 
 pub(crate) const BY_NAME: Set<Word> = Set::new("by-name/");
 pub(crate) const NOTED: Indexed = Indexed::new("by-name-whole");
+/// The same of the archived rooms, which a network can hold a hundred times as many of.
+pub(crate) const ARCHIVED_BY_NAME: Set<Word> = Set::new("archived-by-name/");
+pub(crate) const ARCHIVED_NOTED: Indexed = Indexed::new("archived-by-name-whole");
 
 /// A room's name from one of its words on, and the room.
 type Word = (String, ChannelId);
 
-fn words(channel: &ChannelRow) -> Vec<Word> {
-    let found = !channel.archived & !is_direct(&channel.id);
+fn by_name(archived: bool) -> (Set<Word>, Indexed) {
+    match archived {
+        true => (ARCHIVED_BY_NAME, ARCHIVED_NOTED),
+        false => (BY_NAME, NOTED),
+    }
+}
+
+/// The words a room is found by among the archived rooms, or among the others.
+fn words(channel: &ChannelRow, archived: bool) -> Vec<Word> {
+    let found = (channel.archived == archived) & !is_direct(&channel.id);
     if !found {
         return Vec::new();
     }
@@ -31,36 +44,63 @@ fn words(channel: &ChannelRow) -> Vec<Word> {
 }
 
 pub(crate) fn rewrite(ctx: &ExecCtx, was: Option<&ChannelRow>, now: &ChannelRow) {
-    let held = was.map(words).unwrap_or_default();
-    let words = words(now);
-    for gone in held.iter().filter(|word| !words.contains(word)) {
-        BY_NAME.remove(ctx, gone);
-    }
-    for word in &words {
-        BY_NAME.insert(ctx, word);
+    for archived in [false, true] {
+        let (by_name, _) = by_name(archived);
+        let held = was.map(|was| words(was, archived)).unwrap_or_default();
+        let words = words(now, archived);
+        for gone in held.iter().filter(|word| !words.contains(word)) {
+            by_name.remove(ctx, gone);
+        }
+        for word in &words {
+            by_name.insert(ctx, word);
+        }
     }
 }
 
 pub(crate) fn note_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     NOTED.page(ctx, &CHANNELS, limit, |_, channel| {
-        rewrite(ctx, None, &channel);
+        for word in words(&channel, false) {
+            BY_NAME.insert(ctx, &word);
+        }
         Ok(())
     })
 }
 
+/// Notes archived rooms up to the one that brings the rows written to `most`: a name is a row a word,
+/// and in a script written without spaces a row a letter. A room that writes none counts as one.
+pub(crate) fn note_archived_page(ctx: &ExecCtx, most: usize) -> Result<bool, Error> {
+    let mut written = 0;
+    while written < most {
+        let is_whole = ARCHIVED_NOTED.page(ctx, &CHANNELS, 1, |_, channel| {
+            let words = words(&channel, true);
+            for word in &words {
+                ARCHIVED_BY_NAME.insert(ctx, word);
+            }
+            written += words.len().max(1);
+            Ok(())
+        })?;
+        if is_whole {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn named(
     ctx: &QueryCtx,
+    archived: bool,
     starts: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<RoomName>, Error> {
     let starts = name::key(starts);
-    let prefix = BY_NAME.starting(&starts);
+    let (by_name, noted) = by_name(archived);
+    let prefix = by_name.starting(&starts);
     let listing = page.listing(ctx, prefix.clone())?;
-    let found = match NOTED.whole(ctx)? {
-        true => BY_NAME.scan(ctx, listing.scan_ahead(&prefix))?,
+    let found = match noted.whole(ctx)? {
+        true => by_name.scan(ctx, listing.scan_ahead(&prefix))?,
         false => {
             let every = CHANNELS.all(ctx)?.into_iter();
-            let every = every.flat_map(|(_, channel)| words(&channel));
+            let every = every.flat_map(|(_, channel)| words(&channel, archived));
             let mut found: Vec<Word> = every
                 .filter(|(rest, _)| rest.starts_with(&starts))
                 .collect();
@@ -68,7 +108,7 @@ pub(crate) fn named(
             found
         }
     };
-    let found = listing.reply(found.into_iter().map(|word| (BY_NAME.key(&word), word)));
+    let found = listing.reply(found.into_iter().map(|word| (by_name.key(&word), word)));
     let mut rooms = Vec::new();
     for (rest, id) in found.items {
         let Some(channel) = CHANNELS.get(ctx, &id)? else {
@@ -96,26 +136,34 @@ pub(crate) fn links(
 ) -> Result<PageResponse<FoundLink>, Error> {
     let account = reader.account(ctx)?.and_then(|reader| reader.account());
     let listing = page.listing(ctx, PageRequest::scope_of(&("links-found", account, typed)))?;
-    let found = listing.each([(ROOMS, ()), (DIRECT_ROOMS, ())], |part, (), page| {
-        match (*part, account) {
-            (ROOMS, _) => Ok(PageRows::from(named(ctx, typed, page)?)),
-            (_, Some(account)) => with_those_named(ctx, account, typed, page),
-            (_, None) => Ok(PageRows {
+    let parts = [
+        (ROOMS, ("", FoundBy::Name)),
+        (DIRECT_ROOMS, ("Direct message", FoundBy::Name)),
+        (ARCHIVED_ROOMS, ("Archived", FoundBy::NamePutAway)),
+    ];
+    let found = listing.each(parts, |part, called, page| {
+        let rooms = match (*part, account) {
+            (ROOMS, _) => PageRows::from(named(ctx, false, typed, page)?),
+            (ARCHIVED_ROOMS, _) => PageRows::from(named(ctx, true, typed, page)?),
+            (_, Some(account)) => with_those_named(ctx, account, typed, page)?,
+            (_, None) => PageRows {
                 items: Vec::new(),
                 next: None,
-            }),
-        }
+            },
+        };
+        let items = rooms.items.into_iter().map(|room| (room, called));
+        Ok(PageRows {
+            items: items.collect(),
+            next: rooms.next,
+        })
     })?;
     let program = &ctx.env().program;
-    Ok(found.filter_map(|room| {
+    Ok(found.filter_map(|(room, (beside, by))| {
         Some(FoundLink {
             address: ducklink::path(program, &[&room.id])?,
-            beside: match is_direct(&room.id) {
-                true => "Direct message".to_owned(),
-                false => String::new(),
-            },
+            beside: beside.to_owned(),
             name: room.name,
-            by: FoundBy::Name,
+            by,
         })
     }))
 }

@@ -37,22 +37,24 @@ address without the network (its own, or another program's it finds by something
 hierarchy does what a folder holds by the folder's name), what the thing is called, the few words beside it that tell it from another
 so called (the program's own words there, such as Direct message, are English whoever asks, like all a
 program answers, and a finder shows them as they came), and what holds the text (`FoundBy`: its name, or its words, where `name` is what it says from
-the first word found on). A finder asks every program whose schema has the query, so a program is
-found in by answering it and registers nowhere. The program gives every thing found by its name before any
-found by its words, only what the reader may see, and reads both from an index of its own. A word of
-the name that starts so finds it, and in a script written without spaces a letter inside a word does.
-`next` stands while anything is left, over an empty page too, and an index not whole yet is a refusal,
-since a finder says there is no such thing only once every program answered to the end. `answer` trims the
-text and answers one with no word in it with nothing; with feature `json`, `query` writes a finder's ask
-and `page` reads its answer. `things` is the two questions of a reader that keeps lines of programs it
-knows none of, as a sidebar does. link_things answers for the paths a program's own links have: a `Thing`
-each, the thing the link belongs to by the path every link into it shares, what a line calls it, whether
-it left every list and whether the program's own links_found finds it by that title. links_listed is what
-the program lists for whoever asks, the same `Thing`s in its own order. None of a path says nothing, and
-so does an answer that lacks the thing's path: the line stands, called as it was, so a program that has no
-such query yet loses nobody's line. Both are asked as the account whose lines they are, and neither says
-its height, since both are followed. A program asks link_things of another on chain as itself (`asked_each`). `ends` is the link_ends contract a program
-that announces at its own addresses answers for the same paths: what ends a wait there
+the first word found on, or the name of something put away, as an archived room is, which no list shows
+and which stands below all the rest; a finder from before that word reads it as found by its words). A finder
+asks every program whose schema has the query, so a program is found in by answering it and registers
+nowhere. The program gives every thing found by its name before any found by its words, and what is put away
+last, only what the reader may see, and reads both from an index of its own. A word of the name that starts
+so finds it, and in a script written without spaces a letter inside a word does. `next` stands while anything
+is left, over an empty page too, and an index not whole yet is a refusal, since a finder says there is no
+such thing only once every program answered to the end. `answer` trims the text and answers one with no word
+in it with nothing; with feature `json`, `query` writes a finder's ask and `page` reads its answer. `things`
+is the two questions of a reader that keeps lines of programs it knows none of, as a sidebar does.
+link_things answers for the paths a program's own links have: a `Thing` each, the thing the link belongs to
+by the path every link into it shares, what a line calls it, whether it left every list and whether the
+program's own links_found finds it by that title. links_listed is what the program lists for whoever asks,
+the same `Thing`s in its own order. None of a path says nothing, and so does an answer that lacks the thing's
+path: the line stands, called as it was, so a program that has no such query yet loses nobody's line. Both
+are asked as the account whose lines they are, and neither says its height, since both are followed. A
+program asks link_things of another on chain as itself (`asked_each`). `ends` is the link_ends contract a
+program that announces at its own addresses answers for the same paths: what ends a wait there
 (`WaitEnd`), a settling activity still to come (`Comes`), one that came (`Came`, saying what it was) or only an
 account's act (`AnAct`), and none where nothing ever does. A thing below the path that is over itself
 (announced `closed`, as one check of a commit) ends a wait at the path only once the path answers `Came`:

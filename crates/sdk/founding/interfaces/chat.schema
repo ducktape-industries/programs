@@ -1166,6 +1166,11 @@
               "FoundBy__Words"
             ],
             [
+              2,
+              "NamePutAway",
+              "FoundBy__NamePutAway"
+            ],
+            [
               255,
               "Other",
               "FoundBy__Other"
@@ -1176,6 +1181,14 @@
     ],
     [
       "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__NamePutAway",
       {
         "struct": {
           "fields": "empty"
@@ -6908,6 +6921,14 @@
                 "Reached"
               ],
               [
+                "archived-by-name/",
+                "()"
+              ],
+              [
+                "archived-by-name-whole",
+                "Reached"
+              ],
+              [
                 "shown/",
                 "()"
               ],
@@ -7722,6 +7743,10 @@
               ],
               [
                 "rooms by every part of their name",
+                "()"
+              ],
+              [
+                "archived rooms by every part of their name",
                 "()"
               ],
               [

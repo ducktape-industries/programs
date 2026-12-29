@@ -68,7 +68,7 @@ pub enum Op {
     } = 1,
     #[tool_op(ends = at_once, description = "Give a room another name; its id and its links stay. Its owner, or whom the owner lets write it (ownership); never a direct room. A blank name is refused.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String } = 2,
-    #[tool_op(ends = at_once, description = "Close a room whose work is over, or open it again (archived: false). Nobody posts in an archived room, its owner included, and it leaves every list and finder of rooms, and the workspace with everything filed under it, while all that was said in it stays to read and link to; opened again, it is back in its place with all of it. Holds in it end. Its owner, or whom the owner lets write it; never a direct room.", example = examples::archive)]
+    #[tool_op(ends = at_once, description = "Close a room whose work is over, or open it again (archived: false). Nobody posts in an archived room, its owner included, and it leaves every list of rooms, and the workspace with everything filed under it, while all that was said in it stays to read and link to and links_found still finds it by its name; opened again, it is back in its place with all of it. Holds in it end. Its owner, or whom the owner lets write it; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool } = 3,
     #[tool_op(ends = at_once, description = "Seat an account in a room, or take its seat away (member: false); a seat is having joined. Anyone may seat anyone in a room open to every poster. Seating in a members-only room, and unseating somebody else from any, is for its owner or whom the owner lets write it. A line in the room says that they joined and who added them; it rings nobody, so tell them in a message what they are wanted for. Unseating also ends what they chose to hear there, and their holds where they may no longer post. An encrypted room seats people alone. Never a direct room; Join is for yourself.", example = examples::seat)]
     SetMembership {
@@ -369,7 +369,7 @@ pub enum Query {
         page: PageRequest,
     } = 72,
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
-    #[tool_query(description = "Find a room by name: each open room whose name has a word that starts so, whatever its case, as its id and name. Archived and direct rooms are left out. A page may hold few or none and still have next.", example = examples::rooms_named)]
+    #[tool_query(description = "Find a room by name: each open room whose name has a word that starts so, whatever its case, as its id and name. Archived and direct rooms are left out: links_found finds those. A page may hold few or none and still have next.", example = examples::rooms_named)]
     RoomsNamed { starts: String, page: PageRequest } = 73,
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
     #[tool_query(description = "The rooms whose id starts so, by id, each as its id and name; archived ones are left out.", example = examples::rooms_under)]
@@ -401,7 +401,7 @@ pub enum Query {
     #[tool_query(description = "The rooms told of exactly this address (Hear), each as its id and name. One that hears an address above it is told too, and listed there.", example = examples::heard_in)]
     HeardIn { address: String, page: PageRequest } = 80,
     #[ask(Reply::LinksFound(::store::found::Found))]
-    #[tool_query(description = "For whoever searches the whole network at once: the open rooms whose name has a word that starts with text, then the reader's direct rooms with someone called so, each as its link and name. A page may hold few or none and still have next.", example = examples::links_found)]
+    #[tool_query(description = "For whoever searches the whole network at once: the open rooms whose name has a word that starts with text, then the reader's direct rooms with someone called so, then the archived rooms named so, each as its link and name, with Archived beside an archived one's. A page may hold few or none and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound) = 81,
     #[ask(Reply::LinkThings(::store::things::Things))]
     #[tool_query(description = "The room each link into chat is in, as a line of a list keeps it for whoever asks, a page at a time: a room and a message in it answer that room, called as link_previews calls it. An archived room leaves lists, and so does a direct room the asker is no peer of, which is not named. Null for a room there is none by.", example = examples::link_things)]

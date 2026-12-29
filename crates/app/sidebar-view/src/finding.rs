@@ -1,6 +1,7 @@
 //! What is found on a network by the text a person typed. Each program whose interface has
 //! `links_found` is asked for it, all at once, and what they answer is one list: what is called
-//! that, the best fit first and each program's first before any one's second, then what says it.
+//! that, the best fit first and each program's first before any one's second, then what says it, and
+//! last what is called that and put away.
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -130,6 +131,14 @@ impl Finder {
     }
 }
 
+/// Which part of the list a link found stands in, in the order they are shown.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stands {
+    Called,
+    Says,
+    PutAway,
+}
+
 fn rows(chain: &str, text: &str, said: &BTreeMap<String, Said>) -> Vec<SlotFoundRow> {
     let typed = words::fold(text);
     let mut rows = Vec::new();
@@ -138,9 +147,14 @@ fn rows(chain: &str, text: &str, said: &BTreeMap<String, Said>) -> Vec<SlotFound
             let Some(address) = ducklink::on_chain(chain, &link.address) else {
                 continue;
             };
-            let by_name = link.by == FoundBy::Name;
-            let named = ducklink::program_of(&link.address).filter(|_| by_name);
-            let stands = by_name.then(|| (Reverse(Fit::of(&typed, &link.name, "")), place));
+            let part = match link.by {
+                FoundBy::Name => Stands::Called,
+                FoundBy::NamePutAway => Stands::PutAway,
+                FoundBy::Words | FoundBy::Other(_) => Stands::Says,
+            };
+            let named = ducklink::program_of(&link.address).filter(|_| part != Stands::Says);
+            let by_name = part == Stands::Called;
+            let fits = by_name.then(|| (Reverse(Fit::of(&typed, &link.name, "")), place));
             let row = SlotFoundRow {
                 title: link.name.clone(),
                 meta: link.beside.clone(),
@@ -148,7 +162,7 @@ fn rows(chain: &str, text: &str, said: &BTreeMap<String, Said>) -> Vec<SlotFound
                 program: named.unwrap_or_else(|| answered.clone()),
                 by_name,
             };
-            rows.push(((!by_name, stands), row));
+            rows.push(((part, fits), row));
         }
     }
     rows.sort_by_key(|(stands, _)| *stands);

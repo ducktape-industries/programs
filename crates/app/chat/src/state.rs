@@ -44,6 +44,8 @@ const OWN: &[Table] = &[
     OPENED_NOTED.table(),
     crate::finding::BY_NAME.table(),
     crate::finding::NOTED.table(),
+    crate::finding::ARCHIVED_BY_NAME.table(),
+    crate::finding::ARCHIVED_NOTED.table(),
     crate::shown::SHOWN.table(),
     crate::shown::NOTED.table(),
     CHANNEL_META.table(),

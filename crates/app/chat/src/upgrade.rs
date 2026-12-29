@@ -3,7 +3,7 @@
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
-use crate::finding::{BY_NAME, NOTED};
+use crate::finding::{ARCHIVED_BY_NAME, ARCHIVED_NOTED, BY_NAME, NOTED};
 use crate::state::{JoinWalk, OPENED, OPENED_NOTED};
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest, shown, whose};
@@ -21,6 +21,8 @@ pub(crate) const ASKS: &[&str] = &[hierarchy_trait::NAME];
 const SEATING: &[&str] = &["joined-everyone", "unjoined-revoked", "unjoined-uninvolved"];
 
 const ROOMS_HANDED_ON: &str = "rooms handed to another owner";
+
+pub(crate) const NAME_ROWS_A_PAGE: usize = 100;
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new(
@@ -42,6 +44,12 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .refilling(&[BY_NAME.table()]),
+    Move::new("archived rooms by every part of their name", |ctx, _| {
+        let is_whole = crate::finding::note_archived_page(ctx, NAME_ROWS_A_PAGE)?;
+        Ok(moves::more(!is_whole))
+    })
+    .whole_at(ARCHIVED_NOTED.table(), |ctx| ARCHIVED_NOTED.begun(ctx))
+    .refilling(&[ARCHIVED_BY_NAME.table()]),
     Move::new(
         "mark of rooms by the words of their name let go",
         |ctx, after| Ok(moves::clear(ctx, &["by-name-noted"], after, 50)),

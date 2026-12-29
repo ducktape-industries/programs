@@ -84,10 +84,9 @@ fn a_link_into_a_room_leads_to_its_line_and_one_archived_or_of_two_others_leaves
     ];
     let reader = chat.env(signer(&ADA), None);
     let said = conformance::things::of::<crate::Chat>(&chat.store, reader, &paths);
-    let gone = Thing::named(vec!["team".into()], "#team").leaves_lists();
     let expected = [
         Some(line("general", "#general")),
-        Some(gone),
+        Some(line("team", "#team").leaves_lists()),
         Some(line("dm-1-2", "user2")),
         Some(Thing::named(vec!["dm-2-3".into()], "").leaves_lists()),
         None,
