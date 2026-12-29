@@ -27,7 +27,9 @@ pub struct Made {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    /// Told again, a resource's members are these.
+    /// Told again, a resource's members are these, and its program is asked anew whether it
+    /// is over, finished (`store::standings`) or put away (`store::things`): what is over is listed
+    /// nowhere until it is told of again as it goes on.
     Made(Vec<Made>) = 0,
     /// Each is gone, and all beneath its address.
     Ended(Vec<String>) = 1,

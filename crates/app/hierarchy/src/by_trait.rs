@@ -8,37 +8,46 @@ use crate::names::Kept;
 use crate::program::Hierarchy;
 use crate::{Child, Op, Parent, Registration};
 
-fn registering(made: Made) -> Op {
-    let Made {
-        address,
-        members,
-        under,
-        by,
-    } = made;
-    let under = under.map(Parent::Entry);
-    match (by, under) {
-        (Some(by), Some(parent)) => Op::RegisterMade {
+/// The ops that register these, in their order. Those that follow one another go in one, so their
+/// program is asked once how all of them stand.
+fn registering(made: Vec<Made>) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for made in made {
+        let Made {
             address,
+            members,
+            under,
             by,
-            parent,
-        },
-        (_, under) => Op::Register {
-            resources: vec![Registration {
+        } = made;
+        let under = under.map(Parent::Entry);
+        if let (Some(by), Some(parent)) = (by, under.clone()) {
+            ops.push(Op::RegisterMade {
                 address,
-                members,
-                under,
-            }],
-        },
+                by,
+                parent,
+            });
+            continue;
+        }
+        let registration = Registration {
+            address,
+            members,
+            under,
+        };
+        match ops.last_mut() {
+            Some(Op::Register { resources }) => resources.push(registration),
+            _ => ops.push(Op::Register {
+                resources: vec![registration],
+            }),
+        }
     }
+    ops
 }
 
 impl hierarchy_trait::Hierarchy for Hierarchy {
     fn made(ctx: &ExecCtx, made: Vec<Made>) -> Result<(), Error> {
         told_by_trait(ctx)?;
-        for made in made {
-            Hierarchy::execute(ctx, registering(made))?;
-        }
-        Ok(())
+        let mut ops = registering(made).into_iter();
+        ops.try_for_each(|op| Hierarchy::execute(ctx, op))
     }
 
     fn ended(ctx: &ExecCtx, addresses: Vec<String>) -> Result<(), Error> {

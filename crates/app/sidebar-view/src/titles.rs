@@ -23,11 +23,11 @@ pub(crate) type Id = (String, String);
 
 /// What the programs told last on this device of the entries of Workspace: the title of each, with
 /// nothing in it where nobody named the thing and none where its program says nothing of it, and which
-/// had left every list. Each goes by it until its program tells it here again.
+/// go by `Nothing`. Each goes by it until its program tells it here again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Known {
     titles: BTreeMap<Id, Option<String>>,
-    pub(crate) ended: BTreeSet<Id>,
+    nothing: BTreeSet<Id>,
 }
 
 /// What an entry goes by: a name, or `Nothing` where its program tells whoever asks that it left
@@ -141,6 +141,7 @@ impl Sidebar {
             Some(None) => self.title_by_its_label(program, item),
             None => match self.title_known(program, item) {
                 Some(title) => Called::By(worded(&title)),
+                None if self.is_known_as_nothing(program, item) => Called::Nothing,
                 None => self.title_by_its_label(program, item),
             },
         }
@@ -149,6 +150,11 @@ impl Sidebar {
     fn title_known(&self, program: &str, item: &str) -> Option<String> {
         let id = (program.to_owned(), item.to_owned());
         self.known.titles.get(&id).cloned().flatten()
+    }
+
+    fn is_known_as_nothing(&self, program: &str, item: &str) -> bool {
+        let id = (program.to_owned(), item.to_owned());
+        self.known.nothing.contains(&id)
     }
 
     fn title_by_its_label(&self, program: &str, item: &str) -> Called {
@@ -188,11 +194,11 @@ impl Sidebar {
         let titles = (entries.iter())
             .filter_map(|id| Some((id.clone(), told(id)?)))
             .collect();
-        let ended = (entries.iter())
-            .filter(|id| self.has_ended(&id.0, &id.1))
+        let nothing = (entries.iter())
+            .filter(|(program, item)| self.entry_title(program, item) == Called::Nothing)
             .cloned()
             .collect();
-        let known = Known { titles, ended };
+        let known = Known { titles, nothing };
         if known != *self.known {
             shape::keep_known(&cx.store(), &known);
             *self.known = known;

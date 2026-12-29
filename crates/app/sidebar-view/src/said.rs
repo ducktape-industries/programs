@@ -91,13 +91,8 @@ impl Sidebar {
     }
 
     pub(crate) fn has_ended(&self, program: &str, item: &str) -> bool {
-        match self.desk.rows.said_of(program, item) {
-            Some(said) => said.is_some_and(|thing| thing.leaves_lists),
-            None => {
-                let id = (program.to_owned(), item.to_owned());
-                self.known.ended.contains(&id)
-            }
-        }
+        let said = self.desk.rows.said_of(program, item).flatten();
+        said.is_some_and(|thing| thing.leaves_lists)
     }
 
     /// Whether its program answered that it does not find it by its name, though it lists it: a title

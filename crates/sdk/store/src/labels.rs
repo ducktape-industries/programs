@@ -83,7 +83,7 @@ pub fn asked_each(
     program: &str,
     paths: Vec<Vec<String>>,
 ) -> Result<Vec<(Vec<String>, String)>, Error> {
-    let said = crate::asked::each::<String>(ctx, program, ASKED, paths)?;
+    let said = crate::asked::each::<Labels>(ctx, program, ASKED, paths)?;
     let named = said.into_iter().flatten();
     Ok(named
         .filter_map(|(path, said)| Some((path, said?)))

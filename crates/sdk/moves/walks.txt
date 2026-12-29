@@ -15,7 +15,7 @@ attribution: notices
 attribution: changes by account let go
 blobs: claims by putter and blob
 blobs: walk of bundles by putter let go
-chat: rooms in the workspace
+chat: rooms in the workspace, told of again as one ends
 chat: rooms not archived
 chat: history handed to conversations
 chat: rooms by every part of their name
@@ -133,6 +133,7 @@ hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner
 hierarchy: folders by the words of their name
+hierarchy: what is over put away
 identity: accounts by name, runner and sort
 identity: accounts by every part of what they are called
 identity: mark of accounts by every part of their name let go
@@ -187,7 +188,7 @@ task: listed by status
 task: old link rows let go
 task: links heard, a place's talk by its role
 task: places no link names by its role left
-task: in the workspace
+task: in the workspace, told of again as one ends
 task: open tasks reported, newest first
 task: notices of posts withdrawn
 task: messages linked under names task keeps

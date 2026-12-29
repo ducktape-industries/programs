@@ -59,27 +59,39 @@ pub(crate) enum Row {
     Entry(String),
 }
 
-/// One level as hierarchy answered it, how many rows were asked for, and when each one filed there
-/// was last changed.
+/// One level as hierarchy answered it, how many rows were asked for, and what each entry sits under
+/// that hierarchy lists here in the place of one that is over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Rows {
     pub(crate) page: hierarchy_contract::PageResponse<Row>,
     pub(crate) asked: u32,
+    under_the_over: BTreeMap<String, Parent>,
 }
 
 impl Rows {
-    fn of(page: hierarchy_contract::PageResponse<Placed>, asked: u32) -> Rows {
+    fn of(level: &Parent, page: hierarchy_contract::PageResponse<Placed>, asked: u32) -> Rows {
+        let mut under_the_over = BTreeMap::new();
         let page = page.map(|placed| match placed {
             Placed::Folder(folder) => Row::Folder(folder),
-            Placed::Entry(entry) => Row::Entry(entry.address),
+            Placed::Entry(entry) => {
+                if entry.parent != *level {
+                    under_the_over.insert(entry.address.clone(), entry.parent);
+                }
+                Row::Entry(entry.address)
+            }
         });
-        Rows { page, asked }
+        Rows {
+            page,
+            asked,
+            under_the_over,
+        }
     }
 
     fn listed(page: hierarchy_contract::PageResponse<String>, asked: u32) -> Rows {
         Rows {
             page: page.map(Row::Entry),
             asked,
+            under_the_over: BTreeMap::new(),
         }
     }
 
@@ -146,10 +158,6 @@ impl Held {
         (self.holds.ready()).is_some_and(|holding| holding.contains(address))
     }
 
-    fn is_read_with_what_its_entries_hold(&self) -> bool {
-        (self.shown()).is_some_and(|rows| rows.entries().is_empty() | self.holds.ready().is_some())
-    }
-
     fn lists(&self) -> bool {
         self.shown().is_some_and(|rows| !rows.page.items.is_empty())
     }
@@ -205,7 +213,7 @@ impl Workspace {
     }
 
     pub(crate) fn is_read(&self) -> bool {
-        (self.levels.values()).all(Held::is_read_with_what_its_entries_hold)
+        (self.levels.values()).all(|level| level.shown().is_some())
     }
 
     pub(crate) fn begins(&mut self) -> u64 {
@@ -321,13 +329,13 @@ impl Sidebar {
             return;
         }
         let level = self.workspace.levels.get(holder);
-        let Some((level, rows)) = level.and_then(|level| Some((level, level.shown()?))) else {
+        let Some(rows) = level.and_then(Held::shown) else {
             return;
         };
         let let_go_here = (self.workspace.moved.iter()).filter(|moved| moved.into == *holder);
         for row in (rows.page.items.iter()).chain(let_go_here.map(|moved| &moved.row)) {
             let inner = as_holder(row);
-            if self.is_open_in(holder, &inner) | self.stands_by_what_it_holds(level, row) {
+            if self.is_open_in(holder, &inner) {
                 self.wanted_under(&inner, wanted);
             }
         }
@@ -342,17 +350,6 @@ impl Sidebar {
         let drawn_under = self.drawn_under();
         let level = drawn_under.get(child);
         level.is_some_and(|level| self.is_open_in(level, child))
-    }
-
-    fn stands_by_what_it_holds(&self, level: &Held, row: &Row) -> bool {
-        match row {
-            Row::Entry(address) => self.entry_has_ended(address) & self.holds(level, address),
-            Row::Folder(_) => false,
-        }
-    }
-
-    fn entry_has_ended(&self, address: &str) -> bool {
-        resource(address).is_some_and(|(program, item)| self.has_ended(&program, &item))
     }
 
     fn holds(&self, level: &Held, address: &str) -> bool {
@@ -550,13 +547,16 @@ impl Sidebar {
         };
         let (at, landed) = (holder.clone(), holder);
         match ask {
-            LevelAsk::Tree(ask) => cx.stand(
-                self,
-                move |view| &mut view.workspace.level(&at).rows,
-                ask,
-                move |page| Rows::of(page, limit),
-                move |view, cx| view.level_landed(&landed, cx),
-            ),
+            LevelAsk::Tree(ask) => {
+                let level = ask.parent.clone();
+                cx.stand(
+                    self,
+                    move |view| &mut view.workspace.level(&at).rows,
+                    ask,
+                    move |page| Rows::of(&level, page, limit),
+                    move |view, cx| view.level_landed(&landed, cx),
+                )
+            }
             LevelAsk::Direct(ask) => cx.stand(
                 self,
                 move |view| &mut view.workspace.level(&at).rows,
@@ -851,14 +851,14 @@ impl Sidebar {
         let Some((program, item)) = resource(address) else {
             return;
         };
-        if !self.is_drawn(level, address, drawn_under) {
+        let called = self.entry_title(&program, &item);
+        if called == Called::Nothing {
             return;
         }
-        let title = self.entry_title(&program, &item).name();
+        let title = called.name();
         let inner = Holder::Entry(address.to_owned());
         let holds = self.holds(level, address);
         let unfolded = holds & self.is_open_in(holder, &inner);
-        let ended = self.has_ended(&program, &item);
         lines.push((
             depth,
             Line::Filed {
@@ -869,39 +869,11 @@ impl Sidebar {
                 title,
                 holds,
                 unfolded,
-                ended,
             },
         ));
         if unfolded {
             self.held_lines(&inner, depth + 1, drawn_under, lines);
         }
-    }
-
-    fn is_drawn(&self, level: &Held, address: &str, drawn_under: &DrawnUnder) -> bool {
-        let Some((program, item)) = resource(address) else {
-            return false;
-        };
-        if self.entry_title(&program, &item) == Called::Nothing {
-            return false;
-        }
-        if !self.has_ended(&program, &item) {
-            return true;
-        }
-        let inner = Holder::Entry(address.to_owned());
-        self.holds(level, address) && self.may_draw_a_row_under(&inner, drawn_under)
-    }
-
-    fn may_draw_a_row_under(&self, holder: &Holder, drawn_under: &DrawnUnder) -> bool {
-        let level = self.workspace.levels.get(holder);
-        let Some((level, rows)) = level.and_then(|level| Some((level, level.shown()?))) else {
-            return true;
-        };
-        let drawn = self.rows_drawn_in(holder, rows, drawn_under);
-        let has_a_row = drawn.into_iter().any(|row| match row {
-            Row::Folder(_) => true,
-            Row::Entry(address) => self.is_drawn(level, address, drawn_under),
-        });
-        has_a_row | rows.page.next.is_some()
     }
 
     pub(crate) fn workspace_entries(&self) -> Vec<(String, String)> {
@@ -1009,11 +981,10 @@ impl Sidebar {
         let Landing::In(level, place) = landing else {
             return matches!(held, Holding::Resource(_));
         };
-        let in_the_tree = level.parent().is_some();
-        let next_to = match place {
-            Place::Before(sibling) | Place::After(sibling) => Some(sibling),
-            Place::First | Place::Last => None,
+        let Some((parent, _)) = self.filed_at(held, level, place) else {
+            return false;
         };
+        let next_to = beside(place);
         let next_to_itself = match (held, next_to) {
             (Holding::Resource(address), Some(Child::Entry(sibling))) => sibling == address,
             (Holding::Folder(folder), Some(Child::Folder(sibling))) => sibling == folder,
@@ -1025,8 +996,43 @@ impl Sidebar {
             Holding::Folder(folder) => (Holder::Folder(*folder), true),
         };
         let under_itself = holder_and_those_over_it(level, &self.drawn_under()).contains(&itself);
-        let a_folder_in_an_entry = a_folder & matches!(level, Holder::Entry(_));
-        in_the_tree & !next_to_itself & !under_itself & !a_folder_in_an_entry
+        let a_folder_in_an_entry = a_folder & matches!(parent, Parent::Entry(_));
+        !next_to_itself & !under_itself & !a_folder_in_an_entry
+    }
+
+    /// A place in a level, as hierarchy files it. A row listed there in the place of one that is over sits
+    /// under that one, so a place beside it is said by what stands on its other side, or by the end of
+    /// the level where nothing does. Only a place between two such rows is under the one that is over.
+    fn filed_at(&self, held: &Holding, level: &Holder, place: &Place) -> Option<(Parent, Place)> {
+        let parent = level.parent()?;
+        let rows = self.workspace.levels.get(level).and_then(Held::shown);
+        let over_it = |sibling: &Child| match sibling {
+            Child::Entry(address) => rows?.under_the_over.get(address),
+            Child::Folder(_) => None,
+        };
+        let Some((sibling, over)) =
+            beside(place).and_then(|sibling| Some((sibling, over_it(sibling)?)))
+        else {
+            return Some((parent, place.clone()));
+        };
+        let (mut others, is_all) = self.siblings(level, &self.drawn_under())?;
+        others.retain(|child| Some(child) != held.child().as_ref());
+        let at = others.iter().position(|child| child == sibling)?;
+        let is_before = matches!(place, Place::Before(_));
+        let (other_side, end) = match is_before {
+            true => (at.checked_sub(1), Some(Place::First)),
+            false => (Some(at + 1), is_all.then_some(Place::Last)),
+        };
+        let in_the_level = match other_side.and_then(|at| others.get(at)) {
+            None => end,
+            Some(other) if over_it(other).is_some() => None,
+            Some(other) if is_before => Some(Place::After(other.clone())),
+            Some(other) => Some(Place::Before(other.clone())),
+        };
+        Some(match in_the_level {
+            Some(place) => (parent, place),
+            None => (over.clone(), place.clone()),
+        })
     }
 
     /// What a level is drawn to hold, in order, and whether that is all of it.
@@ -1071,12 +1077,47 @@ impl Sidebar {
     }
 
     pub(crate) fn landed(&mut self, held: Holding, landing: Landing, cx: &mut Context<Self>) {
-        let stays_kept = self.is_kept(&held) & !self.leaves_kept(&held, &landing);
-        let Some(op) = landing_op(&held, &landing, stays_kept) else {
+        let Some(op) = self.landing_op(&held, &landing) else {
             return;
         };
         let moved = self.moves(&held, &landing);
         self.send(op, moved.map_or(SentFrom::Press, SentFrom::Line), cx);
+    }
+
+    fn landing_op(&self, held: &Holding, landing: &Landing) -> Option<hierarchy_contract::Op> {
+        let (level, place) = match (held, landing) {
+            (_, Landing::In(level, place)) => (level, place),
+            (Holding::Resource(address), Landing::Ungrouped) => {
+                let addresses = vec![address.clone()];
+                return Some(hierarchy_contract::Op::Unfile { addresses });
+            }
+            _ => return None,
+        };
+        let (parent, spot) = self.filed_at(held, level, place)?;
+        Some(match held {
+            Holding::Resource(address) => {
+                let stays_kept = self.is_kept(held) & !self.leaves_kept(held, landing);
+                let filings = vec![Filing {
+                    address: address.clone(),
+                    parent,
+                    spot,
+                }];
+                match stays_kept {
+                    true => hierarchy_contract::Op::FileKept { filings },
+                    false => hierarchy_contract::Op::File { filings },
+                }
+            }
+            Holding::Folder(folder) => hierarchy_contract::Op::MoveFolder {
+                folder: *folder,
+                parent: match parent {
+                    Parent::Top => None,
+                    Parent::Folder(into) => Some(into),
+                    Parent::Entry(_) => return None,
+                },
+                spot,
+            },
+            Holding::Row(_) | Holding::Group(_) => return None,
+        })
     }
 
     fn is_kept(&self, held: &Holding) -> bool {
@@ -1112,37 +1153,11 @@ fn may_go_again(sent: &Result<Submitted, Error>) -> bool {
     })
 }
 
-fn landing_op(
-    held: &Holding,
-    landing: &Landing,
-    stays_kept: bool,
-) -> Option<hierarchy_contract::Op> {
-    Some(match (held, landing) {
-        (Holding::Resource(address), Landing::Ungrouped) => hierarchy_contract::Op::Unfile {
-            addresses: vec![address.clone()],
-        },
-        (Holding::Resource(address), Landing::In(level, spot)) => {
-            let filings = vec![Filing {
-                address: address.clone(),
-                parent: level.parent()?,
-                spot: spot.clone(),
-            }];
-            match stays_kept {
-                true => hierarchy_contract::Op::FileKept { filings },
-                false => hierarchy_contract::Op::File { filings },
-            }
-        }
-        (Holding::Folder(folder), Landing::In(level, spot)) => hierarchy_contract::Op::MoveFolder {
-            folder: *folder,
-            parent: match level {
-                Holder::Top => None,
-                Holder::Folder(into) => Some(*into),
-                _ => return None,
-            },
-            spot: spot.clone(),
-        },
-        _ => return None,
-    })
+fn beside(place: &Place) -> Option<&Child> {
+    match place {
+        Place::Before(sibling) | Place::After(sibling) => Some(sibling),
+        Place::First | Place::Last => None,
+    }
 }
 
 fn holder_and_those_over_it(holder: &Holder, drawn_under: &DrawnUnder) -> Vec<Holder> {

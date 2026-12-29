@@ -2,8 +2,8 @@
 //! what ending a resource takes out and lets go, filing once a program registers all, the sweep
 //! of entries left by earlier removals, a program's rename, registering under a parent, and a move.
 use ::program::{Env, Error, MockHost, Origin, Program};
-use programs_contract::mock::Renamer;
 
+use crate::tests::{host, renamed};
 use crate::*;
 
 const TECH: u64 = 21;
@@ -22,22 +22,6 @@ fn env() -> Env {
         height: 77,
         ..MockHost::env(PROGRAM)
     }
-}
-
-fn host() -> MockHost {
-    let host = MockHost::default();
-    renamed(&host, &[]);
-    host
-}
-
-fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
-    let renamer = MockHost::default();
-    host.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
-    let renames = renames
-        .iter()
-        .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
-        .collect();
-    Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
 }
 
 fn by_program(host: &MockHost, program: &str, op: Op) -> Result<(), Error> {

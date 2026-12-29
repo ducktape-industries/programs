@@ -23,9 +23,10 @@ const SEATING: &[&str] = &["joined-everyone", "unjoined-revoked", "unjoined-unin
 const ROOMS_HANDED_ON: &str = "rooms handed to another owner";
 
 pub(crate) const MOVES: &[Move] = &[
-    Move::new("rooms in the workspace", |ctx, after| {
-        register_existing_page(ctx, page(after, 50))
-    }),
+    Move::new(
+        "rooms in the workspace, told of again as one ends",
+        |ctx, after| register_existing_page(ctx, page(after, 50)),
+    ),
     Move::new("rooms not archived", |ctx, _| {
         Ok(moves::more(crate::opened::note_page(ctx, 100)?))
     })

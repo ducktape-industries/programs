@@ -11,6 +11,7 @@ activity: frames by program under first ids: it moved the places listed under a 
 attribution: relations by account: it filled live/, which nothing reads since standing notices answer it: the walk "changes by account let go" clears live/, however far it was filled
 blobs: bundles by putter: the walk "claims by putter and blob" reads every bundle from the first and fills p/ too
 chat: rooms by name: it filled by-name/, which the walk "rooms by every part of their name" clears and fills again from the first room, however far it was filled
+chat: rooms in the workspace: it moved no row: it told the hierarchy role of every room, and the walk "rooms in the workspace, told of again as one ends" tells it of each one again from the first
 conversations: place watches let go: it cleared place-watcher/, whose rows are read again: each program that watches there is told until it says to stop (DropWatches), so none misses an event between two updates
 conversations: post watches let go: it cleared post-watcher/, whose rows are read again: each program that watches there is told until it says to stop (DropWatches), so none misses an event between two updates
 files: watches let go: it cleared watchers/, whose rows are read again: each program that watches there is told until it says to stop (DropWatch), so none misses an event between two updates
@@ -29,6 +30,7 @@ scheduler: entries by program named: it filled named/, which nobody asks since a
 release: held for each other, judged again: it moved no row: it had the releases held here judged again, which the walk "what waits, judged by the code that runs" does as each new code of release lands
 secrets: asks as choices: it asked each waiting ask as a choice and listed it in c/: the walk "asks taken away" takes every ask away, with its choice or its notice, however far this one came
 secrets: open asks apart: it listed the open asks in open/, which the walk "what asks were kept by let go" clears, however far it was filled
+task: in the workspace: it moved no row: it told the hierarchy role of every task, and the walk "in the workspace, told of again as one ends" tells it of each one again from the first
 task: links heard: the walk "links heard, a place's talk by its role" begins from the start and hears every link of an open task
 task: messages linked: the walk "messages linked under names task keeps" begins from the start, runs the same page and takes out the row a link was kept at before
 task: open tasks reported: the walk "open tasks reported, newest first" begins from the start and reports every open task not reported yet

@@ -244,7 +244,7 @@ pub(crate) fn set_archived(ctx: &ExecCtx, id: &str, archived: bool) -> Result<()
     channel.archived = archived;
     keep(ctx, &channel)?;
     crate::discussed::retell(ctx, id);
-    Ok(())
+    crate::workspace::made(ctx, id)
 }
 
 pub(crate) fn set_post_policy(

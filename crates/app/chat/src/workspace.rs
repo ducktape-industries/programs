@@ -1,6 +1,6 @@
 //! What chat tells the program filling the hierarchy role: each room made is registered, for
-//! everyone or, a direct room, for its two seats alone, and the rooms made before are registered a
-//! page at a time.
+//! everyone or, a direct room, for its two seats alone, told of again as it is archived or opened
+//! again, and the rooms made before are registered a page at a time.
 use ::program::{Error, ExecCtx, QueryCtx};
 use hierarchy_trait::Made;
 

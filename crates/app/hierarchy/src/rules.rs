@@ -11,16 +11,17 @@ use crate::brought_back::placed_anew;
 use crate::finding;
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::levels;
+use crate::listed::in_level;
 use crate::names::shown;
 use crate::order::between;
-use crate::registered::{moved_rest, unplaceable};
+use crate::registered::{moved_rest, settle_ungrouped, unplaceable};
 use crate::state::{
-    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_BY, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER,
-    REGISTERED, UNGROUPED, beneath,
+    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_BY, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER, OVER,
+    UNGROUPED, beneath,
 };
 use crate::{
-    Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent, Placed, Shown, Spot,
-    Stamp, Step,
+    Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent, Placed, Shown, Sits,
+    Spot, Stamp, Step,
 };
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -123,7 +124,7 @@ fn sits_at(ctx: &QueryCtx, child: &Child) -> Result<Option<(Parent, Vec<u8>)>, E
     })
 }
 
-fn said_from(ctx: &QueryCtx, parent: &Parent, child: &Child) -> Result<String, Error> {
+pub(crate) fn said_from(ctx: &QueryCtx, parent: &Parent, child: &Child) -> Result<String, Error> {
     let folder = match child {
         Child::Folder(folder) => *folder,
         Child::Entry(address) => return shown(ctx, address.clone()),
@@ -214,13 +215,12 @@ pub(crate) fn position_again(ctx: &QueryCtx, was: &Entry) -> Result<Vec<u8>, Err
 
 fn place(ctx: &ExecCtx, parent: &Parent, spot: &Spot, child: &Child) -> Result<Vec<u8>, Error> {
     let position = position(ctx, parent, spot)?;
-    levels::insert(ctx, &(holder(parent)?, position.clone(), child.clone()));
+    levels::insert(ctx, &(holder(parent)?, position.clone(), child.clone()))?;
     Ok(position)
 }
 
 fn lift(ctx: &ExecCtx, parent: &Parent, position: &[u8], child: &Child) -> Result<(), Error> {
-    levels::remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()));
-    Ok(())
+    levels::remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()))
 }
 
 fn folder_holds(ctx: &QueryCtx, folder: FolderId, inside: Option<FolderId>) -> Result<bool, Error> {
@@ -442,12 +442,11 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     let kept = keeper(ctx, &Parent::Folder(folder))?;
     writes_in(ctx, by, kept)?;
     let held_by_it = Holder::Folder(folder);
-    let in_order = ORDER.prefix_of(&held_by_it);
-    let holds_anything = first_key(ctx, &held_by_it, in_order)?.is_some();
-    let would_show_what_it_holds = kept.is_some() && holds_anything;
-    if would_show_what_it_holds {
+    let held = levels::first_held(ctx, &held_by_it)?;
+    if let Some(would_be_shown) = held.filter(|_| kept.is_some()) {
+        let held = said_from(ctx, &Parent::Folder(folder), &would_be_shown)?;
         return Err(wrong_state(format!(
-            "\"{}\" sits in a Personal Workspace and still holds something: move or delete that first, so nothing in it is shown to others",
+            "\"{}\" sits in a Personal Workspace and still holds {held}: move or delete that first, though it may be over and not listed, so nothing in it is shown to others",
             row.name
         )));
     }
@@ -580,7 +579,7 @@ pub(crate) fn seat(
         position: position()?,
         changed,
     };
-    levels::insert(ctx, &(holder(parent)?, row.position.clone(), child));
+    levels::insert(ctx, &(holder(parent)?, row.position.clone(), child))?;
     ENTRIES.put(ctx, &key, &row);
     ENDED_KEPT.remove(ctx, &key);
     UNGROUPED.remove(ctx, &key);
@@ -669,11 +668,7 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
     }
     lift(ctx, &was.parent, &was.position, &child)?;
     ENTRIES.remove(ctx, &key);
-    let registered_for_everyone =
-        (REGISTERED.get(ctx, &key)?).is_some_and(|row| row.members.is_empty());
-    if registered_for_everyone {
-        UNGROUPED.insert(ctx, &key);
-    }
+    settle_ungrouped(ctx, &key)?;
     let crosses = kept(ctx, &child)? != kept_before;
     if crosses {
         tell(ctx, filed)?;
@@ -772,7 +767,7 @@ pub(crate) fn move_entries(
             row.position.clone(),
             Child::Entry(now.clone()),
         );
-        levels::insert(ctx, &in_order);
+        levels::insert(ctx, &in_order)?;
         ENTRIES.remove(ctx, &before);
         begins_again(ctx, &after, &now)?;
         let row = Entry {
@@ -799,9 +794,9 @@ pub(crate) fn move_entries(
         let Some(holder_now) = address::spelled(program, &rest) else {
             continue;
         };
-        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
+        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()))?;
         let moved_holder = Holder::Entry(program.to_owned(), rest);
-        levels::insert(ctx, &(moved_holder, position.clone(), child.clone()));
+        levels::insert(ctx, &(moved_holder, position.clone(), child.clone()))?;
         let Child::Entry(held) = child else {
             continue;
         };
@@ -835,11 +830,8 @@ fn placed(ctx: &QueryCtx, child: Child) -> Result<Placed, Error> {
     }
 }
 
-pub(crate) fn level(
-    ctx: &QueryCtx,
-    parent: &Parent,
-    page: &PageRequest,
-) -> Result<PageResponse<Placed>, Error> {
+/// Whoever reads a level, and what it sits under as the rows name it.
+fn reading<'a>(ctx: &'a QueryCtx, parent: &Parent) -> Result<(Reader<'a>, Holder), Error> {
     if let Parent::Folder(folder) = parent {
         stored_folder(ctx, *folder)?;
     }
@@ -849,23 +841,47 @@ pub(crate) fn level(
             "what sits in a Personal Workspace is read by its owner alone",
         ));
     }
-    let held_by = holder(parent)?;
+    Ok((reader, holder(parent)?))
+}
+
+pub(crate) fn level(
+    ctx: &QueryCtx,
+    parent: &Parent,
+    page: &PageRequest,
+) -> Result<PageResponse<Placed>, Error> {
+    let (reader, held_by) = reading(ctx, parent)?;
+    in_level(&reader, &held_by, page)?.try_map(|child| placed(ctx, child))
+}
+
+pub(crate) fn whole_level(
+    ctx: &QueryCtx,
+    parent: &Parent,
+    page: &PageRequest,
+) -> Result<PageResponse<Sits>, Error> {
+    let (reader, held_by) = reading(ctx, parent)?;
     let listing = page.listing(ctx, ORDER.key(&held_by))?;
     let in_order = listing.scan_ahead(&ORDER.key(&held_by));
     let held = levels::scan(ctx, in_order, LEVELS.prefix_of(&held_by))?;
     let mut rows = listing.reply(held.into_iter().map(|row| (ORDER.key(&row), row)));
-    let mut shown = Vec::new();
+    let mut read = Vec::new();
     for row in rows.items {
         let kept_for = match &row.2 {
             Child::Folder(folder) => KEPT_FOLDERS.get(ctx, folder)?,
             Child::Entry(_) => None,
         };
         if reader.sees(kept_for)? {
-            shown.push(row);
+            read.push(row);
         }
     }
-    rows.items = shown;
-    rows.try_map(|(_, _, child)| placed(ctx, child))
+    rows.items = read;
+    rows.try_map(|(_, _, child)| {
+        let is_over = match &child {
+            Child::Folder(_) => false,
+            Child::Entry(filed) => OVER.has(ctx, &address::read(filed)?.key()),
+        };
+        let placed = placed(ctx, child)?;
+        Ok(Sits { placed, is_over })
+    })
 }
 
 pub(crate) fn filed_under(ctx: &QueryCtx, filed: &str) -> Result<Option<Parent>, Error> {
@@ -935,18 +951,18 @@ pub(crate) fn trails(ctx: &QueryCtx, addresses: &[String]) -> Result<Trails, Err
     addresses.iter().map(shown).collect()
 }
 
-pub(crate) fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
-    let Ok(held) = holder(&Parent::Entry(address.to_owned())) else {
-        return Ok(false);
-    };
-    Ok(first_key(ctx, &held, ORDER.prefix_of(&held))?.is_some())
+fn holds_what_goes_on(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
+    match holder(&Parent::Entry(address.to_owned())) {
+        Ok(held) => levels::holds_what_goes_on(ctx, &held),
+        Err(_) => Ok(false),
+    }
 }
 
 pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(String, bool)>, Error> {
     let reader = Reader::of(ctx);
     let shown = |held: &String| {
         let holds = match reader.sees_child(&Child::Entry(held.clone()))? {
-            true => holds_entries(ctx, held)?,
+            true => holds_what_goes_on(ctx, held)?,
             false => false,
         };
         Ok((held.clone(), holds))

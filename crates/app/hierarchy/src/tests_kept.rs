@@ -59,6 +59,7 @@ pub(crate) fn host() -> MockHost {
     let renamer = MockHost::default();
     host.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
     Renamer::execute(&renamer.exec(MockHost::env("programs")), Vec::new()).unwrap();
+    crate::tests::all_are_quiet(&host);
     host.identity(Roster {
         keys: BTreeMap::from([(key(ORTHORY), ORTHORY), (key(TECH), TECH)]),
         profiles: BTreeMap::new(),

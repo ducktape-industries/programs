@@ -53,9 +53,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("places no link names by its role left", |ctx, after| {
         leave_a_page_no_link_names(ctx, &page(after))
     }),
-    Move::new("in the workspace", |ctx, after| {
-        register_a_page(ctx, &page(after))
-    }),
+    Move::new(
+        "in the workspace, told of again as one ends",
+        |ctx, after| register_a_page(ctx, &page(after)),
+    ),
     Move::new("open tasks reported, newest first", |ctx, after| {
         let from = moves::cursor(after)?;
         let next = report_a_page(ctx, from, None)?;

@@ -181,8 +181,8 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
 
     let pages = Network::of(&held.cx, &["pages"], &[]);
     let harbor = thing("701", "The harbor");
-    let gone = |page: &str, title: &str| thing(page, title).leaves_lists();
-    let said = vec![harbor.clone(), thing("702", "Tides"), gone("703", "")];
+    let gone = |page: &str| thing(page, "").leaves_lists();
+    let said = vec![harbor.clone(), thing("702", "Tides"), gone("703")];
     pages.says("pages", said);
     held.cx.run_until_parked();
     assert_eq!(drawn(&held), 2, "one that is not the reader's is not drawn");
@@ -197,8 +197,8 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
     assert_eq!(ids, 0, "{findable:?}");
     assert!(!says_an_id(&held), "{:?}", held.cx.texts());
 
-    for (tides, left) in [(gone("702", "Tides"), 1), (thing("702", "Tides"), 2)] {
-        pages.says("pages", vec![harbor.clone(), tides, gone("703", "")]);
+    for (tides, left) in [(gone("702"), 1), (thing("702", "Tides"), 2)] {
+        pages.says("pages", vec![harbor.clone(), tides, gone("703")]);
         held.cx.run_until_parked();
         assert_eq!(
             drawn(&held),
@@ -365,40 +365,6 @@ fn a_sidebar_that_starts_again_draws_each_row_at_once_as_its_program_told_it_las
 }
 
 #[test]
-fn a_name_kept_for_what_is_under_an_archived_row_outlasts_a_start_not_yet_told_what_it_holds() {
-    let under = Parent::Entry("chat/qa".to_owned());
-    let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/qa", Parent::Top));
-    tree.put(under.clone(), filed("chat/closed", under));
-    let cx = TestAppContext::new();
-    workspace_host(&cx, &tree);
-    let network = Network::of(&cx, &["chat"], &[]);
-    let archived = thing("qa", "#qa").leaves_lists();
-    network.says("chat", vec![archived, thing("closed", "#closed")]);
-    let first = started(cx, false);
-    let both = [
-        ("chat/closed", "#closed".to_owned()),
-        ("chat/qa", "#qa".to_owned()),
-    ];
-    assert_eq!(rooms_called(&first), both[1..]);
-
-    let cx = on_the_same_device(&first, &tree);
-    let answering = tree.clone();
-    (cx.host()).handle_or_hold::<Asked<Hierarchy>>(move |asked| match asked {
-        hierarchy::Query::Holds { .. } => None,
-        asked => Some(Ok(answering.answer(asked))),
-    });
-    let mut again = started(cx, false);
-    assert!(rooms_called(&again).is_empty());
-    shared(&again, &tree);
-    again.host().answer_held::<Asked<Hierarchy>>();
-    again.run_until_parked();
-    again.simulate_click("filed-chat/qa-folds");
-    again.run_until_parked();
-    assert_eq!(rooms_called(&again), both, "before its program is heard");
-}
-
-#[test]
 fn a_program_that_refuses_to_say_takes_back_nothing_it_said_before() {
     for touch in [false, true] {
         let tree = rooms_over_a_folder();
@@ -454,7 +420,7 @@ fn a_thing_its_program_says_nothing_of_goes_by_its_links_label_until_code_that_d
     assert_eq!(rooms_called(&cx), labelled);
 
     let network = Network::of(&cx, &["chat"], &[]);
-    let gone = thing("closed", "#closed").leaves_lists();
+    let gone = thing("closed", "").leaves_lists();
     let said = vec![thing("founders", "#start"), gone, thing("qa", "#qa")];
     network.says("chat", said);
     cx.run_until_parked();

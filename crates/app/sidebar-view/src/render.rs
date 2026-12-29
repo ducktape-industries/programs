@@ -624,18 +624,13 @@ impl Sidebar {
                 drawn.child(resources::more(id, depth, page, ladder, theme, near));
                 continue;
             }
-            let archived = matches!(&line, Line::Filed { ended: true, .. });
-            let mut wears = match &line {
+            let wears = match &line {
                 Line::Filed { program, item, .. } | Line::Entry { program, item, .. } => {
                     self.wears(front.as_deref(), program, item)
                 }
                 _ => Wears::default(),
             };
-            wears.unread &= !archived;
             let of = match &line {
-                Line::Filed { program, item, .. } if archived => {
-                    Some(format!("{}, {}", self.is_of(program, item), say!(archived)))
-                }
                 Line::Filed { program, item, .. } => Some(self.is_of(program, item)),
                 _ => None,
             };

@@ -4,11 +4,13 @@
 use borsh::BorshSerialize;
 use identity_contract::mock::answer_identity;
 use ownership::Party;
-use program::{MockChain, Origin, Roles, code};
+use program::{Blob, BlobId, MockChain, Origin, Roles, code, interface_code};
 
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
 const BO_ACCOUNT: u64 = 2;
+/// The code a chain with no roster names for every program on it.
+const EVERYONES: BlobId = BlobId::Sha256([0; 32]);
 
 fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
@@ -81,6 +83,12 @@ fn is_bos_alone<O: BorshSerialize>(chain: &MockChain, program: &str, op: &O) {
 #[test]
 fn a_room_handed_over_is_its_new_owners_to_change() {
     let chain = founded();
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<chat::Chat>(),
+    };
+    let rooms = chain.host(chat::PROGRAM);
+    rooms.borrow_mut().blobs.insert(EVERYONES, code);
     let run = |key, op: &chat::Op| chain.submit(signed(key), chat::PROGRAM, op).unwrap();
     chain.init(chat::PROGRAM, &()).unwrap();
     let general = || "general".to_owned();

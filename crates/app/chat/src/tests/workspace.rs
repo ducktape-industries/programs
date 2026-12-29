@@ -1,6 +1,7 @@
 //! What chat tells the program filling the hierarchy role: a room registered for everyone, a direct
-//! room for its two seats alone, the rooms made before registered a page at a time, and chat landing
-//! beside that program telling it from the block after.
+//! room for its two seats alone, one told of again as it is archived or opened again, the rooms made
+//! before registered a page at a time, and chat landing beside that program telling it from the block
+//! after.
 use ::program::{Env, ExecCtx};
 
 use super::*;
@@ -66,6 +67,22 @@ fn a_room_is_registered_for_everyone_and_a_direct_room_for_its_two_seats_alone()
             registered(&[(dm.as_str(), &[1, 2])])
         ]
     );
+}
+
+#[test]
+fn a_room_is_told_of_again_as_it_is_archived_and_as_it_is_opened_again() {
+    let mut chat = Chat::default();
+    chat.ok(&ADA, create("design", PostPolicy::Open));
+    chat.store.take_emitted();
+    for archived in [true, false] {
+        let ctx = chat.beside_a_workspace(&ADA);
+        let archive = Op::SetChannelArchived {
+            channel_id: "design".into(),
+            archived,
+        };
+        crate::Chat::execute(&ctx, archive).unwrap();
+        assert_eq!(chat.told_the_workspace(), [registered(&[("design", &[])])]);
+    }
 }
 
 #[test]

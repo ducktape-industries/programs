@@ -1,18 +1,23 @@
 //! What each program says of its own resources: it registers each one it makes, naming the accounts
 //! a resource is for alone, carries each one it moves and ends each one it removes. Ungrouped is what
-//! is registered for everyone and filed nowhere; an ended resource leaves the hierarchy.
+//! is registered for everyone and filed nowhere; an ended resource leaves the hierarchy, and one that is
+//! over is put away in it (`over.rs`).
+use std::collections::BTreeMap;
+
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 
 use crate::address::{self, Address};
 use crate::brought_back::{carry_places, note_as_it_ends};
-use crate::keep::{begins_again, kept};
+use crate::keep::{Reader, begins_again, kept};
 use crate::levels;
+use crate::listed::in_ungrouped;
 use crate::names::{NAMES, shown};
+use crate::over;
 use crate::rules::{
     file_as_it_is_made, file_where_it_may, filed_under, holder, move_entries, take_out,
 };
 use crate::state::{
-    ENDED_KEPT, ENTRIES, LAST_REGISTERED, PERSONAL, REGISTERED, REGISTERS, UNGROUPED, beneath,
+    ENDED_KEPT, ENTRIES, LAST_REGISTERED, OVER, PERSONAL, REGISTERED, REGISTERS, UNGROUPED, beneath,
 };
 use crate::{Child, Filing, PageRequest, PageResponse, Parent, Registered, Registration, Spot};
 
@@ -36,15 +41,34 @@ fn forget(ctx: &ExecCtx, key: &(String, String), address: &str) -> Result<(), Er
     let Some(was) = REGISTERED.get(ctx, key)? else {
         return Ok(());
     };
+    over::let_go(ctx, key)?;
     REGISTERED.remove(ctx, key);
-    UNGROUPED.remove(ctx, key);
+    settle_ungrouped(ctx, key)?;
     for member in was.members {
         PERSONAL.remove(ctx, &personal_row(member, was.number, address));
     }
     Ok(())
 }
 
+/// Ungrouped lists what is registered for everyone, is filed nowhere and shows something: itself, or
+/// what still goes on under it once it is over.
+pub(crate) fn settle_ungrouped(ctx: &ExecCtx, key: &(String, String)) -> Result<(), Error> {
+    let is_everyones = (REGISTERED.get(ctx, key)?).is_some_and(|row| row.members.is_empty());
+    let address = address::spelled(&key.0, &key.1).filter(|_| is_everyones);
+    let is_listed = match address {
+        Some(address) => filed_under(ctx, &address)?.is_none() && levels::shows(ctx, key)?,
+        None => false,
+    };
+    match (UNGROUPED.has(ctx, key), is_listed) {
+        (false, true) => UNGROUPED.insert(ctx, key),
+        (true, false) => UNGROUPED.remove(ctx, key),
+        (true, true) | (false, false) => {}
+    }
+    Ok(())
+}
+
 pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), Error> {
+    let mut told = BTreeMap::<String, Vec<(String, String)>>::new();
     for registration in resources {
         let address = &registration.address;
         let key = of_its_program(ctx, address)?.key();
@@ -57,8 +81,9 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
         if !stands {
             write_registration(ctx, &key, address, members)?;
         }
-        let unfiled = UNGROUPED.has(ctx, &key);
-        if let (true, Some(parent)) = (unfiled, &registration.under) {
+        let is_everyones = registration.members.is_empty();
+        let may_be_filed = is_everyones && filed_under(ctx, address)?.is_none();
+        if let (true, Some(parent)) = (may_be_filed, &registration.under) {
             let filing = Filing {
                 address: address.clone(),
                 parent: parent.clone(),
@@ -66,6 +91,10 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
             };
             file_where_it_may(ctx, &filing)?;
         }
+        told.entry(key.0.clone()).or_default().push(key);
+    }
+    for (program, things) in told {
+        over::ask(ctx, &program, things)?;
     }
     Ok(())
 }
@@ -82,14 +111,11 @@ fn write_registration(
     for member in &members {
         PERSONAL.insert(ctx, &personal_row(*member, number, address));
     }
-    let for_everyone = members.is_empty();
-    match for_everyone {
-        true if filed_under(ctx, address)?.is_none() => UNGROUPED.insert(ctx, key),
-        true => {}
-        false => take_out(ctx, address)?,
+    if !members.is_empty() {
+        take_out(ctx, address)?;
     }
     REGISTERED.put(ctx, key, &Registered { members, number });
-    Ok(())
+    settle_ungrouped(ctx, key)
 }
 
 pub(crate) fn register_again(
@@ -97,7 +123,8 @@ pub(crate) fn register_again(
     key: &(String, String),
     address: &str,
 ) -> Result<(), Error> {
-    write_registration(ctx, key, address, Vec::new())
+    write_registration(ctx, key, address, Vec::new())?;
+    over::ask(ctx, &key.0, vec![key.clone()])
 }
 
 pub(crate) fn register_made(
@@ -222,6 +249,7 @@ pub(crate) fn moved(ctx: &ExecCtx, moves: &[(String, String)]) -> Result<(), Err
             continue;
         }
         end_at(ctx, &now, to)?;
+        over::carry(ctx, &was.program, &was.rest, &now.rest)?;
         move_entries(ctx, &was.program, &was.rest, &now.rest)?;
         move_registrations(ctx, &was.program, &was.rest, &now.rest)?;
         carry_places(ctx, &was.program, &was.rest, &now.rest)?;
@@ -304,17 +332,16 @@ pub(crate) fn ungrouped(
     program: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<String>, Error> {
-    UNGROUPED
-        .range_of(ctx, &program.to_owned(), page)?
-        .try_map(|(program, rest)| {
-            address::spelled(&program, &rest)
-                .ok_or_else(|| invalid(format!("{program} spells no address for {rest}")))
-        })
+    let listed = in_ungrouped(&Reader::of(ctx), program, page)?;
+    Ok(listed.filter_map(|child| match child {
+        Child::Entry(address) => Some(address),
+        Child::Folder(_) => None,
+    }))
 }
 
 pub(crate) fn are_ungrouped(ctx: &QueryCtx, addresses: &[String]) -> Vec<bool> {
-    let is_ungrouped =
-        |address: &String| address::read(address).is_ok_and(|at| UNGROUPED.has(ctx, &at.key()));
+    let is_listed = |at: Address| UNGROUPED.has(ctx, &at.key()) & !OVER.has(ctx, &at.key());
+    let is_ungrouped = |address: &String| address::read(address).is_ok_and(is_listed);
     addresses.iter().map(is_ungrouped).collect()
 }
 

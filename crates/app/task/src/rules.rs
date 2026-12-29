@@ -8,7 +8,7 @@ use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{follow, retell, tell, wake};
-use crate::filed::{Made, made_in, register_opened};
+use crate::filed::{Made, made_in, register_opened, tell_again};
 use crate::heard::{
     announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
     is_asked_of_another, is_its_own_talk, own_address, unhear_link,
@@ -345,10 +345,12 @@ pub(crate) fn set_status_at(
         (false, true) => {
             tell(ctx, &task, at, &what, None)?;
             turn_posting(ctx, &task, false)?;
+            tell_again(ctx, id)?;
         }
         (true, false) => {
             turn_posting(ctx, &task, true)?;
             tell(ctx, &task, at, &what, task.owner)?;
+            tell_again(ctx, id)?;
         }
         (true, true) => {}
     }

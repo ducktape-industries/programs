@@ -248,3 +248,10 @@ pub(crate) fn links_found() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub(crate) fn whole_level() -> Query {
+    Query::WholeLevel {
+        parent: Parent::Folder(4),
+        page: PageRequest::first(50),
+    }
+}

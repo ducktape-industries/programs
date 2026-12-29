@@ -11,8 +11,9 @@ use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
 
 use crate::address;
 use crate::brought_back::begins_anew;
+use crate::levels::first_held;
 use crate::names::{NAMES, shown};
-use crate::rules::{filed_under, holds_entries, under};
+use crate::rules::{filed_under, holder, said_from, under};
 use crate::state::{ENDED, ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS, TELL_BY_TRAIT};
 use crate::{Child, Filing, Hooks, Op, Parent, Spot};
 
@@ -92,7 +93,7 @@ pub(crate) fn writes_in(
 }
 
 pub(crate) struct Reader<'a> {
-    ctx: &'a QueryCtx,
+    pub(crate) ctx: &'a QueryCtx,
     reading: OnceCell<Reading>,
 }
 
@@ -191,10 +192,12 @@ fn crossing(
     address: &str,
     into: Option<(AccountNumber, &Parent)>,
 ) -> Result<(), Error> {
-    if holds_entries(ctx, address)? {
+    let it = Parent::Entry(address.to_owned());
+    if let Some(held) = first_held(ctx, &holder(&it)?)? {
+        let held = said_from(ctx, &it, &held)?;
         let address = shown(ctx, address.to_owned())?;
         return Err(wrong_state(format!(
-            "{address} holds entries: only an entry holding none goes into or out of a Personal Workspace"
+            "{address} holds {held}: only an entry holding none, not even one that is over, goes into or out of a Personal Workspace"
         )));
     }
     match into {

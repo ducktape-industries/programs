@@ -28,7 +28,6 @@ use store::things::Thing;
 
 mod apart;
 mod apps;
-mod archived;
 mod asking;
 mod begins;
 mod by_hand;
@@ -44,6 +43,7 @@ mod letters;
 mod names;
 mod network;
 mod new_code;
+mod over;
 mod phone;
 mod previews;
 mod pulling;
@@ -2035,6 +2035,7 @@ pub(crate) struct Tree {
     ungrouped: std::cell::RefCell<Vec<String>>,
     personal: std::cell::RefCell<Vec<String>>,
     kept: std::cell::RefCell<std::collections::BTreeSet<u64>>,
+    over: std::cell::RefCell<std::collections::BTreeSet<String>>,
 }
 
 impl Tree {
@@ -2052,6 +2053,44 @@ impl Tree {
         rows.retain(elsewhere);
         rows.push((parent.clone(), filed(address, parent)));
         self.height.set(self.height.get() + 1);
+    }
+
+    /// From now on these are over, and nothing else is.
+    fn ends(&self, over: &[&str]) {
+        let over = over.iter().map(|address| (*address).to_owned()).collect();
+        self.over.replace(over);
+        self.height.set(self.height.get() + 1);
+    }
+
+    /// What hierarchy lists under `parent`: in the place of what is over, what goes on under it.
+    fn listed_under(&self, rows: &[(Parent, Placed)], parent: &Parent) -> Vec<Placed> {
+        let here = rows.iter().filter(|(under, _)| under == parent);
+        here.flat_map(|(_, placed)| match placed {
+            Placed::Entry(entry) if self.over.borrow().contains(&entry.address) => {
+                self.listed_under(rows, &Parent::Entry(entry.address.clone()))
+            }
+            goes_on => vec![goes_on.clone()],
+        })
+        .collect()
+    }
+
+    fn listed_ungrouped(&self, rows: &[(Parent, Placed)], program: &str) -> Vec<String> {
+        let ungrouped = self.ungrouped.borrow();
+        let of_program = (ungrouped.iter()).filter(|address| {
+            crate::workspace::resource(address).is_some_and(|(of, _)| of == program)
+        });
+        let listed = of_program.flat_map(|address| match self.over.borrow().contains(address) {
+            true => (self
+                .listed_under(rows, &Parent::Entry(address.clone()))
+                .into_iter())
+            .filter_map(|placed| match placed {
+                Placed::Entry(entry) => Some(entry.address),
+                Placed::Folder(_) => None,
+            })
+            .collect(),
+            false => vec![address.clone()],
+        });
+        listed.collect()
     }
 
     fn hold(&self, question: Question) {
@@ -2096,7 +2135,8 @@ impl Tree {
             | hierarchy::Query::Personal { .. }
             | hierarchy::Query::IsUngrouped { .. }
             | hierarchy::Query::Kept { .. }
-            | hierarchy::Query::LinksFound(_) => None,
+            | hierarchy::Query::LinksFound(_)
+            | hierarchy::Query::WholeLevel { .. } => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -2108,10 +2148,7 @@ impl Tree {
         let answered_then = |address: &String| shot.is_none_or(|shot| shot.asked.contains(address));
         match asked {
             hierarchy::Query::Level { parent, page } => {
-                let mut items: Vec<Placed> = (rows.iter())
-                    .filter(|(under, _)| *under == parent)
-                    .map(|(_, placed)| placed.clone())
-                    .collect();
+                let mut items = self.listed_under(rows, &parent);
                 let limit = page.limit.map_or(usize::MAX, |limit| limit as usize);
                 let next = (items.len() > limit).then(Vec::new);
                 items.truncate(limit);
@@ -2143,9 +2180,8 @@ impl Tree {
                 (addresses.into_iter())
                     .filter(answered_then)
                     .map(|address| {
-                        let holds = (rows.iter())
-                            .any(|(under, _)| *under == Parent::Entry(address.clone()));
-                        (address, holds)
+                        let listed = self.listed_under(rows, &Parent::Entry(address.clone()));
+                        (address, !listed.is_empty())
                     })
                     .collect(),
             ),
@@ -2158,13 +2194,8 @@ impl Tree {
                     .collect(),
             ),
             hierarchy::Query::Ungrouped { program, .. } => {
-                let of_program = (self.ungrouped.borrow().iter())
-                    .filter(|address| {
-                        crate::workspace::resource(address).is_some_and(|(of, _)| of == program)
-                    })
-                    .cloned()
-                    .collect();
-                hierarchy::Reply::Ungrouped(listed(of_program, height))
+                let listed_there = self.listed_ungrouped(rows, &program);
+                hierarchy::Reply::Ungrouped(listed(listed_there, height))
             }
             hierarchy::Query::Personal { .. } => {
                 hierarchy::Reply::Personal(listed(self.personal.borrow().clone(), height))
@@ -2172,7 +2203,8 @@ impl Tree {
             hierarchy::Query::IsUngrouped { addresses } => hierarchy::Reply::IsUngrouped(
                 (addresses.into_iter())
                     .map(|address| {
-                        let is_ungrouped = self.ungrouped.borrow().contains(&address);
+                        let goes_on = !self.over.borrow().contains(&address);
+                        let is_ungrouped = goes_on & self.ungrouped.borrow().contains(&address);
                         (address, is_ungrouped)
                     })
                     .collect(),
@@ -2192,6 +2224,9 @@ impl Tree {
             ),
             hierarchy::Query::LinksFound(asked) => {
                 panic!("a finder asks by the name alone: {asked:?}")
+            }
+            hierarchy::Query::WholeLevel { parent, .. } => {
+                panic!("Workspace asks for what goes on: {parent:?}")
             }
         }
     }
@@ -3312,10 +3347,11 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
     cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
     cx.simulate_bounds("bounds-filed-chat/notes", (0., 120.), (200., 40.));
     let_go(&mut cx, ("folder-2", 100.), ("folder-1", 45.));
-    let_go(&mut cx, ("filed-chat/notes", 140.), ("folder-1", 45.));
     let_go(&mut cx, ("folder-1", 60.), ("filed-chat/notes", 150.));
+    let_go(&mut cx, ("filed-chat/notes", 140.), ("folder-2", 85.));
     let_go(&mut cx, ("folder-1", 60.), ("folder-2", 100.));
     let_go(&mut cx, ("folder-2", 100.), ("folder-2", 110.));
+    let_go(&mut cx, ("folder-2", 100.), ("filed-chat/notes", 150.));
     let notes = hierarchy::Child::Entry("chat/notes".to_owned());
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
@@ -3325,24 +3361,25 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
                 parent: None,
                 spot: hierarchy::Spot::Before(hierarchy::Child::Folder(1)),
             },
-            hierarchy::Op::File {
-                filings: vec![hierarchy::Filing {
-                    address: "chat/notes".to_owned(),
-                    parent: Parent::Top,
-                    spot: hierarchy::Spot::Before(hierarchy::Child::Folder(1)),
-                }]
-            },
             hierarchy::Op::MoveFolder {
                 folder: 1,
                 parent: None,
                 spot: hierarchy::Spot::After(notes),
+            },
+            hierarchy::Op::File {
+                filings: vec![hierarchy::Filing {
+                    address: "chat/notes".to_owned(),
+                    parent: Parent::Top,
+                    spot: hierarchy::Spot::Before(hierarchy::Child::Folder(2)),
+                }]
             },
             hierarchy::Op::MoveFolder {
                 folder: 1,
                 parent: Some(2),
                 spot: hierarchy::Spot::Last,
             },
-        ]
+        ],
+        "and where one stands already, nothing is sent"
     );
 }
 

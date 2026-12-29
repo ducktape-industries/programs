@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use abi::BlobId;
 use abi::kernel::identity::Ask::RegisterProgram;
 use abi::kernel::{Ask, programs::Entry};
 use abi::protocol::{Beginning, Founding};
@@ -84,6 +85,10 @@ fn roles(picked: &[&Offer]) -> Roles {
     picked.iter().flat_map(fills).collect()
 }
 
+fn code_named(program: &str) -> BlobId {
+    program::blob_id(HashKind::Sha256, "program", program.as_bytes()).unwrap()
+}
+
 fn seated(rules: Version) -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8>>) {
     let genesis = valset::Genesis {
         validators: vec![valset::Member {
@@ -119,8 +124,7 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
             programs: (picked.iter())
                 .map(|offer| Entry {
                     program: offer.id.clone(),
-                    code: program::blob_id(HashKind::Sha256, "program", offer.id.as_bytes())
-                        .unwrap(),
+                    code: code_named(&offer.id),
                     params: Vec::new(),
                 })
                 .collect(),
@@ -191,6 +195,16 @@ fn founded_with(
     }
     chain.at(1, 1000);
     chain
+}
+
+/// Chat's code, in which the workspace finds how to ask after a room as it is told of one.
+fn holds_the_code_of_rooms(chain: &MockChain) {
+    let code = program::Blob {
+        kind: "program".into(),
+        body: program::interface_code::<chat::Chat>(),
+    };
+    let mut rooms = chain.host(chat::PROGRAM).borrow_mut();
+    rooms.blobs.insert(code_named(chat::PROGRAM), code);
 }
 
 fn beside<'a>(offers: &'a [Offer], picked: &str) -> Vec<&'a Offer> {
@@ -649,6 +663,7 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     let chain = founded(&picked);
     let founder = account(&chain);
     let by_founder = Origin::Signed(FOUNDER.to_vec());
+    holds_the_code_of_rooms(&chain);
     let model = starting_team::Model {
         provider: "anthropic".into(),
         id: "claude-opus-5-5".into(),
@@ -898,6 +913,7 @@ fn a_person_whose_account_is_made_after_the_founding_is_in_the_room_its_founder_
     let chain = founded(&picked);
     let founder = account(&chain);
     owned_by(&chain, founder);
+    holds_the_code_of_rooms(&chain);
     let by_founder = Origin::Signed(FOUNDER.to_vec());
     let room = starting_team::ONBOARDING.room.to_owned();
     let naming = chat::Op::SetNewcomersRoom {

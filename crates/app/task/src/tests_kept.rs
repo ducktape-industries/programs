@@ -253,6 +253,30 @@ fn the_workspace_alone_tells_task_a_task_went_in_or_came_out() {
 }
 
 #[test]
+fn the_workspace_is_told_how_a_kept_task_stands_and_no_other_account_is() {
+    let host = host();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    let asked = || {
+        Query::LinkStandings(store::standings::LinkStandings {
+            paths: vec![vec!["1".into()]],
+            page: PageRequest::first(1),
+        })
+    };
+    let stands = |reply: Reply| {
+        let Reply::LinkStandings(page) = reply else {
+            panic!("LinkStandings answers how each link stands");
+        };
+        page.items[0].1.is_some()
+    };
+    let by_the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
+    let told = Task::query(&host.query(by_the_workspace), asked()).unwrap();
+    assert!(stands(told));
+    assert!(stands(ask(&host, ORTHORY, asked()).unwrap()));
+    assert!(!stands(ask(&host, TECH, asked()).unwrap()));
+}
+
+#[test]
 fn a_task_is_ones_alone_when_it_asked_for_it_owns_it_and_alone_changed_it() {
     let host = host();
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();

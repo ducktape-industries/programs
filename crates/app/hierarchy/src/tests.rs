@@ -1,8 +1,9 @@
 //! The workspace over a MockHost: folders and entries in their order, filing and moving, where each
 //! address is filed, what deleting a folder leaves, who may write, a program's rename, and the
 //! order entries arrive in, and an address under its program's former id.
-use ::program::{Env, Error, MockHost, Program, Work};
-use programs_contract::mock::Renamer;
+use ::program::{Blob, Env, Error, MockHost, Program, QueryCtx, Work, interface_code};
+use borsh::BorshSchema;
+use programs_contract::mock::{ROSTERED, Renamer};
 
 use crate::*;
 
@@ -21,6 +22,39 @@ fn env() -> Env {
     }
 }
 
+/// Every program until a test says otherwise: it answers no question any program may.
+struct Quiet;
+
+impl Program for Quiet {
+    const NAME: &'static str = "quiet";
+    const TABLES: &'static [::program::schema::Table] = &[];
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_ctx: &QueryCtx, _query: ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// Has every program of the network run the interface of this one.
+pub(crate) fn all_answer_as<P: Program>(host: &MockHost)
+where
+    P::Op: BorshSchema,
+    P::Query: BorshSchema,
+    P::Reply: BorshSchema,
+{
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<P>(),
+    };
+    host.borrow_mut().blobs.insert(ROSTERED, code);
+}
+
+pub(crate) fn all_are_quiet(host: &MockHost) {
+    all_answer_as::<Quiet>(host);
+}
+
 pub(crate) fn host() -> MockHost {
     let host = MockHost::default();
     renamed(&host, &[]);
@@ -35,6 +69,7 @@ pub(crate) fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
         .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
         .collect();
     Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
+    all_are_quiet(host);
 }
 
 pub(crate) fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {

@@ -23,7 +23,7 @@ pub(crate) enum Holding {
 }
 
 impl Holding {
-    fn child(&self) -> Option<Child> {
+    pub(crate) fn child(&self) -> Option<Child> {
         match self {
             Holding::Row(_) | Holding::Group(_) => None,
             Holding::Resource(address) => Some(Child::Entry(address.clone())),
@@ -150,6 +150,11 @@ impl design::Carries for Sidebar {
         };
         if let Some(writes) = self.on_desk(&held, &carried.over, carried.lands) {
             self.write(writes, cx);
+            return;
+        }
+        let onto = (carried.over.clone(), carried.lands);
+        let stands_there = design::Carries::new_place(self, &carried.row, &onto).is_none();
+        if stands_there {
             return;
         }
         let over = self.line_of(&carried.over);

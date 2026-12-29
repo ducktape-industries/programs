@@ -124,10 +124,14 @@ pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<Strin
     messaging_trait::linked_message_label(ctx, &task.title, talk, seq)
 }
 
+/// Whoever keeps the hierarchy is told how a kept task stands too: a finished one leaves the folder its
+/// owner keeps it in.
 pub(crate) fn link_standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
-    (linked(ctx, path)?)
-        .map(|task| rules::standing(ctx, task))
-        .transpose()
+    let named = match personal_trait::is_by_the_hierarchy(ctx)? {
+        true => named(ctx, path)?,
+        false => linked(ctx, path)?,
+    };
+    named.map(|task| rules::standing(ctx, task)).transpose()
 }
 
 pub(crate) fn link_progress(ctx: &QueryCtx, path: &[String]) -> Result<Option<Progress>, Error> {
@@ -147,17 +151,21 @@ pub(crate) fn link_said(ctx: &QueryCtx, ask: &LinkSaid) -> Result<Said, Error> {
     }
 }
 
-fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {
+fn named(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {
     let [number] = path else {
         return Ok(None);
     };
-    let Ok(task) = number.parse::<TaskId>() else {
+    match number.parse::<TaskId>() {
+        Ok(task) => TASKS.get(ctx, &task),
+        Err(_) => Ok(None),
+    }
+}
+
+fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {
+    let Some(task) = named(ctx, path)? else {
         return Ok(None);
     };
-    match shown(ctx, task)? {
-        true => TASKS.get(ctx, &task),
-        false => Ok(None),
-    }
+    Ok(shown(ctx, task.id)?.then_some(task))
 }
 
 pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {

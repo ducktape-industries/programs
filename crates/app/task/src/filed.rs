@@ -1,6 +1,7 @@
 //! What task tells the program filling the hierarchy role: each task opened is registered for
 //! everyone, one opened under a parent with that parent, or the resource a message it names was said
-//! in, to be filed under where it may, and the tasks opened before a page at a time.
+//! in, to be filed under where it may; one that finishes or is opened again is told of again; and the
+//! tasks opened before are, a page at a time.
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use messaging_trait::Resource;
 use resource_trait::What;
@@ -71,6 +72,11 @@ pub(crate) fn register_opened(
 ) -> Result<(), Error> {
     hierarchy_trait::made(ctx, vec![telling(ctx, task, parent)?]);
     Ok(())
+}
+
+/// Whoever keeps the hierarchy asks how the task stands now.
+pub(crate) fn tell_again(ctx: &ExecCtx, task: TaskId) -> Result<(), Error> {
+    register_opened(ctx, task, None)
 }
 
 pub(crate) fn register_a_page(ctx: &ExecCtx, list: &PageRequest) -> Result<Option<Vec<u8>>, Error> {

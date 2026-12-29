@@ -120,6 +120,7 @@ private, and `file_kept` answers `{read_by_everyone}`, so whoever meant one to b
 - **Levels**: under each parent, its folders and entries in one order, as they were placed: a folder
   may sit before or after an entry. A position is a byte string strictly between its neighbours' (`crates/app/hierarchy/src/order.rs`), so placing a row writes that
   row alone and never renumbers its siblings.
+- **What is over**: which resources their program says are finished (What is over, below).
 
 ## Addresses
 
@@ -138,6 +139,31 @@ the one place an address crosses, reading it to the kept id before any rule sees
 under the id the program runs as now in every answer and refusal. `where`, `holds` and `trails`
 answer each address as it was asked. A registration's address and `under`, the addresses `end` and
 `moved` name, and the program `sweep` and `ungrouped` name are read the same way.
+
+## What is over
+
+A room is archived, a task is done: the resource stands, can be opened and may go on again, and
+nobody looks for it among what goes on. Whether one is over is its own program's fact, which that program
+says as it says it to anyone: of a thing that gets finished by how it stands (`link_standings`,
+`store::standings`: a stage that is `Over`), and of one it puts away by its leaving every list while it
+still names it (`link_things`, `store::things`). A room is the second: no work is over with it, so whoever asks
+`link_standings` whether work goes on, as harness does, hears nothing of a room. The workspace asks both
+at each `register`, so a program tells of a resource again when it ends and when it goes on again.
+Of a program that answers neither, nothing is over (`crates/app/hierarchy/src/over.rs`).
+
+- **It keeps its place and is listed nowhere.** Its row, its registration and what is filed under it
+  stay as they were, so going on again it is back where it was. `where`, `trails`, `folder` and every
+  op treat it as any other entry.
+- **What still goes on under it is listed in its place**, at any depth and in its order: `level` and
+  `ungrouped` name each such entry where the one that is over would stand. The entry's own `parent`
+  still says what it sits under, so whoever puts another beside it files under that parent. Without
+  this a page under an archived room would be found nowhere.
+- **A page is as long as it was asked to be**, however much is over. A row that lists nothing, being over
+  with nothing under it that goes on, is kept apart from the others (`w/`), and moves over as what it
+  holds comes, goes, ends or goes on (`levels.rs`, `settle`), so no query reads past the finished ones.
+- **It still counts where it would be shown to others.** An entry goes into or out of a kept folder,
+  and a kept folder is deleted, only when nothing at all is under it. Since that may be something no
+  list shows, the refusal names it, and `whole_level` lists every row of a level with whether it is over.
 
 ## Brought back
 
@@ -205,7 +231,7 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   and files or unfiles an entry within it. A kept folder stays at the top. A folder never goes
   into or out of one, and an entry does only while it holds no entries. A folder within one, the
   kept folder included, is deleted only once it holds nothing, so deleting never shows anything to
-  others. `file_by_path` passes over another account's kept folders, and a registration's `under`
+  others. What is over counts in both. `file_by_path` passes over another account's kept folders, and a registration's `under`
   never files into one, since the registering program is not its owner; `register_made` files into
   its maker's own.
 - **Going in.** An entry goes in only when its program says the owner alone holds it: they made it,
@@ -280,10 +306,19 @@ not hold it there already. A folder renamed or described before the walk reaches
 the walk will give it, and its `l/` row counts too. Every other one is read by nothing and dropped by the walk, which also takes
 out each entry such a build left in a folder it deleted, as `sweep` does.
 
+## What was over before
+
+A build before `v/` never asked how anything stands. An upgrade's walk ("what is over put away") asks
+after everything registered, 30 a run. A program that refuses then holds up no other: its resources
+go on until it next tells of them. A network that goes back to a build that knows only `o/` shows no row
+kept apart in `w/`, and may file and end what is over without knowing it. So the walk empties `w/` and
+`v/` as it begins, and puts every registered resource where it belongs by what stands then.
+
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
-level's rows in one order (holder, position, child), `l/` the rows a build before that order kept
+level's rows in one order (holder, position, child), `w/` the rows of that order that list nothing, by
+the same key, `v/` each resource that is over by program and rest of path, `l/` the rows a build before that order kept
 with a level's folders apart from its entries (holder, 0 for a folder or 1 for an entry, position,
 child), `n/` folders by parent and name, `by-name/` each folder everyone reads by its name from each
 of its words on, `by-name-whole` how far the walk that fills it has come, `g/` registrations by program and rest of path, `registered`

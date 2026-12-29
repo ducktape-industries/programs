@@ -275,7 +275,10 @@ chat registers each room it makes with the program filling the hierarchy role
 is Ungrouped until someone files it, and a direct room (its id `dm-<a>-<b>`, or `dm-<a>-<b>@<link>`
 with a user of another network) for its two seats alone, so it shows in each one's Direct Messages and is never placed in the shared
 tree. A room linked to another network, a pond room among them, is a room for everyone like any
-other. No op removes a room, so chat ends nothing; archiving keeps a room registered.
+other. No op removes a room, so chat ends nothing. Archiving keeps a room registered: chat tells of it
+again as it is archived and as it is opened again, and the workspace asks chat how the room stands
+(`LinkThings`, by which an archived room leaves every list), so the room leaves the workspace's lists
+and comes back to its old place, and what goes on under it is listed meanwhile.
 An upgrade walks the rooms made before in id order, a page a run, registers each the same way and, as it
 reaches the end, says it told all (`told_all`). On a network filling no hierarchy role nothing is sent.
 

@@ -6,8 +6,9 @@ use moves::Move;
 use crate::Op;
 use crate::finding::{self, NOTED};
 use crate::levels::into_one_order_page;
+use crate::over;
 use crate::rules::note_kept_by_page;
-use crate::state::{BY_NAME, ENDED, KEPT_BY, LEVELS, TAKEN, TAKEN_FROM};
+use crate::state::{BY_NAME, ENDED, KEPT_BY, LEVELS, OVER, PUT_AWAY, TAKEN, TAKEN_FROM};
 
 const ARRIVALS: &[&str] = &["a/", "arrived", "r/"];
 
@@ -35,6 +36,10 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .refilling(&[BY_NAME.table()]),
+    Move::new("what is over put away", |ctx, after| {
+        over::ask_page(ctx, moves::row(after), 30)
+    })
+    .refilling(&[OVER.table(), PUT_AWAY.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

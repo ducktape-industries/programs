@@ -3180,6 +3180,23 @@ fn a_task_opened_with_no_parent_is_registered_and_filed_nowhere() {
     assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
 }
 
+#[test]
+fn a_task_is_told_of_again_as_it_finishes_and_as_it_opens_again_and_at_no_other_step() {
+    let host = host_numbered_from(1590);
+    open(&host, "one").unwrap();
+    told_the_workspace(&host);
+    for (status, times) in [
+        (Status::Active, 0),
+        (Status::Done, 1),
+        (Status::Cancelled, 0),
+        (Status::Todo, 1),
+    ] {
+        send(&host, TECH, Op::SetStatus { task: 1590, status }).unwrap();
+        let told = vec![registered(&[1590]); times];
+        assert_eq!(told_the_workspace(&host), told, "{status:?}");
+    }
+}
+
 fn registered(tasks: &[u32]) -> hierarchy_trait::Op {
     let made = (tasks.iter())
         .map(|task| hierarchy_trait::Made {

@@ -1021,6 +1021,29 @@
       }
     ],
     [
+      "PageResponse<Sits>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Sits>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<String>",
       {
         "struct": {
@@ -1199,6 +1222,11 @@
               10,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              11,
+              "WholeLevel",
+              "Query__WholeLevel"
             ]
           ]
         }
@@ -1364,6 +1392,25 @@
       }
     ],
     [
+      "Query__WholeLevel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "parent",
+                "Parent"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reached",
       {
         "enum": {
@@ -1500,6 +1547,11 @@
               10,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              11,
+              "WholeLevel",
+              "Reply__WholeLevel"
             ]
           ]
         }
@@ -1626,6 +1678,18 @@
       }
     ],
     [
+      "Reply__WholeLevel",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Sits>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -1661,6 +1725,25 @@
               [
                 "read_by_everyone",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "placed",
+                "Placed"
+              ],
+              [
+                "is_over",
+                "bool"
               ]
             ]
           }
@@ -1891,6 +1974,14 @@
               ],
               [
                 "o/",
+                "()"
+              ],
+              [
+                "w/",
+                "()"
+              ],
+              [
+                "v/",
                 "()"
               ],
               [
@@ -2156,6 +2247,19 @@
       }
     ],
     [
+      "Vec<Sits>",
+      {
+        "sequence": {
+          "elements": "Sits",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Step>",
       {
         "sequence": {
@@ -2227,6 +2331,10 @@
               ],
               [
                 "folders by the words of their name",
+                "()"
+              ],
+              [
+                "what is over put away",
                 "()"
               ]
             ]

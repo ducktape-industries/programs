@@ -9,6 +9,8 @@ use crate::{PageRequest, PageResponse};
 
 pub const QUERY: &str = "link_standings";
 
+const ASKED: &str = "LinkStandings";
+
 /// The link paths a reader shows, decoded, and the page of their standings it wants.
 #[derive(
     Clone,
@@ -110,6 +112,16 @@ pub fn answer(
     standing: impl FnMut(&[String]) -> Result<Option<Standing>, Error>,
 ) -> Result<Standings, Error> {
     crate::labels::each_path(ctx, "link-standings", ask.paths, ask.page, standing)
+}
+
+/// How each of a program's own paths stands, asked on chain: none of them where it is not asked.
+pub fn asked_each(
+    ctx: &QueryCtx,
+    program: &str,
+    paths: Vec<Vec<String>>,
+) -> Result<Vec<Stood>, Error> {
+    let said = crate::asked::each::<Standings>(ctx, program, ASKED, paths)?;
+    Ok(said.unwrap_or_default())
 }
 
 #[cfg(test)]

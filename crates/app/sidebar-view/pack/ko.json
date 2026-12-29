@@ -51,10 +51,6 @@
     "Apps",
     "앱"
   ],
-  "archived": [
-    "archived",
-    "보관됨"
-  ],
   "at_in_holder": [
     "{at}, in {holder}",
     "{holder} 안에서 {at}"

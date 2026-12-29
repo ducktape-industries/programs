@@ -36,7 +36,6 @@ pub(crate) enum Line {
         icon: Option<String>,
         holds: bool,
         unfolded: bool,
-        ended: bool,
     },
     Entry {
         program: String,
@@ -279,12 +278,9 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             icon,
             holds,
             unfolded,
-            ended,
             ..
         } => match holds {
             true => {
-                let archived = ended
-                    .then(|| standing_mark(format!("{id}-archived"), "archive", ladder, theme));
                 let title = title.as_deref();
                 let folds = raise.clone();
                 let body = opens(&id);
@@ -308,7 +304,6 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
                     .child(face(body, &id, icon, None, title, wears, ladder, theme))
-                    .children(archived)
                     .child(fold)
             }
             false => {
@@ -421,13 +416,9 @@ fn name_to_come(id: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Di
 
 /// What says that a Personal Workspace is one, on its row and while it is named.
 pub(crate) fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    standing_mark(format!("{id}-kept"), "lock", ladder, theme)
-}
-
-fn standing_mark(id: String, glyph: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let glyph = design::icon(glyph, ladder.icon_row);
+    let glyph = design::icon("lock", ladder.icon_row);
     div()
-        .id(SharedString::from(id))
+        .id(SharedString::from(format!("{id}-kept")))
         .child(design::sidebar_lead(glyph, false, theme))
 }
 

@@ -1,15 +1,14 @@
 //! links_found over a MockHost whose programs say what each thing of theirs is called: a folder's name
 //! finds what sits right in it, by the name it has now, page by page, but for one its owner alone
 //! reads, and not before the folders from an earlier build are read.
-use ::program::{Blob, Error, MockHost, Program, QueryCtx, code, interface_code};
+use ::program::{Error, MockHost, Program, QueryCtx, code};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use programs_contract::mock::ROSTERED;
 use store::found::{FoundBy, FoundLink, LinksFound};
 use store::labels::{Labels, LinkPreviews};
 
 use crate::finding::{NOTED, note_page};
 use crate::state::BY_NAME;
-use crate::tests::{file, host, make, send};
+use crate::tests::{all_answer_as, file, host, make, send};
 use crate::*;
 
 const TECH: u64 = 21;
@@ -51,11 +50,7 @@ fn unread() -> MockHost {
     for program in ["chat", PAGES] {
         host.sibling::<Shelf>(program, &MockHost::default());
     }
-    let shelf = Blob {
-        kind: "program".into(),
-        body: interface_code::<Shelf>(),
-    };
-    host.borrow_mut().blobs.insert(ROSTERED, shelf);
+    all_answer_as::<Shelf>(&host);
     host
 }
 

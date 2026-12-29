@@ -51,7 +51,7 @@ it left every list and whether the program's own links_found finds it by that ti
 the program lists for whoever asks, the same `Thing`s in its own order. None of a path says nothing, and
 so does an answer that lacks the thing's path: the line stands, called as it was, so a program that has no
 such query yet loses nobody's line. Both are asked as the account whose lines they are, and neither says
-its height, since both are followed. `ends` is the link_ends contract a program
+its height, since both are followed. A program asks link_things of another on chain as itself (`asked_each`). `ends` is the link_ends contract a program
 that announces at its own addresses answers for the same paths: what ends a wait there
 (`WaitEnd`), a settling activity still to come (`Comes`), one that came (`Came`, saying what it was) or only an
 account's act (`AnAct`), and none where nothing ever does. A thing below the path that is over itself

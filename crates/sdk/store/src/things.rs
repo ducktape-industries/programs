@@ -12,6 +12,8 @@ use crate::{PageRequest, PageResponse, PageRows};
 pub const QUERY: &str = "link_things";
 pub const LISTED: &str = "links_listed";
 
+const ASKED: &str = "LinkThings";
+
 /// The link paths of the lines a reader keeps, decoded, and the page of their things it wants. It is
 /// asked as the account whose lines they are, since what is not theirs to read is told by who asks.
 #[derive(
@@ -125,6 +127,20 @@ pub fn answer(
         Ok(thing(path)?.map(Open::from))
     });
     Ok(things?.into())
+}
+
+/// What a program says of each of its own paths, asked on chain as the program that asks: nothing of
+/// those it says nothing of, and nothing at all where it is not asked.
+pub fn asked_each(
+    ctx: &QueryCtx,
+    program: &str,
+    paths: Vec<Vec<String>>,
+) -> Result<Vec<(Vec<String>, Thing)>, Error> {
+    let said = crate::asked::each::<Things>(ctx, program, ASKED, paths)?;
+    let told = said.into_iter().flatten();
+    Ok(told
+        .filter_map(|(path, thing)| Some((path, thing?.read()?)))
+        .collect())
 }
 
 pub fn listing(

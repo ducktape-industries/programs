@@ -1,12 +1,14 @@
 //! Pages over a `MockChain` beside the program that keeps where each page sits: a page made under
 //! one in its maker's Personal Workspace is that maker's alone from its first moment, and what no
 //! one may file there is not made. A page brought back is filed and read as it was before.
-use ::program::{BlobId, Error, MockChain, MockHost, Origin};
+use ::program::{Blob, BlobId, Error, MockChain, MockHost, Origin, interface_code};
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
 
 use crate::state::{PAGES, SPOT, TREE};
 use crate::*;
 
+/// The code a chain with no roster names for every program on it.
+const EVERYONES: BlobId = BlobId::Sha256([0; 32]);
 const AN_OLDER_BUILD: BlobId = BlobId::Sha256([1; 32]);
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
@@ -30,6 +32,12 @@ fn chain() -> MockChain {
     for account in [ORTHORY, TECH] {
         chain.hold(vec![account as u8; 32], account);
     }
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<Pages>(),
+    };
+    let pages = chain.host(PROGRAM);
+    pages.borrow_mut().blobs.insert(EVERYONES, code);
     chain.init(PROGRAM, &()).unwrap();
     chain
 }

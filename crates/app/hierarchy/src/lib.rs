@@ -7,8 +7,10 @@ mod by_trait;
 mod finding;
 mod keep;
 mod levels;
+mod listed;
 mod names;
 mod order;
+mod over;
 mod program;
 mod registered;
 mod rules;
@@ -25,6 +27,8 @@ mod tests_finding;
 mod tests_kept;
 #[cfg(test)]
 mod tests_levels;
+#[cfg(test)]
+mod tests_over;
 #[cfg(test)]
 mod tests_registered;
 #[cfg(test)]

@@ -576,9 +576,9 @@ The device store keeps four kinds of key:
   `shape/waits-unfolded` while what waits on the reader is unfolded and `shape/recent` the apps last opened
   from Resources. Each is written as the user changes
   it. `shape/known` is no choice of theirs: for each entry of the levels Workspace shows, the title its
-  program told last, or that it has none, and whether it had ended. It is written whole as one of
-  these moves once every level shown is read and hierarchy has said which of its entries hold something,
-  so it holds what is drawn and no more, and each entry
+  program told last, or that it has none, or that it left every list and is not named to who asks, so
+  that such a one is not drawn before its program answers either. It is written whole as one of
+  these moves once every level shown is read, and each entry
   goes by it until its program tells it here. Nor is `shape/stood`: how many lines Desk held and the
   folder each of its rows named, once nothing more was on its way to it. A kept fold whose folder or entry is gone reads nothing: a level is read only under one that
   shows. Where the store answers that no `shape/mode` is kept yet (a new account or device, or a
@@ -648,7 +648,7 @@ empties to fill again, and a Desk with no row that nothing was on its way to get
 the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
-Menu key: Put on Desk while Desk holds no row of it and it has not ended, Add to Workspace while the hierarchy holds it
+Menu key: Put on Desk while Desk holds no row of it and it has not left every list, Add to Workspace while the hierarchy holds it
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
 drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
@@ -666,13 +666,12 @@ shows as one line at the top:
   alone, and one whose program gives it no label reads as its link does in a message: by the name of the
   screen it opens, else as its app and where in it. Until one of these is read its row stands in its
   place with a bar where the name goes, pressed and carried as any other, so no row under it moves as
-  names come. One that leaves lists and is not named to who asks is not drawn. One that leaves them by
-  its name, as an archived room, is drawn
-  only while something filed under it is, at any depth, so that what is still alive there is found
-  where it was filed: its row then has an archive mark before its fold and no dot, and is not offered to
-  Desk, which holds an ended row only while it is starred. The level under it is read while it is folded
-  too, and until that is read to its end its row stays. A press opens its item for a look (a `link.visit` with a number, which the host names back
-  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk, unless it has ended; an entry that something is filed under (the hierarchy's
+  names come. One that leaves lists and is not named to who asks is not drawn. What is over, an
+  archived room or a finished task, has no
+  row here: hierarchy lists none of it, and in its place, at any depth, what is filed under it and still goes on
+  (hierarchy's README, What is over), so a page under an archived room stands one level up and is under the room again
+  once that is unarchived. A press opens its item for a look (a `link.visit` with a number, which the host names back
+  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk, which holds what has left every list only while it is starred; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
@@ -691,7 +690,9 @@ shows as one line at the top:
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
   and in between last inside it; on an entry, its top half right before it and its bottom half right
   after it, in the level it sits in; the quarters are every tree's
-  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). An entry is filed there (`File`) and a folder moved there
+  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). Beside a row that stands in the place of what
+  is over it is filed where it is drawn: beside the row on the other side, or at the level's end, and only between two such
+  rows under the one that is over, where no folder goes (`filed_at` in `workspace.rs`). Let go where it stands, nothing is sent. An entry is filed there (`File`) and a folder moved there
   (`MoveFolder`); while a filed line is carried a Move to Ungrouped line shows last, and the line
   let go on it is taken out (`Unfile`). Nothing lands in itself or in what it holds, a folder never
   lands under an entry, and a direct room is not carried. A line let go is drawn there at once,
@@ -769,7 +770,7 @@ them (star, ×, gear) is a keyboard stop of its own:
 | it somewhere else | Alt+↑ or Alt+↓ takes it up, ↑ and ↓ go from place to place, Enter or Space lets it go, any other key leaves it; a screen reader's actions Move up and Move down move it one place, on a phone too |
 
 What is drawn as a dot, an icon or a star is said: a row's name ends in `unread`, a folded group's in
-`unread inside`, and a row's description is its program (an app's row says App), the folder it is in, that it is starred and that it is archived. A
+`unread inside`, and a row's description is its program (an app's row says App), the folder it is in and that it is starred. A
 line of Now says who, what and where. What happens while the person is elsewhere in the sidebar is told
 once by `told.rs` (`design::Told`): a change the network refused, where Tidy stands, a note of Desk's and
 each place a carried row comes to. A press that goes away with what it did (Clear, a tidy's Undo, a note's

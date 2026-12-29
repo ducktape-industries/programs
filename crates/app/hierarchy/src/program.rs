@@ -13,8 +13,9 @@ use crate::registered::{
 use crate::rules::{
     create_folder, create_kept, delete_folder, describe_folder, file, file_by_path, file_kept,
     folder, holding, level, move_folder, rename_folder, trails, unfile, unfile_kept, where_filed,
+    whole_level,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, Sits};
 
 pub struct Hierarchy;
 
@@ -153,6 +154,13 @@ impl Program for Hierarchy {
             Query::LinksFound(ask) => {
                 Reply::LinksFound(::store::found::answer(ctx, ask, |typed, page| {
                     crate::finding::links(ctx, typed, &page)
+                })?)
+            }
+            Query::WholeLevel { parent, page } => {
+                let level = whole_level(ctx, &kept.parent(parent)?, &page)?;
+                Reply::WholeLevel(level.try_map(|Sits { placed, is_over }| {
+                    let placed = shown_placed(ctx, placed)?;
+                    Ok(Sits { placed, is_over })
                 })?)
             }
         })
