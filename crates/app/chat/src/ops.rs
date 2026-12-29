@@ -31,7 +31,7 @@ pub(crate) fn create_channel(
     }
     open_room(ctx, sender, &id, name, post_policy, meta)?;
     seat(ctx, &id, sender.clone())?;
-    crate::workspace::made(ctx, &id)
+    crate::workspace::made(ctx, &id, sender)
 }
 
 fn open_room(
@@ -136,7 +136,7 @@ pub(crate) fn open_dm(
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
-    crate::workspace::made(ctx, &id)?;
+    crate::workspace::made(ctx, &id, sender)?;
     answer_opened(ctx, id, &both)
 }
 
@@ -189,7 +189,7 @@ pub(crate) fn open_pond(
         }
         None => {
             open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new())?;
-            crate::workspace::made(ctx, id)?;
+            crate::workspace::made(ctx, id, owner)?;
         }
     }
     match owner {
@@ -226,7 +226,7 @@ fn open_direct(
     seat(ctx, &channel.id, Principal::Account(account))?;
     seat(ctx, &channel.id, Principal::Account(afar))?;
     PEERS.put(ctx, &channel.id, &peer);
-    crate::workspace::made(ctx, &channel.id)
+    crate::workspace::made(ctx, &channel.id, &channel.owner)
 }
 
 pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error> {
@@ -244,7 +244,7 @@ pub(crate) fn set_archived(ctx: &ExecCtx, id: &str, archived: bool) -> Result<()
     channel.archived = archived;
     keep(ctx, &channel)?;
     crate::discussed::retell(ctx, id);
-    crate::workspace::made(ctx, id)
+    crate::workspace::tell_again(ctx, id)
 }
 
 pub(crate) fn set_post_policy(

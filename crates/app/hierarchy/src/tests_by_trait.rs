@@ -1,16 +1,19 @@
 //! A program that tells the workspace by the `hierarchy` trait: it is asked and told by the
 //! `personal` one from then on, whatever hooks an earlier build of it named, and one that keeps
-//! nothing for one account has its resources stay out of a kept folder.
+//! nothing for one account has its resources stay out of a kept folder. What somebody makes under
+//! nothing is at the top level at once, and what is only told of moves nowhere.
 use ::program::implements::Called;
-use ::program::{Error, MockHost, Sibling, code};
+use ::program::{Error, MockHost, Program, Sibling, code};
 use hierarchy_trait::{Made, Op as Tells, Query as Asks, Reply as Kept};
 
 use crate::state::KEEPING;
+use crate::tests::{filed, level};
 use crate::tests_kept::{MINE, ORTHORY, TECH, file, host, kept_folder, pages_keeps};
 use crate::*;
 
 const PAGES: &str = "ducktape-industries/pages";
 const UNDER_MINE: &str = "@ducktape-industries/pages/71";
+const ELSEWHERE: &str = "@ducktape-industries/pages/8";
 
 fn beside_pages(
     answers: impl Fn(&personal_trait::Query) -> Result<bool, Error> + 'static,
@@ -79,8 +82,67 @@ fn a_program_that_tells_by_trait_is_asked_and_told_by_it_though_an_earlier_build
     assert_eq!(told(&host), [("71".to_owned(), Some(ORTHORY))]);
     let theirs = tells(&host, made(UNDER_MINE, Some(MINE), TECH));
     assert_eq!(theirs.unwrap_err().code, code::UNAUTHORIZED);
-    let kept = kept_for(&host, &[MINE, "@ducktape-industries/pages/8", UNDER_MINE]);
+    let kept = kept_for(&host, &[MINE, ELSEWHERE, UNDER_MINE]);
     assert_eq!(kept, [Some(ORTHORY), None, Some(ORTHORY)]);
+}
+
+fn told_of(address: &str) -> Tells {
+    Tells::Made(vec![Made {
+        address: address.into(),
+        members: Vec::new(),
+        under: None,
+        by: None,
+    }])
+}
+
+fn ungrouped(host: &MockHost) -> Vec<String> {
+    let asked = Query::Ungrouped {
+        program: PAGES.into(),
+        page: PageRequest::first(50),
+    };
+    let ctx = host.query(MockHost::env(PROGRAM));
+    let Reply::Ungrouped(rows) = Hierarchy::query(&ctx, asked).unwrap() else {
+        panic!("ungrouped answers another reply");
+    };
+    rows.items
+}
+
+#[test]
+fn what_somebody_makes_under_nothing_goes_last_at_the_top_whoever_makes_it() {
+    let host = host();
+    tells(&host, made(MINE, None, ORTHORY)).unwrap();
+    tells(&host, made(UNDER_MINE, None, TECH)).unwrap();
+    assert_eq!(level(&host, Parent::Top), [MINE, UNDER_MINE]);
+    assert!(ungrouped(&host).is_empty());
+
+    let from_a_linked_network = made(ELSEWHERE, None, abi::FOREIGN | TECH);
+    tells(&host, from_a_linked_network).unwrap();
+    assert_eq!(level(&host, Parent::Top), [MINE, UNDER_MINE]);
+    assert_eq!(ungrouped(&host), [ELSEWHERE]);
+}
+
+#[test]
+fn what_is_told_of_with_no_maker_or_for_its_members_alone_moves_nowhere() {
+    let host = host();
+    for _ in ["as it was made before", "as it ends", "as it goes on again"] {
+        tells(&host, told_of(MINE)).unwrap();
+        assert!(level(&host, Parent::Top).is_empty());
+        assert_eq!(ungrouped(&host), [MINE]);
+    }
+    let for_two_alone = Tells::Made(vec![Made {
+        address: ELSEWHERE.into(),
+        members: vec![ORTHORY, TECH],
+        under: None,
+        by: Some(ORTHORY),
+    }]);
+    tells(&host, for_two_alone).unwrap();
+    assert!(level(&host, Parent::Top).is_empty());
+    assert_eq!(ungrouped(&host), [MINE]);
+
+    tells(&host, made(UNDER_MINE, Some(MINE), TECH)).unwrap();
+    tells(&host, told_of(UNDER_MINE)).unwrap();
+    let its_place = Some(Parent::Entry(MINE.into()));
+    assert_eq!(filed(&host, UNDER_MINE), its_place);
 }
 
 #[test]

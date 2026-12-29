@@ -19,7 +19,9 @@ pub struct Made {
     pub under: Option<String>,
     /// Who makes it in this very run. What they make under a thing kept for them alone is kept for
     /// them from its first moment, and where they may put nothing the making is refused with it.
-    /// With none, a place that is refused leaves the resource without one.
+    /// What they make for everyone under nothing goes last at the top level, where it is seen. With
+    /// none, as when it is told again, it stays where it is, and a place that is refused leaves the
+    /// resource without one.
     pub by: Option<AccountNumber>,
 }
 

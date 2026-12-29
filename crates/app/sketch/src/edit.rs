@@ -37,7 +37,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Reverse { board, .. } => TOUCHED.get(ctx, &(by, *board))?,
     };
     let receipt = match op {
-        Op::Create { title, .. } => create(ctx, title)?,
+        Op::Create { title, .. } => create(ctx, by, title)?,
         Op::Edit { edit, .. } => apply(ctx, by, &request, edit)?,
         Op::Reverse { board, action, .. } => {
             history::reverse(ctx, by, &request, read::board(ctx, board)?, action)?
@@ -58,7 +58,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     Ok(())
 }
 
-fn create(ctx: &ExecCtx, title: String) -> Result<Receipt, Error> {
+fn create(ctx: &ExecCtx, by: u64, title: String) -> Result<Receipt, Error> {
     let id = next(LAST.get(ctx)?.unwrap_or_default())?;
     LAST.put(ctx, &id);
     BOARDS.put(
@@ -73,6 +73,7 @@ fn create(ctx: &ExecCtx, title: String) -> Result<Receipt, Error> {
             last: 0,
         },
     );
+    crate::workspace::made(ctx, id, by);
     Ok(Receipt {
         board: id,
         change: 0,

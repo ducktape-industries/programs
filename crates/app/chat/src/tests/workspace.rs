@@ -1,7 +1,7 @@
-//! What chat tells the program filling the hierarchy role: a room registered for everyone, a direct
-//! room for its two seats alone, one told of again as it is archived or opened again, the rooms made
-//! before registered a page at a time, and chat landing beside that program telling it from the block
-//! after.
+//! What chat tells the program filling the hierarchy role: a room registered for everyone with who
+//! makes it, a direct room for its two seats alone, one told of again as it is archived or opened again,
+//! the rooms made before registered a page at a time, and chat landing beside that program telling it
+//! from the block after.
 use ::program::{Env, ExecCtx};
 
 use super::*;
@@ -45,6 +45,14 @@ fn registered(rooms: &[(&str, &[u64])]) -> hierarchy_trait::Op {
     hierarchy_trait::Op::Made(made)
 }
 
+fn made_by(account: u64, room: &str, members: &[u64]) -> hierarchy_trait::Op {
+    let hierarchy_trait::Op::Made(mut made) = registered(&[(room, members)]) else {
+        panic!("registered tells what was made");
+    };
+    made[0].by = Some(account);
+    hierarchy_trait::Op::Made(made)
+}
+
 fn dm_with_bo() -> Op {
     Op::CreateDmChannel {
         counterpart: 2,
@@ -53,7 +61,7 @@ fn dm_with_bo() -> Op {
 }
 
 #[test]
-fn a_room_is_registered_for_everyone_and_a_direct_room_for_its_two_seats_alone() {
+fn a_room_is_registered_for_everyone_with_its_maker_and_a_direct_room_for_its_two_seats_alone() {
     let mut chat = Chat::default();
     let ctx = chat.beside_a_workspace(&ADA);
     crate::Chat::execute(&ctx, create("design", PostPolicy::Open)).unwrap();
@@ -62,10 +70,7 @@ fn a_room_is_registered_for_everyone_and_a_direct_room_for_its_two_seats_alone()
     let dm = crate::dm_channel_id(1, 2);
     assert_eq!(
         chat.told_the_workspace(),
-        [
-            registered(&[("design", &[])]),
-            registered(&[(dm.as_str(), &[1, 2])])
-        ]
+        [made_by(1, "design", &[]), made_by(1, &dm, &[1, 2])]
     );
 }
 

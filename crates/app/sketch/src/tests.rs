@@ -2,7 +2,7 @@
 use super::*;
 use identity_contract::mock::{HostIdentity as _, Roster};
 use identity_contract::{Kind as Whose, Profile};
-use program::MockHost;
+use program::{Env, MockHost};
 
 mod two_writers;
 
@@ -83,6 +83,36 @@ fn start() -> MockHost {
     send(&host, 1, examples::create()).unwrap();
     send(&host, 1, edit("begin", vec![shape("A", 1), shape("B", 51)])).unwrap();
     host
+}
+
+#[test]
+fn a_board_made_is_told_to_the_workspace_with_its_maker_and_nothing_done_on_it_is() {
+    const WORKSPACE: &str = "workspace-tree";
+    let host = start();
+    host.take_emitted();
+    let told_by = |op: Op| {
+        let env = MockHost::env(PROGRAM).signed(2u64.to_le_bytes().to_vec(), Some(2));
+        let roles = MockHost::roles_with(hierarchy_trait::NAME, WORKSPACE);
+        let ctx = host.exec(Env { roles, ..env });
+        host.attempt(|| Sketch::execute(&ctx, op)).unwrap();
+        let emitted = host.take_emitted().into_iter();
+        emitted
+            .filter(|emitted| emitted.message.target == WORKSPACE)
+            .map(|emitted| hierarchy_trait::mock::told(&emitted.message.payload))
+            .collect::<Vec<_>>()
+    };
+    let create = Op::Create {
+        request: "a second board".into(),
+        title: String::new(),
+    };
+    let made = hierarchy_trait::Made {
+        address: "@ducktape-industries/sketch/2".into(),
+        members: Vec::new(),
+        under: None,
+        by: Some(2),
+    };
+    assert_eq!(told_by(create), [hierarchy_trait::Op::Made(vec![made])]);
+    assert!(told_by(edit("a shape", vec![shape("C", 1)])).is_empty());
 }
 
 #[test]

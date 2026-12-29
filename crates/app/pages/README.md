@@ -41,7 +41,7 @@ Ops and queries stand here as `network_call` and `network_query` take them.
    {"create_page": {"page": 190412077315, "parent": null, "place": "shared", "title": "How we deliver cakes"}}
    ```
 
-   You make the number up; with 12 digits nobody has it yet. A page that belongs under another names it as `parent` and is filed there in the same step. Any other one stands in Ungrouped, where nobody looks, until you file it (hierarchy, `## File what you make`).
+   You make the number up; with 12 digits nobody has it yet. A page that belongs under another names it as `parent` and is filed there in the same step. Any other one stands last at the top of Workspace, among all that nobody placed, until you file it (hierarchy, `## File what you make`).
 3. **Say in the first block whether it will be kept true.** "Kept up to date: whoever changes a delivery time changes it here." Or: "Written once, on 3 March, from the orders of February. It will not be updated; today's times are on the shop's site." Without that line a reader can't tell a rule from something that was true once.
 4. **Write it a part at a time, from the top:** a paragraph, a list, a short section in each op.
 
@@ -304,7 +304,7 @@ An edit whose wish already stands writes nothing, and its event is still told, s
 
 ## What an op does beside its rows
 
-- **A page made under another** is filed by hierarchy's `register_made`, as its maker's filing, in the same act: where the workspace refuses, the making goes with it. One made with no parent, or by an account of a linked network, which files nothing here, is registered for everyone and is Ungrouped. Which page sits under which is the workspace's alone: pages keeps no copy, so the two can't come apart, and a `Page`'s `parent` field is retired and null. `CreatePage` makes its maker a follower of the page's conversation.
+- **A page made under another** is filed by hierarchy's `register_made`, as its maker's filing, in the same act: where the workspace refuses, the making goes with it. One made with no parent goes last at the workspace's top level in the same act, and anyone moves it from there. One made by an account of a linked network, which files nothing here, is registered for everyone and is Ungrouped. Which page sits under which is the workspace's alone: pages keeps no copy, so the two can't come apart, and a `Page`'s `parent` field is retired and null. `CreatePage` makes its maker a follower of the page's conversation.
 - **An `Embed { link, show }` block** holds one duck:// link and nothing about what it names; one whose link does not read is refused. `show` is kept and changed with `SetKind`, and the view draws every embed the same way, as a card that runs what it names when unfolded: a Grida canvas starts unfolded, anything else folded, and a link to another page is its card alone, since the app frames no view in one of the same program. An unfolded frame owns presses in its content, including Shift, and keys sent to it; the row's grip still starts block selection, and a drag from a row above goes on through the frame.
 - **A `SizedTable { aligns, widths }`** is a table whose columns were sized: each column's width in hundredths of a rem beside its alignment. Markdown writes it as the plain table it holds.
 - **An edit entry in the page's conversation.** A run that opens while the page's newest run is another's, or while the page has none, leaves one `edit` notice there, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`: one entry each time the page's editor changes.

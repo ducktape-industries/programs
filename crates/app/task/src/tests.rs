@@ -3174,10 +3174,14 @@ fn registered_under(task: u32, under: &str) -> hierarchy_trait::Op {
 }
 
 #[test]
-fn a_task_opened_with_no_parent_is_registered_and_filed_nowhere() {
+fn a_task_opened_with_no_parent_is_registered_with_who_opens_it() {
     let host = host_numbered_from(1590);
     open(&host, "no parent").unwrap();
-    assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
+    let hierarchy_trait::Op::Made(mut made) = registered(&[1590]) else {
+        panic!("registered tells what was made");
+    };
+    made[0].by = Some(ORTHORY);
+    assert_eq!(told_the_workspace(&host), [hierarchy_trait::Op::Made(made)]);
 }
 
 #[test]

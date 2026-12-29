@@ -26,7 +26,8 @@ who is told of a message are that program's guide. A call in a room is huddle's.
 
    The answer names who sits there. Read it: a number that was a guess shows as a stranger's name, and
    someone left out by not being in it.
-3. **File it** where people look for things (hierarchy's `FileByPath`). Until then it is Ungrouped.
+3. **File it** where people look for things (hierarchy's `FileByPath`). Until then it stands last at
+   the top of Workspace, among all that nobody placed.
 4. **Say the first thing in it**: what it is for and what you want of each. Being seated rings nobody,
    and an empty room tells its people nothing.
 
@@ -271,15 +272,18 @@ lets its holder post; seats taken while the room was open stay if it goes member
 ## The workspace
 
 chat registers each room it makes with the program filling the hierarchy role
-(`crates/app/hierarchy/README.md`) in the op that makes it, as itself: a room for everyone, so it
-is Ungrouped until someone files it, and a direct room (its id `dm-<a>-<b>`, or `dm-<a>-<b>@<link>`
+(`crates/app/hierarchy/README.md`) in the op that makes it, as itself: a room for everyone with the
+account that makes it, so it goes last at Workspace's top level at once and anyone moves it from there, and a direct room (its id `dm-<a>-<b>`, or `dm-<a>-<b>@<link>`
 with a user of another network) for its two seats alone, so it shows in each one's Direct Messages and is never placed in the shared
 tree. A room linked to another network, a pond room among them, is a room for everyone like any
-other. No op removes a room, so chat ends nothing. Archiving keeps a room registered: chat tells of it
+other. One the network itself owns (`Principal::Root`, a pond room whose links the validators' vote
+holds) has no account that makes it and is Ungrouped until someone files it. A members-only room goes to
+the top level too: everyone reads its name, sealed or not. No op removes a room, so chat ends nothing. Archiving keeps a room registered: chat tells of it
 again as it is archived and as it is opened again, and the workspace asks chat how the room stands
 (`LinkThings`, by which an archived room leaves every list), so the room leaves the workspace's lists
 and comes back to its old place, and what goes on under it is listed meanwhile.
-An upgrade walks the rooms made before in id order, a page a run, registers each the same way and, as it
+Neither that nor an upgrade names an account that makes the room, so both leave it where it is.
+An upgrade walks the rooms made before in id order, a page a run, registers each so and, as it
 reaches the end, says it told all (`told_all`). On a network filling no hierarchy role nothing is sent.
 
 ## Users of other networks

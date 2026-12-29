@@ -702,7 +702,7 @@ shows as one line at the top:
   top level is spaced: a gap opens above each top-level folder and above the first top-level line
   after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
-  New for each creatable, made and filed there, then Rename, Describe and Delete; a new or renamed
+  New for each creatable, made and filed there (by two ops, so what is made stands last at the top until the second lands), then Rename, Describe and Delete; a new or renamed
   folder is named in place, in a field that says what is named and keeps a Personal Workspace's lock beside it,
   and Escape there drops the name. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a

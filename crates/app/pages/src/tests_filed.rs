@@ -167,6 +167,14 @@ fn filed_under(chain: &MockChain, page: PageId) -> Option<Parent> {
     }
 }
 
+fn left_filed_nowhere(chain: &MockChain, pages: impl IntoIterator<Item = PageId>) {
+    let addresses = pages.into_iter().map(address).collect();
+    let unfile = hierarchy::Op::Unfile { addresses };
+    chain
+        .submit(signed(ORTHORY), hierarchy::PROGRAM, &unfile)
+        .unwrap();
+}
+
 fn removed_as_told_to(chain: &MockChain, reader: u64) -> PageRows<RemovedPage> {
     let asked = Query::Removed {
         account: ORTHORY,
@@ -275,6 +283,7 @@ fn an_upgrade_files_each_page_filed_nowhere_where_an_earlier_build_kept_it() {
     for page in 6..=12 {
         make(&chain, ORTHORY, page, None).unwrap();
     }
+    left_filed_nowhere(&chain, 6..=12);
     chain
         .submit(signed(ORTHORY), PROGRAM, &Op::RemovePage { page: 6 })
         .unwrap();
@@ -361,6 +370,7 @@ fn a_page_taken_out_after_the_workspace_was_told_where_it_sat_stays_out() {
     for page in [7, 8, 9] {
         make(&chain, ORTHORY, page, None).unwrap();
     }
+    left_filed_nowhere(&chain, [7, 8, 9]);
     TREE.put(&run(), &(None, Some(7), vec![0x80]), &8);
     SPOT.put(&run(), &8, &vec![0x80]);
     let mut in_its_row_alone = PAGES.get(&run(), &9).unwrap().unwrap();
@@ -386,12 +396,7 @@ fn a_page_taken_out_after_the_workspace_was_told_where_it_sat_stays_out() {
     tell();
     let under_seven = || Some(Parent::Entry(address(7)));
     assert_eq!(filed(), [under_seven(), under_seven()]);
-    let taken_out = hierarchy::Op::Unfile {
-        addresses: vec![address(8), address(9)],
-    };
-    chain
-        .submit(signed(ORTHORY), hierarchy::PROGRAM, &taken_out)
-        .unwrap();
+    left_filed_nowhere(&chain, [8, 9]);
     tell();
     assert_eq!(filed(), [None, None]);
 }

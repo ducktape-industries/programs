@@ -11625,6 +11625,8 @@ dependencies = [
  "borsh",
  "both-edits",
  "describe",
+ "ducklink",
+ "hierarchy-trait",
  "identity-contract",
  "program",
  "sketch-contract",

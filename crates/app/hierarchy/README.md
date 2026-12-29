@@ -6,12 +6,14 @@ line that says what belongs in it. Anything else in the tree is an entry, which 
 another program keeps, and an entry may hold entries, as a page holds its sub-pages. Filing changes where a
 thing is found. It changes nothing about who may read it, save in a Personal Workspace (below).
 
-A room, page or task that sits nowhere is Ungrouped. It works, and nobody comes across it.
+What somebody makes for everyone and puts nowhere, a room, a page, a task or a board, stands last at the top at
+once, where all see it and anyone moves it. One that was taken out, or made before that was so, is Ungrouped: it
+works, and nobody comes across it.
 
 ## File what you make
 
-Do this as you make the thing and before you send its link, since a page filed tomorrow is a page somebody
-couldn't find today.
+Do this as you make the thing and before you send its link. Until you do, it stands at the top among
+everything else that nobody placed, and says nothing of what it belongs to.
 
 1. **Read the folders' lines.** `{"level": {"parent": "top"}}` answers what is at the top, each folder with its
    number, name and description, and `{"level": {"parent": {"folder": 3}}}` what is in one. Choose by what the
@@ -101,6 +103,11 @@ maps every id to its crate (`ducktape-industries/workspace` is the agent tool-ca
 **Where a resource sits is this program's fact alone, from the moment it is made:** the program that makes it
 keeps no parent of its own. `register_made` registers and files in one act, and where `file` would refuse its
 maker the making is refused with it, so a page made under a private one is private at once or is not made.
+By the `hierarchy` trait this is `made` that names who makes it (`by`) and no `members`: under what it names,
+or, naming nothing, at the top. **Only the run that makes a thing names its maker.** What a program tells of
+again, as it is over or goes on again or in a walk of what it made before, names none, so it stays where it is,
+and what is Ungrouped stays so (`src/by_trait.rs`). So does what no account made, such as a room the network's
+own vote opens.
 `register` with `under` never fails the program's own op on where the workspace places it: what `file` would
 refuse stays Ungrouped.
 
@@ -266,11 +273,13 @@ among its needs (`Program::REQUIRES`). On a network founded without it, the vali
 the role by publishing it with that role. A program that registers, ends or files resources of its
 own reaches it by the `hierarchy` trait (`crates/traits/hierarchy`), never by its id, and what it tells is filed
 as that program's own account, as any account's ops do. task tells of a task opened under a parent
-with `under` this way (`crates/app/task/README.md`).
+with `under` this way and names no maker, since that task opens though it may not go there
+(`crates/app/task/README.md`).
 
 A program that keeps resources people place registers each one in the same op that makes it and
 ends it in the same op that removes it, then walks what it made before with an op of its own that
-registers a page at a time and says at the end that it told all (`told_all`). pages, task and chat do;
+registers a page at a time and says at the end that it told all (`told_all`). pages, task and chat do; sketch
+registers the boards made since it began to, walks no older ones and never says it told all;
 files registers nothing, ends the paths a commit removes and sends `moved` for the paths it moves,
 in the commit's step order.
 

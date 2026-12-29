@@ -20,11 +20,11 @@ fn registering(made: Vec<Made>) -> Vec<Op> {
             by,
         } = made;
         let under = under.map(Parent::Entry);
-        if let (Some(by), Some(parent)) = (by, under.clone()) {
+        if let Some(by) = by.filter(|_| members.is_empty()) {
             ops.push(Op::RegisterMade {
                 address,
                 by,
-                parent,
+                parent: under.unwrap_or(Parent::Top),
             });
             continue;
         }

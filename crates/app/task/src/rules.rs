@@ -8,7 +8,7 @@ use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{follow, retell, tell, wake};
-use crate::filed::{Made, made_in, register_opened, tell_again};
+use crate::filed::{made_in, made_under_nothing, register_opened, tell_again};
 use crate::heard::{
     announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
     is_asked_of_another, is_its_own_talk, own_address, unhear_link,
@@ -224,7 +224,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         .collect::<Result<Vec<_>, Error>>()?;
     let made = match opening.parent {
         Some(parent) => made_in(ctx, parent)?,
-        None => Made::default(),
+        None => made_under_nothing(ctx)?,
     };
     let at = stamp(ctx)?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
@@ -276,7 +276,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     report(ctx, &task)?;
     kept(ctx, &task, at, &opened)?;
     announce_asked(ctx, &task)?;
-    register_opened(ctx, id, made.under)?;
+    register_opened(ctx, id, made.under, made.by)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }

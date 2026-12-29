@@ -5,6 +5,7 @@ mod read;
 mod state;
 #[cfg(test)]
 mod tests;
+mod workspace;
 
 use program::tools::Tools;
 use program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
@@ -20,6 +21,7 @@ impl Program for Sketch {
     const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [program::schema::Table] = state::TABLES;
+    const ASKS: program::implements::Traits = program::asks!();
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }

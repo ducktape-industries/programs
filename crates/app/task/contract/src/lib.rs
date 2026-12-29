@@ -274,7 +274,7 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(ends = at_once, description = "Add a note to a task's steps, for whoever reads the task later: a decision and why, something found, what was checked and how. What happens at its links is a step already, so a note does not repeat it, and what agents say to each other goes in the task's conversation. A blank note is refused. Any account.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
-    #[tool_op(ends = at_once, description = "Open a task that nobody asked for in a message or a page, such as one you set yourself: as open_under does, whose description says what each field is, but filed nowhere, so it is found by search and in the list of tasks alone. Where somebody asked, use open_under. Returns its number. Any account.", returns = u32, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "Open a task that nobody asked for in a message or a page, such as one you set yourself: as open_under does, whose description says what each field is, but it goes last at the workspace's top level, where everyone sees it at once and anyone moves it. Where somebody asked, use open_under, which files it where it was asked. Returns its number. Any account.", returns = u32, example = crate::examples::open)]
     Open {
         title: String,
         owner: Option<AccountNumber>,

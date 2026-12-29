@@ -1,8 +1,9 @@
 //! What task tells the program filling the hierarchy role: each task opened is registered for
 //! everyone, one opened under a parent with that parent, or the resource a message it names was said
-//! in, to be filed under where it may; one that finishes or is opened again is told of again; and the
-//! tasks opened before are, a page at a time.
-use ::program::{Error, ExecCtx, QueryCtx, invalid};
+//! in, to be filed under where it may, and one opened under none with who opens it; one that finishes
+//! or is opened again is told of again, and the tasks opened before are, a page at a time, with nobody
+//! as their maker, so that moves none.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use messaging_trait::Resource;
 use resource_trait::What;
 
@@ -14,6 +15,16 @@ use crate::{PageRequest, TaskId};
 pub(crate) struct Made {
     pub asked_by: Option<(String, Message)>,
     pub under: Option<String>,
+    /// Who opens it, where they name no parent. One opened under a parent tells no maker, since it
+    /// opens though it may not go there, and a maker's would be refused.
+    pub by: Option<AccountNumber>,
+}
+
+pub(crate) fn made_under_nothing(ctx: &ExecCtx) -> Result<Made, Error> {
+    Ok(Made {
+        by: Some(ctx.sender_account()?),
+        ..Made::default()
+    })
 }
 
 pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
@@ -24,7 +35,11 @@ pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
         Some((_, message)) => filed_as(ctx, &message.at.resource)?,
         None => Some(parent),
     };
-    Ok(Made { asked_by, under })
+    Ok(Made {
+        asked_by,
+        under,
+        by: None,
+    })
 }
 
 fn filed_as(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error> {
@@ -56,33 +71,35 @@ fn telling(
     ctx: &ExecCtx,
     task: TaskId,
     under: Option<String>,
+    by: Option<AccountNumber>,
 ) -> Result<hierarchy_trait::Made, Error> {
     Ok(hierarchy_trait::Made {
         address: address_of(ctx, task)?,
         members: Vec::new(),
         under,
-        by: None,
+        by,
     })
 }
 
 pub(crate) fn register_opened(
     ctx: &ExecCtx,
     task: TaskId,
-    parent: Option<String>,
+    under: Option<String>,
+    by: Option<AccountNumber>,
 ) -> Result<(), Error> {
-    hierarchy_trait::made(ctx, vec![telling(ctx, task, parent)?]);
+    hierarchy_trait::made(ctx, vec![telling(ctx, task, under, by)?]);
     Ok(())
 }
 
 /// Whoever keeps the hierarchy asks how the task stands now.
 pub(crate) fn tell_again(ctx: &ExecCtx, task: TaskId) -> Result<(), Error> {
-    register_opened(ctx, task, None)
+    register_opened(ctx, task, None, None)
 }
 
 pub(crate) fn register_a_page(ctx: &ExecCtx, list: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let walked = TASKS.range(ctx, list)?;
     let tasks = (walked.items.iter())
-        .map(|(task, _)| telling(ctx, *task, None))
+        .map(|(task, _)| telling(ctx, *task, None, None))
         .collect::<Result<Vec<_>, Error>>()?;
     hierarchy_trait::made(ctx, tasks);
     Ok(walked.next)
