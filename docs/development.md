@@ -294,7 +294,9 @@ build is such a job only where landings do break what it alone would show. Every
 where one run answers for all that landed since the last, and its red is told in the landed change's
 conversation. A network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that
-carry no `merge`, or they wait in compute's queue. The merge line runs a job only while the repository requires
+carry no `merge`; a job whose label no slot carries waits in compute's queue. The two stay apart because a machine
+gives each run on it an equal share of its processor: long builds beside a merge test leave it a fraction of the
+machine, however fast that is, and every change tested behind it waits with it. The merge line runs a job only while the repository requires
 that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge-ci), so whoever merges
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
