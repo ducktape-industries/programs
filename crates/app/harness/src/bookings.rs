@@ -343,22 +343,26 @@ pub(crate) fn note(
     thread: Option<u64>,
     notice: HarnessNotice,
 ) -> Result<Option<u64>, Error> {
-    let body = Body::Harness { notice };
     let mut row = match reach(ctx, agent, thread)? {
-        Reach::Row(row) => row,
-        Reach::Closed(mut closed) => {
-            undelivered(ctx, &mut closed, body.text())?;
-            return Ok(None);
-        }
+        Reach::Row(row) | Reach::Closed(row) => row,
         Reach::Nowhere => return Ok(None),
     };
+    crate::private_work::told(ctx, row.id, thread, &notice);
+    let body = Body::Harness { notice };
+    if row.closed {
+        undelivered(ctx, &mut row, body.text())?;
+        return Ok(None);
+    }
     continue_turn(ctx, &mut row, body, Vec::new())?;
     THREADS.put(ctx, &row.id, &row);
     Ok(Some(row.id))
 }
 
-pub(crate) fn undelivered(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
-    let text = format!("Not delivered, as this conversation is closed: {text}");
+/// How the words of a notice open that a closed conversation keeps and does not hear.
+pub(crate) const NOT_DELIVERED: &str = "Not delivered, as this conversation is closed: ";
+
+fn undelivered(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
+    let text = format!("{NOT_DELIVERED}{text}");
     append(ctx, row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, row);
     Ok(())

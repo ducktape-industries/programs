@@ -391,6 +391,9 @@ fn in_its_turn(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Option<String>
     }))
 }
 
+/// What the notice of an answer says after naming its call, once that answer was reported lost.
+pub(crate) const ANSWERED_LATE: &str = " was answered after harness reported its answer lost";
+
 pub(crate) fn notice(ctx: &ExecCtx, id: u64, text: String) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     append(ctx, &mut thread, Body::Notice { text })?;
@@ -781,9 +784,7 @@ async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, 
         Performed::Gather(settled) => return Ok(settled),
     };
     if reported_lost(ctx, id, call)? {
-        let text = format!(
-            "call {call} was answered after harness reported its answer lost, and the model is not told again: {text}"
-        );
+        let text = format!("call {call}{ANSWERED_LATE}, and the model is not told again: {text}");
         notice(ctx, id, text)?;
         return Ok(Settled::default());
     }
@@ -913,9 +914,7 @@ async fn recorded(
         Err(error) => Err(refusal(&error)),
     };
     if reported_lost(ctx, id, call)? {
-        let text = format!(
-            "call {call} was answered after harness reported its answer lost, and the model is not told again"
-        );
+        let text = format!("call {call}{ANSWERED_LATE}, and the model is not told again");
         notice(ctx, id, text)?;
         return Ok(Settled::default());
     }

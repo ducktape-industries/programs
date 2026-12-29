@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::moments::{MOMENTS, STEPS};
-use crate::private_work::{HANDOFF_FROM, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET};
+use crate::private_work::{HANDOFF_FROM, NOTED_AGAIN, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET};
 use crate::respelled::{RESPELLING, Respelling};
 use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
@@ -165,6 +165,10 @@ pub(crate) const MOVES: &[Move] = &[
         crate::moments::note_page(ctx, after, 64)
     })
     .into(NOTED_AS_KEPT),
+    Move::new(crate::private_work::WALK_AGAIN, |ctx, after| {
+        crate::private_work::note_again_page(ctx, after, 64)
+    })
+    .refilling(&[NOTED_AGAIN.table()]),
     Move::new(crate::private_work::WALK, |ctx, after| {
         crate::private_work::note_page(ctx, after, 64)
     })

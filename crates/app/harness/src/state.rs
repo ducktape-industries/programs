@@ -381,6 +381,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::private_work::PRIVATE_WORK.table(),
     crate::private_work::TOPIC_SET.table(),
     crate::private_work::HANDOFF_FROM.table(),
+    crate::private_work::NOTED_AGAIN.table(),
+    crate::private_work::MADE_IN.table(),
     POST_PLACES.table(),
     CALLS.table(),
     CALLS.packs_table(),

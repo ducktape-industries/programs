@@ -73,9 +73,9 @@ pub use usage::{
     UsageStatRow, UsageStats, UsageSum, UsageTool, cause_code, facets, named,
 };
 pub use wire::{
-    CALL_CLOSED_EARLY, CALL_MAY_RUN, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, fold,
-    harness_model, heard_words, json_head, messages_head, messages_model, model_changes,
-    notice_words, summary_head, summary_words,
+    CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, end_told,
+    fold, harness_model, heard_words, json_head, messages_head, messages_model, model_changes,
+    notice_words, said_in, summary_head, summary_words,
 };
 
 pub const PROGRAM: &str = "ducktape-industries/harness";

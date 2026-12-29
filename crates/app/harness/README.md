@@ -2444,31 +2444,43 @@ Work belongs to what woke the agent. A frame that wakes it at rest says where it
 says and does belongs there until its turn ends with nothing to come (`Toolbox::ends`). What is said to it
 in private in the middle of other work makes the rest of that work private, since one turn answers both. A
 call's end belongs where the call was made, however much later it comes, and so do a run it booked and the
-end of work it started. A summary belongs to every private place its conversation ever worked for. A
-conversation opened bound to a private place, or kept outside harness at one, works for it alone. One no
-place was given has none of its own, though its row names the first it heard at. Four things are judged by
-themselves, whatever work they are in: each message heard, by the place it was said in; a post, by the place
-it goes to; words from another conversation of the agent (`Handed`, the handoff of `open_work`, the topic of
-`WorkClosed`), by that conversation; and a booked run with what it did, by the conversation it was booked in.
-A run booked in none is read by its agent alone. So words the agent chose to hand to the conversation of a
-public task are hidden there, and the work done for them is not.
+end of work it started. The end of a call made in a conversation that has closed since is told to the one
+that took over or to the agent's current one, and `call-made-in/` keeps there which made it
+(`private_work::told`). A notice kept before `HarnessNotice` is words, which open by naming what it tells of
+(`Origins::of_words`), and belongs where the same notice would now. A summary belongs to every private place
+its conversation ever worked for. A conversation opened bound to a private place, or kept outside harness at
+one, works for it alone. One no place was given has none of its own, though its row names the first it heard
+at. Four things are judged by themselves, whatever work they are in: each message heard, by the place it was
+said in; a post, by the place it goes to; words from another conversation of the agent (`Handed`, the
+handoff of `open_work`, the topic of `WorkClosed`), by that conversation; and a booked run with what it did,
+by the conversation it was booked in. A run booked in none is read by its agent alone. So words the agent
+chose to hand to the conversation of a public task are hidden there, and the work done for them is not. What
+a conversation was not told, as it was closed or the call was reported lost, it keeps as words alone in a
+`Body::Notice`. That is judged as it is read, by the work it stands among and by what its words name
+(`private_work::of_unheard`; `end_told` and `said_in` read them, beside what writes them), and where nothing
+says whose that is, its agent alone reads it.
 
 `private-from/` keeps those places by conversation, block and frame, a row only where they change, so one
-read says of a frame, a call, a booking or a topic (`topic-set/`, the block it was set at) which work it
-is; `private-work/` keeps whom a conversation works for now, written as that changes and not at each frame,
-and `handoff-from/` which conversation each work conversation was opened from, for as long as its frames are
-kept. Who may read a
-place is asked anew by each query, since a room's people change. A walk (`work of private conversations
-noted`) notes the frames kept before, the conversation opened last first. Of one opened bound where everyone
-reads it takes only what the conversation was asked (`Moments`' index) up to the first thing asked in
-private, and every frame from there; of any other, every frame. So work such a conversation did for private
-work elsewhere, told to it by a notice and never asked of it, stays as it was. Until the walk is
+read says of a frame, a call, a booking or a topic (`topic-set/`, the block it was set at) which work it is;
+`private-work/` keeps whom a conversation works for now, written as that changes and not at each frame, and
+`handoff-from/` which conversation each work conversation was opened from, for as long as its frames are
+kept. Who may read a place is asked anew by each query, since a room's people change. A walk (`work of
+private conversations noted`) notes the frames kept before, the conversation opened last first. Of one
+opened bound where everyone reads it takes only what the conversation was asked (`Moments`' index) up to the
+first thing asked in private, and every frame from there; of any other, every frame. So work such a
+conversation did for private work elsewhere, told to it by a notice and never asked of it, stays as it was,
+and so does a notice from before `call-made-in/` of a call made in another conversation. Until the walk is
 through with a conversation, all of it is told as if it was asked at the place its row names, the one it was
 opened bound to or first heard at (`place_till_noted`): so one that names a private place is hidden whole,
 its public work too, and one that names a public place or none tells what was heard and posted in private by
-place, but the agent's own words between are answered as before. On a network that went back to older code
-and took this one again it clears `private-from/` and `private-work/` first and notes every conversation
-anew, since nothing says which frames the older code kept in between.
+place, but the agent's own words between are answered as before. An earlier build of that walk took every
+notice kept as words for everyone's, so before it goes on another (`private work told by notices kept as
+words noted`) notes each conversation that ever worked for a private place once more. What stands is told
+until the walk comes to it, and a frame stays work of every place it was noted as work of, so nothing is
+told to more people meanwhile or after. `private-work-again/` keeps how far the walk is with the
+conversation it is at. On a network that went back to older code and took this one again it clears
+`private-from/` and `private-work/` first and notes every conversation anew, since nothing says which frames
+the older code kept in between.
 
 What an agent reads or repeats in work asked in public is that work's: a tool's result that quotes a direct
 room, or a message sent there by `network_call`, is told to everyone.

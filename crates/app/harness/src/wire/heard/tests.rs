@@ -3,6 +3,7 @@ use conversations::{Address, Label, Resource};
 
 use super::{heard_at, heard_words};
 use crate::envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
+use crate::said_in;
 
 fn room() -> Spot {
     let resource = Resource::new("chat", "room", "channel-1");
@@ -217,4 +218,37 @@ fn the_model_reads_when_each_message_came_as_the_last_of_its_keys() {
         );
         assert_eq!(words, "how does this work?");
     }
+}
+
+#[test]
+fn the_words_of_a_message_name_where_it_was_said_and_where_the_one_it_names_was() {
+    let words = |envelope: &Envelope| heard_words(&[heard(envelope.clone())]);
+    let elsewhere = Resource::new("team/chat", "room", "dm-1-2");
+    let mut envelope = said(HeardWhy::Direct, Some(4741), true);
+    envelope.name = "a post=chat:room:nowhere".to_owned();
+    envelope.text = "see post=chat:room:nowhere\nnames nobody".to_owned();
+    let place = envelope.place.resource.clone();
+    assert_eq!(said_in(&words(&envelope)), Some(vec![place.clone()]));
+
+    envelope.names = Some(Named {
+        author: Principal::Account(18),
+        name: "eddy".to_owned(),
+        place: Spot {
+            resource: elsewhere.clone(),
+            post: Some(Address::in_thread(elsewhere.clone(), Some(4))),
+            label: None,
+        },
+        seq: 5,
+        text: "here".to_owned(),
+    });
+    assert_eq!(said_in(&words(&envelope)), Some(vec![place, elsewhere]));
+
+    envelope.place.label = None;
+    envelope.place.post = None;
+    let first = said_in(&words(&envelope)).map(|places| places[0].clone());
+    assert_eq!(first, Some(room().resource));
+
+    envelope.place.label = room().label;
+    assert_eq!(said_in(&words(&envelope)), None);
+    assert_eq!(said_in("harness wait-over wait=7"), None);
 }

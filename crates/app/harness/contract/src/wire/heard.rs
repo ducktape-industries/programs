@@ -3,11 +3,35 @@
 use crate::UnansweredCall;
 use crate::envelope::{Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 use ::program::Principal;
+use conversations_contract::Resource;
 use identity_contract::name_and_number;
 
 pub fn heard_words(items: &[HeardInput]) -> String {
     let told: Vec<String> = items.iter().map(told_words).collect();
     told.join("\n\n")
+}
+
+/// Where a message told in these words was said, and where the one it names was: none where they are no
+/// such words, or a line of them names its place by a link alone. What is kept as words is known by them.
+pub fn said_in(words: &str) -> Option<Vec<Resource>> {
+    let mut lines = words.lines();
+    let heard = lines.next().filter(|line| line.starts_with("heard "))?;
+    let names = lines.filter(|line| line.starts_with("names from="));
+    [heard].into_iter().chain(names).map(spot_in).collect()
+}
+
+/// A name or a title may hold anything and stands before the place, so the last of these keys is its.
+fn spot_in(line: &str) -> Option<Resource> {
+    let keys = [" post=", " of=", " link="];
+    let keys = keys.iter().filter_map(|key| Some((line.rfind(key)?, *key)));
+    let (at, key) = keys.max().filter(|(_, key)| *key != " link=")?;
+    let place = line[at + key.len()..].split(' ').next()?;
+    let mut words = place.splitn(3, ':');
+    let (program, kind, id) = (words.next()?, words.next()?, words.next()?);
+    let mut parts = id.split('/');
+    let id = parts.next()?;
+    let names_parts_alone = parts.all(|part| part.contains(':'));
+    names_parts_alone.then(|| Resource::new(program, kind, id))
 }
 
 fn told_words(told: &HeardInput) -> String {
@@ -132,7 +156,7 @@ fn spot_words(spot: &Spot) -> Vec<String> {
     keys
 }
 
-fn resource_words(resource: &::conversations_contract::Resource) -> String {
+fn resource_words(resource: &Resource) -> String {
     format!("{}:{}:{}", resource.program, resource.kind, resource.id)
 }
 

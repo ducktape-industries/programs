@@ -221,7 +221,9 @@ impl Seen<'_> {
             return Ok(frame);
         }
         let places = private_work::of_frame(self.sight.ctx, self.thread, &frame)?;
-        let body = self.body(frame.body, self.sees_each(places))?;
+        let told_of = private_work::of_unheard(self.sight.ctx, self.thread, &frame.body)?;
+        let is_seen = self.sees_each(places) && told_of.is_some_and(|at| self.sees_each(at));
+        let body = self.body(frame.body, is_seen)?;
         Ok(Frame { body, ..frame })
     }
 

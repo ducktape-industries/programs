@@ -19,6 +19,34 @@ pub fn notice_words(notice: &HarnessNotice) -> String {
     said
 }
 
+/// What a notice tells the end of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndOf<'a> {
+    Call(&'a str),
+    /// A run its agent booked.
+    Run(u64),
+    /// A work conversation.
+    Work(u64),
+    /// A wait or a wake, whose words do not say what it waited for.
+    Wait,
+}
+
+/// What these words tell the end of, where they are `notice_words` of such a notice: what is kept as
+/// words alone is known by them.
+pub fn end_told(words: &str) -> Option<EndOf<'_>> {
+    let mut keys = words.lines().next()?.strip_prefix("harness ")?.split(' ');
+    let kind = keys.next()?;
+    if matches!(kind, "wait-over" | "wake-over") {
+        return Some(EndOf::Wait);
+    }
+    keys.find_map(|key| match (kind, key.split_once('=')?) {
+        ("call" | "work-ended", ("call", call)) => Some(EndOf::Call(call)),
+        ("run", ("entry", run)) | ("work-ended", ("run", run)) => run.parse().ok().map(EndOf::Run),
+        ("work-closed", ("conversation", closed)) => closed.parse().ok().map(EndOf::Work),
+        _ => None,
+    })
+}
+
 fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
     match notice {
         HarnessNotice::WaitOver { wait, what } => (vec![format!("wait={wait}")], what.clone()),

@@ -10,11 +10,16 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Readers, Resource};
 use store::Map;
 
+use crate::bookings::NOT_DELIVERED;
+use crate::calls::ANSWERED_LATE;
 use crate::gists::Toolbox;
 use crate::state::{BOOKINGS, CALLS, FRAMES, THREADS, WORK};
-use crate::{Body, Booking, Frame, HarnessNotice, Place, ThreadRow, Waiter};
+use crate::{
+    Body, Booking, EndOf, Frame, HarnessNotice, Place, ThreadRow, Waiter, end_told, said_in,
+};
 
 pub(crate) const WALK: &str = "work of private conversations noted";
+pub(crate) const WALK_AGAIN: &str = "private work told by notices kept as words noted";
 
 const CHAT_CHANNEL: &str = " in chat channel ";
 const DROPPED: &str = "harness reports: agent ";
@@ -28,6 +33,9 @@ pub(crate) const PRIVATE_WORK: Map<u64, PrivateWork> = Map::new("private-work/")
 pub(crate) const TOPIC_SET: Map<u64, u64> = Map::new("topic-set/");
 /// The conversation that wrote the handoff each conversation of `open_work` began with.
 pub(crate) const HANDOFF_FROM: Map<u64, u64> = Map::new("handoff-from/");
+pub(crate) const NOTED_AGAIN: Map<u64, NotedAgain> = Map::new("private-work-again/");
+/// The conversation that made each call whose end another one was told, by the one told and the call.
+pub(crate) const MADE_IN: Map<(u64, String), u64> = Map::new("call-made-in/");
 
 /// How a conversation stands after the last of its frames that is noted.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -42,6 +50,14 @@ pub(crate) struct PrivateWork {
     places: Places,
     /// Every one it ever worked for.
     ever: Places,
+}
+
+/// A conversation as it stands after the last of its frames `WALK_AGAIN` has noted once more.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct NotedAgain {
+    work: PrivateWork,
+    /// The places that frame was noted as work of before.
+    before: Places,
 }
 
 fn newest(ctx: &QueryCtx, thread: u64, height: u64, seq: u64) -> Result<Places, Error> {
@@ -114,8 +130,38 @@ pub(crate) fn of_input(ctx: &QueryCtx, row: &ThreadRow, body: &Body) -> Result<P
     Origins::of(ctx, row).brings(&work, body)
 }
 
+/// What a notice the conversation never heard tells of, by the words it is kept as: it is work of that
+/// beside what it stands among. None where nothing says whose that is, so that nobody is let in by them.
+pub(crate) fn of_unheard(
+    ctx: &QueryCtx,
+    thread: u64,
+    body: &Body,
+) -> Result<Option<Places>, Error> {
+    let Body::Notice { text } = body else {
+        return Ok(Some(Places::new()));
+    };
+    let row = crate::agents::thread(ctx, thread)?;
+    let work = PRIVATE_WORK.get(ctx, &thread)?.unwrap_or_default();
+    Origins::of(ctx, &row).of_unheard(&work, text)
+}
+
 pub(crate) fn topic_set(ctx: &ExecCtx, thread: u64) {
     TOPIC_SET.put(ctx, &thread, &ctx.env().height);
+}
+
+/// A notice meant for one conversation may reach another, and names the call it tells the end of alone.
+pub(crate) fn told(ctx: &ExecCtx, thread: u64, meant_for: Option<u64>, notice: &HarnessNotice) {
+    let made = match notice {
+        HarnessNotice::Call { call, .. } => meant_for.map(|made_in| (made_in, call)),
+        HarnessNotice::WorkEnded { of, .. } => match &of.waiter {
+            Waiter::Call { thread, call, .. } => Some((*thread, call)),
+            Waiter::Run { .. } => None,
+        },
+        _ => None,
+    };
+    if let Some((made_in, call)) = made.filter(|(made_in, _)| *made_in != thread) {
+        MADE_IN.put(ctx, &(thread, call.clone()), &made_in);
+    }
 }
 
 pub(crate) fn begun(ctx: &ExecCtx, row: &ThreadRow) {
@@ -139,6 +185,14 @@ impl PrivateWork {
             ..PrivateWork::default()
         }
     }
+
+    /// As a walk begins at one, with none of its frames noted.
+    fn before_the_first(ctx: &QueryCtx, row: &ThreadRow) -> PrivateWork {
+        PrivateWork {
+            walked: Some(0),
+            ..PrivateWork::of(ctx, row)
+        }
+    }
 }
 
 fn is_private(ctx: &QueryCtx, at: &Resource) -> bool {
@@ -152,7 +206,7 @@ pub(crate) fn kept(ctx: &ExecCtx, owner: &ThreadRow, frame: &Frame) -> Result<()
     };
     let origins = Origins::of(ctx, owner);
     let frame = std::slice::from_ref(frame);
-    let work = note_each(ctx, owner, &origins, before.clone(), frame)?;
+    let work = note_each(ctx, owner, &origins, before.clone(), frame, &[])?;
     if work != before {
         PRIVATE_WORK.put(ctx, &owner.id, &work);
     }
@@ -174,27 +228,33 @@ pub(crate) fn copied(
         calls_of: from,
         ..Origins::of(ctx, owner)
     };
-    let work = note_each(ctx, owner, &origins, work, frames)?;
+    let work = note_each(ctx, owner, &origins, work, frames, &[])?;
     PRIVATE_WORK.put(ctx, &owner.id, &work);
     Ok(())
 }
 
+/// `before` is what each frame was noted as work of already, and goes on being: empty where none was.
 fn note_each(
     ctx: &ExecCtx,
     owner: &ThreadRow,
     origins: &Origins,
     mut work: PrivateWork,
     frames: &[Frame],
+    before: &[Places],
 ) -> Result<PrivateWork, Error> {
     let mut toolbox = Toolbox::of_agent(ctx, owner);
+    let nowhere = Places::new();
     for (at, frame) in frames.iter().enumerate() {
         work.walked = work.walked.map(|_| frame.seq);
         let brings = origins.brings(&work, &frame.body)?;
-        let is_all_open = work.ever.is_empty() && brings.is_empty();
+        let before = before.get(at).unwrap_or(&nowhere);
+        let is_all_open = work.ever.is_empty() && brings.is_empty() && before.is_empty();
         if is_all_open {
             continue;
         }
-        note(ctx, origins, owner.id, &mut work, frame, brings)?;
+        let mut here = work_at(origins, &mut work, frame, brings)?;
+        here.extend(before.iter().cloned());
+        note(ctx, owner.id, frame, &here)?;
         if let Body::Turn { said, .. } = &frame.body {
             work.rests_since = match toolbox.ends(said) {
                 true => Some(height_before(ctx, owner.id, frames, at)?),
@@ -214,26 +274,32 @@ fn height_before(ctx: &QueryCtx, thread: u64, frames: &[Frame], at: usize) -> Re
     Ok(before.map_or(0, |frame| frame.height))
 }
 
-fn note(
-    ctx: &ExecCtx,
+/// What a frame is work of, and how the conversation stands after it.
+fn work_at(
     origins: &Origins,
-    thread: u64,
     work: &mut PrivateWork,
     frame: &Frame,
     brings: Places,
-) -> Result<(), Error> {
+) -> Result<Places, Error> {
     work.ever.extend(brings.iter().cloned());
     if origins.wakes(work, &frame.body)? {
         work.places = work.home.iter().cloned().collect();
         work.rests_since = None;
     }
     work.places.extend(brings);
-    let here = match &frame.body {
-        Body::Compaction { .. } => &work.ever,
-        _ => &work.places,
-    };
-    if now(ctx, thread)? != *here {
-        PRIVATE_FROM.put(ctx, &(thread, frame.height, frame.seq), here);
+    Ok(match &frame.body {
+        Body::Compaction { .. } => work.ever.clone(),
+        _ => work.places.clone(),
+    })
+}
+
+fn note(ctx: &ExecCtx, thread: u64, frame: &Frame, here: &Places) -> Result<(), Error> {
+    let at = (thread, frame.height, frame.seq);
+    let goes_on = newest(ctx, thread, frame.height, frame.seq - 1)? == *here;
+    if !goes_on {
+        PRIVATE_FROM.put(ctx, &at, here);
+    } else if PRIVATE_FROM.has(ctx, &at) {
+        PRIVATE_FROM.remove(ctx, &at);
     }
     Ok(())
 }
@@ -302,6 +368,10 @@ impl<'a> Origins<'a> {
             Body::Post { author, .. } if *author == Principal::Account(self.agent) => {
                 Ok(Places::new())
             }
+            Body::Post { author, text } if *author == Principal::Root => {
+                let places = self.of_words(work, text)?;
+                Ok(places.unwrap_or_else(|| self.private(&channels_named(text))))
+            }
             #[allow(deprecated)]
             Body::Post { text, .. } | Body::Light { text, .. } => {
                 Ok(self.private(&channels_named(text)))
@@ -312,7 +382,7 @@ impl<'a> Origins<'a> {
 
     fn of_notice(&self, work: &PrivateWork, notice: &HarnessNotice) -> Result<Places, Error> {
         match notice {
-            HarnessNotice::Call { call, .. } => self.of_call(work, self.calls_of, call),
+            HarnessNotice::Call { call, .. } => self.of_told(work, call),
             HarnessNotice::WorkEnded { of, .. } => match &of.waiter {
                 Waiter::Call { thread, call, .. } => self.of_call(work, *thread, call),
                 Waiter::Run { entry } => self.of_booking(work, *entry),
@@ -345,6 +415,57 @@ impl<'a> Origins<'a> {
         }
     }
 
+    /// What a notice kept as words tells of, none where they name nothing: as `notice_words` writes them,
+    /// or as each was kept before `HarnessNotice`, when the first of them named it.
+    fn of_words(&self, work: &PrivateWork, text: &str) -> Result<Option<Places>, Error> {
+        let mut words = text.split_whitespace();
+        let named = [words.next(), words.next(), words.next()];
+        let number = named[2].and_then(|word| word.trim_end_matches(',').parse().ok());
+        if let Some(call) = call_told(text) {
+            return self.of_told(work, call).map(Some);
+        }
+        let places = match (end_told(text), named, number) {
+            (Some(EndOf::Run(entry)), ..) => self.of_booking(work, entry)?,
+            (Some(EndOf::Work(closed)), ..) => of_topic(self.ctx, closed)?,
+            (Some(EndOf::Wait), ..) => work.ever.clone(),
+            (_, [Some("Your"), Some("run"), _], Some(entry)) => self.of_booking(work, entry)?,
+            (_, [Some("Work"), Some("conversation"), _], Some(closed)) => {
+                of_topic(self.ctx, closed)?
+            }
+            (_, [Some("Wait" | "Wake"), _, Some("is")], _) => {
+                let waited_for = self.private(&channels_named(text));
+                work.ever.union(&waited_for).cloned().collect()
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(places))
+    }
+
+    fn of_unheard(&self, work: &PrivateWork, text: &str) -> Result<Option<Places>, Error> {
+        let late = text.strip_prefix("call ");
+        if let Some((call, _)) = late.and_then(|late| late.split_once(ANSWERED_LATE)) {
+            return of_call(self.ctx, self.made_in(call)?, call);
+        }
+        let Some(notice) = text.strip_prefix(NOT_DELIVERED) else {
+            return Ok(Some(Places::new()));
+        };
+        match (said_in(notice), call_told(notice)) {
+            (Some(places), _) => Ok(Some(self.private(&places))),
+            (None, Some(call)) => of_call(self.ctx, self.made_in(call)?, call),
+            (None, None) => self.of_words(work, notice),
+        }
+    }
+
+    /// The conversation that made a call whose end a notice tells: this one, or the one it was meant for.
+    fn made_in(&self, call: &str) -> Result<u64, Error> {
+        let elsewhere = MADE_IN.get(self.ctx, &(self.calls_of, call.to_owned()))?;
+        Ok(elsewhere.unwrap_or(self.calls_of))
+    }
+
+    fn of_told(&self, work: &PrivateWork, call: &str) -> Result<Places, Error> {
+        self.of_call(work, self.made_in(call)?, call)
+    }
+
     fn of_call(&self, work: &PrivateWork, thread: u64, call: &str) -> Result<Places, Error> {
         let made_here = thread == self.calls_of;
         if made_here && work.ever.is_empty() {
@@ -364,6 +485,16 @@ impl<'a> Origins<'a> {
         };
         Ok(places.unwrap_or_else(|| work.ever.clone()))
     }
+}
+
+/// The call whose end a notice kept as words tells, as `notice_words` names it or as each did before.
+fn call_told(words: &str) -> Option<&str> {
+    if let Some(EndOf::Call(call)) = end_told(words) {
+        return Some(call);
+    }
+    let mut words = words.split_whitespace().skip(1);
+    words.next().filter(|word| *word == "call")?;
+    words.next()
 }
 
 /// The rooms a post kept before what is heard was kept in fields names: the one it was said in, in its
@@ -399,7 +530,7 @@ pub(crate) fn note_page(
             note_handoff(ctx, row, frame)?;
         }
         let work = PRIVATE_WORK.get(ctx, &row.id)?.unwrap_or_default();
-        let work = note_each(ctx, row, &Origins::of(ctx, row), work, frames)?;
+        let work = note_each(ctx, row, &Origins::of(ctx, row), work, frames, &[])?;
         PRIVATE_WORK.put(ctx, &row.id, &work);
         if work.ever.is_empty() {
             return Ok(());
@@ -449,11 +580,70 @@ fn unnoted(ctx: &ExecCtx, row: &ThreadRow, limit: u64) -> Result<Vec<Frame>, Err
     Ok(asked)
 }
 
-fn begin_to_note(ctx: &ExecCtx, row: &ThreadRow) -> Result<PrivateWork, Error> {
-    let work = PrivateWork {
-        walked: Some(0),
-        ..PrivateWork::of(ctx, row)
+/// Each conversation that ever worked for a private place once more, since an earlier build took every
+/// notice kept as words for everyone's. What a frame was noted as work of it stays, so none is told to
+/// more people than it was.
+pub(crate) fn note_again_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let note = |row: &ThreadRow, frames: &[Frame]| {
+        let NotedAgain { work, mut before } = NOTED_AGAIN.get(ctx, &row.id)?.unwrap_or_default();
+        let mut each = Vec::new();
+        for frame in frames {
+            if let Some(noted) = PRIVATE_FROM.get(ctx, &(row.id, frame.height, frame.seq))? {
+                before = noted;
+            }
+            each.push(before.clone());
+        }
+        let work = note_each(ctx, row, &Origins::of(ctx, row), work, frames, &each)?;
+        NOTED_AGAIN.put(ctx, &row.id, &NotedAgain { work, before });
+        Ok(())
     };
+    let next = |row: &ThreadRow, limit| not_noted_again(ctx, row, limit);
+    crate::transcript::unnoted_page(ctx, after, limit, next, note)
+}
+
+/// The next frames to note once more, none once all are. A conversation `WALK` is in the middle of begins
+/// anew there instead.
+fn not_noted_again(ctx: &ExecCtx, row: &ThreadRow, limit: u64) -> Result<Vec<Frame>, Error> {
+    let Some(noted) = PRIVATE_WORK.get(ctx, &row.id)? else {
+        return Ok(Vec::new());
+    };
+    if noted.walked.is_some() {
+        begin_to_note(ctx, row)?;
+        return Ok(Vec::new());
+    }
+    if noted.ever.is_empty() {
+        return Ok(Vec::new());
+    }
+    let again = match NOTED_AGAIN.get(ctx, &row.id)? {
+        Some(again) => again,
+        None => {
+            let again = NotedAgain {
+                work: PrivateWork::before_the_first(ctx, row),
+                before: Places::new(),
+            };
+            NOTED_AGAIN.put(ctx, &row.id, &again);
+            again
+        }
+    };
+    let mut work = again.work;
+    let next = FRAMES.after(ctx, row.id, work.walked.unwrap_or_default(), limit)?;
+    if !next.is_empty() {
+        return Ok(next);
+    }
+    work.walked = None;
+    work.places.extend(noted.places);
+    work.ever.extend(noted.ever);
+    PRIVATE_WORK.put(ctx, &row.id, &work);
+    NOTED_AGAIN.remove(ctx, &row.id);
+    Ok(next)
+}
+
+fn begin_to_note(ctx: &ExecCtx, row: &ThreadRow) -> Result<PrivateWork, Error> {
+    let work = PrivateWork::before_the_first(ctx, row);
     PRIVATE_WORK.put(ctx, &row.id, &work);
     if let Some(opener) = WORK.get(ctx, &row.id)? {
         HANDOFF_FROM.put(ctx, &row.id, &opener);

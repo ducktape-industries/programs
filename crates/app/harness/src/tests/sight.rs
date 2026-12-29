@@ -4,7 +4,16 @@
 use super::conversations::{in_room, room, thread_at};
 use super::gists::{kept, turn, uses};
 use super::*;
-use crate::private_work::{HANDOFF_FROM, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET, WALK};
+use std::collections::BTreeSet;
+
+use ::program::ExecCtx;
+
+use crate::bookings::NOT_DELIVERED;
+use crate::calls::ANSWERED_LATE;
+use crate::private_work::{
+    HANDOFF_FROM, NOTED_AGAIN, PRIVATE_FROM, PRIVATE_WORK, TOPIC_SET, WALK, note_again_page,
+    note_page,
+};
 use crate::{DraftHeld, SAID_PRIVATELY, SessionsOf, Since, Stretch, WORKS_PRIVATELY};
 
 const ASK: &str = "Do I earn too little?";
@@ -363,7 +372,7 @@ fn frames_kept_while_the_walk_is_at_a_conversation_are_noted_by_it() {
     unnoted(chain, thread);
     let page = |after| {
         let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-        crate::private_work::note_page(&exec, after, 4).unwrap()
+        note_page(&exec, after, 4).unwrap()
     };
     let mut after = page(None);
     assert!(after.is_some());
@@ -404,6 +413,391 @@ fn frames_older_code_kept_in_between_are_noted_when_the_walk_begins_again() {
     let read = seen(&world, BO, thread);
     assert_eq!(read[..14], SEEN_BY_ALL);
     assert_eq!(read[14..], [true, true, false, false]);
+}
+
+fn notice(text: String) -> Body {
+    Body::Post {
+        author: Principal::Root,
+        text,
+    }
+}
+
+/// A conversation of `mixed`'s kind from before `HarnessNotice`, whose notices are words: the end of a
+/// private call and of one of everyone's, a run booked in private, and a wait.
+fn told_in_words() -> (World, u64) {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    let thread = world.opened("m1", "When is the release?", Some(WINDOW));
+    chain.at(3, 0);
+    let answer = json!([{ "type": "text", "text": "Thursday." }]);
+    model_says(chain, answer, "end_turn");
+    let booking = Booking {
+        entry: 77,
+        agent: world.agent,
+        thread: Some(thread),
+        booked: 11,
+        height: 15,
+        target: chat::PROGRAM.into(),
+        payload: Vec::new(),
+        ran: None,
+    };
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::state::BOOKINGS.put(&exec, &77, &booking);
+    let ended = |call: &str, said: &str| {
+        let about = "/shared/pay.md";
+        notice(format!("files_write call {call} ({about}) ended: {said}"))
+    };
+    let ran = "Your run 77, booked at block 11 for block 15, ran as you: chat answered";
+    let story: [(&[&str], Vec<Body>); 8] = [
+        (&[], vec![heard(&world, &room, ASK)]),
+        (&["slow"], vec![turn(vec![takes("slow")]), said(ANSWER)]),
+        (
+            &[],
+            vec![
+                ended("slow", NOTE),
+                said(ANSWER),
+                heard(&world, "general", "And the notes?"),
+            ],
+        ),
+        (&["notes"], vec![turn(vec![takes("notes")]), said("Soon.")]),
+        (&[], vec![ended("notes", "Written."), said("They are out.")]),
+        (&[], vec![notice(format!("{ran} {NOTE}")), said(ANSWER)]),
+        (
+            &[],
+            vec![
+                notice("Wait 3 is over: block 16 has come.".into()),
+                said(ANSWER),
+            ],
+        ),
+        (
+            &[],
+            vec![heard(&world, "general", "Thanks."), said("Welcome.")],
+        ),
+    ];
+    for (height, (calls, bodies)) in (10..).zip(story) {
+        chain.at(height, height * 1_000);
+        for call in calls {
+            made(chain, thread, call);
+        }
+        kept(chain, thread, bodies);
+    }
+    (world, thread)
+}
+
+const TOLD_IN_WORDS: [bool; 18] = [
+    true, true, false, false, false, false, false, true, true, true, true, true, false, false,
+    false, false, true, true,
+];
+
+#[test]
+fn a_notice_kept_as_words_takes_what_follows_with_the_work_it_tells_of() {
+    let (world, thread) = told_in_words();
+    assert_eq!(seen(&world, BO, thread), TOLD_IN_WORDS);
+    assert_eq!(seen(&world, ADA, thread), [true; 18]);
+    assert_eq!(words_in(&read_by(&world, BO, thread)), [""; 0]);
+}
+
+#[test]
+fn a_private_message_a_public_conversation_waited_for_is_read_by_its_own_people() {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    let thread = world.opened("m1", "When is the release?", Some(WINDOW));
+    chain.at(3, 0);
+    let answer = json!([{ "type": "text", "text": "Thursday." }]);
+    model_says(chain, answer, "end_turn");
+    let over = |room: &str| {
+        format!(
+            "Wait 3 is over: Ada wrote to you directly in chat channel {room}, message 5:\n{ASK}"
+        )
+    };
+    chain.at(10, 10_000);
+    let bodies = vec![
+        notice(over("general")),
+        said("Noted."),
+        notice(over(&room)),
+        said(ANSWER),
+        heard(&world, "general", "Thanks."),
+        said("Welcome."),
+        unheard(over("general")),
+        unheard(over(&room)),
+    ];
+    kept(chain, thread, bodies);
+    let told = [true, true, false, false, true, true, false, false];
+    assert_eq!(seen(&world, BO, thread)[2..], told);
+    assert_eq!(seen(&world, ADA, thread)[2..], [true; 8]);
+}
+
+fn unheard(said: impl std::fmt::Display) -> Body {
+    let text = format!("{NOT_DELIVERED}{said}");
+    Body::Notice { text }
+}
+
+#[test]
+fn what_came_too_late_to_be_heard_is_seen_as_what_it_tells_of() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    let late = |call: &str| Body::Notice {
+        text: format!("call {call}{ANSWERED_LATE}, and the model is not told again: {NOTE}"),
+    };
+    let ended = |call: &str| {
+        let about = "/shared/pay.md";
+        unheard(format!("files_write call {call} ({about}) ended: {NOTE}"))
+    };
+    chain.at(18, 18_000);
+    let bodies = vec![
+        late("slow"),
+        late("notes"),
+        ended("slow"),
+        ended("notes"),
+        unheard("Wait 3 is over: block 18 has come."),
+        unheard("Your run 77, booked at block 11 for block 15, ran as you: chat answered"),
+        said("Bye."),
+    ];
+    kept(chain, thread, bodies);
+    let told = [false, true, false, true, false, false, true];
+    assert_eq!(seen(&world, BO, thread)[18..], told);
+    assert_eq!(seen(&world, ADA, thread)[18..], [true; 7]);
+
+    noted_first(&world, thread);
+    assert_eq!(seen(&world, BO, thread)[18..], told);
+}
+
+#[test]
+fn a_private_message_a_closed_conversation_waited_for_is_read_by_its_own_people() {
+    let (world, _) = mixed();
+    let chain = &world.chain;
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    super::public_activity::bind(&world);
+    let work = world.threads()[0].id;
+    let over = |room: &str| {
+        let from = "Ada wrote to you directly in chat channel";
+        unheard(format!("Wait 3 is over: {from} {room}, message 5:\n{ASK}"))
+    };
+    let waited = |room: &str| unheard(heard(&world, room, ASK).text());
+    let story = vec![
+        heard(&world, "general", "Build it."),
+        turn(vec![takes("slow")]),
+        over("general"),
+        over(&room),
+        waited("general"),
+        waited(&room),
+        unheard(format!(
+            "heard from=ada why=direct link=a/room seq=5\n{ASK}"
+        )),
+        super::gists::back("slow", "files_write", json!("Built."), false),
+        said("It is built."),
+    ];
+    kept(chain, work, story);
+    closes(chain, work);
+    let told = [true, true, true, false, true, false, false, true, true];
+    assert_eq!(seen(&world, BO, work), told);
+    assert_eq!(seen(&world, ADA, work)[..6], [true; 6]);
+
+    unnoted(chain, work);
+    pages(chain, note_page, None);
+    assert_eq!(seen(&world, BO, work), told);
+}
+
+fn under_way(waiter: Waiter, world: &World, hears: u64) -> HarnessNotice {
+    HarnessNotice::WorkEnded {
+        of: UnderWay {
+            ticket: 5,
+            program: "compute".into(),
+            waiter,
+            agent: world.agent,
+            conversation: Some(hears),
+            tool: Some("build".into()),
+            about: None,
+            since: 11,
+        },
+        outcome: awaits_contract::WorkEnd::done(NOTE),
+    }
+}
+
+fn ended(call: &str) -> HarnessNotice {
+    HarnessNotice::Call {
+        tool: "files_write".into(),
+        call: call.into(),
+        about: "/shared/pay.md".into(),
+        said: CallSaid::Ended { said: NOTE.into() },
+    }
+}
+
+fn tells(world: &World, thread: u64, notice: HarnessNotice) -> Option<u64> {
+    let chain = &world.chain;
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::bookings::note(&exec, world.agent, Some(thread), notice).unwrap()
+}
+
+fn closes(chain: &MockChain, thread: u64) {
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let threads = crate::state::THREADS;
+    let mut row = threads.get(&exec, &thread).unwrap().unwrap();
+    row.closed = true;
+    threads.put(&exec, &thread, &row);
+}
+
+#[test]
+fn a_notice_a_closed_conversation_keeps_is_seen_as_what_it_tells_of() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    chain.at(18, 18_000);
+    closes(chain, thread);
+    let made = |call| under_way(Waiter::call(thread, call, 0), &world, thread);
+    let ran = |entry| HarnessNotice::Ran {
+        entry,
+        booked: 11,
+        height: 15,
+        target: chat::PROGRAM.into(),
+        failed: false,
+        answer: NOTE.into(),
+    };
+    let told = [
+        (ended("slow"), false),
+        (ended("notes"), true),
+        (made("slow"), false),
+        (made("notes"), true),
+        (ran(77), false),
+        (under_way(Waiter::Run { entry: 77 }, &world, thread), false),
+    ];
+    for (notice, is_told) in told {
+        assert_eq!(tells(&world, thread, notice.clone()), None);
+        let kept = super::frames(chain, thread).pop().unwrap();
+        assert!(matches!(&kept, Body::Notice { text } if text.starts_with(NOT_DELIVERED)));
+        let last = seen(&world, BO, thread).pop();
+        assert_eq!(last, Some(is_told), "{notice:?}");
+    }
+    assert_eq!(seen(&world, ADA, thread), [true; 24]);
+}
+
+#[test]
+fn the_end_of_a_call_is_seen_as_that_call_by_whoever_reads_the_conversation_told_instead() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    chain.at(18, 18_000);
+    let heir = super::places::renewed(&world);
+    kept(chain, heir, vec![said("Here.")]);
+    let hears = |notice: HarnessNotice| {
+        assert_eq!(tells(&world, thread, notice), Some(heir));
+        kept(chain, heir, vec![said(ANSWER)]);
+        let read = seen(&world, BO, heir);
+        read[read.len() - 2..].to_vec()
+    };
+    assert_eq!(hears(ended("notes")), [true, true]);
+    assert_eq!(hears(ended("slow")), [false, false]);
+    kept(
+        chain,
+        heir,
+        vec![heard(&world, "general", "Thanks."), said("Welcome.")],
+    );
+    let read = seen(&world, BO, heir);
+    assert_eq!(read[read.len() - 2..], [true, true]);
+
+    closes(chain, heir);
+    let carried = under_way(Waiter::call(thread, "slow", 0), &world, heir);
+    assert_eq!(tells(&world, heir, carried), None);
+    assert_eq!(seen(&world, BO, heir).pop(), Some(false));
+}
+
+#[test]
+fn a_topic_told_in_words_is_read_by_who_reads_the_conversation_it_was_set_in() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    TOPIC_SET.put(&exec, &thread, &11);
+    let closed = |conversation: u64| {
+        notice(format!(
+            "Work conversation {conversation}, bound to its place, closed at block 18. Its topic: {TOPIC}"
+        ))
+    };
+    chain.at(18, 18_000);
+    let bodies = vec![closed(thread), said(ANSWER), closed(77), said("Thanks.")];
+    kept(chain, thread, bodies);
+    assert_eq!(seen(&world, BO, thread)[18..], [false, false, true, true]);
+}
+
+/// Leaves what a conversation of `told_in_words` was noted as by the first build that noted one, which
+/// took each of those notices for everyone's.
+fn noted_first(world: &World, thread: u64) {
+    let chain = &world.chain;
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let asked = chat::room(&chat::dm_channel_id(world.ada, world.agent));
+    let rows = PRIVATE_FROM.scan(&exec, PRIVATE_FROM.prefix_of(&thread));
+    for (row, _) in rows.unwrap() {
+        PRIVATE_FROM.remove(&exec, &row);
+    }
+    PRIVATE_FROM.put(&exec, &(thread, 10, 3), &BTreeSet::from([asked]));
+    PRIVATE_FROM.put(&exec, &(thread, 12, 6), &BTreeSet::new());
+}
+
+fn pages(chain: &MockChain, walk: fn(&ExecCtx, After, u64) -> Result<After, Error>, from: After) {
+    let mut after = from;
+    loop {
+        let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        after = walk(&exec, after, 4).unwrap();
+        if after.is_none() {
+            return;
+        }
+    }
+}
+
+type After = Option<Vec<u8>>;
+
+#[test]
+fn what_the_first_build_took_for_everyones_is_noted_once_more_while_the_work_goes_on() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    noted_first(&world, thread);
+    assert!(words_in(&read_by(&world, BO, thread)).contains(&NOTE));
+
+    let after = note_again_page(&run(), None, 4).unwrap();
+    assert!(after.is_some());
+    chain.at(20, 20_000);
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    kept(chain, thread, vec![heard(&world, &room, ASK), said(ANSWER)]);
+    assert_eq!(seen(&world, BO, thread)[18..], [false, false]);
+    pages(chain, note_again_page, after);
+    let read = seen(&world, BO, thread);
+    assert_eq!(read[..18], TOLD_IN_WORDS);
+    assert_eq!(read[18..], [false, false]);
+    assert!(NOTED_AGAIN.all(&run()).unwrap().is_empty());
+    kept(chain, thread, vec![said("Still at it.")]);
+    let bye = heard(&world, "general", "Bye.");
+    kept(chain, thread, vec![bye, said("Bye.")]);
+    assert_eq!(seen(&world, BO, thread)[20..], [false, true, true]);
+}
+
+#[test]
+fn a_frame_noted_once_more_is_told_to_nobody_it_was_not_told_to() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    noted_first(&world, thread);
+    let asked = chat::room(&chat::dm_channel_id(world.ada, world.agent));
+    PRIVATE_FROM.put(&run(), &(thread, 17, 17), &BTreeSet::from([asked]));
+    let by_its_own_place = [true, false];
+    assert_eq!(seen(&world, BO, thread)[16..], by_its_own_place);
+    pages(chain, note_again_page, None);
+    let read = seen(&world, BO, thread);
+    assert_eq!(read[..16], TOLD_IN_WORDS[..16]);
+    assert_eq!(read[16..], by_its_own_place);
+}
+
+#[test]
+fn a_conversation_the_walk_was_in_the_middle_of_is_noted_from_its_first_frame() {
+    let (world, thread) = told_in_words();
+    let chain = &world.chain;
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    unnoted(chain, thread);
+    let after = note_page(&run(), None, 8).unwrap();
+    assert!(after.is_some());
+    noted_first(&world, thread);
+    pages(chain, note_again_page, None);
+    pages(chain, note_page, after);
+    assert_eq!(seen(&world, BO, thread), TOLD_IN_WORDS);
 }
 
 #[test]

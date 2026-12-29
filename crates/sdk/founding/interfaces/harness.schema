@@ -6486,6 +6486,25 @@
       }
     ],
     [
+      "NotedAgain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "work",
+                "PrivateWork"
+              ],
+              [
+                "before",
+                "BTreeSet<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Object",
       {
         "struct": {
@@ -18680,6 +18699,14 @@
                 "u64"
               ],
               [
+                "private-work-again/",
+                "NotedAgain"
+              ],
+              [
+                "call-made-in/",
+                "u64"
+              ],
+              [
                 "post-place/",
                 "Option<Place>"
               ],
@@ -23930,6 +23957,10 @@
               ],
               [
                 "moments and steps noted",
+                "()"
+              ],
+              [
+                "private work told by notices kept as words noted",
                 "()"
               ],
               [

@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
-    CallSaid, ContextPiece, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules, ToolOffer,
+    CallSaid, ContextPiece, EndOf, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules,
+    ToolOffer, UnderWay, Waiter, end_told,
 };
 use identity_contract::Standing;
 
@@ -261,6 +262,69 @@ fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has
         notice_words(&handed(bound)),
         "harness handed from=4854 post=ducktape-industries/chat:room:j-w block=900\nSTEER: rebase first."
     );
+}
+
+#[test]
+fn the_words_of_an_end_name_what_ended() {
+    let work = |waiter| HarnessNotice::WorkEnded {
+        of: UnderWay {
+            ticket: 5,
+            program: "compute".into(),
+            waiter,
+            agent: 9,
+            conversation: Some(7),
+            tool: Some("build".into()),
+            about: Some("a call=other of it".into()),
+            since: 11,
+        },
+        outcome: awaits_contract::WorkEnd::done("call=said entry=3"),
+    };
+    let ran = HarnessNotice::Ran {
+        entry: 12,
+        booked: 100,
+        height: 160,
+        target: "forge".into(),
+        failed: true,
+        answer: "call=said".into(),
+    };
+    let call = HarnessNotice::Call {
+        tool: "bash".into(),
+        call: "b1".into(),
+        about: "run call=other".into(),
+        said: CallSaid::Ended {
+            said: "call=said".into(),
+        },
+    };
+    let handed = HarnessNotice::Handed {
+        from: 4854,
+        place: None,
+        height: 900,
+        text: "harness call call=b1".into(),
+    };
+    let closed = HarnessNotice::WorkClosed {
+        conversation: 5074,
+        place: None,
+        height: 900,
+        topic: Some("call=said".into()),
+    };
+    let over = HarnessNotice::WaitOver {
+        wait: 7,
+        what: "call=said".into(),
+    };
+    let told = [
+        (work(Waiter::call(7, "c1", 0)), Some(EndOf::Call("c1"))),
+        (work(Waiter::Run { entry: 12 }), Some(EndOf::Run(12))),
+        (ran, Some(EndOf::Run(12))),
+        (call, Some(EndOf::Call("b1"))),
+        (closed, Some(EndOf::Work(5074))),
+        (over, Some(EndOf::Wait)),
+        (handed, None),
+        (HarnessNotice::OnlyPosted, None),
+    ];
+    for (notice, ended) in told {
+        assert_eq!(end_told(&notice_words(&notice)), ended, "{notice:?}");
+    }
+    assert_eq!(end_told("bash call b1 (run) ended: call=said"), None);
 }
 
 #[test]
