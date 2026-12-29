@@ -1,0 +1,468 @@
+//! acp on a MockChain: whom an agent runs by and where its turns go, a turn from its request to its end,
+//! what its command asks of a person, and what is left once a turn is taken back or its computer is gone.
+use ::program::within::Sealed;
+use ::program::{
+    Awaiting, Blob, Ctx, Env, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx,
+    Scheme, code, interface_code,
+};
+use abi::BlobId;
+use abi::carrier::{self, halo as carried};
+use abi::role::halo::Capability;
+use abi::role::halo::http::{Head, Method, Response};
+use borsh::{BorshDeserialize, BorshSerialize};
+use identity::Ownership;
+use model_trait::Turns;
+use pending_trait::Delivery;
+use store::Item;
+
+use crate::*;
+
+mod asking;
+mod ties;
+mod turns;
+
+const NODE: [u8; 32] = [7; 32];
+const SPARE: [u8; 32] = [8; 32];
+const OWNER_KEY: &[u8] = b"owner-key";
+const OTHER_KEY: &[u8] = b"other-key";
+const HARNESS: &str = "harness";
+const CODER: &str = "coder";
+const TALK: &str = "room/garden";
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Fake {
+    Call(Option<AccountNumber>, Vec<u8>),
+    Heard(Event),
+}
+
+const HEARD_AS: u8 = 1;
+
+type Answer = Result<Vec<u8>, Error>;
+
+const ANSWERS: Item<Vec<Answer>> = Item::new("answers");
+const HEARD: Item<Vec<Event>> = Item::new("heard");
+
+struct Harness;
+
+impl Program for Harness {
+    const NAME: &'static str = HARNESS;
+    type Op = Fake;
+    type Query = ();
+    type Reply = (Vec<Answer>, Vec<Event>);
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Self::Reply, Error> {
+        let answers = ANSWERS.get(ctx)?.unwrap_or_default();
+        Ok((answers, HEARD.get(ctx)?.unwrap_or_default()))
+    }
+}
+
+impl Awaiting for Harness {
+    async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
+        match fake {
+            Fake::Call(agent, op) => {
+                let answer = match agent {
+                    Some(agent) => ctx.call_raw_as(agent, PROGRAM, op).await,
+                    None => ctx.call_raw(PROGRAM, op).await,
+                };
+                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+                answers.push(answer);
+                ANSWERS.put(&ctx, &answers);
+            }
+            Fake::Heard(event) => {
+                let mut heard = HEARD.get(&ctx)?.unwrap_or_default();
+                heard.push(event);
+                HEARD.put(&ctx, &heard);
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Blobs;
+
+impl Program for Blobs {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, _: blob::contract::Query) -> Result<blob::contract::Reply, Error> {
+        Ok(blob::contract::Reply::Held(Some(blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: "program".into(),
+            since: 0,
+        })))
+    }
+}
+
+struct Links;
+
+impl Program for Links {
+    const NAME: &'static str = crosspond_trait::NAME;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Links: crosspond_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl crosspond_trait::mock::StandIn for Links {}
+
+struct World {
+    chain: MockChain,
+    owner: AccountNumber,
+    other: AccountNumber,
+    agent: AccountNumber,
+}
+
+fn by(key: &[u8]) -> Origin {
+    Origin::Signed(key.to_vec())
+}
+
+fn the_vote() -> Origin {
+    Origin::Program("valset".into())
+}
+
+fn identity_op(chain: &MockChain, key: &[u8], op: &identity::Op) -> Vec<u8> {
+    chain.submit(by(key), identity::PROGRAM, op).unwrap()
+}
+
+fn user(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
+    let create = identity::Op::Create {
+        name: name.into(),
+        scheme: Scheme::Ed25519,
+    };
+    abi::decode(&identity_op(chain, key, &create)).unwrap()
+}
+
+/// An agent harness runs, which answers whoever manages it alone.
+fn agent_of(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
+    let create = identity::Op::CreateAgent { name: name.into() };
+    let account = abi::decode(&identity_op(chain, key, &create)).unwrap();
+    let script = identity::Script {
+        calls: HARNESS.into(),
+        config: format!("/{name}.md"),
+    };
+    let set = identity::Op::SetScript {
+        account,
+        script: Some(script),
+    };
+    identity_op(chain, key, &set);
+    let ownership = Ownership::Owner;
+    let narrowed = identity::Op::SetOwnership { account, ownership };
+    identity_op(chain, key, &narrowed);
+    account
+}
+
+/// What an agent `person` entrusted with `named` ops of this program has sent as them.
+fn sends_as(
+    chain: &MockChain,
+    person: AccountNumber,
+    key: &[u8],
+    named: &[&str],
+) -> impl Fn(Op) -> Result<Vec<u8>, Error> {
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<Acp>(),
+    };
+    let named_code = programs_contract::mock::ROSTERED;
+    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
+    identity.blobs.insert(named_code, code);
+    drop(identity);
+    let helper = agent_of(chain, key, "helper");
+    let ops = named.iter().map(|op| identity::NamedOp {
+        program: PROGRAM.into(),
+        op: (*op).into(),
+    });
+    let entrusts = identity::Op::Entrust {
+        to: identity::Holder::Account(helper),
+        managed_by: Some(person),
+        ops: ops.collect(),
+    };
+    identity_op(chain, key, &entrusts);
+    move |op| {
+        let sent = identity::Op::ActFor {
+            account: person,
+            program: PROGRAM.into(),
+            op: abi::encode(&op),
+        };
+        chain.submit_acting(HARNESS, helper, identity::PROGRAM, &sent)
+    }
+}
+
+fn command(sha256: Option<[u8; 32]>) -> halo_contract::Command {
+    halo_contract::Command {
+        file: "/home/ada/.local/bin/coder".into(),
+        words: vec!["acp".into()],
+        parts: None,
+        sha256,
+        folder: "/home/ada/garden".into(),
+        connect: vec![53, 443],
+    }
+}
+
+fn approves(chain: &MockChain, node: [u8; 32], name: &str, sha256: Option<[u8; 32]>) {
+    let approve = halo::Op::ApproveCommand {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        name: name.into(),
+        command: command(sha256),
+    };
+    chain
+        .submit(by(OWNER_KEY), halo::PROGRAM, &approve)
+        .unwrap();
+}
+
+fn computer(chain: &MockChain, node: [u8; 32], owner: AccountNumber) {
+    let submit = |origin: Origin, op: halo::Op| chain.submit(origin, halo::PROGRAM, &op).unwrap();
+    let key = || node.to_vec();
+    submit(by(&node), halo::Op::Register { owner });
+    submit(by(OWNER_KEY), halo::Op::Claim { node: key() });
+    let store = chain.host(halo::PROGRAM);
+    let env = Env {
+        origin: by(&node),
+        ..MockHost::env(halo::PROGRAM)
+    };
+    let accepts = Capability::ALL.to_vec();
+    let act = carrier::Act::Halo(carried::Act::Describe { accepts });
+    store
+        .attempt(|| halo::Halo::carrier(&store.exec(env), act))
+        .unwrap();
+    approves(chain, node, CODER, Some([9; 32]));
+    let place = halo::Op::PlaceFor {
+        node: key(),
+        program: PROGRAM.into(),
+        callers: Some(vec![owner]),
+    };
+    submit(by(OWNER_KEY), place);
+}
+
+fn founded(roles: ::program::Roles) -> World {
+    let mut chain = MockChain::founded(roles);
+    chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
+    chain.seat::<access::Access>("access");
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<Blobs>("blobs");
+    chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
+    chain.seat::<approvals::Approvals>(approvals::PROGRAM);
+    chain.seat::<Links>(crosspond_trait::NAME);
+    chain.seat_awaiting::<Acp>(PROGRAM);
+    chain.seat_awaiting::<Harness>(HARNESS);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
+    let owner = user(&chain, OWNER_KEY, "Ada");
+    let other = user(&chain, OTHER_KEY, "Bo");
+    for program in [HARNESS, "valset", PROGRAM, approvals::PROGRAM] {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
+            program: program.into(),
+        };
+        let register = abi::kernel::Ask::Identity(register);
+        chain.kernel(identity::PROGRAM, register).unwrap();
+    }
+    let granted = halo::Op::Grants {
+        program: PROGRAM.into(),
+        grants: Some(halo::Grants {
+            grants: vec![Capability::Command, Capability::Submit],
+            targets: Vec::new(),
+        }),
+    };
+    chain.submit(the_vote(), halo::PROGRAM, &granted).unwrap();
+    computer(&chain, NODE, owner);
+    computer(&chain, SPARE, owner);
+    let agent = agent_of(&chain, OWNER_KEY, "Neon");
+    World {
+        chain,
+        owner,
+        other,
+        agent,
+    }
+}
+
+fn with_approvals() -> ::program::Roles {
+    let links = MockHost::roles_with(crosspond_trait::NAME, crosspond_trait::NAME);
+    MockHost::roles_and(links, abi::role::APPROVALS, approvals::PROGRAM)
+}
+
+/// An agent that runs by Ada's command on her computer, and asks her before a step.
+fn world() -> World {
+    let world = founded(with_approvals());
+    world.tie(OWNER_KEY, NODE, CODER, false).unwrap();
+    world
+}
+
+fn delivered() -> Delivery {
+    Delivery::Events {
+        deliver: vec![HEARD_AS],
+    }
+}
+
+fn event(id: u64, seq: u64, data: &str) -> Event {
+    Event {
+        id,
+        seq,
+        data: data.into(),
+    }
+}
+
+impl World {
+    fn tie(
+        &self,
+        key: &[u8],
+        node: [u8; 32],
+        command: &str,
+        questions_allowed: bool,
+    ) -> Result<(), Error> {
+        let tie = Op::Tie {
+            agent: self.agent,
+            node: node.to_vec(),
+            command: command.into(),
+            questions_allowed,
+        };
+        self.chain.submit(by(key), PROGRAM, &tie).map(drop)
+    }
+
+    fn calls(&self, agent: Option<AccountNumber>, op: Sealed) {
+        let call = Fake::Call(agent, op.bytes());
+        self.chain.submit(by(OWNER_KEY), HARNESS, &call).unwrap();
+    }
+
+    fn requests(&self, method: Method, target: &str, delivery: Delivery) {
+        let request = model_trait::Request {
+            provider: PROGRAM.into(),
+            needs: None,
+            head: Head {
+                method,
+                target: target.into(),
+                headers: Vec::new(),
+            },
+            body: vec![BlobId::Sha256([1; 32])],
+            delivery,
+        };
+        let request = model_trait::Op::Request(request);
+        self.calls(Some(self.agent), Sealed::of::<model_trait::Op>(&request));
+    }
+
+    /// Asks for a turn, and answers the number of the one it opened, a block later: its computer says
+    /// nothing of it in the one that handed it over.
+    fn asks_for_a_turn(&self) -> u64 {
+        self.requests(Method::Post, model_wire::TURN, delivered());
+        let env = self.chain.env(PROGRAM);
+        self.chain.at(env.height + 1, env.time);
+        let ctx = self.reads();
+        let turns = TURNS.all(&ctx).unwrap();
+        turns.last().expect("a turn is open").0
+    }
+
+    fn returns(&self, call: &str) {
+        let returned = model_trait::Returned {
+            delivery: delivered(),
+            call: call.into(),
+            result: vec![BlobId::Sha256([2; 32])],
+        };
+        let returned = model_trait::Op::Returned(returned);
+        self.calls(Some(self.agent), Sealed::of::<model_trait::Op>(&returned));
+    }
+
+    fn withdraws(&self) {
+        let delivery = delivered();
+        let withdraw = pending_trait::Op::Withdraw { delivery };
+        self.calls(None, Sealed::of::<pending_trait::Op>(&withdraw));
+    }
+
+    fn says(&self, node: [u8; 32], op: &Op) -> Result<(), Error> {
+        self.chain.submit(by(&node), PROGRAM, op).map(drop)
+    }
+
+    fn begins(&self, id: u64) -> Result<(), Error> {
+        let talk = Talk {
+            name: TALK.into(),
+            session: "s-1".into(),
+        };
+        self.says(NODE, &Op::Began { id, talk })
+    }
+
+    /// A turn that has begun, by its number.
+    fn begun(&self) -> u64 {
+        let id = self.asks_for_a_turn();
+        self.begins(id).unwrap();
+        id
+    }
+
+    fn ends(&self, id: u64, forgets: Option<&str>) -> Result<(), Error> {
+        let answer = Response {
+            status: 200,
+            headers: Vec::new(),
+            body: Vec::new(),
+        };
+        let end = Op::End {
+            id,
+            last: vec![event(id, 1, "over")],
+            events: 2,
+            answer: abi::encode(&answer),
+            forgets: forgets.map(str::to_owned),
+        };
+        self.says(NODE, &end)
+    }
+
+    fn reads(&self) -> QueryCtx {
+        self.chain.host(PROGRAM).query(self.chain.env(PROGRAM))
+    }
+
+    fn knows(&self, talk: &str) -> bool {
+        let asked = model_trait::Query::Turns {
+            provider: PROGRAM.into(),
+            agent: self.agent,
+            talk: talk.into(),
+        };
+        let asked = Sealed::of::<model_trait::Op>(&asked);
+        let reply = self.chain.query(PROGRAM, &asked).unwrap();
+        let model_trait::Reply::Turns(Turns::Whole { knows_the_talk }) = reply else {
+            panic!("its turns are whole, not {reply:?}");
+        };
+        knows_the_talk
+    }
+
+    fn answers(&self) -> Vec<Answer> {
+        let (answers, _): (Vec<Answer>, Vec<Event>) = self.chain.query(HARNESS, &()).unwrap();
+        answers
+    }
+
+    fn heard(&self) -> Vec<Event> {
+        let (_, heard): (Vec<Answer>, Vec<Event>) = self.chain.query(HARNESS, &()).unwrap();
+        heard
+    }
+
+    fn refused(&self) -> Error {
+        let last = self.answers().pop().expect("something was asked");
+        last.expect_err("the last ask is refused")
+    }
+
+    fn stage(&self, id: u64) -> Option<Stage> {
+        let turn = TURNS.get(&self.reads(), &id).unwrap();
+        turn.map(|turn| turn.stage)
+    }
+
+    fn waiting_for_ada(&self) -> Vec<approvals_contract::Approval> {
+        let asked = approvals_contract::Query::Waiting {
+            signer: self.owner,
+            page: PageRequest::first(10),
+        };
+        let reply = self.chain.query(approvals::PROGRAM, &asked).unwrap();
+        let approvals_contract::Reply::Approvals(page) = reply else {
+            panic!("Waiting answers requests, not {reply:?}");
+        };
+        page.items
+    }
+}

@@ -55,7 +55,30 @@ A slot the owner makes with `place_on` answers the owner alone and none of their
 
 A server that listens only inside a computer, such as a model or a database its person runs there, is reached with the grant `loopback`, and that person alone gives it, since they answer for what is kept behind it. The vote offers it to a program (`change_optional`). The owner says yes to it for that program (`allow_program`) and places the program there themselves. Before you ask an owner, say that the program then reaches every such server on that computer.
 
+A program that needs a command already on the computer, such as a coding agent signed in to its person's own account, has the grant `command`, which starts nothing until a person approves the command itself: `## Let a program start a command`.
+
 An agent another person manages, or one that manages itself, isn't among the owner's agents. `lend_to` lets it in on every computer the owner has, and with it every agent it manages, those made later too. Tell the owner that it may restart those computers as well.
+
+## Let a program start a command
+
+Some work is done by a program that a person already has on their computer and is signed in to there, such as a coding agent that works within their own plan. A program of the network can start it, write to it and read what it answers, once that person approved that one command. The computer takes the file, its words, its folder and its ports from the approval alone, so whatever becomes of the program, it starts that and nothing else there, and no other program starts it.
+
+Only a person approves one: whoever owns the computer, or manages the agent that owns it. Nobody they entrusted with the op (identity's `Entrust`) approves one as them, though such an account may take one back. Nobody asks them again once it may start, so they have to know what they sign. Before you ask, say in your own words what the command does for them, and that it can use the internet and send away what lies in its folder.
+
+1. Read `does` for the computer. `command` under `lacks` comes with the computer's reason, on Linux most often that `bwrap` or `pasta` is missing. Ask the person where the file lies, or look in the folder its maker's own installer names.
+2. Pick a folder for it alone. It is the command's home and the one place it writes, so its sign-in and its settings lie there too, apart from the person's own, and they sign in once more. Never name a folder that already holds something of theirs: the command could change it all, and what it leaves there runs with the person's full rights if they start it later.
+3. Ask for the approval, with `sha256` null. For a program that doesn't run there yet, `place_for` goes in the same request after it:
+
+   ```json
+   {"approve_command": {"node": "<key>", "program": "ducktape-industries/acp", "name": "agy", "command": {"file": "/home/ada/.local/bin/agy", "words": ["acp"], "parts": null, "sha256": null, "folder": "/home/ada/agy", "connect": [53, 443]}}}
+   ```
+
+   Nothing starts yet. As the program first tries to, it is told the checksum of the file that lies there.
+4. Ask for the same approval with that checksum. From then on it starts. An update of the file ends that, and the program is told the new checksum: ask once more, and say that it was updated.
+
+`connect` names 443 for the web, and 53, which the computer's name server answers at. On Linux the command reaches the internet alone. A Mac can't tell one address from another, so there it also reaches the Mac itself and the devices at home at those ports, and every program on that Mac reaches what the command serves there: say so where either matters.
+
+`commands` lists what was approved on a computer and by whom. `take_back_command` takes one back at any time, and stops it where it runs.
 
 ## Bring a computer in
 
@@ -69,6 +92,7 @@ Nothing runs on it yet, whichever line it came by. Its page opens as it joins, w
 
 - **One program off a computer**: `unplace` its slot, whose id `placements` gives. What it was running there stops; the files it made on the computer's disk stay.
 - **One power off a program**: `allow_program` with it under `remove`, which is never refused; a program that needs it stops there. `change_allowed` takes a power from every program on the computer at once.
+- **One command off a program**: `take_back_command`. It stops where it runs, and the rest that was approved stays.
 - **One account off a slot**: `change_terms` where the slot names accounts. Where it works for its owner, `lend_to` takes back whom they lent to, or `place_for` names who may stay.
 - **The network's say on a computer**: `attach` with false. What stands there goes back to answering its owner, and answers whom it did before once you attach it again.
 - **A computer that stops lending itself**: `unlist`. It stays a member of the network if it was one.
@@ -139,6 +163,8 @@ A computer is its owner's. The web from there, keys kept there, commands, a fold
 So the two rows the vote sets say what the network lets a program ask for, and give it nothing. halo refuses every write after which some computer would hand a program a power its owner has not said yes to: placing it, whoever sends that, adding to its rows while it runs anywhere, and adding to what a computer takes. The refusal names the computer and writes out the `allow_program` its owner signs. halo needs no word of the node's for this. A node hands a slot its program's row and each optional grant that its computer's own list holds, for whichever program the owner allowed it, so halo keeps those two from outgrowing the yes, for a node of any release.
 
 `loopback` and `command` reach only a program that the computer's owner placed there themselves (core's `Capability::is_its_owners_alone`). The owner's yes to either for a program somebody else placed ends that slot, for the owner to place anew, and once the yes stands nobody else places that program there. A vote that offers it to a program somebody else placed on a computer whose list has it is refused like any other. All of it is judged by what the owner said, never by what the computer told so far that it can do, so a halo that is updated and tells more gives it to nobody. `does` leaves both out of `asks` where somebody else placed the program.
+
+An approved command is a row beside the yes to `command` (`approved/`, `src/commands.rs`), keyed by the node, the program and the name, in the shape core reads (`Approved`). The computer's halo reads it proven at each start, compares the file with it, and stops what runs once the row goes or says something else. So the row is the whole limit: core has no other source for any part of it, and a halo older than the grant starts none. `approve_command` writes the yes and the row in one act, since a person who approved a command has said yes to the power. A yes can also stand alone, and then lets the program start nothing. The block it was approved in stands beside it (`approved-at/`), which `commands` answers as `at`: two approvals may say the same, and a program that asks a person about one has to know it from the next. A row never stands without its yes. Each write of a yes goes through one function (`keep` in `src/may.rs`), which ends the program's approvals there as `command` goes, so none comes back with a later yes or passes to a computer's new owner, and a rename moves both together. The person is found by following the owner's managers up to an account that is a person's. An agent, the validators' vote and an owner that no person manages are refused, since what the command acts with is a person's own. Taking back is the owner's as well, whoever that is. What would not show on the card as it is, such as a mark that turns the text around or a path with `..`, is refused, because the card is all the person sees.
 
 Taking back a power is never refused. It takes the program's slot away where the program needs that power, and also where it may only have it besides while another program's yes keeps the power on that computer's list, since the node would hand it on. A yes outlives a slot the vote or a placer took away, so they may place it there again, and ends with the owner's own `unplace`, as the computer leaves the list and as it changes hands. A program's rename takes its yes along. A computer that changes hands, as the account it asks claims it, comes to its new owner as one that just joined: its slots and each yes said there end, and its list and `attach` are a new node's. The upgrade that brought this wrote, for each slot that stood, a yes to what it ran with, and ended each slot whose owner's list kept back something it needs. A yes was written for all but an optional `shell`: that had reached its program on every computer that let some other program have one, so it was taken off the program's row instead, and its owner is asked like anyone. Where a network went back to an earlier halo and then returned, a slot that one handed more than its owner's yes ends, and its owner is asked for the rest.
 

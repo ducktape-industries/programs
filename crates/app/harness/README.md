@@ -50,6 +50,9 @@ edit.
 6. Try it before you hand it over. Ask it one thing it can answer and one it can't, and see that the
    second reaches the person you named.
 
+Somebody who already has a coding agent on their own computer, such as Claude Code, Codex or Antigravity, can have that
+very one answer here instead, within the plan they pay for. acp's guide has the steps, under `## Bring your own agent`.
+
 ## An agent that starts light
 
 Every agent opens with a manual, the list of every program, all the network's tools and the rules the
@@ -295,7 +298,7 @@ the keys below. Any other key makes the whole file malformed: `Agent` then answe
 An agent whose own `files_write` or `files_edit` would leave its file so is refused, told what does
 not read, since it could then neither mend the file nor say so. How it is to speak and act is no key:
 it goes in the body.
-`Settings { agent }` answers every key but `keep_at_work` and `light` as the file at the head sets it,
+`Settings { agent }` answers every key but `keep_at_work`, `light` and `tools` as the file at the head sets it,
 each key it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
 beside it.
 
@@ -308,7 +311,8 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
 - `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
 - `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
   harness asks the model through. With none, the agent takes no turn and `Agent` answers
-  `Configured::Unprovided`.
+  `Configured::Unprovided`. A program's own name, such as `ducktape-industries/acp`, has that program answer
+  ("Providers and their models").
 - `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
   reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
   thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
@@ -361,6 +365,12 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   each named one that nothing here has among the problems, so a tool that goes with its program is
   missed and the agent goes on. A key the table does not know makes the file malformed. An edit reaches
   its open conversations before their next turn.
+- `tools` (a list of tool names; default none, which is every tool): the only tools the agent has, beside the
+  whole manual. It is what tells one agent's work from another's where both are told the same rules. A call of any
+  other tool is refused, naming the ones it has. `[]` leaves it none. A name nothing here has is among the
+  problems `AgentTools` answers. Beside `light`, which names its own, it makes the file malformed. An agent
+  whose turns are whole has no tool until this names one ("An agent whose turns are whole"). It bounds the tools and
+  no more: a file its agent may write is a list it may lengthen, so say with `files_set_list` who writes it.
 - `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
 - `branches` (accepted and ignored, whatever its value): harness opens no per-thread
   conversations.
@@ -981,7 +991,7 @@ and the names of the ones withdrawn since it last told (`src/kept_tools.rs`), be
 since a model takes a change after one: a turn that goes on from a server tool's use carries none, and
 the next input does. The call after the next summary sends both as they read then, and a tool change told
 before it goes no more. How a model is told is its provider's adapter's to say: in place where it takes that, else as
-one changed list. A conversation keeps the `model`, `max_tokens`, `thinking`,
+one changed list. Where the settings name `tools`, those are all it is offered. A conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could read
 for it (read as it opened, or, for one open since before harness kept them, at its next
 turn), so an edit to those reaches only
@@ -1028,6 +1038,11 @@ kept model. A new explicit request tries the change again. Requesting a change r
 allowance without replaying tool calls. It does not change other conversations or
 agent defaults. Switching back is another model change, not rollback of external work.
 
+Where the turns are whole, who does them keeps the conversation, so a change between two of its models applies at once,
+with nothing asked first. `compact` is refused, since harness has nothing of it to summarize, and so is a change
+to a provider that keeps a conversation elsewhere, either way: renew the conversation, and the new one starts on the
+settings of the file.
+
 ## Lists of an agent's conversations
 
 `Query::Sessions { agent, status, page }` answers an agent's conversations of one status
@@ -1064,7 +1079,11 @@ progress from what the owner was sent.
 A model call
 names a provider, never a service: the provider its configuration names (`provider` in its front
 matter), and any ready account of that provider in the network's one pool (program `ducktape-industries/model`) may
-answer it. harness keeps the context window it learned from the vendor for each model a provider
+answer it. Which program is asked is decided in one place (`src/model_program.rs`): the one harness's params name
+for that provider (`answered_by`), else, where the provider is written as a program's own name and that program
+runs, that program, else the one that fills the `model` role. So whoever adds a program that answers by the `model`
+trait names it in an agent's settings and nothing has to be voted. A program that answers no such trait
+serves nobody (`Answering::Never`). harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
 wire's `GET /models`, answered by an account of the pool (the node asks Anthropic's
 `/v1/models`, the Codex catalog or OpenAI's `/models`), any account may, and what changed in the list
@@ -1244,7 +1263,8 @@ keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page
 agent's, by agent then conversation, and `FinalError { thread }` one conversation's) with its notice/frame provenance, retains the
 conversation's context and pending input, and asks again every 60 seconds (never
 before the model's own wait ends) with no further notice, and at once when a call for its
-provider answers, until the model answers. Each recorded `FinalErrors` entry also sends a
+provider answers, until the model answers. The entry says why the last of these failed: the first
+reason may be mended and another stand behind it. Each recorded `FinalErrors` entry also sends a
 manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
 its canonical conversation, unless that is the conversation that failed (an agent that manages
 itself): its notice is there already, and a report would be input that asks again. The report of a
@@ -1965,6 +1985,40 @@ paused turn's last block. A paused turn whose continuation is given up keeps no 
 tool's use that no result answers (a turn left with nothing else is a notice), so the
 input behind it is sent with nothing dangling ahead of it.
 
+## An agent whose turns are whole
+
+An agent made elsewhere, such as a coding agent on somebody's computer, brings a loop of its own: it keeps the
+conversation, decides its steps, runs its own tools, and says when it is done. harness still runs it as an agent of this
+network, and what differs is in `src/whole_turns.rs`. Whether an agent is such a one, the program that answers its
+provider says (`Turns::Whole`, by the `model` trait); no setting and no product's name does, so nobody turns it off by
+editing a file.
+
+- **A talk is a place.** Each thread and each direct room has a conversation of its own, whatever `single_conversation`
+  says, and its requests carry the place's name (`cache_key`), since a renewed conversation goes on with the same talk.
+- **It is told what is new, and once** (`whole-turns-told/`): what was said to it and results that came late. The
+  prompt and the tools go whole each time. harness summarizes nothing of it.
+- **A talk it does not know** (`knows_the_talk` false: a first word, or a session that is gone) is told the network's
+  rules again and what was said at that place, read from the network, newest first until 120,000 bytes. Where it
+  had spoken there, it is told to open its answer by saying that it no longer remembers.
+- **Its calls run while it goes on.** A `tool_use` runs as its block ends, as any agent's. The result is handed to the
+  turn (`Returned`). Once the turn says that its agent took it (the wire's `had`), it is in the transcript and told no
+  more (`whole-turns-had/`). Every other one is told with what comes next, a post's too: a turn may end between the
+  two, and an agent that never hears that something was done does it again.
+- **A turn that has begun is not asked for again.** Its first event says so. Whatever breaks after, what was
+  said stands in the transcript, and the message is asked once more only if nothing answered it.
+- **A person's message** ends the turn once no step of its runs and at least one was taken, or a call's result was; the
+  next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
+  in two: to stop at once, close the conversation.
+- **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"), and held back as
+  that is where a person wrote behind it.
+
+**What harness never sends for it.** An agent reads what strangers write, and this one works where nobody here looks. So
+beside its `tools`, which its file could be made to lengthen, some ops are refused wherever they stand (a tool, a tool
+file, a gather, a booked run, a stream): those of a program that starts something on a computer, which halo's grants
+tell (`process`, `shell`, `screen`, `input`, `command`), so a program added later is held too; those of identity; and
+those of harness but the ones of its own waiting (`Book`, `BookAt`, `Unbook`, `NoteToSelf`, `Answered`). It can still
+ask another agent for any of it, who answers whom its own manager says.
+
 ## The context window
 
 A thread follows the model's
@@ -2195,9 +2249,17 @@ Text beside a tool call is no answer, nor what comes before a tool its provider 
 - **Where it goes**: the message's own thread, or the top level with the thread's link once that is
   buried. What a person says at the top level of their direct room is answered there at the top level,
   as people talk.
+- **A text a person wrote behind is held back.** Where a person wrote to the agent at the place it goes
+  while it was written, it is not posted. The agent is told that nobody has read it, and its next text
+  answers all of it, so whoever writes twice reads one answer. A message has that once, so somebody who
+  keeps writing is not left without a word. Another agent's message holds nothing back: it is
+  answered next.
 - **Until it is posted** the conversation is asked nothing more, since the message still looks open. A
   post that is refused is told to the model, which may write it once more. A second refusal is
   noted and starts no turn.
+- **A text that is written again** goes where the first was to go (`writes-again/`), and the agent is told
+  so: words meant for one room never end up in another, whoever wrote there meanwhile. What was heard
+  elsewhere is answered after it.
 - **What is left**: when the conversation comes to rest with messages that wait, harness puts one
   place's to it again as they were heard, in place of `harness unanswered`, which names tools it may not
   have. Each has that second chance once; then it ends as for any agent.
@@ -2258,7 +2320,7 @@ file in the network's folder that no section names.
 
 Prompts are plain files. harness reads an agent's configuration, its opening files and the
 network's context wherever the agent's script and `SetContext` point (a settings file is parsed once
-for the file it is, and its row, `settings-kept/`, leaves the prompt's words in the copy), and checks nothing about who
+for the file it is, and its row, `settings-of/`, leaves the prompt's words in the copy), and checks nothing about who
 wrote them: who may write one is its files write list's to say, as for any file, and an agent
 writes its own prompt with `files_write` where its list admits it. Any write reaches each
 conversation that reads the file the same way, whoever made it: before its next turn as the lines

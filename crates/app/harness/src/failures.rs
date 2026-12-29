@@ -105,6 +105,26 @@ pub(crate) fn retrying(
     put(ctx, thread, text, Some(first), u64::from(attempt), next)
 }
 
+/// One more failure of a conversation that is listed: the list says why it fails now, since what it said
+/// before may be mended.
+pub(crate) fn still_failing(ctx: &ExecCtx, thread: &ThreadRow, text: String) -> Result<(), Error> {
+    crate::usage::model_retried(ctx, thread, &text)?;
+    let key = (thread.agent, thread.id);
+    let Some(told) = FINAL_ERRORS.get(ctx, &key)? else {
+        return Ok(());
+    };
+    let env = ctx.env();
+    let error = FinalError {
+        text,
+        height: env.height,
+        time: env.time,
+        count: told.count.saturating_add(1),
+        ..told
+    };
+    FINAL_ERRORS.put(ctx, &key, &error);
+    Ok(())
+}
+
 fn put(
     ctx: &ExecCtx,
     thread: &ThreadRow,

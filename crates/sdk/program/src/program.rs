@@ -418,9 +418,21 @@ pub mod exports {
 /// The exports are global symbols, so a wasm crate has one `export!`: it is
 /// the one line of a program's `<name>-program` crate, which nothing links,
 /// and the program crate founding and tests link holds none.
+///
+/// A program that is `Awaiting` does not compile here: its ops would reach `Program::execute`, which it
+/// leaves out, and each be refused. `export_awaiting!` exports it.
 #[macro_export]
 macro_rules! export {
     ($program:ty) => {
+        const _: fn() = || {
+            trait TakesExportAwaiting<Of> {
+                fn holds() {}
+            }
+            impl<P: ?Sized> TakesExportAwaiting<()> for P {}
+            impl<P: $crate::Awaiting> TakesExportAwaiting<u8> for P {}
+            let _ = <$program as TakesExportAwaiting<_>>::holds;
+        };
+
         $crate::export_answers!($program);
         $crate::export_ends!($program);
 

@@ -1,6 +1,8 @@
 //! A reply the model is still writing ends at its next whole tool call once a person's message waits
 //! behind it: harness withdraws the model's call, the turn keeps every whole block, and the
 //! conversation goes on with the message. One that only another agent waits behind goes to its end.
+//! A whole turn (whole_turns.rs) ends so once its agent took the result of a call or a step of its is
+//! over.
 use ::program::{Ctx, Error, QueryCtx};
 
 use crate::resume::Failure;
@@ -10,10 +12,10 @@ use crate::{Body, Flow, Via};
 const SAID: &str = "a person's message came while you were still writing, so harness ended this turn after its last whole call and asks you with that message now: whatever you had not yet called is not done";
 
 pub(crate) async fn made(ctx: &Ctx, thread: u64) -> Result<(), Error> {
-    if !still_written_past_a_call(ctx, thread)? {
+    if !a_person_waits(ctx, thread)? {
         return Ok(());
     }
-    if a_person_waits(ctx, thread)? {
+    if may_end_here(ctx, thread)? {
         let as_a_turn_asks = crate::turns::delivered(thread);
         let _the_reply_goes_on_when_refused =
             crate::resume::withdrawn(ctx, thread, as_a_turn_asks).await;
@@ -29,11 +31,18 @@ pub(crate) fn why_it_ended(ctx: &QueryCtx, thread: u64, failure: Failure) -> Res
     })
 }
 
-fn still_written_past_a_call(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
-    let partial = PARTIALS.get(ctx, &thread)?;
-    let still_written =
-        partial.is_some_and(|partial| partial.flow == Flow::Open && partial.stop.is_none());
-    Ok(still_written && LIVE.any(ctx, thread)?)
+fn may_end_here(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    let Some(partial) = PARTIALS.get(ctx, &thread)? else {
+        return Ok(false);
+    };
+    let still_written = partial.flow == Flow::Open && partial.stop.is_none();
+    if !still_written {
+        return Ok(false);
+    }
+    match crate::whole_turns::asks(ctx, thread) {
+        true => crate::whole_turns::between_steps(ctx, thread),
+        false => LIVE.any(ctx, thread),
+    }
 }
 
 fn a_person_waits(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

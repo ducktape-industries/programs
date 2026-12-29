@@ -244,6 +244,14 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_SETTINGS_BEFORE_LIGHT),
+    Move::new(
+        "settings read before they named tools let go",
+        |ctx, after| {
+            let tables = crate::retired::OF_SETTINGS_BEFORE_TOOLS;
+            Ok(moves::clear(ctx, tables, after, 64))
+        },
+    )
+    .out_of(crate::retired::OF_SETTINGS_BEFORE_TOOLS),
     Move::new("what is waited for by its program", |ctx, after| {
         crate::let_go::asked_of_page(ctx, after, 64)
     })

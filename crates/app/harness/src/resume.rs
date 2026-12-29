@@ -419,7 +419,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         append(ctx, &mut row, Body::Notice { text: text.clone() })?;
         crate::failures::failed(ctx, &row, text)?;
     } else if spent {
-        crate::usage::model_retried(ctx, &row, &text)?;
+        crate::failures::still_failing(ctx, &row, text)?;
     } else {
         append(ctx, &mut row, Body::Notice { text: text.clone() })?;
         let named = until.is_some();

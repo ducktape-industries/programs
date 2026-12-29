@@ -1,0 +1,124 @@
+//! This network's tools as the MCP server an agent starts beside itself: `ducktape relay`, which hands
+//! each line the agent writes to it here and writes back what is answered. What a tool does is not known
+//! here: a call goes out in the answer that is forming, and whoever asked for the turn runs it.
+use model_wire::{Shown, Tool, UserBlock};
+use serde_json::{Value, json};
+
+pub(crate) const SERVER: &str = "ducktape";
+const COMMAND: &str = "ducktape";
+const RELAY: &str = "relay";
+/// Those whose tools read as they do here, the newest first.
+const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const UNKNOWN_METHOD: i64 = -32601;
+const NOT_JSON: i64 = -32700;
+
+pub(crate) const UNDER_WAY: &str = "This goes on, and is not done yet. Its result comes to you by itself, at the beginning of the next message you get here, so don't make the call again. Go on without it, or end your answer if nothing is left to do before it.";
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Heard {
+    Nothing,
+    Answer(Value),
+    Call {
+        id: Value,
+        name: String,
+        input: String,
+    },
+}
+
+/// How an agent is told to start it, for `mcpServers` of the Agent Client Protocol.
+pub(crate) fn server() -> Value {
+    json!({ "name": SERVER, "command": COMMAND, "args": [RELAY], "env": [] })
+}
+
+fn answered(id: &Value, result: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+pub(crate) fn refused(id: &Value, code: i64, why: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": why } })
+}
+
+/// What the agent's line to the server asks; a notice asks nothing.
+pub(crate) fn heard(line: &str, tools: &[Tool]) -> Heard {
+    let Ok(said) = serde_json::from_str::<Value>(line) else {
+        return Heard::Answer(refused(&Value::Null, NOT_JSON, "the line is not JSON"));
+    };
+    let asked = said["method"].as_str().zip(said.get("id"));
+    let Some((method, id)) = asked else {
+        return Heard::Nothing;
+    };
+    let params = &said["params"];
+    Heard::Answer(match method {
+        "initialize" => {
+            let theirs = params["protocolVersion"].as_str();
+            let spoken = PROTOCOLS.iter().find(|spoken| Some(**spoken) == theirs);
+            let opened = json!({
+                "protocolVersion": spoken.unwrap_or(&PROTOCOLS[0]),
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": SERVER, "version": env!("CARGO_PKG_VERSION") },
+            });
+            answered(id, opened)
+        }
+        "ping" => answered(id, json!({})),
+        "tools/list" => {
+            let listed: Vec<Value> = tools.iter().map(listed).collect();
+            answered(id, json!({ "tools": listed }))
+        }
+        "tools/call" => {
+            let input = match &params["arguments"] {
+                Value::Null => json!({}),
+                arguments => arguments.clone(),
+            };
+            return Heard::Call {
+                id: id.clone(),
+                name: params["name"].as_str().unwrap_or_default().to_owned(),
+                input: input.to_string(),
+            };
+        }
+        _ => refused(id, UNKNOWN_METHOD, "this server has tools alone"),
+    })
+}
+
+fn listed(tool: &Tool) -> Value {
+    json!({
+        "name": tool.name,
+        "description": tool.description,
+        "inputSchema": tool.schema,
+    })
+}
+
+fn words(text: &str) -> Value {
+    json!({ "type": "text", "text": text })
+}
+
+fn shows(shown: &Shown) -> Value {
+    match shown {
+        Shown::Text { text } => words(text),
+        Shown::Image { media, data } if media.starts_with("image/") => {
+            json!({ "type": "image", "data": data, "mimeType": media })
+        }
+        Shown::Image { media, data } => json!({
+            "type": "resource",
+            "resource": { "uri": "ducktape:attachment", "mimeType": media, "blob": data },
+        }),
+        Shown::SealedImage { .. } | Shown::Kept { .. } => {
+            words("(A picture that can't be shown here.)")
+        }
+    }
+}
+
+/// The server's answer to a call, from the result as harness writes one.
+pub(crate) fn came_back(id: &Value, result: &UserBlock) -> Value {
+    let (failed, content) = match result {
+        UserBlock::Result {
+            failed, content, ..
+        } => (*failed, content.iter().map(shows).collect()),
+        _ => (true, vec![words("What came back is no result of a tool.")]),
+    };
+    answered(id, json!({ "content": content, "isError": failed }))
+}
+
+pub(crate) fn goes_on_under_way(id: &Value) -> Value {
+    let content = [words(UNDER_WAY)];
+    answered(id, json!({ "content": content, "isError": false }))
+}

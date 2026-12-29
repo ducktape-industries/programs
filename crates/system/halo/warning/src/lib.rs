@@ -1,6 +1,7 @@
 //! The `halo` program's `ducktape.warning` module: what an op lets a program do on a person's computer, in
 //! the words the app asks them with before their key signs it. That card is the one place where a
-//! computer's owner is asked, whichever app or agent wants it, so it names the program and each power.
+//! computer's owner is asked, whichever app or agent wants it, so it names the program and each power, and
+//! of a command the program may start there all that limits it.
 #[macro_use(say)]
 extern crate sentence as _;
 
@@ -8,7 +9,7 @@ extern crate sentence as _;
 mod tests;
 
 use describe::{DRAWN, Description, Value, around};
-use halo_contract::{Capability, Op, over_a_computer};
+use halo_contract::{Capability, Command, Op, over_a_computer};
 
 use crate::sentences::PACK;
 
@@ -19,6 +20,12 @@ pub fn warning(op: &Op) -> Description {
         Op::AllowProgram {
             node, program, add, ..
         } => asked(node, program, add),
+        Op::ApproveCommand {
+            node,
+            program,
+            command,
+            ..
+        } => starts(node, program, command),
         Op::Open { .. }
         | Op::Set { .. }
         | Op::Close { .. }
@@ -41,6 +48,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::PlacersOf { .. }
         | Op::ForOwners { .. }
         | Op::LendTo { .. }
+        | Op::TakeBackCommand { .. }
         | Op::Unlist { .. }
         | Op::TakeOut { .. }
         | Op::Beside { .. }
@@ -69,6 +77,51 @@ fn asked(node: &[u8], program: &str, add: &[Capability]) -> Description {
         let each = powers.iter().map(|power| vec![Value::text(can(*power))]);
         let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
         [ask].into_iter().chain(each).chain([ends]).collect()
+    }))
+}
+
+/// The card shows each part of the approval: `line` the file and its words, the rest here. A part added
+/// later doesn't compile until it has its place too.
+fn starts(node: &[u8], program: &str, command: &Command) -> Description {
+    let program = [Value::Program(program.to_owned())];
+    let computer = [Value::Key(node.to_vec())];
+    let Command {
+        file: _,
+        words: _,
+        parts,
+        sha256,
+        folder,
+        connect,
+    } = command;
+    let ports = command.ports();
+    Description::warning(PACK.in_each(|| {
+        let internet = match connect.is_empty() {
+            true => say!(it_cannot_use_internet).to_owned(),
+            false => say!(it_can_use_internet_at_ports, ports = &ports),
+        };
+        let version = match sha256 {
+            Some(_) => say!(only_this_version_starts),
+            None => say!(nothing_starts_yet),
+        };
+        let reads = parts
+            .as_ref()
+            .map(|parts| say!(it_can_read_all_in_folder, folder = parts));
+        let told = [
+            command.line(),
+            say!(it_can_write_only_in_folder, folder = folder),
+        ];
+        let told = told.into_iter().chain(reads).chain([internet]);
+        let told = told.map(|told| vec![Value::text(told)]);
+        let decides = around(say!(program_decides_for_you, program = DRAWN), &program);
+        let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
+        [around(
+            say!(let_program_start_this, program = DRAWN),
+            &program,
+        )]
+        .into_iter()
+        .chain(told)
+        .chain([decides, vec![Value::text(version)], ends])
+        .collect()
     }))
 }
 

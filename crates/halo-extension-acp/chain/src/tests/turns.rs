@@ -1,0 +1,184 @@
+//! A turn from its request to its end.
+use super::*;
+
+#[test]
+fn a_turn_goes_to_its_agents_computer_begins_once_and_ends_with_its_last_word() {
+    let world = world();
+    let id = world.asks_for_a_turn();
+    let ten = PageRequest::first(10);
+    let calls = halo_queue::pending_calls(&world.reads(), &NODE, &ten).unwrap();
+    let handed: Handed = abi::decode(&calls.items[0].ask).unwrap();
+    let expected = Handed {
+        agent: world.agent,
+        command: CODER.into(),
+        by: world.owner,
+        questions_allowed: false,
+        since: handed.since,
+        body: vec![BlobId::Sha256([1; 32])],
+    };
+    assert_eq!(handed, expected);
+    let talk = Talk {
+        name: TALK.into(),
+        session: "s-1".into(),
+    };
+    let elsewhere = world.says(SPARE, &Op::Began { id, talk });
+    assert_eq!(elsewhere.unwrap_err().code, code::UNAUTHORIZED);
+    let too_early = world.says(NODE, &Op::Events(vec![event(id, 0, "early")]));
+    assert_eq!(too_early.unwrap_err().code, code::WRONG_STATE);
+    world.begins(id).unwrap();
+    assert_eq!(world.heard(), [begins(id)]);
+    assert_eq!(world.begins(id).unwrap_err().code, code::WRONG_STATE);
+    world.ends(id, None).unwrap();
+    assert_eq!(world.heard(), [begins(id), event(id, 1, "over")]);
+    let answered = world.answers().pop().unwrap().unwrap();
+    let answered: Response = abi::decode(&answered).unwrap();
+    assert_eq!(answered.status, 200);
+    assert_eq!(world.stage(id), None);
+    assert_eq!(world.ends(id, None).unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
+fn the_first_event_is_one_the_wire_reads() {
+    let event = begins(3);
+    let said = String::from_utf8(event.data).unwrap();
+    let json = said.strip_prefix("data: ").unwrap().trim_end();
+    let read: model_wire::Event = serde_json::from_str(json).unwrap();
+    assert!(matches!(read, model_wire::Event::Block { index: 0, .. }));
+}
+
+#[test]
+fn an_end_that_counts_events_nobody_heard_is_refused_and_the_turn_goes_on() {
+    let world = world();
+    let id = world.begun();
+    let end = Op::End {
+        id,
+        last: Vec::new(),
+        events: 4,
+        answer: Vec::new(),
+        forgets: None,
+    };
+    assert_eq!(
+        world.says(NODE, &end).unwrap_err().code,
+        code::INVALID_INPUT
+    );
+    assert_eq!(world.stage(id), Some(Stage::Begun));
+}
+
+#[test]
+fn a_lost_session_is_forgotten_with_the_turn_that_found_it_gone() {
+    let world = world();
+    let id = world.begun();
+    world.ends(id, None).unwrap();
+    assert!(world.knows(TALK));
+    let id = world.asks_for_a_turn();
+    let end = Op::End {
+        id,
+        last: Vec::new(),
+        events: 0,
+        answer: Vec::new(),
+        forgets: Some(TALK.into()),
+    };
+    world.says(NODE, &end).unwrap();
+    assert!(!world.knows(TALK));
+}
+
+#[test]
+fn a_result_reaches_the_turn_unless_it_goes_on_without_it() {
+    let world = world();
+    let id = world.begun();
+    let under_way = |call: &str| {
+        let call = call.to_owned();
+        world.says(NODE, &Op::UnderWay { id, call })
+    };
+    world.returns("a");
+    let result = RETURNED.get(&world.reads(), &(id, "a".into())).unwrap();
+    assert_eq!(result, Some(vec![BlobId::Sha256([2; 32])]));
+    assert_eq!(under_way("a").unwrap_err().code, code::WRONG_STATE);
+    under_way("b").unwrap();
+    world.returns("b");
+    assert_eq!(world.refused().code, code::WRONG_STATE);
+    world.ends(id, None).unwrap();
+    assert_eq!(RETURNED.all(&world.reads()).unwrap(), []);
+    world.returns("c");
+    assert_eq!(world.refused().code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_turn_taken_back_is_stopped_on_its_computer_and_can_be_asked_again() {
+    let world = world();
+    let id = world.begun();
+    world.withdraws();
+    assert_eq!(world.stage(id), None);
+    let stopping = || STOPPING.all(&world.reads()).unwrap();
+    assert_eq!(stopping(), [(NODE.to_vec(), id)]);
+    let next = world.asks_for_a_turn();
+    assert_ne!(next, id);
+    world.says(SPARE, &Op::Stopped { id }).unwrap();
+    assert_eq!(stopping().len(), 1, "it ran on another computer");
+    world.says(NODE, &Op::Stopped { id }).unwrap();
+    assert_eq!(stopping(), []);
+}
+
+#[test]
+fn a_computer_that_runs_acp_no_more_leaves_no_turn_open() {
+    let world = world();
+    let id = world.begun();
+    world.withdraws();
+    let open = world.begun();
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 10,
+    };
+    let here = world.chain.submit(by(OTHER_KEY), PROGRAM, &lost);
+    let more: bool = abi::decode(&here.unwrap()).unwrap();
+    assert!(!more);
+    assert_eq!(world.stage(open), Some(Stage::Begun), "it is still placed");
+    let unplace = halo::Op::Unplace { id: 0 };
+    world
+        .chain
+        .submit(by(OWNER_KEY), halo::PROGRAM, &unplace)
+        .unwrap();
+    world.chain.submit(by(OTHER_KEY), PROGRAM, &lost).unwrap();
+    assert_eq!(world.stage(open), None);
+    assert_eq!(world.refused().code, pending_trait::NODE_LOST);
+    assert_eq!(STOPPING.all(&world.reads()).unwrap(), []);
+    assert_ne!(id, open);
+    world.requests(Method::Post, model_wire::TURN, delivered());
+    assert!(world.refused().message.contains("runs there alone"));
+}
+
+#[test]
+fn its_models_are_answered_on_the_chain_and_nothing_else_is_asked_of_it() {
+    let world = world();
+    let answered = |target: &str| {
+        world.requests(Method::Get, target, Delivery::Whole);
+        let answered = world.answers().pop().unwrap().unwrap();
+        let answered: Response = abi::decode(&answered).unwrap();
+        answered.body
+    };
+    let listed: Vec<model_wire::Offered> =
+        serde_json::from_slice(&answered(model_wire::LISTED)).unwrap();
+    let names: Vec<_> = listed.iter().map(|offered| offered.id.as_str()).collect();
+    assert_eq!(names, [ITS_OWN_CHOICE]);
+    let one = answered(&model_wire::model_path("gemini-4-neon"));
+    let one: model_wire::Model = serde_json::from_slice(&one).unwrap();
+    assert_eq!((one.provider.as_str(), one.window), (PROGRAM, None));
+    world.requests(Method::Post, model_wire::SUMMARY, delivered());
+    assert_eq!(world.refused().code, code::INVALID_INPUT);
+    world.requests(Method::Post, model_wire::TURN, Delivery::Whole);
+    assert_eq!(world.refused().code, code::INVALID_INPUT);
+}
+
+#[test]
+fn a_request_waits_until_its_turn_has_begun() {
+    let world = world();
+    let waits = || {
+        let ctx = world.reads();
+        <Acp as model_trait::Model>::waits(&ctx, HARNESS.into(), delivered()).unwrap()
+    };
+    assert!(!waits());
+    let id = world.asks_for_a_turn();
+    assert!(waits());
+    world.begins(id).unwrap();
+    assert!(!waits());
+}

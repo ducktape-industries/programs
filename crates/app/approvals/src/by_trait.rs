@@ -1,9 +1,10 @@
 //! What a program of the network asks through the `approvals` trait: a choice of its own, kept as
-//! the request the `ask` op opens, and how it ended; and what approvals hears of a vote a request waits on.
+//! the request the `ask` op opens, and how it ended; an op of another program for somebody to sign, kept
+//! as the request `ask_from` opens; and what approvals hears of a vote a request waits on.
 use std::future::Future;
 
 use ::program::{Ctx, Error, ExecCtx, Origin, QueryCtx, unauthorized};
-use approvals_trait::{Choice, Settled};
+use approvals_trait::{Choice, Settled, ToSign};
 use notifier_trait::{Change, Drawn, Panel, PanelRow, PanelsFor};
 use subscriber_trait::Announcement;
 
@@ -39,6 +40,18 @@ impl approvals_trait::Approvals for Approvals {
             Settled::Declined { by } => rules::settle(ctx, key, by, false),
             Settled::TakenBack => rules::withdraw_choice(ctx, key),
         }
+    }
+
+    fn ask_to_sign(ctx: &ExecCtx, to_sign: ToSign) -> Result<u64, Error> {
+        let ToSign {
+            program,
+            op: payload,
+            why,
+            signers,
+            from,
+        } = to_sign;
+        let target = Target::Op { program, payload };
+        rules::ask_from(ctx, target, why, signers, from)
     }
 }
 

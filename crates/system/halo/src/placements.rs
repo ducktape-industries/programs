@@ -1992,7 +1992,7 @@ pub(crate) fn cut_page<T>(rows: &mut Vec<T>, size: u32) -> Option<&T> {
     if more { rows.last() } else { None }
 }
 
-fn listed_node(ctx: &QueryCtx, key: &[u8]) -> Result<Node, Error> {
+pub(crate) fn listed_node(ctx: &QueryCtx, key: &[u8]) -> Result<Node, Error> {
     node(ctx, key)?
         .ok_or_else(|| not_found("no node is listed under that key: Nodes lists the keys, and a computer's own halo lists it once it runs"))
 }

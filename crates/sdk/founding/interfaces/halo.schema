@@ -41,6 +41,87 @@
       }
     ],
     [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "Approved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "String"
+              ],
+              [
+                "words",
+                "Vec<String>"
+              ],
+              [
+                "parts",
+                "Option<String>"
+              ],
+              [
+                "sha256",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "connect",
+                "Vec<u16>"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ApprovedCommand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "command",
+                "Command"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asking",
       {
         "struct": {
@@ -343,6 +424,41 @@
               [
                 "grants",
                 "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Command",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "String"
+              ],
+              [
+                "words",
+                "Vec<String>"
+              ],
+              [
+                "parts",
+                "Option<String>"
+              ],
+              [
+                "sha256",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "connect",
+                "Vec<u16>"
               ]
             ]
           }
@@ -812,6 +928,16 @@
               40,
               "OpenByLink",
               "Op__OpenByLink"
+            ],
+            [
+              41,
+              "ApproveCommand",
+              "Op__ApproveCommand"
+            ],
+            [
+              42,
+              "TakeBackCommand",
+              "Op__TakeBackCommand"
             ]
           ]
         }
@@ -857,6 +983,33 @@
               [
                 "remove",
                 "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ApproveCommand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "command",
+                "Command"
               ]
             ]
           }
@@ -1378,6 +1531,29 @@
       }
     ],
     [
+      "Op__TakeBackCommand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__TakeOut",
       {
         "struct": {
@@ -1442,6 +1618,19 @@
       }
     ],
     [
+      "Open<ApprovedCommand>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Asking>",
       {
         "sequence": {
@@ -1477,6 +1666,26 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(String, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, String)"
+            ]
+          ]
         }
       }
     ],
@@ -1775,6 +1984,26 @@
               1,
               "Some",
               "Writes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
             ]
           ]
         }
@@ -2100,6 +2329,11 @@
               38,
               "OpensByLink",
               "Query__OpensByLink"
+            ],
+            [
+              39,
+              "Commands",
+              "Query__Commands"
             ]
           ]
         }
@@ -2137,6 +2371,29 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Commands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<(String, String)>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -2843,6 +3100,11 @@
               38,
               "OpensByLink",
               "Reply__OpensByLink"
+            ],
+            [
+              39,
+              "Commands",
+              "Reply__Commands"
             ]
           ]
         }
@@ -2878,6 +3140,29 @@
           "fields": {
             "unnamed_fields": [
               "Option<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Commands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "commands",
+                "Vec<Open<ApprovedCommand>>"
+              ],
+              [
+                "next",
+                "Option<(String, String)>"
+              ]
             ]
           }
         }
@@ -3358,6 +3643,10 @@
               [
                 "AllowProgram",
                 "Removed"
+              ],
+              [
+                "ApproveCommand",
+                "Removed"
               ]
             ]
           }
@@ -3651,6 +3940,14 @@
                 "Vec<Capability>"
               ],
               [
+                "approved/",
+                "Approved"
+              ],
+              [
+                "approved-at/",
+                "u64"
+              ],
+              [
                 "may-noted",
                 "bool"
               ],
@@ -3872,6 +4169,19 @@
       }
     ],
     [
+      "Vec<Open<ApprovedCommand>>",
+      {
+        "sequence": {
+          "elements": "Open<ApprovedCommand>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Asking>>",
       {
         "sequence": {
@@ -3993,6 +4303,19 @@
       {
         "sequence": {
           "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u16>",
+      {
+        "sequence": {
+          "elements": "u16",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,0 +1,39 @@
+[package]
+name = "acp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The acp extension's chain side: which agent runs on which computer, the session of each of its talks,
+# how far each turn is, and a person's yes or no to what its command asks.
+
+[dependencies]
+abi = { workspace = true }
+approvals-trait = { path = "../../traits/approvals" }
+borsh = { workspace = true }
+contract = { package = "halo-extension-acp-contract", path = "../contract" }
+describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
+halo-contract = { path = "../../system/halo/contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+identity-contract = { path = "../../system/identity/contract" }
+messaging-trait = { path = "../../traits/messaging" }
+model-trait = { path = "../../traits/model" }
+model-wire = { path = "../../lib/model-wire" }
+pending-trait = { path = "../../traits/pending" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+approvals = { path = "../../app/approvals" }
+approvals-contract = { path = "../../app/approvals/contract" }
+awaits = { path = "../../system/awaits" }
+blob = { workspace = true }
+crosspond-trait = { path = "../../traits/crosspond" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+programs-contract = { path = "../../system/programs/contract" }
+scheduler = { path = "../../system/scheduler" }

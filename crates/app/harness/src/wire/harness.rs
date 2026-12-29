@@ -223,6 +223,26 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
     }
 }
 
+/// What came of a call, for the turn that made it and still goes on.
+pub(crate) fn returned(body: &Body, looks: &[Look]) -> Option<String> {
+    let (call, text, failed) = match body {
+        Body::Refused { call, problem, .. } => (call, problem.clone(), true),
+        Body::Arrived {
+            call, text, failed, ..
+        } => (call, text.clone(), *failed),
+        Body::Read { call, blob, at, .. } => (call, crate::reading::shown(*at, blob), false),
+        _ => return None,
+    };
+    let mut content = vec![Shown::Text { text }];
+    content.extend(looks.iter().flat_map(shown));
+    let block = UserBlock::Result {
+        call: call.clone(),
+        failed,
+        content,
+    };
+    Some(serde_json::to_string(&block).expect("a block is JSON"))
+}
+
 pub(crate) fn block(said: &Said) -> Block {
     match said {
         Said::Text(text) => Block::Text {
@@ -449,6 +469,13 @@ pub(crate) fn last_pass(data: &str) -> Option<u64> {
     }
 }
 
+pub(crate) fn had(data: &str) -> Option<String> {
+    match serde_json::from_str::<Event>(data).ok()? {
+        Event::Had { call } => Some(call),
+        _ => None,
+    }
+}
+
 pub(crate) fn stop_details(data: &str) -> Option<String> {
     match serde_json::from_str::<Event>(data).ok()? {
         Event::Reply(reply) => reply.stop_details,
@@ -469,9 +496,14 @@ pub(crate) fn whole(response: &Response) -> Result<model_wire::Reply, Failure> {
         match serde_json::from_str::<Event>(&data) {
             Ok(Event::Reply(reply)) => return Ok(reply),
             Ok(Event::Failed(failure)) => return Err(failure),
-            Ok(Event::Block { .. } | Event::Delta { .. } | Event::End { .. } | Event::Unknown) => {
-                read += 1;
-            }
+            Ok(
+                Event::Block { .. }
+                | Event::Delta { .. }
+                | Event::End { .. }
+                | Event::Over(_)
+                | Event::Had { .. }
+                | Event::Unknown,
+            ) => read += 1,
             Err(error) => {
                 let message = format!("event {read} is not the harness wire: {error}");
                 return Err(Failure::new(Class::Wire, message));

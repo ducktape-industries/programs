@@ -361,6 +361,7 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         key.starts_with(self.prefix.as_bytes())
     }
 
+    /// Refused for the key of another table, so a reader of several tables' writes may try each.
     pub fn key_of(&self, raw: &[u8]) -> Result<K, Error> {
         decode_key(self.prefix, raw)
     }
@@ -651,11 +652,11 @@ fn placed_rows(
 }
 
 fn decode_key<K: KeyCodec>(table: &str, raw: &[u8]) -> Result<K, Error> {
-    let mut rest = raw.get(table.len()..).unwrap_or_default();
-    match K::decode_key(&mut rest) {
-        Some(key) if rest.is_empty() => Ok(key),
-        _ => Err(corrupt(table, raw, "the key does not decode")),
-    }
+    let read = raw.strip_prefix(table.as_bytes()).and_then(|mut rest| {
+        let key = K::decode_key(&mut rest)?;
+        rest.is_empty().then_some(key)
+    });
+    read.ok_or_else(|| corrupt(table, raw, "the key does not decode"))
 }
 
 fn decode_value<V: Row>(table: &str, key: &[u8], value: &[u8]) -> Result<V::Value, Error> {
@@ -736,6 +737,20 @@ mod tests {
         let refusal = NUMBERS.all(&ctx).unwrap_err();
         assert_eq!(refusal.code, program::code::CORRUPT);
         assert!(refusal.message.starts_with("n/["), "{refusal}");
+    }
+
+    #[test]
+    fn a_key_reads_in_its_own_table_alone() {
+        const TOLD: Set<(Vec<u8>, u64)> = Set::new("told/");
+        const STOPPING: Set<(Vec<u8>, u64)> = Set::new("stopping/");
+        const LINKS: Set<(Vec<u8>, u64)> = Set::new("link/");
+        let turn = (vec![7; 32], 9);
+        let told = TOLD.key(&turn);
+        assert_eq!(TOLD.key_of(&told).unwrap(), turn);
+        for another in [STOPPING, LINKS] {
+            let refused = another.key_of(&told).unwrap_err();
+            assert_eq!(refused.code, program::code::CORRUPT);
+        }
     }
 
     #[test]

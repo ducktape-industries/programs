@@ -8,12 +8,13 @@ use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
-use crate::agents::{Agent, manual, opening_files};
+use crate::agents::{Agent, Answers, manual, opening_files};
 use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
 use crate::tools::file;
 use crate::turns::held_on;
+use crate::whole_turns::{self, Known};
 use crate::wire::{self, Header};
 use crate::{Frame, PART, Place, Thinking, ThreadRow, Wire, kept_system, kept_tools};
 
@@ -139,6 +140,7 @@ pub(crate) fn opening(
     agent: &Agent,
     pin: &Pin,
     config: &Config,
+    whole: Option<Known>,
     tried: &BTreeSet<Unread>,
 ) -> Result<Opens, Error> {
     let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
@@ -165,19 +167,27 @@ pub(crate) fn opening(
     if !untried.is_empty() {
         return Ok(Opens::Reads(untried));
     }
-    let light = pin.light.as_ref();
+    let named = whole_turns::tools(pin, whole);
     let written = file::loaded(ctx, &sources.folders, sources.roster());
-    let written = match light {
-        Some(light) => written.only(&light.tools),
+    let written = match &named {
+        Some(named) => written.only(named),
         None => written,
     };
-    let mut system = system(ctx, &sources, pin);
+    let answers = match whole {
+        Some(_) => Answers::InWholeTurns,
+        None => Answers::ByReplies,
+    };
+    let mut system = system(ctx, &sources, pin, answers);
     system.extend(file::left_out(&written.problems));
     let system = kept_system::planned(ctx, thread, system)?;
     let mut offers = crate::tools::offers(&written.tools);
-    offers.retain(|offer| crate::light::has(light, &offer.name));
+    offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
     let tools = kept_tools::planned(ctx, thread, offers)?;
-    let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent)?;
+    let cache_key = match whole {
+        Some(_) => whole_turns::talk(ctx, thread)?,
+        None => thread.id.to_string(),
+    };
+    let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent, &cache_key)?;
     Ok(Opens::With(Opening {
         parts: parts.clone(),
         tools_since: tools.since(),
@@ -194,7 +204,7 @@ pub(crate) fn opening(
     }))
 }
 
-fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin) -> Vec<String> {
+fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin, answers: Answers) -> Vec<String> {
     let mut system = opening_files(ctx, &pin.opens_with);
     system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
     let bound = sources.bound.as_ref();
@@ -214,6 +224,7 @@ fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin) -> Vec<String> {
         bound,
         &sources.also,
         &sources.network,
+        answers,
     ));
     system.push(crate::network_list::text(ctx, sources.programs.as_deref()));
     system
@@ -225,8 +236,8 @@ fn held(
     asks: &Asks,
     system: &[String],
     tools: &[crate::ToolOffer],
+    cache_key: &str,
 ) -> Result<Vec<BlobId>, Error> {
-    let cache_key = thread.to_string();
     let header = Header {
         name: &asks.model,
         max_tokens: asks.max_tokens,
@@ -234,7 +245,7 @@ fn held(
         server_tools: &asks.server_tools,
         system,
         tools,
-        cache_key: &cache_key,
+        cache_key,
     };
     let_go(ctx, thread);
     let parts = wire::header(Wire::Harness, &header).into_iter();

@@ -73,7 +73,7 @@ where
         .into_iter()
         .flat_map(|event| fold.event(event))
         .collect();
-    if !matches!(said.last(), Some(Event::Reply(_) | Event::Failed(_))) {
+    if !said.last().is_some_and(Event::ends) {
         said.push(fold.cut());
     }
     said

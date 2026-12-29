@@ -62,7 +62,8 @@ pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<
             result?;
         }
     }
-    match called {
+    let may_end_here = called || crate::whole_turns::asks(ctx, thread);
+    match may_end_here {
         true => crate::room_for_a_person::made(ctx, thread).await,
         false => Ok(()),
     }
@@ -108,6 +109,7 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
         crate::refusals::stopped(ctx, thread, folded.wire, &event.data);
     }
     crate::replies::keep(ctx, thread, event.seq, &partial, &folded, restarted)?;
+    crate::whole_turns::has_had(ctx, thread, &folded.said, &events[..used]);
     let stepped = step(&partial, &folded, restarted);
     Ok(Some(Segment {
         used,

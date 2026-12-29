@@ -250,18 +250,20 @@ pub(crate) fn wrote(
     wrote_an_answer(ctx, conversation, &partial.said)
 }
 
-// a light agent's text is a post from its first word, until it calls a tool
+// text that answers is a post from its first word, until its agent calls a tool
 fn wrote_an_answer(ctx: &ExecCtx, conversation: u64, said: &[Said]) -> Result<(), Error> {
     let Some(ask) = crate::light::ASKED.get(ctx, &conversation)? else {
         return Ok(());
     };
     let key = (conversation, ask.call());
-    let calls_a_tool = (said.iter()).any(|said| matches!(said, Said::ToolUse { .. }));
+    let words = crate::light::last_words(ctx, conversation, said);
+    let called_a_tool = (said.iter()).any(|said| matches!(said, Said::ToolUse { .. }));
+    let calls_a_tool = called_a_tool && words.is_none();
     if calls_a_tool {
         POST_PLACES.remove(ctx, &key);
         return Ok(());
     }
-    let begins = !POST_PLACES.has(ctx, &key) && crate::light::last_words(said).is_some();
+    let begins = !POST_PLACES.has(ctx, &key) && words.is_some();
     let place = match begins {
         true => crate::light::answers_at(ctx, &ask)?,
         false => None,
@@ -816,7 +818,8 @@ fn posted_text(ctx: &QueryCtx, conversation: u64, call: &str) -> Result<String, 
             let said = crate::replies::read(ctx, conversation)?.map(|partial| partial.said);
             let said = said.unwrap_or_default();
             if crate::light::is_answer(call) {
-                return Ok(crate::light::last_words(&said).unwrap_or_default());
+                let words = crate::light::last_words(ctx, conversation, &said);
+                return Ok(words.unwrap_or_default());
             }
             said.into_iter().find_map(|said| match said {
                 Said::ToolUse { id, name, input } if id == call => Some((name, input)),

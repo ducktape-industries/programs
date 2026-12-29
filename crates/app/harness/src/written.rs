@@ -3,7 +3,7 @@
 //! wrote a rule that reaches nobody hears of it nowhere else.
 use ::program::{AccountNumber, Error, QueryCtx, invalid};
 
-use crate::config::{FENCE, Light, PromptConfig};
+use crate::config::{FENCE, PromptConfig};
 use crate::foreseen::NO_PROVIDER;
 use crate::tools::Tool;
 use crate::tools::files::{Edit, Write};
@@ -68,7 +68,10 @@ impl Written<'_> {
             said.push("You alone are told this file: what every agent here is to keep to goes in the network's rules, as harness's guide shows under ## Rules every agent is told".to_owned());
         }
         said.push(starts_on(config.thinking, &config.server_tools));
-        said.extend(pin.light.map(starts_light));
+        said.extend(
+            pin.named_tools()
+                .map(|named| has_only(named, pin.light.is_some())),
+        );
         Ok(said.join(". "))
     }
 }
@@ -107,11 +110,18 @@ fn starts_on(thinking: Option<Thinking>, used: &[ServerTool]) -> String {
     )
 }
 
-fn starts_light(light: Light) -> String {
-    let tools = match light.tools.is_empty() {
+fn has_only(named: &[String], light: bool) -> String {
+    let tools = match named.is_empty() {
         true => "no tool".to_owned(),
-        false => format!("the tools {} alone", light.tools.join(", ")),
+        false => format!("the tools {} alone", named.join(", ")),
     };
+    match light {
+        true => starts_light(&tools),
+        false => format!("Its tools line gives it {tools}"),
+    }
+}
+
+fn starts_light(tools: &str) -> String {
     format!(
         "With light it is told these words, who it is, where it speaks and {tools}, and what it ends its turn on is posted as its answer; the network's context stays unless that context's untold lets it go"
     )

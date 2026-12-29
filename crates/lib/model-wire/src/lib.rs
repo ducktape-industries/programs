@@ -348,8 +348,18 @@ pub struct Reply {
     pub stop_details: Option<String>,
 }
 
+// how an answer ends whose events were all of it: what they said stands, and nothing is said again
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Over {
+    pub model: String,
+    pub stop: Stop,
+    pub usage: Usage,
+}
+
 // one server-sent event of a turn: a block opens at its place in the reply, grows by text (its
-// text, its reasoning, or its input's JSON), and ends; the stream ends with a reply or a failure
+// text, its reasoning, or its input's JSON), and ends; the stream ends with a reply, with a failure,
+// or, where who answers does the whole turn itself, with an `Over`. Such a turn also says of each
+// call whose result it was handed while it went on that the agent took it (`Had`)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
@@ -366,6 +376,10 @@ pub enum Event {
     },
     Reply(Reply),
     Failed(Failure),
+    Over(Over),
+    Had {
+        call: String,
+    },
     #[serde(other, deserialize_with = "passed_over")]
     Unknown,
 }
@@ -376,7 +390,7 @@ fn passed_over<'de, D: Deserializer<'de>>(event: D) -> Result<(), D::Error> {
 
 impl Event {
     pub fn ends(&self) -> bool {
-        matches!(self, Event::Reply(_) | Event::Failed(_))
+        matches!(self, Event::Reply(_) | Event::Failed(_) | Event::Over(_))
     }
 
     pub fn says_nothing(&self) -> bool {

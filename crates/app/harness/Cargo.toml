@@ -23,6 +23,8 @@ valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 # a tool file's `workspace` step: a tool call routed to a machine's workspace placement
 workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
+# what a program may do on computers, for the ops of an agent that does its turns whole
+halo-contract = { path = "../../system/halo/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 access-contract = { path = "../../system/access/contract" }
 abi = { workspace = true }
@@ -80,6 +82,9 @@ egress = { path = "../egress" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
 model = { path = "../../halo-extension-model/chain" }
+# the program that does an agent's turns whole, and what the turn it hands a computer is read by
+acp = { path = "../../halo-extension-acp/chain" }
+halo-queue = { path = "../../lib/halo-queue" }
 # the programs that call each provider for model, which it asks what an account may be of
 model-adapter-anthropic = { path = "../model-adapter-anthropic" }
 model-adapter-google = { path = "../model-adapter-google" }

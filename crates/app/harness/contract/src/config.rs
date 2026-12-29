@@ -22,6 +22,16 @@ pub struct Pin {
     pub provider: Option<String>,
     pub opens_with: Vec<String>,
     pub light: Option<Light>,
+    /// The only tools the agent has, where its file names them beside the whole manual.
+    pub tools: Option<Vec<String>>,
+}
+
+impl Pin {
+    /// The tools the agent's file names, which are then all it has; none where it has every tool.
+    pub fn named_tools(&self) -> Option<&[String]> {
+        let of_light = self.light.as_ref().map(|light| &light.tools);
+        of_light.or(self.tools.as_ref()).map(Vec::as_slice)
+    }
 }
 
 /// An agent that is told who it is, where it speaks and the tools named here, and answers by writing.
@@ -180,11 +190,15 @@ impl fmt::Display for Malformed {
 pub const IGNORED: &[&str] = &["service", "branches"];
 pub const KEEP_AT_WORK: &str = "keep_at_work";
 pub const LIGHT: &str = "light";
+pub const TOOLS: &str = "tools";
+const TOOLS_BESIDE_LIGHT: &str =
+    "light names its tools itself: write them there, or leave light out and keep tools";
 
 struct Front {
     settings: Settings,
     keep_at_work: Option<u64>,
     light: Option<Light>,
+    tools: Option<Vec<String>>,
 }
 
 #[derive(
@@ -230,6 +244,13 @@ impl Front {
         let light = matter.remove(LIGHT);
         let light = light.map(<Light as Deserialize>::deserialize);
         let light = light.transpose().map_err(malformed)?;
+        let tools = matter.remove(TOOLS);
+        let tools = tools.map(<Vec<String> as Deserialize>::deserialize);
+        let tools = tools.transpose().map_err(malformed)?;
+        let names_them_twice = light.is_some() && tools.is_some();
+        if names_them_twice {
+            return Err(Malformed::FrontMatter(TOOLS_BESIDE_LIGHT.into()));
+        }
         let settings = <Settings as Deserialize>::deserialize(toml::Value::Table(matter))
             .map_err(malformed)?;
         if settings.max_tokens == 0 {
@@ -252,6 +273,7 @@ impl Front {
             },
             keep_at_work,
             light,
+            tools,
         })
     }
 }
@@ -283,11 +305,13 @@ impl PromptConfig {
             settings,
             keep_at_work,
             light,
+            tools,
         } = front;
         let pin = Pin {
             provider: settings.provider,
             opens_with: settings.opens_with,
             light,
+            tools,
         };
         let config = Config {
             model: settings.model,
@@ -385,12 +409,18 @@ impl Config {
             front.push_str(&format!("opens_with = {paths}\n"));
         }
         if let Some(Light { tools }) = &pin.light {
-            let tools = tools.iter().cloned().map(toml::Value::String);
-            let tools = toml::Value::Array(tools.collect());
-            front.push_str(&format!("{LIGHT} = {{ tools = {tools} }}\n"));
+            front.push_str(&format!("{LIGHT} = {{ tools = {} }}\n", listed(tools)));
+        }
+        if let Some(tools) = &pin.tools {
+            front.push_str(&format!("{TOOLS} = {}\n", listed(tools)));
         }
         front
     }
+}
+
+fn listed(tools: &[String]) -> toml::Value {
+    let tools = tools.iter().cloned().map(toml::Value::String);
+    toml::Value::Array(tools.collect())
 }
 
 pub fn front_matter_parts(text: &str) -> Result<[&str; 4], Malformed> {

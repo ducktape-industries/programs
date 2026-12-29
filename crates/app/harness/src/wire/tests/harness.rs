@@ -54,6 +54,33 @@ fn an_event_and_a_block_added_later_are_left_out_and_the_turn_the_provider_charg
 }
 
 #[test]
+fn a_turn_that_ends_with_what_it_said_standing_keeps_every_block_in_its_place() {
+    let said = |event: Value| format!("data: {event}\n\n").into_bytes();
+    let has_begun = json!({ "block": { "index": 0, "block": { "kind": "unknown" } } });
+    let call = json!({ "kind": "tool_use", "id": "c1", "name": "files_list", "input": "{}" });
+    let usage = json!({ "input": 1, "output": 2, "cache_read": 3, "cache_write": 0 });
+    let events = [
+        has_begun,
+        json!({ "block": { "index": 1, "block": call } }),
+        json!({ "end": { "index": 1 } }),
+        json!({ "block": { "index": 9, "block": { "kind": "text", "text": "Done." } } }),
+        json!({ "over": { "model": "default", "stop": "end_turn", "usage": usage } }),
+    ]
+    .map(said);
+    assert_eq!(told(&events[..1]).next_seq, 1);
+    let Answered::Reply(reply) = folded(told(&events)) else {
+        panic!("what was said is the reply");
+    };
+    let call = Said::ToolUse {
+        id: "c1".into(),
+        name: "files_list".into(),
+        input: "{}".into(),
+    };
+    assert_eq!(reply.said, [call, Said::Text("Done.".into())]);
+    assert_eq!((reply.stop, reply.usage.cache_read), (Stop::EndTurn, 3));
+}
+
+#[test]
 fn every_recorded_stream_reads_through_the_adapter_as_anthropics_own_wire_reads_it() {
     for fixture in [
         TEXT,

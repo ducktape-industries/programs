@@ -148,29 +148,165 @@ fn the_text_it_writes_is_posted_in_the_messages_thread_and_answers_it() {
     );
 }
 
-#[test]
-fn a_message_that_comes_while_it_writes_is_answered_by_its_next_text() {
-    let world = light();
+/// Ada asked for lunch in her direct room, and for dinner while the first answer was written.
+fn asked_twice(world: &World) -> (u64, String) {
     let chain = &world.chain;
-    let room = direct_room(&world);
+    let room = direct_room(world);
     world.post_owing(ADA, &room, "d1", LUNCH);
     let thread = world.threads()[0].id;
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
     chain.at(3, 0);
     world.post_owing(ADA, &room, "d2", "And dinner?");
-    let both = owed_lines(chain, world.agent);
-    assert_eq!(both.len(), 2);
+    writes(chain, 3, AT_NOON);
+    (thread, room)
+}
+
+fn answers_made(chain: &MockChain) -> usize {
+    let host = chain.host(&harness());
+    let exec = host.exec(::program::MockHost::env(harness()));
+    let calls = crate::state::CALLS.all(&exec).unwrap().into_iter();
+    calls
+        .filter(|((_, call), _)| crate::light::is_answer(call))
+        .count()
+}
+
+#[test]
+fn whoever_writes_again_before_the_answer_is_done_reads_one_answer() {
+    let world = light();
+    let chain = &world.chain;
+    let (thread, _) = asked_twice(&world);
+    assert_eq!(answers_made(chain), 0, "the first text is posted nowhere");
+    assert_eq!(owed_lines(chain, world.agent).len(), 2);
+    let is_told = |body: &Body| body.text().starts_with("what you wrote was not posted: ");
+    let told = frames(chain, thread)
+        .iter()
+        .filter(|body| is_told(body))
+        .count();
+    assert_eq!(told, 1);
+    assert_eq!(times_heard(chain, thread, "And dinner?"), 1);
+    writes(chain, 5, "At noon and at six.");
+    let answer = posted(chain, thread, 6);
+    assert_eq!(answer.thread, None, "a talk goes on at its top level");
+    reads(&answer, "At noon and at six.");
+    assert_eq!(answers_made(chain), 1);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!(open_calls(chain), 0);
+}
+
+#[test]
+fn a_text_is_held_back_once_however_long_somebody_keeps_writing() {
+    let world = light();
+    let chain = &world.chain;
+    let (thread, room) = asked_twice(&world);
+    assert_eq!(open_calls(chain), 1, "it is asked again at once");
+    chain.at(4, 0);
+    world.post_owing(ADA, &room, "d3", "And tea?");
+    writes(chain, 5, "At noon and at six.");
+    let answer = posted(chain, thread, 6);
+    reads(&answer, "At noon and at six.");
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    writes(chain, 8, "At four.");
+    let answer = posted(chain, thread, 9);
+    reads(&answer, "At four.");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+fn is_posted_in(answer: &::conversations::MsgRow, room: &str) -> bool {
+    let at = ::conversations::Address::in_thread(chat::room(room), None);
+    answer.root_key == at.root_key()
+}
+
+/// As `asked_twice`, and then the agent was asked in another room while it still wrote.
+fn asked_twice_and_elsewhere(world: &World) -> (u64, String) {
+    let chain = &world.chain;
+    let room = direct_room(world);
+    world.post_owing(ADA, &room, "d1", LUNCH);
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    chain.at(3, 0);
+    world.post_owing(ADA, &room, "d2", "And dinner?");
+    let elsewhere = format!("<@{}> Where is Bo?", world.agent);
+    world.post_owing(ADA, "general", "m1", &elsewhere);
+    writes(chain, 3, AT_NOON);
+    assert_eq!(answers_made(chain), 0);
+    (thread, room)
+}
+
+#[test]
+fn a_text_written_again_goes_where_the_first_was_to_go_whatever_is_heard_elsewhere() {
+    let world = light();
+    let chain = &world.chain;
+    let (thread, room) = asked_twice_and_elsewhere(&world);
+    writes(chain, 5, "At noon and at six.");
+    let answer = posted(chain, thread, 6);
+    assert!(is_posted_in(&answer, &room), "{}", answer.root_key);
+    reads(&answer, "At noon and at six.");
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    writes(chain, 8, "In the garden.");
+    let answer = posted(chain, thread, 9);
+    assert!(is_posted_in(&answer, "general"), "{}", answer.root_key);
+    reads(&answer, "In the garden.");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_text_written_again_keeps_its_place_through_the_tools_it_takes() {
+    let world = world();
+    let chain = &world.chain;
+    starts_light(&world, &["thread_topic"]);
+    let (thread, room) = asked_twice_and_elsewhere(&world);
+    chain.at(4, 0);
+    let topic = tool_use("t1", "thread_topic", json!({ "topic": "meals" }));
+    model_says(chain, json!([topic]), "tool_use");
+    chain.at(5, 0);
+    let_call_run(chain, "t1");
+    writes(chain, 7, "At noon and at six.");
+    let answer = posted(chain, thread, 8);
+    assert!(is_posted_in(&answer, &room), "{}", answer.root_key);
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+}
+
+#[test]
+fn a_text_that_is_given_up_holds_the_next_one_to_no_place() {
+    let world = light();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    let shut = chat::Op::SetPostPolicy {
+        channel_id: "general".into(),
+        post_policy: chat::PostPolicy::MembersOnly,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &shut).unwrap();
+    writes(chain, 3, AT_NOON);
+    let first = last_answer(chain);
+    chain.at(4, 0);
+    let_call_run(chain, &first);
+    let room = direct_room(&world);
+    world.post_owing(ADA, &room, "d1", "Where is Bo?");
+    writes(chain, 6, "Noon!");
+    let second = last_answer(chain);
+    chain.at(7, 0);
+    let_call_run(chain, &second);
+    writes(chain, 9, "In the garden.");
+    let answer = posted(chain, thread, 10);
+    assert!(is_posted_in(&answer, &room), "{}", answer.root_key);
+    reads(&answer, "In the garden.");
+}
+
+#[test]
+fn a_message_said_elsewhere_holds_no_text_back() {
+    let world = light();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
+    chain.at(3, 0);
+    let elsewhere = format!("<@{}> Where is Bo?", world.agent);
+    world.post_owing(ADA, "general", "m2", &elsewhere);
     writes(chain, 3, AT_NOON);
     let answer = posted(chain, thread, 4);
-    assert_eq!(answer.thread, None, "a talk goes on at its top level");
+    assert_eq!(answer.thread, Some(1));
     reads(&answer, AT_NOON);
-    assert_eq!(owed_lines(chain, world.agent), both[1..]);
-    writes(chain, 6, "At six.");
-    let answer = posted(chain, thread, 7);
-    assert_eq!(answer.thread, None);
-    reads(&answer, "At six.");
-    assert!(owed_lines(chain, world.agent).is_empty());
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
 }
 
 #[test]

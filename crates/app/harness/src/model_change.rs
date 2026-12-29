@@ -97,14 +97,25 @@ pub(crate) fn request(
             destination.provider,
         )));
     }
+    let kept_elsewhere = keeps_its_talk(ctx, row.agent, &expected, &destination, compact)?;
+    let state = match kept_elsewhere {
+        true => ModelChangeState::Applied { frame: row.frames },
+        false => ModelChangeState::Pending,
+    };
     let change = ModelChange {
         expected,
         destination,
         requested_by: ctx.sender()?,
         requested_at: ctx.env().height,
         compact,
-        state: ModelChangeState::Pending,
+        state,
     };
+    if kept_elsewhere {
+        MODEL_KEPT.put(ctx, &id, &change.destination);
+        CHANGES.put(ctx, &id, &change);
+        let changes = crate::wire::notice::model_changes(&change.expected, &change.destination);
+        return crate::calls::notice(ctx, id, format!("Model change applied: {changes}"));
+    }
     CHANGES.put(ctx, &id, &change);
     crate::state::MODEL_FAILURES.remove(ctx, &id);
     crate::state::RETRIES.remove(ctx, &id);
@@ -119,6 +130,31 @@ pub(crate) fn request(
     let next = Op::Resume { thread: id };
     ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
     Ok(())
+}
+
+/// Whether the program that does the conversation's turns whole (whole_turns.rs) keeps what was said
+/// for the destination too, so nothing of it has to be asked first. What such a program keeps cannot
+/// be handed to a model that is told the whole conversation, nor the other way round, nor summarized.
+fn keeps_its_talk(
+    ctx: &QueryCtx,
+    agent: ::program::AccountNumber,
+    from: &ModelKept,
+    to: &ModelKept,
+    compact: bool,
+) -> Result<bool, Error> {
+    let is_whole = |kept: &ModelKept| crate::whole_turns::of_provider(ctx, &kept.provider, agent);
+    match (is_whole(from)?, is_whole(to)?) {
+        (false, false) => Ok(false),
+        (true, true) if compact => Err(wrong_state(format!(
+            "{} keeps this conversation itself, so harness has nothing of it to summarize",
+            from.provider
+        ))),
+        (true, true) => Ok(true),
+        (true, false) | (false, true) => Err(wrong_state(format!(
+            "{} and {} keep a conversation in two different places, so this one cannot go on with the other: renew it, and the new one starts on the model its agent's settings name",
+            from.provider, to.provider
+        ))),
+    }
 }
 
 pub(crate) fn configured(

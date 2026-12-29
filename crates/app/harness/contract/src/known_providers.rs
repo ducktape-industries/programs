@@ -39,6 +39,12 @@ pub const KNOWN: [Known; 3] = [
     },
 ];
 
+/// Whether a provider is written as a program is, `<owner>/<name>`: the program of that name answers
+/// it then, where it runs, and not an account of the network's pool.
+pub fn names_a_program(provider: &str) -> bool {
+    provider.contains('/')
+}
+
 pub fn known(provider: &str) -> Option<&'static Known> {
     KNOWN.iter().find(|known| known.word == provider)
 }

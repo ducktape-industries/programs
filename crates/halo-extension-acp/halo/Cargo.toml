@@ -1,0 +1,26 @@
+[package]
+name = "halo-extension-acp-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The acp extension's placed code: an approved command started on this computer for each turn, spoken to
+# in the Agent Client Protocol, and this network's tools shown to it as an MCP server.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+acp = { path = "../chain" }
+borsh = { workspace = true }
+halo-contract = { path = "../../system/halo/contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+model-wire = { path = "../../lib/model-wire" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+pending-trait = { path = "../../traits/pending" }
+store = { path = "../../sdk/store" }

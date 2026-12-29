@@ -12,7 +12,7 @@ pub(crate) use harness_contract::summary_words;
 
 pub(crate) use self::harness::Lanes;
 use crate::pictures::{Look, Looks};
-use crate::{Flow, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, Wire};
+use crate::{Body, Flow, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, Wire};
 
 pub(crate) struct Header<'a> {
     pub name: &'a str,
@@ -98,6 +98,10 @@ pub(crate) fn message(
         Wire::AnthropicMessages => anthropic::message(role, frames, beside, first, last),
         Wire::Harness | Wire::Adapted => harness::message(role, frames, beside, lanes, first),
     }
+}
+
+pub(crate) fn returned(result: &Body, looks: &[Look]) -> Option<String> {
+    harness::returned(result, looks)
 }
 
 pub(crate) type Questions = std::collections::BTreeMap<String, String>;

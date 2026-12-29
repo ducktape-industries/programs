@@ -1,0 +1,693 @@
+//! A turn on this computer. Its command starts, is told what `talk` says and heard until the turn is
+//! over, and is stopped before the end is said, so a session is never open in two at once. What it says
+//! goes to the chain as it comes, one op at a time. A question to a person ends the run and leaves the
+//! command standing; the answer goes on with it in a run of its own. Nothing here fails: whatever breaks
+//! ends the turn in words its reader sees.
+use std::future::{Future, poll_fn};
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use abi::BlobId;
+use abi::role::halo::http::Response;
+use abi::role::halo::{ApprovedAsk, ApprovedSaid, ApprovedStart, MAX_PAGE};
+use acp::{Handed, ITS_OWN_CHOICE, Op, PROGRAM, Stage, TALKS};
+use halo_contract::tables::APPROVED;
+use halo_queue::Call;
+use model_wire::{Class, Failure, Message, Request, Shown, Stop, Tool, Usage, UserBlock};
+use program::{Ctx, Error, decoded};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::said::Answer;
+use crate::talk::{Asked, Over, Step, Talk};
+use crate::{hosted, mcp};
+
+/// An MCP client gives a request up after a minute, so a call that takes longer is answered before that
+/// as going on.
+const MILLISECONDS_A_CALL_IS_WAITED_FOR: u64 = 45_000;
+const COMMANDS_ALONE: &str =
+    "here `ducktape` only relays the lines of an MCP server: `ducktape relay`";
+const RESTARTED: &str = "(This was cut off: the program that runs this agent on its computer started again in the middle. What was done until then stays done, and the next message goes on from there.)";
+const BEFORE_IT_BEGAN: &str =
+    "the program that runs this agent on its computer started again before the turn began";
+const GONE_WHILE_ASKED: &str = "(This was cut off: the agent's command ended while it waited for a person's answer. The next message goes on from there.)";
+
+/// What the next run goes on from once a person answered.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    talk: Talk,
+    read: u64,
+}
+
+enum Heard {
+    /// What it said past that many bytes.
+    Said(u64, Result<ApprovedSaid, Error>),
+    Asked(Result<Option<ApprovedAsk>, Error>),
+    Returned(Vec<String>, Result<Vec<Option<Vec<BlobId>>>, Error>),
+    Landed(Result<(), Error>),
+}
+
+type Wait = Pin<Box<dyn Future<Output = Heard>>>;
+type Landing = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
+
+/// How a run leaves a turn.
+enum Left {
+    Asking,
+    Over(Over),
+    Broken(String),
+    /// Something it said did not reach the chain.
+    Unheard(String),
+}
+
+/// A call of one of this network's tools the command waits for.
+struct Waited {
+    ask: String,
+    id: Value,
+    call: String,
+    since: u64,
+}
+
+struct Turn {
+    ctx: Ctx,
+    id: u64,
+    /// The talk's name, as whoever asked for the turn calls it.
+    name: String,
+    /// The command, as this computer numbers it.
+    command: u64,
+    tools: Vec<Tool>,
+    talk: Talk,
+    /// How much of the command's output was read, up to the end of a line, and what came after that.
+    read: u64,
+    line: Vec<u8>,
+    calls: Vec<Waited>,
+    is_told_of_returns: bool,
+    /// The place of the next event.
+    seq: u64,
+    lands: Option<Landing>,
+    waits: Vec<Wait>,
+}
+
+fn unanswered(failure: &Failure) -> Vec<u8> {
+    let response = Response {
+        status: 502,
+        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        body: serde_json::to_vec(failure).expect("a failure is JSON"),
+    };
+    abi::encode(&response)
+}
+
+fn answered() -> Vec<u8> {
+    let response = Response {
+        status: 200,
+        headers: vec![("content-type".to_owned(), "text/event-stream".to_owned())],
+        body: Vec::new(),
+    };
+    abi::encode(&response)
+}
+
+/// Ends a turn that never began, and what the agent was not told stays to be told. Where that is refused
+/// the turn is over already.
+async fn never_began(ctx: &Ctx, id: u64, failure: Failure, forgets: Option<String>) {
+    let end = Op::End {
+        id,
+        last: Vec::new(),
+        events: 0,
+        answer: unanswered(&failure),
+        forgets,
+    };
+    let _ = hosted::land(ctx, &end).await;
+}
+
+/// Ends a turn that had begun and that no run holds any more.
+async fn cut_off(ctx: &Ctx, id: u64, why: &str) {
+    let next = halo_queue::placed_stream_at(ctx, id).map(|at| at.next);
+    let Ok(next) = next else { return };
+    let mut answer = Answer::after_all_said();
+    answer.breaks_off(why);
+    answer.over(ITS_OWN_CHOICE, Stop::EndTurn, Usage::default());
+    let said = answer.unsaid(MAX_PAGE as usize);
+    let last = events(id, next, &said);
+    let end = Op::End {
+        id,
+        events: next + last.len() as u64,
+        last,
+        answer: answered(),
+        forgets: None,
+    };
+    let _ = hosted::land(ctx, &end).await;
+}
+
+fn events(id: u64, from: u64, said: &[model_wire::Event]) -> Vec<acp::Event> {
+    let places = (from..).zip(said);
+    places
+        .map(|(seq, said)| acp::event(id, seq, said))
+        .collect()
+}
+
+/// Ends what an earlier run left of a turn, begun or not, and why the turn didn't go on.
+pub(crate) async fn left(ctx: &Ctx, id: u64, stage: &Stage, why: Option<String>) {
+    if let Ok(Some(command)) = hosted::held(ctx, id).await {
+        let _ = hosted::stop(ctx, command.id).await;
+    }
+    if *stage == Stage::Handed {
+        let class = match why {
+            Some(_) => Class::Provider,
+            None => Class::Dropped,
+        };
+        let why = why.unwrap_or_else(|| BEFORE_IT_BEGAN.to_owned());
+        never_began(ctx, id, Failure::new(class, why), None).await;
+    } else {
+        cut_off(ctx, id, why.as_deref().unwrap_or(RESTARTED)).await;
+    }
+}
+
+/// Stops the command of a turn that was taken back.
+pub(crate) async fn taken_back(ctx: &Ctx, id: u64) {
+    if let Ok(Some(command)) = hosted::held(ctx, id).await {
+        let _ = hosted::stop(ctx, command.id).await;
+    }
+    let _ = hosted::land(ctx, &Op::Stopped { id }).await;
+}
+
+/// A turn whose command was told nothing yet, from its start to where this run leaves it.
+pub(crate) async fn handed(ctx: &Ctx, node: &[u8], call: &Call) {
+    match Turn::starts(ctx, node, call).await {
+        Ok(mut turn) => {
+            let first = turn.talk.begins();
+            turn.runs(first).await;
+        }
+        Err(failure) => never_began(ctx, call.id, failure, None).await,
+    }
+}
+
+/// A turn whose command waits for what its person said.
+pub(crate) async fn told(ctx: &Ctx, call: &Call, yes: bool, kept: &[u8]) {
+    let id = call.id;
+    if hosted::land(ctx, &Op::GoesOn { id }).await.is_err() {
+        return;
+    }
+    match Turn::goes_on(ctx, call, kept).await {
+        Some(mut turn) => {
+            let first = turn.talk.person_says(yes);
+            turn.runs(first).await;
+        }
+        None => cut_off(ctx, id, GONE_WHILE_ASKED).await,
+    }
+}
+
+fn unread(error: Error) -> Failure {
+    Failure::new(Class::Provider, error.message)
+}
+
+async fn request_of(ctx: &Ctx, body: Vec<BlobId>) -> Result<Request, Failure> {
+    let body = hosted::blobs(ctx, body).await.map_err(unread)?;
+    serde_json::from_slice(&body).map_err(|error| {
+        let why = format!("the request is not the harness wire: {error}");
+        Failure::new(Class::Wire, why)
+    })
+}
+
+impl Turn {
+    async fn starts(ctx: &Ctx, node: &[u8], call: &Call) -> Result<Turn, Failure> {
+        let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).map_err(unread)?;
+        let mut request = request_of(ctx, handed.body).await?;
+        let pictures = hosted::with_its_pictures(ctx, &mut request).await;
+        pictures.map_err(|why| Failure::new(Class::Wire, why))?;
+        let name = request.cache_key.clone().unwrap_or_default();
+        let program = ctx.env().program.clone();
+        let halo = ctx.env().role(abi::role::HALO).map_err(unread)?.clone();
+        let of_this_command = (node.to_vec(), program.clone(), handed.command.clone());
+        let approved = APPROVED.row_of(ctx, &halo, &of_this_command);
+        let Some(approved) = approved.map_err(unread)? else {
+            return Err(unapproved(&handed.command));
+        };
+        let remembered = TALKS.row_of(ctx, &program, &(handed.agent, name.clone()));
+        let remembered = remembered.map_err(unread)?;
+        let session = remembered.filter(|talk| talk.since == handed.since);
+        let started = hosted::start(ctx, call.id, handed.command.clone()).await;
+        let command = match started.map_err(unread)? {
+            ApprovedStart::Started(started) => started.id,
+            ApprovedStart::Unapproved => return Err(unapproved(&handed.command)),
+            ApprovedStart::Another { sha256 } => {
+                let changed = Op::Changed {
+                    id: call.id,
+                    sha256,
+                };
+                let _ = hosted::land(ctx, &changed).await;
+                let had_a_file = approved.sha256.is_some();
+                return Err(another(&handed.command, had_a_file, &sha256));
+            }
+        };
+        let tools = request.tools.clone();
+        let talk = Talk::of(Asked {
+            request,
+            folder: approved.folder,
+            session: session.map(|talk| talk.session),
+            questions_allowed: handed.questions_allowed,
+        });
+        Ok(Turn::new(ctx, call.id, name, command, tools, talk))
+    }
+
+    async fn goes_on(ctx: &Ctx, call: &Call, kept: &[u8]) -> Option<Turn> {
+        let kept: Kept = serde_json::from_slice(kept).ok()?;
+        let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).ok()?;
+        let command = hosted::held(ctx, call.id).await.ok()??;
+        let request = request_of(ctx, handed.body).await.ok()?;
+        let name = request.cache_key.unwrap_or_default();
+        let next = halo_queue::placed_stream_at(ctx, call.id).ok()?.next;
+        let mut turn = Turn::new(ctx, call.id, name, command.id, request.tools, kept.talk);
+        turn.read = kept.read;
+        turn.seq = next;
+        Some(turn)
+    }
+
+    fn new(ctx: &Ctx, id: u64, name: String, command: u64, tools: Vec<Tool>, talk: Talk) -> Turn {
+        Turn {
+            ctx: ctx.clone(),
+            id,
+            name,
+            command,
+            tools,
+            talk,
+            read: 0,
+            line: Vec::new(),
+            calls: Vec::new(),
+            is_told_of_returns: false,
+            seq: 0,
+            lands: None,
+            waits: Vec::new(),
+        }
+    }
+
+    async fn runs(mut self, first: Vec<Step>) {
+        let left = self.goes(first).await;
+        let over = match left {
+            Left::Asking => return self.asks_a_person().await,
+            Left::Over(over) => over,
+            Left::Broken(why) => self.breaks_off(&why),
+            Left::Unheard(why) => {
+                let stands = halo_queue::placed_stream_at(&self.ctx, self.id);
+                self.seq = stands.map_or(self.seq, |at| at.next);
+                self.talk.answer.lost_what_was_unsaid();
+                self.breaks_off(&why)
+            }
+        };
+        self.ends(over).await;
+    }
+
+    fn breaks_off(&mut self, why: &str) -> Over {
+        if !self.talk.has_begun() {
+            return Over::Failed(Failure::new(Class::Provider, why));
+        }
+        self.talk.breaks_off(&format!("(This was cut off: {why}.)"));
+        Over::Said
+    }
+
+    async fn goes(&mut self, first: Vec<Step>) -> Left {
+        self.waits_for_words();
+        self.waits_for_an_ask();
+        let left = self.takes(first).await;
+        if let Some(left) = left.or_else(|| self.is_asking()) {
+            return left;
+        }
+        loop {
+            self.lands_what_was_said();
+            let heard = poll_fn(|context| self.next(context)).await;
+            let left = match heard {
+                Heard::Said(past, said) => {
+                    let left = self.said(past, said).await;
+                    if left.is_none() {
+                        self.waits_for_words();
+                    }
+                    left
+                }
+                Heard::Asked(asked) => self.asked(asked).await,
+                Heard::Returned(calls, returned) => self.returned(calls, returned).await,
+                Heard::Landed(landed) => landed.err().map(|error| Left::Unheard(error.message)),
+            };
+            if let Some(left) = left {
+                return left;
+            }
+        }
+    }
+
+    fn next(&mut self, context: &mut Context<'_>) -> Poll<Heard> {
+        let landed = self
+            .lands
+            .as_mut()
+            .map(|lands| lands.as_mut().poll(context));
+        if let Some(Poll::Ready(landed)) = landed {
+            self.lands = None;
+            return Poll::Ready(Heard::Landed(landed));
+        }
+        for at in 0..self.waits.len() {
+            if let Poll::Ready(heard) = self.waits[at].as_mut().poll(context) {
+                drop(self.waits.swap_remove(at));
+                return Poll::Ready(heard);
+            }
+        }
+        Poll::Pending
+    }
+
+    fn waits_for_words(&mut self) {
+        let (ctx, command) = (self.ctx.clone(), self.command);
+        let past = self.heard();
+        self.waits.push(Box::pin(async move {
+            Heard::Said(past, hosted::read(&ctx, command, past).await)
+        }));
+    }
+
+    /// How many bytes of what the command said were heard.
+    fn heard(&self) -> u64 {
+        self.read + self.line.len() as u64
+    }
+
+    fn waits_for_an_ask(&mut self) {
+        let (ctx, command) = (self.ctx.clone(), self.command);
+        let held = self.calls.iter().map(|waited| waited.ask.clone()).collect();
+        self.waits.push(Box::pin(async move {
+            Heard::Asked(hosted::next_ask(&ctx, command, held).await)
+        }));
+    }
+
+    fn waits_for_returns(&mut self, height: u64) {
+        let (ctx, id) = (self.ctx.clone(), self.id);
+        let calls = self.calls.iter().map(|waited| waited.call.clone());
+        let calls: Vec<String> = calls.collect();
+        self.is_told_of_returns = !calls.is_empty();
+        if calls.is_empty() {
+            return;
+        }
+        self.waits.push(Box::pin(async move {
+            let returned = hosted::returned(&ctx, height, id, calls.clone()).await;
+            Heard::Returned(calls, returned)
+        }));
+    }
+
+    fn says(&mut self, most: usize) -> Vec<acp::Event> {
+        let said = self.talk.answer.unsaid(most);
+        let events = events(self.id, self.seq, &said);
+        self.seq += events.len() as u64;
+        events
+    }
+
+    fn lands_what_was_said(&mut self) {
+        if self.lands.is_some() {
+            return;
+        }
+        let events = self.says(MAX_PAGE as usize);
+        if events.is_empty() {
+            return;
+        }
+        let ctx = self.ctx.clone();
+        self.lands = Some(Box::pin(async move {
+            hosted::land(&ctx, &Op::Events(events)).await
+        }));
+    }
+
+    /// Waits until what it said stands on the chain, but for no more events than that.
+    async fn lands_all_but(&mut self, most: usize) -> Result<(), Error> {
+        loop {
+            if let Some(lands) = self.lands.take() {
+                lands.await?;
+            }
+            if self.talk.answer.how_many_unsaid() <= most {
+                return Ok(());
+            }
+            self.lands_what_was_said();
+        }
+    }
+
+    async fn takes(&mut self, steps: Vec<Step>) -> Option<Left> {
+        for step in steps {
+            match step {
+                Step::Write(line) => {
+                    let written = hosted::write(&self.ctx, self.command, &line).await;
+                    if written.is_err() {
+                        // it hears nothing more, and reading it says how it ended
+                        let _ = hosted::stop(&self.ctx, self.command).await;
+                    }
+                }
+                Step::Begins { session } => {
+                    let name = self.name.clone();
+                    let talk = acp::Talk { name, session };
+                    let began = Op::Began { id: self.id, talk };
+                    if let Err(refused) = hosted::land(&self.ctx, &began).await {
+                        let failure = Failure::new(Class::Provider, refused.message);
+                        return Some(Left::Over(Over::Failed(failure)));
+                    }
+                    self.seq = 1;
+                }
+                Step::Over(over) => return Some(Left::Over(over)),
+            }
+        }
+        None
+    }
+
+    async fn said(&mut self, past: u64, said: Result<ApprovedSaid, Error>) -> Option<Left> {
+        let bytes = match said {
+            Ok(ApprovedSaid::Output(bytes)) => bytes,
+            Ok(ApprovedSaid::Ended {
+                exit_code, signal, ..
+            }) => return Some(Left::Broken(ended(exit_code, signal))),
+            Err(error) => return Some(Left::Broken(error.message)),
+        };
+        let heard_before = (self.heard() - past) as usize;
+        self.line.extend(bytes.into_iter().skip(heard_before));
+        while let Some(end) = self.line.iter().position(|byte| *byte == b'\n') {
+            let rest = self.line.split_off(end + 1);
+            let line = std::mem::replace(&mut self.line, rest);
+            self.read += line.len() as u64;
+            let steps = self.talk.heard(&String::from_utf8_lossy(&line));
+            let left = self.takes(steps).await;
+            let left = left.or_else(|| self.is_asking());
+            if left.is_some() {
+                return left;
+            }
+        }
+        None
+    }
+
+    /// Hears what the command said before it asked, which may be on its way here still. Read from the last
+    /// byte that was heard, it is answered at once.
+    async fn hears_what_it_said_first(&mut self) -> Option<Left> {
+        let past = self.heard().saturating_sub(1);
+        let said = hosted::read(&self.ctx, self.command, past).await;
+        self.said(past, said).await
+    }
+
+    /// Whether a person's word is all it waits for. While a call runs, what comes of it is heard first.
+    fn is_asking(&self) -> Option<Left> {
+        let asks = self.calls.is_empty() & self.talk.question().is_some();
+        asks.then_some(Left::Asking)
+    }
+
+    async fn asked(&mut self, asked: Result<Option<ApprovedAsk>, Error>) -> Option<Left> {
+        let ApprovedAsk { ask, body } = match asked {
+            Ok(Some(asked)) => asked,
+            // it ended, which reading it says
+            Ok(None) => return None,
+            Err(error) => return Some(Left::Broken(error.message)),
+        };
+        let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let heard = body["line"]
+            .as_str()
+            .map(|line| mcp::heard(line, &self.tools));
+        let answer = match heard {
+            Some(mcp::Heard::Call { id, name, input }) if self.talk.has_begun() => {
+                let call = format!("{}-{ask}", self.id);
+                self.calls.push(Waited {
+                    ask,
+                    id,
+                    call: call.clone(),
+                    since: self.ctx.env().time,
+                });
+                if let Some(left) = self.hears_what_it_said_first().await {
+                    return Some(left);
+                }
+                self.talk.answer.call(call, name, &input);
+                if !self.is_told_of_returns {
+                    self.waits_for_returns(self.ctx.env().height);
+                }
+                self.waits_for_an_ask();
+                return None;
+            }
+            Some(mcp::Heard::Call { .. }) => Err("no turn has begun for this call"),
+            Some(mcp::Heard::Answer(answer)) => Ok(answer),
+            Some(mcp::Heard::Nothing) => Ok(Value::Null),
+            None => Err(COMMANDS_ALONE),
+        };
+        self.answers(ask, answer).await;
+        self.waits_for_an_ask();
+        None
+    }
+
+    /// Whether the command took the answer. Where it takes none it has ended, which reading it says.
+    async fn answers(&self, ask: String, answer: Result<Value, &str>) -> bool {
+        let answered = hosted::answer(&self.ctx, self.command, ask, answer).await;
+        answered.is_ok()
+    }
+
+    async fn returned(
+        &mut self,
+        calls: Vec<String>,
+        returned: Result<Vec<Option<Vec<BlobId>>>, Error>,
+    ) -> Option<Left> {
+        let returned = match returned {
+            Ok(returned) => returned,
+            Err(error) => return Some(Left::Broken(error.message)),
+        };
+        for (call, result) in calls.into_iter().zip(returned) {
+            let at = self.calls.iter().position(|waited| waited.call == call);
+            let Some(at) = at else { continue };
+            let (answer, has_the_result) = match result {
+                Some(result) => {
+                    let read = self.read_result(result).await;
+                    let is_read = read.is_ok();
+                    let result = read.unwrap_or_else(|why| unread_result(&why));
+                    (mcp::came_back(&self.calls[at].id, &result), is_read)
+                }
+                None => match self.is_let_go(at).await {
+                    true => (mcp::goes_on_under_way(&self.calls[at].id), false),
+                    false => continue,
+                },
+            };
+            let waited = self.calls.remove(at);
+            let took_it = self.answers(waited.ask, Ok(answer)).await;
+            if has_the_result & took_it {
+                self.talk.answer.had(waited.call);
+            }
+        }
+        self.waits_for_returns(self.ctx.env().height + 1);
+        self.is_asking()
+    }
+
+    /// Whether the command waits no longer for a call. Refused where its result came meanwhile, which the
+    /// next look finds.
+    async fn is_let_go(&self, at: usize) -> bool {
+        let waited = &self.calls[at];
+        let since = self.ctx.env().time.saturating_sub(waited.since);
+        if since < MILLISECONDS_A_CALL_IS_WAITED_FOR {
+            return false;
+        }
+        let call = waited.call.clone();
+        let under_way = Op::UnderWay { id: self.id, call };
+        hosted::land(&self.ctx, &under_way).await.is_ok()
+    }
+
+    async fn read_result(&self, result: Vec<BlobId>) -> Result<UserBlock, String> {
+        let bytes = hosted::blobs(&self.ctx, result).await;
+        let bytes = bytes.map_err(|error| error.message)?;
+        let block: UserBlock = serde_json::from_slice(&bytes)
+            .map_err(|error| format!("what came back does not read: {error}"))?;
+        let mut shown = Request {
+            messages: vec![Message::User {
+                blocks: vec![block],
+            }],
+            ..Request::default()
+        };
+        hosted::with_its_pictures(&self.ctx, &mut shown).await?;
+        let blocks = match shown.messages.pop() {
+            Some(Message::User { blocks }) => blocks,
+            _ => Vec::new(),
+        };
+        let block = blocks.into_iter().next();
+        block.ok_or_else(|| "nothing came back".to_owned())
+    }
+
+    /// Leaves the command standing, with its question on the chain. Where the question can't stand there
+    /// the turn was taken back, and its command is to run no more.
+    async fn asks_a_person(mut self) {
+        self.talk.answer.close();
+        let landed = self.lands_all_but(0).await;
+        let question = self.talk.question();
+        let kept = Kept {
+            talk: self.talk,
+            read: self.read,
+        };
+        let kept = serde_json::to_vec(&kept).expect("a talk is JSON");
+        let asked = match (landed, question) {
+            (Ok(()), Some(question)) => {
+                let id = self.id;
+                hosted::land(&self.ctx, &Op::Asks { id, question, kept }).await
+            }
+            (landed, _) => landed,
+        };
+        if let Err(refused) = asked {
+            let _ = hosted::stop(&self.ctx, self.command).await;
+            cut_off(&self.ctx, self.id, &refused.message).await;
+        }
+    }
+
+    /// Stops the command and says the end. Where that is refused the turn is over already.
+    async fn ends(mut self, over: Over) {
+        let _ = hosted::stop(&self.ctx, self.command).await;
+        let (failure, forgets) = match over {
+            Over::Said => return self.says_the_end().await,
+            Over::Failed(failure) => (failure, None),
+            Over::Gone => {
+                let why = "the agent no longer has the session of this talk";
+                (Failure::new(Class::Dropped, why), Some(self.name.clone()))
+            }
+        };
+        never_began(&self.ctx, self.id, failure, forgets).await;
+    }
+
+    async fn says_the_end(&mut self) {
+        let an_end_carries = MAX_PAGE as usize;
+        if let Err(refused) = self.lands_all_but(an_end_carries).await {
+            return cut_off(&self.ctx, self.id, &refused.message).await;
+        }
+        let last = self.says(an_end_carries);
+        let end = Op::End {
+            id: self.id,
+            last,
+            events: self.seq,
+            answer: answered(),
+            forgets: None,
+        };
+        let _ = hosted::land(&self.ctx, &end).await;
+    }
+}
+
+/// What the agent is told of a call that is over and whose result this computer can't read. harness tells
+/// the result itself with the next turn, since nothing says that the agent had it.
+fn unread_result(why: &str) -> UserBlock {
+    let text = format!(
+        "Don't make this call again: it is over. What came of it could not be read here ({why}), and comes with the next message."
+    );
+    UserBlock::Result {
+        call: String::new(),
+        failed: true,
+        content: vec![Shown::Text { text }],
+    }
+}
+
+fn ended(exit_code: Option<i32>, signal: Option<i32>) -> String {
+    let how = match (exit_code, signal) {
+        (Some(code), _) => format!("exit code {code}"),
+        (None, Some(signal)) => format!("signal {signal}"),
+        (None, None) => "no exit code".to_owned(),
+    };
+    format!("the agent's command ended before it was done, with {how}")
+}
+
+fn unapproved(command: &str) -> Failure {
+    let why = format!(
+        "Nobody approved a command \"{command}\" for this program on that computer, or it was taken back. The computer's owner approves it with halo's ApproveCommand."
+    );
+    Failure::new(Class::Provider, why)
+}
+
+fn another(command: &str, had_a_file: bool, sha256: &[u8]) -> Failure {
+    let sha256 = abi::hex(sha256);
+    let why = match had_a_file {
+        true => format!(
+            "The file of the command \"{command}\" on that computer is not the one approved, as after an update of its own, so it doesn't start. It has the checksum {sha256}. Whoever approved it is asked once to approve it as it is now, which halo's ApproveCommand does."
+        ),
+        false => format!(
+            "The command \"{command}\" on that computer was approved before its file was known, so it doesn't start yet. The file has the checksum {sha256}. Whoever approved it is asked once to approve that file, which halo's ApproveCommand does."
+        ),
+    };
+    Failure::new(Class::Provider, why)
+}

@@ -26,6 +26,7 @@ use crate::state::{
 };
 use crate::tallies;
 use crate::voices::{self, Unwritten};
+use crate::whole_turns::{self, Known};
 use crate::wire::{self, Answered, Beside, Lanes, Summarized, Summary};
 use crate::{
     Asking, Body, Configured, Context, Forming, Frame, HarnessNotice, PART, Partial, Role, Said,
@@ -59,7 +60,8 @@ struct Turn {
     model: String,
     max_tokens: u32,
     opening: Opening,
-    light: Option<crate::config::Light>,
+    asks: crate::light::Asks,
+    whole: Option<Known>,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -843,6 +845,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::kept_tools::let_go(ctx, thread.id);
     crate::prepared::let_go(ctx, thread.id);
     crate::light::let_go(ctx, thread.id);
+    whole_turns::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
     crate::leaving::leave(ctx, thread.id)?;
@@ -882,13 +885,78 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
             wire, *role, frames, &beside, &lanes, first, closing,
         ));
     }
-    ctx.blob_release_lines(held_on(thread.id, b"last/"));
     marks.extend(read_marks(&tail(ctx, thread)?));
-    parts.extend(spliced(ctx, thread.id, b"last", last, &marks)?);
-    let target = turn.asked.target();
-    let close = wire::close(wire, &target);
-    parts.push(put_constant(ctx, b"close", wire, &target, close)?);
+    parts.extend(last_parts(ctx, thread.id, last, &marks)?);
+    parts.push(close_part(ctx, &turn.asked)?);
     Ok(parts)
+}
+
+/// The one message a whole turn is asked with: what is new. None where nothing is.
+fn news_parts(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    turn: &Turn,
+    known: Known,
+) -> Result<Option<Vec<BlobId>>, Error> {
+    let news = whole_turns::news(ctx, thread, known)?;
+    if news.is_empty() {
+        return Ok(None);
+    }
+    let wire = turn.asked.wire;
+    let beside = beside(ctx, thread.id, &news, &turn.asked)?;
+    let message = wire::message(wire, Role::User, &news, &beside, &Lanes::new(), true, true);
+    let mut marks = read_marks(&news);
+    marks.extend(pictures::marks(&beside.looks));
+    crate::asked_with::note(ctx, thread, &turn.opening.parts)?;
+    let mut parts = turn.opening.parts.clone();
+    parts.extend(last_parts(ctx, thread.id, message, &marks)?);
+    parts.push(close_part(ctx, &turn.asked)?);
+    Ok(Some(parts))
+}
+
+fn last_parts(
+    ctx: &ExecCtx,
+    thread: u64,
+    last: String,
+    marks: &[(String, BlobId)],
+) -> Result<Vec<BlobId>, Error> {
+    ctx.blob_release_lines(held_on(thread, b"last/"));
+    spliced(ctx, thread, b"last", last, marks)
+}
+
+fn close_part(ctx: &ExecCtx, asked: &Asked) -> Result<BlobId, Error> {
+    let target = asked.target();
+    let close = wire::close(asked.wire, &target);
+    put_constant(ctx, b"close", asked.wire, &target, close)
+}
+
+/// What came of a call, as the turn that made it and goes on is handed it.
+pub(crate) async fn result_parts(
+    ctx: &Ctx,
+    id: u64,
+    index: u64,
+    result: &Body,
+) -> Result<Option<Vec<BlobId>>, Error> {
+    let Some(call) = result.ends() else {
+        return Ok(None);
+    };
+    let looks = pictures::of_a_call(ctx, id, index, call, Wire::Harness).await?;
+    let Some(text) = wire::returned(result, &looks) else {
+        return Ok(None);
+    };
+    let mut marks = pictures::marks_of(&looks);
+    if let Body::Read { blob, .. } = result {
+        marks.push((crate::reading::mark(blob), *blob));
+    }
+    spliced(ctx, id, &returned_line(index), text, &marks).map(Some)
+}
+
+fn returned_line(index: u64) -> Vec<u8> {
+    [b"returned/".as_slice(), &index.to_be_bytes()].concat()
+}
+
+pub(crate) fn let_go_of_result(ctx: &ExecCtx, id: u64, index: u64) {
+    ctx.blob_release_lines(held_on(id, &returned_line(index)));
 }
 
 fn answered_and_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<(u64, Sealed)>, Error> {
@@ -1229,6 +1297,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
+        whole_turns::told_afresh(ctx, &thread, &agent)?;
         crate::network_context::tell(ctx, &mut thread, &agent)?;
     }
     let summary_before = thread.summary;
@@ -1309,7 +1378,9 @@ fn plan(
         thread: thread.id,
         config: snapshot,
     };
-    let learnt = (model.window != Window::Unasked).then(|| model.provider.clone());
+    let whole = whole_turns::plan(ctx, thread, &model.provider)?;
+    let fits_what_it_is_told = whole.is_some() || model.window != Window::Unasked;
+    let learnt = fits_what_it_is_told.then(|| model.provider.clone());
     let Some(provider) = learnt else {
         thread.asking = Asking::Learning;
         return Ok(Some(Step::Learn { asked, model }));
@@ -1332,11 +1403,15 @@ fn plan(
     if voices::holds(ctx, thread)? {
         return Ok(None);
     }
-    let opening = match prepared::opening(ctx, thread, agent, &pin, &config, &tried.files)? {
+    let opening = match prepared::opening(ctx, thread, agent, &pin, &config, whole, &tried.files)? {
         Opens::With(opening) => opening,
         Opens::Reads(unread) => return Ok(Some(Step::Take(unread))),
     };
     let threshold = config.compact_at;
+    let asks = crate::light::Asks {
+        tools: whole_turns::tools(&pin, whole),
+        text_answers: whole.is_some() || pin.light.is_some(),
+    };
     let turn = Turn {
         asked,
         thinking: config.thinking,
@@ -1347,8 +1422,12 @@ fn plan(
         model: model.name.clone(),
         max_tokens: config.max_tokens,
         opening,
-        light: pin.light,
+        asks,
+        whole,
     };
+    if whole.is_some() {
+        return plan_turn(ctx, thread, turn);
+    }
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     let must_fit = crowded(thread.context, window, turn.max_tokens, None);
@@ -1369,10 +1448,17 @@ fn plan(
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
     prepared::delivered(ctx, thread, &turn.opening)?;
-    let parts = turn_parts(ctx, thread, &turn)?;
+    let parts = match turn.whole {
+        Some(known) => news_parts(ctx, thread, &turn, known)?,
+        None => Some(turn_parts(ctx, thread, &turn)?),
+    };
+    let Some(parts) = parts else {
+        thread.seen = thread.seen.max(thread.last_input);
+        return Ok(None);
+    };
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
-    crate::light::asked(ctx, thread, turn.light.as_ref())?;
+    crate::light::asked(ctx, thread, turn.asks)?;
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::replies::fresh(ctx, thread.id, &Partial::new(turn.asked.wire))?;
     PASSES.remove(ctx, &thread.id);
@@ -1849,13 +1935,16 @@ fn whole_blocks(partial: Partial) -> wire::Reply {
     }
 }
 
+/// What stands of a reply that is not asked for again, though it broke: one whose calls run, and a
+/// whole turn that has begun, since either has done some of its work.
 fn dispatched(
     ctx: &ExecCtx,
     id: u64,
     partial: Option<Partial>,
 ) -> Result<Option<wire::Reply>, Error> {
-    let any = LIVE.any(ctx, id)?;
-    Ok(partial.filter(|_| any).map(whole_blocks))
+    let has_begun = |partial: &Partial| whole_turns::asks(ctx, id) && partial.next_seq > 0;
+    let stands = LIVE.any(ctx, id)? || partial.as_ref().is_some_and(has_begun);
+    Ok(partial.filter(|_| stands).map(whole_blocks))
 }
 
 struct Turned {
@@ -1949,6 +2038,7 @@ fn turned(
             SHOWN.remove(ctx, &(id, live.call));
         }
         LIVE.remove(ctx, &(id, index));
+        whole_turns::over(ctx, id, index)?;
     }
     THREADS.put(ctx, &id, &thread);
     Ok(Turned { calls, again, told })
@@ -2028,7 +2118,9 @@ fn acknowledge(
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
-            let text = match crate::post_input::posts(tool) {
+            let ends_its_turn =
+                crate::post_input::posts(tool) && !whole_turns::asks(ctx, thread.id);
+            let text = match ends_its_turn {
                 true => crate::tools::POSTED,
                 false => crate::tools::NIL_ANSWER,
             };
@@ -2058,6 +2150,79 @@ fn acknowledge(
 enum Recorded {
     Settled,
     Due,
+}
+
+struct Made {
+    at: (u64, u64),
+    call: String,
+    tool: String,
+    input: String,
+    answer: crate::tools::Answer,
+    carries_on: bool,
+    /// Whether the turn's agent took its result while it went on.
+    was_had: bool,
+}
+
+/// One call of a turn that is over, its frames written: whether the model is asked again for it, and
+/// the call where it is still to run.
+fn recorded_call(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    made: Made,
+) -> Result<(Recorded, Option<(u64, String)>), Error> {
+    let Made {
+        at,
+        call,
+        tool,
+        input,
+        answer,
+        carries_on,
+        was_had,
+    } = made;
+    let acknowledged = match carries_on {
+        true => Recorded::Due,
+        false => Recorded::Settled,
+    };
+    let outcome = match LIVE.get(ctx, &(thread.id, at.1))? {
+        Some(Live { outcome, .. }) => outcome,
+        None => match place(ctx, thread, &call, &tool, &input, at)? {
+            Placed::Refused { problem } => Some(Body::Refused {
+                call: call.clone(),
+                tool: tool.clone(),
+                problem,
+            }),
+            Placed::Relaying => {
+                acknowledge(ctx, thread, &call, &tool, &input, answer)?;
+                return Ok((acknowledged, Some((at.1, call))));
+            }
+        },
+    };
+    if let Some(refused @ Body::Refused { .. }) = outcome {
+        append(ctx, thread, refused)?;
+        return Ok((Recorded::Due, None));
+    }
+    let quiet = acknowledge(ctx, thread, &call, &tool, &input, answer)?;
+    let Some(body) = outcome else {
+        return Ok((acknowledged, None));
+    };
+    let key = (thread.id, call);
+    crate::calls::QUIET.remove(ctx, &key);
+    let rests = crate::calls::rests(ctx, &key);
+    let pictures = pictures::taken(ctx, thread.id, &key.1)?;
+    let settled = quiet && matches!(body, Body::Arrived { failed: false, .. });
+    match (settled, was_had) {
+        (true, _) => {}
+        (false, true) => {
+            append(ctx, thread, body)?;
+            pictures::keep(ctx, thread.id, thread.frames, pictures);
+        }
+        (false, false) => say_with(ctx, thread, body, pictures)?,
+    }
+    let left = match settled || rests {
+        true => acknowledged,
+        false => Recorded::Due,
+    };
+    Ok((left, None))
 }
 
 fn record(
@@ -2090,10 +2255,14 @@ fn record(
             | Said::Cited { .. } => None,
         })
         .collect();
-    let answer = crate::light::answer(ctx, thread.id, &reply)?;
+    let answer = crate::light::answer(ctx, thread, &reply)?;
     let answers_from = reply.said.len() as u64;
+    let posts = match &answer {
+        Some(crate::light::Answer::Posted { call, .. }) => Some(call.as_str()),
+        Some(crate::light::Answer::HeldBack { .. }) | None => None,
+    };
     let made: Vec<&str> = (asked.iter().map(|(_, call, _, _)| call.as_str()))
-        .chain(answer.as_ref().map(|answer| answer.call.as_str()))
+        .chain(posts)
         .collect();
     let window = match ASKED.get(ctx, &thread.id)? {
         Some(lane) => crate::providers::window(ctx, &lane.provider, &reply.model)?.tokens(),
@@ -2133,86 +2302,62 @@ fn record(
         .any(|(_, _, tool, _)| crate::post_input::posts(tool));
     let names = asked.iter().map(|(_, _, tool, _)| tool.as_str());
     let answers = crate::tools::answers(ctx, thread.agent, names);
-    let answers_carry_on = crate::tools::asks_at_once(posted, answers.iter().copied());
-    let mut calls = Vec::new();
+    let asks_again_for_its_calls = !whole_turns::asks(ctx, thread.id);
+    let answers_carry_on =
+        asks_again_for_its_calls && crate::tools::asks_at_once(posted, answers.iter().copied());
     let turn_frame = thread.frames;
     let mut recorded = match thread.last_input > upto {
         true => Recorded::Due,
         false => Recorded::Settled,
     };
-    for ((index, call, tool, input), answer) in asked.into_iter().zip(answers) {
-        match LIVE.get(ctx, &(thread.id, index))? {
-            Some(Live {
-                outcome:
-                    Some(Body::Refused {
-                        call,
-                        tool,
-                        problem,
-                    }),
-                ..
-            }) => {
-                append(
-                    ctx,
-                    thread,
-                    Body::Refused {
-                        call,
-                        tool,
-                        problem,
-                    },
-                )?;
-                recorded = Recorded::Due;
-            }
-            Some(Live { outcome, .. }) => {
-                let quiet = acknowledge(ctx, thread, &call, &tool, &input, answer)?;
-                if answers_carry_on {
-                    recorded = Recorded::Due;
-                }
-                if let Some(body) = outcome {
-                    let key = (thread.id, call.clone());
-                    crate::calls::QUIET.remove(ctx, &key);
-                    let rests = crate::calls::rests(ctx, &key);
-                    let pictures = pictures::taken(ctx, thread.id, &call)?;
-                    let settled = quiet && matches!(body, Body::Arrived { failed: false, .. });
-                    if !settled {
-                        say_with(ctx, thread, body, pictures)?;
-                    }
-                    if !settled && !rests {
-                        recorded = Recorded::Due;
-                    }
-                }
-            }
-            None => match place(ctx, thread, &call, &tool, &input, (turn_frame, index))? {
-                Placed::Refused { problem } => {
-                    let refused = Body::Refused {
-                        call,
-                        tool,
-                        problem,
-                    };
-                    append(ctx, thread, refused)?;
-                    recorded = Recorded::Due;
-                }
-                Placed::Relaying => {
-                    acknowledge(ctx, thread, &call, &tool, &input, answer)?;
-                    if answers_carry_on {
-                        recorded = Recorded::Due;
-                    }
-                    calls.push((index, call));
-                }
-            },
-        }
+    let made = asked.into_iter().zip(answers);
+    let made = made.map(|((index, call, tool, input), answer)| Made {
+        at: (turn_frame, index),
+        call,
+        tool,
+        input,
+        answer,
+        carries_on: answers_carry_on,
+        was_had: whole_turns::had(ctx, thread.id, index),
+    });
+    let (had, untold): (Vec<Made>, Vec<Made>) = made.partition(|made| made.was_had);
+    for made in had {
+        recorded_call(ctx, thread, made)?;
     }
-    if let Some(crate::light::Answer { call, input }) = answer {
-        let position = (turn_frame, answers_from);
-        match crate::calls::place_answer(ctx, thread, &call, &input, position)? {
-            Placed::Refused { problem } => {
-                let told = crate::light::not_posted(ctx, &call, &input, &problem)?;
-                if told.input() {
-                    recorded = Recorded::Due;
-                }
-                append(ctx, thread, told)?;
-            }
-            Placed::Relaying => calls.push((answers_from, call)),
+    whole_turns::told(ctx, thread)?;
+    let mut calls = Vec::new();
+    for made in untold {
+        let (left, to_run) = recorded_call(ctx, thread, made)?;
+        if left == Recorded::Due {
+            recorded = Recorded::Due;
         }
+        calls.extend(to_run);
+    }
+    match answer {
+        Some(crate::light::Answer::Posted { call, input }) => {
+            crate::light::is_written(ctx, thread.id);
+            let position = (turn_frame, answers_from);
+            match crate::calls::place_answer(ctx, thread, &call, &input, position)? {
+                Placed::Refused { problem } => {
+                    let told = crate::light::not_posted(ctx, thread.id, &call, &input, &problem)?;
+                    if told.input() {
+                        recorded = Recorded::Due;
+                    }
+                    append(ctx, thread, told)?;
+                }
+                Placed::Relaying => calls.push((answers_from, call)),
+            }
+        }
+        Some(crate::light::Answer::HeldBack {
+            call,
+            answers,
+            was_done,
+        }) => {
+            let told = crate::light::held_back(ctx, thread.id, &call, &answers, was_done)?;
+            append(ctx, thread, told)?;
+            recorded = Recorded::Due;
+        }
+        None => {}
     }
     if recorded == Recorded::Settled {
         thread.seen = thread.seen.max(thread.last_input);

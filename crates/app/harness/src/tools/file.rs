@@ -978,7 +978,7 @@ impl Loaded {
 }
 
 impl Loaded {
-    // what a light agent has of these: the tools it names, and why it lacks any other it names
+    // what an agent whose settings name its tools has of these, and why it lacks any other named
     pub(crate) fn only(mut self, names: &[String]) -> Loaded {
         self.tools.retain(|tool| names.contains(&tool.name));
         let is_there = |name: &str| {

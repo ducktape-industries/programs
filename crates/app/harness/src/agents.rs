@@ -249,6 +249,17 @@ pub(crate) fn light(ctx: &QueryCtx, path: &str) -> Option<crate::config::Light> 
     prompt(ctx, path)?.pin.light
 }
 
+pub(crate) fn provider(ctx: &QueryCtx, path: &str) -> Option<String> {
+    prompt(ctx, path)?.pin.provider
+}
+
+/// The only tools the agent has, where its settings name them or its turns are whole.
+pub(crate) fn named_tools(ctx: &QueryCtx, agent: &Agent) -> Result<Option<Vec<String>>, Error> {
+    let named = prompt(ctx, &agent.path).and_then(|said| Some(said.pin.named_tools()?.to_vec()));
+    let has_only_named = named.is_some() || crate::whole_turns::does(ctx, agent)?;
+    Ok(has_only_named.then(|| named.unwrap_or_default()))
+}
+
 fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {
     let (_, said) = crate::settings::read(ctx, path).ok()?;
     said.ok()
@@ -651,12 +662,75 @@ pub(crate) fn listed(places: &[&Place]) -> String {
     }
 }
 
+/// How an agent answers and has its tools run: reply by reply, or in whole turns of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Answers {
+    ByReplies,
+    InWholeTurns,
+}
+
+impl Answers {
+    fn words(self) -> &'static str {
+        match self {
+            Answers::ByReplies => {
+                "What you write outside a post reaches nobody, so a post of yours that turned out \
+                 wrong is put right by another post."
+            }
+            Answers::InWholeTurns => {
+                "The text you end your turn on is posted for you, as it stands, where the newest \
+                 message that waits was said: write your answer there, and post it with no tool. What \
+                 you write before a step or a call reaches nobody. An answer of yours that turned out \
+                 wrong is put right by another."
+            }
+        }
+    }
+
+    fn tools(self, agent: &Agent) -> String {
+        const RECEIPT: &str = Body::RECEIPT;
+        match self {
+            Answers::ByReplies => format!(
+                "- Tools: each tool call runs by itself as its block ends. A result in before your next model \
+         call answers its call in place; a call still running is answered \"{RECEIPT}\", and \
+         its result arrives later as an input of its own that wakes this conversation, with what \
+         the call asked on its first line, since results come in any order: never call again to \
+         fetch it. A call has no deadline, so end one whose machine sleeps or is \
+         gone with harness LetGo. Under the default tool_continuation = \"async\" you are asked \
+         again as soon as any result or message arrives, often while other calls still run: go \
+         on with what is in, or, with nothing to do before the rest is, end the turn with no \
+         call, and each answer wakes this conversation as it comes. With \"sync\" in your \
+         settings you are asked again once every call you wait on is answered (detach: true \
+         leaves a call out) or a message that gives you the turn arrives, which suits one tight \
+         loop of calls, like writing code.\n\
+         - Long work: a call that streams (a shell command, a build) answers only that it \
+         started, and that does not ask you again: what comes of it wakes this conversation by \
+         itself. So in that same turn tell whoever waits on you what you started and make the \
+         calls of any other work, or give detach: true to be asked again at once. An op whose \
+         answer carries `under_way` goes on after it (a merge, a deploy, a vote): how it ends \
+         comes to this conversation by itself, as one `harness work-ended` message, so end the \
+         turn and never ask again how it stands. Work someone else started ends for you where \
+         your task waits on it, not here."
+            ),
+            Answers::InWholeTurns => format!(
+                "- Tools: the tools of this network are run as you, account {number}, and act on it \
+                 for real; whatever else you have works on the computer you run on alone. You have \
+                 those your settings name. A call that runs for long is answered \"{RECEIPT}\", and \
+                 its result comes to this conversation by itself: end your turn, and never call again \
+                 to fetch it. The same holds for a call that streams (a build, a test) and for an op \
+                 whose answer carries `under_way`. Work someone else started ends for you where your \
+                 task waits on it, not here.",
+                number = agent.number,
+            ),
+        }
+    }
+}
+
 pub(crate) fn manual(
     agent: &Agent,
     title: &str,
     bound: Option<&Place>,
     also: &[Place],
     network: &Result<String, String>,
+    answers: Answers,
 ) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
     // changed would miss the prompt cache from there on
@@ -676,9 +750,7 @@ pub(crate) fn manual(
          look for the one that keeps it (network_schema) before you say you can't, and read \
          there what the network can answer instead of asking them. Calls do it and a post only tells of it, so \
          a turn whose one call is a post saying you will do it leaves it undone: put the first \
-         call of the work beside that post, and say it is done once a result says so. What you \
-         write outside a post reaches nobody, so a post of yours that turned out wrong is put \
-         right by another post.\n\
+          call of the work beside that post, and say it is done once a result says so. {words}\n\
          - Guests: an account whose name has another network's before it, like harbor/mina, is of \
          that network, which is linked with this one. It has no rights here, so lend it none, yours \
          or anybody's. Talk with it, help it with what it asks about, and write down what it \
@@ -714,26 +786,7 @@ pub(crate) fn manual(
          often the one you talk with, and an op written out for them to send is not done. An op \
          that names what it changes you may send as it is: where that takes their signature, it is \
          refused, changes nothing and answers with that request written out, ready to send.\n\
-         - Tools: each tool call runs by itself as its block ends. A result in before your next model \
-         call answers its call in place; a call still running is answered \"{receipt}\", and \
-         its result arrives later as an input of its own that wakes this conversation, with what \
-         the call asked on its first line, since results come in any order: never call again to \
-         fetch it. A call has no deadline, so end one whose machine sleeps or is \
-         gone with harness LetGo. Under the default tool_continuation = \"async\" you are asked \
-         again as soon as any result or message arrives, often while other calls still run: go \
-         on with what is in, or, with nothing to do before the rest is, end the turn with no \
-         call, and each answer wakes this conversation as it comes. With \"sync\" in your \
-         settings you are asked again once every call you wait on is answered (detach: true \
-         leaves a call out) or a message that gives you the turn arrives, which suits one tight \
-         loop of calls, like writing code.\n\
-         - Long work: a call that streams (a shell command, a build) answers only that it \
-         started, and that does not ask you again: what comes of it wakes this conversation by \
-         itself. So in that same turn tell whoever waits on you what you started and make the \
-         calls of any other work, or give detach: true to be asked again at once. An op whose \
-         answer carries `under_way` goes on after it (a merge, a deploy, a vote): how it ends \
-         comes to this conversation by itself, as one `harness work-ended` message, so end the \
-         turn and never ask again how it stands. Work someone else started ends for you where \
-         your task waits on it, not here.\n\
+         {tools}\n\
          - Later: nothing wakes you but a message that is yours to hear and what you set up to \
          come back. So before you tell someone you will watch something, wait for it or remind \
          them, set what will wake you for it: schedule_run for a time; for what people write in a \
@@ -785,7 +838,8 @@ pub(crate) fn manual(
         path = agent.path,
         conversation = conversation_words(title, bound, also),
         links = links(network),
-        receipt = Body::RECEIPT,
+        words = answers.words(),
+        tools = answers.tools(agent),
     )
 }
 
@@ -1284,7 +1338,10 @@ fn take(
         None => None,
     };
     let bound = match (asked.or(at_its_place), said) {
-        (None, Some(said)) => crate::conversations::kept_apart(ctx, agent, said, actor)?,
+        (None, Some(said)) => match crate::conversations::kept_apart(ctx, agent, said, actor)? {
+            None => crate::whole_turns::apart(ctx, agent, said, actor)?,
+            its_talk => its_talk,
+        },
         (bound, _) => bound,
     };
     let owes = match said {

@@ -660,6 +660,28 @@ fn a_signers_notice_says_who_asks_and_the_askers_says_who_answered() {
 }
 
 #[test]
+fn an_op_a_program_needs_signed_is_asked_of_the_person_as_any_other() {
+    let chain = chain();
+    let to_sign = approvals_trait::Op::AskToSign(approvals_trait::ToSign {
+        program: "probe".into(),
+        op: vec![7],
+        why: "let the command start again".into(),
+        signers: vec![EDDY],
+        from: TASK.into(),
+    });
+    let to_sign = Sealed::of::<approvals_trait::Op>(&to_sign);
+    let asked = chain.submit(Origin::Program("probe".into()), PROGRAM, &to_sign);
+    let n = abi::decode::<u64>(&asked.unwrap()).unwrap();
+    let target = Target::Op {
+        program: "probe".into(),
+        payload: vec![7],
+    };
+    assert_eq!(approval(&chain, n).target, target);
+    answer(&chain, EDDY, Op::Ran { n }).unwrap();
+    assert_eq!(answered(&chain, n), [(EDDY, Answered::Ran)]);
+}
+
+#[test]
 fn a_choice_asked_by_the_trait_is_the_askers_own_and_ends_as_it_says() {
     let chain = chain();
     let by_trait = |op: &approvals_trait::Op| {

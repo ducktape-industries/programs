@@ -126,6 +126,7 @@ harness: notes of what branches copied let go
 harness: places finished passes stopped at let go
 harness: tool lists kept whole let go
 harness: settings read before light let go
+harness: settings read before they named tools let go
 harness: what is waited for by its program
 harness: programs that told of what they cover
 harness: programs that gave work

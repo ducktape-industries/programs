@@ -1,9 +1,11 @@
 # The harness wire
 
-How harness asks a model, whoever serves it. harness speaks only this wire, to program `ducktape-industries/model`,
-which names the call to the node of an account of the network's one pool; that node has the provider's adapter,
-a program of its own (`crates/traits/model-adapter`), put it in the provider's words and read the answer back into this
-wire.
+How harness asks a model, whoever serves it. harness speaks only this wire, to the program that answers the agent's
+provider by the `model` trait (`crates/traits/model`). Two do. `ducktape-industries/model` names the call to the node of
+an account of the network's one pool; that node has the provider's adapter, a program of its own
+(`crates/traits/model-adapter`), put it in the provider's words and read the answer back into this wire.
+`ducktape-industries/acp` hands it to the one computer the agent runs on, where a program somebody else made does the
+turn whole ([An answer that is a whole turn](#an-answer-that-is-a-whole-turn)).
 
 This is a public contract, and this page is where its rule stands: it only grows. A field, a kind
 or a path is added, never renamed, removed or given another meaning. harness and the node that
@@ -27,7 +29,7 @@ The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
 
 | ask | body | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`), ending in one `reply` or `failed`; a line that starts with `:` says nothing and is skipped, and program model sends none, since every line it sends is a write on the chain |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`, and in a whole turn `had`), ending in one `reply`, `failed` or `over`; a line that starts with `:` says nothing and is skipped, and program model sends none, since every line it sends is a write on the chain |
 | `POST /summary` | a `Request`, its `compaction_instruction` the words the summary is asked with (none: the provider's own, or the adapter's) | a `Summarized`; asked with `accept: text/event-stream`, a service may answer comment lines then one `SummaryEvent` |
 | `GET /models/{name}` | none | a `Model`: its provider, context window and picture limits |
 | `GET /models` | none | the provider's own list, `[{id, name}]` (`Offered`) |
@@ -63,6 +65,30 @@ model.
 A feed is the attempt's events from the first, each a line of JSON: blocks opened empty and then grown, with nothing
 a provider sealed and neither `reply` nor `failed` (model-wire `line`, `Lines`). Whoever opens it hears the same
 bytes from the first. The end of a feed is not the answer's: the chain says that.
+
+## An answer that is a whole turn
+
+Whoever does an agent's turns whole says so by the `model` trait's `Turns`, never here: it keeps the conversation
+itself, takes its own steps, and calls this network's tools while its answer goes on. The wire is the same, read so:
+
+- **The request** holds only what is new since the last turn, in `messages`, and `cache_key` names the talk it
+  belongs to, the same at each turn of it. `system` and `tools` are whole each time. `compaction_instruction` and
+  `POST /summary` are never asked of it.
+- **The first event says that the turn has begun**, and lands before the agent is told anything: a `block` at place 0
+  of a kind that no reply holds, `unknown`. From the first event on harness never asks for the turn again, since
+  part of its work may be done. A turn that ends without one was not begun and may be asked for once more.
+- **A `tool_use` runs as its block ends**, as in any answer, and the answer goes on. Its result is handed to the turn
+  by the trait's `Returned`: one `UserBlock` of kind `result`, as JSON, in the blobs named there, joined in order. It
+  names the call by its `id`. A step the agent takes by itself is a `server_tool_use`, and what came of it a
+  `server_tool_result` whose `sealed` names the step (`tool_use_id`); harness runs neither.
+- **`had` says that the agent took a result**: `{"had": {"call": "<id>"}}`, once for each call, after the result reached
+  the agent itself. It is never said of a call the agent was told is still under way, nor of a result that couldn't be
+  read. harness tells every result it wasn't said of with the next turn, so one that was handed over as the turn ended is
+  not lost.
+- **`over` ends it**: what its events said stands, and the event says none of it again, only the `model`, the `stop`
+  and the `usage`. Each block keeps the place it was said at, by which harness knows a call from another, so nothing
+  said is ever sent a second time, and a turn whose teller died can be ended by whoever comes after it with one more
+  block and an `over`. A reader built before it passes it over and reads an answer that broke off.
 
 ## Accounts
 

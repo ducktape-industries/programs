@@ -289,6 +289,60 @@ pub enum Op {
     /// whole choice; through none, it is found nowhere. Each keeps what `OPENS_BY_LINK` says for as
     /// long as it is chosen, and one taken off the list is chosen no more.
     OpenByLink { through: Vec<Vec<u8>> } = 40,
+    /// A person lets one program start one command on one computer, by `name`, and talk with it while it
+    /// runs. The person is whoever owns the computer, or manages the agent that owns it. It is the yes to
+    /// `Capability::Command` as well, and takes the place of what stood under that name.
+    ApproveCommand {
+        node: Vec<u8>,
+        program: String,
+        name: String,
+        command: Command,
+    } = 41,
+    /// That person, or the computer's owner, takes one back: the computer stops it where it runs.
+    TakeBackCommand {
+        node: Vec<u8>,
+        program: String,
+        name: String,
+    } = 42,
+}
+
+/// A command as a person approves it. What the computer starts is this and nothing else.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Command {
+    /// An absolute path on that computer, as is `parts` and `folder`.
+    pub file: String,
+    /// What the file is started with, after itself.
+    pub words: Vec<String>,
+    /// The folder of the rest of it, where it is more than one file.
+    pub parts: Option<String>,
+    /// The checksum the computer finds as it starts it (`abi::role::halo::Approved`). With none nothing
+    /// starts, and the program is told the one that is there.
+    pub sha256: Option<[u8; 32]>,
+    /// Its home, and the one place it writes.
+    pub folder: String,
+    /// The TCP ports it reaches on the internet, 53 among them where it resolves names.
+    pub connect: Vec<u16>,
+}
+
+impl Command {
+    /// The file and its words as a person reads them: in quotes where one would read as several, or as
+    /// none.
+    pub fn line(&self) -> String {
+        let each = std::iter::once(&self.file).chain(&self.words);
+        let quoted = each.map(|word| {
+            let reads_as_one = !word.is_empty() & !word.contains([' ', '"', '\'', '\\']);
+            match reads_as_one {
+                true => word.clone(),
+                false => format!("{word:?}"),
+            }
+        });
+        quoted.collect::<Vec<_>>().join(" ")
+    }
+
+    pub fn ports(&self) -> String {
+        let ports: Vec<String> = self.connect.iter().map(u16::to_string).collect();
+        ports.join(", ")
+    }
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -511,6 +565,25 @@ pub enum Query {
     /// The coordinators the network is found by its link through, by key (`Op::OpenByLink`).
     #[ask(Reply::OpensByLink(Vec<Vec<u8>>))]
     OpensByLink,
+    /// The commands a person approved on `node` (`Op::ApproveCommand`), by program and name after
+    /// `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::Commands { height: u64, commands: Vec<Open<ApprovedCommand>>, next: Option<(String, String)> })]
+    Commands {
+        node: Vec<u8>,
+        after: Option<(String, String)>,
+        limit: Option<u32>,
+    },
+}
+
+/// A command one program may start on a computer, the person who approved it, and the block they did in,
+/// by which one approval is told from another that says the same.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ApprovedCommand {
+    pub program: String,
+    pub name: String,
+    pub command: Command,
+    pub by: AccountNumber,
+    pub at: u64,
 }
 
 /// What a computer's owner lets one program do there.
@@ -641,6 +714,11 @@ pub enum Reply {
         next: Option<String>,
     },
     OpensByLink(Vec<Vec<u8>>),
+    Commands {
+        height: u64,
+        commands: Vec<Open<ApprovedCommand>>,
+        next: Option<(String, String)>,
+    },
 }
 
 /// What one listed node's halo says it runs.
@@ -666,6 +744,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("ChangeAllowed"),
         ::program::schema::returns::<Removed>("TakeOut"),
         ::program::schema::returns::<Removed>("AllowProgram"),
+        ::program::schema::returns::<Removed>("ApproveCommand"),
     ];
 }
 
@@ -732,7 +811,9 @@ fn op_variants_only_append() {
             "ForOwners",
             "LendTo",
             "AllowProgram",
-            "OpenByLink"
+            "OpenByLink",
+            "ApproveCommand",
+            "TakeBackCommand"
         ]
     );
 }

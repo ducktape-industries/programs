@@ -44,6 +44,8 @@ pub(crate) const OF_WHOLE_TOOL_LISTS: &[&str] = &["tool-folder/", "brought-tools
 
 pub(crate) const OF_SETTINGS_BEFORE_LIGHT: &[&str] = &["settings-read/"];
 
+pub(crate) const OF_SETTINGS_BEFORE_TOOLS: &[&str] = &["settings-kept/"];
+
 pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[
     "queued/",
     "unanswered/",

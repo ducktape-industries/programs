@@ -140,6 +140,13 @@ be approved alone. The kernel refuses a `$bulk` step that waits on another progr
 egress request, a compute run). approvals cannot tell such an op from its bytes, so it keeps the
 request and the signer's Approve is refused: ask such an op alone.
 
+## An op a program needs signed
+
+A program that needs an op of another program sent, which only a person's own key may send, asks for
+it by the `approvals` trait (`approvals_trait::Op::AskToSign`). It is kept and answered as a request `AskFrom` opens for that one
+op, with the program as its asker, and whatever came of the op is the other program's to say. acp asks this way for a
+command of a computer to be approved again once its file changed.
+
 ## Choices and answers
 
 A program that needs a person's yes or no on something of its own asks by the `approvals` trait

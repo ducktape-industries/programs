@@ -6,6 +6,7 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, dec
 use abi::carrier;
 
 use crate::changed::{self, Changed};
+use crate::commands;
 use crate::coordinators::{coordinators, found, name, open_by_link, opens_by_link};
 use crate::open_slots::newest;
 use crate::owners::{does, for_owners, lend_to, lent_to, place_for, set_for_owners, takes_call};
@@ -152,6 +153,17 @@ impl Program for Halo {
                 add,
                 remove,
             } => changed::may(ctx, node, program, add, remove),
+            Op::ApproveCommand {
+                node,
+                program,
+                name,
+                command,
+            } => commands::approve(ctx, node, program, name, command),
+            Op::TakeBackCommand {
+                node,
+                program,
+                name,
+            } => commands::take_back(ctx, node, program, name),
             Op::ChangeTerms {
                 id,
                 add_labels,
@@ -305,6 +317,14 @@ impl Program for Halo {
                 Reply::May {
                     height: ctx.env().height,
                     programs,
+                    next,
+                }
+            }
+            Query::Commands { node, after, limit } => {
+                let (commands, next) = commands::listed(ctx, node, after, limit)?;
+                Reply::Commands {
+                    height: ctx.env().height,
+                    commands,
                     next,
                 }
             }

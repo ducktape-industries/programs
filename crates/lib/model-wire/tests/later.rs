@@ -47,6 +47,15 @@ fn an_event_a_block_a_stop_and_a_class_added_later_are_read_past() {
 }
 
 #[test]
+fn a_whole_turn_says_that_its_agent_took_a_result_by_the_calls_id() {
+    let had = Event::Had { call: "c1".into() };
+    let said = json!({ "had": { "call": "c1" } });
+    assert_eq!(serde_json::to_value(&had).unwrap(), said);
+    assert_eq!(read::<Event>(said), had);
+    assert!(!had.ends(), "the turn goes on");
+}
+
+#[test]
 fn a_request_asking_what_this_reader_cannot_do_is_refused_by_its_name() {
     let user = |block: Value| {
         let message = json!({ "role": "user", "blocks": [block] });

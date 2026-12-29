@@ -1,0 +1,102 @@
+use model_wire::{Event, Stop, Usage};
+
+use super::told;
+use crate::said::{Answer, masked, shown};
+
+const TOKEN: &str = "ya29.a0AfB_byC4dEfGhIjKlMnOpQrStUvWxYz";
+const LASTING: &str = "1//0gAbCdEfGhIjKlMnOpQrStUv";
+
+fn over(answer: &mut Answer) -> Vec<Event> {
+    answer.over("default", Stop::EndTurn, Usage::default());
+    answer.unsaid(usize::MAX)
+}
+
+#[test]
+fn a_sign_in_is_taken_out_wherever_it_stands_and_what_only_begins_like_one_stays() {
+    let taken_out = "(a sign-in, taken out)";
+    let said = format!("token={TOKEN}, then {LASTING}\nend");
+    let shown_as = format!("token={taken_out}, then {taken_out}\nend");
+    assert_eq!(masked(&said), shown_as);
+    for stays in [
+        "ya29. is how one begins",
+        "1//0 of 3",
+        "sk-ant-x",
+        "정원 1//0",
+        "",
+    ] {
+        assert_eq!(masked(stays), stays);
+    }
+}
+
+#[test]
+fn a_sign_in_that_comes_in_pieces_is_taken_out_and_other_words_are_not_kept_waiting() {
+    let mut answer = Answer::default();
+    answer.words("The token is ");
+    assert_eq!(told(&answer.unsaid(9)), ["words: The token is "]);
+    let (first, rest) = TOKEN.split_at(3);
+    for piece in [first, rest] {
+        answer.words(piece);
+        assert_eq!(answer.unsaid(9), []);
+    }
+    answer.words(" and 오늘은 비가");
+    let said = answer.unsaid(9);
+    let [Event::Delta { index: 1, text }] = said.as_slice() else {
+        panic!("one block grows: {said:?}");
+    };
+    assert_eq!(text, "(a sign-in, taken out) and 오늘은 비가");
+}
+
+#[test]
+fn each_block_stands_at_a_place_of_its_own_after_the_one_a_turn_begins_with() {
+    let mut answer = Answer::default();
+    answer.thoughts("Which bed? ");
+    answer.words("I look ");
+    answer.words("first.");
+    answer.step("s1", "read", "beds.md");
+    answer.stepped("s1", "completed");
+    answer.stepped("s1", "completed");
+    answer.call("7-01".into(), "post".into(), r#"{"text":"hi"}"#);
+    answer.words("Done.");
+    let events = over(&mut answer);
+    let places = events.iter().filter_map(|event| match event {
+        Event::Block { index, .. } => Some(*index),
+        _ => None,
+    });
+    assert_eq!(places.collect::<Vec<_>>(), [1, 2, 3, 4, 5, 6]);
+    assert_eq!(
+        told(&events),
+        [
+            "thoughts: Which bed? ",
+            "words: I look first.",
+            r#"step read: {"title":"beds.md"}"#,
+            r#"done: {"status":"completed","tool_use_id":"s1","type":"step_result"}"#,
+            r#"call post: {"text":"hi"}"#,
+            "words: Done.",
+            "over: EndTurn",
+        ]
+    );
+}
+
+#[test]
+fn a_step_still_open_at_the_end_is_closed_so_nobody_takes_it_for_going_on() {
+    let mut answer = Answer::default();
+    answer.step("s1", "execute", &format!("curl -H {TOKEN} example.org"));
+    answer.breaks_off("(This was cut off.)");
+    let said = told(&over(&mut answer));
+    assert_eq!(
+        said,
+        [
+            r#"step execute: {"title":"curl -H (a sign-in, taken out) example.org"}"#,
+            "words: \n\n(This was cut off.)",
+            r#"done: {"status":"failed","tool_use_id":"s1","type":"step_result"}"#,
+            "over: EndTurn",
+        ]
+    );
+}
+
+#[test]
+fn what_is_cut_short_says_how_much_of_it_is_not_shown() {
+    assert_eq!(shown("rm -rf beds", 20), "rm -rf beds");
+    let cut = shown("rm -rf beds; rm -rf shed", 11);
+    assert_eq!(cut, "rm -rf beds… (13 more letters are not shown)");
+}

@@ -244,6 +244,7 @@ pub(crate) fn hide(ctx: &ExecCtx, thread: u64, why: &str) -> Result<bool, Error>
     let newest = (held.into_iter())
         .filter(|(_, pictures)| pictures.iter().any(is_image))
         .map(|((_, seq), _)| seq)
+        .filter(|seq| *seq < NOT_IN_A_FRAME)
         .max();
     let before = HIDDEN.get(ctx, &thread)?.map_or(0, |hidden| hidden.through);
     let Some(through) = newest.filter(|seq| *seq > before) else {
@@ -267,38 +268,94 @@ pub(crate) fn looks(
         if crate::turns::is_left_out(ctx, thread, frame.seq) {
             continue;
         }
-        let Some(pictures) = PICTURES.get(ctx, &(thread, frame.seq))? else {
-            continue;
-        };
         let refused = hidden.as_ref().filter(|hidden| frame.seq <= hidden.through);
-        let key = (thread, frame.seq);
-        let (kept, other_wires): (Vec<ShownPicture>, Vec<ShownPicture>) = PICTURES_SHOWN
-            .get(ctx, &key)?
-            .unwrap_or_default()
-            .into_iter()
-            .partition(|shown| shown.wire == wire);
-        for shown in &other_wires {
-            ctx.blob_release_lines(shown_line(thread, frame.seq, shown.index, shown.wire));
-        }
-        let mut shown = Vec::new();
-        for (index, picture) in (0u64..).zip(&pictures) {
-            let at = PictureAt {
-                thread,
-                seq: frame.seq,
-                index,
-                wire,
-            };
-            shown.push(kept_look(ctx, at, picture, refused, &kept)?);
-        }
-        let dropped_wires = !other_wires.is_empty();
-        match (dropped_wires, kept.is_empty()) {
-            (false, _) => {}
-            (true, true) => PICTURES_SHOWN.remove(ctx, &key),
-            (true, false) => PICTURES_SHOWN.put(ctx, &key, &kept),
-        }
-        looks.insert(frame.seq, shown);
+        let shown = looks_at(ctx, thread, frame.seq, wire, refused)?;
+        looks.extend(shown.map(|shown| (frame.seq, shown)));
     }
     Ok(looks)
+}
+
+fn looks_at(
+    ctx: &ExecCtx,
+    thread: u64,
+    seq: u64,
+    wire: Wire,
+    refused: Option<&Hidden>,
+) -> Result<Option<Vec<Look>>, Error> {
+    let key = (thread, seq);
+    let Some(pictures) = PICTURES.get(ctx, &key)? else {
+        return Ok(None);
+    };
+    let (kept, other_wires): (Vec<ShownPicture>, Vec<ShownPicture>) = PICTURES_SHOWN
+        .get(ctx, &key)?
+        .unwrap_or_default()
+        .into_iter()
+        .partition(|shown| shown.wire == wire);
+    for shown in &other_wires {
+        ctx.blob_release_lines(shown_line(thread, seq, shown.index, shown.wire));
+    }
+    let mut looks = Vec::new();
+    for (index, picture) in (0u64..).zip(&pictures) {
+        let at = PictureAt {
+            thread,
+            seq,
+            index,
+            wire,
+        };
+        looks.push(kept_look(ctx, at, picture, refused, &kept)?);
+    }
+    let dropped_wires = !other_wires.is_empty();
+    match (dropped_wires, kept.is_empty()) {
+        (false, _) => {}
+        (true, true) => PICTURES_SHOWN.remove(ctx, &key),
+        (true, false) => PICTURES_SHOWN.put(ctx, &key, &kept),
+    }
+    Ok(Some(looks))
+}
+
+/// Where the pictures of a call stand while the turn that made it goes on and no frame holds them yet:
+/// past every frame, by the call's place in the turn.
+const NOT_IN_A_FRAME: u64 = 1 << 63;
+
+/// What a turn that goes on is shown of the pictures one of its calls answered with.
+pub(crate) async fn of_a_call(
+    ctx: &Ctx,
+    thread: u64,
+    index: u64,
+    call: &str,
+    wire: Wire,
+) -> Result<Vec<Look>, Error> {
+    let pictures = CALL_PICTURES.get(ctx, &(thread, call.to_owned()))?;
+    let Some(pictures) = pictures.filter(|pictures| !pictures.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let seq = NOT_IN_A_FRAME + index;
+    let of_files = (0u64..).zip(&pictures);
+    let unshown = of_files
+        .filter(|(_, picture)| is_of_a_file(picture))
+        .map(|(index, _)| Unshown { seq, index })
+        .collect();
+    keep(ctx, thread, seq, pictures);
+    show(ctx, thread, wire, unshown).await?;
+    Ok(looks_at(ctx, thread, seq, wire, None)?.unwrap_or_default())
+}
+
+pub(crate) fn no_longer_of_a_call(ctx: &ExecCtx, thread: u64, index: u64) -> Result<(), Error> {
+    let key = (thread, NOT_IN_A_FRAME + index);
+    for shown in PICTURES_SHOWN.get(ctx, &key)?.unwrap_or_default() {
+        ctx.blob_release_lines(shown_line(thread, key.1, shown.index, shown.wire));
+    }
+    PICTURES_SHOWN.remove(ctx, &key);
+    PICTURE_WORDS.remove(ctx, &key);
+    PICTURES.remove(ctx, &key);
+    Ok(())
+}
+
+fn is_of_a_file(picture: &Picture) -> bool {
+    matches!(
+        picture.source,
+        PictureSource::File { .. } | PictureSource::PlainJpeg { .. }
+    )
 }
 
 // whether a read this conversation goes on from, of its pictures (`show`) or its files (`copies.rs`),
@@ -336,11 +393,7 @@ pub(crate) fn unshown(
         let shown = PICTURES_SHOWN.get(ctx, &key)?.unwrap_or_default();
         let words = PICTURE_WORDS.get(ctx, &key)?.unwrap_or_default();
         for (index, picture) in (0u64..).zip(&pictures) {
-            let of_a_file = matches!(
-                picture.source,
-                PictureSource::File { .. } | PictureSource::PlainJpeg { .. }
-            );
-            if !of_a_file {
+            if !is_of_a_file(picture) {
                 continue;
             }
             let imaged = shown
@@ -635,9 +688,12 @@ pub(crate) fn looked(
 }
 
 pub(crate) fn marks(looks: &Looks) -> Vec<(String, BlobId)> {
+    looks.values().flat_map(|looks| marks_of(looks)).collect()
+}
+
+pub(crate) fn marks_of(looks: &[Look]) -> Vec<(String, BlobId)> {
     looks
-        .values()
-        .flatten()
+        .iter()
         .filter_map(|look| match look {
             Look::Image { part, .. } => Some((crate::reading::mark(part), *part)),
             Look::Words(_) | Look::Kept { .. } | Look::Sealed { .. } => None,

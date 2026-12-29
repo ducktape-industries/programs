@@ -138,6 +138,11 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
     let started = ctx.env().time;
     let running_on = row.request.place(&program);
     let op = streamed_op(&row, watch);
+    let refused = crate::whole_turns::refuses(&ctx, row.agent, Some(row.thread), &program, &op);
+    if let Err(error) = refused {
+        let why = refusal(&error);
+        return ended(&ctx, watch, &row, CallSaid::NotStarted { why }).await;
+    }
     let answered = ctx.call_raw_as(row.agent, program, op).await;
     if let Streamed::Egress(request) = &row.request {
         let heard = answered.as_deref();

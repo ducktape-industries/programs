@@ -168,3 +168,19 @@ fn in_a_window_a_conversation_opened_from_its_agent_asks_no_agent_again() {
     assert_eq!(asked.iter().filter(setups).count(), 0, "{asked:?}");
     assert!(whose_doing(&asked).is_empty(), "{asked:?}");
 }
+
+#[test]
+fn an_agent_a_program_answers_by_its_name_waits_on_no_account_of_the_pool() {
+    let mut brought = setup(SCOUT, "Scout", ADA, Window::Unasked);
+    let seated = |setup: AgentSetup| crate::read::Seated {
+        agent: setup.agent,
+        name: "Scout".into(),
+        setup: setup.into(),
+    };
+    assert_eq!(seated(brought.clone()).asks(), Some(ANTHROPIC));
+    let Configured::Provided { provider, .. } = &mut brought.configured else {
+        panic!("it is provided")
+    };
+    *provider = "ducktape-industries/acp".into();
+    assert_eq!(seated(brought).asks(), None);
+}

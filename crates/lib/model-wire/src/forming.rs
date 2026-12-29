@@ -83,7 +83,11 @@ pub fn spoken(event: &Event) -> Vec<Event> {
                 .collect()
         }
         Event::Delta { .. } | Event::End { .. } => vec![event.clone()],
-        Event::Reply(_) | Event::Failed(_) | Event::Unknown => Vec::new(),
+        Event::Reply(_)
+        | Event::Failed(_)
+        | Event::Over(_)
+        | Event::Had { .. }
+        | Event::Unknown => Vec::new(),
     }
 }
 

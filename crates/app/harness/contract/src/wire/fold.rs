@@ -1,6 +1,6 @@
 //! A turn's events folded into the reply they form, as harness keeps it and as whoever hears them
 //! live draws it.
-use model_wire::{Block, Class, Event, Failure, Reply};
+use model_wire::{Block, Class, Event, Failure, Over, Reply};
 
 use crate::{Flow, Forming, Partial, Said};
 
@@ -13,7 +13,8 @@ pub fn fold(partial: &mut Partial, event: Event, read: ReadInput) {
         Event::Delta { index, text } => grew(partial, index, &text),
         Event::End { index } => ended(partial, index, read),
         Event::Reply(reply) => took(partial, reply, read),
-        Event::Unknown => {}
+        Event::Over(over) => closed(partial, over),
+        Event::Had { .. } | Event::Unknown => {}
         Event::Failed(failure) => partial.flow = stopped(failure),
     }
 }
@@ -39,19 +40,31 @@ fn stopped(failure: Failure) -> Flow {
 }
 
 fn took(partial: &mut Partial, reply: Reply, read: ReadInput) {
-    partial.model = reply.model;
     partial.said = reply
         .said
         .into_iter()
         .filter_map(|block| said(block, read))
         .collect();
+    let Reply {
+        model, stop, usage, ..
+    } = reply;
+    closed(partial, Over { model, stop, usage });
+}
+
+fn closed(partial: &mut Partial, over: Over) {
+    let Over {
+        model,
+        stop: stopped,
+        usage,
+    } = over;
+    partial.model = model;
     partial.forming = Forming::Nothing;
-    partial.stop = Some(stop(reply.stop));
+    partial.stop = Some(stop(stopped));
     partial.usage = crate::Usage {
-        input: reply.usage.input,
-        output: reply.usage.output,
-        cache_read: reply.usage.cache_read,
-        cache_write: reply.usage.cache_write,
+        input: usage.input,
+        output: usage.output,
+        cache_read: usage.cache_read,
+        cache_write: usage.cache_write,
     };
     partial.flow = Flow::Ended;
 }

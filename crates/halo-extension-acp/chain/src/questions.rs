@@ -1,0 +1,129 @@
+//! What a command asks before a step, as a choice in the approvals role: asked of the person who let the
+//! agent run on their computer, settled in the frame their yes or no applies, and taken back with the
+//! turn. The step is taken on that computer, so nobody else allows it, and they only while they manage
+//! the agent. Where nobody can allow it, it is answered no.
+use ::program::within::{call_of, filled_by};
+use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
+use approvals_trait::{Choice, Op as Asked, Settled};
+use identity_contract::{AsksAccount as _, CallsAccount as _};
+
+use crate::{AccountNumber, Handed, Op, Question, Stage, TOLD, TURNS, Turn, ties, turns};
+
+fn key(id: u64) -> String {
+    format!("turn-{id}")
+}
+
+fn may_allow(ctx: &QueryCtx, handed: &Handed) -> Result<bool, Error> {
+    Ok(ties::manager(ctx, handed.agent)? == Some(handed.by))
+}
+
+fn ask(ctx: &ExecCtx, id: u64, handed: &Handed, question: &Question) -> Result<bool, Error> {
+    let can_be_allowed = may_allow(ctx, handed)?;
+    let Some(seat) = filled_by::<Asked>(ctx).filter(|_| can_be_allowed) else {
+        return Ok(false);
+    };
+    let who = ctx.called(handed.agent)?;
+    let Question { title, shows } = question;
+    let choice = Choice {
+        key: key(id),
+        approve: abi::encode(&Op::Answer { id, yes: true }),
+        decline: abi::encode(&Op::Answer { id, yes: false }),
+        why: format!(
+            "{who} asks: {title}\n{shows}\nA yes lets it do this once, on the computer it runs on. A no tells it so, and it goes on without. It waits until you answer."
+        ),
+        signers: vec![handed.by],
+        from: None,
+    };
+    call_of(ctx, seat, &Asked::Ask(choice));
+    Ok(true)
+}
+
+fn settle(ctx: &ExecCtx, id: u64, settled: Settled) {
+    if let Some(seat) = filled_by::<Asked>(ctx) {
+        let key = key(id);
+        call_of(ctx, seat, &Asked::Settle { key, settled });
+    }
+}
+
+fn tell(ctx: &ExecCtx, node: Vec<u8>, id: u64, agent: AccountNumber, yes: bool, kept: Vec<u8>) {
+    let stage = Stage::Told { yes, kept };
+    TURNS.put(ctx, &id, &Turn { agent, stage });
+    TOLD.insert(ctx, &(node, id));
+}
+
+pub(crate) fn asks(
+    ctx: &ExecCtx,
+    id: u64,
+    question: &Question,
+    kept: Vec<u8>,
+) -> Result<(), Error> {
+    let (call, turn) = turns::mine(ctx, id)?;
+    if turn.stage != Stage::Begun {
+        return Err(wrong_state(format!("turn {id} asks nothing now")));
+    }
+    let agent = turn.agent;
+    let handed = turns::handed_of(&call)?;
+    if ask(ctx, id, &handed, question)? {
+        let stage = Stage::Asking { kept };
+        TURNS.put(ctx, &id, &Turn { agent, stage });
+    } else {
+        tell(ctx, call.node, id, agent, false, kept);
+    }
+    Ok(())
+}
+
+pub(crate) fn answer(ctx: &ExecCtx, id: u64, yes: bool) -> Result<(), Error> {
+    let open = halo_queue::call_of(ctx, id)?.zip(TURNS.get(ctx, &id)?);
+    let Some((call, Turn { agent, stage })) = open else {
+        return Err(not_found(format!(
+            "turn {id} is over, so nothing waits for this answer"
+        )));
+    };
+    let handed = turns::handed_of(&call)?;
+    let by = handed.by;
+    if ctx.sender_account()? != by {
+        let ask = ctx.ask_account_to_sign(by, "this op")?;
+        return Err(unauthorized(format!(
+            "account {agent} runs on the computer of account {by}, and nobody else answers what it asks there. {ask}"
+        )));
+    }
+    let Stage::Asking { kept } = stage else {
+        return Err(wrong_state(format!(
+            "turn {id} waits for no answer: it was answered already"
+        )));
+    };
+    let is_refused = yes && !may_allow(ctx, &handed)?;
+    if is_refused {
+        return Err(unauthorized(format!(
+            "account {by} no longer manages account {agent}, so it allows it nothing more: answer no, and the turn goes on without"
+        )));
+    }
+    if yes {
+        identity_contract::in_person(ctx)?;
+    }
+    tell(ctx, call.node, id, agent, yes, kept);
+    let settled = match yes {
+        true => Settled::Approved { by },
+        false => Settled::Declined { by },
+    };
+    settle(ctx, id, settled);
+    Ok(())
+}
+
+pub(crate) fn goes_on(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let (call, turn) = turns::mine(ctx, id)?;
+    if !matches!(turn.stage, Stage::Told { .. }) {
+        return Err(wrong_state(format!("turn {id} was told no answer")));
+    }
+    TOLD.remove(ctx, &(call.node, id));
+    let stage = Stage::Begun;
+    TURNS.put(ctx, &id, &Turn { stage, ..turn });
+    Ok(())
+}
+
+/// Nobody's answer is needed once the turn is over.
+pub(crate) fn over(ctx: &ExecCtx, id: u64, stage: &Stage) {
+    if matches!(stage, Stage::Asking { .. }) {
+        settle(ctx, id, Settled::TakenBack);
+    }
+}

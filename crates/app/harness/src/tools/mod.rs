@@ -390,14 +390,17 @@ fn loaded_for(ctx: &QueryCtx, agent: AccountNumber) -> Result<Named, Error> {
         return Err(::program::not_found(format!("no account {agent}")));
     }
     let run = crate::agents::harnessed_agent(ctx, agent)?;
-    let light = run.and_then(|agent| crate::agents::light(ctx, &agent.path));
+    let named = match &run {
+        Some(agent) => crate::agents::named_tools(ctx, agent)?,
+        None => None,
+    };
     let roster = crate::schema::roster(ctx).unwrap_or_default();
     let written = file::load(ctx, agent, &roster);
     let native = CATALOG.iter();
-    let native = native.filter(|entry| crate::light::has(light.as_ref(), entry.name));
+    let native = native.filter(|entry| crate::light::has(named.as_deref(), entry.name));
     let native = native.collect();
-    Ok(match light {
-        Some(light) => (native, written.only(&light.tools)),
+    Ok(match named {
+        Some(named) => (native, written.only(&named)),
         None => (native, written),
     })
 }

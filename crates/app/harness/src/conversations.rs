@@ -502,7 +502,7 @@ pub(crate) fn told(
     Ok(())
 }
 
-fn given_at(
+pub(crate) fn given_at(
     ctx: &ExecCtx,
     agent: &Agent,
     place: Place,

@@ -1,0 +1,15 @@
+[package]
+name = "halo-extension-acp-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# What a network asks of the program that runs agents of somebody else's making on their owners' own
+# computers: which agent runs where, and what its computer says of each turn.
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+pending-trait = { path = "../../traits/pending" }
+# `#[derive(Described)]`: each op and query told to agents with an example
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

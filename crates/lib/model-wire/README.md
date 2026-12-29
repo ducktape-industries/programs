@@ -1,7 +1,8 @@
 # model-wire
 
 The harness wire: the one vocabulary harness speaks to a model. harness (on chain) writes requests and
-reads events in it, and the model program's placed code (`crates/halo-extension-model/halo`) answers. No
+reads events in it, and the model program's placed code (`crates/halo-extension-model/halo`) answers, or that of
+acp (`crates/halo-extension-acp/halo`) for an agent somebody else made, whose turns are whole. No
 provider is named here: the node has the provider's adapter, a program that answers the `model-adapter`
 trait (`crates/traits/model-adapter`), put each request in the provider's own words and read its answer
 back into these.
@@ -10,7 +11,7 @@ back into these.
 
 | | request | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. Every line sent is a write on the chain, so an event that says nothing (`Event::says_nothing`) is not sent |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`, or, from who does the whole turn itself, one `over`. Every line sent is a write on the chain, so an event that says nothing (`Event::says_nothing`) is not sent |
 | `POST /summary` | a `Request`; `Accept: text/event-stream` asks for the answer as an event | a `Summarized` (200), else a `Failure`; asked as an event the answer is one `SummaryEvent` (`summary` or `failed`), then ends |
 | `GET /models` | | the models offered, each an `Offered` (200), else a `Failure` |
 | `GET /models/{name}` | | a `Model` (200), else a `Failure` |
@@ -38,7 +39,7 @@ How the vocabulary grows, and what each side does with a word it was not built f
   `unpinned`, as a request that names none reads; harness names the account that last answered,
   else `unpinned`, and the node that answers pins the request to the account model gave the call
   before it fits it), and a `cache_key` the conversation's calls share (harness sends its
-  conversation's number). A user message holds text, images, tool results and tool changes; an image whose media
+  conversation's number, and to who does whole turns the name of the talk's place). A user message holds text, images, tool results and tool changes; an image whose media
   is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document. An image is
   carried as base64 (`Image`), or named for the node that answers to read: by the blobs its bytes are in, in
   turn (`Kept`, `named.rs`), or by the blob that holds a screenshot sealed to the model nodes
@@ -56,7 +57,8 @@ How the vocabulary grows, and what each side does with a word it was not built f
   provider issued and takes back verbatim; nothing on harness's side reads them.
 - `Event`: a block opens at its place in the reply (`block`), grows by text (`delta`: its text, its
   reasoning or its input's JSON, never empty) and ends (`end`); then `reply` (the authority on the turn) or
-  `failed`. A signature or other seal never streams: it arrives in the reply.
+  `failed`. A signature or other seal never streams: it arrives in the reply. `over` ends an answer whose events
+  were all of it: what they said stands, each block where it was said.
 - `Usage`: input (the prompt's uncached share), output (reasoning included), cache read and write.
   `Reply.prompt` is the prompt's own size where the provider reports it before answering, and
   `Reply.context` the tokens a reply's last pass left in context where it ran in several (server

@@ -4,9 +4,9 @@
 //! the words of what it tells an account's owner.
 use std::future::Future;
 
-use ::program::{Ctx, Error, ProgramId, QueryCtx, invalid};
+use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
 use halo_queue::Delivery;
-use model_trait::{Answering, Capability, Feed, Request};
+use model_trait::{Answering, Capability, Feed, Request, Returned, Turns};
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
 use store::PageRequest;
@@ -18,6 +18,12 @@ impl model_trait::Model for Model {
     fn request(ctx: &Ctx, request: Request) -> impl Future<Output = Result<(), Error>> + 'static {
         let ctx = ctx.clone();
         async move { asked(&ctx, request).await }
+    }
+
+    fn returned(_: &Ctx, _: Returned) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(Err(wrong_state(
+            "model answers with one reply and goes on with none of its calls: ask again with their results",
+        )))
     }
 
     fn answering(
@@ -37,6 +43,10 @@ impl model_trait::Model for Model {
     fn feed(ctx: &QueryCtx, asker: ProgramId, delivery: Delivery) -> Result<Option<Feed>, Error> {
         let heard = crate::feeds::live_feed(ctx, &asker, &delivery)?;
         Ok(heard.map(|LiveFeed { lane, node, ask }| Feed { lane, node, ask }))
+    }
+
+    fn turns(_: &QueryCtx, _: String, _: AccountNumber, _: String) -> Result<Turns, Error> {
+        Ok(Turns::Replies)
     }
 }
 

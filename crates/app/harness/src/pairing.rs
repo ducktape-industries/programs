@@ -89,9 +89,13 @@ pub(crate) fn answered_server_uses(said: &[Said]) -> BTreeSet<String> {
 }
 
 pub(crate) fn unanswered_server_uses(frame: &Frame) -> Vec<String> {
-    let Body::Turn { said, .. } = &frame.body else {
-        return Vec::new();
-    };
+    match &frame.body {
+        Body::Turn { said, .. } => unanswered_in(said),
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn unanswered_in(said: &[Said]) -> Vec<String> {
     let answered = answered_server_uses(said);
     said.iter()
         .filter_map(|said| match said {

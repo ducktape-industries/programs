@@ -24,21 +24,21 @@ const BUILDS: [Capability; 2] = [Capability::Process, Capability::Workdir];
 const LOOPBACK: [Capability; 1] = [Capability::Loopback];
 
 /// A computer the chain may place on, whose owner has said yes to nothing.
-fn attached() -> MockChain {
+pub(super) fn attached() -> MockChain {
     let chain = placed();
     owned_by(&chain, NODE, OPERATOR);
     attach(&chain, OPERATOR_KEY, NODE, true).unwrap();
     chain
 }
 
-fn row(grants: &[Capability]) -> Grants {
+pub(super) fn row(grants: &[Capability]) -> Grants {
     Grants {
         grants: grants.to_vec(),
         targets: Vec::new(),
     }
 }
 
-fn beside(program: &str, add: &[Capability]) -> Op {
+pub(super) fn beside(program: &str, add: &[Capability]) -> Op {
     Op::ChangeOptional {
         program: program.into(),
         add: add.to_vec(),
@@ -46,7 +46,7 @@ fn beside(program: &str, add: &[Capability]) -> Op {
     }
 }
 
-fn less(program: &str, remove: &[Capability]) -> Op {
+pub(super) fn less(program: &str, remove: &[Capability]) -> Op {
     Op::AllowProgram {
         node: key(NODE),
         program: program.into(),
@@ -55,7 +55,7 @@ fn less(program: &str, remove: &[Capability]) -> Op {
     }
 }
 
-fn said(chain: &MockChain) -> Vec<(String, Vec<Capability>)> {
+pub(super) fn said(chain: &MockChain) -> Vec<(String, Vec<Capability>)> {
     let asked = Query::May {
         node: key(NODE),
         after: None,

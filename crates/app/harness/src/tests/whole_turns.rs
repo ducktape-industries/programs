@@ -1,0 +1,688 @@
+//! An agent whose turns another program does whole (whole_turns.rs), run here by the real `acp` with
+//! the test as its computer: what each turn is sent, how its calls run and their results come back,
+//! what becomes of a turn that breaks, and what harness never sends for it.
+use std::cell::Cell;
+
+use ::program::Program as _;
+use abi::carrier::{self, halo as carried};
+use abi::role::halo::Capability;
+use model_wire::{Block, Class, Event as Says, Failure, Over, Stop as Stops, Usage};
+
+use super::*;
+
+const COMMAND: &str = "coder";
+const ROOM: &str = "general";
+
+fn by_ada(chain: &MockChain, op: halo::Op) {
+    chain.submit(signed(ADA), halo::PROGRAM, &op).unwrap();
+}
+
+fn powers(chain: &MockChain, program: &str, grants: Vec<Capability>) {
+    let granted = halo::Op::Grants {
+        program: program.into(),
+        grants: Some(halo::Grants {
+            grants,
+            targets: Vec::new(),
+        }),
+    };
+    let by_the_vote = Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &granted).unwrap();
+}
+
+/// Ada's computer lets acp start one command there.
+fn computer(world: &World) {
+    let chain = &world.chain;
+    powers(
+        chain,
+        acp::PROGRAM,
+        vec![Capability::Command, Capability::Submit],
+    );
+    let store = chain.host(halo::PROGRAM);
+    let env = ::program::Env {
+        origin: signed(&NODE),
+        ..::program::MockHost::env(halo::PROGRAM)
+    };
+    let accepts = Capability::ALL.to_vec();
+    let act = carrier::Act::Halo(carried::Act::Describe { accepts });
+    store
+        .attempt(|| halo::Halo::carrier(&store.exec(env), act))
+        .unwrap();
+    let approve = halo::Op::ApproveCommand {
+        node: NODE.to_vec(),
+        program: acp::PROGRAM.into(),
+        name: COMMAND.into(),
+        command: halo::Command {
+            file: "/home/ada/.local/bin/coder".into(),
+            words: vec!["acp".into()],
+            parts: None,
+            sha256: Some([9; 32]),
+            folder: "/home/ada/garden".into(),
+            connect: vec![443],
+        },
+    };
+    by_ada(chain, approve);
+    let place = halo::Op::PlaceFor {
+        node: NODE.to_vec(),
+        program: acp::PROGRAM.into(),
+        callers: Some(vec![world.ada]),
+    };
+    by_ada(chain, place);
+}
+
+fn settings(tools: &[&str]) -> String {
+    let config = Config {
+        model: acp::ITS_OWN_CHOICE.into(),
+        ..scout()
+    };
+    let pin = Pin {
+        tools: Some(tools.iter().map(|tool| (*tool).to_owned()).collect()),
+        ..pin_of(acp::PROGRAM)
+    };
+    one_conversation(&config, pin)
+}
+
+/// Scout answers Ada alone, on her computer, with the tools named here.
+fn brought(tools: &[&str]) -> World {
+    let mut world = world();
+    world.chain.seat_awaiting::<acp::Acp>(acp::PROGRAM);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: acp::PROGRAM.into(),
+    };
+    let register = abi::kernel::Ask::Identity(register);
+    world.chain.kernel(identity::PROGRAM, register).unwrap();
+    computer(&world);
+    manager_only(&world);
+    commit(&world.chain, ADA, CONFIG, &settings(tools));
+    let tie = acp::Op::Tie {
+        agent: world.agent,
+        node: NODE.to_vec(),
+        command: COMMAND.into(),
+        questions_allowed: true,
+    };
+    world.chain.submit(signed(ADA), acp::PROGRAM, &tie).unwrap();
+    world
+}
+
+/// A turn the computer was handed, and the request it is asked with.
+struct Turn {
+    id: u64,
+    asked: Value,
+    /// The place of its answer's next event, after the one that says it has begun.
+    next: Cell<u64>,
+}
+
+impl Turn {
+    fn talk(&self) -> String {
+        self.asked["cache_key"].as_str().unwrap().to_owned()
+    }
+
+    fn told(&self) -> String {
+        self.asked["messages"].to_string()
+    }
+
+    fn tools(&self) -> Vec<&str> {
+        let tools = self.asked["tools"].as_array().unwrap().iter();
+        tools.map(|tool| tool["name"].as_str().unwrap()).collect()
+    }
+}
+
+fn next_block(chain: &MockChain) {
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 1, 0);
+}
+
+fn turns_open(chain: &MockChain) -> Vec<u64> {
+    pictures_looked(chain);
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let open = acp::TURNS.all(&ctx).unwrap().into_iter();
+    open.map(|(id, _)| id).collect()
+}
+
+fn read(chain: &MockChain, parts: &[BlobId]) -> Value {
+    let host = chain.host(acp::PROGRAM).borrow();
+    let joined: Vec<u8> = parts
+        .iter()
+        .flat_map(|part| host.blobs[part].body.clone())
+        .collect();
+    serde_json::from_slice(&joined).expect("the parts join into JSON")
+}
+
+fn turn(chain: &MockChain) -> Turn {
+    next_block(chain);
+    let [id] = turns_open(chain).try_into().expect("one turn is open");
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let call = halo_queue::call_of(&ctx, id).unwrap().unwrap();
+    let handed: acp::Handed = abi::decode(&call.ask).unwrap();
+    Turn {
+        id,
+        asked: read(chain, &handed.body),
+        next: Cell::new(1),
+    }
+}
+
+fn by_the_computer(chain: &MockChain, op: acp::Op) {
+    chain.submit(signed(&NODE), acp::PROGRAM, &op).unwrap();
+}
+
+fn begins(chain: &MockChain, turn: &Turn) {
+    let began = acp::Op::Began {
+        id: turn.id,
+        talk: acp::Talk {
+            name: turn.talk(),
+            session: "s-1".into(),
+        },
+    };
+    by_the_computer(chain, began);
+}
+
+fn event(turn: &Turn, says: &Says) -> acp::Event {
+    let seq = turn.next.get();
+    turn.next.set(seq + 1);
+    acp::event(turn.id, seq, says)
+}
+
+/// The block at `place` of the answer, whole: the first is at 1, after what says the turn has begun.
+fn says(chain: &MockChain, turn: &Turn, place: u64, block: Block) {
+    let opens = Says::Block {
+        index: place,
+        block,
+    };
+    let is_whole = Says::End { index: place };
+    let events = vec![event(turn, &opens), event(turn, &is_whole)];
+    by_the_computer(chain, acp::Op::Events(events));
+}
+
+/// The agent took what came of a call.
+fn has(chain: &MockChain, turn: &Turn, call: &str) {
+    let had = Says::Had { call: call.into() };
+    by_the_computer(chain, acp::Op::Events(vec![event(turn, &had)]));
+}
+
+fn text(words: &str) -> Block {
+    Block::Text {
+        text: words.into(),
+        citations: Vec::new(),
+    }
+}
+
+fn a_call(id: &str, tool: &str, input: Value) -> Block {
+    Block::ToolUse {
+        id: id.into(),
+        name: tool.into(),
+        input: input.to_string(),
+    }
+}
+
+fn a_step(id: &str) -> Block {
+    Block::ServerToolUse {
+        id: id.into(),
+        name: "read a file".into(),
+        input: "{}".into(),
+    }
+}
+
+fn a_step_is_over(id: &str) -> Block {
+    let sealed = json!({ "type": "tool_result", "tool_use_id": id, "content": "done" });
+    Block::ServerToolResult {
+        sealed: sealed.to_string(),
+    }
+}
+
+fn ends(chain: &MockChain, turn: &Turn) {
+    let over = Says::Over(Over {
+        model: acp::ITS_OWN_CHOICE.into(),
+        stop: Stops::EndTurn,
+        usage: Usage::default(),
+    });
+    let answer = http::Response {
+        status: 200,
+        headers: vec![("content-type".into(), "text/event-stream".into())],
+        body: Vec::new(),
+    };
+    let end = acp::Op::End {
+        id: turn.id,
+        last: vec![event(turn, &over)],
+        events: turn.next.get(),
+        answer: abi::encode(&answer),
+        forgets: None,
+    };
+    by_the_computer(chain, end);
+}
+
+/// The whole of a turn that says one thing.
+fn answers(chain: &MockChain, words: &str) -> Turn {
+    let turn = turn(chain);
+    begins(chain, &turn);
+    says(chain, &turn, 1, text(words));
+    ends(chain, &turn);
+    turn
+}
+
+fn posted(chain: &MockChain, thread: u64) -> ::conversations::MsgRow {
+    let height = chain.env(PROGRAM).height;
+    super::light::posted(chain, thread, height + 1)
+}
+
+fn in_thread(world: &World, id: &str, root: u64, words: &str) {
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(ROOM), Some(root)),
+        message_id: id.into(),
+        blocks: ::conversations::parse_message(&format!("<@{}> {words}", world.agent)),
+        in_timeline: false,
+    };
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &post)
+        .unwrap();
+}
+
+fn mentions(world: &World, id: &str, words: &str) {
+    let said = format!("<@{}> {words}", world.agent);
+    world.post_owing(ADA, ROOM, id, &said);
+}
+
+fn the_thread(world: &World) -> u64 {
+    let [thread] = world.threads().try_into().expect("one conversation");
+    thread.id
+}
+
+fn returned(chain: &MockChain, turn: &Turn, call: &str) -> Option<Value> {
+    let asked = acp::Query::Returned {
+        id: turn.id,
+        calls: vec![call.into()],
+    };
+    let reply = chain.query(acp::PROGRAM, &asked).unwrap();
+    let acp::Reply::Returned(mut calls) = reply else {
+        panic!("Returned answers what came of calls, not {reply:?}")
+    };
+    let parts = calls.pop().flatten()?;
+    Some(read(chain, &parts))
+}
+
+fn runs(chain: &MockChain, call: &str) {
+    next_block(chain);
+    let_call_run(chain, call);
+}
+
+const A_LIST: &str = "files_list";
+
+fn lists() -> Value {
+    json!({ "path": "/home/Ada/agents" })
+}
+
+#[test]
+fn a_thread_is_one_talk_that_is_told_only_what_is_new_there() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let first = answers(chain, "At noon.");
+    assert_eq!(first.tools(), [A_LIST]);
+    assert!(first.told().contains("when is lunch?"));
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.author, Principal::Account(world.agent));
+    assert_eq!(answer.thread, Some(1));
+    assert_eq!(answer.blocks, ::conversations::parse_message("At noon."));
+    assert!(owed_lines(chain, world.agent).is_empty());
+    next_block(chain);
+    assert!(turns_open(chain).is_empty(), "nothing is left to ask it");
+
+    in_thread(&world, "m2", 1, "and dinner?");
+    let second = turn(chain);
+    assert_eq!(second.talk(), first.talk());
+    assert!(second.told().contains("and dinner?"));
+    for told_before in ["when is lunch?", "At noon."] {
+        assert!(!second.told().contains(told_before), "{}", second.told());
+    }
+}
+
+#[test]
+fn each_thread_and_each_direct_room_is_a_talk_of_its_own() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let lunch = answers(chain, "At noon.");
+    posted(chain, the_thread(&world));
+    mentions(&world, "m2", "where is Bo?");
+    let bo = answers(chain, "In the garden.");
+    assert_eq!(world.threads().len(), 2);
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "scout".into(),
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.post_owing(ADA, &room, "d1", "are you there?");
+    next_block(chain);
+    let direct = turn(chain);
+    assert_eq!(world.threads().len(), 3);
+    let mut talks = vec![lunch.talk(), bo.talk(), direct.talk()];
+    talks.sort();
+    talks.dedup();
+    assert_eq!(talks.len(), 3, "{talks:?}");
+    assert!(!direct.told().contains("where is Bo?"));
+}
+
+#[test]
+fn a_talk_it_no_longer_remembers_is_told_what_was_said_there() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    answers(chain, "At noon.");
+    posted(chain, the_thread(&world));
+    in_thread(&world, "m2", 1, "and dinner?");
+    let gone = turn(chain);
+    let failure = Failure::new(Class::Dropped, "the session is gone");
+    let answer = http::Response {
+        status: 502,
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: serde_json::to_vec(&failure).unwrap(),
+    };
+    let end = acp::Op::End {
+        id: gone.id,
+        last: Vec::new(),
+        events: 0,
+        answer: abi::encode(&answer),
+        forgets: Some(gone.talk()),
+    };
+    by_the_computer(chain, end);
+    next_block(chain);
+    let again = turn(chain);
+    assert_eq!(again.talk(), gone.talk());
+    for told in [
+        "You spoke here before and no longer remember it.",
+        "when is lunch?",
+        "At noon.",
+        "and dinner?",
+    ] {
+        assert!(again.told().contains(told), "{told}: {}", again.told());
+    }
+}
+
+#[test]
+fn a_call_runs_while_the_turn_goes_on_and_its_result_is_handed_to_it_once() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    assert_eq!(returned(chain, &first, "c1"), None);
+    runs(chain, "c1");
+    let result = returned(chain, &first, "c1").expect("the turn has the result");
+    assert_eq!(result["call"], "c1");
+    assert_eq!(result["failed"], false);
+    assert!(result.to_string().contains("scout.md"), "{result}");
+    has(chain, &first, "c1");
+    assert_eq!(turns_open(chain), [first.id], "the same turn goes on");
+    says(chain, &first, 2, text("Scout does."));
+    ends(chain, &first);
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.blocks, ::conversations::parse_message("Scout does."));
+    next_block(chain);
+    assert!(turns_open(chain).is_empty());
+    in_thread(&world, "m2", 1, "and who else?");
+    let second = turn(chain);
+    assert!(!second.told().contains("scout.md"), "{}", second.told());
+}
+
+#[test]
+fn a_result_the_turn_waits_no_longer_for_is_told_with_the_next() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    let under_way = acp::Op::UnderWay {
+        id: first.id,
+        call: "c1".into(),
+    };
+    by_the_computer(chain, under_way);
+    runs(chain, "c1");
+    assert_eq!(returned(chain, &first, "c1"), None);
+    says(chain, &first, 2, text("I am looking."));
+    ends(chain, &first);
+    posted(chain, the_thread(&world));
+    let second = turn(chain);
+    assert!(second.told().contains("scout.md"), "{}", second.told());
+}
+
+#[test]
+fn what_its_agent_never_took_is_told_with_the_next_turn_a_post_too() {
+    let world = brought(&[A_LIST, "post"]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    let room = json!({ "program": chat::PROGRAM, "kind": "room", "id": ROOM });
+    let post = json!({ "at": { "resource": room }, "reply_to": 1, "text": "I look." });
+    says(chain, &first, 2, a_call("c2", "post", post));
+    for call in ["c1", "c2"] {
+        runs(chain, call);
+        let result = returned(chain, &first, call);
+        assert!(result.is_some(), "{call} was handed to the turn");
+    }
+    ends(chain, &first);
+    let second = turn(chain);
+    assert!(second.told().contains("scout.md"), "{}", second.told());
+    assert!(second.told().contains("c2"), "{}", second.told());
+}
+
+#[test]
+fn a_turn_that_broke_once_begun_keeps_what_it_said_and_is_not_begun_again() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, text("The beds are done."));
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let slot = halo_queue::placed_on(&ctx, &NODE).unwrap().unwrap();
+    let off = halo::Op::Unplace { id: slot.id };
+    by_ada(chain, off);
+    let lost = acp::Op::Lost {
+        node: NODE.to_vec(),
+        limit: 10,
+    };
+    chain.submit(signed(ADA), acp::PROGRAM, &lost).unwrap();
+    let thread = the_thread(&world);
+    let said: Vec<Said> = frames(chain, thread)
+        .into_iter()
+        .filter_map(|body| match body {
+            Body::Turn { said, .. } => Some(said),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(said, [Said::Text("The beds are done.".into())]);
+}
+
+#[test]
+fn a_persons_message_ends_the_turn_once_the_step_it_is_on_is_over() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_step("s1"));
+    in_thread(&world, "m2", 1, "leave the roses");
+    assert_eq!(turns_open(chain), [first.id], "a step is not cut in two");
+    says(chain, &first, 2, a_step_is_over("s1"));
+    let second = turn(chain);
+    assert_ne!(second.id, first.id);
+    assert!(second.told().contains("leave the roses"));
+    assert!(!second.told().contains("tidy the garden"));
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let stopping = (NODE.to_vec(), first.id);
+    assert!(acp::STOPPING.has(&ctx, &stopping), "its command is stopped");
+}
+
+const NOT_POSTED: &str = "what you wrote was not posted: ";
+
+#[test]
+fn it_is_told_that_what_it_wrote_in_a_turn_a_message_ended_was_not_posted() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_step("s1"));
+    says(chain, &first, 2, a_step_is_over("s1"));
+    in_thread(&world, "m2", 1, "leave the roses");
+    says(chain, &first, 3, text("The beds are done."));
+    let second = answers(chain, "The beds are done, and the roses stand.");
+    assert_ne!(second.id, first.id);
+    assert!(second.told().contains("leave the roses"));
+    assert!(second.told().contains(NOT_POSTED), "{}", second.told());
+    posted(chain, the_thread(&world));
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn whoever_writes_twice_in_a_thread_reads_one_answer() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, text("At noon."));
+    in_thread(&world, "m2", 1, "and dinner?");
+    assert_eq!(turns_open(chain), [first.id], "it goes on to its end");
+    ends(chain, &first);
+    assert_eq!(owed_lines(chain, world.agent).len(), 2);
+    let second = answers(chain, "At noon and at six.");
+    assert!(second.told().contains("and dinner?"));
+    assert!(second.told().contains(NOT_POSTED), "{}", second.told());
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.thread, Some(1));
+    let both = ::conversations::parse_message("At noon and at six.");
+    assert_eq!(answer.blocks, both);
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_persons_message_waits_until_the_agent_took_what_came_of_its_call() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    says(chain, &first, 1, a_call("c1", A_LIST, lists()));
+    in_thread(&world, "m2", 1, "only the gardeners");
+    runs(chain, "c1");
+    assert!(returned(chain, &first, "c1").is_some());
+    assert_eq!(turns_open(chain), [first.id], "it may not have reached it");
+    has(chain, &first, "c1");
+    let second = turn(chain);
+    assert_ne!(second.id, first.id);
+    assert!(second.told().contains("only the gardeners"));
+    assert!(!second.told().contains("scout.md"), "{}", second.told());
+}
+
+#[test]
+fn a_tool_its_settings_do_not_name_is_refused() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "remove my settings");
+    let first = turn(chain);
+    begins(chain, &first);
+    let remove = a_call("c1", "files_remove", json!({ "path": CONFIG }));
+    says(chain, &first, 1, remove);
+    next_block(chain);
+    let result = returned(chain, &first, "c1").expect("the turn is told");
+    assert_eq!(result["failed"], true);
+    let why = "you have no tool named files_remove: yours are files_list";
+    assert!(result.to_string().contains(why), "{result}");
+}
+
+fn refused(world: &World, target: &str, op: Vec<u8>) -> Option<String> {
+    let chain = &world.chain;
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let sent = crate::whole_turns::refuses(&ctx, world.agent, None, target, &op);
+    sent.err().map(|error| error.message)
+}
+
+#[test]
+fn what_runs_on_a_computer_or_changes_an_agent_is_never_sent_for_it() {
+    let world = brought(&[]);
+    let runs_builds = "ducktape-industries/compute";
+    powers(&world.chain, runs_builds, vec![Capability::Process]);
+    let op = |op: &Op| abi::encode(op);
+    let run_as = identity::Op::SetOwnership {
+        account: world.agent,
+        ownership: ::program::Ownership::Anyone,
+    };
+    let fresh = Op::NewThread { agent: world.agent };
+    let never = [
+        (runs_builds, vec![0]),
+        (acp::PROGRAM, vec![0]),
+        (identity::PROGRAM, abi::encode(&run_as)),
+        (PROGRAM, op(&fresh)),
+    ];
+    for (target, op) in never {
+        let why = refused(&world, target, op).unwrap_or_else(|| panic!("{target} is reached"));
+        assert!(why.contains(target), "{why}");
+    }
+    let note = Op::NoteToSelf {
+        text: "look again".into(),
+    };
+    assert_eq!(refused(&world, PROGRAM, op(&note)), None);
+    assert_eq!(refused(&world, files::PROGRAM, vec![0]), None);
+}
+
+#[test]
+fn an_agent_whose_turns_are_replies_is_kept_from_nothing() {
+    let world = world();
+    let fresh = Op::NewThread { agent: world.agent };
+    assert_eq!(refused(&world, PROGRAM, abi::encode(&fresh)), None);
+}
+
+fn changed(world: &World, to: ModelKept, compact: bool) -> Result<ModelKept, String> {
+    let chain = &world.chain;
+    let thread = the_thread(world);
+    let expected = super::model_change::kept(chain, thread).expect("its model is kept");
+    let change = Op::ChangeModel {
+        thread,
+        expected,
+        destination: to,
+        compact,
+    };
+    let sent = chain.submit(signed(ADA), PROGRAM, &change);
+    sent.map_err(|error| error.message)?;
+    Ok(super::model_change::kept(chain, thread).unwrap())
+}
+
+#[test]
+fn its_model_changes_at_once_and_only_to_one_that_keeps_the_same_talk() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    answers(chain, "At noon.");
+    let thread = the_thread(&world);
+    posted(chain, thread);
+    let its = super::model_change::kept(chain, thread).expect("its model is kept");
+    let another = ModelKept {
+        model: "another".into(),
+        ..its
+    };
+    let why = changed(&world, another.clone(), true).unwrap_err();
+    assert!(why.contains("nothing of it to summarize"), "{why}");
+    assert_eq!(changed(&world, another.clone(), false), Ok(another));
+    let elsewhere = super::model_change::settings("claude-next");
+    let why = changed(&world, elsewhere, false).unwrap_err();
+    assert!(why.contains("renew it"), "{why}");
+    assert!(turns_open(chain).is_empty(), "nothing is asked for it");
+}
+
+#[test]
+fn a_provider_named_as_a_program_that_runs_is_answered_by_that_program() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let whose = |provider: &str| crate::model_program::of(&ctx, provider).unwrap();
+    assert_eq!(whose(acp::PROGRAM), acp::PROGRAM);
+    assert_eq!(whose(PROVIDER), model::PROGRAM);
+    let speaks_no_model = crate::model_program::answering(&ctx, files::PROGRAM, None);
+    assert_eq!(speaks_no_model.unwrap(), model_trait::Answering::Never);
+}

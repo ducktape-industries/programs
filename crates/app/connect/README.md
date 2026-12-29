@@ -11,7 +11,8 @@ does. What takes longer, such as a command on a computer or a page of the web, `
 
 Two things it can't do, so say them before somebody counts on them. It opens nothing encrypted,
 such as a direct room between people, since its account holds no key. And nothing here wakes it: a message that tags
-it waits until its person works with it again. For an agent that answers by itself, harness makes one.
+it waits until its person works with it again. One that runs on a computer of theirs, such as Claude Code, answers by
+itself through acp (its guide, `## Bring your own agent`); harness makes any other that does.
 
 ## Let a product in
 

@@ -3,7 +3,7 @@
 use ::program::schema::Return;
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Coordinator, Grants, Op, Query, Terms};
+use crate::{Capability, Class, Command, Coordinator, Grants, Op, Query, Terms};
 
 pub const ENDS: &str = "\
     Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
@@ -14,7 +14,8 @@ pub const ENDS: &str = "\
     ChangeTerms at_once\nChangeGrants at_once\nChangeOptional at_once\n\
     ChangeCoordinators at_once\nStartAgain at_once\nPlaceFor at_once\n\
     ForOwners at_once\nLendTo at_once\nTakeOut at_once\nBeside at_once\n\
-    RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n";
+    RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n\
+    ApproveCommand at_once\nTakeBackCommand at_once\n";
 
 pub(crate) struct Ops;
 
@@ -252,12 +253,38 @@ impl Described for Ops {
             ),
             op(
                 "AllowProgram",
-                "Let one program do more on one computer, or less: the computer's owner only. add and remove name powers: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), screen, input and loopback (the servers that listen only inside that computer, such as a model its person runs). A program has none of them on a computer before its owner says yes to it here, by name: placing it, a vote on its grants and an update of its code give it nothing by themselves, and a yes to one program is none to another. The app asks the person with a card of the network's own that names the program and each power, whoever wrote the op, so nobody they entrusted with this op (identity's Entrust) adds one as them; such an account may take back. Send it before PlaceFor or PlaceOn, in one request where a person signs both; Does says what each program still asks for on a computer (asks), so one that already runs and wants more is let do it here with nothing else to send. A yes stays when the vote or a placer takes the program off, so either may place it there again, and ends when the owner takes it off (Unplace), the computer leaves the list or another account becomes its owner. Taking back is never refused. It takes the program's slot away, and the answer names it, where the program needs that power, and where the program may only have it besides but a yes to another program keeps it on the computer's list. loopback reaches only what the owner placed there themselves: a yes to it for a program somebody else placed takes that slot away too, for the owner to place anew. Refused while the program has no grants row.",
+                "Let one program do more on one computer, or less: the computer's owner only. add and remove name powers: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), screen, input, loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, which ApproveCommand lets with the command itself). A program has none of them on a computer before its owner says yes to it here, by name: placing it, a vote on its grants and an update of its code give it nothing by themselves, and a yes to one program is none to another. The app asks the person with a card of the network's own that names the program and each power, whoever wrote the op, so nobody they entrusted with this op (identity's Entrust) adds one as them; such an account may take back. Send it before PlaceFor or PlaceOn, in one request where a person signs both; Does says what each program still asks for on a computer (asks), so one that already runs and wants more is let do it here with nothing else to send. A yes stays when the vote or a placer takes the program off, so either may place it there again, and ends when the owner takes it off (Unplace), the computer leaves the list or another account becomes its owner. Taking back is never refused. It takes the program's slot away, and the answer names it, where the program needs that power, and where the program may only have it besides but a yes to another program keeps it on the computer's list. loopback and command reach only what the owner placed there themselves: a yes to either for a program somebody else placed takes that slot away too, for the owner to place anew. Taking command back takes every command approved for that program there along. Refused while the program has no grants row.",
                 Op::AllowProgram {
                     node: node_key(),
                     program: "ducktape-industries/workspace".into(),
                     add: vec![Capability::Shell, Capability::Workdir],
                     remove: Vec::new(),
+                },
+            ),
+            op(
+                "ApproveCommand",
+                "Let one program start one command that is on one computer, and talk with it while it runs, such as a coding agent signed in to its person's own account. A person alone sends it: whoever owns the computer or, where an agent owns it, manages that agent. An agent, one they entrusted with this op (identity's Entrust) too, and the validators' vote are refused, so ask that person through approvals: their app shows them a card of the network's own with the command, its folder and its ports before their key signs. name is what the program calls the command by, 1 to 64 bytes; one approved under it before is replaced, and stopped where it runs. In command, file is the file to start, words what it is started with, folder its home and the one place it writes, made there if it is missing, connect the TCP ports it reaches (443 for the web, and 53 to resolve names). The computer takes all of that from here and nothing from the program. sha256 is the checksum of the file, compared at each start, so an update of it starts only once a new approval names it. Send null at first: nothing starts then, the program is told the checksum the computer finds, and a second approval names that one. Where the command is more than one file, parts is the folder of the rest, which the checksum covers too, else null. What starts runs shut in a sandbox as the computer's user: it reads its folder, its own files and the system's, on Linux it reaches nothing of that computer or its network, on a Mac the ports in connect there too, where other programs also reach what it serves, and nobody is asked again once it may start. This says yes to the program's power command as well (AllowProgram), so what AllowProgram says of that yes holds: the program has to have it in its grants, a slot of it that somebody else placed ends and the answer names it, and the approval ends with the yes, as the owner takes the program off, the computer leaves the list or changes hands. Refused where a path is not whole (from / down, no . or ..) and where a text holds a character that would not show on the card.",
+                Op::ApproveCommand {
+                    node: node_key(),
+                    program: "ducktape-industries/acp".into(),
+                    name: "agy".into(),
+                    command: Command {
+                        file: "/home/ada/.local/bin/agy".into(),
+                        words: vec!["acp".into()],
+                        parts: None,
+                        sha256: None,
+                        folder: "/home/ada/agy".into(),
+                        connect: vec![53, 443],
+                    },
+                },
+            ),
+            op(
+                "TakeBackCommand",
+                "Take back a command approved for a program on a computer (ApproveCommand), by the name it was approved under: the computer stops it where it runs and starts it no more. The computer's owner, an agent too, or the person who manages that agent. The program keeps its power command, which starts nothing by itself, and every other command approved for it. One that is not approved changes nothing.",
+                Op::TakeBackCommand {
+                    node: node_key(),
+                    program: "ducktape-industries/acp".into(),
+                    name: "agy".into(),
                 },
             ),
             op(
@@ -516,7 +543,7 @@ impl Described for Queries {
             ),
             query(
                 "Does",
-                "What one computer does and could do, in one read: each program the vote lets run on computers and that runs on this network, in program order after a program, at most limit (100 if omitted), with next to read on. stands is its slot there, null while it is switched off: whom it answers (callers, null for anyone; for_its_owner, the owner, their agents and whom they lend to) and why the computer cannot run its code (unrunnable). lacks is what it needs that the computer cannot do, each with the computer's reason or null where it gave none, and kept_back what it needs that the owner doesn't let it do yet. asks is all the network lets it ask for there that the owner hasn't said yes to, needed or not, loopback left out where somebody else placed the program, and may what they said yes to: AllowProgram takes asks as its add. One that stands runs where lacks, kept_back and unrunnable say nothing; one in lacks for a part it can do without runs without it. for_owners says PlaceFor takes callers null for it. Empty for an unlisted key.",
+                "What one computer does and could do, in one read: each program the vote lets run on computers and that runs on this network, in program order after a program, at most limit (100 if omitted), with next to read on. stands is its slot there, null while it is switched off: whom it answers (callers, null for anyone; for_its_owner, the owner, their agents and whom they lend to) and why the computer cannot run its code (unrunnable). lacks is what it needs that the computer cannot do, each with the computer's reason or null where it gave none, and kept_back what it needs that the owner doesn't let it do yet. asks is all the network lets it ask for there that the owner hasn't said yes to, needed or not, loopback and command left out where somebody else placed the program, and may what they said yes to: AllowProgram takes asks as its add. One that stands runs where lacks, kept_back and unrunnable say nothing; one in lacks for a part it can do without runs without it. for_owners says PlaceFor takes callers null for it. Empty for an unlisted key.",
                 Query::Does {
                     node: node_key(),
                     after: None,
@@ -536,6 +563,15 @@ impl Described for Queries {
                 "May",
                 "What one computer's owner lets each program do there (AllowProgram), in program order after a program, at most limit (100 if omitted), with next to read on. A program that is not in it may do nothing there but speak to the network. Does has it beside what the program does and still asks for.",
                 Query::May {
+                    node: node_key(),
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
+            query(
+                "Commands",
+                "The commands people approved on one computer (ApproveCommand): for each, the program that may start it, the name it calls it by, the command itself with its folder, ports and checksum, and by, the person who approved it. In the order of program and name after the pair given, at most limit (100 if omitted), with next to read on. Empty for a computer nobody approved one on.",
+                Query::Commands {
                     node: node_key(),
                     after: None,
                     limit: Some(20),

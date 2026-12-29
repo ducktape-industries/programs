@@ -1722,7 +1722,8 @@ emitter gets back as `Outcome::Applied { output }`.
 
 **A call waits for the answer.** A program whose execute is `async`
 implements `Awaiting` beside `Program` (and leaves `Program::execute` out),
-and exports with `program::export_awaiting!`. Its handler takes an owned
+and exports with `program::export_awaiting!` (with `program::export!`, which would
+refuse its every op, it does not compile). Its handler takes an owned
 `Ctx`, which derefs to `ExecCtx`, and the op already decoded:
 
 ```rust

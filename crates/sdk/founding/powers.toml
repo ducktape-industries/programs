@@ -2,6 +2,7 @@
 # `lane` are left out: they speak to the network and run and read nothing there. A person says yes to a
 # program and a power, both by name, before a line gains one: a yes to a feature, or to an update, is not
 # that. So no tool writes this file.
+"ducktape-industries/acp" = ["command"]
 "ducktape-industries/compute" = ["process"]
 "ducktape-industries/connect" = ["http", "secrets"]
 "ducktape-industries/egress" = ["http"]

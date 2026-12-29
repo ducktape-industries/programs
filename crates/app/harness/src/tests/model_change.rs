@@ -38,7 +38,7 @@ pub(super) fn status(chain: &MockChain, thread: u64) -> ModelChange {
     change
 }
 
-fn kept(chain: &MockChain, thread: u64) -> Option<ModelKept> {
+pub(super) fn kept(chain: &MockChain, thread: u64) -> Option<ModelKept> {
     let Reply::ConversationModels(page) = chain
         .query(
             PROGRAM,

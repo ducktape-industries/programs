@@ -270,8 +270,8 @@ fn no_link_a_program_publishes_names_a_network_that_exists() {
     assert!(named.is_empty(), "{named:#?}");
 }
 
-const NAMES_ANOTHER_THING: [&str; 8] = [
-    "kind", "name", "place", "port", "provider", "role", "roles", "wire",
+const NAMES_ANOTHER_THING: [&str; 9] = [
+    "kind", "name", "place", "port", "provider", "role", "roles", "wire", "words",
 ];
 
 fn is_an_owner(part: &str, run: &BTreeSet<String>) -> bool {

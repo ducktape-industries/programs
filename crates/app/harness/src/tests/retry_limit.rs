@@ -17,9 +17,12 @@ fn errors(world: &World) -> Vec<FinalError> {
 }
 
 fn reject(chain: &MockChain) {
+    rejects(chain, "pool rejected");
+}
+
+fn rejects(chain: &MockChain, why: &str) {
     let (request, _) = open_request(chain);
-    let failure =
-        json!({"type":"error","error":{"type":"rate_limit_error","message":"pool rejected"}});
+    let failure = json!({"type":"error","error":{"type":"rate_limit_error","message":why}});
     answer(chain, &request, Answer::Output(response(429, failure)));
 }
 
@@ -89,13 +92,21 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_each_minute_with_no_person
     let due = height + 1_002;
     chain.at(due, SPACING);
     chain.at(due + 1, SPACING);
-    reject(chain);
+    rejects(chain, "signed out");
     assert_eq!(
         notices(chain, thread).len(),
         told,
         "a spaced retry adds no notice"
     );
-    assert_eq!(errors(&world), listed, "a spaced retry keeps the failure");
+    let still = errors(&world);
+    let [now] = still.as_slice() else {
+        panic!("a spaced retry keeps the failure: {still:?}")
+    };
+    assert!(now.text.contains("signed out"), "{}", now.text);
+    assert_eq!(
+        (now.frame, now.since, now.count),
+        (failure.frame, failure.since, failure.count + 1)
+    );
     chain.at(due + 2, 2 * SPACING);
     chain.at(due + 3, 2 * SPACING);
     model_says(

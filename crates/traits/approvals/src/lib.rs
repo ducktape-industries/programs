@@ -1,11 +1,12 @@
-//! The `approvals` trait: a yes or no a program needs from a person, on something of its own. It
-//! hands over two of its own ops, of which the person sends one, and says itself what came of it.
+//! The `approvals` trait: what a program needs a person for. A yes or no on something of its own, for
+//! which it hands over two of its own ops, of which the person sends one, and says itself what came of
+//! it; or an op of another program that only the person's own key may send.
 use std::fmt;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use program::within::{Nothing, wait};
-use program::{Ctx, Error, ExecCtx, QueryCtx};
+use program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx};
 
 program::within!("approvals");
 
@@ -40,6 +41,20 @@ pub struct Choice {
     pub from: Option<String>,
 }
 
+/// An op of another program that a person has to send themselves, put before them to sign. What came of
+/// it is that program's to say.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToSign {
+    pub program: ProgramId,
+    pub op: Vec<u8>,
+    /// For whoever signs, as a choice's is.
+    pub why: String,
+    /// Any one of them signs it.
+    pub signers: Vec<AccountNumber>,
+    /// The duck:// link of the message, task or thing it came from.
+    pub from: String,
+}
+
 /// How a choice ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
@@ -64,6 +79,8 @@ pub enum Op {
     /// The program that asked says how its choice ended, in the frame where that happened. A key with
     /// no open choice is settled already.
     Settle { key: String, settled: Settled } = 1,
+    /// Answers the request's number.
+    AskToSign(ToSign) = 2,
 }
 
 pub type Query = Nothing;
@@ -73,17 +90,21 @@ pub trait Approvals {
     fn ask(ctx: &ExecCtx, choice: Choice) -> Result<u64, Error>;
 
     fn settle(ctx: &ExecCtx, key: String, settled: Settled) -> Result<(), Error>;
+
+    fn ask_to_sign(ctx: &ExecCtx, to_sign: ToSign) -> Result<u64, Error>;
 }
 
 pub fn take<A: Approvals>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
-        Op::Ask(choice) => {
-            let number = A::ask(ctx, choice).map(Number)?;
-            ctx.set_return_data(abi::encode(&number));
-            Ok(())
-        }
+        Op::Ask(choice) => answers(ctx, A::ask(ctx, choice)?),
         Op::Settle { key, settled } => A::settle(ctx, key, settled),
+        Op::AskToSign(to_sign) => answers(ctx, A::ask_to_sign(ctx, to_sign)?),
     }
+}
+
+fn answers(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
+    ctx.set_return_data(abi::encode(&Number(number)));
+    Ok(())
 }
 
 pub fn answer<A: Approvals>(_: &QueryCtx, query: Query) -> Result<Reply, Error> {

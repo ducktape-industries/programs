@@ -83,6 +83,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "acp"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access",
+ "approvals",
+ "approvals-contract",
+ "approvals-trait",
+ "awaits",
+ "blob",
+ "borsh",
+ "crosspond-trait",
+ "describe",
+ "ducklink",
+ "halo",
+ "halo-contract",
+ "halo-extension-acp-contract",
+ "halo-queue",
+ "identity",
+ "identity-contract",
+ "messaging-trait",
+ "model-trait",
+ "model-wire",
+ "pending-trait",
+ "program",
+ "programs-contract",
+ "scheduler",
+ "serde",
+ "serde_json",
+ "store",
+]
+
+[[package]]
+name = "acp-describe"
+version = "0.1.0"
+dependencies = [
+ "acp",
+ "describe",
+]
+
+[[package]]
+name = "acp-program"
+version = "0.1.0"
+dependencies = [
+ "acp",
+ "halo-extension-acp-halo",
+ "program",
+]
+
+[[package]]
 name = "activity"
 version = "0.1.0"
 dependencies = [
@@ -4635,6 +4685,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "acp",
  "activity",
  "approvals",
  "arena",
@@ -5142,6 +5193,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "halo-extension-acp-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pending-trait",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "halo-extension-acp-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "acp",
+ "borsh",
+ "halo-contract",
+ "halo-queue",
+ "model-wire",
+ "pending-trait",
+ "program",
+ "serde",
+ "serde_json",
+ "store",
+]
+
+[[package]]
 name = "halo-extension-compute-contract"
 version = "0.1.0"
 dependencies = [
@@ -5571,6 +5650,7 @@ dependencies = [
  "abi",
  "access",
  "access-contract",
+ "acp",
  "activity",
  "activity-contract",
  "approvals",
@@ -5604,9 +5684,11 @@ dependencies = [
  "forge-contract",
  "gitcore",
  "halo",
+ "halo-contract",
  "halo-extension-compute-contract",
  "halo-extension-rank-contract",
  "halo-extension-workspace-contract",
+ "halo-queue",
  "harness-contract",
  "identity",
  "identity-contract",
@@ -9637,6 +9719,7 @@ name = "program-parts"
 version = "0.1.0"
 dependencies = [
  "access",
+ "acp",
  "activity",
  "approvals",
  "arena",

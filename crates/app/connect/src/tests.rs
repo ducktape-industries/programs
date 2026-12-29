@@ -5,7 +5,7 @@ use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
 };
 use abi::open::Open;
-use approvals_trait::{Choice, Settled};
+use approvals_trait::{Choice, Settled, ToSign};
 use borsh::BorshDeserialize;
 use halo_contract::Placement;
 use identity_contract::Control;
@@ -134,6 +134,12 @@ impl approvals_trait::Approvals for FakeApprovals {
         }
         WHYS.put(ctx, &whys);
         Ok(())
+    }
+
+    fn ask_to_sign(_: &ExecCtx, _: ToSign) -> Result<u64, Error> {
+        Err(::program::invalid(
+            "connect has nobody sign another program's op",
+        ))
     }
 }
 

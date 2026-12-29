@@ -11690,6 +11690,10 @@
               [
                 "light",
                 "Option<Light>"
+              ],
+              [
+                "tools",
+                "Option<Vec<String>>"
               ]
             ]
           }
@@ -19161,12 +19165,28 @@
                 "BroughtText"
               ],
               [
-                "settings-kept/",
+                "settings-of/",
                 "SettingsRead"
               ],
               [
                 "light-ask/",
                 "LightAsk"
+              ],
+              [
+                "named-tools/",
+                "Vec<String>"
+              ],
+              [
+                "writes-again/",
+                "Vec<u64>"
+              ],
+              [
+                "whole-turns-told/",
+                "u64"
+              ],
+              [
+                "whole-turns-had/",
+                "()"
               ],
               [
                 "prepared/",
@@ -24300,6 +24320,10 @@
               ],
               [
                 "settings read before light let go",
+                "()"
+              ],
+              [
+                "settings read before they named tools let go",
                 "()"
               ],
               [

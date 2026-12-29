@@ -1,0 +1,251 @@
+//! An answer as it forms: what an agent says, thinks, does and calls, as events of the harness wire,
+//! each block at its place after the one `Began` opened. A person's sign-in is taken out of it here,
+//! before anything leaves the computer.
+use std::collections::VecDeque;
+
+use model_wire::{Block, Event, Over, Stop, Usage, forming};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+/// How a sign-in begins: Google's, for an hour and for good, and Anthropic's.
+const SIGN_INS: [&str; 3] = ["ya29.", "1//0", "sk-ant-"];
+const LEAST_AFTER_ITS_BEGINNING: usize = 20;
+const TAKEN_OUT: &str = "(a sign-in, taken out)";
+const LONGEST_TITLE: usize = 300;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Grows {
+    Words,
+    Thoughts,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Unwritten {
+    id: String,
+    kind: String,
+    title: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Answer {
+    /// Of the block opened last.
+    place: u64,
+    grows: Option<Grows>,
+    /// The end of what was said, while it may be the beginning of a sign-in: never kept, since what is
+    /// kept of an answer stands on the chain. `close` says it, with the sign-in taken out.
+    #[serde(skip)]
+    held: String,
+    /// The steps begun and not done.
+    steps: Vec<String>,
+    /// The steps begun whose agent is still writing what they do.
+    #[serde(default)]
+    unwritten: Vec<Unwritten>,
+    #[serde(skip)]
+    events: VecDeque<Event>,
+}
+
+impl Answer {
+    /// One that goes on after another whose places nobody knows any more.
+    pub(crate) fn after_all_said() -> Answer {
+        Answer {
+            place: u64::from(u32::MAX),
+            ..Answer::default()
+        }
+    }
+
+    pub(crate) fn words(&mut self, text: &str) {
+        self.grow(Grows::Words, text);
+    }
+
+    pub(crate) fn thoughts(&mut self, text: &str) {
+        self.grow(Grows::Thoughts, text);
+    }
+
+    pub(crate) fn step(&mut self, id: &str, kind: &str, title: &str) {
+        self.steps.push(id.to_owned());
+        self.whole(Block::ServerToolUse {
+            id: id.to_owned(),
+            name: kind.to_owned(),
+            input: json!({ "title": shown(title, LONGEST_TITLE) }).to_string(),
+        });
+    }
+
+    /// A step its agent has yet to say what it does of: it shows once that is `written`, or once it is done.
+    pub(crate) fn step_unwritten(&mut self, id: &str, kind: &str, title: &str) {
+        self.unwritten.push(Unwritten {
+            id: id.to_owned(),
+            kind: kind.to_owned(),
+            title: shown(title, LONGEST_TITLE),
+        });
+    }
+
+    pub(crate) fn written(&mut self, id: &str, title: Option<&str>) {
+        let at = self.unwritten.iter().position(|step| step.id == id);
+        if let Some(step) = at.map(|at| self.unwritten.remove(at)) {
+            self.step(id, &step.kind, title.unwrap_or(&step.title));
+        }
+    }
+
+    pub(crate) fn stepped(&mut self, id: &str, status: &str) {
+        let before = self.steps.len();
+        self.steps.retain(|step| step != id);
+        if self.steps.len() < before {
+            self.whole(done(id, status));
+        }
+    }
+
+    pub(crate) fn call(&mut self, id: String, name: String, input: &str) {
+        let input = masked(input);
+        self.whole(Block::ToolUse { id, name, input });
+    }
+
+    /// The agent has what came of a call.
+    pub(crate) fn had(&mut self, call: String) {
+        self.events.push_back(Event::Had { call });
+    }
+
+    /// The end of a turn that broke off: why, in words its reader sees.
+    pub(crate) fn breaks_off(&mut self, why: &str) {
+        self.close();
+        self.words(&format!("\n\n{why}"));
+    }
+
+    pub(crate) fn over(&mut self, model: &str, stop: Stop, usage: Usage) {
+        for step in std::mem::take(&mut self.unwritten) {
+            self.step(&step.id, &step.kind, &step.title);
+        }
+        for step in std::mem::take(&mut self.steps) {
+            self.whole(done(&step, "failed"));
+        }
+        self.close();
+        self.events.push_back(Event::Over(Over {
+            model: model.to_owned(),
+            stop,
+            usage,
+        }));
+    }
+
+    pub(crate) fn how_many_unsaid(&self) -> usize {
+        self.events.len()
+    }
+
+    pub(crate) fn unsaid(&mut self, most: usize) -> Vec<Event> {
+        let most = most.min(self.events.len());
+        self.events.drain(..most).collect()
+    }
+
+    /// Goes on after events that never reached the chain: what is said next opens a block of its own.
+    pub(crate) fn lost_what_was_unsaid(&mut self) {
+        self.events.clear();
+        self.held.clear();
+        self.grows = None;
+    }
+
+    fn grow(&mut self, grows: Grows, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.grows != Some(grows) {
+            self.close();
+            self.open(match grows {
+                Grows::Words => Block::Text {
+                    text: String::new(),
+                    citations: Vec::new(),
+                },
+                Grows::Thoughts => Block::Reasoning {
+                    text: String::new(),
+                    sealed: None,
+                },
+            });
+            self.grows = Some(grows);
+        }
+        self.held.push_str(text);
+        let told_by_what_comes = self.held.trim_end_matches(is_in_a_sign_in).len();
+        let held = self.held.split_off(told_by_what_comes);
+        let ready = std::mem::replace(&mut self.held, held);
+        self.goes_out(&ready);
+    }
+
+    fn goes_out(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let index = self.place;
+        let text = masked(text);
+        forming::joined(&mut self.events, Event::Delta { index, text });
+    }
+
+    fn open(&mut self, block: Block) {
+        self.place += 1;
+        let index = self.place;
+        self.events.push_back(Event::Block { index, block });
+    }
+
+    pub(crate) fn close(&mut self) {
+        let held = std::mem::take(&mut self.held);
+        self.goes_out(&held);
+        if self.grows.take().is_some() {
+            self.events.push_back(Event::End { index: self.place });
+        }
+    }
+
+    fn whole(&mut self, block: Block) {
+        self.close();
+        self.open(block);
+        self.events.push_back(Event::End { index: self.place });
+    }
+}
+
+fn done(id: &str, status: &str) -> Block {
+    let sealed = json!({ "type": "step_result", "tool_use_id": id, "status": status });
+    Block::ServerToolResult {
+        sealed: sealed.to_string(),
+    }
+}
+
+fn is_in_a_token(letter: char) -> bool {
+    letter.is_ascii_alphanumeric() || "._-".contains(letter)
+}
+
+fn is_in_a_sign_in(letter: char) -> bool {
+    is_in_a_token(letter) || letter == '/'
+}
+
+fn first_sign_in(text: &str) -> Option<(usize, &'static str)> {
+    let begins = SIGN_INS.iter();
+    begins
+        .filter_map(|begins| text.find(begins).map(|at| (at, *begins)))
+        .min()
+}
+
+pub(crate) fn masked(text: &str) -> String {
+    let mut masked = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, begins)) = first_sign_in(rest) {
+        let (before, sign_in) = rest.split_at(at);
+        let after = &sign_in[begins.len()..];
+        let next = after.trim_start_matches(is_in_a_token);
+        let token = &after[..after.len() - next.len()];
+        masked.push_str(before);
+        if token.len() >= LEAST_AFTER_ITS_BEGINNING {
+            masked.push_str(TAKEN_OUT);
+        } else {
+            masked.push_str(begins);
+            masked.push_str(token);
+        }
+        rest = next;
+    }
+    masked.push_str(rest);
+    masked
+}
+
+/// Without what looks like a sign-in, and no longer than that many letters: it says how many it left out.
+pub(crate) fn shown(text: &str, longest: usize) -> String {
+    let masked = masked(text);
+    let Some((end, _)) = masked.char_indices().nth(longest) else {
+        return masked;
+    };
+    let (kept, left_out) = masked.split_at(end);
+    let left_out = left_out.chars().count();
+    format!("{kept}… ({left_out} more letters are not shown)")
+}

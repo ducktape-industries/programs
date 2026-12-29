@@ -1,13 +1,15 @@
-//! Which program answers a provider: the one harness's params name for it, else the one that fills
-//! the `model` role. A conversation's latest call is followed, heard and withdrawn where it was
+//! Which program answers a provider: the one harness's params name for it, else the one of that very
+//! name where a provider is written as a program is, `<owner>/<name>`, else the one that fills the
+//! `model` role. A conversation's latest call is followed, heard and withdrawn where it was
 //! asked, whatever the params say since. The agent a question is for asks it itself, so a program may
 //! answer some agents alone.
 use ::program::within::{Sealed, ask_of, filled_by, filler};
 use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, decoded, unexpected_reply,
+    AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, decoded, unexpected_reply,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use model_trait::{Answering, Capability, Feed, Op, Query, Reply, Request};
+use harness_contract::known_providers::names_a_program;
+use model_trait::{Answering, Capability, Feed, Op, Query, Reply, Request, Returned, Turns};
 use pending_trait::Delivery;
 use store::Map;
 
@@ -33,9 +35,13 @@ fn params(ctx: &QueryCtx) -> Result<Params, Error> {
 
 pub(crate) fn of(ctx: &QueryCtx, provider: &str) -> Result<ProgramId, Error> {
     let mut named = params(ctx)?.answered_by.into_iter();
-    match named.find(|(named, _)| named == provider) {
-        Some((_, program)) => Ok(program),
-        None => filler::<Op>(ctx),
+    if let Some((_, program)) = named.find(|(named, _)| named == provider) {
+        return Ok(program);
+    }
+    let is_a_program = names_a_program(provider) && ctx.code_of(provider)?.is_some();
+    match is_a_program {
+        true => ctx.runs_as(provider),
+        false => filler::<Op>(ctx),
     }
 }
 
@@ -58,10 +64,56 @@ pub(crate) async fn asked(
     program: ProgramId,
     request: Request,
 ) -> Result<Vec<u8>, Error> {
-    let op = Sealed::of::<Op>(&Op::Request(request)).bytes();
+    sent(ctx, agent, program, &Op::Request(request)).await
+}
+
+async fn sent(
+    ctx: &Ctx,
+    agent: AccountNumber,
+    program: ProgramId,
+    op: &Op,
+) -> Result<Vec<u8>, Error> {
+    let op = Sealed::of::<Op>(op).bytes();
     match crate::agents::running(ctx, agent)? {
         Some(_) => ctx.call_raw_as(agent, program, op).await,
         None => ctx.call_raw(program, op).await,
+    }
+}
+
+/// Refused where the turn that made the call goes on without its result.
+pub(crate) async fn returned(
+    ctx: &Ctx,
+    id: u64,
+    agent: AccountNumber,
+    returned: Returned,
+) -> Result<(), Error> {
+    let program = match of_conversation(ctx, id)? {
+        Some(program) => program,
+        None => filler::<Op>(ctx)?,
+    };
+    sent(ctx, agent, program, &Op::Returned(returned))
+        .await
+        .map(drop)
+}
+
+/// A program built before it was asked answers reply by reply.
+pub(crate) fn turns(
+    ctx: &QueryCtx,
+    provider: &str,
+    agent: AccountNumber,
+    talk: String,
+) -> Result<Turns, Error> {
+    let program = of(ctx, provider)?;
+    let asked = Query::Turns {
+        provider: provider.to_owned(),
+        agent,
+        talk,
+    };
+    match ask_of::<Op>(ctx, program.clone(), &asked) {
+        Ok(Reply::Turns(turns)) => Ok(turns),
+        Ok(other) => Err(unexpected_reply(&program, "Turns", &other)),
+        Err(error) if error.code == code::UNSUPPORTED => Ok(Turns::Replies),
+        Err(error) => Err(error),
     }
 }
 
@@ -75,9 +127,11 @@ pub(crate) fn answering(
         needs,
     };
     let program = of(ctx, provider)?;
-    match ask_of::<Op>(ctx, program.clone(), &asked)? {
-        Reply::Answering(answering) => Ok(answering),
-        other => Err(unexpected_reply(&program, "Answering", &other)),
+    match ask_of::<Op>(ctx, program.clone(), &asked) {
+        Ok(Reply::Answering(answering)) => Ok(answering),
+        Ok(other) => Err(unexpected_reply(&program, "Answering", &other)),
+        Err(error) if error.code == code::UNSUPPORTED => Ok(Answering::Never),
+        Err(error) => Err(error),
     }
 }
 

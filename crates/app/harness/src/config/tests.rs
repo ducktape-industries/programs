@@ -10,6 +10,7 @@ mod single_conversation;
 mod splice;
 mod thinking;
 mod tool_continuation;
+mod tools;
 
 use super::*;
 

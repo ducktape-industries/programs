@@ -41,6 +41,7 @@ pack = { path = "../pack" }
 parts = { path = "../parts" }
 serde_json = { workspace = true }
 access = { path = "../../system/access" }
+acp = { path = "../../halo-extension-acp/chain" }
 activity = { path = "../../app/activity" }
 approvals = { path = "../../app/approvals" }
 arena = { path = "../../app/arena" }

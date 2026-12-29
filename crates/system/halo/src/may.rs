@@ -12,6 +12,7 @@ use halo_contract::tables::{GRANTS, MAY, OWNER_GRANTS};
 use identity_contract::AccountNumber;
 use store::Item;
 
+use crate::commands;
 use crate::placements::{
     FOLLOWING, OPTIONAL, SLOTS, admitted, ask_its_owner, cut_page, grants, missing, node, optional,
     owned_by_sender, owner_grants, page_size, placed_at, remove, runs_with, slots_for, stands,
@@ -251,6 +252,16 @@ pub(crate) fn set(
 ) -> Result<(), Error> {
     settled(ctx)?;
     let listed = owned_by_sender(ctx, &node)?;
+    says(ctx, &listed, program, now)
+}
+
+/// The whole yes to `program` there, of whoever may say it.
+pub(crate) fn says(
+    ctx: &ExecCtx,
+    listed: &Node,
+    program: String,
+    now: Vec<Capability>,
+) -> Result<(), Error> {
     let adds = !missing(&now, &may(ctx, &listed.key, &program)?).is_empty();
     if adds {
         admitted(ctx, &program)?;
@@ -267,7 +278,7 @@ pub(crate) fn set(
         let lost = missing(&had, &runs_with(ctx, &listed.key, &program)?);
         let has_its_yes = missing(&needs, &now).is_empty()
             && unsaid(ctx, &listed.key, &program)?.is_empty()
-            && past_its_owner(ctx, &listed, &program, by)?.is_empty();
+            && past_its_owner(ctx, listed, &program, by)?.is_empty();
         if !has_its_yes {
             remove(ctx, &listed.key, id, &program)?;
             slots.push(id);
@@ -276,7 +287,7 @@ pub(crate) fn set(
         }
     }
     if adds {
-        said_yes_there(ctx, &listed)?;
+        said_yes_there(ctx, listed)?;
     }
     let removed = Removed { slots, more: false };
     ctx.set_return_data(abi::encode(&removed));
@@ -293,13 +304,10 @@ pub(crate) fn say(
     let before = may(ctx, node, program)?;
     let row = (program.to_owned(), node.to_vec());
     if let Some(from) = FOLLOWING.get(ctx, &row.0)? {
+        commands::follow(ctx, node, &from, program)?;
         MAY.remove(ctx, &(from, row.1.clone()));
     }
-    let said = powers(now.clone());
-    match said.is_empty() {
-        true => MAY.remove(ctx, &row),
-        false => MAY.put(ctx, &row, &said),
-    }
+    keep(ctx, &row, powers(now.clone()))?;
     let anyone: Vec<Capability> = (said_on(ctx, node)?.into_iter())
         .flat_map(|(_, may)| may)
         .collect();
@@ -313,6 +321,19 @@ pub(crate) fn say(
     takes.sort();
     OWNER_GRANTS.put(ctx, &row.1, &takes);
     Ok(())
+}
+
+/// Every yes said, changed or taken back is written here, so no approved command outlives the yes it is
+/// part of, to come back to life with the next one or to pass to a new owner.
+fn keep(ctx: &ExecCtx, row: &(String, Vec<u8>), may: Vec<Capability>) -> Result<(), Error> {
+    match may.is_empty() {
+        true => MAY.remove(ctx, row),
+        false => MAY.put(ctx, row, &may),
+    }
+    match may.contains(&Capability::Command) {
+        true => Ok(()),
+        false => commands::end(ctx, &row.1, &row.0),
+    }
 }
 
 type Said = ((String, Vec<u8>), Vec<Capability>);
@@ -334,10 +355,8 @@ pub(crate) fn narrow(ctx: &ExecCtx, node: &[u8], grants: &[Capability]) -> Resul
     for (row, mut may) in said_on(ctx, node)? {
         let had = may.len();
         may.retain(|power| grants.contains(power));
-        match may.is_empty() {
-            true => MAY.remove(ctx, &row),
-            false if may.len() < had => MAY.put(ctx, &row, &may),
-            false => {}
+        if may.len() < had {
+            keep(ctx, &row, may)?;
         }
     }
     Ok(())
@@ -346,7 +365,7 @@ pub(crate) fn narrow(ctx: &ExecCtx, node: &[u8], grants: &[Capability]) -> Resul
 /// The computer left the list or changed hands, so each yes said there ends.
 pub(crate) fn forget(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
     for (row, _) in said_on(ctx, node)? {
-        MAY.remove(ctx, &row);
+        keep(ctx, &row, Vec::new())?;
     }
     Ok(())
 }
@@ -354,7 +373,7 @@ pub(crate) fn forget(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
 /// The vote took the program's row off, so whatever runs under that name later asks each owner anew.
 pub(crate) fn ends(ctx: &ExecCtx, program: &String) -> Result<(), Error> {
     for (row, _) in MAY.scan(ctx, MAY.prefix_of(program))? {
-        MAY.remove(ctx, &row);
+        keep(ctx, &row, Vec::new())?;
     }
     Ok(())
 }
@@ -366,6 +385,7 @@ pub(crate) fn follow(ctx: &ExecCtx, from: &String, to: &str) -> Result<bool, Err
     let said = MAY.scan(ctx, MAY.prefix_of(from).limit(page))?;
     let left = said.len() as u64 == page;
     for (row, may) in said {
+        commands::follow(ctx, &row.1, from, to)?;
         MAY.remove(ctx, &row);
         MAY.put(ctx, &(to.to_owned(), row.1), &may);
     }

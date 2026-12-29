@@ -1,6 +1,7 @@
 //! The `halo` program: the lanes halo carries, the nodes that list themselves, what each one's owner
 //! lets it run and take, and the slots placed on them, each running its program's live code.
 mod changed;
+mod commands;
 mod coordinators;
 mod kept;
 mod may;
@@ -50,6 +51,29 @@ fn accounts(callers: &[u64]) -> Vec<String> {
 
 fn does_if_any(label: &'static str, grants: &[Capability]) -> Option<describe::Field> {
     (!grants.is_empty()).then(|| describe::field(label, does(grants)))
+}
+
+fn starts(node: &[u8], command: &Command) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    let version = match command.sha256 {
+        Some(sum) => Value::Hash(sum.to_vec()),
+        None => Value::text("not known yet, so nothing starts before the next approval names it"),
+    };
+    let reaches = match command.connect.is_empty() {
+        true => "nothing".to_owned(),
+        false => format!("the internet at port {}", command.ports()),
+    };
+    let parts = (command.parts.as_ref()).map(|parts| field("with", Value::text(parts.clone())));
+    let first = [
+        field("computer", Value::text(abi::hex(node))),
+        field("starts", Value::text(command.line())),
+    ];
+    let limits = [
+        field("checksum", version),
+        field("writes only in", Value::text(command.folder.clone())),
+        field("reaches", Value::text(reaches)),
+    ];
+    first.into_iter().chain(parts).chain(limits).collect()
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -260,6 +284,23 @@ pub fn describe(op: &Op) -> describe::Description {
                 .chain(does_if_any("lets it", add))
                 .chain(does_if_any("no longer", remove))
                 .collect(),
+        ),
+        Op::ApproveCommand {
+            node,
+            program,
+            name,
+            command,
+        } => (
+            format!("Let {program} start a command on a computer · {name}"),
+            starts(node, command),
+        ),
+        Op::TakeBackCommand {
+            node,
+            program,
+            name,
+        } => (
+            format!("Let {program} start a command no longer · {name}"),
+            vec![field("computer", Value::text(abi::hex(node)))],
         ),
         Op::ChangeTerms {
             id,

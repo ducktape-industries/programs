@@ -164,6 +164,11 @@ title = "Outside agents"
 summary = "Claude, ChatGPT and other products read and write here as agents you approve; cloud ones need an https address"
 
 [[programs]]
+id = "ducktape-industries/acp"
+title = "Local agents"
+summary = "the coding agent on your computer, such as Antigravity or Claude Code, answers here like the network's own"
+
+[[programs]]
 id = "ducktape-industries/email"
 title = "Email"
 summary = "reads and answers mail at your own domain, sealed to the people of each address"

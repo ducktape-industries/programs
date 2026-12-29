@@ -273,6 +273,11 @@ pub(crate) async fn sent_for(
     target: String,
     payload: Vec<u8>,
 ) -> Result<Answered, Error> {
+    let of_a_call = match waiter {
+        Waiter::Call { thread, .. } => Some(*thread),
+        Waiter::Run { .. } => None,
+    };
+    crate::whole_turns::refuses(ctx, agent, of_a_call, &target, &payload)?;
     let named = let_go::named(ctx, &target, &payload, waiter.name())?;
     let op = said_by(&payload);
     let mut sent = match named {
@@ -639,10 +644,11 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
                 problem,
             };
             let live = Live {
-                call,
-                outcome: Some(body),
+                call: call.clone(),
+                outcome: Some(body.clone()),
             };
             LIVE.put(ctx, &(id, index), &live)?;
+            crate::whole_turns::returned(ctx, id, index, &call, &body).await?;
             Ok(Settled::default())
         }
         Placed::Relaying => {
@@ -1430,7 +1436,7 @@ async fn finished(
     };
     let not_posted = failed && crate::light::is_answer(call);
     let result = match not_posted {
-        true => crate::light::not_posted(ctx, call, &row.input, &result.text())?,
+        true => crate::light::not_posted(ctx, id, call, &row.input, &result.text())?,
         false => result,
     };
     let given_up = not_posted && !result.input();
@@ -1467,9 +1473,10 @@ async fn finished(
             &(id, index),
             &Live {
                 call: call.to_owned(),
-                outcome: Some(result),
+                outcome: Some(result.clone()),
             },
         )?;
+        crate::whole_turns::returned(ctx, id, index, call, &result).await?;
         return Ok(Settled::default());
     }
     rests(ctx, &key);

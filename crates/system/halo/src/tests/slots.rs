@@ -1733,7 +1733,7 @@ fn a_slot_whose_program_left_the_roster_is_still_ruled_and_unplaced() {
     enacted(&chain, &granting(UNROSTERED, None)).unwrap();
 }
 
-fn renaming(chain: &MockChain, from: &str, to: &str) -> Result<(), Error> {
+pub(super) fn renaming(chain: &MockChain, from: &str, to: &str) -> Result<(), Error> {
     let store = chain.host(PROGRAM);
     let env = MockHost::env(PROGRAM);
     store.attempt(|| Halo::renamed(&store.exec(env), from, to))

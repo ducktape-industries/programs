@@ -6,6 +6,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use abi::open::Open;
+use harness_contract::known_providers::names_a_program;
 use harness_contract::{
     AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame, ListedSetup,
     Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
@@ -49,10 +50,11 @@ pub(crate) struct Seated {
 }
 
 impl Seated {
-    /// The provider it asks, where harness runs it with one.
+    /// The provider whose accounts in model answer it. Where a program of that name answers, no
+    /// account does.
     pub fn asks(&self) -> Option<&str> {
         match &self.setup.configured {
-            Configured::Provided { provider, .. } => Some(provider),
+            Configured::Provided { provider, .. } if !names_a_program(provider) => Some(provider),
             _ => None,
         }
     }

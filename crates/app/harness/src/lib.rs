@@ -121,6 +121,7 @@ mod voices;
 mod waits;
 mod wakes;
 mod watches;
+mod whole_turns;
 mod wire;
 mod written;
 

@@ -390,19 +390,32 @@ impl MockHost {
         event: &impl borsh::BorshSerialize,
         mut answer: impl FnMut(&Called, &mut Env) -> Answer,
     ) -> (Result<(), Error>, Vec<Called>) {
+        self.run_placed_as_answers_come::<A>(event, |call, env| Some(answer(call, env)))
+    }
+
+    /// Runs placed code whose calls wait for each other: each time the oldest call that `answer` has an
+    /// answer to is answered, and one it says `None` to waits on.
+    pub fn run_placed_as_answers_come<A: Awaiting>(
+        &self,
+        event: &impl borsh::BorshSerialize,
+        mut answer: impl FnMut(&Called, &mut Env) -> Option<Answer>,
+    ) -> (Result<(), Error>, Vec<Called>) {
         let mut env = MockHost::env(A::NAME);
         let mut step = start::<A>(self.exec(env.clone()), &abi::encode(event));
-        let mut calls = Vec::new();
-        let mut answered = 0;
+        let mut calls: Vec<Called> = Vec::new();
+        let mut waiting = Vec::new();
         loop {
-            calls.extend(self.take_calls());
+            let made = self.take_calls();
+            waiting.extend(calls.len()..calls.len() + made.len());
+            calls.extend(made);
             let parked = match step {
                 Step::Done(done) => return (done, calls),
                 Step::Parked(parked) => parked,
             };
-            let call: &Called = &calls[answered];
-            answered += 1;
-            let answered = answer(call, &mut env);
+            let come = (waiting.iter().enumerate())
+                .find_map(|(place, call)| Some((place, answer(&calls[*call], &mut env)?)));
+            let (place, answered) = come.expect("something it waits for is answered");
+            let call = &calls[waiting.remove(place)];
             step = resume(parked, env.clone(), call.ticket, answered);
         }
     }

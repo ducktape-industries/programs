@@ -122,6 +122,7 @@ mod voices;
 mod waiting;
 mod waits_cleared;
 mod wakes;
+mod whole_turns;
 mod working;
 mod workspace;
 mod written;
