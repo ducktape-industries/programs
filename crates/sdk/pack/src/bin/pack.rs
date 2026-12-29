@@ -1,15 +1,18 @@
-//! `pack [--warns] [--view WASM] [--commit ID --repo NAME] BUILT NAME OUT`: the program NAME's code as
-//! BUILT holds it, with its warning module where it has one, its view and every part its crate wrote,
-//! and its code id. `pack --alone [--commit ID --repo NAME] VIEW OUT`: the code of a view with no
-//! program behind it, stamped as a program's is.
+//! `pack [--warns] [--view WASM --interfaces NAMESPACE=FOLDER..] [--commit ID --repo NAME] BUILT NAME OUT`:
+//! the program NAME's code as BUILT holds it, with its warning module where it has one, its view and every
+//! part its crate wrote, and its code id. `pack --alone [--interfaces NAMESPACE=FOLDER..] [--commit ID
+//! --repo NAME] VIEW OUT`: the code of a view with no program behind it, stamped as a program's is. Each
+//! FOLDER holds the interfaces of NAMESPACE's programs that the view asks, by their crates' names, and
+//! `=FOLDER` those of programs with no namespace; `--interfaces` is given once for each.
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use pack::{Built, Source};
+use pack::{Built, Interfaces, Source, View};
 
-const USAGE: &str = "usage: pack [--warns] [--view WASM] [--commit ID --repo NAME] BUILT NAME OUT, \
-                     or pack --alone [--commit ID --repo NAME] VIEW OUT";
+const USAGE: &str = "usage: pack [--warns] [--view WASM --interfaces [NAMESPACE]=FOLDER..] \
+                     [--commit ID --repo NAME] BUILT NAME OUT, or pack --alone \
+                     [--interfaces [NAMESPACE]=FOLDER..] [--commit ID --repo NAME] VIEW OUT";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -25,6 +28,7 @@ fn main() -> ExitCode {
 fn run(args: &[String]) -> pack::Result<()> {
     let (mut view, mut commit, mut repo) = (None, None, None);
     let (mut warns, mut alone) = (false, false);
+    let mut interfaces = Vec::new();
     let mut rest = args;
     while let [flag, after @ ..] = rest {
         let slot = match flag.as_str() {
@@ -34,6 +38,18 @@ fn run(args: &[String]) -> pack::Result<()> {
             }
             "--alone" => {
                 (alone, rest) = (true, after);
+                continue;
+            }
+            "--interfaces" => {
+                let [given, after @ ..] = after else {
+                    return Err(USAGE.into());
+                };
+                let (namespace, folder) = given.split_once('=').ok_or(USAGE)?;
+                interfaces.push(Interfaces {
+                    namespace: namespace.to_owned(),
+                    folder: folder.into(),
+                });
+                rest = after;
                 continue;
             }
             "--view" => &mut view,
@@ -57,17 +73,21 @@ fn run(args: &[String]) -> pack::Result<()> {
         (None, None) => None,
         _ => return Err("--commit and --repo go together".into()),
     };
+    let of_code = |code| View {
+        code,
+        interfaces: &interfaces,
+    };
     let (packed, out) = match rest {
         [code, out] if alone & !warns & view.is_none() => {
-            let code = std::fs::read(code).map_err(|error| format!("{code}: {error}"))?;
-            let packed = match &source {
-                Some(source) => pack::embed_source(&code, source)?,
-                None => code,
-            };
-            (packed, out)
+            (pack::alone(of_code(Path::new(code)), source.as_ref())?, out)
         }
         [built, name, out] if !alone => {
-            let built = Built::read(Path::new(built), name, view.map(Path::new), warns)?;
+            let built = Built::read(
+                Path::new(built),
+                name,
+                view.map(Path::new).map(of_code),
+                warns,
+            )?;
             (built.pack(source.as_ref())?, out)
         }
         _ => return Err(USAGE.into()),

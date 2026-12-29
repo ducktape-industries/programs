@@ -11,8 +11,9 @@ use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
 use node_wire::{CatalogPage, Offered, PackPage, Packed, tells};
 use program::answers;
+use program::asks;
 use program::requires::{self, Stated, StatedEveryLink, StatedHalo, StatedOnAComputer};
-use program::schema::{CALLS_SECTION, Callee, Calls, Table, table};
+use program::schema::{CALLS_SECTION, Callee, Calls, Table, part, table};
 use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Step};
 use release::Release;
@@ -55,6 +56,7 @@ const CROSSPOND: &str = "ducktape-industries/crosspond";
 const CROSSPOND_SAYS: &str = "links to other networks";
 const ACCOUNTS_SAYS: &str = "accounts, keys and agents";
 const OLD_PAGE: &str = "ducktape-industries/apps";
+const SHELF: &str = "x/shelf";
 /// An app that is not here yet, whose name the reader holds.
 const OWN: &str = "ducktape-industries/own";
 const HEIGHT: u64 = NOTICE;
@@ -81,6 +83,10 @@ const ANOTHER_WEB: u8 = 25;
 const ANSWERS_MORE: u8 = 26;
 const TAKES_EVERY_LINK: u8 = 27;
 const NEW_OWN: u8 = 28;
+/// Programs whose screen asks chat what the chat that runs does not know.
+const SCREEN_ASKS_CHAT: u8 = 29;
+/// A screen with no program behind it, which asks crosspond what the one that runs does not know.
+const SCREEN_ALONE: u8 = 30;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -131,6 +137,17 @@ fn keeping<O: borsh::BorshSchema>(tables: &[Table]) -> BorshSchemaContainer {
 
 fn interface<O: borsh::BorshSchema>() -> Vec<u8> {
     borsh::to_vec(&keeping::<O>(&[table::<u64>("records/")])).unwrap()
+}
+
+fn every_op_of(program: &str) -> Vec<u8> {
+    let sends = program::asks::Asked {
+        program: program.to_owned(),
+        callee: Callee::Program(program.to_owned()),
+        ops: true,
+        queries: Some(Default::default()),
+    };
+    let asked = part::asked(&keeping::<new::Op>(&[]), &sends);
+    borsh::to_vec(&asked.unwrap()).unwrap()
 }
 
 fn walks_its_records() -> Vec<u8> {
@@ -201,6 +218,14 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
     }
 }
 
+/// The new code of a screen with no program behind it.
+fn shelf() -> Offered {
+    Offered {
+        view: true,
+        ..offered(SHELF, "Shelf", SCREEN_ALONE)
+    }
+}
+
 fn section(
     code_asked: &str,
     name: &str,
@@ -251,6 +276,13 @@ fn section(
     if name == answers::SECTION {
         return has_more_answers.then(|| b"Links Links\nDoors Doors\n".to_vec());
     }
+    if name == asks::SECTION {
+        let asked_by_screens = [(SCREEN_ASKS_CHAT, CHAT), (SCREEN_ALONE, CROSSPOND)];
+        let mut asked = asked_by_screens.into_iter();
+        let (_, asked) = asked.find(|(screen, _)| code_asked == code(*screen))?;
+        let asks: Calls = vec![(Callee::Program(asked.to_owned()), every_op_of(asked))];
+        return Some(borsh::to_vec(&asks).unwrap());
+    }
     if name != CALLS_SECTION {
         return Some(match runs_the_old {
             true => interface::<old::Op>(),
@@ -267,6 +299,7 @@ fn section(
         (NEEDS_RANK, RANK),
         (CALLS_CHAT, CHAT),
         (NEW_PROGRAMS, "identity"),
+        (SCREEN_ASKS_CHAT, "identity"),
     ];
     let built_against = match code_asked == code(CALLS_ANOTHER_CROSSPOND) {
         true => interface::<another::Op>(),
@@ -318,6 +351,9 @@ struct Network {
     ran: Vec<(&'static str, u8, u8)>,
     renames: Option<Vec<(&'static str, &'static str)>>,
     lists_the_old_page: bool,
+    /// The screens with no program behind them that it runs, each by its old code.
+    screens: Vec<&'static str>,
+    programs_offered: u8,
     accounts_offered: u8,
     crosspond_offered: u8,
     /// What its node's catalog offers after the apps of every test.
@@ -401,6 +437,8 @@ impl Default for Network {
             ran: Vec::new(),
             renames: Some(Vec::new()),
             lists_the_old_page: false,
+            screens: Vec::new(),
+            programs_offered: NEW_PROGRAMS,
             accounts_offered: IDENTITY,
             crosspond_offered: NEW_CROSSPOND,
             offers: Vec::new(),
@@ -674,12 +712,12 @@ fn new_valset() -> Vec<Offered> {
     vec![offered("valset", "Validators", NEW_VALSET)]
 }
 
-fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8, others: Vec<Offered>) {
+fn catalog(cx: &TestAppContext, [programs, accounts, crosspond]: [u8; 3], others: Vec<Offered>) {
     cx.host().handle::<Tells<tells::Catalog>>(move |_| {
         let every_test = vec![
-            offered("programs", "Programs", NEW_PROGRAMS),
-            offered("identity", "Accounts", accounts_offered),
-            offered(CROSSPOND, "Crosspond", crosspond_offered),
+            offered("programs", "Programs", programs),
+            offered("identity", "Accounts", accounts),
+            offered(CROSSPOND, "Crosspond", crosspond),
             offered("files", "Files", LIVE),
             Offered {
                 roles: vec!["chat".into(), MESSAGING.into()],
@@ -1096,8 +1134,10 @@ fn network(network: Network) -> TestAppContext {
 fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let runs = network.runs.iter();
-    let old_page = network.lists_the_old_page.then(|| programs::View {
-        name: OLD_PAGE.into(),
+    let old_page = network.lists_the_old_page.then_some(OLD_PAGE);
+    let views = old_page.into_iter().chain(network.screens);
+    let views = views.map(|name| programs::View {
+        name: name.into(),
         view: blob(LIVE),
     });
     let mut chain = Chain {
@@ -1113,7 +1153,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         runs: runs.map(|(id, params)| entry(id, *params)).collect(),
         before: Vec::new(),
         renames: network.renames,
-        views: old_page.into_iter().collect(),
+        views: views.collect(),
         waiting: network.waiting,
         refused: network.refused,
         needs: Vec::new(),
@@ -1134,8 +1174,11 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let chain = Rc::new(RefCell::new(chain));
     catalog(
         &cx,
-        network.accounts_offered,
-        network.crosspond_offered,
+        [
+            network.programs_offered,
+            network.accounts_offered,
+            network.crosspond_offered,
+        ],
         network.offers,
     );
     pack(&cx, network.lists);

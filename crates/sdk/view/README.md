@@ -82,6 +82,7 @@ with these; the rest of this page is reference.
 | `cx.stand(self, \|view\| &mut view.slot, ask, \|reply\| shown, then)` | most | A `Reread` on one question, called as often as the view likes: the question it holds is not asked again, and another takes its place. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|page\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
+| `host.query_where_known(ask)`, `host.query_all_where_known(\|page\| ask)` | some | The same of a question the view does without: `None` where the program that runs is from before it. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
 | `cx.listener(\|view, event, window, cx\| ..)` | 6/6 | A method of the view as a handler: a press (`&ClickEvent`), Enter in a field (`&()`), a key. gpui's. |
 | `let theme = *cx.global::<Theme>();` | 6/6 | The host's colors, light or dark: gpui's `cx.theme()`. The first line of a render; `design`'s functions take `&theme`. |
@@ -849,6 +850,17 @@ A network's blocks may come slower than its block time, so a view that says a ti
 head with the blocks it says one of (`heard`): the tip is taken once that moves a time by a minute, or to
 another day, and the answer says to draw. So no time stays on a page after it has passed, and a page does
 not draw at every block.
+
+A view's code says whom it asks and for what, and no view lists it: `host.query`, `host.query_all`,
+`Submit`, `Query` and `methods::Call::op` and `Call::query`, for a program found by its role or an act of
+several ops, each leave a mark in the code that calls them (`program::asks`), and pack writes them into the
+code the view is packed as (`ducktape.asks`). A network then brings no view that asks a program for what the
+version there does not read before that program's own update, so a new question is asked with `host.query`
+and nothing more. Where the view stands without the answer and a network should have it at once all the
+same, it is asked with `host.query_where_known`, which leaves no mark. Its `None` says only that the program
+is from before the question, never that the answer is nothing, so the view does not read it so. An ask
+written by hand (a `Call` with a body encoded in place, an op put inside a vote) leaves no mark either, so
+nothing waits for its program.
 
 A cursored listing is read one of two ways. `host.query_all(|page| ask)`
 follows it to its end: the closure is handed the page to ask for and puts it

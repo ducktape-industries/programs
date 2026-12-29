@@ -1,12 +1,16 @@
 use borsh::{BorshSchema, BorshSerialize};
 
 use super::{
-    NoWayBack, Read, Reason, Runs, Unmet, breaks, callee, calls, meets, needs, no_way_back, since,
-    stops,
+    BuiltAgainst, Call, NoWayBack, Read, Reason, Runs, Unmet, asks, breaks, callee, calls, needs,
+    no_way_back, since,
 };
 use crate::answers;
 use crate::requires::{self, Stated};
-use crate::schema::{Callee, Calls, Table, table};
+use crate::schema::{Callee, Table, table};
+
+fn meets(callee: &str, built_against: &[u8], runs: Option<&Runs>) -> Option<Unmet> {
+    super::meets(callee, &BuiltAgainst::read(built_against), runs)
+}
 
 #[test]
 fn live_code_without_an_interface_is_named_as_what_stops_the_judgment() {
@@ -91,11 +95,19 @@ fn an_answer_that_grew_past_earlier_readers_holds_no_new_code_and_a_retyped_op_d
     assert!(shows.contains("! op::One"), "{shows}");
 }
 
+fn accounts() -> Callee {
+    Callee::Program("identity".to_owned())
+}
+
 #[test]
 fn what_new_code_calls_is_read_from_its_calls_section_or_named_unknown() {
-    let listed: Calls = vec![(Callee::Program("identity".to_owned()), vec![1, 2, 3])];
-    let section = borsh::to_vec(&listed).unwrap();
-    assert_eq!(calls(Ok(Some(section)), "the new code"), Ok(listed));
+    let section = borsh::to_vec(&vec![(accounts(), vec![1u8, 2, 3])]).unwrap();
+    let call = Call {
+        callee: accounts(),
+        built_against: vec![1, 2, 3],
+        by_its_view: false,
+    };
+    assert_eq!(calls(Ok(Some(section)), "the new code"), Ok(vec![call]));
     assert_eq!(
         calls(Ok(None), "the new code"),
         Err(
@@ -111,6 +123,20 @@ fn what_new_code_calls_is_read_from_its_calls_section_or_named_unknown() {
         calls(Ok(Some(vec![9])), "the new code"),
         Err("its ducktape.calls section names no programs and interfaces".to_owned())
     );
+}
+
+#[test]
+fn whom_a_view_asks_is_read_from_its_code_and_nobody_where_the_code_does_not_say() {
+    let section = borsh::to_vec(&vec![(accounts(), vec![1u8, 2, 3])]).unwrap();
+    let ask = Call {
+        callee: accounts(),
+        built_against: vec![1, 2, 3],
+        by_its_view: true,
+    };
+    assert_eq!(asks(Ok(Some(section)), "the new code"), Ok(vec![ask]));
+    assert_eq!(asks(Ok(None), "the new code"), Ok(Vec::new()));
+    let garbled = asks(Ok(Some(vec![9])), "the new code").unwrap_err();
+    assert!(garbled.contains(crate::asks::SECTION), "{garbled}");
 }
 
 #[test]
@@ -293,6 +319,55 @@ fn a_callee_from_before_what_code_was_built_against_comes_first_and_one_from_aft
     );
 }
 
+#[allow(dead_code)]
+mod lending {
+    #[derive(borsh::BorshSchema)]
+    pub struct Place {
+        shelf: u32,
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Op<Book> {
+        Look(Place),
+        Lend(Book),
+        Keep(Vec<Book>),
+        Move(Place, Place),
+    }
+
+    pub mod by_number {
+        #[derive(borsh::BorshSchema)]
+        pub struct Book {
+            place: super::Place,
+            number: u64,
+        }
+    }
+
+    pub mod by_title {
+        #[derive(borsh::BorshSchema)]
+        pub struct Book {
+            place: super::Place,
+            number: String,
+        }
+    }
+}
+
+#[test]
+fn a_type_that_differs_is_told_of_each_request_that_carries_it() {
+    use lending::{Op, by_number, by_title};
+    let built = speaks::<Op<by_number::Book>, Answers>();
+    let running = speaks::<Op<by_title::Book>, Answers>();
+    let runs = Runs::of("library", Ok(Some(running)), Ok(None));
+    let differs = "was u64 (a fixed-size value), is String (a sequence)";
+    let shows = [
+        format!("op Lend: ! op::Lend.0.number: {differs}"),
+        format!("op Keep: ! op::Keep.0[].number: {differs}"),
+    ];
+    assert_eq!(
+        meets("library", &built, Some(&runs)),
+        Some(Unmet::Unlike(shows.join("; ")))
+    );
+}
+
 #[test]
 fn what_code_needs_is_read_from_its_requires_section_and_none_where_it_carries_none() {
     let stated = Stated {
@@ -319,7 +394,7 @@ fn the_version_code_runs_since_is_read_from_its_section_and_none_where_every_ver
 }
 
 #[test]
-fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
+fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs_and_never_for_its_view() {
     let files = "ducktape-industries/files".to_owned();
     let rank = Callee::Program("ducktape-industries/rank".to_owned());
     let named = Callee::Program(files.clone());
@@ -328,6 +403,15 @@ fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
         programs: programs.iter().map(|id| (*id).clone()).collect(),
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
         ..Stated::default()
+    };
+    let sends = |callee: &Callee, by_its_view| Call {
+        callee: callee.clone(),
+        built_against: Vec::new(),
+        by_its_view,
+    };
+    let stops = |callee: &Callee, needs: Option<&Stated>, lacks_one| {
+        assert!(!sends(callee, true).stops(needs, lacks_one), "a view draws");
+        sends(callee, false).stops(needs, lacks_one)
     };
     let by_id = states(&[&files], &[]);
     let needs = Some(&by_id);

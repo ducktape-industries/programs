@@ -6,7 +6,7 @@ use abi::carrier::Runs;
 use abi::version::Version;
 use futures::future::try_join_all;
 use node_wire::tells;
-use schedule_view::{Rules, code_id, known};
+use schedule_view::{Rules, code_id};
 use valset_contract::protocol::{Activation, Binary, Platform, Turns};
 use view::methods::refusal;
 use view::prelude::*;
@@ -177,7 +177,7 @@ async fn halos(host: &Host) -> Result<Vec<halo_contract::Running>, Error> {
     let (mut halos, mut after) = (Vec::new(), None);
     loop {
         let asked = halo_contract::ask::Running { after, limit: None };
-        let Some((_, page, next)) = known(host.query(asked).await)? else {
+        let Some((_, page, next)) = host.query_where_known(asked).await? else {
             return Ok(Vec::new());
         };
         halos.extend(page);
@@ -198,13 +198,10 @@ pub async fn read(
         return Ok(unrecorded());
     };
     let version = decided.version;
-    let voted = async { known(host.query(valset_contract::ask::Core { version }).await) };
-    let turns = async { known(host.query(valset_contract::ask::Turns).await) };
-    let decisions = async { known(host.query(valset_contract::ask::Decisions).await) };
-    let running = async {
-        let running = host.query_all(|page| valset_contract::ask::Running { page });
-        known(running.await)
-    };
+    let voted = host.query_where_known(valset_contract::ask::Core { version });
+    let turns = host.query_where_known(valset_contract::ask::Turns);
+    let decisions = host.query_where_known(valset_contract::ask::Decisions);
+    let running = host.query_all_where_known(|page| valset_contract::ask::Running { page });
     let (voted, validators, members, turns, decisions, running, halos) = futures::try_join!(
         voted,
         host.query(valset_contract::ask::Validators),

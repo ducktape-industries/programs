@@ -4,7 +4,7 @@ use crosspond_contract::NetworkId;
 use futures::future::try_join_all;
 use release_contract::{Follow, LinkId, Op, STABLE, Wanted};
 use releaser::Releaser;
-use schedule_view::{Reader, Way, known};
+use schedule_view::{Reader, Way};
 use valset_contract::{Motion, Part};
 use view::host::all_pages;
 use view::prelude::*;
@@ -372,9 +372,9 @@ async fn name_of(host: &Host, network: NetworkId) -> Result<String, Error> {
 
 async fn unlinked(host: &Host, wanted: Wanted) -> Result<Network, Error> {
     let network = wanted.network;
-    let reaching = host.query(crosspond_contract::ask::Reaching { network });
+    let reaching = host.query_where_known(crosspond_contract::ask::Reaching { network });
     let (name, reaching) = futures::join!(name_of(host, network), reaching);
-    let (name, reaching) = (name?, known(reaching)?.flatten());
+    let (name, reaching) = (name?, reaching?.flatten());
     let why = reaching.and_then(|reaching| reaching.why);
     let needs_egress = why.is_some() && needs_egress(host).await?;
     let stands = match needs_egress {
@@ -394,8 +394,8 @@ async fn installer(host: &Host, program: String) -> Result<Option<Installer>, Er
     let Some(account) = host.query(asked).await? else {
         return Ok(None);
     };
-    let may = host.query(programs_contract::ask::MayUpdate { account });
-    let may = known(may.await)?;
+    let may = host.query_where_known(programs_contract::ask::MayUpdate { account });
+    let may = may.await?;
     Ok(may.map(|may| Installer {
         account,
         asks: may.is_some(),
@@ -409,11 +409,12 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
         return Ok(None);
     };
     let follows = releaser.all(host, |page| release_contract::ask::Follows { page });
-    let followable = releaser.all(host, |page| release_contract::ask::Followable { page });
-    let wanted = releaser.all(host, |page| release_contract::ask::Wanted { page });
+    let followable =
+        releaser.all_where_known(host, |page| release_contract::ask::Followable { page });
+    let wanted = releaser.all_where_known(host, |page| release_contract::ask::Wanted { page });
     let (follows, followable, wanted) = futures::join!(follows, followable, wanted);
-    let (follows, followable) = (follows?, known(followable)?);
-    let wanted = known(wanted)?.unwrap_or_default();
+    let (follows, followable) = (follows?, followable?);
+    let wanted = wanted?.unwrap_or_default();
     let is_stable = |link: &LinkId| {
         let mut follows = follows.iter();
         follows.any(|follow| (follow.link, follow.channel.as_str()) == (*link, STABLE))

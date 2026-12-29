@@ -31,7 +31,7 @@ use valset_contract::protocol::{Activation, Core};
 use valset_contract::{Adopted, Motion, web};
 
 use crate::checksum;
-use crate::codes::{Call, Codes};
+use crate::codes::Codes;
 use crate::composing::Met;
 use crate::newer_rules::waits_for_rules;
 use crate::state::{
@@ -1728,6 +1728,8 @@ fn review(
                 ends_with_an_update: true,
             });
         }
+    }
+    if let What::Program { code, .. } | What::View { code, .. } = what {
         let met = met(codes, code.blob, &BTreeMap::new())?.into_iter();
         reasons.extend(met.filter_map(|met| {
             Some(Holds {
@@ -1780,7 +1782,7 @@ pub(crate) fn met(
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
     let callees: Vec<_> = calls
         .iter()
-        .map(|call| (call, judge::callee(&call.named, filled_by)))
+        .map(|call| (call, judge::callee(&call.sent.callee, filled_by)))
         .collect();
     let needed: Vec<ProgramId> = needs
         .iter()
@@ -1796,7 +1798,7 @@ pub(crate) fn met(
     let mut called = called.iter();
     let mut found = Vec::new();
     for (call, callee) in callees {
-        let stops = judge::stops(&call.named, needs.as_ref(), lacks_one);
+        let stops = call.sent.stops(needs.as_ref(), lacks_one);
         let callee = match callee {
             Ok(callee) => callee,
             Err(why) => {
@@ -1832,30 +1834,26 @@ pub(crate) fn comes_after(codes: &Codes<'_>, code: crate::BlobId) -> Result<Vec<
         return Ok(Vec::new());
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
-    let mut called: BTreeMap<ProgramId, Vec<(bool, &Call)>> = BTreeMap::new();
-    for call in calls {
-        if let Ok(callee) = judge::callee(&call.named, filled_by) {
-            let stops = judge::stops(&call.named, needs.as_ref(), false);
-            called.entry(callee).or_default().push((stops, call));
-        }
-    }
-    let names = called.keys().cloned().collect();
+    let called = calls.iter().filter_map(|call| {
+        let callee = judge::callee(&call.sent.callee, filled_by).ok()?;
+        Some((callee, (call.sent.stops(needs.as_ref(), false), call)))
+    });
+    let called: Vec<_> = called.collect();
+    let names = called.iter().map(|(callee, _)| callee.clone()).collect();
     let standing = programs_contract::standing(ctx, names, ctx.env().height)?;
     let waiting = called.into_iter().zip(standing);
     let waiting = waiting.filter(|(_, standing)| !standing.waits.is_empty());
-    let mut after = Vec::new();
-    for ((callee, calls), standing) in waiting {
+    let mut after = BTreeSet::new();
+    for ((callee, (stops, call)), standing) in waiting {
         let runs = standing.program.as_ref();
         let code = runs.map(|entry| entry.code);
-        let fits_only_later = calls.into_iter().any(|(stops, call)| {
-            let judged = stops | runs.is_some();
-            judged && codes.meets(call, &callee, code).is_some()
-        });
+        let judged = stops | runs.is_some();
+        let fits_only_later = judged && codes.meets(call, &callee, code).is_some();
         if fits_only_later {
-            after.push(runs.map_or(callee, |entry| entry.program.clone()));
+            after.insert(runs.map_or(callee, |entry| entry.program.clone()));
         }
     }
-    Ok(after)
+    Ok(after.into_iter().collect())
 }
 
 fn set_of(
@@ -1941,7 +1939,7 @@ fn apply(
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let expected = Some(reviewed_over.unwrap_or(over));
     let after = match &arrived.released.what {
-        What::Program { code, .. } => comes_after(codes, code.blob)?,
+        What::Program { code, .. } | What::View { code, .. } => comes_after(codes, code.blob)?,
         _ => Vec::new(),
     };
     let scheduled = programs_contract::Op::ScheduleAfter {

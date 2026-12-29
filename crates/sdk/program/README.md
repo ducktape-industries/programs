@@ -127,8 +127,15 @@ against (its own contract is held to say what it answers, and to link no contrac
 leaves out), packed as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
 `Callee::Program` by name. Each role whose trait it links and does not implement itself is there too, with an
-interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits"). What of that a code cannot run without is its `Program::REQUIRES`, packed
-as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
+interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits").
+Whom the view packed into the code asks stands apart, in its `ducktape.asks`
+section (`asks::SECTION`), the same `Calls`, of those the program does not call by their contract. Each way a view has to
+ask a program leaves a mark in its code (`asks`) that the linker drops with the code that asks, so what is
+left is what that view can send: pack reads it, and nobody lists it. Each is named with the part of its
+interface that is asked (`schema::part`): the queries, the replies that answer them, and all its own ops where
+the view sends any, but none of the traits it implements. So a view is held to a newer program by what it asks of it and by nothing else that
+program grew. A program only a view asks may run nowhere: a view draws without it. What of its calls a code
+cannot run without is its `Program::REQUIRES`, packed as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
 what it reaches through a role, whichever program fills it, and by id only a program it calls by
 that id. The same section states the roles the program itself fills (`Stated::fills`): those of
 `Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks and each role whose trait
@@ -137,7 +144,7 @@ that id. The same section states the roles the program itself fills (`Stated::fi
 every linked network (`Stated::every_link`, from the entry's `every_link`), which crosspond opens with
 no port. A protocol role is stated there alone, and a `FILLS` that names one does not compile. A reader built before a kind of statement
 passes over it. `schema::judge` lets code go live beside an absent callee it does not need
-(`stops`), and says of one that does not meet it whether that callee has to come first (`Unmet`: it runs nowhere, or runs an
+(`Call::stops`), and says of one that does not meet it whether that callee has to come first (`Unmet`: it runs nowhere, or runs an
 interface the one built against `grew` from) or is the newer of the two. Each finding is a `Reason`:
 `says`, what a person has to know, by the name the reader gives the callee, and `shows`, what the two
 interfaces differ in. Of two codes of one app `no_way_back` says why the older one could not run again

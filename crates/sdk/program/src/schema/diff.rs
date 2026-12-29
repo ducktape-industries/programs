@@ -2,11 +2,10 @@
 //! old did, what a sender writes that its receiver reads otherwise, what a caller built against one
 //! meets in the other, request by request (`met`), and whether variants agree.
 
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::{fmt, slice};
+use std::{fmt, mem};
 
-use super::{Roots, TRAITS, is_by_trait, returned, roots, without_traits};
+use super::{Roots, TRAITS, is_by_trait, returned, roots};
 use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
@@ -107,11 +106,36 @@ pub fn kept(
     Ok(rows.found)
 }
 
-pub fn grew(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Result<bool, &'static str> {
-    let found = spoken(&without_traits(old), &without_traits(new))?;
-    Ok(found
-        .iter()
-        .all(|difference| difference.change != Change::Breaking))
+/// Whether `new` grew from `old` in what `asked` says of them, one interface or a part of it: whatever
+/// else either reads or answers with is no part of the question.
+pub fn grew(
+    old: &BorshSchemaContainer,
+    new: &BorshSchemaContainer,
+    asked: &BorshSchemaContainer,
+) -> Result<bool, &'static str> {
+    let (was, is, of) = (named(old)?, named(new)?, named(asked)?);
+    let mut walk = Walk::over(old, new);
+    walk.asked = true;
+    walk.only(&At::Named("op"), (was.op, is.op), (asked, of.op))?;
+    walk.only(
+        &At::Named("query"),
+        (was.query, is.query),
+        (asked, of.query),
+    )?;
+    walk.asked = false;
+    walk.answers = Answers::Kinds;
+    walk.only(
+        &At::Named("reply"),
+        (was.reply, is.reply),
+        (asked, of.reply),
+    )?;
+    walk.answers = Answers::Inside;
+    let returns = (returning(old, &was), returning(new, &is));
+    for (_, op, _) in variants(asked, of.op).map_or(&[][..], |(_, ops)| ops) {
+        walk.returned(op, &returns, &is);
+    }
+    let breaks = |difference: &Difference| difference.change == Change::Breaking;
+    Ok(!walk.found.iter().any(breaks))
 }
 
 fn spoken(
@@ -121,8 +145,8 @@ fn spoken(
     let (was, is) = (named(old)?, named(new)?);
     let mut walk = Walk::over(old, new);
     walk.asked = true;
-    walk.types("op", was.op, is.op);
-    walk.types("query", was.query, is.query);
+    walk.types(&At::Named("op"), was.op, is.op);
+    walk.types(&At::Named("query"), was.query, is.query);
     walk.asked = false;
     walk.answers(&was, &is);
     Ok(walk.found)
@@ -130,7 +154,7 @@ fn spoken(
 
 pub fn protocol(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<Difference> {
     let mut walk = Walk::over(old, new);
-    walk.types("record", old.declaration(), new.declaration());
+    walk.types(&At::Named("record"), old.declaration(), new.declaration());
     walk.found
 }
 
@@ -145,7 +169,11 @@ pub fn delivered(hands: &BorshSchemaContainer, takes: &BorshSchemaContainer) -> 
         answers: Answers::Inside,
         ..Walk::over(old, new)
     };
-    walk.types("delivered", old.declaration(), new.declaration());
+    walk.types(
+        &At::Named("delivered"),
+        old.declaration(),
+        new.declaration(),
+    );
     walk.found
 }
 
@@ -172,8 +200,8 @@ pub fn sent(
 ) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(view)?, named(live)?);
     let mut walk = Walk::sends(view, live);
-    walk.types("op", was.op, is.op);
-    walk.types("query", was.query, is.query);
+    walk.types(&At::Named("op"), was.op, is.op);
+    walk.types(&At::Named("query"), was.query, is.query);
     Ok(walk.found)
 }
 
@@ -186,42 +214,31 @@ pub fn met(
     routes: &Routes,
 ) -> Result<Vec<(Request, Difference)>, &'static str> {
     let (was, is) = (named(view)?, named(runs)?);
-    let sent = |at: &str, request: &Variant, live: &[Variant]| {
-        let mut walk = Walk::sends(view, runs);
-        let read_as = live.iter().find(|(tag, _, _)| *tag == request.0);
-        let read_as = read_as.map(slice::from_ref).unwrap_or_default();
-        walk.variants(at, slice::from_ref(request), read_as);
-        walk.unread().next()
-    };
+    let (mut sends, mut reads) = (Walk::sends(view, runs), Walk::reads(view, runs));
     let mut met = Vec::new();
     let (ops, live) = both(view, was.op, runs, is.op)?;
     let returns = (returning(view, &was), returning(runs, &is));
     for op in ops {
-        let answered = || {
-            let mut walk = Walk::reads(view, runs);
-            walk.returned(&op.1, &returns, &is);
-            walk.unread().next()
-        };
-        let first = sent("op", op, live).or_else(answered);
+        let first = sends
+            .first_unread(|walk| walk.request("op", op, live))
+            .or_else(|| reads.first_unread(|walk| walk.returned(&op.1, &returns, &is)));
         met.extend(first.map(|difference| (Request::Op(op.1.clone()), difference)));
     }
     let (queries, live) = both(view, was.query, runs, is.query)?;
     let (known, written) = both(view, was.reply, runs, is.reply)?;
-    let answered_by = |replies: &[Variant]| {
-        let mut walk = Walk::reads(view, runs);
-        walk.variants("reply", known, replies);
-        walk.unread().next()
+    let mut answered_by = |by: Option<&BTreeSet<String>>| {
+        let answers = |(_, reply, _): &&Variant| by.is_none_or(|by| by.contains(reply));
+        let replies = written.iter().filter(answers).collect();
+        reads.first_unread(|walk| walk.variants(&At::Named("reply"), every(known), replies))
     };
-    let by_any = OnceCell::new();
+    let mut by_any = None;
     for query in queries {
-        let answered = || match routes.get(&query.1) {
-            Some(by) => {
-                let replies = written.iter().filter(|(_, reply, _)| by.contains(reply));
-                answered_by(&replies.cloned().collect::<Vec<_>>())
-            }
-            None => by_any.get_or_init(|| answered_by(written)).clone(),
-        };
-        let first = sent("query", query, live).or_else(answered);
+        let first = sends
+            .first_unread(|walk| walk.request("query", query, live))
+            .or_else(|| match routes.get(&query.1) {
+                Some(by) => answered_by(Some(by)),
+                None => by_any.get_or_insert_with(|| answered_by(None)).clone(),
+            });
         met.extend(first.map(|difference| (Request::Query(query.1.clone()), difference)));
     }
     Ok(met)
@@ -243,11 +260,8 @@ pub fn agrees(
         ours.get_definition(ours_enum),
         theirs.get_definition(theirs_enum),
     ) else {
-        walk.note(
-            ours_enum,
-            Change::Breaking,
-            format!("{theirs_enum} is declared nowhere"),
-        );
+        let what = format!("{theirs_enum} is declared nowhere");
+        walk.note(&At::Named(ours_enum), Change::Breaking, what);
         return walk.found;
     };
     let (
@@ -264,16 +278,17 @@ pub fn agrees(
     ) = (ours_definition, theirs_definition)
     else {
         let what = format!("{ours_enum} and {theirs_enum} are not both enums");
-        walk.note(ours_enum, Change::Breaking, what);
+        walk.note(&At::Named(ours_enum), Change::Breaking, what);
         return walk.found;
     };
     if ours_width != theirs_width {
         let what = format!("its tag is {ours_width} bytes here, {theirs_width} there");
-        walk.note(ours_enum, Change::Breaking, what);
+        walk.note(&At::Named(ours_enum), Change::Breaking, what);
         return walk.found;
     }
     for name in variants {
-        let at = format!("{ours_enum}::{name}");
+        let ours_enum_at = At::Named(ours_enum);
+        let at = At::Variant(&ours_enum_at, name);
         let Some((tag, _, ours_type)) =
             ours_variants.iter().find(|(_, of, _)| of.as_str() == *name)
         else {
@@ -357,6 +372,26 @@ fn both<'s>(
     }
 }
 
+// Where in an interface a type stands, put in words only where something differs.
+#[derive(Clone, Copy)]
+enum At<'p> {
+    Named(&'p str),
+    Variant(&'p At<'p>, &'p str),
+    Field(&'p At<'p>, Label<'p>),
+    Each(&'p At<'p>),
+}
+
+impl fmt::Display for At<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            At::Named(name) => f.write_str(name),
+            At::Variant(of, name) => write!(f, "{of}::{name}"),
+            At::Field(of, field) => write!(f, "{of}.{field}"),
+            At::Each(of) => write!(f, "{of}[]"),
+        }
+    }
+}
+
 struct Walk<'s> {
     old: &'s BorshSchemaContainer,
     new: &'s BorshSchemaContainer,
@@ -366,7 +401,9 @@ struct Walk<'s> {
     reading: bool,
     within: Within,
     answers: Answers,
-    seen: BTreeSet<(Declaration, Declaration, Within, Answers)>,
+    seen: BTreeSet<Pair<'s>>,
+    // What earlier parts walked whole and said nothing of, so no later part walks it again (`part`).
+    clean: BTreeSet<Pair<'s>>,
     found: Vec<Difference>,
 }
 
@@ -382,6 +419,7 @@ impl<'s> Walk<'s> {
             within: Within::Closed,
             answers: Answers::No,
             seen: BTreeSet::new(),
+            clean: BTreeSet::new(),
             found: Vec::new(),
         }
     }
@@ -400,36 +438,79 @@ impl<'s> Walk<'s> {
         }
     }
 
-    // What the receiver of these bytes cannot take: a request it has only grown past reads the same.
-    fn unread(self) -> impl Iterator<Item = Difference> {
+    // Walks one part of an interface, a request or a table, and answers what of it `is_told`.
+    fn part(
+        &mut self,
+        walked: impl FnOnce(&mut Self),
+        is_told: impl Fn(&Difference) -> bool,
+    ) -> Vec<Difference> {
+        let before = mem::take(&mut self.found);
+        walked(self);
+        let mut told = mem::replace(&mut self.found, before);
+        told.retain(is_told);
+        let seen = mem::take(&mut self.seen);
+        if told.is_empty() {
+            self.clean.extend(seen);
+        }
+        told
+    }
+
+    // The first thing the receiver of these bytes cannot take: a request it has only grown past reads
+    // the same.
+    fn first_unread(&mut self, walked: impl FnOnce(&mut Self)) -> Option<Difference> {
         let sending = self.sending;
-        self.found
-            .into_iter()
-            .filter(move |found| match found.change {
-                Change::Unanswered | Change::Outgrown | Change::Breaking => true,
-                Change::Appended => !sending,
-                Change::Grown | Change::Retired => false,
-            })
+        let unread = self.part(walked, |found| match found.change {
+            Change::Unanswered | Change::Outgrown | Change::Breaking => true,
+            Change::Appended => !sending,
+            Change::Grown | Change::Retired => false,
+        });
+        unread.into_iter().next()
+    }
+
+    // The variants of one enum in both interfaces that the enum of `asked` has.
+    fn only(
+        &mut self,
+        at: &At<'_>,
+        (was, is): (&str, &str),
+        (asked, of): (&BorshSchemaContainer, &str),
+    ) -> Result<(), &'static str> {
+        let (old, new) = both(self.old, was, self.new, is)?;
+        let asked = variants(asked, of).map_or(&[][..], |(_, asked)| asked);
+        let is_asked = |(tag, _, _): &&Variant| asked.iter().any(|(asked, _, _)| asked == tag);
+        // Which tags are taken is the whole enum's to say, whatever of it is asked.
+        let (mut old, mut new) = (every(old), every(new));
+        let lasts = (last(&old), last(&new));
+        old.retain(is_asked);
+        new.retain(is_asked);
+        self.variants_beside(at, (old, new), lasts);
+        Ok(())
+    }
+
+    fn request(&mut self, kind: &str, request: &'s Variant, live: &'s [Variant]) {
+        let read_as = live.iter().find(|(tag, _, _)| *tag == request.0);
+        self.variants(
+            &At::Named(kind),
+            vec![request],
+            read_as.into_iter().collect(),
+        );
     }
 }
 
-impl Walk<'_> {
-    fn note(&mut self, at: &str, change: Change, what: String) {
+impl<'s> Walk<'s> {
+    fn note(&mut self, at: &At<'_>, change: Change, what: String) {
         self.found.push(Difference {
-            at: at.to_owned(),
+            at: at.to_string(),
             change,
             what,
         });
     }
 
-    fn types(&mut self, at: &str, was: &str, is: &str) {
+    fn types(&mut self, at: &At<'_>, was: &'s str, is: &'s str) {
         if let (Some(was), Some(is)) = (open::held(was), open::held(is)) {
             return self.inside(Within::OpenEnd, |walk| walk.types(at, was, is));
         }
-        if !self
-            .seen
-            .insert((was.to_owned(), is.to_owned(), self.within, self.answers))
-        {
+        let pair = (was, is, self.within, self.answers);
+        if self.clean.contains(&pair) || !self.seen.insert(pair) {
             return;
         }
         let (old, new) = (self.old, self.new);
@@ -446,7 +527,12 @@ impl Walk<'_> {
         self.within = around;
     }
 
-    fn definitions(&mut self, at: &str, was: (&str, &Definition), is: (&str, &Definition)) {
+    fn definitions(
+        &mut self,
+        at: &At<'_>,
+        was: (&'s str, &'s Definition),
+        is: (&'s str, &'s Definition),
+    ) {
         let ((old_name, old), (new_name, new)) = (was, is);
         let differs = || {
             format!(
@@ -479,7 +565,7 @@ impl Walk<'_> {
                 } else {
                     let within = self.within.unless_last(false);
                     self.inside(within, |walk| {
-                        walk.types(&format!("{at}[]"), old_elements, new_elements);
+                        walk.types(&At::Each(at), old_elements, new_elements);
                     });
                 }
             }
@@ -507,36 +593,36 @@ impl Walk<'_> {
                 } else if old_name == TRAITS && new_name == TRAITS {
                     self.traits(at, old_variants, new_variants);
                 } else {
-                    self.variants(at, old_variants, new_variants);
+                    self.variants(at, every(old_variants), every(new_variants));
                 }
             }
             _ => self.note(at, Change::Breaking, differs()),
         }
     }
 
-    fn answers(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
+    fn answers(&mut self, was: &Roots<'s>, is: &Roots<'s>) {
         self.answers = Answers::Kinds;
-        self.types("reply", was.reply, is.reply);
+        self.types(&At::Named("reply"), was.reply, is.reply);
         self.answers = Answers::Inside;
         self.returns(was, is);
         self.answers = Answers::No;
     }
 
-    fn fields(&mut self, at: &str, old: Vec<Field<'_>>, new: Vec<Field<'_>>) {
+    fn fields(&mut self, at: &At<'_>, old: Vec<Field<'s>>, new: Vec<Field<'s>>) {
         let pairs = old.iter().zip(&new).enumerate();
         for (index, ((old_name, old_type), (new_name, new_type))) in pairs {
-            let (was, is) = (label(index, *old_name), label(index, *new_name));
+            let (was, is) = (Label(index, *old_name), Label(index, *new_name));
             if was != is {
                 let what = format!("field {index} was {was}, is {is}");
                 self.note(at, Change::Breaking, what);
             }
             let last = index + 1 == old.len().max(new.len());
             self.inside(self.within.unless_last(last), |walk| {
-                walk.types(&format!("{at}.{is}"), old_type, new_type);
+                walk.types(&At::Field(at, is), old_type, new_type);
             });
         }
         for (index, (name, of)) in new.iter().enumerate().skip(old.len()) {
-            let field = label(index, *name);
+            let field = Label(index, *name);
             let (change, what) = match (self.within, open::later(of)) {
                 (Within::OpenEnd, Some(_)) => (
                     Change::Grown,
@@ -559,21 +645,29 @@ impl Walk<'_> {
             if self.reading & read_as_its_default {
                 continue;
             }
-            let what = format!("field {} is gone", label(index, *name));
+            let what = format!("field {} is gone", Label(index, *name));
             self.note(at, Change::Breaking, what);
         }
     }
 
-    fn variants(&mut self, at: &str, old: &[Variant], new: &[Variant]) {
-        let old_last = last(old);
-        let new_last = last(new);
+    fn variants(&mut self, at: &At<'_>, old: Vec<&'s Variant>, new: Vec<&'s Variant>) {
+        let lasts = (last(&old), last(&new));
+        self.variants_beside(at, (old, new), lasts);
+    }
+
+    fn variants_beside(
+        &mut self,
+        at: &At<'_>,
+        (old, new): (Vec<&'s Variant>, Vec<&'s Variant>),
+        (old_last, new_last): (Option<i64>, Option<i64>),
+    ) {
         let kept_whole = matches!(self.within, Within::Open | Within::OpenEnd);
-        let passed_over = kept_whole || old.iter().any(names_the_rest);
+        let passed_over = kept_whole || old.iter().any(|variant| names_the_rest(variant));
         let answers = self.answers;
         if answers == Answers::Kinds {
             self.answers = Answers::Inside;
         }
-        for (old_tag, old_name, old_type) in old {
+        for (old_tag, old_name, old_type) in &old {
             let kept = new.iter().find(|(new_tag, _, _)| new_tag == old_tag);
             let Some((_, new_name, new_type)) = kept else {
                 if self.reading {
@@ -617,7 +711,7 @@ impl Walk<'_> {
                 let what = format!("variant {old_tag} was {old_name}, is {new_name}");
                 self.note(at, Change::Breaking, what);
             }
-            self.types(&format!("{at}::{new_name}"), old_type, new_type);
+            self.types(&At::Variant(at, new_name), old_type, new_type);
         }
         for variant in new {
             let (tag, name, _) = variant;
@@ -671,7 +765,7 @@ impl Walk<'_> {
     }
 
     // Each trait's tag is its name's, so which one comes last says nothing.
-    fn traits(&mut self, at: &str, old: &[Variant], new: &[Variant]) {
+    fn traits(&mut self, at: &At<'_>, old: &[Variant], new: &[Variant]) {
         let missing = |one: &[Variant], other: &[Variant]| {
             let named = |name: &str| other.iter().any(|(_, held, _)| held == name);
             let names = one.iter().map(|(_, name, _)| name.clone());
@@ -687,7 +781,7 @@ impl Walk<'_> {
         }
     }
 
-    fn returns(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
+    fn returns(&mut self, was: &Roots<'s>, is: &Roots<'s>) {
         let returns = (returning(self.old, was), returning(self.new, is));
         let (old, new) = &returns;
         let gone = old.keys().filter(|op| !new.contains_key(*op));
@@ -696,14 +790,16 @@ impl Walk<'_> {
         }
     }
 
-    fn returned(&mut self, op: &str, (old, new): &(Returns<'_>, Returns<'_>), is: &Roots<'_>) {
+    fn returned(&mut self, op: &str, (old, new): &(Returns<'s>, Returns<'s>), is: &Roots<'s>) {
         match (old.get(op), new.get(op)) {
             (None, None) => {}
             (None, Some(_)) if self.reading => {}
-            (Some(was), Some(is)) => self.types(&format!("returns::{op}"), was, is),
+            (Some(was), Some(is)) => {
+                self.types(&At::Variant(&At::Named("returns"), op), was, is);
+            }
             (None, Some(of)) => {
                 let what = format!("op {op} now says it returns {of}");
-                self.note("returns", Change::Appended, what);
+                self.note(&At::Named("returns"), Change::Appended, what);
             }
             (Some(of), None) => {
                 let live = variants(self.new, is.op)
@@ -711,11 +807,11 @@ impl Walk<'_> {
                 match live {
                     true => {
                         let what = format!("op {op} no longer says it returns {of}");
-                        self.note("returns", Change::Breaking, what);
+                        self.note(&At::Named("returns"), Change::Breaking, what);
                     }
                     false => {
                         let what = format!("op {op} is gone, and what it returned with it");
-                        self.note("returns", Change::Retired, what);
+                        self.note(&At::Named("returns"), Change::Retired, what);
                     }
                 }
             }
@@ -731,8 +827,8 @@ fn returning<'s>(schema: &'s BorshSchemaContainer, of: &Roots<'s>) -> Returns<'s
     returns.unwrap_or_default().into_iter().collect()
 }
 
-impl Walk<'_> {
-    fn tables(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
+impl<'s> Walk<'s> {
+    fn tables(&mut self, was: &Roots<'s>, is: &Roots<'s>) {
         let (old, new) = (self.old, self.new);
         let Some(old_tables) = was.tables.and_then(|tables| returned(old, tables)) else {
             return;
@@ -744,13 +840,15 @@ impl Walk<'_> {
         for (name, of) in &old_tables {
             match new_tables.iter().find(|(table, _)| table == name) {
                 Some((_, now)) => {
-                    self.seen.clear();
-                    self.rows(&format!("tables::{name}"), of, now);
+                    let at = At::Named("tables");
+                    let told =
+                        self.part(|walk| walk.rows(&At::Variant(&at, name), of, now), |_| true);
+                    self.found.extend(told);
                 }
                 None => {
                     let what =
                         format!("table {name} is no longer declared, so nothing reads its rows");
-                    self.note("tables", Change::Retired, what);
+                    self.note(&At::Named("tables"), Change::Retired, what);
                 }
             }
         }
@@ -760,11 +858,11 @@ impl Walk<'_> {
                 continue;
             }
             let what = format!("table {name} of {of} declared");
-            self.note("tables", Change::Appended, what);
+            self.note(&At::Named("tables"), Change::Appended, what);
         }
     }
 
-    fn rows(&mut self, at: &str, was: &str, is: &str) {
+    fn rows(&mut self, at: &At<'_>, was: &'s str, is: &'s str) {
         let (old, new) = (self.old, self.new);
         let wrapped = longer_row(old, was);
         let was = wrapped.unwrap_or(was);
@@ -784,7 +882,7 @@ impl Walk<'_> {
         for (index, (name, _)) in a.iter().enumerate().skip(b.len()) {
             let what = format!(
                 "field {} is left unread: the table reads a longer row",
-                label(index, *name)
+                Label(index, *name)
             );
             self.note(at, Change::Retired, what);
         }
@@ -809,17 +907,31 @@ fn names_the_rest((tag, name, _): &Variant) -> bool {
     open::other(*tag, name)
 }
 
-fn last(variants: &[Variant]) -> Option<i64> {
-    let of_its_own = |variant: &&Variant| !names_the_rest(variant) && !is_by_trait(variant);
+fn last(variants: &[&Variant]) -> Option<i64> {
+    let of_its_own = |variant: &&&Variant| !names_the_rest(variant) && !is_by_trait(variant);
     let named = variants.iter().filter(of_its_own);
     named.map(|(tag, _, _)| *tag).max()
 }
 
 type Field<'d> = (Option<&'d str>, &'d Declaration);
 type Variant = (i64, String, Declaration);
+type Pair<'s> = (&'s str, &'s str, Within, Answers);
 
-fn label(index: usize, name: Option<&str>) -> String {
-    name.map_or_else(|| index.to_string(), str::to_owned)
+// A field by its name, or by its place where it has none.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Label<'p>(usize, Option<&'p str>);
+
+impl fmt::Display for Label<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.1 {
+            Some(name) => f.write_str(name),
+            None => write!(f, "{}", self.0),
+        }
+    }
+}
+
+fn every(variants: &[Variant]) -> Vec<&Variant> {
+    variants.iter().collect()
 }
 
 fn unnamed(elements: &[Declaration]) -> Vec<Field<'_>> {

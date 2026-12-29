@@ -105,10 +105,7 @@ struct Draft {
 /// Why the post will never be a message, once that is settled.
 async fn fate(host: Host, draft: Draft) -> Result<Option<&'static str>, Error> {
     let forms = match draft.reply {
-        Some(heard) => {
-            let now = working_view::reply_forming(&host, draft.conversation).await?;
-            now.is_some_and(|now| now <= heard)
-        }
+        Some(heard) => !working_view::is_settled(&host, draft.conversation, heard).await?,
         None => false,
     };
     let call = harness_contract::ask::Call {

@@ -182,6 +182,8 @@ pub trait Program {
 pub trait Ask: Into<<Self::Program as Interface>::Query> {
     type Program: Interface;
     type Reply;
+    /// The query by its name and the replies that answer it, as the program's `ANSWERS` routes it.
+    const ROUTE: &'static str;
     /// The answer, out of the program's reply; `None` when it answers
     /// another question.
     fn answer(reply: <Self::Program as Interface>::Reply) -> Option<Self::Reply>;
@@ -200,7 +202,7 @@ pub trait Interface {
     type Reply: BorshSerialize + BorshDeserialize;
     // The role a caller reaches it by, one a founding fills; `None` for a program called by its name,
     // and for one whose role a founding leaves empty: a call to a role no program fills is judged
-    // against no code, and holds a release that lacks a program it needs (`schema::judge::stops`).
+    // against no code, and holds a release that lacks a program it needs (`schema::judge::Call::stops`).
     const ROLE: Option<&'static str> = None;
     // What its ops return, as the program's own `Tools::returns`.
     const RETURNS: &'static [crate::schema::Return] = &[];

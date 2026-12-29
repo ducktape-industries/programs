@@ -68,6 +68,14 @@ fn an_answer_read_at_another_block_says_the_same() {
 }
 
 #[test]
+fn a_query_asked_alone_knows_the_route_its_program_says_of_it() {
+    let routes = str::from_utf8(answers::routes::<Inbox>()).unwrap();
+    let asked = [ask::Total::ROUTE, ask::Unread::ROUTE, ask::Last::ROUTE];
+    assert_eq!(asked, ["Total Count", "Unread Count", "Last Latest"]);
+    assert!(routes.starts_with(&asked.join("\n")));
+}
+
+#[test]
 fn the_dispatch_that_owns_the_section_also_owns_the_wire() {
     const LEN: usize = answers::routes::<Inbox>().len();
     const SECTION: [u8; LEN] = answers::section::<Inbox, LEN>();

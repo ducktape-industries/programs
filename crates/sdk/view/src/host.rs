@@ -75,6 +75,16 @@ pub fn unanswered(failed: &Error) -> bool {
     later || unheard(failed)
 }
 
+/// What a program answered, `None` where the one that runs is from before the question.
+pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
+    let answers_none = [::error::code::INVALID_INPUT, ::error::code::UNSUPPORTED];
+    match answer {
+        Ok(answer) => Ok(Some(answer)),
+        Err(refused) if answers_none.contains(&refused.code.as_str()) => Ok(None),
+        Err(refused) => Err(refused),
+    }
+}
+
 /// Whether a send that failed so may have left this device: nobody can say it did not.
 pub(crate) fn may_have_left(failed: &Error) -> bool {
     use methods::refusal;
@@ -460,6 +470,7 @@ impl Host {
         &self,
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
+        D::leave_mark();
         self.ask_alike::<D>(request, Alike::ToTheByte)
     }
     #[track_caller]
@@ -520,7 +531,27 @@ impl Host {
     /// reply that answers it, or refused as an unexpected reply when the
     /// program answered another question.
     /// `host.query(identity_contract::ask::List { page })` is a page of accounts.
+    ///
+    /// The view's code says that it asks this (`program::asks`), and a network that takes updates by
+    /// itself brings no view whose question the program there cannot read before that program's own
+    /// update: a question the view does without is [`Self::query_where_known`]'s.
     pub fn query<A: program::Ask + 'static>(
+        &self,
+        ask: A,
+    ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
+        program::asks::query::<A>();
+        self.query_unmarked(ask)
+    }
+    /// [`Self::query`] of a question the view does without where the program that runs is from before
+    /// it: `None` there. The view's code does not say that it asks it, so no update waits for it.
+    pub fn query_where_known<A: program::Ask + 'static>(
+        &self,
+        ask: A,
+    ) -> impl Future<Output = Result<Option<A::Reply>, Error>> + 'static + use<A> {
+        let answer = self.query_unmarked(ask);
+        async move { known(answer.await) }
+    }
+    fn query_unmarked<A: program::Ask + 'static>(
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
@@ -540,13 +571,35 @@ impl Host {
     pub fn query_all_by<A>(
         &self,
         limit: u64,
+        ask: impl FnMut(PageRequest) -> A,
+    ) -> impl Future<Output = Result<Vec<<A::Reply as ::store::Page>::Row>, Error>>
+    where
+        A: program::Ask<Reply: ::store::Page> + 'static,
+    {
+        program::asks::query::<A>();
+        self.pages_unmarked(limit, ask)
+    }
+    /// Every page of a question the view does without, as [`Self::query_where_known`] has it.
+    pub fn query_all_where_known<A>(
+        &self,
+        ask: impl FnMut(PageRequest) -> A,
+    ) -> impl Future<Output = Result<Option<Vec<<A::Reply as ::store::Page>::Row>>, Error>>
+    where
+        A: program::Ask<Reply: ::store::Page> + 'static,
+    {
+        let pages = self.pages_unmarked(u64::MAX, ask);
+        async move { known(pages.await) }
+    }
+    fn pages_unmarked<A>(
+        &self,
+        limit: u64,
         mut ask: impl FnMut(PageRequest) -> A,
     ) -> impl Future<Output = Result<Vec<<A::Reply as ::store::Page>::Row>, Error>>
     where
         A: program::Ask<Reply: ::store::Page> + 'static,
     {
         all_pages(move |after| {
-            let reply = self.query(ask(PageRequest::resume(after, limit)));
+            let reply = self.query_unmarked(ask(PageRequest::resume(after, limit)));
             async move { reply.await.map(::store::Page::into_parts) }
         })
     }
@@ -709,10 +762,7 @@ impl Host {
     /// in place of the one left before; `None` takes it back (`op.farewell`). New code in this view's
     /// place takes it over. A host older than it refuses it, and the view then goes without a word.
     pub fn farewell<P: methods::Interface>(&self, op: Option<&P::Op>) {
-        let left = op.map(|op| methods::Call {
-            target: P::NAME.into(),
-            body: methods::encode(op),
-        });
+        let left = op.map(|op| methods::Call::op::<P>(P::NAME, op));
         self.notify::<methods::OpFarewell>(left);
     }
     fn remember<D: Method>(&self, id: u64, request: &D::Request, payload: &[u8]) {

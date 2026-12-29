@@ -124,10 +124,10 @@ fn opened(
 ) -> Result<Vec<Step>, String> {
     let mut steps = Steps::default();
     for room in rooms {
-        steps.add(chat_contract::PROGRAM, &[], |_| open(room))?;
+        steps.add::<chat_contract::Contract>(&[], |_| open(room))?;
         let filed = ducklink::path(chat_contract::PROGRAM, &[room]);
         if let Some(address) = filed.filter(|_| workspace) {
-            steps.add(hierarchy_contract::PROGRAM, &[], |_| at_the_top(&address))?;
+            steps.add::<hierarchy_contract::Contract>(&[], |_| at_the_top(&address))?;
         }
     }
     Ok(steps.0)
@@ -258,19 +258,17 @@ pub fn rewriting(
 ) -> Result<Vec<Step>, String> {
     let mut steps = Steps::default();
     let commit = commit(files, chunks, base)?;
-    steps.add(files_contract::PROGRAM, &[], |_| commit.clone())?;
+    steps.add::<files_contract::Contract>(&[], |_| commit.clone())?;
     for path in unguarded {
         guard(&mut steps, path)?;
-        steps.add(ownership::PROGRAM, &[], |_| relinked(path, policy))?;
+        steps.add::<ownership::Contract>(&[], |_| relinked(path, policy))?;
     }
     Ok(steps.0)
 }
 
 fn guard(steps: &mut Steps, path: &str) -> Result<u32, String> {
-    steps.add(files_contract::PROGRAM, &[], |_| {
-        files_contract::Op::Guard {
-            path: path.to_owned(),
-        }
+    steps.add::<files_contract::Contract>(&[], |_| files_contract::Op::Guard {
+        path: path.to_owned(),
     })
 }
 
@@ -291,43 +289,39 @@ impl Plan {
             let create = |_: &[u64]| identity::Op::CreateAgent {
                 name: member.name.to_owned(),
             };
-            accounts.push(steps.add(identity::PROGRAM, &[], create)?);
+            accounts.push(steps.add::<identity::Contract>(&[], create)?);
         }
         let Some(&chief) = accounts.first() else {
             return Err(say!(pack_names_no_team).to_owned());
         };
         let commit = commit(&self.files, chunks, None)?;
-        steps.add(files_contract::PROGRAM, &[], |_| commit.clone())?;
-        let policy = steps.add(ownership::PROGRAM, &[chief], |of| ownership::Op::Create {
+        steps.add::<files_contract::Contract>(&[], |_| commit.clone())?;
+        let policy = steps.add::<ownership::Contract>(&[chief], |of| ownership::Op::Create {
             name: POLICY.to_owned(),
             write: Writers::Listed(vec![Party::Account(of[0])]),
         })?;
         for (path, _) in &self.files {
             guard(&mut steps, path)?;
-            steps.add(ownership::PROGRAM, &[policy], |of| relinked(path, of[0]))?;
+            steps.add::<ownership::Contract>(&[policy], |of| relinked(path, of[0]))?;
         }
         for (member, account) in ONBOARDING.members.iter().zip(&accounts) {
-            steps.add(identity::PROGRAM, &[*account], |of| {
-                identity::Op::SetScript {
-                    account: of[0],
-                    script: Some(identity::Script {
-                        calls: harness_contract::PROGRAM.to_owned(),
-                        config: configuration_path(member.name),
-                    }),
-                }
+            steps.add::<identity::Contract>(&[*account], |of| identity::Op::SetScript {
+                account: of[0],
+                script: Some(identity::Script {
+                    calls: harness_contract::PROGRAM.to_owned(),
+                    config: configuration_path(member.name),
+                }),
             })?;
         }
         let mut pictures = pictures.into_iter();
         for (member, account) in ONBOARDING.members.iter().zip(&accounts) {
             wears(&mut steps, &member.face, *account, &mut pictures)?;
         }
-        steps.add(halo::PROGRAM, &[chief], lent_to_a_team_that_manages_itself)?;
+        steps.add::<halo::Contract>(&[chief], lent_to_a_team_that_manages_itself)?;
         for account in accounts.iter().rev() {
-            steps.add(identity::PROGRAM, &[*account, chief], |of| {
-                identity::Op::SetManager {
-                    account: of[0],
-                    manager: of[1],
-                }
+            steps.add::<identity::Contract>(&[*account, chief], |of| identity::Op::SetManager {
+                account: of[0],
+                manager: of[1],
             })?;
         }
         steps.0.extend(self.rooms.iter().cloned());
@@ -342,15 +336,13 @@ fn wears(
     pictures: &mut impl Iterator<Item = BlobId>,
 ) -> Result<(), String> {
     let avatar = pictures.next().ok_or_else(fewer_blobs)?;
-    steps.add(identity::PROGRAM, &[account], |of| {
-        identity::Op::SetAvatar {
-            account: of[0],
-            avatar: Some(avatar),
-        }
+    steps.add::<identity::Contract>(&[account], |of| identity::Op::SetAvatar {
+        account: of[0],
+        avatar: Some(avatar),
     })?;
     for (look, _) in face.looks {
         let picture = pictures.next().ok_or_else(fewer_blobs)?;
-        steps.add(identity::PROGRAM, &[account], |of| identity::Op::SetLook {
+        steps.add::<identity::Contract>(&[account], |of| identity::Op::SetLook {
             account: of[0],
             look: *look,
             picture: Some(picture),

@@ -6,16 +6,17 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ::program::requires::{self, Stated};
-use ::program::schema::{CALLS_SECTION, Callee, SECTION as SCHEMA_SECTION, judge};
-use ::program::{BlobId, ProgramId, QueryCtx, answers, section, since};
+use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
+use ::program::{BlobId, ProgramId, QueryCtx, answers, asks, section, since};
 
 const RELEASED: &str = "the released code";
 
 /// The sections in which code says what a judging asks of it.
-const SAYS: [&str; 5] = [
+const SAYS: [&str; 6] = [
     SCHEMA_SECTION,
     answers::SECTION,
     CALLS_SECTION,
+    asks::SECTION,
     requires::SECTION,
     since::SECTION,
 ];
@@ -26,16 +27,23 @@ pub(crate) struct Codes<'c> {
     pub(crate) ctx: &'c QueryCtx,
     says: Said<BlobId, Result<BTreeMap<&'static str, Vec<u8>>, String>>,
     calls: Said<BlobId, Result<Vec<Call>, String>>,
+    interfaces: RefCell<Vec<Rc<Interface>>>,
     runs: Said<(ProgramId, BlobId), judge::Runs>,
     breaks: Said<(BlobId, BlobId), Option<judge::Reason>>,
 }
 
-/// Whom a code calls, the interface of it that code was built against, and how it met each code that
-/// one may run.
+/// Whom a code calls or its view asks, and the interface of it that code was built against.
 pub(crate) struct Call {
-    pub(crate) named: Callee,
-    built_against: Vec<u8>,
-    met: Said<BlobId, Option<judge::Unmet>>,
+    pub(crate) sent: judge::Call,
+    built_against: Rc<Interface>,
+}
+
+/// An interface codes were built against, and how it met each code its program may run. The codes one
+/// commit made name each program's by the same bytes, however many of them call it.
+struct Interface {
+    bytes: Vec<u8>,
+    read: judge::BuiltAgainst,
+    met: Said<(ProgramId, BlobId), Option<judge::Unmet>>,
 }
 
 fn once<K: Ord, V>(said: &Said<K, V>, key: K, say: impl FnOnce() -> V) -> Rc<V> {
@@ -53,6 +61,7 @@ impl<'c> Codes<'c> {
             ctx,
             says: RefCell::default(),
             calls: RefCell::default(),
+            interfaces: RefCell::default(),
             runs: RefCell::default(),
             breaks: RefCell::default(),
         }
@@ -74,16 +83,35 @@ impl<'c> Codes<'c> {
         judge::since(self.section(code, since::SECTION), RELEASED)
     }
 
+    /// Whom `code` calls, and whom its view asks. Code with no interface of its own is a view with no
+    /// program behind it, which calls nobody.
     pub(crate) fn calls(&self, code: BlobId) -> Rc<Result<Vec<Call>, String>> {
         once(&self.calls, code, || {
-            let calls = judge::calls(self.section(code, CALLS_SECTION), RELEASED)?;
-            let calls = calls.into_iter().map(|(named, built_against)| Call {
-                named,
-                built_against,
-                met: RefCell::default(),
+            let mut sent = match self.section(code, SCHEMA_SECTION)? {
+                Some(_) => judge::calls(self.section(code, CALLS_SECTION), RELEASED)?,
+                None => Vec::new(),
+            };
+            sent.extend(judge::asks(self.section(code, asks::SECTION), RELEASED)?);
+            let calls = sent.into_iter().map(|sent| Call {
+                built_against: self.interface(&sent.built_against),
+                sent,
             });
             Ok(calls.collect())
         })
+    }
+
+    fn interface(&self, bytes: &[u8]) -> Rc<Interface> {
+        let mut known = self.interfaces.borrow_mut();
+        if let Some(known) = known.iter().find(|known| is_same(&known.bytes, bytes)) {
+            return known.clone();
+        }
+        let interface = Rc::new(Interface {
+            bytes: bytes.to_vec(),
+            read: judge::BuiltAgainst::read(bytes),
+            met: RefCell::default(),
+        });
+        known.push(interface.clone());
+        interface
     }
 
     /// Why `released` may not take the place of `over` by its own interface.
@@ -102,17 +130,24 @@ impl<'c> Codes<'c> {
         callee: &ProgramId,
         code: Option<BlobId>,
     ) -> Option<judge::Unmet> {
-        let built_against = &call.built_against;
+        let Interface { read, met, .. } = &*call.built_against;
         let Some(code) = code else {
-            return judge::meets(callee, built_against, None);
+            return judge::meets(callee, read, None);
         };
-        let unmet = once(&call.met, code, || {
+        let unmet = once(met, (callee.clone(), code), || {
             let runs = once(&self.runs, (callee.clone(), code), || {
                 let schema = self.section(code, SCHEMA_SECTION);
                 judge::Runs::of(callee, schema, self.section(code, answers::SECTION))
             });
-            judge::meets(callee, built_against, Some(&runs))
+            judge::meets(callee, read, Some(&runs))
         });
         (*unmet).clone()
     }
+}
+
+/// Eight bytes at a step: a judging holds megabytes of interfaces against each other, and the comparison
+/// of two slices, compiled for a program, goes byte by byte.
+fn is_same(one: &[u8], other: &[u8]) -> bool {
+    let ((ones, one_ends), (others, other_ends)) = (one.as_chunks::<8>(), other.as_chunks::<8>());
+    one.len() == other.len() && one_ends == other_ends && ones.iter().eq(others)
 }

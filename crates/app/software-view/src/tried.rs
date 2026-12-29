@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use programs_contract::{PageRequest, Why};
-use schedule_view::known;
 use serde::{Deserialize, Serialize};
 use valset_contract::Outcome;
 use view::prelude::*;
@@ -22,9 +21,10 @@ pub struct Tried {
 /// By the last vote for each app: what that one put through is no failure of it.
 async fn left_out(host: &Host) -> Result<BTreeMap<String, Tried>, Error> {
     let page = PageRequest::first(VOTES);
-    let passed = host.query(valset_contract::ask::AllPassed { page }).await?;
+    let passed = host.query_where_known(valset_contract::ask::AllPassed { page });
+    let passed = passed.await?.map(|passed| passed.items);
     let mut tried = BTreeMap::new();
-    for vote in passed.items.iter().rev() {
+    for vote in passed.iter().flatten().rev() {
         for (motion, outcome) in vote.parts() {
             let refused = match outcome {
                 Outcome::Refused { why, .. } => Some(why.as_str()),
@@ -54,9 +54,10 @@ async fn left_out(host: &Host) -> Result<BTreeMap<String, Tried>, Error> {
 async fn refused(host: &Host) -> Result<Vec<(String, Tried)>, Error> {
     let page = PageRequest::every();
     let unlanded = host
-        .query(programs_contract::ask::Unlanded { page })
+        .query_where_known(programs_contract::ask::Unlanded { page })
         .await?;
-    let refused = unlanded.items.into_iter().rev().filter_map(|unlanded| {
+    let unlanded = unlanded.map(|unlanded| unlanded.items);
+    let refused = unlanded.into_iter().flatten().rev().filter_map(|unlanded| {
         let (app, code) = becomes(&unlanded.change)?;
         let Why::Refused(refusal) = unlanded.why else {
             return None;
@@ -69,8 +70,8 @@ async fn refused(host: &Host) -> Result<Vec<(String, Tried)>, Error> {
 
 /// Of two that tell of one try, programs' has the reason: it is the later, or the last of two as late.
 pub async fn read(host: &Host) -> Result<BTreeMap<String, Tried>, Error> {
-    let left_out = known(left_out(host).await)?.unwrap_or_default();
-    let refused = known(refused(host).await)?.unwrap_or_default();
+    let left_out = left_out(host).await?;
+    let refused = refused(host).await?;
     let mut tries: Vec<(String, Tried)> = left_out.into_iter().chain(refused).collect();
     tries.sort_by_key(|(_, tried)| tried.at);
     Ok(tries.into_iter().collect())

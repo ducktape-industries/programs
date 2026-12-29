@@ -10,7 +10,7 @@ use valset_contract::{Contract as Valset, Motion, Op};
 use view::methods::Submit;
 use view::prelude::*;
 use view::{Reread, Task};
-use vote_view::{known, open, reads};
+use vote_view::{open, reads};
 
 #[cfg(test)]
 mod tests;
@@ -170,7 +170,8 @@ fn ask<V: Meets>(view: &mut V, (motion, note): (Motion, String), cx: &mut Contex
 }
 
 async fn way(host: Host) -> Result<Way, Error> {
-    let named = known(host.query(halo_contract::ask::Coordinators).await)?;
+    let named = host.query_where_known(halo_contract::ask::Coordinators);
+    let named = named.await?;
     let names_none = named.is_some_and(|named| named.list.is_empty());
     Ok(match names_none {
         true => Way::Missing,
@@ -211,14 +212,14 @@ struct Offer {
 }
 
 async fn offers(host: &Host) -> Result<Vec<Offer>, Error> {
-    let links = match known(links(host).await) {
+    let links = match links(host).await {
         Err(refused) if refused.code == abi::reason::UNKNOWN_PROGRAM => return Ok(Vec::new()),
-        links => links?.unwrap_or_default(),
+        links => links?,
     };
     let up = links.into_iter().filter(|link| !link.closed);
     let met = up.map(|link| async move {
         let met = crosspond_contract::ask::Meets { link: link.link };
-        let met = known(host.query(met).await)?.flatten();
+        let met = host.query_where_known(met).await?.flatten();
         Ok::<_, Error>((link.name, met.unwrap_or_default().list))
     });
     Ok(gathered(try_join_all(met).await?))
@@ -246,7 +247,9 @@ async fn links(host: &Host) -> Result<Vec<crosspond_contract::Listed>, Error> {
     let (mut links, mut after) = (Vec::new(), None);
     loop {
         let page = crosspond_contract::ask::Links { after, limit: None };
-        let (listed, next) = host.query(page).await?;
+        let Some((listed, next)) = host.query_where_known(page).await? else {
+            return Ok(Vec::new());
+        };
         links.extend(listed);
         match next {
             Some(next) => after = Some(next),

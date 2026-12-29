@@ -16,6 +16,7 @@ use crate::{AccountNumber, Program};
 
 pub mod diff;
 pub mod judge;
+pub mod part;
 
 const READS_FOR: &str = "reads_for";
 const WALKS: &str = "walks";
@@ -201,6 +202,18 @@ fn trait_tag(name: &str) -> i64 {
 
 fn is_by_trait((tag, name, _): &(i64, String, Declaration)) -> bool {
     *tag == i64::from(BY_TRAIT[0]) && name == TAKES_BY_TRAIT
+}
+
+/// Whether `schema` tells only that a trait is asked, by a caller that knows nothing else of whoever
+/// implements it.
+pub fn asks_by_trait_alone(schema: &BorshSchemaContainer) -> bool {
+    let op = roots(schema).and_then(|roots| schema.get_definition(roots.op));
+    match op {
+        Some(Definition::Enum { variants, .. }) => {
+            !variants.is_empty() && variants.iter().all(is_by_trait)
+        }
+        _ => false,
+    }
 }
 
 // `schema` as a contract tells it, which knows nothing of the traits its program implements.
@@ -705,7 +718,10 @@ mod tests {
             panic!("one trait is a role's: {calls:?}");
         };
         assert_eq!(*callee, Callee::Role("bells".to_owned()));
-        let unmet = |runs| match judge::meets("bell", asks, Some(&runs)) {
+        assert!(asks_by_trait_alone(&borsh::from_slice(asks).unwrap()));
+        assert!(!asks_by_trait_alone(&interface::<Bell<1, Rings>>()));
+        let asks = judge::BuiltAgainst::read(asks);
+        let unmet = |runs| match judge::meets("bell", &asks, Some(&runs)) {
             Some(judge::Unmet::Older(_)) => true,
             Some(other) => panic!("the asked program comes first: {other:?}"),
             None => false,

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Packs one program with nothing built beside it, and prints its code id: a program kept in a repository
 # of its own, run from its checkout, and a program of this one for a deploy (`make wasm-program`).
-#   tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT
-#   tools/pack.sh [--fast] --alone VIEW_CRATE OUT
+#   tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. [--view VIEW_CRATE] PROGRAM_CRATE OUT
+#   tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. --alone VIEW_CRATE OUT
 # PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
 # as a program crate of this repository does, its warning/ crate (<name>-warning) where its ops can take
 # something away, and an `interface` example that writes every part its code carries
@@ -10,6 +10,10 @@
 # supplies getrandom's custom backends says `host_random = true` under [package.metadata.ducktape]: the
 # program/ crate, or the view's own.
 # `--alone` packs a view with no program behind it: its gated code, stamped as a program's is.
+# A packed view says whom it asks, each by the interface it was built against. Those of this repository's
+# programs are in crates/sdk/founding/interfaces; `--interfaces` names the folder with those of another
+# namespace's programs that the view asks (`=FOLDER` for programs with no namespace), each as <its
+# crate>.schema: the `schema` part that program's own crate writes, or its packed code.
 # `--fast` builds as the Makefile's `WASM_PROFILE=fast` does, no fat LTO and no wasm-opt, for a check of
 # the packing itself (tools/guide-check.py): such bytes never ship. Only that flag asks for it, never
 # the environment.
@@ -18,12 +22,21 @@
 # and several packs beside one another (`make -j8 wasm-program P='chat pages'`), whose cargos keep to
 # that one -j together.
 set -eu
-usage() { echo "usage: tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT, or [--fast] --alone VIEW_CRATE OUT" >&2; exit 2; }
+usage() { echo "usage: tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. [--view VIEW_CRATE] PROGRAM_CRATE OUT, or [--fast] [--interfaces NAMESPACE=FOLDER].. --alone VIEW_CRATE OUT" >&2; exit 2; }
 fast=
 if [ "${1:-}" = --fast ]; then
     fast=--fast
     shift
 fi
+interfaces= # those given, one a line, each folder by its whole path
+while [ "${1:-}" = --interfaces ]; do
+    [ $# -ge 2 ] || usage
+    case $2 in *=*) ;; *) usage ;; esac
+    folder=$(cd "${2#*=}" && pwd)
+    interfaces="$interfaces${2%%=*}=$folder
+"
+    shift 2
+done
 view_crate=
 alone=
 if [ "${1:-}" = --view ]; then
@@ -120,6 +133,13 @@ pack() {
         fi
     fi
     echo "source: $source"
+    ours=$sdk/crates/sdk/founding/interfaces
+    set -- --interfaces "=$ours" --interfaces "ducktape-industries=$ours" "$@"
+    while IFS= read -r given; do
+        [ -z "$given" ] || set -- --interfaces "$given" "$@"
+    done <<GIVEN
+$interfaces
+GIVEN
     this_checkouts_pack=$target/pack-of-$(basename "$sdk")
     # shellcheck disable=SC2086
     $CARGO run --locked -q --manifest-path "$sdk/Cargo.toml" --target-dir "$this_checkouts_pack" \

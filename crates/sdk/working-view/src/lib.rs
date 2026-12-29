@@ -14,7 +14,7 @@ pub mod day;
 mod given;
 pub use given::{Given, GivenHere, follow_given};
 mod heard;
-pub use heard::{Heard, Hears, hear, reply_forming};
+pub use heard::{Heard, Hears, hear, is_settled, reply_forming};
 pub mod lists;
 mod picture;
 mod stands;

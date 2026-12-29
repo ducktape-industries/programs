@@ -4,6 +4,7 @@
 pub mod catalog;
 mod found;
 pub mod records;
+mod view;
 
 use std::borrow::Cow;
 use std::fs;
@@ -16,6 +17,9 @@ use parts::{Part, Written};
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 
+use program::asks;
+use program::requires;
+use program::schema::Calls;
 use program::since;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION, WORDS_SECTION};
 
@@ -25,6 +29,7 @@ pub use program::schema::diff::{
     Change, Difference, Request, Routes, decoded, differences, met, protocol, sent,
 };
 pub use program::source::Source;
+pub use view::{Interfaces, View};
 
 use program::answers;
 
@@ -41,29 +46,39 @@ pub struct Built {
     pub describe: Vec<u8>,
     pub warning: Option<Vec<u8>>,
     pub parts: Written,
-    pub view: Option<Vec<u8>>,
+    view: Option<view::Read>,
 }
 
 impl Built {
     // What a build left in `folder` for the program `name`: `<name>.wasm` and `<name>.describe.wasm`,
     // each `-` written `_` as cargo names them, `<name>.warning.wasm` where its crate `warns` of what
-    // an op takes away, and every part its crate wrote.
-    pub fn read(folder: &Path, name: &str, view: Option<&Path>, warns: bool) -> Result<Built> {
+    // an op takes away, every part its crate wrote, and its view with whom that asks.
+    pub fn read(folder: &Path, name: &str, view: Option<View>, warns: bool) -> Result<Built> {
         let stem = name.replace('-', "_");
         let warning = warns.then(|| folder.join(format!("{stem}.warning.wasm")));
+        let parts = parts::read(folder, name)?;
+        let written = |part: Part| parts.iter().find(|(written, _)| *written == part);
+        let calls = written(parts::CALLS).map(|(_, calls)| abi::decode::<Calls>(calls));
+        let needs = written(parts::REQUIRES).map(|(_, needs)| requires::read(needs));
+        let of_program = view::Rides {
+            program: needs.transpose()?.and_then(|needs| needs.id),
+            calls: calls.transpose()?.unwrap_or_default(),
+        };
+        let view = view.map(|view| view.read(&of_program)).transpose()?;
         Ok(Built {
             code: read(&folder.join(format!("{stem}.wasm")))?,
             describe: read(&folder.join(format!("{stem}.describe.wasm")))?,
             warning: warning.as_deref().map(read).transpose()?,
-            parts: parts::read(folder, name)?,
-            view: view.map(read).transpose()?,
+            parts,
+            view,
         })
     }
 
     pub fn pack(&self, source: Option<&Source>) -> Result<Vec<u8>> {
         let mut packed = self.code.clone();
         if let Some(view) = &self.view {
-            packed = embed_view(&packed, view)?;
+            packed = embed_view(&packed, &view.code)?;
+            packed = embed_section(&packed, asks::SECTION, &abi::encode(&view.asks))?;
         }
         packed = embed_describe(&packed, &self.describe)?;
         if let Some(warning) = &self.warning {
@@ -77,6 +92,16 @@ impl Built {
             Some(source) => embed_source(&packed, source),
             None => Ok(packed),
         }
+    }
+}
+
+/// The code of a view with no program behind it, with whom it asks.
+pub fn alone(view: View, source: Option<&Source>) -> Result<Vec<u8>> {
+    let view = view.read(&view::Rides::default())?;
+    let packed = embed_section(&view.code, asks::SECTION, &abi::encode(&view.asks))?;
+    match source {
+        Some(source) => embed_source(&packed, source),
+        None => Ok(packed),
     }
 }
 

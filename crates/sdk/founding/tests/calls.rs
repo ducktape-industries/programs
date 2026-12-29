@@ -116,6 +116,7 @@ fn waits_for_one_that_takes(caller: &str, callee: &str, op: &str) {
     let (_, contract) = contract.unwrap_or_else(|| panic!("{caller} calls {callee}"));
     let earlier = Ok(Some(before_it_had(callee, op)));
     let earlier = judge::Runs::of(callee, earlier, Ok(None));
+    let contract = judge::BuiltAgainst::read(&contract);
     let unmet = judge::meets(callee, &contract, Some(&earlier));
     let waits = matches!(&unmet, Some(Unmet::Older(why)) if why.contains(op));
     assert!(waits, "{caller} over a {callee} without {op}: {unmet:?}");
@@ -237,18 +238,19 @@ fn a_program_that_asks_by_a_trait_waits_for_one_that_implements_it() {
     for program in every() {
         let calls = founding::calls(program).unwrap_or_default();
         for (callee, contract) in calls.iter().filter(|(_, contract)| is_by_trait(contract)) {
+            let contract = judge::BuiltAgainst::read(contract);
             let (_, seated) = seats.iter().find(|(seat, _)| seat == callee).unwrap();
             let schema = founding::schema(seated).unwrap();
             let runs = |interface| judge::Runs::of(seated, Ok(Some(interface)), Ok(None));
             let earlier = runs(before_it_had(seated, "ByTrait"));
-            let unmet = judge::meets(seated, contract, Some(&earlier));
+            let unmet = judge::meets(seated, &contract, Some(&earlier));
             assert!(
                 matches!(unmet, Some(Unmet::Older(_))),
                 "{program} over a {seated} without {callee:?}"
             );
             let now = runs(borsh::to_vec(&schema).unwrap());
             assert_eq!(
-                judge::meets(seated, contract, Some(&now)),
+                judge::meets(seated, &contract, Some(&now)),
                 None,
                 "{program}"
             );

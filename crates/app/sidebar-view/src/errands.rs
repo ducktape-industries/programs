@@ -12,9 +12,9 @@ use profile_contract::Value;
 use quickchat_ask::{Asked, Question};
 use view::design::sentence;
 use view::methods::{
-    Call, EndSlotErrand, Session, SetSlotAskable, SlotAskable, SlotAskee, SlotDone, SlotEnd,
-    SlotOp, SlotQuestion, SlotReport, SlotSend, Submitted, WatchSlotQuestions, WatchSlotReports,
-    refusal,
+    Call, EndSlotErrand, Interface, Session, SetSlotAskable, SlotAskable, SlotAskee, SlotDone,
+    SlotEnd, SlotOp, SlotQuestion, SlotReport, SlotSend, Submitted, WatchSlotQuestions,
+    WatchSlotReports, refusal,
 };
 use view::prelude::*;
 
@@ -160,19 +160,14 @@ async fn askable(host: Host, account: u64, quickchat: String) -> Result<SlotAska
 
 /// Sends the one op of the errand of `key`. The app refuses a second (`needs_gesture`), as to a
 /// notifier that took over from the one that sent it, and how the first went is not known then.
-async fn send(
+async fn send<P: Interface>(
     host: &Host,
     key: &str,
-    target: &str,
-    op: &impl borsh::BorshSerialize,
+    op: &P::Op,
 ) -> Option<Result<Submitted, Error>> {
-    let call = Call {
-        target: target.to_owned(),
-        body: abi::encode(op),
-    };
     let op = SlotOp {
         key: key.to_owned(),
-        call,
+        call: Call::op::<P>(P::NAME, op),
     };
     let sent = host.ask::<SlotSend>(op).await;
     let is_out_already = matches!(&sent, Err(refused) if refused.code == refusal::NEEDS_GESTURE);
@@ -208,7 +203,7 @@ async fn asked(host: Host, runs_as: &str, key: &str, question: &Question) -> Ask
             Err(_) => return Asked::InDoubt,
         }
     };
-    match send(&host, key, quickchat_contract::PROGRAM, &op).await {
+    match send::<quickchat_contract::Contract>(&host, key, &op).await {
         Some(sent) => quickchat_ask::settled(host, runs_as, question, sent).await,
         None => Asked::InDoubt,
     }
@@ -251,7 +246,7 @@ async fn posted(host: &Host, chat: &str, report: SlotReport) -> Result<SlotEnd, 
         ],
         in_timeline: false,
     };
-    let undone = match send(host, &report.key, conversations_contract::PROGRAM, &op).await {
+    let undone = match send::<conversations_contract::Contract>(host, &report.key, &op).await {
         Some(Ok(Submitted::Applied { .. })) => return Ok(reported(host, chat, place).await),
         Some(Ok(Submitted::Refused { refusal, .. }) | Err(refusal)) => {
             SlotEnd::Refused(sentence(&refusal))

@@ -246,6 +246,14 @@ fn a_version_before_that_no_longer_fits_an_app_it_calls_stays_away_and_names_it(
 }
 
 #[test]
+fn a_version_before_whose_screen_asks_an_app_what_that_one_does_not_know_comes_back() {
+    let mut cx = network(accounts_ran(IDENTITY, SCREEN_ALONE));
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-undo");
+    assert_eq!(asked(&cx), [vote(vec![over(IDENTITY, SCREEN_ALONE)])]);
+}
+
+#[test]
 fn a_vote_others_started_to_undo_it_is_shown_in_place_of_a_second() {
     let mut cx = network(Network {
         needed: 2,

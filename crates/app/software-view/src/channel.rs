@@ -179,8 +179,8 @@ pub async fn coming(
     host: Host,
     releaser: Releaser,
 ) -> Result<Vec<release_contract::Coming>, Error> {
-    let coming = releaser.all(&host, |page| release_contract::ask::Coming { page });
-    Ok(schedule_view::known(coming.await)?.unwrap_or_default())
+    let coming = releaser.all_where_known(&host, |page| release_contract::ask::Coming { page });
+    Ok(coming.await?.unwrap_or_default())
 }
 
 impl Sent {

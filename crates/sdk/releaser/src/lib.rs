@@ -2,12 +2,12 @@
 //! tells it (README).
 use std::collections::BTreeMap;
 
-use program::Ask;
+use program::{Ask, asks};
 use release_contract::{
     Checksum, Contract as Release, Op, PageRequest, PageResponse, Query, ROLE, Reply,
 };
 use serde::{Deserialize, Serialize};
-use view::host::{all_pages, malformed};
+use view::host::{all_pages, known, malformed};
 use view::methods::{Call, NamedQuery, decode, encode};
 use view::prelude::*;
 
@@ -38,6 +38,14 @@ impl Releaser {
     where
         A: Ask<Program = Release>,
     {
+        asks::query::<A>();
+        self.ask_unmarked(host, ask).await
+    }
+
+    async fn ask_unmarked<A>(&self, host: &Host, ask: A) -> Result<A::Reply, Error>
+    where
+        A: Ask<Program = Release>,
+    {
         let query: Query = ask.into();
         let asked = Call {
             target: self.program.clone(),
@@ -57,8 +65,32 @@ impl Releaser {
     where
         A: Ask<Program = Release, Reply = PageResponse<T>>,
     {
+        asks::query::<A>();
+        self.pages_unmarked(host, ask).await
+    }
+
+    /// Every page of a question the page does without, as [`Host::query_where_known`] has it.
+    pub async fn all_where_known<T, A>(
+        &self,
+        host: &Host,
+        ask: impl Fn(PageRequest) -> A,
+    ) -> Result<Option<Vec<T>>, Error>
+    where
+        A: Ask<Program = Release, Reply = PageResponse<T>>,
+    {
+        known(self.pages_unmarked(host, ask).await)
+    }
+
+    async fn pages_unmarked<T, A>(
+        &self,
+        host: &Host,
+        ask: impl Fn(PageRequest) -> A,
+    ) -> Result<Vec<T>, Error>
+    where
+        A: Ask<Program = Release, Reply = PageResponse<T>>,
+    {
         all_pages(|after| {
-            let asked = self.ask(host, ask(every(after)));
+            let asked = self.ask_unmarked(host, ask(every(after)));
             async move {
                 let page = asked.await?;
                 Ok((page.items, page.next))
@@ -81,10 +113,7 @@ impl Releaser {
     }
 
     pub fn call(&self, op: &Op) -> Call {
-        Call {
-            target: self.program.clone(),
-            body: encode(op),
-        }
+        Call::op::<Release>(self.program.clone(), op)
     }
 }
 

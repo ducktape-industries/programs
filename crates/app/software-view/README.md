@@ -224,7 +224,10 @@ The set is judged as the network will run it, by the judgment release's own chec
   program's `ducktape.schema` and `ducktape.answers`). That program's code is the set's where it is
   in the set, else the code scheduled for it, else its live code. One the network does not run stops the
   update only where the new code's `ducktape.requires` section says it cannot run without it
-  (`judge::stops`);
+  (`judge::Call::stops`);
+- each app its screens ask, which its `ducktape.asks` section names (`program::asks`), knows what they ask of
+  it, where the network runs that app. So does each app that a screen with no program behind it asks. Code
+  from before that section names none;
 - the network runs the protocol version the new code runs since (`ducktape.since`, `judge::since`).
   Code for newer rules waits, and its pane leads to Core, where those begin. Rules begin at a block that
   writes nothing, so no answer moves then: the plan holds that block (`Pack::next_rules_begin`), is read again as
@@ -272,7 +275,9 @@ something new and the programs that runs is not the pack's, the check answers th
 the pack's programs on: programs, and what must update with it, with the web app and the old page's removal
 where they were asked for. The pane says which apps come after it (`Checked::later`).
 That first set is judged by the older programs too, so nothing in it may name what only a newer one takes:
-programs calls no app that fills a role in a namespace (crates/sdk/founding/tests/updating.rs).
+programs calls no app that fills a role in a namespace (crates/sdk/founding/tests/updating.rs). So what only
+a screen of that set asks of another app brings that one along no earlier than the rest, right after: until
+then that part of the screen is empty (`Judge::leaves_screens_for_later`).
 
 ### A role an app takes on
 
@@ -333,6 +338,8 @@ still reads them, and the page says before an update, and after it, where it doe
 - no app that runs needs the newer code: each program's `ducktape.calls` is met by the running version and
   not by the one before. Where that app's own last update brought the need, the pane says to undo that one
   first. This reads the code of every program, so it is asked by the press and not as the pane opens.
+  A screen that asks what the version before does not know holds no undo, its own or another app's: undoing
+  is the way out of a bad update, and part of a screen left empty is less than being held in one.
 
 What an update would leave no way back from is said before its vote starts (`Checked::for_good`). The pane
 says it as it opens where that can be read then: of a role, which the offer names, and of code a release
@@ -487,7 +494,7 @@ What is planned is made of the first three, so it starts once none of those is o
 once both are in: an app that has just landed is not shown as one to update between two reads.
 
 A question that a program does not know yet costs nothing here: what it would have told is left out
-(`vote_view::known`), since an update of that program is what the page is there to bring.
+(`Host::query_where_known`), since an update of that program is what the page is there to bring.
 
 What was read stays as it was where a later read of it is refused. One that was never read costs its own part
 of the page, which a line over the list, or the pane it belongs to, says with a Try again of its own. The line

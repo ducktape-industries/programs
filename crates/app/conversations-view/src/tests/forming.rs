@@ -28,6 +28,8 @@ pub(super) struct Writer {
     /// The reply the chain forms, and which attempt at it is heard.
     reply: Rc<Cell<Option<u64>>>,
     attempt: Rc<Cell<u8>>,
+    /// Whether harness is from before it told which reply forms.
+    is_from_before: Rc<Cell<bool>>,
     /// Why no AI account answers it, by what the chain knows.
     still: Rc<RefCell<Option<Standstill>>>,
 }
@@ -41,6 +43,7 @@ impl Writer {
             held: Rc::default(),
             reply: Rc::default(),
             attempt: Rc::default(),
+            is_from_before: Rc::default(),
             still: Rc::default(),
         }
     }
@@ -138,6 +141,12 @@ impl Writer {
                         let drafts = writer.draft(&held).iter().map(Open::of).collect();
                         writer.held.borrow_mut().extend(held);
                         harness::Reply::Drafts(drafts)
+                    }
+                    harness::Query::ReplyForming { .. } if writer.is_from_before.get() => {
+                        return Err(view::host::Error::new(
+                            program::code::INVALID_INPUT,
+                            "no query",
+                        ));
                     }
                     harness::Query::ReplyForming { .. } => {
                         harness::Reply::ReplyForming(writer.reply.get())
@@ -397,6 +406,19 @@ fn an_answer_heard_that_breaks_off_leaves_once_the_chain_is_past_its_reply() {
     cx.run_until_parked();
     assert!(cx.find(&answer_row()).is_none(), "it stays gone");
     assert_eq!(looked_up(&cx), before, "it was never taken up again");
+}
+
+#[test]
+fn an_answer_heard_stays_where_harness_does_not_know_which_reply_forms() {
+    let writer = Writer::heard(None);
+    writer.is_from_before.set(true);
+    let (mut cx, _view, _) = opened_with(writer.answers());
+    hears(&mut cx, writer.begins("Two words"));
+    let before = looked_up(&cx);
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert!(says(&cx, "Two words"), "{:?}", cx.texts());
+    assert_eq!(looked_up(&cx), before, "it is written still");
 }
 
 #[test]

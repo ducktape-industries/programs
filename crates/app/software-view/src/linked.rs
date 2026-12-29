@@ -6,8 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crosspond_contract::{Door, LinkId, Op as Crosspond, ask, is_protocol_role};
 use program::requires;
 use program::schema::judge;
-use schedule_view::{Offered, known};
-use view::host::all_pages;
+use schedule_view::Offered;
 use view::prelude::*;
 
 use crate::pack::{Codes, Pack};
@@ -82,34 +81,41 @@ async fn stated(codes: &mut Codes<'_>, code: &str, whose: &str) -> Result<Vec<St
     Ok(open.into_iter().map(|open| open.role).collect())
 }
 
-async fn links(host: &Host, role: &str) -> Result<BTreeSet<LinkId>, Error> {
-    let links = all_pages(|after| {
-        let after = after.and_then(|after| after.try_into().ok());
-        let asked = host.query(ask::Takes {
-            role: role.to_owned(),
-            after: after.map(LinkId::from_be_bytes),
-            limit: None,
-        });
-        async move {
-            let (links, next) = asked.await?;
-            Ok((links, next.map(|link| link.to_be_bytes().to_vec())))
+async fn links(host: &Host, role: &str) -> Result<Option<BTreeSet<LinkId>>, Error> {
+    let mut links = BTreeSet::new();
+    let mut after = None;
+    loop {
+        let role = role.to_owned();
+        let limit = None;
+        let asked = host.query_where_known(ask::Takes { role, after, limit });
+        let Some((page, next)) = asked.await? else {
+            return Ok(None);
+        };
+        links.extend(page);
+        if next.is_none() {
+            return Ok(Some(links));
         }
-    });
-    Ok(links.await?.into_iter().collect())
+        after = next;
+    }
 }
 
 async fn opened(
     host: &Host,
     fills: &[&str],
     takes_on: Vec<String>,
-) -> Result<Vec<Crosspond>, Error> {
+) -> Result<Option<Vec<Crosspond>>, Error> {
     let mut reach_it = BTreeSet::new();
     for role in fills {
-        reach_it.extend(links(host, role).await?);
+        let Some(links) = links(host, role).await? else {
+            return Ok(None);
+        };
+        reach_it.extend(links);
     }
     let mut opens = Vec::new();
     for role in &takes_on {
-        let open = links(host, role).await?;
+        let Some(open) = links(host, role).await? else {
+            return Ok(None);
+        };
         if !reach_it.is_subset(&open) {
             opens.push(Crosspond::Port {
                 role: role.clone(),
@@ -117,7 +123,9 @@ async fn opened(
             });
         }
     }
-    let door = host.query(ask::Door).await?;
+    let Some(door) = host.query_where_known(ask::Door).await? else {
+        return Ok(None);
+    };
     let lets_in = |door: &Door| door.roles.iter().any(|role| fills.contains(&role.as_str()));
     if let Some(mut door) = door.filter(lets_in) {
         let had = door.roles.clone();
@@ -127,7 +135,7 @@ async fn opened(
             opens.push(Crosspond::Door { door: Some(door) });
         }
     }
-    Ok(opens)
+    Ok(Some(opens))
 }
 
 /// What the update of `app` gives it among linked networks and at this one's roles, which whoever
@@ -190,5 +198,5 @@ pub async fn opens(
     }
     let fills = pack.roles.iter().filter(|(_, program)| program == app);
     let fills: Vec<&str> = fills.map(|(role, _)| role.as_str()).collect();
-    known(opened(host, &fills, takes_on).await)
+    opened(host, &fills, takes_on).await
 }

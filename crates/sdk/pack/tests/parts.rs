@@ -79,7 +79,7 @@ fn marked(tag: &str, version: u64) -> Vec<u8> {
     module.finish()
 }
 
-fn built(folder: &Path) {
+pub fn built(folder: &Path) {
     for name in ["bell", "bell.describe", "bell_view"] {
         fs::write(folder.join(format!("{name}.wasm")), module(name)).unwrap();
     }
@@ -87,7 +87,7 @@ fn built(folder: &Path) {
     parts::write(folder, "bell", &written).unwrap();
 }
 
-fn pack(folder: &Path, args: &[&str]) -> Output {
+pub fn pack(folder: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_pack"))
         .current_dir(folder)
         .args(args)

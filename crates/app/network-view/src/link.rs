@@ -6,7 +6,6 @@ use futures::future::try_join_all;
 use halo_contract::{Coordinator, Op};
 use valset_contract::Motion;
 use view::prelude::*;
-use vote_view::known;
 
 use crate::votes::{Line, What, of_a_role};
 
@@ -51,8 +50,8 @@ fn turned(through: Vec<Vec<u8>>) -> Motion {
 
 /// None where halo is from before a network chose to be found.
 pub async fn read(host: Host) -> Result<Option<Link>, Error> {
-    let chosen = known(host.query(halo_contract::ask::OpensByLink).await)?;
-    let Some(chosen) = chosen else {
+    let chosen = host.query_where_known(halo_contract::ask::OpensByLink);
+    let Some(chosen) = chosen.await? else {
         return Ok(None);
     };
     let listed = host.query(halo_contract::ask::Coordinators).await?.list;

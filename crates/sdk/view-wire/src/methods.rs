@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::WidgetCommand;
 pub use describe::{Description, Field, To, Value};
+use program::asks;
 pub use program::{Interface, Program};
 
 pub mod older;
@@ -67,6 +68,9 @@ pub trait Method: sealed::Sealed {
     fn lasts(_reply: &Self::Reply) -> bool {
         false
     }
+    /// Leaves in the view's code whom this method asks and for what ([`program::asks`]); a method of the
+    /// host's own, or to a program known by name only when the view runs, has nothing to leave.
+    fn leave_mark() {}
     /// The ask of `payload` as a host that knows it by a former name alone has it.
     fn former(payload: &[u8]) -> Option<former::Turned> {
         former::before(Self::KIND, payload)
@@ -227,6 +231,27 @@ pub struct Call {
     pub body: Vec<u8>,
 }
 
+impl Call {
+    /// `op` for `program`, which takes what `P` does: a program found by its role as the view runs, or
+    /// `P` itself in an act of several ops ([`BulkStep`]). A view built with this says that it sends it.
+    pub fn op<P: Interface>(program: impl Into<String>, op: &P::Op) -> Self {
+        asks::every_op::<P>();
+        Self {
+            target: program.into(),
+            body: encode(op),
+        }
+    }
+
+    /// `ask` of `program`, as [`Self::op`] has it.
+    pub fn query<A: program::Ask>(program: impl Into<String>, ask: A) -> Self {
+        asks::query::<A>();
+        Self {
+            target: program.into(),
+            body: encode::<<A::Program as Interface>::Query>(&ask.into()),
+        }
+    }
+}
+
 fn decode_call<T: BorshDeserialize>(bytes: &[u8], target: &str) -> Result<T, String> {
     let call: Call = crate::decode_asked(bytes)?;
     if call.target != target {
@@ -244,6 +269,9 @@ impl<P: Interface> Method for Query<P> {
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;
     type Reply = P::Reply;
+    fn leave_mark() {
+        asks::every_query::<P>();
+    }
     fn encode_request(request: &P::Query) -> Vec<u8> {
         crate::encode(&Call {
             target: P::NAME.into(),
@@ -344,6 +372,16 @@ pub struct BulkStep {
     #[serde(with = "crate::codec::bin")]
     pub body: Vec<u8>,
     pub fills: Vec<BulkFill>,
+}
+
+impl From<Call> for BulkStep {
+    fn from(call: Call) -> Self {
+        Self {
+            target: call.target,
+            body: call.body,
+            fills: Vec::new(),
+        }
+    }
 }
 
 #[derive(
@@ -481,6 +519,9 @@ impl<P: Interface> Method for Submit<P> {
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Op;
     type Reply = Submitted;
+    fn leave_mark() {
+        asks::every_op::<P>();
+    }
     fn refused(answer: &Result<Submitted, crate::Error>) -> Option<&crate::Error> {
         Submitted::refused(answer)
     }

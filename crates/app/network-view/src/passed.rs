@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use programs_contract::{Change, Doing, Op as Programs, PageRequest, Unlanded};
-use schedule_view::{known, why_unlanded};
+use schedule_view::why_unlanded;
 use valset_contract::{Done, Motion, Outcome, Passed as Kept, programs_op};
 use view::prelude::*;
 use vote_view::{open, who};
@@ -76,9 +76,10 @@ async fn reasons(
     };
     loop {
         let page = PageRequest::resume(after, PAGE);
-        let unlanded = host
-            .query(programs_contract::ask::Unlanded { page })
-            .await?;
+        let unlanded = host.query_where_known(programs_contract::ask::Unlanded { page });
+        let Some(unlanded) = unlanded.await? else {
+            return Ok(reasons);
+        };
         for row in unlanded.items.iter().filter(is_the_votes) {
             reasons.insert(row.program.clone(), why_unlanded(&row.why));
         }
@@ -127,7 +128,7 @@ pub async fn read(host: &Host, id: &str) -> Result<Option<Passed>, Error> {
     };
     let ops = programs_ops(&kept);
     let changes: Vec<&Change> = ops.iter().flat_map(Programs::changes).collect();
-    let reasons = known(reasons(host, &kept, &changes).await)?.unwrap_or_default();
+    let reasons = reasons(host, &kept, &changes).await?;
     let never_landed = reasons.keys().filter(|name| !kept.left_out.contains(name));
     let never_landed: Vec<String> = never_landed.cloned().collect();
     kept.left_out.extend(never_landed);

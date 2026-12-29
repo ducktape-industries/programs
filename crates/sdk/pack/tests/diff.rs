@@ -168,7 +168,7 @@ fn an_op_that_is_gone_is_refused_though_its_tag_is_kept_and_the_next_append_coun
     let found = pack::differences(&old, &gapped).unwrap();
     assert_eq!(found[0].change, Change::Unanswered);
     assert!(found[0].change.is_refused());
-    assert_eq!(program::schema::diff::grew(&old, &gapped), Ok(true));
+    assert_eq!(program::schema::diff::grew(&old, &gapped, &old), Ok(true));
     let grown = of::<retired_then_appended::Op, before::Query, u8>();
     assert_eq!(
         diff(&gapped, &grown),

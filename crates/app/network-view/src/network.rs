@@ -1,7 +1,7 @@
 //! What both screens read of the whole network at once: its validators and whom they answer to, what
 //! each setting stands at, and every vote that is open (README).
 use futures::future::try_join_all;
-use schedule_view::{ByThen, Reader, Rules, known};
+use schedule_view::{ByThen, Reader, Rules};
 use valset_contract::{
     Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy, ask,
 };
@@ -133,19 +133,19 @@ async fn validators(host: &Host) -> Result<Vec<Validator>, Error> {
 }
 
 async fn values(host: &Host) -> Result<Values, Error> {
-    let block_time = host.query(ask::BlockTime);
-    let limits = host.query(ask::Limits);
-    let preparing = host.query(ask::PreparationMemory);
-    let door = host.query(ask::Door);
+    let block_time = host.query_where_known(ask::BlockTime);
+    let limits = host.query_where_known(ask::Limits);
+    let preparing = host.query_where_known(ask::PreparationMemory);
+    let door = host.query_where_known(ask::Door);
     let reading = host.query(ask::QueryPolicy);
-    let most_members = host.query(ask::MemberCap);
-    let block_time = known(block_time.await)?;
-    let limits = known(limits.await)?;
-    let preparing = known(preparing.await)?;
+    let most_members = host.query_where_known(ask::MemberCap);
+    let block_time = block_time.await?;
+    let limits = limits.await?;
+    let preparing = preparing.await?;
     Ok(Values {
-        door_is_open: known(door.await)?.map(|(open,)| open),
+        door_is_open: door.await?.map(|(open,)| open),
         reading: reading.await?,
-        most_members: known(most_members.await)?.map(|(members,)| members),
+        most_members: most_members.await?.map(|(members,)| members),
         block_time: block_time.map(|(now, next)| Moving { now, next }),
         limits: limits.map(|(now, next)| Moving { now, next }),
         preparing: preparing.map(|(now, next)| Moving { now, next }),

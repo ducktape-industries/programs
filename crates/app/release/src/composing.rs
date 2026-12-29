@@ -132,9 +132,9 @@ fn meet_beside_each_other(
         Some((name.clone(), code?))
     });
     let brought: BTreeMap<ProgramId, BlobId> = brought.collect();
-    for (name, code) in &brought {
-        if let Some(proposed) = proposed.get_mut(name) {
-            proposed.met = met(codes, *code, &brought)?;
+    for proposed in proposed.values_mut() {
+        if let Some(code) = proposed.change.code() {
+            proposed.met = met(codes, code, &brought)?;
         }
     }
     Ok(brought)
@@ -157,8 +157,8 @@ pub(crate) fn fit_only_together(
         if proposed.contains_key(&name) {
             continue;
         }
-        if let Change::Set(entry) = &one.change {
-            let met = met(codes, entry.code, &BTreeMap::new())?.into_iter();
+        if let Some(code) = one.change.code() {
+            let met = met(codes, code, &BTreeMap::new())?.into_iter();
             for callee in met.filter_map(|met| met.now.and(met.callee)) {
                 next.extend(held_under(codes, &callee)?);
             }
@@ -268,8 +268,8 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
     let mut after: BTreeSet<ProgramId> = of_this_update
         .filter_map(|met| met.callee.clone())
         .collect();
-    if let Change::Set(entry) = &change {
-        after.extend(comes_after(codes, entry.code)?);
+    if let Some(code) = change.code() {
+        after.extend(comes_after(codes, code)?);
     }
     Ok(Step {
         change,

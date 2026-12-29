@@ -15,7 +15,7 @@ use view::methods::{Session, Submit, Tells};
 use view::prelude::*;
 use vote_view::RoleVote;
 use vote_view::open::{self, Counted};
-pub use vote_view::{Undone, Waits, known};
+pub use vote_view::{Undone, Waits};
 
 #[cfg(test)]
 mod tests;
@@ -267,8 +267,8 @@ pub async fn updates_every_name(host: &Host, name: &str) -> Result<bool, Error> 
     let Some(account) = host.query(asked).await? else {
         return Ok(false);
     };
-    let may = host.query(programs_contract::ask::MayUpdate { account });
-    Ok(known(may.await)?.flatten() == Some(true))
+    let may = host.query_where_known(programs_contract::ask::MayUpdate { account });
+    Ok(may.await?.flatten() == Some(true))
 }
 
 async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Error> {

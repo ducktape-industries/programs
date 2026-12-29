@@ -962,7 +962,8 @@ section, and a program that says nothing is not packed. founding's `tests/calls.
 contract here to the program a founding seats, and release judges an arrived release against the
 code each of those programs runs (release README). A crate that speaks to a program and links no
 contract of it leaves that call out of its code, so link the contract and never write a sibling's op
-by hand.
+by hand. Whom the view beside it asks is read from the view's own code as the two are packed, and stands in
+a section of its own, `ducktape.asks` (`program::asks`), so a view lists nothing.
 
 **What a program cannot run without is its `Program::REQUIRES`**
 (`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the roles and

@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use valset_contract::{Asked, Motion, Open as Carried, PageRequest, Waiting};
 use view::prelude::*;
 
-use crate::{known, who};
+use crate::who;
 
 /// How many votes pass one, whether valset asks the validators' people to approve one (`Ask`), and
 /// every vote that is open.
@@ -148,7 +148,7 @@ pub async fn counted(host: &Host) -> Result<Counted, Error> {
             ..PageRequest::every()
         };
         let asked = valset_contract::ask::Waiting { page };
-        let Some((needed, page)) = known(host.query(asked).await)? else {
+        let Some((needed, page)) = host.query_where_known(asked).await? else {
             return ballots(host).await;
         };
         read_at = read_at.min(page.height);
@@ -217,9 +217,9 @@ async fn on_no_account(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
     let validators = host.query(valset_contract::ask::Validators).await?;
     let references = validators.iter().cloned().map(Reference::Key).collect();
     let held = identity_contract::ask::Resolve { references };
-    let held = match host.query(held).await {
+    let held = match host.query_where_known(held).await {
         Err(refused) if refused.code == abi::reason::UNAUTHORIZED => None,
-        answer => known(answer)?,
+        answer => answer?,
     };
     let each = validators.into_iter().zip(held.into_iter().flatten());
     let on_none = each.filter(|(_, account)| account.is_none());
@@ -238,10 +238,7 @@ async fn approval(host: &Host, vote: &Vote, reader: Option<u64>) -> Option<u64> 
 
 /// Every open vote, the one with the most votes first.
 pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
-    let asked = async {
-        let asked = host.query_all(|page| valset_contract::ask::Asked { page });
-        known(asked.await)
-    };
+    let asked = host.query_all_where_known(|page| valset_contract::ask::Asked { page });
     let (counted, asked) = futures::try_join!(counted(host), asked)?;
     let asks = asked.is_some();
     let mut votes: BTreeMap<Vec<u8>, Vote> = BTreeMap::new();

@@ -2,7 +2,7 @@
 //! number it carries: the kernel writes those numbers in as the bulk runs.
 
 use abi::bulk::{Fill, Step};
-use borsh::BorshSerialize;
+use program::{Interface, asks};
 
 const NUMBER: u32 = u64::BITS / 8;
 
@@ -10,12 +10,12 @@ const NUMBER: u32 = u64::BITS / 8;
 pub struct Steps(pub Vec<Step>);
 
 impl Steps {
-    pub fn add<O: BorshSerialize>(
+    pub fn add<P: Interface>(
         &mut self,
-        program: &str,
         answered: &[u32],
-        op: impl Fn(&[u64]) -> O,
+        op: impl Fn(&[u64]) -> P::Op,
     ) -> Result<u32, String> {
+        asks::every_op::<P>();
         let mut numbers = vec![0; answered.len()];
         let payload = abi::encode(&op(&numbers));
         let mut fills = Vec::new();
@@ -29,7 +29,7 @@ impl Steps {
                 .position(|(low, high)| low != high);
             let at = at.and_then(|at| u32::try_from(at).ok());
             let at =
-                at.ok_or_else(|| format!("an op to {program} carries no number of its own"))?;
+                at.ok_or_else(|| format!("an op to {} carries no number of its own", P::NAME))?;
             fills.push(Fill {
                 step: *step,
                 len: NUMBER,
@@ -38,7 +38,7 @@ impl Steps {
         }
         let index = u32::try_from(self.0.len()).map_err(|_| "a bulk past its steps".to_owned())?;
         self.0.push(Step {
-            target: program.to_owned(),
+            target: P::NAME.to_owned(),
             payload,
             fills,
         });

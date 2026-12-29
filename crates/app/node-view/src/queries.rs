@@ -141,12 +141,12 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 
 /// None for a key that is a validator already or no member, and where valset is from before it told.
 pub(crate) async fn seating(host: Host, key: Vec<u8>) -> Result<Option<Seating>, Error> {
-    let told = vote_view::known(host.query(ask::Seating { key }).await)?;
+    let told = host.query_where_known(ask::Seating { key }).await?;
     Ok(told.flatten().and_then(|told| told.read()))
 }
 
 pub(crate) async fn candidates(host: Host) -> Result<Option<Candidates>, Error> {
-    let told = vote_view::known(host.query(ask::Candidates).await)?;
+    let told = host.query_where_known(ask::Candidates).await?;
     Ok(told.and_then(|told| told.read()))
 }
 

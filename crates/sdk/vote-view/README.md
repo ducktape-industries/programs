@@ -52,8 +52,8 @@ that valset can't carry out, such as a vote that would unseat the last validator
 
 `counted` is only what valset counts votes for, a page at a time. A valset from before `Waiting` is asked
 `Ballots`, which tells every kind of vote that valset knows. One from before `Asked` has asked nobody, and
-`Open::asks` says so to a page that would start a vote there. `known` turns the refusal of a program older
-than a question into none, and `reads` says whether the running code reads an op at all.
+`Open::asks` says so to a page that would start a vote there. `reads` says whether the running code reads an
+op at all.
 
 `ui` is what a page says of them where it offers something to vote on, so that a vote reads the same
 wherever a person meets it: under a press that starts one, that it changes nothing yet and who is asked

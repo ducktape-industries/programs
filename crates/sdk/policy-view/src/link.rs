@@ -4,7 +4,7 @@
 use ::program::{Ownership as List, Party as Listed};
 use ownership_contract::{Contract as Ownership, Party, PolicyId, Writers};
 use view::host::Error;
-use view::methods::{BulkStep, Bulked, bulk_fill, encode};
+use view::methods::{BulkStep, Bulked, Call, bulk_fill, encode};
 use view::prelude::*;
 
 use crate::{Holdings, Item, holdings};
@@ -41,11 +41,7 @@ pub fn landed(answer: &Bulked) -> bool {
 }
 
 pub fn step<P: ::program::Interface>(op: &P::Op) -> BulkStep {
-    BulkStep {
-        target: P::NAME.to_owned(),
-        body: encode(op),
-        fills: Vec::new(),
-    }
+    Call::op::<P>(P::NAME, op).into()
 }
 
 pub async fn link(

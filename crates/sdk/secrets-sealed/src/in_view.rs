@@ -4,20 +4,12 @@ use blobs_contract::{Contract as Blobs, Query as OfBlobs, Reply as FromBlobs};
 use error::Error;
 use mls_keys::{Asked, Hosted};
 use program::Ask;
-use secrets_contract::{AccountNumber, BlobId, COPY_KIND, Op, PROGRAM};
-use view::methods::{BlobBody, BulkStep, Bulked, NewBlob, PutBlobs, Query, encode, refusal};
+use secrets_contract::{AccountNumber, BlobId, COPY_KIND, Contract as Secrets, Op, PROGRAM};
+use view::methods::{BlobBody, Bulked, Call, NewBlob, PutBlobs, Query, refusal};
 use view::pictures::read_blob;
 use view::{Ended, Host, bulk, design};
 
 use crate::{Client, Holder, copies_in};
-
-fn step(target: &str, body: Vec<u8>) -> BulkStep {
-    BulkStep {
-        target: target.to_owned(),
-        body,
-        fills: Vec::new(),
-    }
-}
 
 /// Takes the copies of a refused act off the network again, which one put brought under one number.
 async fn takes_back(host: &Host, copies: Vec<BlobId>) -> Result<(), Error> {
@@ -33,8 +25,8 @@ async fn takes_back(host: &Host, copies: Vec<BlobId>) -> Result<(), Error> {
         to: held.bundle + 1,
         kind: COPY_KIND.to_owned(),
     };
-    let step = step(blobs_contract::PROGRAM, encode(&release));
-    bulk::send(host, vec![step]).await.map(drop)
+    let release = Call::op::<Blobs>(blobs_contract::PROGRAM, &release);
+    bulk::send(host, vec![release.into()]).await.map(drop)
 }
 
 impl Client for Host {
@@ -58,7 +50,7 @@ impl Client for Host {
     }
 
     async fn land(&self, ops: Vec<Op>) -> Result<(), Error> {
-        let steps = ops.iter().map(|op| step(PROGRAM, encode(op)));
+        let steps = ops.iter().map(|op| Call::op::<Secrets>(PROGRAM, op).into());
         let steps = steps.collect();
         let answer = bulk::send(self, steps).await.map(Bulked::submitted);
         let ended = self.ended(PROGRAM, answer).await;

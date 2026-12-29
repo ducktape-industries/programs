@@ -467,8 +467,7 @@ async fn tell(host: Host, writers: BTreeMap<u64, u64>, held: Vec<Forming>) -> Re
     let mut unsettled = BTreeSet::new();
     for one in &held {
         let Some(heard) = one.heard else { continue };
-        let now = working_view::reply_forming(&host, one.conversation).await?;
-        if now.is_some_and(|now| now <= heard.reply) {
+        if !working_view::is_settled(&host, one.conversation, heard.reply).await? {
             unsettled.insert(one.row.message_id.clone());
         }
     }

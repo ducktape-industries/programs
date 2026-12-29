@@ -75,7 +75,7 @@ fn what_came_goes_to_the_vote_while_what_the_node_offers_cannot_be_read() {
     has_none(&cx, &["app-ducktape-industries/chat"]);
     asks_for_both(&mut cx);
 
-    catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+    catalog(&cx, [NEW_PROGRAMS, NEEDS_NEWER, NEEDS_NEWER], Vec::new());
     press(&mut cx, "apps-offered-retry");
     has_none(&cx, &["apps-offered-refused"]);
     let chat = cx.find("app-ducktape-industries/chat");
@@ -92,7 +92,7 @@ fn what_the_node_offers_is_read_by_itself_once_the_node_is_up() {
         ..on_release(two_came())
     });
     assert!(is_refused(&cx, "apps-offered"), "{:?}", cx.texts());
-    catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+    catalog(&cx, [NEW_PROGRAMS, NEEDS_NEWER, NEEDS_NEWER], Vec::new());
     for at in [HEIGHT + 1, HEIGHT + 2] {
         hears_of(&mut cx, at);
     }
@@ -291,7 +291,7 @@ fn what_the_node_offers_is_read_again_as_the_page_comes_back_into_sight_and_not_
     let before = asked(&cx);
 
     let rooms = offered(ROOMS, "Rooms", LIVE);
-    catalog(&cx, IDENTITY, NEW_CROSSPOND, vec![rooms]);
+    catalog(&cx, [NEW_PROGRAMS, IDENTITY, NEW_CROSSPOND], vec![rooms]);
     let sight = cx.host().stream::<HostVisible>();
     for (is_in_sight, reads) in [(true, 0), (false, 0), (true, 1), (true, 1)] {
         sight.send(is_in_sight);

@@ -6,8 +6,8 @@ use halo_contract::{
     over_a_computer,
 };
 use program::requires::StatedOnAComputer;
-use schedule_view::{Reader, known};
-use valset_contract::Op as ValsetOp;
+use schedule_view::Reader;
+use valset_contract::{Contract as Valset, Op as ValsetOp};
 use view::Ended;
 use view::methods::{BulkStep, Submit};
 use view::prelude::*;
@@ -491,7 +491,7 @@ async fn keeps_a_yes_for_each(host: &Host, node: &[u8]) -> Result<bool, Error> {
         after: None,
         limit: Some(1),
     };
-    Ok(known(host.query(asked).await)?.is_some())
+    Ok(host.query_where_known(asked).await?.is_some())
 }
 
 /// What the program asks for there and its owner has not said yes to, with what it needs to speak to
@@ -549,7 +549,7 @@ pub async fn switch_on(
     };
     let owner = reader.account.unwrap_or_default();
     let place = place_for(owner, &key, &does.program, callers);
-    let place = crate::step(halo_contract::PROGRAM, abi::encode(&place));
+    let place = crate::step::<Halo>(&place);
     let there = (key.as_slice(), does.program.as_str());
     allowed(&host, &reader, there, &does.asks, Some(place)).await
 }
@@ -585,8 +585,7 @@ async fn allowed(
 ) -> Result<(), String> {
     let vote = vote_with_yes(host, reader, (node, program), asks).await;
     let vote = vote.map_err(|error| design::sentence(&error))?;
-    let cast = vote.as_ref().map(abi::encode);
-    let cast = cast.map(|vote| crate::step(valset_contract::PROGRAM, vote));
+    let cast = vote.as_ref().map(crate::step::<Valset>);
     let then = runs.into_iter().chain(cast).collect();
     let answer = crate::with_yes(host, node, program, asks, then).await;
     let why = match vote {

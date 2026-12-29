@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use updates_contract::{Brought, Op as Updates};
 use valset_contract::{Motion, Op as Valset};
 use view::bulk;
-use view::methods::{BulkStep, Bulked};
+use view::methods::{BulkStep, Bulked, Call};
 use view::prelude::*;
 use vote_view::Undone;
 use vote_view::open::{self, Counted, Vote};
@@ -152,14 +152,6 @@ fn steps(motion: &Motion) -> Option<Vec<Apart>> {
     Some(each.collect())
 }
 
-pub fn step(program: &str, body: Vec<u8>) -> BulkStep {
-    BulkStep {
-        target: program.to_owned(),
-        body,
-        fills: Vec::new(),
-    }
-}
-
 /// The op that undoes the votes beside it where they would schedule only some of what they bring.
 fn closing(votes: &[Apart], counted: &Counted, voices: &[Vec<u8>]) -> Option<BulkStep> {
     let bringing = votes.iter().filter(|vote| vote.brings.is_some());
@@ -168,7 +160,8 @@ fn closing(votes: &[Apart], counted: &Counted, voices: &[Vec<u8>]) -> Option<Bul
     let changes: Vec<Brought> = bringing.filter_map(|vote| vote.brings.clone()).collect();
     let whole = Updates::WholeNow { changes, passes };
     let is_needed = votes.iter().any(|vote| vote.brings.is_some());
-    is_needed.then(|| step(updates_contract::PROGRAM, abi::encode(&whole)))
+    is_needed
+        .then(|| Call::op::<updates_contract::Contract>(updates_contract::PROGRAM, &whole).into())
 }
 
 /// Casts the reader's votes for all that `ask` carries and they have not voted for yet, kept whole
@@ -185,7 +178,7 @@ pub async fn cast(host: &Host, here: &Here, bulks: bool, ask: Ask) -> Result<Wen
     let left = left.filter(|vote| !counted.has_every_vote_of(&here.voices, &vote.motion));
     let left = left.map(|vote| {
         let vote = Valset::Vote(vote.motion.clone());
-        step(valset_contract::PROGRAM, abi::encode(&vote))
+        Call::op::<valset_contract::Contract>(valset_contract::PROGRAM, &vote).into()
     });
     let left: Vec<BulkStep> = left.collect();
     if left.is_empty() {

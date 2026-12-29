@@ -189,7 +189,7 @@ fn what_runs_that_changed_since_it_was_shown_is_judged_again_before_anyone_is_as
 #[test]
 fn new_code_that_was_replaced_since_the_check_is_judged_before_anyone_is_asked_for_it() {
     let moves_on = |cx: &mut TestAppContext| {
-        catalog(cx, NEEDS_RANK, NEW_CROSSPOND, Vec::new());
+        catalog(cx, [NEW_PROGRAMS, NEEDS_RANK, NEW_CROSSPOND], Vec::new());
         looks_away_and_back(cx);
     };
     let mut cx = network(Network::default());

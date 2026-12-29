@@ -1,7 +1,7 @@
 //! The web app among the pack's updates: what the node's pack holds of it, what the network serves,
 //! and its row (README).
 use node_wire::{CatalogAsk, tells};
-use schedule_view::{Offered, code_id, known};
+use schedule_view::{Offered, code_id};
 use serde::{Deserialize, Serialize};
 pub use valset_contract::web::KIND;
 use view::methods::refusal;
@@ -71,7 +71,7 @@ impl Served {
 
 /// None where valset is from before a vote could put a web app up.
 pub async fn served(host: &Host) -> Result<Option<Served>, Error> {
-    let web = known(host.query(valset_contract::ask::Web).await)?;
+    let web = host.query_where_known(valset_contract::ask::Web).await?;
     let Some(web) = web else {
         return Ok(None);
     };

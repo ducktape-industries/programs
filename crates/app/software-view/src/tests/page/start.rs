@@ -152,6 +152,34 @@ fn an_app_the_programs_that_runs_may_refuse_is_voted_on_once_the_new_one_has_lan
 }
 
 #[test]
+fn what_only_a_screen_of_the_new_programs_asks_comes_after_it_and_does_not_hold_it() {
+    let (mut cx, chain) = on_chain(Network {
+        programs_offered: SCREEN_ASKS_CHAT,
+        ..programs_first()
+    });
+    press(&mut cx, "app-ducktape-industries/chat");
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Updates first", "Start a vote for 3 apps", LATER]);
+    press(&mut cx, "apps-update-checked");
+    let programs = after(&["identity"], to("programs", SCREEN_ASKS_CHAT, 4));
+    let first = both().into_iter().chain([programs]);
+    assert_eq!(asked(&cx), [vote(first.collect())]);
+    agreed(&mut cx, &chain);
+}
+
+#[test]
+fn a_screen_with_no_program_brings_the_app_it_asks_for_what_the_one_here_does_not_know() {
+    let mut cx = network(Network {
+        screens: vec![SHELF],
+        offers: vec![shelf()],
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{SHELF}"));
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Start a vote for 2 apps"]);
+}
+
+#[test]
 fn an_app_checked_while_the_new_programs_is_landing_waits_for_it_with_no_press() {
     let programs = to("programs", NEW_PROGRAMS, 4).change;
     let mut cx = network(Network {

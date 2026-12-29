@@ -6,7 +6,7 @@ extern crate view as _;
 
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::Upgrade;
-use valset_contract::{Motion, Op, Query, Reply, Voted};
+use valset_contract::{Motion, Op, Reply, Voted};
 use view::host::{is_declined, needs_press};
 use view::methods::{
     Call, ChainTx, Located, NamedQuery, Outcome, ProgramDescribe, Receipt, Submitted, TxAsk, TxRef,
@@ -19,15 +19,6 @@ pub mod who;
 
 #[cfg(test)]
 mod tests;
-
-/// What a program answered, none where it is from before the question.
-pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
-    match answer {
-        Ok(answer) => Ok(Some(answer)),
-        Err(refused) if refused.code == abi::reason::INVALID_INPUT => Ok(None),
-        Err(refused) => Err(refused),
-    }
-}
 
 pub async fn reads(host: &Host, program: &str, op: Vec<u8>) -> bool {
     let described = host.ask::<ProgramDescribe>((program.to_owned(), op));
@@ -249,10 +240,7 @@ async fn outcome(host: &Host, voter: &str, cast: Cast, height: u64, receipt: &Re
     }
     let from = cast.answered_from(height);
     let motion = cast.motion;
-    let asked = Call {
-        target: voter.to_owned(),
-        body: abi::encode(&Query::Decision { motion }),
-    };
+    let asked = Call::query(voter, valset_contract::ask::Decision { motion });
     match host.ask::<NamedQuery>(asked).await {
         Ok(answer) => decided(&answer, from),
         Err(_) => RoleVote::Unknown,

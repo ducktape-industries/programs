@@ -8,11 +8,12 @@ use super::*;
 
 const REPLY: u64 = 4;
 
-/// What the chain has of the agent's work: the reply it forms, which attempt at it is heard, and its
-/// post's call.
+/// What the chain has of the agent's work: the reply it forms, whether its harness is from before it told
+/// which, which attempt at it is heard, and its post's call.
 #[derive(Clone, Default)]
 struct Chain {
     forms: Rc<Cell<Option<u64>>>,
+    is_from_before: Rc<Cell<bool>>,
     attempt: Rc<Cell<u8>>,
     posting: Rc<RefCell<Option<harness::CallState>>>,
 }
@@ -26,6 +27,9 @@ fn answers_the(cx: &mut TestAppContext, chain: &Chain) {
                 Some(state) => posting(state),
                 None => harness::Reply::Call(None),
             },
+            harness::Query::ReplyForming { .. } if chain.is_from_before.get() => {
+                return Err(Error::new(abi::reason::INVALID_INPUT, "no query"));
+            }
             harness::Query::ReplyForming { .. } => harness::Reply::ReplyForming(chain.forms.get()),
             harness::Query::LiveFeeds { conversations } => {
                 let feeds = conversations.iter().filter_map(|conversation| {
@@ -169,6 +173,20 @@ fn a_post_that_broke_off_says_so_and_the_next_one_heard_is_spoken() {
         let told = problems(&mut cx, &voice);
         assert_eq!(told, ["the agent's answer broke off before it was posted"]);
     }
+}
+
+#[test]
+fn a_post_still_written_did_not_break_off_where_harness_does_not_know_which_reply_forms() {
+    let (mut cx, voice) = rigged_view();
+    let chain = Chain::default();
+    chain.is_from_before.set(true);
+    answers_the(&mut cx, &chain);
+    writes(&mut cx, begins(0, "toolu_post", "It shipped. Ch"));
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert!(problems(&mut cx, &voice).is_empty(), "it is written still");
+    writes(&mut cx, vec![grows(0, "ange 821. An")]);
+    assert_eq!(words(&cx), ["It shipped.", "Change 821."]);
 }
 
 #[test]

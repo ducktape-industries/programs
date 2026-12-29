@@ -77,7 +77,7 @@ fn a_list_kept_from_before_does_not_say_that_a_link_opens_nothing() {
     cx.run_until_parked();
     assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
     has_none(&cx, &[design::OPENS_NOTHING]);
-    catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+    catalog(&cx, [NEW_PROGRAMS, NEEDS_NEWER, NEEDS_NEWER], Vec::new());
     cx.host().answer_held::<Tells<tells::Catalog>>();
     cx.run_until_parked();
     let is_said = cx.find(design::OPENS_NOTHING).is_some();
@@ -129,7 +129,7 @@ fn a_link_opens_an_app_to_add_as_soon_as_what_the_node_offers_could_be_read() {
             .send("ducktape-industries/chat".into());
         cx.run_until_parked();
         has_none(&cx, &[design::OPENS_NOTHING, "apps-add"]);
-        catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+        catalog(&cx, [NEW_PROGRAMS, NEEDS_NEWER, NEEDS_NEWER], Vec::new());
         press(&mut cx, "apps-offered-retry");
         assert!(cx.find("apps-add").is_some(), "{:?}", cx.texts());
     }

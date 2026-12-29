@@ -363,7 +363,10 @@ stateDiagram-v2
     answer that gained a kind earlier readers can't read (`Outgrown`) does not;
   - against each program it calls: its code's `ducktape.calls` section names each, by the role
     it fills or else by its name, with the interface it was built against (founding writes it from
-    the crate's links). release finds a role's program in this network's role table, so a network
+    the crate's links); and against each program its view asks, or a view released on its own, which its
+    `ducktape.asks` section names the same way by the part of the interface that is asked (`program::asks`;
+    code from before views said it names none). One a view asks that runs nowhere here holds nothing.
+    release finds a role's program in this network's role table, so a network
     that fills the role with another program judges against that one, and holds the release when,
     by `judge::meets`, it meets one that runs here otherwise: an op or
     query it sends that the callee reads otherwise, or may answer by a reply it does not read
@@ -371,7 +374,7 @@ stateDiagram-v2
     that only gained queries, each with a reply of its own, or that now says what an op returns,
     holds nothing. A callee that runs
     nowhere here, or a role nothing fills, holds the release only where
-    its code needs it (`judge::stops`): its `ducktape.requires` section names the programs and the
+    its code needs it (`judge::Call::stops`): its `ducktape.requires` section names the programs and the
     roles it cannot run without, so harness, which calls rank and does not need it, is Set on a
     network without rank. Code from before that section named roles names the program that filled one,
     so an unfilled role holds it too where one of the programs it names does not run here. Code that

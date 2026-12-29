@@ -92,13 +92,22 @@ impl Heard {
     }
 }
 
-/// The number of the reply `conversation` is forming on chain, whoever may read its words. What a reply
-/// heard says is settled there once this is past its number, or none.
+/// The number of the reply `conversation` is forming on chain, whoever may read its words.
 pub async fn reply_forming(host: &Host, conversation: u64) -> Result<Option<u64>, Error> {
     let asked = harness_contract::ask::ReplyForming {
         thread: conversation,
     };
     host.query(asked).await
+}
+
+/// Whether the chain is past the `reply` of `conversation` that is heard, so that what it landed is all it
+/// lands. A harness from before it told which reply forms never says so.
+pub async fn is_settled(host: &Host, conversation: u64, reply: u64) -> Result<bool, Error> {
+    let asked = harness_contract::ask::ReplyForming {
+        thread: conversation,
+    };
+    let forming = host.query_where_known(asked).await?;
+    Ok(forming.is_some_and(|forming| forming.is_none_or(|now| now > reply)))
 }
 
 /// Hears the replies of `conversations`, and lets go of every other.
@@ -143,10 +152,11 @@ fn ask_places<V: Hears>(view: &mut V, cx: &mut Context<V>) {
                 let asked = harness_contract::ask::LiveFeeds {
                     conversations: conversations.clone(),
                 };
-                async move { host.query(asked).await }
+                async move { host.query_where_known(asked).await }
             },
             |view, feeds, whence, cx| match (feeds, whence) {
                 (Ok(feeds), Whence::Node) => {
+                    let feeds = feeds.unwrap_or_default();
                     placed(view, feeds.iter().filter_map(Open::read).collect(), cx);
                 }
                 (Ok(_), Whence::Memory) => {}

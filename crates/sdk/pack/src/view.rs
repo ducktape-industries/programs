@@ -1,0 +1,86 @@
+//! A view as it packs: its code, and whom that asks, each program with the part of its interface the
+//! view needs, for the code it is packed as to say (`program::asks`).
+use std::path::{Path, PathBuf};
+
+use program::asks;
+use program::schema::{Calls, asks_by_trait_alone, part};
+
+use crate::{Result, interface, read};
+
+/// A folder that holds the interfaces of one namespace's programs, each by the name of the program's
+/// crate: `chat.schema`, as crates/sdk/founding/interfaces keeps them. Two programs of one name in two
+/// namespaces are two programs, so a folder says whose it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Interfaces {
+    /// Empty for programs of no namespace, as `valset` is.
+    pub namespace: String,
+    pub folder: PathBuf,
+}
+
+/// A view's code, and the interfaces of the programs it asks.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    pub code: &'a Path,
+    pub interfaces: &'a [Interfaces],
+}
+
+/// The program a view is packed into: its id, and whom it calls.
+#[derive(Default)]
+pub(crate) struct Rides {
+    pub(crate) program: Option<String>,
+    pub(crate) calls: Calls,
+}
+
+pub(crate) struct Read {
+    pub(crate) code: Vec<u8>,
+    pub(crate) asks: Calls,
+}
+
+impl View<'_> {
+    pub(crate) fn read(self, rides: &Rides) -> Result<Read> {
+        let code = read(self.code)?;
+        let asks = self
+            .asks(&code, rides)
+            .map_err(|error| format!("{}: {error}", self.code.display()))?;
+        Ok(Read { code, asks })
+    }
+
+    /// Whom `code` asks beside its own program, which runs with it, and those that program calls by their
+    /// contract, which its calls name whole. One it calls by a trait alone is named here: a trait says
+    /// nothing of the ops and queries a view asks.
+    fn asks(&self, code: &[u8], rides: &Rides) -> Result<Calls> {
+        let mut called = Vec::new();
+        for (callee, built_against) in &rides.calls {
+            if !asks_by_trait_alone(&interface(built_against)?.schema) {
+                called.push(callee);
+            }
+        }
+        let asked = asks::of(code)?.into_iter();
+        let others = asked.filter(|asked| {
+            let is_its_own = rides.program.as_ref() == Some(&asked.program);
+            !is_its_own && !called.contains(&&asked.callee)
+        });
+        let each = others.map(|asked| {
+            let whole = interface(&self.recorded(&asked.program)?)?;
+            let part = part::asked(&whole.schema, &asked)?;
+            Ok((asked.callee, borsh::to_vec(&part)?))
+        });
+        each.collect()
+    }
+
+    fn recorded(&self, program: &str) -> Result<Vec<u8>> {
+        let (namespace, name) = program.rsplit_once('/').unwrap_or(("", program));
+        let file = format!("{name}.schema");
+        let of_it = self.interfaces.iter();
+        let of_it = of_it.filter(|interfaces| interfaces.namespace == namespace);
+        let mut kept = of_it.map(|interfaces| interfaces.folder.join(&file));
+        match kept.find(|path| path.is_file()) {
+            Some(path) => read(&path),
+            None => Err(format!(
+                "the view asks {program}, and nobody gave the interface it was built against: name the \
+                 folder that holds it as {file} with --interfaces {namespace}=FOLDER"
+            )
+            .into()),
+        }
+    }
+}

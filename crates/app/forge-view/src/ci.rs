@@ -1,10 +1,10 @@
 //! Checks that have not run: whether the open change holds workflow files that started nothing, as
 //! the program in the `ci` role answers, why, and the press that starts them. A network with no
 //! program in that role shows nothing of it.
-use forge_ci_contract::{Op, Query, Reply, Unstarted};
+use forge_ci_contract::{Contract as ForgeCi, Op, Reply, Unstarted, ask};
 use policy_view::item;
 use view::Ended;
-use view::methods::{Call, NamedQuery, NamedSubmit, decode, encode};
+use view::methods::{Call, NamedQuery, NamedSubmit, decode};
 use view::prelude::*;
 
 use crate::state::{ChangeTab, Forge, Scope, change_key};
@@ -36,23 +36,20 @@ pub(crate) struct Shown {
 }
 
 impl Asked {
-    fn query(&self) -> Query {
-        Query::Unstarted {
+    fn ask(&self) -> ask::Unstarted {
+        ask::Unstarted {
             repo: self.repo.clone(),
             change: self.change,
         }
     }
 }
 
-async fn not_run(host: Host, query: Query) -> Result<Option<NotRun>, Error> {
+async fn not_run(host: Host, ask: ask::Unstarted) -> Result<Option<NotRun>, Error> {
     let roles = host.query(programs_contract::ask::Roles).await?;
     let Some(program) = roles.get(forge_ci_contract::ROLE).cloned() else {
         return Ok(None);
     };
-    let call = Call {
-        target: program.clone(),
-        body: encode(&query),
-    };
+    let call = Call::query(program.clone(), ask);
     let answered = host.ask::<NamedQuery>(call).await?;
     match decode::<Reply>(&answered) {
         Ok(Reply::Unstarted(why)) => Ok(why.map(|why| NotRun { program, why })),
@@ -102,7 +99,7 @@ impl Forge {
         cx.reread_then(
             self,
             |forge| &mut forge.ci.unstarted,
-            move |_, reading| not_run(reading.host(), asked.query()),
+            move |_, reading| not_run(reading.host(), asked.ask()),
             Self::read_unstarted,
             |forge, cx| {
                 if let Loadable::Failed(refusal) = &*forge.ci.unstarted {
@@ -202,10 +199,7 @@ impl Forge {
             Unstarted::Other(_) => return,
         };
         let id = self.issue(scope, None, pressed, cx);
-        let call = Call {
-            target: not_run.program.clone(),
-            body: encode(&op),
-        };
+        let call = Call::op::<ForgeCi>(not_run.program.clone(), &op);
         let (host, program) = (cx.host(), not_run.program.clone());
         let work = async move {
             let answer = host.ask::<NamedSubmit>(call).await;

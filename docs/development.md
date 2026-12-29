@@ -483,7 +483,7 @@ names the namespaces the founder's key holds from genesis. A network is founded 
 A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.
 
 A program is packed alone, for a deploy or because it is kept outside this repository, by
-`tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT`. Run from a
+`tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. [--view VIEW_CRATE] PROGRAM_CRATE OUT`. Run from a
 checkout of the program's own repository, it builds the program (`program/`), its
 describe module (`describe/`), its warning module (`warning/`) where its folder holds one, and any
 view (with its notifier, when the view crate exports one), all at once and each crate in a target
@@ -498,8 +498,13 @@ out fat LTO and wasm-opt, as the `fast` profile does here, for a check of the pa
 ships. `crates/sdk/pack` itself is built in a folder of the target directory named after the checkout
 it stands in: cargo tells a checkout's crates apart by their path within it, so in one folder for all, those
 of the SDK pinned before would stand for this one's.
-`tools/pack.sh [--fast] --alone VIEW_CRATE OUT` packs a view with no program behind it, gated and stamped the
-same way.
+What the view asks of other programs is written into the packed code (`ducktape.asks`), each with the part of
+that program's interface it asks. Those of this repository's programs are read from
+`crates/sdk/founding/interfaces` of this checkout. For a view that asks a program of another repository,
+`--interfaces NAMESPACE=FOLDER` names the folder that holds the interfaces of that namespace's programs, each
+as `<its crate>.schema`; a pack that finds none is refused naming the program.
+`tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. --alone VIEW_CRATE OUT` packs a view with no program
+behind it, gated and stamped the same way, and saying whom it asks.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing

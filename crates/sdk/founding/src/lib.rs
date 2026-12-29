@@ -13,7 +13,7 @@ use std::path::Path;
 
 use halo_contract::{Class, Founded, Genesis};
 use pack::catalog::{crate_of, offers};
-use pack::{Built, Source};
+use pack::{Built, Interfaces, Source, View};
 use program::requires::Stated;
 
 pub use schema::{answers, calls, guide, name, requires, schema, spoken, tools, write_schemas};
@@ -190,12 +190,21 @@ pub fn module(program: &str) -> Result<Option<&'static str>> {
 // One program's or view's code as a founding holds it: what `make wasm-modules` built for it under
 // `release`, a program with its warning module and the view packed into it, stamped with `source`.
 pub fn pack(release: &Path, name: &str, source: &Source) -> Result<Vec<u8>> {
-    if let Some(alone) = view_listed_alone(name) {
-        return pack::embed_source(&read(release, alone)?, source);
-    }
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("interfaces");
+    let interfaces = ["", "ducktape-industries"].map(|namespace| Interfaces {
+        namespace: namespace.to_owned(),
+        folder: folder.clone(),
+    });
+    let of_code = |code| View {
+        code,
+        interfaces: &interfaces,
+    };
     let view = module(name)?.map(|view| release.join(format!("{view}.wasm")));
+    if let (Some(alone), Some(_)) = (view.as_deref(), view_listed_alone(name)) {
+        return pack::alone(of_code(alone), Some(source));
+    }
     let warns = WARNED.contains(&name);
-    Built::read(release, name, view.as_deref(), warns)?.pack(Some(source))
+    Built::read(release, name, view.as_deref().map(of_code), warns)?.pack(Some(source))
 }
 
 fn view_listed_alone(name: &str) -> Option<&'static str> {

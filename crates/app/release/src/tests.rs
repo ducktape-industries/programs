@@ -27,7 +27,8 @@ use subscriber_trait::Announcement;
 use valset_contract::protocol::{Activation, Binary, Core, Platform};
 use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
 
-use ::program::schema::Callee;
+use ::program::asks::Asked;
+use ::program::schema::{Callee, part};
 
 use crate::{
     Arrival, BlobId, Code, Following, Op, Origin, PROGRAM, Params, Query, Release, Released, Reply,
@@ -69,6 +70,12 @@ const NEEDS_GONE: BlobId = BlobId::Sha256([13; 32]);
 const DOES_WITHOUT_GONE: BlobId = BlobId::Sha256([14; 32]);
 const FILLS_THE_BOARDS_ROLE: BlobId = BlobId::Sha256([18; 32]);
 const FILLS_A_NEW_ROLE: BlobId = BlobId::Sha256([17; 32]);
+const VIEW_ASKS_NEWER_CHAT: BlobId = BlobId::Sha256([51; 32]);
+const VIEW_ASKS_KNOWN_CHAT: BlobId = BlobId::Sha256([52; 32]);
+const VIEW_FROM_BEFORE: BlobId = BlobId::Sha256([53; 32]);
+const VIEW_ASKS_GONE: BlobId = BlobId::Sha256([54; 32]);
+/// A program that calls nobody, whose view asks chat what the chat here does not know.
+const SCREEN_ASKS_NEWER_CHAT: BlobId = BlobId::Sha256([55; 32]);
 const GONE: &str = "ducktape-industries/gone";
 const BOARD_ROLE: &str = "board";
 const PUBLISHED: BlobId = BlobId::Sha256([10; 32]);
@@ -363,6 +370,32 @@ fn module_declaring(
     out
 }
 
+/// `code`, whose view asks `program` for `asks`.
+fn with_a_view(mut code: Vec<u8>, program: &str, asks: &BorshSchemaContainer) -> Vec<u8> {
+    let asked = (
+        Callee::Program(program.into()),
+        borsh::to_vec(asks).unwrap(),
+    );
+    custom(
+        &mut code,
+        ::program::asks::SECTION,
+        &abi::encode(&vec![asked]),
+    );
+    code
+}
+
+fn asking_chat(whole: &BorshSchemaContainer, routes: &[u8], query: &str) -> BorshSchemaContainer {
+    let mut queries = answers::read(routes).unwrap();
+    queries.retain(|asked, _| asked == query);
+    let asked = Asked {
+        program: CHAT.into(),
+        callee: Callee::Program(CHAT.into()),
+        ops: false,
+        queries: Some(queries),
+    };
+    part::asked(whole, &asked).unwrap()
+}
+
 fn before_its_last_query(interface: &BorshSchemaContainer) -> BorshSchemaContainer {
     let grew = [Query::declaration(), Reply::declaration()];
     let definitions = interface.definitions().map(|(name, definition)| {
@@ -427,7 +460,18 @@ fn scripted(host: &MockHost) {
         let role = Callee::Role(BOARD_ROLE.into());
         let mut release = module_declaring(&ours, Some(vec![(role.clone(), &ours)]), None);
         custom(&mut release, answers::SECTION, answers::routes::<Release>());
-        let other = module_declaring(&theirs, Some(Vec::new()), None);
+        let mut other = module_declaring(&theirs, Some(Vec::new()), None);
+        let their_answers = answers::routes::<programs::Programs>();
+        custom(&mut other, answers::SECTION, their_answers);
+        let asks_newer = asking_chat(&theirs, their_answers, "LandAsOne");
+        let asks_known = asking_chat(&ours, answers::routes::<Release>(), "Follows");
+        let a_view = || MODULE.to_vec();
+        let view_from_before = a_view();
+        let view_asks_newer = with_a_view(a_view(), CHAT, &asks_newer);
+        let view_asks_known = with_a_view(a_view(), CHAT, &asks_known);
+        let view_asks_gone = with_a_view(a_view(), GONE, &asks_newer);
+        let screen_asks_newer = module_declaring(&ours, Some(Vec::new()), None);
+        let screen_asks_newer = with_a_view(screen_asks_newer, CHAT, &asks_newer);
         let gone = vec![(program(GONE), &ours), (Callee::Role("gone".into()), &ours)];
         let calls_gone = module_declaring(&ours, Some(gone.clone()), None);
         let needs_gone = module_declaring(&ours, Some(gone.clone()), needs(&[GONE], &[]));
@@ -460,6 +504,11 @@ fn scripted(host: &MockHost) {
             (CALLS_NEWER_BOARD_ROLE, &calls_role),
             (FILLS_THE_BOARDS_ROLE, &fills_the_boards),
             (FILLS_A_NEW_ROLE, &fills_a_new),
+            (VIEW_ASKS_NEWER_CHAT, &view_asks_newer),
+            (VIEW_ASKS_KNOWN_CHAT, &view_asks_known),
+            (VIEW_ASKS_GONE, &view_asks_gone),
+            (VIEW_FROM_BEFORE, &view_from_before),
+            (SCREEN_ASKS_NEWER_CHAT, &screen_asks_newer),
         ];
         let published = vec![0; LEN as usize];
         let bodies = bodies.into_iter().chain([(PUBLISHED, &published)]);
@@ -2053,6 +2102,53 @@ fn a_view_released_by_the_name_it_had_is_set_under_the_name_it_has() {
     assert_eq!(set_sent(&host), Some(set_after(notes, &[])));
 }
 
+fn notes_view_arrives(host: &MockHost, blob: BlobId) {
+    MAY_UPDATE.set(true);
+    follow(host, STABLE, true);
+    let view = What::View {
+        name: NOTES.into(),
+        code: Code { blob, len: LEN },
+    };
+    arrive(host, &peer(THEIRS), released(STABLE, view)).unwrap();
+    fetched_as(host, blob);
+}
+
+fn notes_view(view: BlobId) -> Change {
+    Change::SetView(programs::View {
+        name: NOTES.into(),
+        view,
+    })
+}
+
+#[test]
+fn a_view_that_asks_an_app_for_what_the_one_here_does_not_know_waits_for_that_apps_update() {
+    let host = host();
+    notes_view_arrives(&host, VIEW_ASKS_NEWER_CHAT);
+    let State::Review { why, .. } = arrival(&host, 1).state else {
+        panic!("{:?}", arrival(&host, 1).state);
+    };
+    assert!(why.contains(CHAT), "{why}");
+    assert_eq!(set_sent(&host), None);
+}
+
+#[test]
+fn a_view_lands_after_the_app_it_asks_where_that_apps_update_is_to_land() {
+    let host = host();
+    WAITING.set(Some((base().height + programs::NOTICE, BREAKS, HOLDER)));
+    notes_view_arrives(&host, VIEW_ASKS_NEWER_CHAT);
+    let after_chat = set_after(notes_view(VIEW_ASKS_NEWER_CHAT), &[CHAT]);
+    assert_eq!(set_sent(&host), Some(after_chat));
+}
+
+#[test]
+fn a_view_that_asks_what_the_app_here_knows_or_an_app_that_is_not_here_or_says_nothing_is_set() {
+    for blob in [VIEW_ASKS_KNOWN_CHAT, VIEW_ASKS_GONE, VIEW_FROM_BEFORE] {
+        let host = host();
+        notes_view_arrives(&host, blob);
+        assert_eq!(set_sent(&host), Some(set_after(notes_view(blob), &[])));
+    }
+}
+
 #[test]
 fn go_latest_says_go_to_each_waiting_newest_arrival_the_sender_answers() {
     let host = host();
@@ -2517,14 +2613,13 @@ fn a_go_on_a_channel_by_hand_sets_nothing_by_the_right_given_for_another() {
     assert_eq!(set_sent(&host), None);
 }
 
-#[test]
-fn a_release_held_for_its_callee_is_set_once_that_callees_own_update_is_scheduled() {
+fn is_held_until_chats_own_update_is_scheduled(caller_of_chat: BlobId) {
     let host = host();
     MAY_UPDATE.set(true);
     follow(&host, STABLE, true);
-    let caller = released(STABLE, board(CALLS_NEWER_CHAT));
+    let caller = released(STABLE, board(caller_of_chat));
     arrive(&host, &peer(THEIRS), caller).unwrap();
-    fetched_at(&host, 1, CALLS_NEWER_CHAT);
+    fetched_at(&host, 1, caller_of_chat);
     assert!(matches!(stands(&host, 1), State::Review { .. }));
     let callee = released(STABLE, chat(BREAKS, Params::Kept));
     arrive(&host, &peer(THEIRS), callee).unwrap();
@@ -2534,8 +2629,18 @@ fn a_release_held_for_its_callee_is_set_once_that_callees_own_update_is_schedule
     takes_the_set(&host);
     chat_is_scheduled(&host, BREAKS, OWN);
     assert_eq!(stands(&host, 1), State::Held);
-    let after_chat = set_after(sets(BOARD, CALLS_NEWER_CHAT), &[CHAT]);
+    let after_chat = set_after(sets(BOARD, caller_of_chat), &[CHAT]);
     assert_eq!(set_sent(&host), Some(after_chat));
+}
+
+#[test]
+fn a_release_held_for_its_callee_is_set_once_that_callees_own_update_is_scheduled() {
+    is_held_until_chats_own_update_is_scheduled(CALLS_NEWER_CHAT);
+}
+
+#[test]
+fn a_release_held_for_whom_its_view_asks_is_set_once_that_ones_own_update_is_scheduled() {
+    is_held_until_chats_own_update_is_scheduled(SCREEN_ASKS_NEWER_CHAT);
 }
 
 fn arrives_over_code_of_no_known_release(host: &MockHost, auto: bool) {

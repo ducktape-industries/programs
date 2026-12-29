@@ -9,10 +9,12 @@ use halo_contract::{
     Capability, Contract as Halo, Grants, PlacementId, lacking, over_a_computer, unsaid_of_owners,
 };
 use program::requires::{self, Stated};
-use schedule_view::{Reader, Waits, known};
-use valset_contract::{Motion, Op as ValsetOp};
+use schedule_view::{Reader, Waits};
+use valset_contract::{Contract as Valset, Motion, Op as ValsetOp};
 use view::bulk;
-use view::methods::{BlobSection, BulkStep, Bulked, SectionAsk, Submit, Submitted};
+use view::methods::{
+    BlobSection, BulkStep, Bulked, Call, Interface, SectionAsk, Submit, Submitted,
+};
 use view::prelude::*;
 use vote_view::{RoleVote, Undone, reads};
 
@@ -274,7 +276,7 @@ async fn may(host: &Host, node: &[u8], program: &str) -> Result<Option<Vec<Capab
             after,
             limit: None,
         };
-        let Some((_, said, next)) = known(host.query(asked).await)? else {
+        let Some((_, said, next)) = host.query_where_known(asked).await? else {
             return Ok(None);
         };
         let mut said = said.into_iter();
@@ -401,14 +403,14 @@ async fn optional(host: &Host, program: &str) -> Result<Option<Vec<Capability>>,
     let asked = halo_contract::ask::Optional {
         program: program.to_owned(),
     };
-    known(host.query(asked).await)
+    host.query_where_known(asked).await
 }
 
 async fn of_owners(host: &Host, program: &str) -> Result<Option<Option<bool>>, Error> {
     let asked = halo_contract::ask::ForOwners {
         program: program.to_owned(),
     };
-    known(host.query(asked).await)
+    host.query_where_known(asked).await
 }
 
 pub fn motion(op: &halo_contract::Op) -> Motion {
@@ -451,8 +453,8 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
     };
     let vote = node.by_vote.then(|| ValsetOp::Vote(motion(&place)));
     let runs = match &vote {
-        Some(vote) => step(valset_contract::PROGRAM, abi::encode(vote)),
-        None => step(halo_contract::PROGRAM, abi::encode(&place)),
+        Some(vote) => step::<Valset>(vote),
+        None => step::<Halo>(&place),
     };
     let sent = with_yes(&host, &node.key, &program, &node.refuses, vec![runs]).await;
     Ok(match vote {
@@ -463,12 +465,8 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
     })
 }
 
-fn step(target: &str, body: Vec<u8>) -> BulkStep {
-    BulkStep {
-        target: target.to_owned(),
-        body,
-        fills: Vec::new(),
-    }
+fn step<P: Interface>(op: &P::Op) -> BulkStep {
+    Call::op::<P>(P::NAME, op).into()
 }
 
 /// The owner's yes to what `program` does on that node, where that is unsaid, and in one act with it what
@@ -481,7 +479,7 @@ pub(crate) async fn with_yes(
     then: Vec<BulkStep>,
 ) -> Result<Submitted, Error> {
     let yes = yes(host, node, program, unsaid).await;
-    let yes = yes.map(|yes| step(halo_contract::PROGRAM, abi::encode(&yes)));
+    let yes = yes.map(|yes| step::<Halo>(&yes));
     let steps = yes.into_iter().chain(then).collect();
     bulk::send(host, steps).await.map(Bulked::submitted)
 }
@@ -492,8 +490,7 @@ pub async fn yes_where_it_runs(host: &Host, program: &str, mine: &[Mine]) -> Vec
     let runs = mine.iter().filter(|node| node.slot.is_some());
     let each = runs.map(|node| yes(host, &node.key, program, &node.refuses));
     let each = join_all(each).await.into_iter().flatten();
-    each.map(|yes| step(halo_contract::PROGRAM, abi::encode(&yes)))
-        .collect()
+    each.map(|yes| step::<Halo>(&yes)).collect()
 }
 
 /// The owner's yes to what `program` would do there and has none for yet. A halo from before it kept a

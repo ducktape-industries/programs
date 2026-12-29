@@ -30,6 +30,7 @@ pub enum Whence {
 }
 
 pub(crate) fn asked<A: program::Ask>(ask: A) -> Vec<u8> {
+    program::asks::query::<A>();
     let query: <A::Program as program::Interface>::Query = ask.into();
     Query::<A::Program>::encode_request(&query)
 }

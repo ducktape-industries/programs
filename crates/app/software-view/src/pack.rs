@@ -2,15 +2,16 @@
 //! for another's update, which stay behind because they do not fit what the network then runs, and
 //! which changes are to come or in a vote (README).
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use abi::version::Version;
 use futures::future::{join_all, try_join_all};
 use hosting_view::Row;
 use program::schema::judge::{self, NoWayBack, Reason, Unmet};
 use program::schema::{CALLS_SECTION, SECTION};
-use program::{answers, requires, since};
+use program::{answers, asks, requires, since};
 use programs_contract::{Change, Op, Pending, Step};
-use schedule_view::{InForce, Offered, Reader, Whose, known};
+use schedule_view::{InForce, Offered, Reader, Whose};
 use serde::{Deserialize, Serialize};
 use valset_contract::{Motion, WebUpdate};
 use view::block_clock::BlockClock;
@@ -959,10 +960,12 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
             .cloned()
             .partition(|id| pack.goes_with_the_first(id));
         let with_the_first = [beside.as_slice(), &first].concat();
+        judge.leaves_screens_for_later = true;
         let set = judge.fitting(&with_the_first).await?;
         let cannot_go = |id: &&String| judge.unfit.contains_key(*id) || !pack.runs_another(id);
         let stuck = first.iter().find(cannot_go);
         if let Some(stuck) = stuck {
+            judge.leaves_screens_for_later = false;
             for app in &waiting {
                 judge.waits_for(app, stuck);
             }
@@ -974,6 +977,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
             later.extend(after.map(|app| (app, first[0].clone())));
             let is_alone = matches!(asked, Asked::App(_));
             let is_wanted = is_alone || held.iter().any(|id| pack.has(&set, id));
+            judge.leaves_screens_for_later = is_wanted;
             (goes, now) = match is_wanted {
                 true => (set, with_the_first),
                 false => (judge.fitting(&beside).await?, beside),
@@ -1059,6 +1063,8 @@ struct Judge<'a> {
     puts: Puts,
     unfit: Unfit,
     needs_rules: BTreeSet<String>,
+    /// Whether an app goes though its view asks another for what that one does not know yet.
+    leaves_screens_for_later: bool,
 }
 
 struct Together {
@@ -1081,6 +1087,7 @@ impl<'a> Judge<'a> {
             puts,
             unfit: Unfit::new(),
             needs_rules: BTreeSet::new(),
+            leaves_screens_for_later: false,
         }
     }
 
@@ -1172,13 +1179,10 @@ impl<'a> Judge<'a> {
         let needed = brought.filter(|other| app.needs.contains(&other.id));
         let new_here = needed.filter(|need| pack.names_something_new(need));
         let mut first: BTreeSet<String> = new_here.map(|need| need.id.clone()).collect();
-        let called = match app.view {
-            true => Ok(None),
-            false => self.codes.section(&app.code, CALLS_SECTION).await,
-        };
-        let calls = judge::calls(called, say!(new_code)).unwrap_or_default();
-        for (named, built_against) in &calls {
-            let Ok(callee) = judge::callee(named, |role| pack.filled_by(role, set)) else {
+        let screens_too = !self.leaves_screens_for_later;
+        let calls = self.codes.calls(app, screens_too).await.unwrap_or_default();
+        for call in &calls {
+            let Ok(callee) = judge::callee(&call.callee, |role| pack.filled_by(role, set)) else {
                 continue;
             };
             let Some(runs) = pack.runs.get(&callee) else {
@@ -1190,7 +1194,8 @@ impl<'a> Judge<'a> {
                 continue;
             }
             let runs = self.codes.runs(&callee, &runs.code).await;
-            if judge::meets(&callee, built_against, Some(&runs)).is_some() {
+            let built_against = judge::BuiltAgainst::read(&call.built_against);
+            if judge::meets(&callee, &built_against, Some(&runs)).is_some() {
                 first.insert(callee);
             }
         }
@@ -1212,7 +1217,8 @@ impl<'a> Judge<'a> {
         while !joining.is_empty() {
             self.codes.put(pack, &joining, &self.puts).await?;
             set.extend(joining);
-            found = judged(&mut self.codes, pack, &set, &self.unfit).await;
+            let screens_too = !self.leaves_screens_for_later;
+            found = judged(&mut self.codes, pack, &set, &self.unfit, screens_too).await;
             joining = pack.joining(&set, &found, &self.unfit);
         }
         Ok(Together { apps: set, found })
@@ -1238,6 +1244,7 @@ pub(crate) struct Codes<'a> {
     host: &'a Host,
     put: BTreeSet<usize>,
     read: BTreeMap<(String, &'static str), judge::Read>,
+    runs: BTreeMap<(String, String), Rc<judge::Runs>>,
 }
 
 impl<'a> Codes<'a> {
@@ -1246,6 +1253,7 @@ impl<'a> Codes<'a> {
             host,
             put: BTreeSet::new(),
             read: BTreeMap::new(),
+            runs: BTreeMap::new(),
         }
     }
 
@@ -1276,10 +1284,36 @@ impl<'a> Codes<'a> {
         read
     }
 
-    pub(crate) async fn runs(&mut self, app: &str, code: &str) -> judge::Runs {
+    pub(crate) async fn runs(&mut self, app: &str, code: &str) -> Rc<judge::Runs> {
+        let key = (app.to_owned(), code.to_owned());
+        if let Some(runs) = self.runs.get(&key) {
+            return runs.clone();
+        }
         let schema = self.section(code, SECTION).await;
         let answers = self.section(code, answers::SECTION).await;
-        judge::Runs::of(app, schema, answers)
+        let runs = Rc::new(judge::Runs::of(app, schema, answers));
+        self.runs.insert(key, runs.clone());
+        runs
+    }
+
+    /// Whom the new code of `app` calls, and where `screens_too`, whom its view asks.
+    async fn calls(
+        &mut self,
+        app: &Offered,
+        screens_too: bool,
+    ) -> Result<Vec<judge::Call>, String> {
+        let mut calls = match app.view {
+            true => Vec::new(),
+            false => {
+                let called = self.section(&app.code, CALLS_SECTION).await;
+                judge::calls(called, say!(new_code))?
+            }
+        };
+        if screens_too {
+            let asked = self.section(&app.code, asks::SECTION).await;
+            calls.extend(judge::asks(asked, say!(new_code))?);
+        }
+        Ok(calls)
     }
 
     pub(crate) async fn read_at_once(
@@ -1311,10 +1345,22 @@ async fn read_section(host: &Host, code: &str, name: &str) -> judge::Read {
     }
 }
 
-async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) -> Vec<Found> {
+async fn judged(
+    codes: &mut Codes<'_>,
+    pack: &Pack,
+    set: &Set,
+    unfit: &Unfit,
+    screens_too: bool,
+) -> Vec<Found> {
     let mut found = Vec::new();
     let each = set.iter().map(|at| &pack.offered[*at]);
-    for app in each.filter(|app| !pack.stands_alone(&app.id)) {
+    let each: Vec<&Offered> = each.filter(|app| !pack.stands_alone(&app.id)).collect();
+    if screens_too {
+        let new = each.iter().map(|app| &app.code);
+        let new = new.filter(|code| schedule_view::code_of(code).is_some());
+        codes.read_at_once(new, asks::SECTION).await;
+    }
+    for app in each {
         let mut says = |callee: Option<&str>, why: Reason| {
             found.push(Found {
                 app: app.id.clone(),
@@ -1344,7 +1390,6 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                     Reason::says(say!(it_needs_id_which_this, id = need, here = &runs.id)),
                 );
             }
-            continue;
         }
         let since = codes.section(&app.code, since::SECTION).await;
         match judge::since(since, say!(new_code)) {
@@ -1363,7 +1408,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                 continue;
             }
         }
-        let replaced = pack.replaced(&app.id);
+        let replaced = pack.replaced(&app.id).filter(|_| !app.view);
         let goes_back = replaced.filter(|_| pack.goes_back(&app.id));
         if let Some(newer) = goes_back {
             for why in undo::judged(codes, pack, set, app, newer).await {
@@ -1376,8 +1421,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                 says(None, why);
             }
         }
-        let called = codes.section(&app.code, CALLS_SECTION).await;
-        let calls = match judge::calls(called, say!(new_code)) {
+        let calls = match codes.calls(app, screens_too && goes_back.is_none()).await {
             Ok(calls) => calls,
             Err(why) => {
                 says(None, Reason::unchecked(why));
@@ -1395,9 +1439,9 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         let absent = |id: &String| pack.code_beside(id, set).is_none();
         let by_id = needs.iter().flat_map(|needs| &needs.programs);
         let lacks_one = by_id.into_iter().any(absent);
-        for (named, built_against) in &calls {
-            let stops = judge::stops(named, needs.as_ref(), lacks_one);
-            let callee = judge::callee(named, |role| pack.filled_by(role, set));
+        for call in &calls {
+            let stops = call.stops(needs.as_ref(), lacks_one);
+            let callee = judge::callee(&call.callee, |role| pack.filled_by(role, set));
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));
             let named = callee.as_ref().ok();
@@ -1416,7 +1460,8 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                     Some((callee, why))
                 }
                 (Ok(callee), None) => {
-                    let unmet = judge::meets(&callee, built_against, runs.as_ref());
+                    let built_against = judge::BuiltAgainst::read(&call.built_against);
+                    let unmet = judge::meets(&callee, &built_against, runs.as_deref());
                     let why = unmet.map(|unmet| pack.unmet(&app.id, &callee, unmet, unfit));
                     why.map(|why| (callee, why))
                 }
@@ -1447,8 +1492,8 @@ fn needing_each_other(after: &BTreeMap<String, Vec<String>>) -> Vec<BTreeSet<Str
 
 /// None where programs is from before it took several changes as one, each after others.
 async fn orders_kept(host: &Host) -> Result<Option<BTreeMap<(u64, String), Vec<String>>>, Error> {
-    let needs = host.query_all(|page| programs_contract::ask::Needs { page });
-    let Some(needs) = known(needs.await)? else {
+    let needs = host.query_all_where_known(|page| programs_contract::ask::Needs { page });
+    let Some(needs) = needs.await? else {
         return Ok(None);
     };
     let orders = needs.into_iter();
@@ -1497,7 +1542,8 @@ pub async fn read(
     let ordered = orders_kept(host).await?;
     let takes_sets = ordered.is_some();
     let ordered = ordered.unwrap_or_default();
-    let land_as_one = host.query(programs_contract::ask::LandAsOne).await;
+    let land_as_one = host.query_where_known(programs_contract::ask::LandAsOne);
+    let land_as_one = land_as_one.await.ok().flatten();
     let makers = makers(host, &pending).await?;
     let otherwise = pending.iter().filter_map(|pending| {
         let brings_no_code = becomes(&pending.change).is_none();

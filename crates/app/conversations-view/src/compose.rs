@@ -414,10 +414,8 @@ impl Conversation {
 }
 
 pub(crate) fn handed(op: &conversations_contract::Op) -> view::methods::Call {
-    view::methods::Call {
-        target: conversations_contract::PROGRAM.into(),
-        body: view::methods::encode(op),
-    }
+    use ::conversations_contract::{Contract, PROGRAM};
+    view::methods::Call::op::<Contract>(PROGRAM, op)
 }
 
 pub(crate) async fn submit(host: &Host, op: conversations_contract::Op) -> Sent {

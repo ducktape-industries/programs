@@ -8,12 +8,9 @@ use view::prelude::*;
 use crate::pack::Runs;
 
 pub async fn renames(host: &Host, height: u64) -> Result<BTreeMap<String, String>, Error> {
-    let answers_none = [abi::reason::INVALID_INPUT, abi::reason::UNSUPPORTED];
-    match host.query(programs_contract::ask::Renames(height)).await {
-        Ok(renames) => Ok(renames.into_iter().collect()),
-        Err(refused) if answers_none.contains(&refused.code.as_str()) => Ok(BTreeMap::new()),
-        Err(refused) => Err(refused),
-    }
+    let renames = programs_contract::ask::Renames(height);
+    let renames = host.query_where_known(renames).await?;
+    Ok(renames.into_iter().flatten().collect())
 }
 
 pub fn runs_as<'a>(name: &'a str, renames: &'a BTreeMap<String, String>) -> &'a str {

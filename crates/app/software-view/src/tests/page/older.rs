@@ -392,6 +392,18 @@ fn an_app_that_calls_what_only_a_newer_one_here_answers_is_not_added_before_it()
 }
 
 #[test]
+fn a_screen_with_no_program_is_not_added_before_the_app_it_asks_knows_what_it_asks() {
+    let mut cx = network(Network {
+        offers: vec![shelf()],
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{SHELF}"));
+    press(&mut cx, "apps-add");
+    reads(&cx, &["Crosspond has to be updated first."]);
+    assert!(asked(&cx).is_empty());
+}
+
+#[test]
 fn a_change_to_come_there_is_taken_back_by_the_readers_own_vote() {
     let (mut cx, chain) = voting(from_before());
     press(&mut cx, "app-valset");

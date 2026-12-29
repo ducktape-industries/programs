@@ -1,6 +1,7 @@
 //! Taking an app's last update back: whether the version before may run over what the newer one wrote,
 //! which running apps need the newer one, and sending that version back in (README).
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use program::schema::judge::{self, NoWayBack, Reason};
 use program::schema::{CALLS_SECTION, SECTION};
@@ -108,8 +109,8 @@ pub(crate) async fn judged(
 
 struct Versions<'a> {
     app: &'a str,
-    newer: judge::Runs,
-    before: judge::Runs,
+    newer: Rc<judge::Runs>,
+    before: Rc<judge::Runs>,
 }
 
 async fn relied_on(
@@ -156,13 +157,17 @@ async fn relies_on_the_newer(
 ) -> bool {
     let calls = codes.section(caller, CALLS_SECTION).await;
     let calls = judge::calls(calls, say!(code_that_runs)).unwrap_or_default();
-    calls.iter().any(|(named, built_against)| {
-        let callee = judge::callee(named, |role| pack.filled_by(role, set));
+    calls.iter().any(|call| {
+        let callee = judge::callee(&call.callee, |role| pack.filled_by(role, set));
         let calls_it = callee.is_ok_and(|callee| callee == versions.app);
+        if !calls_it {
+            return false;
+        }
+        let built_against = judge::BuiltAgainst::read(&call.built_against);
         let meets = |version: &judge::Runs| {
-            judge::meets(versions.app, built_against, Some(version)).is_none()
+            judge::meets(versions.app, &built_against, Some(version)).is_none()
         };
-        calls_it && meets(&versions.newer) && !meets(&versions.before)
+        meets(&versions.newer) && !meets(&versions.before)
     })
 }
 

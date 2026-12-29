@@ -107,7 +107,7 @@ fn a_press_for_code_the_node_has_replaced_says_so_and_the_next_brings_what_took_
     ];
     for (presses, again, brings) in cases {
         let mut cx = network(Network::default());
-        catalog(&cx, NEW_OWN, NEW_CROSSPOND, Vec::new());
+        catalog(&cx, [NEW_PROGRAMS, NEW_OWN, NEW_CROSSPOND], Vec::new());
         no_longer_has(&cx, IDENTITY);
         for id in presses {
             press(&mut cx, id);

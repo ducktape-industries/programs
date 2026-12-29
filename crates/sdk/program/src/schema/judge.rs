@@ -8,6 +8,7 @@ use borsh::schema::BorshSchemaContainer;
 
 use super::{CALLS_SECTION, Callee, Calls, SECTION, TAKES_BY_TRAIT, diff};
 use crate::answers::{self, Routes};
+use crate::asks;
 use crate::requires::{self, Stated};
 
 #[cfg(test)]
@@ -196,18 +197,59 @@ pub fn breaks(live: Read, new: Read, new_whose: &str) -> Option<Reason> {
     }
 }
 
-pub fn calls(read: Read, whose: &str) -> Result<Calls, String> {
-    let section = match read {
-        Ok(Some(section)) => section,
-        Ok(None) => {
-            return Err(format!(
-                "{whose} carries no {CALLS_SECTION} section, so what it calls is unknown"
-            ));
-        }
-        Err(message) => return Err(format!("{whose} could not be read: {message}")),
-    };
-    Calls::try_from_slice(&section)
-        .map_err(|_| format!("its {CALLS_SECTION} section names no programs and interfaces"))
+/// What code sends another program as it runs here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call {
+    pub callee: Callee,
+    /// The interface of the callee it was built against ([`BuiltAgainst`]).
+    pub built_against: Vec<u8>,
+    /// Whether only the view packed into the code sends it.
+    pub by_its_view: bool,
+}
+
+impl Call {
+    /// Whether the code cannot go in where its callee runs nowhere. A view draws without it.
+    pub fn stops(&self, needs: Option<&Stated>, lacks_a_stated_program: bool) -> bool {
+        !self.by_its_view
+            && match (&self.callee, needs) {
+                (_, None) => true,
+                (Callee::Program(name), Some(needs)) => needs.programs.contains(name),
+                (Callee::Role(role), Some(needs)) => {
+                    needs.roles.contains(role) || lacks_a_stated_program
+                }
+            }
+    }
+}
+
+/// Whom a program calls.
+pub fn calls(read: Read, whose: &str) -> Result<Vec<Call>, String> {
+    let calls = named(read, whose, CALLS_SECTION)?;
+    let calls = calls.ok_or_else(|| {
+        format!("{whose} carries no {CALLS_SECTION} section, so what it calls is unknown")
+    })?;
+    Ok(sent(calls, false))
+}
+
+/// Whom the view packed into code asks beside those its program calls: nobody, where it holds no view or
+/// was packed before views said it.
+pub fn asks(read: Read, whose: &str) -> Result<Vec<Call>, String> {
+    let asks = named(read, whose, asks::SECTION)?;
+    Ok(sent(asks.unwrap_or_default(), true))
+}
+
+fn named(read: Read, whose: &str, section: &str) -> Result<Option<Calls>, String> {
+    let read = read.map_err(|message| format!("{whose} could not be read: {message}"))?;
+    let named = read.map(|bytes| Calls::try_from_slice(&bytes)).transpose();
+    named.map_err(|_| format!("its {section} section names no programs and interfaces"))
+}
+
+fn sent(to: Calls, by_its_view: bool) -> Vec<Call> {
+    let sent = to.into_iter().map(|(callee, built_against)| Call {
+        callee,
+        built_against,
+        by_its_view,
+    });
+    sent.collect()
 }
 
 pub fn callee(
@@ -237,22 +279,24 @@ pub fn since(read: Read, whose: &str) -> Result<Option<u64>, String> {
     version.map_err(|refusal| refusal.sentence)
 }
 
-pub fn stops(callee: &Callee, needs: Option<&Stated>, lacks_a_stated_program: bool) -> bool {
-    match (callee, needs) {
-        (_, None) => true,
-        (Callee::Program(name), Some(needs)) => needs.programs.contains(name),
-        (Callee::Role(role), Some(needs)) => needs.roles.contains(role) || lacks_a_stated_program,
+/// The interface of a program that code was built against, read once however many codes of that program
+/// it is held against.
+pub struct BuiltAgainst(Option<BorshSchemaContainer>);
+
+impl BuiltAgainst {
+    pub fn read(interface: &[u8]) -> Self {
+        Self(BorshSchemaContainer::try_from_slice(interface).ok())
     }
 }
 
 /// What keeps code built against `built_against` from calling `callee` as it runs here: each request the
 /// code can send that `runs` reads otherwise, or may answer with what the code cannot read. A reply that
 /// answers only requests the code does not know keeps nothing.
-pub fn meets(callee: &str, built_against: &[u8], runs: Option<&Runs>) -> Option<Unmet> {
+pub fn meets(callee: &str, built_against: &BuiltAgainst, runs: Option<&Runs>) -> Option<Unmet> {
     let Some(Runs(runs)) = runs else {
         return Some(Unmet::Absent);
     };
-    let Ok(built_against) = BorshSchemaContainer::try_from_slice(built_against) else {
+    let BuiltAgainst(Some(built_against)) = built_against else {
         return Some(Unmet::Unlike(format!(
             "the interface of {callee} it was built against is no interface"
         )));
@@ -261,7 +305,7 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<&Runs>) -> Option<
         Ok((interface, routes)) => (interface, routes),
         Err(why) => return Some(Unmet::Unlike(why.clone())),
     };
-    let met = match diff::met(&built_against, runs, routes) {
+    let met = match diff::met(built_against, runs, routes) {
         Ok(met) => met,
         Err(why) => {
             let why = format!("{callee}'s interface could not be compared: {why}");
@@ -279,10 +323,10 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<&Runs>) -> Option<
         .map(|(request, difference)| format!("{request}: {difference}"))
         .collect();
     let met = met.join("; ");
-    let grew = |from, to| diff::grew(from, to) == Ok(true);
-    Some(match lacks_a_trait || grew(runs, &built_against) {
-        true => Unmet::Older(met),
-        false if grew(&built_against, runs) => Unmet::Newer(met),
+    let grew = |from, to| diff::grew(from, to, built_against) == Ok(true);
+    Some(match !lacks_a_trait && grew(built_against, runs) {
+        true => Unmet::Newer(met),
+        false if lacks_a_trait || grew(runs, built_against) => Unmet::Older(met),
         false => Unmet::Unlike(met),
     })
 }

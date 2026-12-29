@@ -7,7 +7,7 @@ use updating::{Update, motion_of};
 use valset_contract::Part;
 use view::bulk;
 use view::host::{is_declined, needs_press};
-use view::methods::{BlobBody, BulkStep, Bulked, NamedSubmit, NewBlob, PutBlobs, Submitted};
+use view::methods::{BlobBody, Bulked, Call, NamedSubmit, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -553,8 +553,8 @@ async fn asks(host: &Host, ask: Ask) -> Went {
         motion: ask.motion,
         note: ask.note,
     };
-    let asks = voting::step(valset_contract::PROGRAM, abi::encode(&op));
-    let steps = ask.yes.into_iter().chain([asks]).collect();
+    let asks = Call::op::<valset_contract::Contract>(valset_contract::PROGRAM, &op);
+    let steps = ask.yes.into_iter().chain([asks.into()]).collect();
     let sent = bulk::send(host, steps).await.map(Bulked::submitted);
     match Undone::of(&sent) {
         None => Went::Through,
@@ -569,11 +569,10 @@ async fn cancel(host: &Host, pack: &Pack, cancels: Vec<programs_contract::Op>) -
         true => cancels.len(),
         false => 1,
     };
-    let steps = cancels.iter().take(at_once).map(|op| BulkStep {
-        target: PROGRAMS.to_owned(),
-        body: abi::encode(op),
-        fills: Vec::new(),
-    });
+    let steps = cancels
+        .iter()
+        .take(at_once)
+        .map(|op| Call::op::<programs_contract::Contract>(PROGRAMS, op).into());
     let sent = bulk::send(&host.past(needs_press), steps.collect()).await;
     undone(&sent.map(Bulked::submitted)).into()
 }

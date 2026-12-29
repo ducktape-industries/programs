@@ -267,6 +267,7 @@ fn askable(input: &DeriveInput) -> syn::Result<Tokens> {
             impl ::program::Ask for ask::#name {
                 type Program = #program;
                 type Reply = #reply;
+                const ROUTE: &'static str = #route;
                 fn answer(
                     reply: <#program as ::program::Interface>::Reply,
                 ) -> ::core::option::Option<Self::Reply> {
