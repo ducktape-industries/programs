@@ -802,7 +802,11 @@ fn fenced(chars: &[char], at: usize, marker: &str) -> Option<(String, usize)> {
             cursor = after;
             continue;
         }
-        if marks.len() == 1 && run > 1 && other.is_some() != space_before {
+        let is_of_bold = match other {
+            Some(_) => !space_before,
+            None => space_before || (run == 2 && !space_after),
+        };
+        if marks.len() == 1 && run > 1 && is_of_bold {
             (other, cursor) = match other {
                 Some(_) => (None, cursor + 2),
                 None => (Some(cursor), after),

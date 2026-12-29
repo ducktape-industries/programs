@@ -103,6 +103,9 @@ fn the_press_that_began_a_format_ends_it_and_its_words_keep_it() {
         ("**굵은*|***", Italic, "**굵은|**"),
         ("**굵은 *|***", Bold, "**굵은** |"),
         ("*a **|***", Bold, "*a |*"),
+        ("*굵은|*", Bold, "*굵은**|***"),
+        ("*굵은**|***", Bold, "*굵은|*"),
+        ("*굵은**말|***", Bold, "*굵은**말**|*"),
         ("*a **b |***", Bold, "*a **b** |*"),
         ("*a **b |***", Italic, "*a **b*** |"),
     ] {
@@ -139,7 +142,7 @@ fn the_first_word_picked_of_italic_ones_takes_bold() {
 #[test]
 fn a_format_stands_pressed_while_what_is_typed_takes_it() {
     use Format::{Bold, Code, Italic};
-    let places: [(&str, &[Format]); 14] = [
+    let places: [(&str, &[Format]); 15] = [
         ("**|**", &[Bold]),
         ("**bold|**", &[Bold]),
         ("**bold |**", &[Bold]),
@@ -148,6 +151,7 @@ fn a_format_stands_pressed_while_what_is_typed_takes_it() {
         ("***|***", &[Bold, Italic]),
         ("**bold *|***", &[Bold, Italic]),
         ("*a **|***", &[Italic, Bold]),
+        ("*a**|***", &[Italic, Bold]),
         ("*|*", &[Italic]),
         ("run `|`", &[Code]),
         ("**bold**|", &[]),
