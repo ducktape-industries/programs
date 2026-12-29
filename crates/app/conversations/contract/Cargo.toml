@@ -26,7 +26,6 @@ prose = { path = "../../../lib/prose", optional = true }
 sha2.workspace = true
 # `Said`, what became of a voice's words, as `Voices` answers it
 transcripts-trait = { path = "../../../traits/transcripts" }
-unicode-normalization = { workspace = true }
 words = { path = "../../../lib/words" }
 
 [dev-dependencies]

@@ -1559,7 +1559,6 @@ dependencies = [
  "files-contract",
  "files-sealed",
  "forge",
- "futures",
  "harness",
  "hierarchy",
  "hierarchy-contract",
@@ -2465,7 +2464,6 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "transcripts-trait",
- "unicode-normalization",
  "words",
 ]
 
@@ -5129,7 +5127,6 @@ dependencies = [
  "identity-contract",
  "program",
  "runner-trait",
- "serde_json",
  "store",
 ]
 
@@ -9787,7 +9784,6 @@ name = "quickchat"
 version = "0.1.0"
 dependencies = [
  "abi",
- "borsh",
  "conversations",
  "describe",
  "identity-contract",

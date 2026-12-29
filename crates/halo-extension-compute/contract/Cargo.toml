@@ -16,5 +16,4 @@ forge-ci-contract = { path = "../../app/forge-ci/contract" }
 program = { path = "../../sdk/program" }
 # what a run does and what it tells its asker
 runner-trait = { path = "../../traits/runner" }
-serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

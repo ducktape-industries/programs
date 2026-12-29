@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 quickchat-contract = { path = "contract" }
 abi = { workspace = true }
-borsh = { workspace = true }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 describe = { path = "../../sdk/describe" }

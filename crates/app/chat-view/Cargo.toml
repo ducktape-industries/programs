@@ -26,7 +26,6 @@ identity-contract = { path = "../../system/identity/contract" }
 # the @ picker every view shares: its choices, matching, menu and token
 mention-view = { path = "../../sdk/mention-view" }
 view = { path = "../../sdk/view" }
-futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ducklink = { workspace = true }
