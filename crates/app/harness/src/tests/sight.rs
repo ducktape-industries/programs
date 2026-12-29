@@ -858,6 +858,13 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
     let room = alone(&world);
     let thread = world.opened("m1", "When is the release?", Some(WINDOW));
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let number = |reader: &[u8]| {
+        let Reply::ReplyForming(number) = asked_as(&world, reader, &Query::ReplyForming { thread })
+        else {
+            panic!("ReplyForming answers the number of the reply forming")
+        };
+        number
+    };
     let written = |tool: &str, input: &str| {
         let mut partial = Partial::new(Wire::Harness);
         partial.said = vec![
@@ -868,7 +875,10 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
                 input: input.into(),
             },
         ];
+        let before = crate::replies::number(&exec, thread).unwrap();
         crate::replies::fresh(&exec, thread, &partial).unwrap();
+        let is_told = [ADA, BO].map(|reader| number(reader) == Some(before + 1));
+        assert_eq!(is_told, [true; 2], "whoever may read its words");
         let read = |reader: &[u8]| {
             let Reply::Partial(read) = asked_as(&world, reader, &Query::Partial { thread }) else {
                 panic!("Partial answers the forming reply")
@@ -897,6 +907,8 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
     assert_eq!(written("gather", &holds("general")), (true, true));
     assert_eq!(written("gather", &holds(&room)), (true, false));
     assert_eq!(written("gather", "{\"calls\":["), (false, false));
+    crate::replies::clear(&exec, thread).unwrap();
+    assert_eq!([number(ADA), number(BO)], [None; 2], "none is written");
 }
 
 #[test]

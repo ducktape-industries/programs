@@ -26,18 +26,7 @@ fn answers_the(cx: &mut TestAppContext, chain: &Chain) {
                 Some(state) => posting(state),
                 None => harness::Reply::Call(None),
             },
-            harness::Query::PartialSince { .. } => {
-                let partial = chain.forms.get().map(|reply| harness::PartialDelta {
-                    reply,
-                    head: harness::Partial::new(harness::Wire::Harness),
-                    pieces: harness::PageResponse {
-                        height: 9,
-                        items: Vec::new(),
-                        next: None,
-                    },
-                });
-                harness::Reply::PartialSince(partial)
-            }
+            harness::Query::ReplyForming { .. } => harness::Reply::ReplyForming(chain.forms.get()),
             harness::Query::LiveFeeds { conversations } => {
                 let feeds = conversations.iter().filter_map(|conversation| {
                     let reply = chain.forms.get()?;

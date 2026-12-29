@@ -9,6 +9,7 @@ mod context;
 mod conversation;
 mod conversations;
 mod day;
+mod ended;
 mod faces;
 mod failing;
 mod frame_capture;
@@ -505,6 +506,10 @@ struct Net {
     withheld: Vec<(u64, WithheldFrame)>,
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
+    /// The number of the reply each of them is.
+    reply: u64,
+    /// Whether what they say is for others than the reader.
+    is_for_others: bool,
     pieces: Vec<harness::Piece>,
     /// Where the replies being written are heard.
     heard: Vec<harness::LiveFeed>,
@@ -684,6 +689,8 @@ impl Default for Net {
             withheld: Vec::new(),
             contexts: Vec::new(),
             partials: Vec::new(),
+            reply: 1,
+            is_for_others: false,
             pieces: Vec::new(),
             heard: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
@@ -1021,6 +1028,13 @@ fn seated_in(
                     .find(|(id, _)| *id == thread)
                     .map(|(_, report)| report.clone()),
             ),
+            harness::Query::ReplyForming { thread } => {
+                let mut forming = net.partials.iter().filter(|(id, _)| *id == thread);
+                harness::Reply::ReplyForming(forming.next().map(|_| net.reply))
+            }
+            harness::Query::PartialSince { .. } if net.is_for_others => {
+                harness::Reply::PartialSince(None)
+            }
             harness::Query::PartialSince { thread, after, .. } => {
                 let fresh = |piece: &&harness::Piece| {
                     (after.as_ref()).is_none_or(|after| piece.seq > after.seq)
@@ -1028,7 +1042,7 @@ fn seated_in(
                 let pieces: Vec<_> = net.pieces.iter().filter(fresh).cloned().collect();
                 harness::Reply::PartialSince(net.partials.iter().find(|(id, _)| *id == thread).map(
                     |(_, partial)| harness::PartialDelta {
-                        reply: 1,
+                        reply: net.reply,
                         head: partial.clone(),
                         pieces: harness::PageResponse {
                             height: 0,
@@ -3038,12 +3052,9 @@ fn a_work_link_opens_its_thread() {
         .stream::<HostRoute>()
         .send("12/chat/nowhere".into());
     cx.run_until_parked();
-    // the notice names the agent and the room as people read them, over the agent's page
-    assert!(
-        cx.has_text("Scout has no conversation in a chat room yet."),
-        "{:?}",
-        cx.texts()
-    );
+    // the line names the agent and the room as people read them, over the agent's page
+    let nowhere = "Scout has no conversation in a chat room yet.";
+    assert!(cx.has_text(nowhere), "{:?}", cx.texts());
     presses(&mut cx, &["agent-tab-setup"]);
     assert!(cx.has_text("1 line · “You are Scout.”"), "{:?}", cx.texts());
 }

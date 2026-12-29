@@ -29,7 +29,8 @@ moves, is brought up to it in `Explorer::settle`, which runs after a change and 
 One change to the network is out at a time, whoever reads: signing in as somebody else closes the
 form and leaves the change out. The control that sent it is busy until it is answered, and the others
 wait. A refusal is said on the form that sent the op, or as a note once that form is closed. A note lies
-over the page and moves nothing in it: one that says a change went passes by itself, any other goes
+over the page and moves nothing in it: one that says a change went passes by itself, one that says a link
+opens nothing stays until the reader goes on or puts it away (`Note::is_of_a_link`), and any other goes
 once there was time to read it, or as the reader puts it away.
 
 ## The accounts

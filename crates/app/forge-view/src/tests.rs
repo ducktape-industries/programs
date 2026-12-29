@@ -1629,11 +1629,25 @@ fn a_relative_link_opens_its_file_in_the_code_tab() {
     follow(&mut cx, b"src", "../README.md");
     view.read(|forge| assert_eq!(forge.nav().tab, RepoTab::Readme));
     follow(&mut cx, b"", "missing.md");
-    view.read(|forge| assert!(forge.notice.contains("missing.md"), "{}", forge.notice));
+    assert!(
+        cx.has_text("No missing.md on this ref."),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.lies_over_content("forge-notice"));
+    cx.simulate_seconds(15);
+    let stands = cx.has_text("No missing.md on this ref.");
+    assert!(stands, "nothing else says it: {:?}", cx.texts());
     cx.simulate_click("forge-notice-dismiss");
     cx.run_until_parked();
     assert!(cx.find("forge-notice").is_none(), "{:?}", cx.texts());
+    follow(&mut cx, b"", "missing.md");
+    assert!(cx.find("forge-notice").is_some(), "{:?}", cx.texts());
+    cx.update(&view, |forge, _, cx| forge.open_tab(RepoTab::Commits, cx));
+    cx.run_until_parked();
+    assert!(cx.find("forge-notice").is_none(), "the reader went on");
+    cx.update(&view, |forge, _, cx| forge.open_tab(RepoTab::Readme, cx));
+    cx.run_until_parked();
     follow(&mut cx, b"", "https://x.example");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),

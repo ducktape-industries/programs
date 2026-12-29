@@ -1826,7 +1826,7 @@ pub enum Query {
         page: PageRequest,
     } = 87,
     #[ask(Reply::PartialSince(Option<PartialDelta>))]
-    #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::partial_since)]
+    #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams, and to whoever may not read what one says, such as work asked in a private conversation: ReplyForming says which of the two it is.", example = examples::partial_since)]
     PartialSince {
         thread: u64,
         after: Option<PieceAt>,
@@ -2050,6 +2050,9 @@ pub enum Query {
     #[ask(Reply::LiveFeeds(Vec<Open<LiveFeed>>))]
     #[tool_query(description = "Where the reply each conversation asked is writing is heard as it forms, in the order asked: the lane, the node and what to ask it there, as a view's lane.follow takes them (LiveReply reads what comes), and the reply's number, as PartialSince answers it. One writing no reply, or whose reply nobody hears, is left out. The node lets in whom the reply's place lets read it. What is heard is only for eyes: the finished reply is the chain's. Anyone may.", example = examples::live_feeds)]
     LiveFeeds { conversations: Vec<u64> },
+    #[ask(Reply::ReplyForming(Option<u64>))]
+    #[tool_query(description = "The number of the reply a conversation is writing now, as PartialSince counts them, and none of its words, so it is told of private work too. Every reply before it is over, and what became of each is in Frames. null while none is written, so all of them are over. PartialSince answers null as well for a reply whose words the asker may not read: ask this before you take one to have ended. Anyone may.", example = examples::reply_forming)]
+    ReplyForming { thread: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2148,6 +2151,7 @@ pub enum Reply {
     UsageStretches(PageRows<UsageHour>),
     WaitsOnProvider(Vec<Open<ProviderWait>>),
     LiveFeeds(Vec<Open<LiveFeed>>),
+    ReplyForming(Option<u64>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2458,6 +2462,7 @@ fn query_variants_only_append() {
             "UsageStretches",
             "WaitsOnProvider",
             "LiveFeeds",
+            "ReplyForming",
         ]
     );
 }

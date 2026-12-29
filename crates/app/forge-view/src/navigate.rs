@@ -274,7 +274,7 @@ impl Forge {
             (Err(_), _) | (_, Err(_)) if self.touch => return,
             (Err(said), _) | (_, Err(said)) => {
                 self.leaves_the_link();
-                self.notice = said;
+                self.on_page.lost_link = said;
                 cx.notify();
                 return;
             }
@@ -645,7 +645,7 @@ impl Forge {
                 self.nav.blob = Some((path, oid));
             }
             None if self.touch => self.nav.missing = Some(path),
-            None => self.notice = words::no_path(&path),
+            None => self.on_page.lost_link = words::no_path(&path),
         }
     }
 

@@ -213,13 +213,16 @@ pub(crate) fn notice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
+    let id = "forge-notice";
+    let line = line.bg(theme.danger_soft).text_color(theme.danger);
     if forge.notice.is_empty() {
-        return None;
+        let lost = Some(forge.on_page.lost_link.clone()).filter(|lost| !lost.is_empty())?;
+        let dismiss = cx.listener(|forge, _: &ClickEvent, _, cx| forge.dismiss_lost_link(cx));
+        return Some(design::stays_line(id, lost, line, ladder, theme, dismiss));
     }
     let said = forge.notice.clone();
-    let line = line.bg(theme.danger_soft).text_color(theme.danger);
     let dismiss = cx.listener(|forge, _: &(), _, cx| forge.dismiss_notice(cx));
-    let (id, words) = ("forge-notice", said.clone());
+    let words = said.clone();
     Some(design::goes_line(
         id, words, said, line, ladder, theme, dismiss,
     ))

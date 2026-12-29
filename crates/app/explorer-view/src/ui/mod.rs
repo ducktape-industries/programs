@@ -108,8 +108,13 @@ fn note(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> 
     }
     let words = said.clone();
     let said = heard(div().id("explorer-note-words"), note).child(said);
-    let dismiss = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.dismiss_note(cx));
     let id = "explorer-note";
+    if note.is_of_a_link() {
+        let dismiss =
+            cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));
+        return Some(design::stays_line(id, said, line, ladder, theme, dismiss));
+    }
+    let dismiss = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.dismiss_note(cx));
     Some(design::goes_line(
         id, words, said, line, ladder, theme, dismiss,
     ))

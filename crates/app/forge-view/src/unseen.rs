@@ -55,8 +55,9 @@ impl Forge {
     }
 
     fn act(&self) -> Option<Said> {
-        if !self.notice.is_empty() {
-            return Some(Said::alert(self.notice.clone()));
+        let mut wrong = [&self.notice, &self.on_page.lost_link].into_iter();
+        if let Some(wrong) = wrong.find(|wrong| !wrong.is_empty()) {
+            return Some(Said::alert(wrong.clone()));
         }
         if let Some(problem) = self.problem() {
             return Some(Said::alert(problem));

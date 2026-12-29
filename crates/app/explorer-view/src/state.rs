@@ -233,6 +233,17 @@ pub enum Note {
     Refused(String),
 }
 
+impl Note {
+    /// It says why a link opened nothing: a page of the phone, and in a window a line that stays until
+    /// the reader goes on, since nothing else there says it.
+    pub(crate) fn is_of_a_link(&self) -> bool {
+        matches!(
+            self,
+            Note::Unlinked(_) | Note::NoSuchHash { link: Some(_), .. }
+        )
+    }
+}
+
 /// What belongs to the page on show alone, and goes with it as another opens.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]

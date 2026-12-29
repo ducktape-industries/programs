@@ -12644,6 +12644,11 @@
               136,
               "LiveFeeds",
               "Query__LiveFeeds"
+            ],
+            [
+              137,
+              "ReplyForming",
+              "Query__ReplyForming"
             ]
           ]
         }
@@ -13820,6 +13825,21 @@
               [
                 "reply",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ReplyForming",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
               ]
             ]
           }
@@ -15377,6 +15397,11 @@
               117,
               "LiveFeeds",
               "Reply__LiveFeeds"
+            ],
+            [
+              118,
+              "ReplyForming",
+              "Reply__ReplyForming"
             ]
           ]
         }
@@ -16061,6 +16086,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ProviderModel>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ReplyForming",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

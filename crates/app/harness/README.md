@@ -2435,7 +2435,9 @@ calls came back and which were refused. In place of every word stands `SAID_PRIV
 does now `WORKS_PRIVATELY`. A frame is told that way in its own shape (`Seen::frame`), and `Gists`,
 `GistsBetween`, `Moments` and `CallEnd` are read from the frame so told, so none can say more than another.
 A topic is left out, a booked run's payload is empty, and `Partial`, `PartialSince`, `Drafts` and
-`LiveFeeds` answer as if nothing formed. A reader with no account is told what everyone may read.
+`LiveFeeds` answer as if nothing formed. So does a public reply for as long as it says a post with no place
+yet. `ReplyForming` tells anyone the number of the reply being written and no word of it, so whoever is told
+no more of one knows whether it is over. A reader with no account is told what everyone may read.
 
 This keeps words off a screen and makes none of them secret. The chain holds them unsealed: a frame, a call
 and a post are in the blocks and in a node's store for whoever reads those, and four queries answer bytes for

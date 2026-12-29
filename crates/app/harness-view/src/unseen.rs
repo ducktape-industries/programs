@@ -26,8 +26,8 @@ impl Agents {
     }
 
     pub(crate) fn tells(&self) -> Option<Said> {
-        if let Some(notice) = &self.notice {
-            return Some(Said::alert(notice.clone()));
+        if let Some(wrong) = self.notice.as_deref().or(self.led_nowhere()) {
+            return Some(Said::alert(wrong.to_owned()));
         }
         if let Some(doing) = self.under_way() {
             return Some(Said::polite(doing.to_owned()));

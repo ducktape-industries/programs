@@ -2,7 +2,8 @@
 //! what comes after it and takes no room, so nothing the person is about to press moves as it comes
 //! or as it goes. What was refused goes by itself once there was time to read it, and at once where
 //! its reader puts it away. A line stays only where what it says still is so and is shown nowhere
-//! else here: a write nobody answered, words that were not saved on a page that is not open.
+//! else here: a write nobody answered, words that were not saved on a page that is not open, a link that
+//! opened nothing.
 use super::answers::reading_ms;
 use super::{Ladder, arrives, icon, icon_button, space, text};
 use crate::prelude::*;

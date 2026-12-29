@@ -24,9 +24,9 @@ pub(super) fn note(
             .bg(background)
             .text_type(ladder.secondary)
     };
-    if let Some(notice) = &view.notice {
-        let strip = strip("agents-notice", theme.warning_soft);
-        return Some(noticed(strip, notice.clone(), cx, theme, ladder));
+    let notice = strip("agents-notice", theme.warning_soft);
+    if let Some(notice) = noticed(view, notice, cx, theme, ladder) {
+        return Some(notice);
     }
     let doing = view.under_way()?.to_owned();
     let strip = strip("agents-doing", theme.surface).child(

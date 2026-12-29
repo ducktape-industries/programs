@@ -579,7 +579,7 @@
     "this_is_what_api_would": "This is what the API would charge at its public prices. An account on a subscription isn’t charged this.",
     "this_provider_lists_no_model": "This provider lists no model yet: look at its accounts in Models.",
     "this_results_blob_holds_no": "This result's blob holds no read result",
-    "this_view_opens_no_link": "This view opens no link like “{route}”: open a harness conversation link",
+    "this_view_opens_no_link": "This link names nothing Agents shows: {route}",
     "thu": "Thu",
     "time_running": "Time running",
     "times_the_days_before": "{times} times the {days} before, {was}",

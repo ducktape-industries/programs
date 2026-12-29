@@ -260,10 +260,10 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(text::BODY)
-        .children(view.notice.clone().map(|notice| {
+        .children({
             let strip = strip(panel("agents-notice", theme.warning_soft, &theme));
-            noticed(strip, notice, cx, &theme, ladder)
-        }))
+            noticed(view, strip, cx, &theme, ladder)
+        })
         .children(view.under_way().map(|doing| {
             let doing = doing.to_owned();
             let strip = strip(panel("agents-doing", theme.surface, &theme)).child(
@@ -701,20 +701,17 @@ where
     button.busy(is_asked).enabled(is_asked || acting.is_none())
 }
 
-/// What went wrong, on the strip each look draws it on, until it was read or the reader acts again.
+/// On the strip each look draws it on: what went wrong, until it was read or the reader acts again,
+/// else that a link leads nowhere, until the reader goes on, since nothing else here says so.
 fn noticed(
+    view: &Agents,
     strip: Stateful<Div>,
-    notice: String,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Div {
-    let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| {
-        view.notice = None;
-        cx.notify();
-    });
-    let words = notice.clone();
-    let line = |put_away: design::PutAway| {
+) -> Option<Div> {
+    const OVER: &str = "agents-notice-over";
+    let line = |words: String, put_away: design::PutAway| {
         let glyph = design::icon("x", ladder.icon);
         let dismiss = design::icon_button(
             "agents-notice-dismiss",
@@ -728,10 +725,25 @@ fn noticed(
             .flex_row()
             .items_center()
             .gap(space::SM)
-            .child(div().flex_1().min_w_0().child(notice))
+            .child(div().flex_1().min_w_0().child(words))
             .child(dismiss)
     };
-    design::goes_over_content("agents-notice-over", words, theme, dismiss, line)
+    if let Some(notice) = view.notice.clone() {
+        let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| {
+            view.notice = None;
+            cx.notify();
+        });
+        let words = notice.clone();
+        let line = |put_away: design::PutAway| line(notice, put_away);
+        return Some(design::goes_over_content(OVER, words, theme, dismiss, line));
+    }
+    let nowhere = view.led_nowhere()?.to_owned();
+    let dismiss = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+        view.led = None;
+        cx.notify();
+    });
+    let line = line(nowhere, Box::new(dismiss));
+    Some(design::stays_over_content(OVER, line, theme))
 }
 
 pub(crate) const REVOKED: &str = "agents-revoked";

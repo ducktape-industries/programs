@@ -672,6 +672,50 @@ fn a_link_that_leads_nowhere_says_so_and_back_with_no_visit_before_leads_to_the_
 }
 
 #[test]
+fn a_link_no_page_answers_says_so_until_the_reader_goes_on() {
+    let unknown = "This link names nothing Agents shows: thread/10320";
+    for touch in [false, true] {
+        let (mut cx, _) = seated(Net::default(), EDDY);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let goes_on: [fn(&mut TestAppContext); 2] = [
+            |cx| tap(cx, &["agents-notice-dismiss"]),
+            |cx| tap(cx, &["agent-12"]),
+        ];
+        for goes_on in goes_on {
+            cx.host()
+                .stream::<HostRoute>()
+                .send("thread/10320".to_owned());
+            cx.run_until_parked();
+            cx.simulate_seconds(15);
+            assert!(cx.has_text(unknown), "{touch}: {:?}", cx.texts());
+            assert!(cx.lies_over_content("agents-notice"));
+            goes_on(&mut cx);
+            assert!(!cx.has_text(unknown), "{touch}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_link_no_page_answers_has_a_page_of_its_own_where_it_opened_the_view() {
+    let held = Net {
+        holds: Some(|_| true),
+        ..Net::default()
+    };
+    let (mut cx, _) = opened_unread(held, "thread/10320");
+    let unknown = "This link names nothing Agents shows: thread/10320";
+    assert_eq!(drawn(&cx), ("agents-link-page", None));
+    assert!(cx.has_text(unknown), "{:?}", cx.texts());
+    assert!(cx.find("agents-notice").is_none(), "it is said once");
+    cx.host().stream::<view::methods::HostBefore>().send(false);
+    cx.run_until_parked();
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("agents-page", Some(0)));
+    assert!(!cx.has_text(unknown), "{:?}", cx.texts());
+}
+
+#[test]
 fn the_agents_a_reader_stands_at_stay_until_the_conversation_a_link_opens_is_found() {
     let (mut cx, net) = phone(Net::default(), EDDY);
     net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::ThreadAt { .. }));

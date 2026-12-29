@@ -664,6 +664,10 @@ pub(crate) fn partial_since() -> Query {
     }
 }
 
+pub(crate) fn reply_forming() -> Query {
+    Query::ReplyForming { thread: 144 }
+}
+
 pub(crate) fn post_details() -> Query {
     Query::PostDetails {
         messages: vec!["harness-11-post".into()],

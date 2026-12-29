@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use harness_contract::{LiveFeed, LiveReply, PageRequest};
+use harness_contract::{LiveFeed, LiveReply};
 use view::Whence;
 use view::methods::{FollowLane, HostMethods, LaneFollow, LaneHeard, Method};
 use view::prelude::*;
@@ -92,16 +92,13 @@ impl Heard {
     }
 }
 
-/// The number of the reply `conversation` is forming on chain. What a reply heard says is settled
-/// there once this is past its number, or none.
+/// The number of the reply `conversation` is forming on chain, whoever may read its words. What a reply
+/// heard says is settled there once this is past its number, or none.
 pub async fn reply_forming(host: &Host, conversation: u64) -> Result<Option<u64>, Error> {
-    let reply = harness_contract::ask::PartialSince {
+    let asked = harness_contract::ask::ReplyForming {
         thread: conversation,
-        after: None,
-        page: PageRequest::first(1),
     };
-    let reply = host.query(reply).await?;
-    Ok(reply.map(|reply| reply.reply))
+    host.query(asked).await
 }
 
 /// Hears the replies of `conversations`, and lets go of every other.

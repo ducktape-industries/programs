@@ -7,7 +7,7 @@ use super::working::at_end;
 use super::*;
 use crate::Pane;
 use abi::open::Open;
-use harness::{ActivityState, Draft, DraftHeld, LiveFeed, PartialDelta, Place};
+use harness::{ActivityState, Draft, DraftHeld, LiveFeed, Place};
 use model_contract::{LimitReached, Standstill};
 use model_wire::forming::line;
 use model_wire::{Block as Written, Event};
@@ -138,13 +138,8 @@ impl Writer {
                         writer.held.borrow_mut().extend(held);
                         harness::Reply::Drafts(drafts)
                     }
-                    harness::Query::PartialSince { .. } => {
-                        let partial = writer.reply.get().map(|reply| PartialDelta {
-                            reply,
-                            head: harness::Partial::new(harness::Wire::Harness),
-                            pieces: empty(),
-                        });
-                        harness::Reply::PartialSince(partial)
+                    harness::Query::ReplyForming { .. } => {
+                        harness::Reply::ReplyForming(writer.reply.get())
                     }
                     harness::Query::LiveFeeds { .. } => {
                         harness::Reply::LiveFeeds(writer.feed().iter().map(Open::of).collect())

@@ -826,6 +826,9 @@ impl Agents {
         self.sheet = None;
         self.conversations_policy.close_sheet(cx);
         self.notice = None;
+        if matches!(self.led, Some(Led::Nowhere(_))) {
+            self.led = None;
+        }
         self.read_screen(cx);
         cx.notify();
     }
@@ -1075,6 +1078,7 @@ impl Agents {
             return self.leads_to(Screen::Thread(conversation), cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
+            self.arrive(route);
             let why = say!(this_view_opens_no_link, route);
             return self.leads_nowhere(why, cx);
         };
@@ -1140,12 +1144,19 @@ impl Agents {
     }
 
     fn leads_nowhere(&mut self, why: String, cx: &mut Context<Self>) {
-        self.led = Some(Led::Nowhere(why.clone()));
-        match &mut self.arriving {
-            Some(arriving) => arriving.nowhere = Loadable::Ready(why),
-            None => self.notice = Some(why),
+        if let Some(arriving) = &mut self.arriving {
+            arriving.nowhere = Loadable::Ready(why.clone());
         }
+        self.led = Some(Led::Nowhere(why));
         cx.notify();
+    }
+
+    /// Why the link opened last leads nowhere, where it has no page of its own to say it.
+    pub(crate) fn led_nowhere(&self) -> Option<&str> {
+        match &self.led {
+            Some(Led::Nowhere(why)) if self.arriving.is_none() => Some(why),
+            _ => None,
+        }
     }
 
     fn continue_create(&mut self, agent: u64, cx: &mut Context<Self>) {

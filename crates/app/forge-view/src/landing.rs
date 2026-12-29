@@ -74,7 +74,7 @@ impl Forge {
             .host()
             .query(conversations_contract::ask::LinkedAt { link });
         let _read = cx.land(asked, |forge, said_at, cx| {
-            let (landing, notice) = match said_at {
+            let (landing, lost) = match said_at {
                 Ok(Some((at, Some(seq)))) => {
                     let root = at.thread().unwrap_or(seq);
                     (Some(Landing::Under { root, seq }), None)
@@ -83,8 +83,8 @@ impl Forge {
                 Err(refusal) => (None, Some(words::unfollowed(&refusal))),
             };
             forge.on_page.landing = landing;
-            if let Some(notice) = notice {
-                forge.notice = notice;
+            if let Some(lost) = lost {
+                forge.on_page.lost_link = lost;
             }
             cx.notify();
         });

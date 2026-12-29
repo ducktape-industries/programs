@@ -19,6 +19,12 @@ pub(crate) fn head(ctx: &QueryCtx, sight: &Sight, thread: u64) -> Result<Option<
     Ok(is_seen.then_some(head))
 }
 
+/// The number of the reply being written, whoever may read its words.
+pub(crate) fn forming(ctx: &QueryCtx, thread: u64) -> Result<Option<u64>, Error> {
+    let is_written = PARTIALS.get(ctx, &thread)?.is_some();
+    is_written.then(|| number(ctx, thread)).transpose()
+}
+
 pub(crate) fn read(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
     let Some(mut partial) = PARTIALS.get(ctx, &thread)? else {
         return Ok(None);

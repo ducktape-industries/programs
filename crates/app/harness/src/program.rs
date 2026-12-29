@@ -378,6 +378,9 @@ impl Harness {
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::ToolKinds { agent } => Ok(Reply::ToolKinds(tools::kinds_of(ctx, agent)?)),
+            Query::ReplyForming { thread } => {
+                Ok(Reply::ReplyForming(crate::replies::forming(ctx, thread)?))
+            }
             Query::LiveFeeds { conversations } => Ok(Reply::LiveFeeds(crate::heard_live::feeds(
                 ctx,
                 sight,

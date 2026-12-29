@@ -338,7 +338,9 @@ A page of the phone is pushed by the app, which waits for none, so the phone's o
 A link that names an agent at a place, or an account to set up, says its page only once that is looked up.
 Agents that were read stay until then. In a view the link itself opened there are none, so the link has a
 page of its own (`Arriving`), one visit from the press on, which says where it leads nowhere or could not
-be looked up; its conversation takes that place with no slide.
+be looked up; its conversation takes that place with no slide. Everywhere else a line over the page that
+stands says that a link leads nowhere (`Agents::led_nowhere`). Nothing else there says it, so the line
+stays until the reader puts it away or goes on.
 
 ## What is wrong in a form
 
@@ -380,6 +382,15 @@ the numbers in it and one question for each row drawn:
   They are shown while the chain is at the same reply and holds no more of it (`Forming::partial`):
   what landed past them, or a reply that failed, stands in their place. A host that follows no lane
   shows what landed alone.
+- The end of a record that the reader has before them goes on with no word lost. Once `PartialSince`
+  tells no more of a reply its words stand as they were, since it may be over or go on where this reader
+  may not read it. What came after the last row is then read as a whole (`talk::Newest`): first which
+  reply is being written (`ReplyForming`), then the frames, so all that became of the replies before
+  that one is among them. Then the rows are laid and the words go in one draw. A reply still being
+  written keeps its words, and is asked about again when the conversation moves. The row
+  of an answer that was read as it was written starts unfolded, and whoever reads up in a long one stays
+  where they read. Where the end of the record is out of sight, or more came at once than a reader follows,
+  the rows are laid as they are counted and read as they are drawn. `src/tests/ended.rs` holds it.
 - As words of the answer itself come, not its thinking or a tool's input, the view sends
   `Haptic::Murmur`, which only a reader who turned it on feels. What had landed before the
   conversation was opened sends none; the words of an answer opened midway come at once and send

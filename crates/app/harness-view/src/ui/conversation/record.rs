@@ -122,7 +122,8 @@ impl Drawn {
                 Entry::Called(call) => Part::Made(Made::of(view, talk, call, &row.meta, cx)),
                 Entry::Said(voice, words) => {
                     let said = Text::of(words, &record.labels, names);
-                    let is_open = opened(view, &key(talk.id, row.seq, at), false);
+                    let was_read = talk.saw_written(row.seq);
+                    let is_open = opened(view, &key(talk.id, row.seq, at), was_read);
                     Part::Said(Box::new(Spoken {
                         is_open,
                         copied: view.answers.of(&row.meta, cx).filter(|_| is_open),

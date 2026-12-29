@@ -1,19 +1,20 @@
 //! The conversation whose record is read, as far as the list draws it, with the calls unfolded in it
 //! (`results`), the reply `forming` and what stands beside it (`context`, `turns`). A draw notes the
-//! rows it drew, and what those lack is read once it is done.
-use std::cmp::Ordering;
+//! rows it drew, and what those lack is read once it is done. Where the record is watched as it goes
+//! on, a row is read before it is laid, and takes the place of the words it was written with in the
+//! same draw (`Talk::goes_on`).
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use abi::open::Open;
-use harness_contract::{BlobId, Frame, Gist, GistPart, GistTold, MomentKind};
-use view::ListScrollEvent;
+use harness_contract::{BlobId, Body, Frame, Gist, GistPart, GistTold, MomentKind};
 use view::Paged;
 use view::design::wanted::Wanted;
 use view::prelude::*;
+use view::{ListOffset, ListScrollEvent};
 
 use crate::entries::{Call, Entry, of_a_frame, of_a_moment};
-use crate::forming::Forming;
+use crate::forming::{Forming, Silent};
 use crate::moments::{self, REFUSED, SAID, noted, paged};
 use crate::page::Pick;
 use crate::read::{self, Parts, Rooms, Transcript};
@@ -26,6 +27,8 @@ use crate::words::{frame_meta, moment_meta};
 use crate::{Agents, context, log_refused, turns};
 
 const MOMENTS: u64 = 40;
+/// As many new rows as a reader follows as they come. More came while nobody watched.
+const NEWEST: u64 = 40;
 
 /// The first and the last of a run of frames.
 type Span = (u64, u64);
@@ -71,6 +74,32 @@ impl Told {
     }
 }
 
+/// What came of a conversation after the rows laid, and the first reply it does not tell the end of,
+/// none where the frames are not all that came.
+struct Newest {
+    next_reply: Option<u64>,
+    is_all: bool,
+    frames: Vec<Frame>,
+    gists: Vec<Gist>,
+}
+
+impl Newest {
+    /// Asked for the reply forming first: whatever ended before the answer is in the frames asked
+    /// for after it. `last` is the last reply that was read, over where none forms.
+    async fn read(host: Host, thread: u64, laid: u64, last: Option<u64>) -> Result<Self, Error> {
+        let forming = working_view::reply_forming(&host, thread).await?;
+        let (frames, gists) = run(host, thread, (laid + 1, laid + NEWEST)).await?;
+        let is_all = (frames.len() as u64) < NEWEST;
+        let next = forming.or(last.map(|last| last + 1));
+        Ok(Self {
+            next_reply: next.filter(|_| is_all),
+            is_all,
+            frames,
+            gists,
+        })
+    }
+}
+
 pub(crate) struct Talk {
     pub(crate) id: u64,
     pub(crate) transcript: Loadable<Option<Transcript>>,
@@ -79,6 +108,8 @@ pub(crate) struct Talk {
     told: BTreeMap<u64, Told>,
     pub(crate) moments: Option<Paged<moments::Told, Talk>>,
     laid: Vec<Row>,
+    /// The frames whose words were read here as they were written.
+    written: BTreeSet<u64>,
     open: BTreeSet<(String, u32)>,
     ends: BTreeMap<String, Slot<Unfolded>>,
     /// Why the frames its rows lack were not read.
@@ -93,6 +124,9 @@ pub(crate) struct Talk {
     following: Option<Task<()>>,
     reading_waits: Option<Task<()>>,
     reading_frames: Option<Task<()>>,
+    reading_newest: Option<Task<()>>,
+    /// Whether the conversation moved since that was asked.
+    is_behind: bool,
     _heeding: Task<()>,
 }
 
@@ -116,6 +150,10 @@ fn turns_the_day(above: Option<u64>, time: u64) -> bool {
     above.is_none_or(|above| design::day(above) != design::day(time))
 }
 
+fn is_a_reply(frame: &Frame) -> bool {
+    matches!(frame.body, Body::Turn { .. })
+}
+
 /// A row a frame, and one for the reply forming after them.
 fn rows_of(frames: u64) -> usize {
     frames as usize + 1
@@ -128,14 +166,20 @@ impl Talk {
             talk.drawn = drawn;
             talk.read_missing(cx);
         });
+        let forming = cx.new(|_| Forming::of(id));
+        cx.subscribe(&forming, |talk: &mut Self, _, _: &Silent, cx| {
+            talk.goes_on(cx)
+        })
+        .detach();
         Self {
             id,
             transcript: Loadable::default(),
             rows: ListState::new(0, ListAlignment::Bottom, px(0.)),
-            forming: cx.new(|_| Forming::of(id)),
+            forming,
             told: BTreeMap::new(),
             moments: None,
             laid: Vec::new(),
+            written: BTreeSet::new(),
             open: BTreeSet::new(),
             ends: BTreeMap::new(),
             unread: None,
@@ -149,6 +193,8 @@ impl Talk {
             following: None,
             reading_waits: None,
             reading_frames: None,
+            reading_newest: None,
+            is_behind: false,
             _heeding: heeding,
         }
     }
@@ -156,6 +202,9 @@ impl Talk {
     fn lay(&mut self, cx: &mut Context<Self>) {
         let pick = self.beside.pick;
         self.drawn = None;
+        self.reading_newest = None;
+        self.is_behind = false;
+        self.forming.update(cx, Forming::lets_go);
         self.laid.clear();
         self.open.clear();
         self.ends.clear();
@@ -254,8 +303,19 @@ impl Talk {
     }
 
     pub(crate) fn is_forming(&self, at: usize) -> bool {
-        let frames = self.shown().map(|shown| shown.thread.frames);
-        frames.is_some_and(|frames| self.beside.pick == Some(Pick::All) && at as u64 >= frames)
+        self.frames_laid().is_some_and(|laid| at as u64 >= laid)
+    }
+
+    /// How many frames have a row, where each one has.
+    fn frames_laid(&self) -> Option<u64> {
+        let is_every = self.shown().is_some() && self.beside.pick == Some(Pick::All);
+        let rows = is_every.then(|| self.rows.item_count() as u64)?;
+        rows.checked_sub(1)
+    }
+
+    /// Whether the words of the frame `seq` were read here as they were written.
+    pub(crate) fn saw_written(&self, seq: u64) -> bool {
+        self.written.contains(&seq)
     }
 
     fn frame_of(&self, row: usize) -> Option<u64> {
@@ -384,6 +444,7 @@ impl Talk {
             cx.notify();
         }
         self.read_missing(cx);
+        self.goes_on(cx);
     }
 
     fn parts_landed(&mut self, parts: Result<Option<Parts>, Error>, cx: &mut Context<Self>) {
@@ -395,10 +456,7 @@ impl Talk {
             held => held,
         };
         match (parts, shown_mut(&mut self.transcript)) {
-            (Ok(Some(parts)), Some(shown)) => {
-                shown.moved(parts);
-                self.lay_rows();
-            }
+            (Ok(Some(parts)), Some(shown)) => shown.moved(parts),
             (Ok(Some(parts)), None) => {
                 self.transcript = Loadable::Ready(Some(Transcript::of(parts)));
                 self.forming.update(cx, Forming::read);
@@ -418,17 +476,108 @@ impl Talk {
         self.read_beside(cx);
     }
 
-    fn lay_rows(&self) {
-        let shown = self.shown().filter(|_| self.beside.pick == Some(Pick::All));
-        let Some(count) = shown.map(|shown| rows_of(shown.thread.frames)) else {
+    /// The conversation moved, and the record may have more than its rows show: a frame with no row
+    /// yet, or the end of a reply the chain tells no more of. It is asked once each time.
+    fn goes_on(&mut self, cx: &mut Context<Self>) {
+        if self.reading_newest.is_some() {
+            self.is_behind = true;
+            return;
+        }
+        let Some(shown) = self.shown().filter(|_| self.unread.is_none()) else {
             return;
         };
-        let held = self.rows.item_count();
-        match held.cmp(&count) {
-            Ordering::Less => self.rows.splice(held - 1..held - 1, count - held),
-            Ordering::Greater => self.rows.reset(count),
-            Ordering::Equal => {}
+        let frames = shown.thread.frames;
+        let more = self
+            .frames_laid()
+            .map_or(0, |laid| frames.saturating_sub(laid));
+        let forming = self
+            .forming
+            .read(|forming| (forming.awaits_the_record(), forming.last()));
+        let (awaits, last) = forming;
+        if more == 0 && !awaits {
+            return;
         }
+        let Some(laid) = self.watched().filter(|_| more <= NEWEST) else {
+            self.lay_rows(frames);
+            self.forming.update(cx, Forming::lets_go);
+            return cx.notify();
+        };
+        let read = Newest::read(cx.host(), self.id, laid, last);
+        self.reading_newest = Some(cx.land(read, Self::newest_landed));
+    }
+
+    /// How many frames have a row, where the reader has the last of them before them.
+    fn watched(&self) -> Option<u64> {
+        let next = self.shown()?.next();
+        self.frames_laid().filter(|laid| next > *laid)
+    }
+
+    fn newest_landed(&mut self, read: Result<Newest, Error>, cx: &mut Context<Self>) {
+        self.reading_newest = None;
+        let is_behind = std::mem::take(&mut self.is_behind);
+        let is_all = read.as_ref().is_ok_and(|newest| newest.is_all);
+        match read {
+            Ok(newest) => self.lay_newest(newest, cx),
+            Err(refusal) => self.unread = Some(refusal),
+        }
+        cx.notify();
+        if is_behind || !is_all {
+            self.goes_on(cx);
+        }
+    }
+
+    /// The new rows, with the words they were written with gone in the same draw. Whoever reads up in
+    /// those words goes on reading them where they are now.
+    fn lay_newest(&mut self, newest: Newest, cx: &mut Context<Self>) {
+        let is_watched = self.watched().is_some();
+        let Newest {
+            next_reply,
+            frames,
+            gists,
+            ..
+        } = newest;
+        let had_words = next_reply.is_some_and(|next| {
+            let forming = &self.forming;
+            forming.update(cx, |forming, cx| forming.recorded_before(next, cx))
+        });
+        let mut replies = frames.iter().filter(|frame| is_a_reply(frame));
+        let written = replies.next().map(|frame| frame.seq);
+        let written = written.filter(|_| had_words && is_watched);
+        let top = self.rows.logical_scroll_top();
+        let is_in_the_words = self.frames_laid() == Some(top.item_ix as u64);
+        let reads_up = is_in_the_words && !self.rows.is_following_tail();
+        if let Some(last) = frames.last() {
+            self.lay_rows(last.seq);
+        }
+        if let Some(row) = written.filter(|_| reads_up) {
+            self.rows.scroll_to(ListOffset {
+                item_ix: row as usize - 1,
+                ..top
+            });
+        }
+        self.written.extend(written);
+        if is_watched {
+            self.holds(frames, gists);
+        }
+    }
+
+    fn lay_rows(&self, frames: u64) {
+        if let Some(laid) = self.frames_laid() {
+            let more = frames.saturating_sub(laid) as usize;
+            self.rows.splice(laid as usize..laid as usize, more);
+        }
+    }
+
+    fn holds(&mut self, frames: Vec<Frame>, gists: Vec<Gist>) {
+        let told = frames.iter().map(|frame| {
+            let gist = gists.iter().find(|gist| gist.seq == frame.seq);
+            (frame.seq, Told::of(frame, gist))
+        });
+        self.told.extend(told);
+        if let Some(shown) = shown_mut(&mut self.transcript) {
+            shown.joined(frames);
+        }
+        self.keep_told();
     }
 
     fn read_waits(&mut self, cx: &mut Context<Self>) {
@@ -475,7 +624,6 @@ impl Talk {
         if first < from {
             return Some((first, last.min(from - 1)));
         }
-        let last = last.min(shown.thread.frames);
         (last >= next).then_some((first.max(next), last))
     }
 
@@ -490,15 +638,7 @@ impl Talk {
             match read {
                 Ok((frames, _)) if frames.is_empty() => return,
                 Ok((frames, gists)) => {
-                    let told = frames.iter().map(|frame| {
-                        let gist = gists.iter().find(|gist| gist.seq == frame.seq);
-                        (frame.seq, Told::of(frame, gist))
-                    });
-                    talk.told.extend(told);
-                    if let Some(shown) = shown_mut(&mut talk.transcript) {
-                        shown.joined(frames);
-                    }
-                    talk.keep_told();
+                    talk.holds(frames, gists);
                     talk.read_missing(cx);
                 }
                 Err(refusal) => talk.unread = Some(refusal),

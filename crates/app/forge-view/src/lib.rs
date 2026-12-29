@@ -95,8 +95,8 @@ impl View for Forge {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     /// Every stream this view follows, on a first mount and after a
-    /// snapshot. A refused item says so in the notice, a refused session
-    /// for as long as none is read.
+    /// snapshot. A refused route says so until the reader goes on, a refused
+    /// session for as long as none is read.
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.touch = window.touch();
         self.fences = fence_view::Fences::new(cx);
@@ -127,7 +127,7 @@ impl View for Forge {
                 forge.land_on_what_is_named();
             }
             Err(refusal) => {
-                forge.notice = words::unfollowed(&refusal);
+                forge.on_page.lost_link = words::unfollowed(&refusal);
                 cx.notify();
             }
         })

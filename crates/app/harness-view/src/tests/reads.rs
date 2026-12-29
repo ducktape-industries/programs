@@ -82,7 +82,7 @@ fn a_conversation_reads_frames_without_associating_call_state() {
 }
 
 #[test]
-fn a_new_frame_reads_only_the_frame_the_list_draws_after_those_held() {
+fn a_new_frame_reads_only_what_came_after_those_held() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();
     opens_the_conversation(&mut cx);
@@ -99,7 +99,7 @@ fn a_new_frame_reads_only_the_frame_the_list_draws_after_those_held() {
         from: 4,
         page: harness::PageRequest {
             after: None,
-            limit: Some(1),
+            limit: Some(40),
         },
     };
     assert_eq!(frames_asked(&cx).last(), Some(&after));

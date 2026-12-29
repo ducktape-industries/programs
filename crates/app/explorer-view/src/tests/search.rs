@@ -326,9 +326,18 @@ fn a_link_opens_the_page_it_names() {
     open(&mut cx, "tx/12/0");
     assert!(cx.has_text("In block 12") && cx.has_text("not a member"));
     open(&mut cx, &format!("tx/{}", abi::hex(&[0xee; 32])));
-    assert!(cx.has_text("No block or transaction has this hash."));
+    let unfound = "No block or transaction has this hash.";
+    assert!(cx.has_text(unfound), "{:?}", cx.texts());
+    cx.simulate_seconds(15);
+    assert!(cx.has_text(unfound), "nothing else says it");
     open(&mut cx, "nowhere/1");
-    assert!(cx.has_text("This link names nothing the Explorer shows: nowhere/1"));
+    let unlinked = "This link names nothing the Explorer shows: nowhere/1";
+    assert!(cx.has_text(unlinked), "{:?}", cx.texts());
+    cx.simulate_seconds(15);
+    assert!(cx.has_text(unlinked), "nothing else says it");
+    cx.simulate_click("explorer-note-dismiss");
+    cx.run_until_parked();
+    assert!(!cx.has_text(unlinked), "{:?}", cx.texts());
 }
 
 #[test]
