@@ -1213,6 +1213,17 @@ const RECOMMENDED: Recommended = Recommended {
     origin: "https://node.example.org",
 };
 
+/// What the founder read of updates, in its order: nothing before they said what may use the internet.
+fn whose_updates(fake: &Fake) -> Vec<String> {
+    let showings = fake.showings.borrow();
+    let mut said: Vec<String> = showings
+        .iter()
+        .map(|steps| steps[0].about.clone())
+        .collect();
+    said.dedup();
+    said
+}
+
 #[test]
 fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_themselves() {
     let fake = Fake::default();
@@ -1222,8 +1233,10 @@ fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_t
         name,
         origin,
     } = RECOMMENDED;
-    let told = fake.shown.borrow()[0].about.clone();
-    assert!(told.contains(name), "the founder is told whose: {told:?}");
+    let told = format!(
+        "Updates come from {name} and install by themselves. You can turn that off in Network settings."
+    );
+    assert_eq!(whose_updates(&fake), ["", told.as_str()]);
     let chain = fake.chain.borrow();
     assert_eq!(chain.reached, [(network, origin.to_owned())]);
     let follow = release::Op::FollowNetwork {

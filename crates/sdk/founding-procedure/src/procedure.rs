@@ -83,14 +83,14 @@ fn stage(title: impl Into<String>, about: impl Into<String>, parts: Vec<Part>) -
 }
 
 impl<'a, P: Port> Stages<'a, P> {
-    fn new(port: &'a P, named: &Named, recommended: Option<Recommended>) -> Self {
+    fn new(port: &'a P, named: &Named) -> Self {
         let lead = team::lead();
         let agents = team::names().into_iter().map(|name| part("agent", name));
         let greeting = part("message", say!(first_message_of, lead));
         let steps = vec![
             stage(
                 say!(making_your_network),
-                updating(recommended, true),
+                "",
                 vec![part("network", &named.network), part("person", &named.name)],
             ),
             stage(
@@ -261,7 +261,7 @@ pub(crate) async fn founding(
     recommended: Option<Recommended>,
 ) -> Result<(), Stop> {
     let Opened { named, created } = opened;
-    let mut stages = Stages::new(port, &named, recommended);
+    let mut stages = Stages::new(port, &named);
     let Created {
         key,
         genesis,
@@ -307,7 +307,9 @@ pub(crate) async fn founding(
     if works == Works::Here {
         asks.insert(asks.len().min(1), WORKSPACE);
     }
-    let asked = allows::ask(port, &genesis.halo, &asks, answered_before);
+    let recommended = recommended.filter(|_| runs.takes_updates());
+    let updates_from = recommended.map(|recommended| recommended.name);
+    let asked = allows::ask(port, &genesis.halo, &asks, answered_before, updates_from);
     let asking = doing(say!(asking_what_apps_may_do), say!(no_app_may_run_yet));
     let answered = stages.run(MADE, asking, asked).await?;
     let asked = found_by_link::ask(port, &named.network, answered_before);
@@ -316,7 +318,6 @@ pub(crate) async fn founding(
         say!(short_link_is_not_chosen_yet),
     );
     let through = stages.run(MADE, asking, asked).await?;
-    let recommended = recommended.filter(|_| runs.takes_updates());
     let runs = runs.let_in(&answered);
     let works = match works {
         Works::Here if answered.keeps_off(WORKSPACE) => Works::Later,

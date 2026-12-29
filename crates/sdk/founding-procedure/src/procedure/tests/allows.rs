@@ -90,7 +90,28 @@ fn without_egress_the_network_still_wants_its_updates_and_the_founder_is_told_wh
     let told = format!(
         "Updates from {name} do not come yet, since you left Egress out. Network settings says how to start them."
     );
-    assert_eq!(fake.shown.borrow()[0].about, told);
+    assert_eq!(whose_updates(&fake), ["", told.as_str()]);
+}
+
+#[test]
+fn the_question_says_that_updates_come_through_egress_where_it_asks_of_egress() {
+    let told = format!(
+        "Updates from {} come through Egress and install by themselves.",
+        RECOMMENDED.name
+    );
+    let says = |recommended, running| {
+        let fake = Fake {
+            running,
+            ..Fake::default()
+        };
+        recommending(recommended, &fake, new()).unwrap();
+        let asked = fake.allows.borrow();
+        asked.iter().any(|input| input.caption.contains(&told))
+    };
+    assert!(says(Some(RECOMMENDED), None));
+    assert!(!says(None, None), "a pack that recommends none");
+    let no_releases = vec![crosspond::PROGRAM, EGRESS];
+    assert!(!says(Some(RECOMMENDED), Some(no_releases)));
 }
 
 #[test]

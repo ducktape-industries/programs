@@ -100,6 +100,7 @@
     "too_many_random_bytes": "{len, number} random bytes are too many",
     "try_again": "Try again",
     "turn_on_the_short_link": "Turn the short link on",
+    "updates_come_through_egress": "Updates from {from} come through Egress and install by themselves.",
     "updates_install_by_themselves": "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
     "updates_wait_for_egress": "Updates from {from} do not come yet, since you left Egress out. Network settings says how to start them.",
     "vote_is_counted": "Your vote for “{about}” is counted, {votes, number} of the {needed, number} it needs: it holds once the other validators vote for it.",

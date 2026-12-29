@@ -5,6 +5,7 @@ use abi::founding::{Choice, Input, InputKind, LATER, Reply};
 use abi::open::Open;
 use halo_contract::{self as halo, Capability, Does};
 
+use super::EGRESS;
 use super::call::{self, Batch};
 use super::network::HALO;
 use super::pack::TITLES;
@@ -79,19 +80,20 @@ impl Answered {
 }
 
 /// `before` where the founder answered in a founding that stopped after it: what halo kept no yes to
-/// then is what they left out.
+/// then is what they left out. `updates_from` is the network whose updates come through Egress.
 pub async fn ask(
     port: &impl Port,
     node: &[u8],
     programs: &[&str],
     before: bool,
+    updates_from: Option<&str>,
 ) -> Result<Answered, Refused> {
     let (left_out, asking): (Vec<Asks>, Vec<Asks>) = (asked_for(port, node, programs).await?)
         .into_iter()
         .partition(|asks| before && asks.app_by_app);
     let let_in = match asking.is_empty() {
         true => Vec::new(),
-        false => answer(port, &asking).await?,
+        false => answer(port, &asking, updates_from).await?,
     };
     let mut answered = Answered::default();
     for asks in left_out.into_iter().chain(asking) {
@@ -125,14 +127,26 @@ async fn asked_for(port: &impl Port, node: &[u8], programs: &[&str]) -> Result<V
     Ok(held.into_iter().filter_map(Asks::of).collect())
 }
 
-async fn answer(port: &impl Port, asking: &[Asks]) -> Result<Vec<String>, Refused> {
+async fn answer(
+    port: &impl Port,
+    asking: &[Asks],
+    updates_from: Option<&str>,
+) -> Result<Vec<String>, Refused> {
     let row = |id: &str, title: &str| Choice {
         id: id.to_owned(),
         title: title.to_owned(),
         caption: String::new(),
         chosen: false,
     };
-    let mut caption = say!(app_you_pick_may_do).to_owned();
+    let asks_egress = asking.iter().any(|asks| asks.program == EGRESS);
+    let how = match updates_from.filter(|_| asks_egress) {
+        Some(from) => {
+            let updates = say!(updates_come_through_egress, from);
+            format!("{} {updates}", say!(app_you_pick_may_do))
+        }
+        None => say!(app_you_pick_may_do).to_owned(),
+    };
+    let mut caption = how.clone();
     loop {
         // an app takes no answer with nothing ticked, so leaving all of them out is a row of its own
         let (all, none) = (
@@ -161,7 +175,6 @@ async fn answer(port: &impl Port, asking: &[Asks]) -> Result<Vec<String>, Refuse
                 return Ok(ids);
             }
         }
-        let (unlisted, how) = (say!(not_one_of_the_ways), say!(app_you_pick_may_do));
-        caption = format!("{unlisted} {how}");
+        caption = format!("{} {how}", say!(not_one_of_the_ways));
     }
 }

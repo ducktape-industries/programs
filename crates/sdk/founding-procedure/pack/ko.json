@@ -395,6 +395,10 @@
     "Turn the short link on",
     "짧은 링크 켜기"
   ],
+  "updates_come_through_egress": [
+    "Updates from {from} come through Egress and install by themselves.",
+    "{from}의 업데이트는 Egress를 통해 들어와 저절로 설치됩니다."
+  ],
   "updates_install_by_themselves": [
     "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
     "업데이트는 {from}에서 저절로 받아 설치됩니다. 네트워크 설정에서 끌 수 있습니다."
