@@ -269,6 +269,12 @@ Nothing but a device of a reader can make a key, so the next one waits until one
 does while Email is open in it, and every `ducktape-sealed mail` command that opens an address does first.
 What such a device looks for is under `### What a mailbox is owed`.
 
+A reader's new device is let in by another device of theirs, whose app does it while it runs, with Email open or closed
+(identity's guide, Device groups). Until then the new one waits and says so, and opening Email on it starts no group of
+the account's devices anew: that would open no mail that came before, and would put the older device out until it is let
+in again. Where the older device is gone for good, its person takes it off their account. The next opening of Email then
+makes a new key, and mail that comes from then on opens.
+
 ## A mail that comes
 
 1. The carrier asks the door which key takes mail to the address (`GET /mailbox/<address>`), seals the mail to it,

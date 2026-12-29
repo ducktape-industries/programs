@@ -1248,12 +1248,15 @@ reaches a device only from one that has it.
 
 - Every device offers its KeyPackages in identity whenever its client runs, in the group or out of it,
   so whichever device commits next can add it.
-- A device outside its account's group is added by a device of the group whose client runs. At its
-  person's press it does not wait for that: it starts the next generation itself, sets the account's
+- A device outside its account's group is added by a device of the group whose client runs. The adding,
+  and the secrets it shares after it, are ops of identity's alone, so a client does this part with nobody
+  at the program: the app does it for a program that is open nowhere on that device (its notifier,
+  `devices_sealed::Devices`), and the new device goes on in the program itself. At its person's press it does not wait for that: it starts the next generation itself, sets the account's
   key there, and adds the devices that offered themselves. It acts at a press alone, and only once it
   has read the group again and is still not in it, so two devices awake at once never start
   generations against each other. What counts as a press is the client's to say: in the app it is opening
-  a room that reads as sealed or sending in one, and with `ducktape-sealed` it is sending a message,
+  a room that reads as sealed or sending in one, in Email it is nothing, since a mail that came before
+  would wait all the same, and with `ducktape-sealed` it is sending a message,
   sealing a room or typing the recovery words, never only reading. A new generation carries over what
   its founder holds, so where another device of the account is awake, letting that one add the new one
   opens the old messages at once, and a press opens them as the others come by.

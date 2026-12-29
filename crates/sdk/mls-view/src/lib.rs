@@ -191,11 +191,27 @@ pub async fn ready<G: Program>(
     Ok(held)
 }
 
+/// Whose the entry is that a signing key has for a program: apps that share the key share the entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Unkept,
+    Mine,
+    AnotherApps,
+}
+
 pub async fn enrolled<G: Program>(
     host: &G::Host,
     held: &Held<G>,
     signer: &[u8],
 ) -> Result<bool, Error> {
+    Ok(entry(host, held, signer).await? == Entry::Mine)
+}
+
+pub async fn entry<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    signer: &[u8],
+) -> Result<Entry, Error> {
     let keys = held.keys(host);
     let (key, agreement) = (keys.signature_key().await?, keys.agreement().await?);
     let asked = identity_contract::ask::DeviceEntry {
@@ -203,9 +219,14 @@ pub async fn enrolled<G: Program>(
         program: G::PROGRAM.into(),
     };
     let record = host.query(asked).await?;
-    let entry = record.as_ref().and_then(|record| record.entries.first());
-    Ok(entry
-        .is_some_and(|entry| entry.mls_signature_key == key && entry.agreement_key == agreement))
+    let Some(entry) = record.as_ref().and_then(|record| record.entries.first()) else {
+        return Ok(Entry::Unkept);
+    };
+    let is_mine = entry.mls_signature_key == key && entry.agreement_key == agreement;
+    Ok(match is_mine {
+        true => Entry::Mine,
+        false => Entry::AnotherApps,
+    })
 }
 
 pub async fn publish_entry<G: Program>(host: &G::Host, held: &Held<G>) -> Result<(), Error> {

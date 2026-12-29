@@ -30,6 +30,7 @@ mod pack;
 mod run;
 mod wire;
 
+pub use member::KeptMember;
 pub use run::run;
 pub use view::ranges::{facts_of, facts_page, summary_of, tx_page};
 
@@ -664,6 +665,7 @@ impl Network {
             "program.query",
             "op.submit",
             "op.bulk",
+            "key.keep",
             "chain.status",
             "chain.blocks",
             "chain.block",
@@ -771,6 +773,20 @@ impl Network {
                         refusal,
                     },
                 }))
+            }
+            "key.keep" => {
+                let op: Vec<u8> =
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
+                if !keeps_devices(&op) {
+                    let why = "a device's own place is all this signs";
+                    return Err(Error::new("unauthorized", why));
+                }
+                let submit = methods::Call {
+                    target: identity::PROGRAM.to_owned(),
+                    body: op,
+                };
+                let submit = view::wire::encode(&submit);
+                self.answer_as(signer, "op.submit", Some(identity::PROGRAM), &submit)
             }
             "op.bulk" => {
                 let steps: Vec<methods::BulkStep> =
@@ -1341,6 +1357,21 @@ fn capped(tx: &methods::Tx, most: u32) -> methods::Tx {
         payload: tx.payload.clone().filter(|_| within),
         ..tx.clone()
     }
+}
+
+/// Whether the app signs an op of identity's with nobody looking (`key.keep`).
+fn keeps_devices(op: &[u8]) -> bool {
+    use identity::Op;
+    matches!(
+        abi::decode(op),
+        Ok(Op::PublishDeviceEntry { .. }
+            | Op::PublishDeviceKeyPackages { .. }
+            | Op::FoundDeviceGroup { .. }
+            | Op::CommitDeviceGroup { .. }
+            | Op::SetAccountMlsKey { .. }
+            | Op::ShareSecret { .. }
+            | Op::SealToRecoveryKey { .. })
+    )
 }
 
 fn target_of(kind: &str, payload: &[u8]) -> Option<String> {

@@ -61,8 +61,8 @@ pub trait Notifier: 'static + Sized {
     /// The `<capability>` halves of the method kinds it asks through, as a
     /// view's [`View::CAPABILITIES`](crate::View::CAPABILITIES). The host
     /// starts no notifier that declares `op`, `invite`, `clipboard`, `link`
-    /// or `web`: what runs with no one looking signs nothing and opens
-    /// nothing.
+    /// or `web`: what runs with no one looking opens nothing, and signs
+    /// only what keeps the person's own devices together (`key.keep`).
     const CAPABILITIES: &'static [Capability] = &[];
     /// What it says, as a view's [`View::PACK`](crate::View::PACK): each sentence in the person's
     /// language (`host.locale`), and in English where the host tells none.

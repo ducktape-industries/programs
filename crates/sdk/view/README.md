@@ -2733,6 +2733,11 @@ into the view's own module, which shares its `alloc`: one build, one
 module, the program's `ducktape.view`. It may not declare what needs a person in front of it (`op`, `invite`,
 `link`, `clipboard`, `web`, `artifact`): the app refuses to start it.
 
+One thing a notifier may have signed, by `key.keep`: what keeps the person's own devices together for its program
+(view-wire's README lists the ops). A program whose devices share keys has its notifier hold a
+`devices_sealed::Devices`, as email's and chat's do, so that a new device of a person opens what an older one reads
+with the program closed on that one.
+
 `store.changes` is its signal from the program's panes: a key one of them
 set in the store they share, as a read cursor moved. `testing::TestNotifier` drives one against a `FakeHost`.
 A view names its place with `host.showing` whether or not it is on screen:

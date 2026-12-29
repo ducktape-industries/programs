@@ -1,10 +1,13 @@
 //! Chat's notifier: the names and rooms, followed for the sidebar's
-//! `notify.lists`, `notify.folder_lists` and `notify.titles` (`lists.rs`), and where a room never
-//! read begins (`origins.rs`). Chat's notices are sidebar's, from attribution's changes, and where
-//! each room was read is the host's (README).
+//! `notify.lists`, `notify.folder_lists` and `notify.titles` (`lists.rs`), where a room never
+//! read begins (`origins.rs`), and this device kept among its account's others, so that a new one
+//! reads the sealed rooms an older one is in (`devices_sealed::Devices`). Chat's notices are
+//! sidebar's, from attribution's changes, and where each room was read is the host's (README).
 use crate::ChannelInfo;
+use crate::member::Rooms;
 use crate::queries::Peers;
 use chat_contract::Principal;
+use conversations_sealed::{Devices, Sealed};
 use view::Notifier;
 use view::accounts::Names;
 use view::prelude::*;
@@ -17,6 +20,7 @@ pub struct ChatNotices {
     rooms: Reread<Vec<ChannelInfo>>,
     lists: lists::Lists,
     origins: origins::Origins,
+    devices: Option<Entity<Devices<Sealed<Rooms>>>>,
 }
 
 impl Notifier for ChatNotices {
@@ -27,6 +31,8 @@ impl Notifier for ChatNotices {
         Capability::Notify,
         Capability::Store,
         Capability::Chain,
+        // this device's member of the account's group for chat
+        Capability::Key,
     ];
 
     fn new(cx: &mut Context<Self>) -> Self {
@@ -36,7 +42,10 @@ impl Notifier for ChatNotices {
         })
         .detach();
         Self::follow_list_asks(cx);
-        Self::default()
+        Self {
+            devices: Some(cx.new(Devices::keep)),
+            ..Self::default()
+        }
     }
 }
 
@@ -55,6 +64,7 @@ impl ChatNotices {
             *self = Self {
                 session: next,
                 lists: std::mem::take(&mut self.lists).kept(),
+                devices: self.devices.take(),
                 ..Self::default()
             };
         } else if reader_changed {

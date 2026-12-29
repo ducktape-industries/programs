@@ -426,6 +426,12 @@ impl<N: Named> Hand<N> {
         .unwrap()
     }
 
+    /// What the app runs of chat with no view of it open.
+    fn keep_unseen(&self) -> bool {
+        let (host, held) = (&self.machine, self.held());
+        block_on(Sealed::<RoomsOf<N>>::keep_devices(host, &held, host.key)).unwrap()
+    }
+
     async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Option<Group>, Standing), Error> {
         let (host, room) = (&self.machine, &self.room);
         let readers = RoomsOf::<N>::readers(host, room).await?;
@@ -969,6 +975,68 @@ fn a_new_device_sends_with_its_siblings_asleep_and_reads_what_came_before_once_o
         all,
         "the laptop shared the archive key it held"
     );
+}
+
+#[test]
+fn a_new_device_reads_what_came_before_with_chat_closed_on_the_older_one() {
+    let (chain, laptop, _desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(!phone.keep_unseen(), "the laptop has to let it in");
+
+    laptop.machine.sent.take();
+    assert!(laptop.keep_unseen());
+    let sent = laptop.machine.sent.take();
+    let between_devices = [
+        "CommitDeviceGroup",
+        "PublishDeviceKeyPackages",
+        "SetAccountMlsKey",
+        "ShareSecret",
+    ];
+    let is_identitys = |op: &String| between_devices.contains(&op.as_str());
+    assert!(sent.iter().all(is_identitys), "{sent:?}");
+    assert!(phone.open_chat());
+    assert_eq!(phone.generation(), 0);
+    assert_eq!(phone.reads(), ["hello", "hi"]);
+}
+
+#[test]
+fn a_device_that_started_the_group_alone_reads_what_came_before_with_chat_closed_on_the_older_one()
+{
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(phone.press());
+    desk.say("new phone?").unwrap();
+    assert_eq!(phone.reads(), ["sealed", "sealed", "new phone?"]);
+
+    laptop.keep_unseen();
+    phone.keep_unseen();
+    assert!(laptop.keep_unseen());
+    assert_eq!(phone.generation(), 1, "the laptop puts nobody out");
+    let all = ["hello", "hi", "new phone?"];
+    assert_eq!(phone.reads(), all);
+    assert_eq!(laptop.reads(), all, "it forgot nothing of its own");
+}
+
+#[test]
+fn what_runs_with_chat_closed_leaves_its_place_to_another_app_on_the_same_key() {
+    let (chain, laptop, _desk) = talking();
+    let other = new_keys(&chain, ADA, LAPTOP);
+    assert!(!other.keep_unseen());
+    assert!(laptop.open_chat(), "it is still the one in its account");
+    assert!(other.open_chat(), "its person opened chat there");
+}
+
+#[test]
+fn windows_of_one_app_that_take_a_siblings_uploads_at_once_take_each_once() {
+    let (chain, laptop, _desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let windows = Hand::new(&chain, ADA, PHONE).in_windows(2);
+    assert_eq!(keep_at_once(&windows, false), [false; 2]);
+    assert!(laptop.open_chat());
+    assert_eq!(keep_at_once(&windows, false), [true; 2]);
+    assert_eq!(windows[1].reads(), ["hello", "hi"]);
 }
 
 #[test]

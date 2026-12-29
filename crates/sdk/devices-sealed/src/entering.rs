@@ -31,6 +31,21 @@ pub async fn enroll<P: Groups>(
     Ok(true)
 }
 
+/// As [`enroll`] with nobody looking: an entry another app on the same signing key stands in is left
+/// to it.
+pub async fn enroll_unseen<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    signer: &[u8],
+) -> Result<bool, Error> {
+    match mls_view::entry(host, held, signer).await? {
+        mls_view::Entry::AnotherApps => Ok(false),
+        mls_view::Entry::Unkept | mls_view::Entry::Mine => {
+            enroll::<P>(host, held, signer, false).await
+        }
+    }
+}
+
 /// Brings this device into its account's group and the group up to the account's devices. False where
 /// another device has to let this one in, or its person's press.
 pub async fn devices<P: Groups>(
@@ -60,6 +75,15 @@ pub struct KeptBy {
     group: Option<identity_contract::DeviceGroup>,
     before_identity: Option<(u64, u64)>,
     offered: Vec<Vec<u8>>,
+}
+
+impl KeptBy {
+    /// Whether the account's devices share keys for the program already, and there is another of them
+    /// than this one.
+    pub fn is_shared(&self) -> bool {
+        let mut devices = self.targets.values().flatten();
+        self.group.is_some() && devices.any(|device| device.mls_signature_key != self.key)
+    }
 }
 
 pub async fn kept_by<P: Groups>(host: &P::Host, held: &Held<P>) -> Result<KeptBy, Error> {

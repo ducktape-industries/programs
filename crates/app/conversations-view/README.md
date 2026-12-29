@@ -1511,7 +1511,7 @@ with no pane open, a phone too:
 - **Who carries.** The app names no program: it hands what is owed to whichever notifier follows
   it, one at a time on a network, a later one taking the place. This one rests when its place is
   taken, and asks for it again when the session moves.
-- **Who signs.** A notifier signs nothing. The host writes and signs the one op itself, only for
+- **Who signs.** The notifier signs no mark. The host writes and signs the one op itself, only for
   marks it owes.
 - **A device that left** holds the folder's key until a view replaces it, so nothing is sealed in
   between. A row under the newer key waits until this device has that key.

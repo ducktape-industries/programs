@@ -1,7 +1,7 @@
-//! A view as mls-view's device: its store is mls-keys' (`Store`), and its submits, frames its
-//! seated key signs, publish the device entry.
+//! A view, or a program's notifier, as mls-view's device: its store is mls-keys' (`Store`), and its
+//! submits, frames its seated key signs, keep this device among its account's others.
 use error::Error;
-use view::methods::{ChainStatus, Submit, Submitted};
+use view::methods::{ChainStatus, KeepDevice, Submit, Submitted};
 use view::prelude::*;
 
 use crate::Device;
@@ -15,8 +15,13 @@ impl Device for Host {
     }
 
     async fn submit(&self, op: identity_contract::Op) -> Result<(), Error> {
-        let asked = self.unfelt().ask::<Submit<identity_contract::Contract>>(op);
-        match asked.await? {
+        let host = self.unfelt();
+        let keeps_devices = host.hosted().await.is_some_and(|app| app.keeps_devices());
+        let answered = match keeps_devices {
+            true => host.ask::<KeepDevice>(program::abi::encode(&op)).await?,
+            false => host.ask::<Submit<identity_contract::Contract>>(op).await?,
+        };
+        match answered {
             Submitted::Applied { .. } => Ok(()),
             Submitted::Refused { refusal, .. } => Err(refusal),
             Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),

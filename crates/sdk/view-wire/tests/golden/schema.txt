@@ -89,6 +89,7 @@ host.widget None TypeName("WidgetCommand") -> Unit tree
 host.words_wanted None () -> WordsWanted
 invite.create None CreateInvite -> Invite
 invite.device None () -> DeviceInvite
+key.keep None Vec<u8> -> Submitted
 key.mls None KeysAsk -> Vec<u8>
 key.mls_turn None String -> ()
 key.sign None Signing -> Vec<u8>

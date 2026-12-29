@@ -18,9 +18,9 @@ mod in_view;
 #[cfg(test)]
 mod tests;
 
-pub use entering::{KeptBy, alone, devices, enroll, kept_by, turns};
+pub use entering::{KeptBy, alone, devices, enroll, enroll_unseen, kept_by, turns};
 #[cfg(feature = "view")]
-pub use in_view::{Entering, Press};
+pub use in_view::{Devices, Entering, Press};
 pub use mls_keys::share_label;
 pub use recovery::keep as keep_recovery;
 
@@ -65,6 +65,17 @@ pub trait Groups: Program {
 
     /// The name identity keeps this program's device groups under.
     fn named(host: &Self::Host, held: &Held<Self>) -> impl Future<Output = Result<String, Error>>
+    where
+        Self: Sized;
+
+    /// The part of this device's pass that is between the account's own devices, whose every op is
+    /// identity's: it stands in the group, lets the others in and hands them the keys it holds. It
+    /// founds no group over another live device, and answers as [`devices`].
+    fn keep_devices(
+        host: &Self::Host,
+        held: &Held<Self>,
+        signer: &[u8],
+    ) -> impl Future<Output = Result<bool, Error>>
     where
         Self: Sized;
 

@@ -2,15 +2,17 @@
 //! put in opens on this device and lies nowhere readable, and what is typed, read or being sent for
 //! one secret or one account never reaches another.
 use keyscheme::KeyScheme;
-use rig::Network;
+use rig::{KeptMember, Network};
 use secrets::{Access, Op, PROGRAM, Query, Reply, SecretKind};
 use view::methods::{
-    ClipboardWrite, HostNavigate, HostRandom, HostReturn, HostRoute, KeyMls, Navigation, Session,
+    ClipboardWrite, HostNavigate, HostRandom, HostReturn, HostRoute, KeepDevice, KeyMls,
+    Navigation, Session, decode,
 };
 use view::prelude::{Query as Asked, Submit};
-use view::testing::TestAppContext;
+use view::testing::{TestAppContext, TestNotifier};
 
 use super::*;
+use crate::notifier::SecretsDevices;
 
 mod sharing;
 
@@ -28,6 +30,10 @@ fn network() -> Network {
     }));
     net.init(PROGRAM, &()).unwrap();
     net
+}
+
+fn keeps(op: &[u8]) -> identity::Op {
+    decode(op).expect("an op of identity's")
 }
 
 fn makes(net: &Network, owner: u64, name: &str) {
@@ -54,6 +60,7 @@ struct Screen {
     net: Network,
     who: u64,
     key: Vec<u8>,
+    member: KeptMember,
     cx: TestAppContext,
 }
 
@@ -69,7 +76,8 @@ impl Screen {
         let cx = TestAppContext::new();
         let host = cx.host();
         net.back(&host);
-        net.keeps_a_member(&host);
+        let member = net.a_member();
+        member.answers(&host);
         let mut drawn = 0u64;
         host.handle::<HostRandom>(move |length| {
             drawn += 1;
@@ -80,6 +88,7 @@ impl Screen {
             net: net.clone(),
             who,
             key: net.key_of(who),
+            member,
             cx,
         }
     }
@@ -128,7 +137,8 @@ impl Screen {
         self.who = who;
         self.key = self.net.key_of(who);
         self.sits();
-        self.net.keeps_a_member(&self.cx.host());
+        self.member = self.net.a_member();
+        self.member.answers(&self.cx.host());
         self.told(Some(who));
     }
 
@@ -182,7 +192,7 @@ impl Screen {
     /// Whether the network takes the op by which this device lets the account's others in.
     fn reaches_the_others(&self, reaches: bool) {
         let net = self.net.clone();
-        let submits = move |op: identity::Op| match op {
+        let submits = move |op: Vec<u8>| match keeps(&op) {
             identity::Op::CommitDeviceGroup { .. } if !reaches => {
                 Err(Error::new("unavailable", "no answer"))
             }
@@ -192,18 +202,19 @@ impl Screen {
             }
         };
         let host = self.cx.host();
-        host.handle::<Submit<identity::Identity>>(submits);
+        host.handle::<KeepDevice>(submits);
     }
 
     /// This device's ops on its account's group stay on their way, those `waits` names.
     fn sends_slowly(&self, waits: impl Fn(&identity::Op) -> bool + 'static) {
         let net = self.net.clone();
-        let submits = move |op: identity::Op| {
+        let submits = move |op: Vec<u8>| {
+            let op = keeps(&op);
             let submitted = || net.submit(net.me(), identity::PROGRAM, &op);
             (!waits(&op)).then(|| submitted().map(view::testing::applied))
         };
         let host = self.cx.host();
-        host.handle_or_hold::<Submit<identity::Identity>>(submits);
+        host.handle_or_hold::<KeepDevice>(submits);
     }
 
     /// Those ops land, before anything on this device hears that they did.
@@ -211,7 +222,7 @@ impl Screen {
         self.sends_slowly(|_| false);
         self.sits();
         let host = self.cx.host();
-        host.answer_held::<Submit<identity::Identity>>();
+        host.answer_held::<KeepDevice>();
     }
 
     /// How often the group of the account's devices was started anew.
@@ -380,6 +391,33 @@ fn a_new_device_opens_an_older_value_once_a_device_from_before_comes_by() {
     phone.presses("here-show");
     assert_eq!(phone.value(), TOKEN);
     phone.sees_none_of(&[say!(change_it_where_used)]);
+}
+
+#[test]
+fn a_new_device_opens_an_older_value_with_secrets_closed_on_the_device_from_before() {
+    let mut laptop = Screen::at("github");
+    laptop.puts(TOKEN);
+    let Screen {
+        net, key, member, ..
+    } = laptop;
+    let new = net.another_key(net.me());
+    net.sign_with(&new);
+    let route = format!("secret/{}/github", net.me());
+    let mut phone = Screen::open(&net, net.me(), &route);
+
+    net.sign_with(&key);
+    let mut closed = TestNotifier::<SecretsDevices>::new();
+    net.back(&closed.host());
+    member.answers(&closed.host());
+    closed.start();
+    closed.host().stream::<HostSession>().send(Session {
+        chain_id: net.chain_id(),
+        ..net.session()
+    });
+    closed.run_until_parked();
+    phone.runs();
+    phone.presses("here-show");
+    assert_eq!(phone.value(), TOKEN);
 }
 
 #[test]

@@ -177,7 +177,7 @@ impl FakeHost {
                 None => state.held.push(request),
             }
         }
-        if matches!(kind.as_str(), "op.submit" | methods::OpBulk::KIND) {
+        if writes(kind.as_str()) {
             moved(state, |_| true);
         }
     }
@@ -211,6 +211,16 @@ impl FakeHost {
                 listed_from: None,
             })
         });
+    }
+
+    /// The app is one from before `C`: `host.methods` lists every other method.
+    pub fn is_older_than<C: Method>(&self) {
+        let kinds = methods::ALL.iter().filter(|kind| **kind != C::KIND);
+        let hosted = methods::Hosted {
+            level: crate::wire::WIRE_LEVEL,
+            kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
+        };
+        self.handle::<methods::HostMethods>(move |()| Ok(hosted.clone()));
     }
 
     /// Refuses every ask of and subscription to `C`.
@@ -688,7 +698,7 @@ impl FakeHost {
                     }
                 }
             };
-            submitted |= event.is_some() && matches!(kind, "op.submit" | methods::OpBulk::KIND);
+            submitted |= event.is_some() && writes(kind);
             if held {
                 state.held.push(request.clone());
             }
@@ -954,6 +964,14 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
         result,
         done: true,
     })
+}
+
+/// Whether an ask puts an op on the chain, after which what stands on it is read again.
+fn writes(kind: &str) -> bool {
+    matches!(
+        kind,
+        "op.submit" | methods::OpBulk::KIND | methods::KeepDevice::KIND
+    )
 }
 
 fn target_of(request: &Request) -> Option<String> {

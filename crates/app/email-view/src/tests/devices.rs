@@ -1,0 +1,121 @@
+//! A person's new device beside one that reads their mail already, with Email open on the new one
+//! alone: the app of the older one runs Email's notifier and nothing else of it.
+use super::*;
+use crate::notifier::EmailDevices;
+use view::methods::KeepDevice;
+use view::testing::TestNotifier;
+
+/// An app Email isn't open in, on the device that keeps `member` and signs by `key`.
+struct Unopened {
+    net: Network,
+    key: Vec<u8>,
+    notifier: TestNotifier<EmailDevices>,
+}
+
+impl Unopened {
+    fn on(net: &Network, key: &[u8], member: &KeptMember) -> Unopened {
+        let notifier = TestNotifier::new();
+        net.back(&notifier.host());
+        member.answers(&notifier.host());
+        Unopened {
+            net: net.clone(),
+            key: key.to_vec(),
+            notifier,
+        }
+    }
+
+    fn starts(&mut self) {
+        self.net.sign_with(&self.key);
+        self.notifier.start();
+        self.notifier.host().stream::<HostSession>().send(Session {
+            chain_id: self.net.chain_id(),
+            ..self.net.session()
+        });
+        self.runs();
+    }
+
+    fn runs(&mut self) {
+        self.net.sign_with(&self.key);
+        self.notifier.run_until_parked();
+    }
+
+    fn sent(&self) -> usize {
+        self.notifier.host().requests::<KeepDevice>().len()
+    }
+}
+
+/// Mail one device reads, that device with Email closed, and a new key of the same person.
+fn read_on_another_device() -> (Network, Unopened, Vec<u8>) {
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, MAIL);
+    let net = desk.net.clone();
+    let older = Unopened::on(&net, &net.key_of(net.me()), &desk.member);
+    let new = net.another_key(net.me());
+    (net, older, new)
+}
+
+fn starts_of(net: &Network) -> Option<u64> {
+    let asked = identity_contract::Query::DeviceGroup {
+        program: PROGRAM.into(),
+        account: net.me(),
+    };
+    match net.query(identity_contract::PROGRAM, &asked).unwrap() {
+        identity_contract::Reply::DeviceGroup(group) => group.map(|group| group.generation),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_new_device_opens_the_mail_as_the_older_one_lets_it_in_with_email_closed() {
+    let (net, mut older, new) = read_on_another_device();
+    net.sign_with(&new);
+    let mut phone = Desk::on(net.clone(), net.a_member());
+    phone.goes("1");
+    phone.sees(say!(open_email_where_you_read));
+    assert!(!phone.cx.has_text("Invoice for December"));
+    assert_eq!(starts_of(&net), Some(0), "it puts nobody out");
+
+    older.starts();
+    net.sign_with(&new);
+    phone.cx.run_until_parked();
+    phone.sees("Invoice for December");
+    assert_eq!(starts_of(&net), Some(0));
+}
+
+#[test]
+fn a_new_device_opens_the_mail_at_once_where_both_apps_ran_before_email_was_opened() {
+    let (net, mut older, new) = read_on_another_device();
+    let member = net.a_member();
+    let mut newer = Unopened::on(&net, &new, &member);
+    newer.starts();
+    older.starts();
+    newer.runs();
+
+    net.sign_with(&new);
+    let mut phone = Desk::on(net, member);
+    phone.goes("1");
+    phone.sees("Invoice for December");
+}
+
+#[test]
+fn an_app_with_email_closed_sends_nothing_where_no_other_device_waits() {
+    let net = network();
+    let key = net.key_of(net.me());
+    let mut nobodys = Unopened::on(&net, &key, &net.a_member());
+    nobodys.starts();
+    assert_eq!((nobodys.sent(), starts_of(&net)), (0, None));
+
+    let (_net, mut alone, _new) = read_on_another_device();
+    alone.starts();
+    assert_eq!(alone.sent(), 0, "the new key has no device in Email yet");
+}
+
+#[test]
+fn an_app_that_signs_only_what_its_person_sees_is_asked_nothing() {
+    let (net, mut older, new) = read_on_another_device();
+    net.sign_with(&new);
+    let _phone = Desk::on(net.clone(), net.a_member());
+    older.notifier.host().is_older_than::<KeepDevice>();
+    older.starts();
+    assert_eq!(older.sent(), 0);
+}

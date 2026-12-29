@@ -117,6 +117,7 @@ first.
 | `key.sign` | The person's signature on a message of the view's, under the purpose it names. |
 | `key.mls` | One call on this device's member of a program's encrypted groups. |
 | `key.mls_turn` | This view's turn on that member, against every other view of the device. |
+| `key.keep` | Signs an op that keeps the person's devices together for the view's own program, with nobody looking. |
 
 The node's pack names every blob it holds with its kind (`node_wire::tells::Pack`), and `op.put` puts
 one under the kind the view hands back with it (`NewBlob::kind`), so a press asks the node nothing it
@@ -159,6 +160,16 @@ At wire level 92 a host signs identity's `SealToRecoveryKey` for the program tha
 without asking the person, as it signs that program's other device group ops. A host before
 `RECOVERY_SEAL_LEVEL` cannot read the op and asks the person to approve it, so a view seals to
 recovery keys only where `Hosted::signs_recovery_seals` says so.
+
+At wire level 133 a host signs what keeps a person's devices together with nobody looking: `key.keep` takes the bytes of
+one op of identity's. It signs one that says how this device stands among the account's others for the view's own
+program (`PublishDeviceEntry`, `PublishDeviceKeyPackages`, `FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`,
+`ShareSecret`, `SealToRecoveryKey`), refuses every other `unauthorized`, `RetireDeviceEntry` included, and answers as
+`op.submit` does. What a person sealed opens on their new device only once an older one lets it in and hands it the
+keys, and only the app holds the key that signs that. A notifier may not declare `op`, since nobody sees what it signs.
+These ops change nothing but which of the person's own devices open what is theirs, so it asks them here, and an older
+device lets the new one in while its program is closed. A host before level 133 refuses it `unknown_request`: there a
+view sends the same ops by `op.submit`, and an older device does its part only while the program is open on it.
 
 ### Links
 
@@ -819,8 +830,8 @@ and hands the notifier that carries reads what the record does not hold yet (`ho
 notifier carries them by following that, one at a time on a network, a later one taking the seat;
 which program does is the network's choice, and the host names none. The notifier seals
 each for the person's devices alone and hands it back (`host.reads_told`), and the host writes and
-signs the one op that keeps it, the notifications role's `Read`: a notifier sends no op nobody pressed for,
-and nothing is written that the person did not read here. What the other devices told comes in through
+signs the one op that keeps it, the notifications role's `Read`: beside `key.keep` a notifier sends no op nobody
+pressed for, and nothing is written that the person did not read here. What the other devices told comes in through
 `host.reads_taken`, which the host joins with its copy, so every surface that asks it what is
 read (`host.read_places`, `host.read_parts`, `host.notice_counts`, `slot.unread`) follows.
 `notify.told` is `notify.change` with what the notice is to the person (`NoticeNews`): one another

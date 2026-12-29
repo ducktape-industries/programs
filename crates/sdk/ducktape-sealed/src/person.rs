@@ -4,7 +4,7 @@
 use error::Error;
 use files_sealed::Reader;
 use identity_contract::{Being, Face, Kind, ask};
-use mls_view::{Device as _, Held, Program, enrolled};
+use mls_view::{Entry, Held, Program, entry};
 
 use crate::hand::{ByHand, Hand, InMail, InRooms, InSecrets, asked};
 use crate::net::Net;
@@ -81,16 +81,7 @@ impl<N: Net> Person<N> {
     where
         G: Program<Host = Hand<N>>,
     {
-        let key = &hand.key;
-        if enrolled(hand, held, key).await? {
-            return Ok(());
-        }
-        let asked = ask::DeviceEntry {
-            key: key.clone(),
-            program: G::PROGRAM.into(),
-        };
-        let device = hand.query(asked).await?;
-        let is_anothers = device.is_some_and(|device| !device.entries.is_empty());
+        let is_anothers = entry(hand, held, &hand.key).await? == Entry::AnotherApps;
         match is_anothers && !(self.takes_over)() {
             true => Err(Stop::PlaceHeld),
             false => Ok(()),

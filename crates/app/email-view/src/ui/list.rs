@@ -20,6 +20,8 @@ const ROWS: &str = "email-rows";
 /// The field that looks through the list.
 pub(crate) const LOOKS: &str = "email-search";
 pub(crate) const OPENS_SEARCH: &str = "email-search-open";
+/// How many of the addresses that wait for the same are named.
+const NAMED: usize = 3;
 const A_DAY: u64 = 86_400_000;
 
 pub(crate) fn row_id(thread: ThreadId) -> SharedString {
@@ -320,11 +322,11 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
         (Taking::Mail, true) => None,
         _ if waits => says(
             say!(this_device_cant_open_this),
-            say!(open_email_on_another_device),
+            say!(open_email_where_you_read),
         ),
         (Taking::Mail, false) => says(
             say!(this_device_cant_open_this),
-            say!(open_email_on_device_that),
+            say!(open_email_where_it_is_read),
         ),
         (Taking::NotYet, _) => says(
             say!(making_this_addresss_lock),
@@ -356,7 +358,18 @@ fn lock_refused(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>
     Some(refused(&id, what, refusal, look, again).px_0())
 }
 
-/// What the addresses of the list wait for, said once for those that wait for the same.
+/// Addresses as a line names them: the first few, and how many more there are.
+fn some_of(addresses: &[&str]) -> String {
+    let (named, more) = addresses.split_at(addresses.len().min(NAMED));
+    let named = named.join(", ");
+    match more.len() {
+        0 => named,
+        count => say!(addresses_and_more, addresses = named, count),
+    }
+}
+
+/// What the addresses of the list wait for, said once for those that wait for the same: which they are
+/// goes with it where not all of them do.
 fn locks(view: &Email, look: &Look) -> Vec<Div> {
     let homes = view.homes_listed().into_iter();
     let homes: Vec<&Mailbox> = homes.filter_map(|home| view.mailbox(home)).collect();
@@ -375,13 +388,13 @@ fn locks(view: &Email, look: &Look) -> Vec<Div> {
             None => said.push((lock, vec![&home.address])),
         }
     }
-    let has_others = homes.len() > 1;
     let said = said.into_iter().enumerate().map(|(at, (lock, addresses))| {
         let id = match at {
             0 => "email-lock".to_owned(),
             at => format!("email-lock-{at}"),
         };
-        let of = has_others.then(|| quiet(addresses.join(", "), look));
+        let is_of_all = addresses.len() == homes.len();
+        let of = (!is_of_all).then(|| quiet(some_of(&addresses), look));
         let at_it = lock
             .is_at_it
             .then(|| design::under_way(format!("{id}-at-it"), say!(changing_lock), &look.theme));

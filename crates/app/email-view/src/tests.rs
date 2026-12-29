@@ -1,6 +1,8 @@
 //! Email over the fake node, the real programs and a member the app holds: an address is added, this
 //! device makes its key as Email is open, and a mail that comes to it is read and answered. The test
 //! is the carrier: it seals what comes, opens what goes, and says what became of it.
+mod devices;
+
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -14,7 +16,7 @@ use email_contract::{
 };
 use mail::page::Piece;
 use mail::sealing::{KEY, Kept, RANDOM, public_of};
-use rig::Network;
+use rig::{KeptMember, Network};
 use sha2::Digest;
 use view::design;
 use view::methods::{
@@ -103,6 +105,7 @@ fn owned_by_me(net: &Network) {
 
 struct Desk {
     net: Network,
+    member: KeptMember,
     cx: TestAppContext,
     route: StreamSender<HostRoute>,
 }
@@ -117,10 +120,16 @@ impl Desk {
     /// One nobody sent anywhere yet: Email stands where it opens.
     fn comes_up() -> Desk {
         let net = network();
+        let member = net.a_member();
+        Desk::on(net, member)
+    }
+
+    /// The app of the device that keeps `member`, for whoever the network's app signs as.
+    fn on(net: Network, member: KeptMember) -> Desk {
         let cx = TestAppContext::new();
         let host = cx.host();
         net.back(&host);
-        net.keeps_a_member(&host);
+        member.answers(&host);
         let mut drawn = 0u64;
         host.handle::<HostRandom>(move |length| {
             drawn += 1;
@@ -128,7 +137,12 @@ impl Desk {
             Ok(bytes.take(length as usize).collect())
         });
         let route = host.stream::<HostRoute>();
-        let mut desk = Desk { net, cx, route };
+        let mut desk = Desk {
+            net,
+            member,
+            cx,
+            route,
+        };
         desk.opens_email();
         desk
     }
@@ -1611,6 +1625,7 @@ fn every_page_fits_a_phone() {
         net: _net,
         mut cx,
         route,
+        ..
     } = {
         let mut desk = Desk::with_a_mail_open();
         desk.opens(ENDING);

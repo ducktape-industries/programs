@@ -79,18 +79,36 @@ async fn answered(member: &Kept, store: &KeyStore, call: Vec<u8>) -> Result<Vec<
     answer
 }
 
-impl Network {
-    /// Keeps a member of `me`'s sealed groups for the view behind `host`, which reads the chain by
-    /// the id its programs know. Answers the member's signature key.
-    pub fn keeps_a_member(&self, host: &FakeHost) -> [u8; 32] {
-        let chain = self.chain_id();
-        let (net, chain_id) = (self.clone(), chain.clone());
+/// The member of sealed groups one device keeps, which the view of a program and its notifier share.
+#[derive(Clone)]
+pub struct KeptMember {
+    kept: Rc<Kept>,
+    store: Rc<KeyStore>,
+}
+
+impl KeptMember {
+    /// Answers for whatever runs behind `host`, which reads the chain by the id its programs know.
+    pub fn answers(&self, host: &FakeHost) {
+        let net = self.store.net.clone();
         host.handle::<ChainStatus>(move |()| {
             Ok(NodeStatus {
-                chain_id: chain_id.clone(),
+                chain_id: net.chain_id(),
                 ..net.status()
             })
         });
+        let member = self.clone();
+        host.handle::<KeyMls>(move |ask| block_on(answered(&member.kept, &member.store, ask.call)));
+    }
+
+    pub fn signature_key(&self) -> [u8; 32] {
+        let key = block_on(self.kept.at(&*self.store).signature_key());
+        key.expect("a member has a signature key")
+    }
+}
+
+impl Network {
+    /// A new member of `me`'s sealed groups, as a device that held none makes it.
+    pub fn a_member(&self) -> KeptMember {
         let store = Rc::new(KeyStore {
             net: self.clone(),
             draws: Cell::default(),
@@ -100,14 +118,22 @@ impl Network {
         let opened = Kept::open(
             &*store,
             NAMES,
-            chain.into_bytes(),
+            self.chain_id().into_bytes(),
             self.me(),
             mls_keys::group_id,
         );
-        let member = Rc::new(block_on(opened).expect("an empty store opens a new member"));
-        let key = block_on(member.at(&*store).signature_key());
-        host.handle::<KeyMls>(move |ask| block_on(answered(&member, &store, ask.call)));
-        key.expect("a new member has a signature key")
+        let kept = block_on(opened).expect("an empty store opens a new member");
+        KeptMember {
+            kept: Rc::new(kept),
+            store,
+        }
+    }
+
+    /// Keeps a member of `me`'s sealed groups for the view behind `host`. Answers its signature key.
+    pub fn keeps_a_member(&self, host: &FakeHost) -> [u8; 32] {
+        let member = self.a_member();
+        member.answers(host);
+        member.signature_key()
     }
 
     /// The keys the view lent this device, to open notices with while no view runs.

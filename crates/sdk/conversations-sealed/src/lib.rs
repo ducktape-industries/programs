@@ -32,7 +32,7 @@ pub use across::{Afar, Crossing, PeerKeys, group_there, peer, reach};
 pub use archive::{History, row_label, send_archives};
 pub use devices_sealed::KeptBy;
 #[cfg(feature = "view")]
-pub use devices_sealed::{Entering, Press};
+pub use devices_sealed::{Devices, Entering, Press};
 pub use holder::Holder;
 #[cfg(feature = "view")]
 pub use in_view::{landed, submit};
@@ -151,6 +151,19 @@ impl<C: Client> Groups for Sealed<C> {
 
     async fn named(host: &C::Host, held: &Held<C>) -> Result<String, Error> {
         kept::<C>(host, held).await
+    }
+
+    async fn keep_devices(host: &C::Host, held: &Held<C>, signer: &[u8]) -> Result<bool, Error> {
+        let _alone = devices_sealed::alone::<Self>(held).await;
+        let pass = async || {
+            let enrolled = devices_sealed::enroll_unseen::<Self>(host, held, signer).await?;
+            let within = enrolled && devices::<C>(host, held, false).await?;
+            if within {
+                account::<C>(host, held).await?;
+            }
+            Ok(within)
+        };
+        devices_sealed::turns::<Self, _>(host, held, pass).await
     }
 
     async fn group_elsewhere(host: &C::Host, account: u64) -> Result<Option<(u64, Group)>, Error> {
@@ -388,17 +401,28 @@ async fn pass<C: Client>(
     if let Err(fault) = offer_to_rooms::<C>(host, held, signer).await {
         host.log(&format!("device entry: no KeyPackage offered: {fault:?}"));
     }
-    let within = devices_sealed::devices::<Sealed<C>>(host, held, pressed).await;
-    devices_sealed::keep_recovery::<Sealed<C>>(host, held).await;
+    let within = devices::<C>(host, held, pressed).await;
     send_archives::<C>(host, held).await;
     if !within? {
-        *held.local.emulation.borrow_mut() = None;
         return Ok(false);
     }
-    account::<C>(host, held).await?;
+    if let Some(account) = account::<C>(host, held).await? {
+        offer_account::<C>(host, held, account).await?;
+    }
     move_seats::<C>(host, held).await?;
     send_archives::<C>(host, held).await;
     Ok(true)
+}
+
+/// Brings this device into its account's group and leaves the account's recovery keys what they
+/// open. Out of the group, it posts as no account.
+async fn devices<C: Client>(host: &C::Host, held: &Held<C>, pressed: bool) -> Result<bool, Error> {
+    let within = devices_sealed::devices::<Sealed<C>>(host, held, pressed).await;
+    devices_sealed::keep_recovery::<Sealed<C>>(host, held).await;
+    if matches!(within, Ok(false)) {
+        *held.local.emulation.borrow_mut() = None;
+    }
+    within
 }
 
 pub async fn kept_by<C: Client>(host: &C::Host, held: &Held<C>) -> Result<KeptBy, Error> {
@@ -586,9 +610,17 @@ pub fn upload_label(devices: &str, epoch: u64) -> String {
     format!("account upload {devices} {epoch}")
 }
 
-async fn account<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
+/// The account's group as this device stands in it, and the account's key where it holds it.
+struct Emulated {
+    devices: String,
+    generation: u64,
+    emulation: Vec<u8>,
+    key: Option<[u8; KEY]>,
+}
+
+async fn account<C: Client>(host: &C::Host, held: &Held<C>) -> Result<Option<Emulated>, Error> {
     let Some((devices, generation)) = held.local.shared.standing() else {
-        return Ok(());
+        return Ok(None);
     };
     let keys = held.keys(host);
     let turn = keys.turn().await?;
@@ -599,14 +631,25 @@ async fn account<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error>
     *held.local.emulation.borrow_mut() = key.map(|_| emulation.clone());
     share::<C>(host, held, &devices, generation).await?;
     devices_sealed::share_archives::<Sealed<C>>(host, held, &devices, generation).await?;
+    Ok(Some(Emulated {
+        devices,
+        generation,
+        emulation,
+        key,
+    }))
+}
+
+async fn offer_account<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    account: Emulated,
+) -> Result<(), Error> {
     retain_uploads::<C>(host, held).await?;
-    match key {
-        Some(key) => {
-            let at = (devices.as_str(), generation);
-            publish_account_packages::<C>(host, held, at, &key, &emulation).await
-        }
-        None => Ok(()),
-    }
+    let Some(key) = account.key else {
+        return Ok(());
+    };
+    let at = (account.devices.as_str(), account.generation);
+    publish_account_packages::<C>(host, held, at, &key, &account.emulation).await
 }
 
 async fn secret_kept_before_identity<C: Client>(
@@ -774,7 +817,9 @@ async fn retain<K: Keys>(
     }
     let turn = keys.turn().await?;
     let retained = async {
-        for (n, devices, upload) in uploads {
+        let read = keys.cursor(cursor.to_owned()).await?;
+        let unread = uploads.into_iter().filter(|(n, ..)| *n >= read);
+        for (n, devices, upload) in unread {
             if let Some(upload) = upload {
                 keys.retain(devices, upload).await?;
             }

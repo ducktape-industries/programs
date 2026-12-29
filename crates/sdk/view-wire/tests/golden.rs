@@ -2154,6 +2154,14 @@ fn every_method() -> Vec<Sampled> {
             vec![2, 3],
         ),
         exchange::<KeyMlsTurn>("chat".into(), ()),
+        exchange::<methods::KeepDevice>(
+            vec![24, 4, 5],
+            methods::Submitted::Applied {
+                frame: [7; 32],
+                until: 9,
+                output: Vec::new(),
+            },
+        ),
         exchange::<HostNavigate>(Navigation::Visit(b"general/9".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Replace(b"general".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Back, ()),

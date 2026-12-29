@@ -2083,6 +2083,11 @@ impl Hosted {
         self.level >= crate::SVG_PICTURE_LEVEL
     }
 
+    /// Whether this app signs what keeps a person's devices together with nobody looking (`key.keep`).
+    pub fn keeps_devices(&self) -> bool {
+        self.has(KeepDevice::KIND)
+    }
+
     pub fn signs_recovery_seals(&self) -> bool {
         self.level >= crate::RECOVERY_SEAL_LEVEL
     }
@@ -2937,6 +2942,8 @@ methods! {
     KeyMls, "key.mls", 67, KeysAsk, Vec<u8>;
     /// `key.mls_turn`: a subscription that IS this view's turn on a program's MLS member, exclusive across every view and process of this device: its one item says the turn is held, and the host saves the member as it ends. `unknown_request` before.
     KeyMlsTurn, "key.mls_turn", 67, String, ();
+    /// `key.keep`: one op of identity's, by its bytes, that keeps this device and the account's others together for the view's own program, by the name it has or had: its entry and KeyPackages, the account's device group, the key and the secrets they share by it, and its recovery seals. Signed and answered as `op.submit` is, and a notifier, which may not declare `op`, asks it too: a device lets another in while nobody looks. Any other op is refused `unauthorized`. `unknown_request` before.
+    KeepDevice, "key.keep", 133, Vec<u8>, Submitted, Submitted::refused;
     /// `host.framing`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it and how the embed lays the frame out ([`Framing`]), an item at subscribe and one per change. A view in a pane is handed `Framing::default()`.
     FramingGiven, "host.framing", 74, (), Framing;
     WatchReadParts, "host.read_parts", 79, Vec<ReadPart>, Vec<PartRead>;

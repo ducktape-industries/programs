@@ -15,6 +15,7 @@ mod kept;
 mod keys;
 mod letters;
 mod member;
+mod notifier;
 mod opens;
 mod pane;
 mod people;
@@ -32,7 +33,7 @@ mod writing;
 
 use std::collections::BTreeMap;
 
-use conversations_sealed::{Entering, Press};
+use conversations_sealed::Entering;
 use email_contract::{Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
 use email_sealed::{Opens, Secrets};
 use files_sealed::settings::Shared;
@@ -113,8 +114,6 @@ pub struct Email {
     slot: Slot,
     #[serde(skip)]
     entering: Entering,
-    #[serde(skip)]
-    press: Press,
     #[serde(skip)]
     keeping: Option<Task<()>>,
     #[serde(skip)]
@@ -229,6 +228,7 @@ impl View for Email {
 }
 
 export_view!(Email);
+view::export_notifier!(notifier::EmailDevices);
 
 impl Email {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -281,7 +281,6 @@ impl Email {
         self.keepers.clear();
         self.keeping = None;
         self.entering = Entering::Unread;
-        self.press = Press::given();
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
         self.named = Reread::default();
@@ -476,13 +475,13 @@ impl Email {
                 }
             },
             move |view, by, cx| match by {
-                Ok(_) => view.enter(false, cx),
+                Ok(_) => view.enter(cx),
                 Err(refusal) => view.entered(me, Err(refusal), cx),
             },
         ));
     }
 
-    fn enter(&mut self, by_hand: bool, cx: &mut Context<Self>) {
+    fn enter(&mut self, cx: &mut Context<Self>) {
         let Some(Reader {
             signer,
             account: Some(me),
@@ -493,7 +492,7 @@ impl Email {
         };
         let (host, slot) = (cx.host(), self.slot.clone());
         let entering =
-            async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, by_hand).await };
+            async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, false).await };
         cx.land(entering, move |view, kept, cx| view.entered(me, kept, cx))
             .detach();
     }
@@ -506,9 +505,6 @@ impl Email {
             cx.log_refused("this device's place in its account", refusal);
         }
         let entering = Entering::of(&kept);
-        if self.press.is_used_by(&entering) {
-            return self.enter(true, cx);
-        }
         if self.entering == entering {
             return;
         }

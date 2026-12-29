@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use chat::{ChannelRow, PageResponse, PostPolicy, Principal, Query, Reply};
 use identity::Identity;
-use view::methods::{self, HostSession, Query as Ask, Session, StoreGet, StoreSet};
+use view::methods::{self, HostSession, KeepDevice, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::{FakeHost, TestNotifier};
 
 fn page<T>(items: Vec<T>) -> PageResponse<T> {
@@ -61,6 +61,8 @@ impl World {
         let notifier = TestNotifier::new();
         let host = notifier.host();
         self.answer(&host);
+        // this device's place among its account's others is `tests/device.rs`'
+        host.is_older_than::<KeepDevice>();
         let _ = host.stream::<methods::WatchReadParts>();
         let kept = self.kept.clone();
         host.handle::<StoreGet>(move |key| Ok(kept.borrow().get(&key).cloned()));

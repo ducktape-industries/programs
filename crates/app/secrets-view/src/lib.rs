@@ -9,6 +9,7 @@ extern crate view as _;
 mod act;
 mod aloud;
 mod mine;
+mod notifier;
 mod open;
 mod read;
 #[cfg(test)]
@@ -200,6 +201,7 @@ impl View for Secrets {
 }
 
 export_view!(Secrets);
+view::export_notifier!(notifier::SecretsDevices);
 
 impl Secrets {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
