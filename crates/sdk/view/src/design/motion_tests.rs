@@ -563,6 +563,16 @@ fn a_room_is_kept_until_what_is_drawn_in_it_has_played() {
     assert!(kept.timing.duration_ms <= 1, "let go in one step");
 }
 
+#[test]
+fn a_ground_over_what_is_read_says_so_and_goes_as_the_signs_under_it_come() {
+    let (ground, _) = drawn(|| comes_whole("comes", Theme::light().background));
+    let goes = motion(&ground).and_then(|motion| motion.enter.clone());
+    let sign = shows_if_it_lasts().enter.expect("a sign waits");
+    assert_eq!(goes.expect("it stands first").timing, sign.timing);
+    let held = ground.interactivity().expect("it says it");
+    assert!(held.aria.busy, "or the host gives it a wait of its own");
+}
+
 const TURNS: [&str; 2] = ["Create", "Creating"];
 
 fn turning(busy: bool, ladder: &Ladder) -> Drawn {

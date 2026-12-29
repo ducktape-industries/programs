@@ -28,7 +28,8 @@ pub enum FaultKind {
     /// A name with no letter or digit in it, or that only repeats the role
     /// (AX-006).
     GlyphName,
-    /// Aria on a node without a role: nothing reads it.
+    /// Aria on a node without a role: nothing reads it, but for one that holds nothing and says it is
+    /// busy alone, as a ground over what is read does. The host reads that.
     OrphanAria,
     /// A role without its state: a toggle's `toggled`, a tab's, tree item's
     /// or option's `selected`, a combo box's `expanded`, a heading's `level`
@@ -234,6 +235,14 @@ const TEXT_INPUT: [Role; 8] = [
     Role::UrlInput,
 ];
 
+fn says_it_is_busy_alone(aria: &Aria) -> bool {
+    let busy = Aria {
+        busy: true,
+        ..Default::default()
+    };
+    *aria == busy
+}
+
 fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
     use FaultKind::*;
     let node = step.node;
@@ -271,7 +280,10 @@ fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
     });
     if let Some(i) = interactivity {
         let aria = &i.aria;
-        rules.check(*aria != Aria::default(), OrphanAria, || role.is_none());
+        rules.check(*aria != Aria::default(), OrphanAria, || {
+            let is_for_the_host = says_it_is_busy_alone(aria) && node.children().is_empty();
+            role.is_none() && !is_for_the_host
+        });
         let state = match role {
             _ if is(&TOGGLE) => Some(aria.toggled.is_some()),
             Some(Role::Tab | Role::TreeItem | Role::ListBoxOption) => Some(aria.selected.is_some()),

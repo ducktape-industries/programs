@@ -313,6 +313,16 @@ fn aria_without_a_role_fails() {
 }
 
 #[test]
+fn a_ground_over_what_is_read_says_it_to_the_host_alone() {
+    let mut busy = Interactivity::default();
+    busy.aria.busy = true;
+    passes(el("ground", busy.clone(), Vec::new()));
+    let holds_a_shape = vec![el("shape", Interactivity::default(), Vec::new())];
+    fails(OrphanAria, el("sign", busy.clone(), holds_a_shape));
+    fails(OrphanAria, el("ground", labelled(busy, "Chat"), Vec::new()));
+}
+
+#[test]
 fn aria_with_a_role_passes() {
     passes(el("chat", labelled(roled(Role::Group), "Chat"), Vec::new()));
 }

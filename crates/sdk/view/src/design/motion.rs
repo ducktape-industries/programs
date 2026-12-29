@@ -261,6 +261,7 @@ pub fn shows_if_it_lasts() -> Motion {
 pub fn comes_whole(id: impl Into<ElementId>, ground: Hsla) -> Stateful<Div> {
     div()
         .id(id)
+        .aria_busy(true)
         .absolute()
         .inset_0()
         .bg(ground)
