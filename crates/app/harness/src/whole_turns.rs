@@ -381,15 +381,21 @@ pub(crate) fn told(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::pictures::let_go_through(ctx, thread.id, thread.frames)
 }
 
-/// What a turn wrote since its last step or call.
+/// What a turn wrote since it began its last step or call. A step may end behind those words, as a command
+/// does that its agent left running: it takes nothing away from them.
 pub(crate) fn last_words(said: &[Said]) -> Option<String> {
     let mut words = String::new();
+    let mut a_step_ended = false;
     for said in said {
         match said {
-            Said::Text(text) | Said::Cited { text, .. } => words.push_str(text),
-            Said::ServerToolUse { .. } | Said::ServerToolResult(_) | Said::ToolUse { .. } => {
-                words.clear()
+            Said::Text(text) | Said::Cited { text, .. } => {
+                if std::mem::take(&mut a_step_ended) {
+                    words.clear();
+                }
+                words.push_str(text);
             }
+            Said::ServerToolResult(_) => a_step_ended = true,
+            Said::ServerToolUse { .. } | Said::ToolUse { .. } => words.clear(),
             Said::Thinking { .. } | Said::RedactedThinking(_) => {}
         }
     }

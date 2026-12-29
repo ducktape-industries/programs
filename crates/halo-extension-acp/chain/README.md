@@ -184,9 +184,11 @@ A call that isn't answered within 45 seconds is told to the agent as under way (
 use give a call up after a minute. Its result then comes with the agent's next turn.
 
 Agents ask permission before a call of a tool too. For one of these tools it is given at once, since harness holds it to
-the agent's settings: only where the question names this server and one of its tools, and never for one that would run a
-command. Some agents let their model write a step's title, so a title alone counts only where the step has no kind of its
-own and shows nothing but that tool's arguments.
+the agent's settings, and the step shows as the call alone. Some agents say of such a call that it executes something, as
+they say of a command, so it counts where its input names this server, one of its tools and arguments that tool takes, and
+holds nothing else. Other agents give the tool in the step's own name, as `mcp__ducktape__post`: that counts for a step
+that executes nothing. Some let their model write a step's title, so a title alone counts only where the step has no kind
+of its own and shows nothing but that tool's arguments.
 
 ## Its questions
 
@@ -207,9 +209,10 @@ acp offers the agent none of ACP's services for files and terminals: it has its 
 
 An answer lands as it forms, in the harness wire (`docs/harness-wire.md`, "An answer that is a whole turn"). acp never
 sends a `reply` that says it all again; `over` ends it. A step the agent begins while its model still writes the input
-lands once the agent says what it does, so that it reads as the command and not as "Terminal". Words, titles, inputs and questions pass one filter on the
-computer that takes out what has the form of a sign-in of a known maker, holding back an unfinished word until it can
-tell. A key of another form goes through.
+lands once the agent says what it does, so that it reads as the command and not as "Terminal". A turn that breaks off
+ends its open steps first and says why last, since what a turn ends on is its answer. Words, titles, inputs and
+questions pass one filter on the computer that takes out what has the form of a sign-in of a known maker, holding back
+an unfinished word until it can tell. A key of another form goes through.
 
 A file whose checksum isn't the approved one is told once (`Changed`), and acp asks whoever approved the command to
 approve it as it is now, once for each checksum while the same approval stands. Which approval stands is told by its

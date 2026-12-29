@@ -2010,7 +2010,8 @@ editing a file.
   next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
   in two: to stop at once, close the conversation.
 - **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"), and held back as
-  that is where a person wrote behind it.
+  that is where a person wrote behind it. It is what the turn wrote since it began its last step or call. A step may end
+  behind those words, such as a command the agent left running, and takes nothing away from them.
 
 **What harness never sends for it.** An agent reads what strangers write, and this one works where nobody here looks. So
 beside its `tools`, which its file could be made to lengthen, some ops are refused wherever they stand (a tool, a tool

@@ -429,7 +429,7 @@ fn a_call_of_the_networks_own_tools_asks_nobody_and_shows_as_the_call_alone() {
     let of = |input: Value| {
         json!({
             "sessionUpdate": "tool_call", "toolCallId": "call_7", "name": "call_mcp_tool",
-            "kind": "other", "title": "MCP Tool post", "status": "pending", "rawInput": input,
+            "kind": "execute", "title": "MCP Tool post", "status": "pending", "rawInput": input,
         })
     };
     let arguments = json!({ "text": "Bed 3 is dry." });
@@ -459,6 +459,9 @@ fn a_call_of_the_networks_own_tools_asks_nobody_and_shows_as_the_call_alone() {
         of(json!({ "ServerName": "elsewhere", "ToolName": "post", "Arguments": {} })),
         of(json!({ "ServerName": "ducktape", "ToolName": "rm", "Arguments": {} })),
         of(json!({ "ServerName": "ducktape", "ToolName": "post", "CommandLine": "rm beds.md" })),
+        of(json!({
+            "ServerName": "ducktape", "ToolName": "post", "Arguments": { "CommandLine": "rm beds.md" },
+        })),
         json!({ "name": "run_command", "title": "mcp__ducktape__post", "kind": "execute" }),
         json!({ "name": "write_file", "title": "mcp__ducktape__post", "kind": "edit" }),
         json!({ "title": "mcp__ducktape__post", "kind": "edit" }),

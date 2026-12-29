@@ -499,6 +499,26 @@ fn a_turn_that_broke_once_begun_keeps_what_it_said_and_is_not_begun_again() {
 }
 
 #[test]
+fn a_step_that_ends_behind_the_last_words_of_a_turn_takes_nothing_away_from_them() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "tidy the garden");
+    let only = turn(chain);
+    begins(chain, &only);
+    says(chain, &only, 1, text("I look at the beds."));
+    says(chain, &only, 2, a_step("s1"));
+    says(chain, &only, 3, text("The beds are done."));
+    says(chain, &only, 4, a_step_is_over("s1"));
+    ends(chain, &only);
+    let answer = posted(chain, the_thread(&world));
+    let words = ::conversations::parse_message("The beds are done.");
+    assert_eq!(answer.blocks, words);
+    next_block(chain);
+    assert!(turns_open(chain).is_empty(), "it is not asked again");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
 fn a_persons_message_ends_the_turn_once_the_step_it_is_on_is_over() {
     let world = brought(&[]);
     let chain = &world.chain;

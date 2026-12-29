@@ -54,6 +54,9 @@ impl Answer {
     }
 
     pub(crate) fn words(&mut self, text: &str) {
+        if !text.is_empty() {
+            self.begin_unwritten();
+        }
         self.grow(Grows::Words, text);
     }
 
@@ -70,7 +73,8 @@ impl Answer {
         });
     }
 
-    /// A step its agent has yet to say what it does of: it shows once that is `written`, or once it is done.
+    /// A step its agent has yet to say what it does of: it shows once that is `written`, once it is done, or
+    /// ahead of the words that come behind it.
     pub(crate) fn step_unwritten(&mut self, id: &str, kind: &str, title: &str) {
         self.unwritten.push(Unwritten {
             id: id.to_owned(),
@@ -104,19 +108,29 @@ impl Answer {
         self.events.push_back(Event::Had { call });
     }
 
-    /// The end of a turn that broke off: why, in words its reader sees.
+    /// The end of a turn that broke off: why, in words its reader sees. They come last, whatever was under
+    /// way, since what a turn ends on is its answer.
     pub(crate) fn breaks_off(&mut self, why: &str) {
         self.close();
+        self.end_steps();
         self.words(&format!("\n\n{why}"));
     }
 
-    pub(crate) fn over(&mut self, model: &str, stop: Stop, usage: Usage) {
+    fn begin_unwritten(&mut self) {
         for step in std::mem::take(&mut self.unwritten) {
             self.step(&step.id, &step.kind, &step.title);
         }
+    }
+
+    fn end_steps(&mut self) {
+        self.begin_unwritten();
         for step in std::mem::take(&mut self.steps) {
             self.whole(done(&step, "failed"));
         }
+    }
+
+    pub(crate) fn over(&mut self, model: &str, stop: Stop, usage: Usage) {
+        self.end_steps();
         self.close();
         self.events.push_back(Event::Over(Over {
             model: model.to_owned(),

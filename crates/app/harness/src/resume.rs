@@ -356,6 +356,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         THREADS.put(ctx, &id, &row);
         return Ok(());
     }
+    let reason = failure.text.trim_end_matches('.');
     let env = ctx.env();
     let (height, now) = (env.height, env.time);
     let attempt = attempts(ctx, id)?.saturating_add(1);
@@ -366,10 +367,8 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let moved = failure.moves && settled;
     let until = until.filter(|_| !moved);
     if spent && crate::model_change::active(ctx, id)? {
-        let text = format!(
-            "{}; the destination's {AUTOMATIC_RETRIES} automatic retries are spent",
-            failure.text
-        );
+        let text =
+            format!("{reason}; the destination's {AUTOMATIC_RETRIES} automatic retries are spent");
         give_up(ctx, &mut row, text)?;
         THREADS.put(ctx, &id, &row);
         return Ok(());
@@ -407,10 +406,9 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         ),
     };
     let text = match spent {
-        false => format!("{}; {said} (attempt {attempt})", failure.text),
+        false => format!("{reason}; {said} (attempt {attempt})"),
         true => format!(
-            "{}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {} seconds until the model answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
-            failure.text,
+            "{reason}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {} seconds until the model answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
             RETRY_SPACING_MS / 1000
         ),
     };
@@ -428,7 +426,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     THREADS.put(ctx, &id, &row);
     let first_lost = why == Again::Lost && attempt == 1 && booked.is_ok();
     if first_lost {
-        let line = format!("{}; it asks the model again {when}", failure.text);
+        let line = format!("{reason}; it asks the model again {when}");
         tell(ctx, &row, line).await?;
     }
     Ok(())

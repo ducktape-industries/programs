@@ -81,13 +81,33 @@ fn each_block_stands_at_a_place_of_its_own_after_the_one_a_turn_begins_with() {
 fn a_step_still_open_at_the_end_is_closed_so_nobody_takes_it_for_going_on() {
     let mut answer = Answer::default();
     answer.step("s1", "execute", &format!("curl -H {TOKEN} example.org"));
+    answer.step_unwritten("s2", "execute", "Terminal");
     answer.breaks_off("(This was cut off.)");
     let said = told(&over(&mut answer));
     assert_eq!(
         said,
         [
             r#"step execute: {"title":"curl -H (a sign-in, taken out) example.org"}"#,
+            r#"step execute: {"title":"Terminal"}"#,
+            r#"done: {"status":"failed","tool_use_id":"s1","type":"step_result"}"#,
+            r#"done: {"status":"failed","tool_use_id":"s2","type":"step_result"}"#,
             "words: \n\n(This was cut off.)",
+            "over: EndTurn",
+        ]
+    );
+}
+
+#[test]
+fn words_behind_a_step_are_said_behind_it_though_nobody_said_what_the_step_does() {
+    let mut answer = Answer::default();
+    answer.step_unwritten("s1", "execute", "Terminal");
+    answer.words("The beds are done.");
+    let said = told(&over(&mut answer));
+    assert_eq!(
+        said,
+        [
+            r#"step execute: {"title":"Terminal"}"#,
+            "words: The beds are done.",
             r#"done: {"status":"failed","tool_use_id":"s1","type":"step_result"}"#,
             "over: EndTurn",
         ]

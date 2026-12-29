@@ -531,8 +531,13 @@ impl Talk {
     /// Whether a step is a call of one of this network's tools and nothing beside. It shows as the call
     /// itself, and its asker decides about it, so nobody is asked about it here. An agent names a tool
     /// itself, but may let its model write the title, so a title alone counts only where the step shows
-    /// nothing that such a call would not.
+    /// nothing that such a call would not. Some agents say of every such call that it executes something, as
+    /// they say of a command: there only an input that holds such a call and nothing else counts.
     fn is_ours(&self, step: &Value) -> bool {
+        let input = step["rawInput"].as_object();
+        if input.is_some_and(|input| self.names_ours(input)) {
+            return true;
+        }
         if step["kind"] == "execute" {
             return false;
         }
@@ -543,11 +548,7 @@ impl Talk {
             true => self.tool_called(&step["title"]),
             false => None,
         };
-        let Some(input) = step["rawInput"].as_object() else {
-            return titled.is_some();
-        };
-        let is_its_call = |takes: &BTreeSet<String>| input.keys().all(|name| takes.contains(name));
-        titled.is_some_and(is_its_call) || self.names_ours(input)
+        titled.is_some_and(|takes| input.is_none_or(|input| holds_only(input, takes)))
     }
 
     /// The arguments of the tool an agent calls so, as agents name the tools of a server.
@@ -557,18 +558,25 @@ impl Talk {
         self.tools.get(tool)
     }
 
-    /// Whether an input names this network's server, a tool of its, that tool's arguments, and no more.
+    /// Whether an input names this network's server, a tool of its, arguments that tool takes, and no more.
     fn names_ours(&self, input: &Map<String, Value>) -> bool {
-        let (mut server, mut tool, mut more) = (false, false, false);
+        let (mut server, mut tool, mut arguments) = (false, None, None);
         for (name, value) in input {
             let name = name.to_ascii_lowercase();
-            match value.as_str() {
-                Some(value) if name.contains("server") => server = value == mcp::SERVER,
-                Some(value) if name.contains("tool") => tool = self.tools.contains_key(value),
-                _ => more |= !name.starts_with("arg"),
+            match value {
+                Value::String(value) if name.contains("server") & (value == mcp::SERVER) => {
+                    server = true
+                }
+                Value::String(value) if name.contains("tool") & self.tools.contains_key(value) => {
+                    tool = self.tools.get(value)
+                }
+                Value::Object(value) if name.starts_with("arg") => arguments = Some(value),
+                Value::Null => {}
+                _ => return false,
             }
         }
-        server & tool & !more
+        let takes_them = |takes| arguments.is_none_or(|held| holds_only(held, takes));
+        server & tool.is_some_and(takes_them)
     }
 
     fn asks(&mut self, id: &Value, params: &Value) -> Vec<Step> {
@@ -593,6 +601,10 @@ impl Talk {
         });
         Vec::new()
     }
+}
+
+fn holds_only(input: &Map<String, Value>, takes: &BTreeSet<String>) -> bool {
+    input.keys().all(|name| takes.contains(name))
 }
 
 /// Whether an agent has begun a step while its model still writes what it does.
