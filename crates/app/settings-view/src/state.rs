@@ -150,13 +150,13 @@ impl DeviceInviting {
     }
 }
 
-/// The invite just made: its code where its text is a link, whether it was made while the network
-/// named no server that leads a device here, which it then never does, and whether identity still
+/// The invite just made: its code where its text is a link, whether it brings in only a device on a
+/// network of its own with a computer of this one, which it then names, and whether identity still
 /// keeps it, which `_stands` hears.
 pub(crate) struct MadeInvite {
     pub(crate) invite: DeviceInvite,
     pub(crate) code: Option<design::Qr>,
-    pub(crate) leads_nobody: bool,
+    pub(crate) nearby: bool,
     pub(crate) used: bool,
     pub(crate) _stands: Standing,
 }

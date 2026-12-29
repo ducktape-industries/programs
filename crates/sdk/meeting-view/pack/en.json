@@ -1,11 +1,15 @@
 {
   "a_network_may_word": {
-    "earlier_invites_bring_nobody": "Invites made before this still bring nobody in: make new ones after it.",
-    "invite_needs_a_server": "An invite leads a device here through a small server that introduces it to one of {network}'s computers. {network} names no such server, so an invite made now brings nobody in, at home or away.",
-    "invite_needs_a_server_here": "An invite leads a device here through a small server that introduces it to one of this network's computers. This network names no such server, so an invite made now brings nobody in, at home or away.",
+    "earlier_invites_stay_nearby": "Invites made before this keep working only on the same Wi-Fi or private network: make new ones after it.",
+    "from_anywhere_else": "From anywhere else",
+    "invite_doesnt_say_where": "The invite doesn't say where {network}'s computer is. Update Ducktape here and on that computer, then make another one.",
+    "invite_doesnt_say_where_here": "The invite doesn't say where this network's computer is. Update Ducktape here and on that computer, then make another one.",
+    "invite_needs_a_server": "A small server has to introduce a new device to one of {network}'s computers. {network} names no such server yet.",
+    "invite_needs_a_server_here": "A small server has to introduce a new device to one of this network's computers. This network names no such server yet.",
     "invites_can_bring_anyone_in": "New phones and computers can come in with an invite, at home or away.",
+    "it_has_to_be_nearby": "It has to be on the same Wi-Fi as {network}'s computer, or on a private network with it, such as Tailscale.",
+    "it_has_to_be_nearby_here": "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale.",
     "no_network_linked_to_this": "No network linked to this one is known to use one. Ask an agent here to put one to the validators, by its address and its key. Anyone can run one on a computer that others can reach from outside.",
-    "no_phone_or_computer_can": "No phone or computer can come in with an invite yet",
     "reading_which_server_this_network": "Reading which server this network could name",
     "validators_are_asked_for_server": "The validators are asked for the server",
     "validators_cant_be_asked_for": "The validators can't be asked for it from here yet. Update this network in Software first."

@@ -1,12 +1,29 @@
-//! What a page that makes invites says where one leads nobody here: that it does not and why, what a
-//! server that would mend it does, and each that this network could name, with its vote (README).
+//! What a page that makes invites says where this network names no server: where a device has to be for
+//! an invite to lead it here, what a server that leads one from elsewhere does, and each that this
+//! network could name, with its vote (README).
 use halo_contract::Coordinator;
 use view::design::{Kind, Ladder};
 use view::prelude::*;
-use view::{Div, FontWeight, Reread, Stateful};
+use view::{Div, FontWeight, Reread};
 pub use vote_view::ui::Shown;
 
 use crate::{Choice, Meeting, Meets, ask, reads_choices_anew, reads_way_anew};
+
+/// Where a device has to be, as whoever invites it reads it.
+pub fn nearby(network: Option<&str>) -> String {
+    match network {
+        Some(network) => say!(it_has_to_be_nearby, network),
+        None => say!(it_has_to_be_nearby_here).to_owned(),
+    }
+}
+
+/// Why an invite that does not say where a computer is ([`crate::says_where`]) brings nobody in.
+pub fn says_no_where(network: Option<&str>) -> String {
+    match network {
+        Some(network) => say!(invite_doesnt_say_where, network),
+        None => say!(invite_doesnt_say_where_here).to_owned(),
+    }
+}
 
 fn why(network: Option<&str>) -> String {
     match network {
@@ -41,47 +58,12 @@ pub(crate) fn note(choice: &Choice, network: &str) -> String {
     };
     let does = does(network);
     let anywhere = say!(invites_can_bring_anyone_in);
-    let earlier = say!(earlier_invites_bring_nobody);
+    let earlier = say!(earlier_invites_stay_nearby);
     format!("{anywhere}\n{leads} {does}\n{earlier}")
 }
 
 fn group() -> Div {
     div().flex().flex_col().gap(design::space::SM)
-}
-
-pub fn warned(
-    name: &str,
-    title: &str,
-    why: impl Into<SharedString>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let title = div()
-        .id(format!("{name}-title"))
-        .text_type(ladder.body)
-        .font_weight(FontWeight::MEDIUM)
-        .child(title.to_owned());
-    let why = div()
-        .id(format!("{name}-why"))
-        .text_type(ladder.secondary)
-        .child(why.into());
-    let words = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(design::space::HAIR)
-        .child(title)
-        .child(why);
-    div()
-        .id(name.to_owned())
-        .flex()
-        .items_start()
-        .gap(design::space::SM)
-        .p(design::space::LG)
-        .bg(theme.warning_soft)
-        .child(design::icon("triangle-alert", ladder.icon_row).text_color(theme.warning))
-        .child(words)
 }
 
 fn headed(id: String, words: impl Into<SharedString>, ladder: &Ladder) -> Div {
@@ -190,36 +172,36 @@ fn unread<V: Meets, T>(
     Some(div().child(said.px_0()))
 }
 
-pub fn missing<V: Meets>(
+/// How a device comes in from elsewhere, where no server leads one here yet; else why that can't be read.
+pub fn elsewhere<V: Meets>(
     meeting: &Meeting,
     network: Option<&str>,
     shown: Shown,
     cx: &mut Context<V>,
 ) -> Option<Div> {
     let Shown { ladder, theme, .. } = shown;
-    if !meeting.leads_nobody() {
+    if !meeting.names_no_server() {
         return unread(("meeting", &meeting.way), reads_way_anew, shown, cx);
     }
-    let warned = warned(
-        "meeting/missing",
-        say!(no_phone_or_computer_can),
-        why(network),
-        ladder,
-        theme,
-    );
+    let title = say!(from_anywhere_else);
+    let headed = headed("meeting/elsewhere".to_owned(), title, ladder);
+    let quiet = |id: &'static str, words: String| {
+        div()
+            .id(id)
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(words)
+    };
+    let why = quiet("meeting/why", why(network));
     let network = network.unwrap_or(say!(this_network_in_text));
-    let does = div()
-        .id("meeting/does")
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
-        .child(does(network));
+    let does = quiet("meeting/does", does(network));
     let refused = meeting.refused.clone().map(|why| {
         design::alerted(div().id("meeting/ask/refused"))
             .text_type(ladder.secondary)
             .text_color(theme.danger)
             .child(why)
     });
-    let told = group().gap(design::space::LG).child(warned).child(does);
+    let told = headed.child(why).child(does);
     let column = div().flex().flex_col().gap(design::space::XL).child(told);
     Some(
         column

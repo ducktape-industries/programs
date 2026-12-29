@@ -321,6 +321,14 @@ pub(crate) fn full_node_keeps(network: &str) -> String {
     say!(it_keeps_copy_of_everything, network)
 }
 
+pub(crate) fn line_is_made_in_the_app(network: &str) -> String {
+    say!(line_is_made_in_the_app, network)
+}
+
+pub(crate) fn full_node_needs_a_server(network: &str) -> String {
+    say!(it_can_be_full_node, network)
+}
+
 pub(crate) fn full_node(network: &str) -> String {
     say!(full_node_keeps_copy_of_everything, network)
 }

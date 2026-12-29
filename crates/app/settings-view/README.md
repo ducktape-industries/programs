@@ -10,11 +10,13 @@ Invites makes a device's invite (the host's `invite.device`, stood on chain by i
 is a link: it is shown as a QR code (`design::Qr`) for a phone's camera and copied for a message, until
 identity's `Invite` query names no maker, which is a device having come in with it or a withdraw
 elsewhere. A host whose text is no link shows the text alone.
-Where the network names no server that leads a device in, an invite brings nobody (meeting-view), and
-the section says so over the button before one is made, with the vote that mends it. One can still be
-made, for a device that opened the network by its address. An invite made then stays useless after the
-vote, so once a server is named its code gives way to a line that says to make another. Which of the
-unused invites are from before cannot be told then, so the list says it while no server is named.
+Where the network names no server that leads a device in, an invite brings in only one on the same Wi-Fi
+or a private network with a computer of it (meeting-view): the row that makes one says so, and below it
+stands what brings in one from anywhere else, with the vote that names a server. An invite that stands from
+before that vote says it on its own card, since it still brings in no other. An invite made on such a
+network that says nowhere where a computer is, as an app or a node from before makes it, would bring nobody:
+it is not kept, and the page says what to update. Which of the unused invites are such ones from before
+cannot be told, since identity keeps no more of an invite than its key.
 A computer that runs with no app on it joins by a line of its own, which Nodes makes for whoever has an
 account: Invites links there (`duck://<chain>/halo/add`).
 

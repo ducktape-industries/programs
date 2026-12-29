@@ -379,14 +379,6 @@
     "Inviting someone",
     "사람 초대하기"
   ],
-  "it_was_made_before_network": [
-    "It was made before {network} named a server. Make another one now.",
-    "{network, particle, 이/가} 서버를 정하기 전에 만든 초대입니다. 지금 새로 만드세요."
-  ],
-  "it_works_only_on_device": [
-    "It works only on a device that already opened {network} by its address.",
-    "이미 {network, particle, 을/를} 주소로 연 기기에서만 쓸 수 있습니다."
-  ],
   "items_moved": [
     "Items moved",
     "항목을 옮겼습니다"
@@ -430,10 +422,6 @@
   "make_invite": [
     "Make invite",
     "초대 만들기"
-  ],
-  "make_invite_anyway": [
-    "Make an invite anyway",
-    "그래도 초대 만들기"
   ],
   "making": [
     "Making",
@@ -859,10 +847,6 @@
     "There is no account {number}.",
     "계정 {number, particle, 이/가} 없습니다."
   ],
-  "these_bring_nobody_in_either": [
-    "These bring nobody in either. Withdraw them, and make new ones once a server is named.",
-    "이 초대들로도 아무도 들어오지 못합니다. 거둬들이고, 서버를 정한 뒤 새로 만드세요."
-  ],
   "this_device": [
     "This device",
     "이 기기"
@@ -879,10 +863,6 @@
     "This device signs with this key. Removing it signs this device out of your account.",
     "이 기기는 이 키로 서명합니다. 빼면 이 기기는 내 계정에서 로그아웃됩니다."
   ],
-  "this_invite_brings_nobody_in": [
-    "This invite brings nobody in",
-    "이 초대로는 아무도 들어오지 못합니다"
-  ],
   "this_invite_is_used_up": [
     "This invite is used up",
     "이 초대는 이미 쓰였습니다"
@@ -894,10 +874,6 @@
   "this_key_belongs_to_name": [
     "This key belongs to {name}, {note} by its manager.",
     "이 키는 {name}의 것이며, 관리자가 정한 상태는 ‘{note}’입니다."
-  ],
-  "this_network": [
-    "this network",
-    "이 네트워크"
   ],
   "type_name_to_confirm": [
     "Type {name} to confirm",

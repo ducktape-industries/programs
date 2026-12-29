@@ -111,8 +111,12 @@ can make no invite (`invite_unsupported`), as in a browser, the page takes such 
 computer will ask, and opens the one that does. The line holds the
 invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, and a
 restart forgets it, though the invite stands among the reader's invites until it is used or withdrawn.
-No line is made on a network whose halo names no server that leads a computer to it: the page says so in
-the line's place with the vote that names one (meeting-view), and makes the line once that passed.
+On a network whose halo names no server that leads a computer to it, the line brings one in only from the same
+Wi-Fi or a private network, which the page says beside it, with the vote that names a server below (meeting-view).
+Only an app knows where a computer of the network is, so in a browser the page says there to make the line in one,
+and makes it itself once a server is named. An app or a node from before invites said that makes one that leads nobody:
+it is not submitted, and the page says what to update. A full node joins by no such line, so the page then says what
+that waits for in place of the way to one.
 The computer that comes while the page is open opens by itself. The line for a full node also carries a
 node's invite (`invite.create`), by which the network takes it as a member; its own halo uses the first
 one, so a full node is one of the reader's computers too. Only an app beside a validator's node is given

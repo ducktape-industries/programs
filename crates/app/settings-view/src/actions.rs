@@ -20,9 +20,14 @@ pub(crate) async fn ended(host: Host, op: Op) -> Ended {
     host.ended(identity_contract::PROGRAM, answer).await
 }
 
-async fn device_invite(host: Host) -> Result<DeviceInvite, String> {
+/// `stray` is what is said of an invite that says nowhere where a computer is, where no server leads here either: it
+/// would bring nobody in, so none is kept.
+async fn device_invite(host: Host, stray: Option<String>) -> Result<DeviceInvite, String> {
     let made = host.ask::<InviteDevice>(()).await;
     let made = made.map_err(|refusal| design::sentence(&refusal))?;
+    if let Some(why) = stray.filter(|_| !meeting_view::says_where(&made.text)) {
+        return Err(why);
+    }
     let key = made.key.clone();
     match design::ended(&ended(host, Op::Invite { key }).await) {
         None => Ok(made),
@@ -613,11 +618,15 @@ impl Settings {
         if self.device.out.is_some() {
             return;
         }
-        let making = cx.hear(device_invite(cx.host()), |view: &mut Self, made, cx| {
+        let network = words::network(&self.session);
+        let names_no_server = self.meeting.names_no_server();
+        let stray = names_no_server.then(|| meeting_view::ui::says_no_where(network));
+        let making = device_invite(cx.host(), stray);
+        let making = cx.hear(making, |view: &mut Self, made, cx| {
             view.device.out = None;
             match made {
                 Ok(made) => {
-                    view.device.made = Some(view.made_invite(made, cx));
+                    view.device.made = Some(Self::made_invite(made, cx));
                     view.results.say(say!(invite_made));
                 }
                 Err(said) => {
@@ -642,7 +651,7 @@ impl Settings {
         cx.notify();
     }
 
-    fn made_invite(&self, invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
+    fn made_invite(invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
         let key = invite.key.clone();
         let stands = cx.watch(ask::Invite { key }, |view: &mut Self, maker, cx| {
             if let (Ok(None), Some(made)) = (maker, view.device.made.as_mut()) {
@@ -653,8 +662,8 @@ impl Settings {
         let is_link = invite.text.contains("://");
         MadeInvite {
             code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
+            nearby: meeting_view::says_where(&invite.text),
             invite,
-            leads_nobody: self.meeting.leads_nobody(),
             used: false,
             _stands: stands,
         }

@@ -55,7 +55,7 @@ pub(crate) struct Named {
 pub(crate) enum Line {
     #[default]
     None,
-    /// Not made until a server is known that leads its computer here.
+    /// Not made until it is known whether a server leads its computer here.
     Waits {
         full: bool,
     },
@@ -68,6 +68,8 @@ pub(crate) enum Line {
     Made {
         full: bool,
         asks: bool,
+        /// It brings in only a computer on a network of its own with one of this network.
+        nearby: bool,
         line: String,
         notes: Vec<String>,
         before: Option<Vec<Vec<u8>>>,
@@ -80,6 +82,8 @@ pub(crate) enum Line {
     Elsewhere {
         why: String,
     },
+    /// A line that has to say where a computer of the network is, as only an app can, since no server leads there.
+    InTheApp,
 }
 
 /// What stands in place of a computer's page until it is answered.
@@ -142,7 +146,7 @@ type Done = Result<(), String>;
 impl Line {
     pub(crate) fn is_full(&self) -> bool {
         match self {
-            Line::None => false,
+            Line::None | Line::InTheApp => false,
             Line::Elsewhere { .. } => true,
             Line::Waits { full }
             | Line::Making { full, .. }
@@ -301,27 +305,41 @@ async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, 
 struct Invite {
     line: String,
     asks: bool,
+    nearby: bool,
 }
 
-async fn invite(host: &Host) -> Result<Invite, String> {
+/// An invite brings somebody in where a server leads here or it says where a computer is. The network's own line, of an
+/// app that makes no invite, never says that.
+async fn invite(host: &Host, names_no_server: bool) -> Result<Invite, Unmade> {
     let (key, text) = match host.ask::<InviteDevice>(()).await {
         Ok(made) => (Some(made.key), Some(made.text)),
         Err(refused) if refused.code == refusal::INVITE_UNSUPPORTED => (None, None),
-        Err(refused) => return Err(design::sentence(&refused)),
+        Err(refused) => return Err(Unmade::Refused(design::sentence(&refused))),
     };
+    let nearby = text.as_deref().is_some_and(meeting_view::says_where);
+    let brings_nobody = names_no_server & !nearby;
+    if brings_nobody {
+        let why = text.map(|_| meeting_view::ui::says_no_where(None));
+        return Err(why.map_or(Unmade::InTheApp, Unmade::Refused));
+    }
+    let kept = kept(host, key).await.map_err(Unmade::Refused)?;
+    let asks = text.is_none();
+    let own = text.map(|text| format!("{} '{text}'", kept.join));
+    let line = own.or(kept.line).ok_or_else(|| {
+        let why = say!(network_answered_with_no_line);
+        Unmade::Refused(why.to_owned())
+    })?;
+    Ok(Invite { line, asks, nearby })
+}
+
+async fn kept(host: &Host, key: Option<Vec<u8>>) -> Result<ComputerInvite, String> {
     let mine = Op::InviteNode { key, owner: None };
     let answer = host.ask::<Submit<Identity>>(mine).await;
     let ended = host.ended(identity_contract::PROGRAM, answer).await;
     let Ended::Applied(output) = &ended else {
         return Err(design::ended(&ended).unwrap_or_default());
     };
-    let kept: ComputerInvite = abi::decode(output).map_err(|fault| fault.sentence)?;
-    let asks = text.is_none();
-    let own = text.map(|text| format!("{} '{text}'", kept.join));
-    let line = own
-        .or(kept.line)
-        .ok_or(say!(network_answered_with_no_line))?;
-    Ok(Invite { line, asks })
+    abi::decode(output).map_err(|fault| fault.sentence)
 }
 
 struct Made {
@@ -332,6 +350,7 @@ struct Made {
 enum Unmade {
     Refused(String),
     Elsewhere(String),
+    InTheApp,
 }
 
 /// An app that is not beside a validator's node makes no node's invite, however often it is asked.
@@ -343,10 +362,10 @@ fn no_node_invite(refused: Error) -> Unmade {
     }
 }
 
-async fn line(host: Host, full: bool) -> Result<Made, Unmade> {
+async fn line(host: Host, full: bool, names_no_server: bool) -> Result<Made, Unmade> {
     if !full {
         return Ok(Made {
-            invite: invite(&host).await.map_err(Unmade::Refused)?,
+            invite: invite(&host, names_no_server).await?,
             notes: Vec::new(),
         });
     }
@@ -355,7 +374,7 @@ async fn line(host: Host, full: bool) -> Result<Made, Unmade> {
     });
     let node = node.await.map_err(no_node_invite)?;
     let notes = node.notes.iter().map(design::sentence).collect();
-    let mut invite = invite(&host).await.map_err(Unmade::Refused)?;
+    let mut invite = invite(&host, names_no_server).await?;
     invite.line = format!("{} '{}'", invite.line, node.invite);
     Ok(Made { invite, notes })
 }
@@ -373,9 +392,12 @@ impl Meets for Nodes {
         self.storages.reader
     }
 
-    fn leads_here(&mut self, cx: &mut Context<Self>) {
-        if let Line::Waits { full } = self.owned.line {
-            self.make_line(full, cx);
+    fn way_was_read(&mut self, cx: &mut Context<Self>) {
+        let names_a_server = !self.owned.meeting.names_no_server();
+        match self.owned.line {
+            Line::Waits { full } => self.make_line(full, cx),
+            Line::InTheApp if names_a_server => self.make_line(false, cx),
+            _ => {}
         }
     }
 }
@@ -439,9 +461,11 @@ impl Nodes {
         self.choose(Pick::Adding, cx);
         let stands = match &self.owned.line {
             Line::Making { full: made, .. } | Line::Made { full: made, .. } => *made == full,
-            Line::None | Line::Waits { .. } | Line::Refused { .. } | Line::Elsewhere { .. } => {
-                false
-            }
+            Line::None
+            | Line::Waits { .. }
+            | Line::Refused { .. }
+            | Line::Elsewhere { .. }
+            | Line::InTheApp => false,
         };
         if !stands {
             self.owned.line = Line::Waits { full };
@@ -457,20 +481,25 @@ impl Nodes {
             | Line::Waits { .. }
             | Line::Making { .. }
             | Line::Made { .. }
-            | Line::Elsewhere { .. } => None,
+            | Line::Elsewhere { .. }
+            | Line::InTheApp => None,
         };
-        let made = cx.hear(line(cx.host(), full), move |view, made, cx| {
+        let names_no_server = self.owned.meeting.names_no_server();
+        let making = line(cx.host(), full, names_no_server);
+        let made = cx.hear(making, move |view, made, cx| {
             let before = view.owned().map(Read::keys);
             view.owned.line = match made {
                 Ok(Made { invite, notes }) => Line::Made {
                     full,
                     asks: invite.asks,
+                    nearby: invite.nearby,
                     line: invite.line,
                     notes,
                     before,
                 },
                 Err(Unmade::Refused(why)) => Line::Refused { full, why },
                 Err(Unmade::Elsewhere(why)) => Line::Elsewhere { why },
+                Err(Unmade::InTheApp) => Line::InTheApp,
             };
             cx.notify();
         });

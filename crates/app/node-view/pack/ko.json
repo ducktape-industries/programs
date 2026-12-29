@@ -507,6 +507,10 @@
     "It can {powers}.",
     "할 수 있는 일: {powers}."
   ],
+  "it_can_be_full_node": [
+    "It can be a full node once {network} names a server that leads new devices to it.",
+    "{network}에 새 기기를 데려오는 서버를 정하면 풀 노드로도 만들 수 있습니다."
+  ],
   "it_hasnt_answered_this_vote": [
     "It hasn't answered this vote yet. It becomes a validator only once it does.",
     "이 투표에는 아직 답하지 않았습니다. 답해야만 검증인이 됩니다."
@@ -630,6 +634,10 @@
   "let_network_run_apps_on": [
     "Let {network} run apps on {name}",
     "{network, particle, 이/가} {name}에서 앱을 실행하게 하기"
+  ],
+  "line_is_made_in_the_app": [
+    "{network} names no server yet, so a browser can't make this line. Make it in the Ducktape app.",
+    "{network}에 서버를 아직 정하지 않아 브라우저에서는 이 명령을 만들 수 없습니다. Ducktape 앱에서 만드세요."
   ],
   "line_works_once_and_asks": [
     "The line works once. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",

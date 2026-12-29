@@ -3,17 +3,29 @@
     "Ask the validators",
     "검증인에게 요청"
   ],
-  "earlier_invites_bring_nobody": [
-    "Invites made before this still bring nobody in: make new ones after it.",
-    "그 전에 만든 초대로는 여전히 아무도 들어오지 못합니다. 그 뒤에 새로 만드세요."
+  "earlier_invites_stay_nearby": [
+    "Invites made before this keep working only on the same Wi-Fi or private network: make new ones after it.",
+    "그 전에 만든 초대는 여전히 같은 와이파이나 사설 네트워크에서만 쓸 수 있습니다. 그 뒤에 새로 만드세요."
+  ],
+  "from_anywhere_else": [
+    "From anywhere else",
+    "다른 곳에서 들어오려면"
+  ],
+  "invite_doesnt_say_where": [
+    "The invite doesn't say where {network}'s computer is. Update Ducktape here and on that computer, then make another one.",
+    "초대에 {network}의 컴퓨터가 어디 있는지 담겨 있지 않습니다. 이 기기와 그 컴퓨터의 Ducktape를 업데이트한 다음 새로 만드세요."
+  ],
+  "invite_doesnt_say_where_here": [
+    "The invite doesn't say where this network's computer is. Update Ducktape here and on that computer, then make another one.",
+    "초대에 이 네트워크의 컴퓨터가 어디 있는지 담겨 있지 않습니다. 이 기기와 그 컴퓨터의 Ducktape를 업데이트한 다음 새로 만드세요."
   ],
   "invite_needs_a_server": [
-    "An invite leads a device here through a small server that introduces it to one of {network}'s computers. {network} names no such server, so an invite made now brings nobody in, at home or away.",
-    "초대는 작은 서버를 거쳐 기기를 이리로 데려옵니다. 그 서버가 기기를 {network}의 컴퓨터에 소개합니다. {network}에는 정해 둔 서버가 없어서, 지금 만든 초대로는 집에서도 밖에서도 아무도 들어오지 못합니다."
+    "A small server has to introduce a new device to one of {network}'s computers. {network} names no such server yet.",
+    "작은 서버가 새 기기를 {network}의 컴퓨터에 소개해야 합니다. {network}에는 아직 정해 둔 서버가 없습니다."
   ],
   "invite_needs_a_server_here": [
-    "An invite leads a device here through a small server that introduces it to one of this network's computers. This network names no such server, so an invite made now brings nobody in, at home or away.",
-    "초대는 작은 서버를 거쳐 기기를 이리로 데려옵니다. 그 서버가 기기를 이 네트워크의 컴퓨터에 소개합니다. 이 네트워크에는 정해 둔 서버가 없어서, 지금 만든 초대로는 집에서도 밖에서도 아무도 들어오지 못합니다."
+    "A small server has to introduce a new device to one of this network's computers. This network names no such server yet.",
+    "작은 서버가 새 기기를 이 네트워크의 컴퓨터에 소개해야 합니다. 이 네트워크에는 아직 정해 둔 서버가 없습니다."
   ],
   "invite_then_leads_through": [
     "An invite then leads them through {at}.",
@@ -27,6 +39,14 @@
     "New phones and computers can come in with an invite, at home or away.",
     "새 휴대폰과 컴퓨터가 집에서든 밖에서든 초대로 들어올 수 있습니다."
   ],
+  "it_has_to_be_nearby": [
+    "It has to be on the same Wi-Fi as {network}'s computer, or on a private network with it, such as Tailscale.",
+    "새 기기는 {network}의 컴퓨터와 같은 와이파이에 있거나, Tailscale 같은 사설 네트워크로 이어져 있어야 합니다."
+  ],
+  "it_has_to_be_nearby_here": [
+    "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale.",
+    "새 기기는 이 네트워크의 컴퓨터와 같은 와이파이에 있거나, Tailscale 같은 사설 네트워크로 이어져 있어야 합니다."
+  ],
   "name_server": [
     "Name a server",
     "서버 정하기"
@@ -34,10 +54,6 @@
   "no_network_linked_to_this": [
     "No network linked to this one is known to use one. Ask an agent here to put one to the validators, by its address and its key. Anyone can run one on a computer that others can reach from outside.",
     "이 네트워크와 이어진 네트워크 가운데 서버를 쓰는 곳이 없습니다. 여기 에이전트에게 부탁해 서버의 주소와 키로 검증인에게 요청하세요. 밖에서 연결할 수 있는 컴퓨터라면 누구든 서버를 돌릴 수 있습니다."
-  ],
-  "no_phone_or_computer_can": [
-    "No phone or computer can come in with an invite yet",
-    "아직 초대로는 휴대폰도 컴퓨터도 들어올 수 없습니다"
   ],
   "reading_which_server_this_network": [
     "Reading which server this network could name",

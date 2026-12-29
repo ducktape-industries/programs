@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use abi::open::{Later, Open};
 use crosspond_contract::{Contract as Crosspond, Reply as Linked};
+use ducklink::{Brings, Lets, NetworkLink};
 use halo_contract as contract;
 use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op};
 use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
@@ -942,10 +943,13 @@ fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_
     assert!(cx.find("nodes-take").is_some());
 }
 
-#[test]
-fn where_no_server_leads_a_computer_here_no_line_is_made_until_the_vote_named_one() {
-    const NOBODY: &str = "No phone or computer can come in with an invite yet";
-    let (mut cx, world) = opens(&THIS, Vec::new());
+const ELSEWHERE: &str = "From anywhere else";
+const NEARBY: &str = "It has to be on the same Wi-Fi as Workshop's computer, or on a private network with it, such as Tailscale.";
+const FULL_NEEDS_A_SERVER: &str =
+    "It can be a full node once Workshop names a server that leads new devices to it.";
+
+fn opens_with_no_server() -> (TestAppContext, Shared) {
+    let (cx, world) = opens(&THIS, Vec::new());
     world.borrow_mut().servers.clear();
     cx.host().handle::<Query<Crosspond>>(|_| {
         Ok(Linked::Links {
@@ -953,16 +957,81 @@ fn where_no_server_leads_a_computer_here_no_line_is_made_until_the_vote_named_on
             next: None,
         })
     });
-    click(&mut cx, "nodes-add-computer");
-    assert!(shows(&cx, NOBODY));
-    assert!(cx.find("nodes-line-making").is_none());
-    assert!(cx.host().requests::<InviteDevice>().is_empty());
+    (cx, world)
+}
+
+fn names_a_server(cx: &mut TestAppContext, world: &Shared) {
     world.borrow_mut().servers.push(relay());
     cx.host().landed();
     cx.run_until_parked();
-    assert!(!shows(&cx, NOBODY));
+}
+
+#[test]
+fn where_no_server_leads_a_computer_here_the_line_says_where_it_has_to_run() {
+    let link = NetworkLink {
+        network: "workshop-0a1b2c3d".parse().unwrap(),
+        brings: Some(Brings {
+            lets: Lets::Invited([3; 32]),
+            genesis: [0; 32],
+            set: [0; 16],
+            introducers: Vec::new(),
+            computers: vec![ducklink::Computer {
+                key: vec![8; 32],
+                at: vec!["192.168.0.7:9100".into()],
+            }],
+        }),
+    };
+    let (mut cx, world) = opens_with_no_server();
+    cx.host().handle::<InviteDevice>(move |()| {
+        Ok(DeviceInvite {
+            key: vec![5; 32],
+            text: link.to_string(),
+        })
+    });
+    click(&mut cx, "nodes-add-computer");
+    for said in [NEARBY, ELSEWHERE, FULL_NEEDS_A_SERVER] {
+        assert!(shows(&cx, said), "{said}: {:?}", cx.texts());
+    }
     assert!(cx.find("nodes-line-copy").is_some());
+    assert!(cx.find("nodes-full").is_none());
+    names_a_server(&mut cx, &world);
+    for gone in [ELSEWHERE, FULL_NEEDS_A_SERVER] {
+        assert!(!shows(&cx, gone), "{gone}: {:?}", cx.texts());
+    }
+    assert!(cx.find("nodes-full").is_some());
+    assert!(shows(&cx, NEARBY), "the line that stands was made before");
     assert_eq!(cx.host().requests::<InviteDevice>().len(), 1);
+}
+
+#[test]
+fn where_no_server_leads_a_computer_here_a_line_that_says_nowhere_is_not_shown() {
+    let (mut cx, world) = opens_with_no_server();
+    click(&mut cx, "nodes-add-computer");
+    let update = "Update Ducktape here and on that computer, then make another one.";
+    assert!(shows(&cx, update), "{:?}", cx.texts());
+    assert!(shows(&cx, ELSEWHERE));
+    assert!(cx.find("nodes-line-copy").is_none());
+    let kept = cx.host().requests::<Submit<identity::Identity>>();
+    assert!(kept.is_empty(), "{kept:?}");
+    names_a_server(&mut cx, &world);
+    click(&mut cx, "nodes-line-retry");
+    assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
+    assert!(!shows(&cx, NEARBY));
+}
+
+#[test]
+fn where_no_server_leads_a_computer_here_a_browser_makes_the_line_once_one_does() {
+    let (mut cx, world) = opens_with_no_server();
+    the_network_makes_the_line(&cx);
+    click(&mut cx, "nodes-add-computer");
+    let in_the_app = "Workshop names no server yet, so a browser can't make this line. Make it in the Ducktape app.";
+    assert!(shows(&cx, in_the_app), "{:?}", cx.texts());
+    assert!(shows(&cx, ELSEWHERE));
+    let sent = cx.host().requests::<Submit<identity::Identity>>();
+    assert!(sent.is_empty(), "{sent:?}");
+    names_a_server(&mut cx, &world);
+    assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
+    assert!(!shows(&cx, in_the_app));
 }
 
 #[test]

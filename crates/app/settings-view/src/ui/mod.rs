@@ -221,22 +221,17 @@ fn invite_maker(
 ) -> Stateful<Div> {
     let make = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.make_device_invite(cx));
     let device = &view.device;
-    let network = words::network(&view.session);
-    let (title, about, kind) = match view.meeting.leads_nobody() {
-        true => (
-            say!(make_invite_anyway),
-            words::only_by_address(network),
-            design::Kind::Outline,
-        ),
-        false => (
-            say!(invite_person_or_device),
-            say!(for_someone_new_or_another).to_owned(),
-            design::Kind::Primary,
-        ),
+    let whom = say!(for_someone_new_or_another);
+    let about = match view.meeting.names_no_server() {
+        true => {
+            let nearby = meeting_view::ui::nearby(words::network(&view.session));
+            format!("{whom} {nearby}")
+        }
+        false => whom.to_owned(),
     };
     design::setting_row(
         "settings/device-invite/make",
-        title,
+        say!(invite_person_or_device),
         about,
         design::button(
             "settings/device-invite/button",
@@ -248,7 +243,7 @@ fn invite_maker(
             theme,
             make,
         )
-        .kind(kind)
+        .kind(design::Kind::Primary)
         .turns([say!(make_invite), say!(making)])
         .busy(device.makes())
         .enabled((device.out.is_none() & !view.meeting.is_reading()) | device.makes()),
@@ -257,7 +252,8 @@ fn invite_maker(
     )
 }
 
-/// Invites' device invite: make one, and the one made with its copy and its withdraw.
+/// Invites' device invite: make one, the one made with its copy and its withdraw, and what brings in
+/// somebody who is elsewhere where no server does yet.
 pub(crate) fn device_invite(
     view: &Settings,
     cx: &mut Context<Settings>,
@@ -272,8 +268,8 @@ pub(crate) fn device_invite(
         ladder,
         theme,
     };
-    let missing = meeting_view::ui::missing(&view.meeting, network, shown, cx)
-        .map(|missing| missing.pb(design::space::XL));
+    let elsewhere = meeting_view::ui::elsewhere(&view.meeting, network, shown, cx)
+        .map(|elsewhere| elsewhere.py(design::space::XL));
     let row = match device.makes_none {
         true => design::setting_row(
             "settings/device-invite/makes-none",
@@ -291,19 +287,19 @@ pub(crate) fn device_invite(
     let made = (device.made.as_ref()).map(|made| {
         let is_going_by_us = device.withdraws(&made.invite.key);
         let is_used = made.used && !is_going_by_us;
-        let is_stale = made.leads_nobody && view.meeting.stands();
-        match (is_used, is_stale) {
-            (true, _) => used_invite(ladder, theme),
-            (false, true) => stale_invite(network, ladder, theme),
-            (false, false) => made_invite(device, made, cx, ladder, theme),
+        let is_said_above = view.meeting.names_no_server();
+        let nearby = (made.nearby & !is_said_above).then(|| meeting_view::ui::nearby(network));
+        match is_used {
+            true => used_invite(ladder, theme),
+            false => made_invite(device, (made, nearby), cx, ladder, theme),
         }
     });
     column("settings/device-invite")
         .gap_0()
-        .children(missing)
         .child(row)
         .children(problem)
         .children(made)
+        .children(elsewhere)
 }
 
 /// The invites made before that nobody used, last on the page since they are read after it stands.
@@ -324,13 +320,12 @@ pub(crate) fn unused_invites(
         return Some(refused.into_any_element());
     }
     let is_read = !standing.is_loading();
-    let leads_nobody = view.meeting.leads_nobody();
-    is_read.then(|| standing_invites((standing, leads_nobody), device, cx, theme, ladder))
+    is_read.then(|| standing_invites(standing, device, cx, theme, ladder))
 }
 
 fn made_invite(
     device: &DeviceInviting,
-    made: &MadeInvite,
+    (made, nearby): (&MadeInvite, Option<String>),
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
@@ -380,10 +375,11 @@ fn made_invite(
         design::section_head("settings/device-invite/made-label", title, ladder, theme).px_0()
     };
     let line = |id: &str, text: &str| said(id, text, ladder, theme);
-    let once = line(
-        "settings/device-invite/once",
-        say!(works_once_for_one_device),
-    );
+    let once = match nearby {
+        Some(nearby) => format!("{} {nearby}", say!(works_once_for_one_device)),
+        None => say!(works_once_for_one_device).to_owned(),
+    };
+    let once = line("settings/device-invite/once", &once);
     let shown = match &made.code {
         Some(code) => div()
             .flex()
@@ -467,16 +463,8 @@ fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         .child(words)
 }
 
-fn stale_invite(network: Option<&str>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let why = words::made_before_a_server(network);
-    let name = "settings/device-invite/stale";
-    let stale =
-        meeting_view::ui::warned(name, say!(this_invite_brings_nobody_in), why, ladder, theme);
-    design::announced(stale).my(design::space::MD)
-}
-
 fn standing_invites(
-    (standing, leads_nobody): (&Paged<Vec<u8>, Settings>, bool),
+    standing: &Paged<Vec<u8>, Settings>,
     device: &DeviceInviting,
     cx: &mut Context<Settings>,
     theme: &Theme,
@@ -524,10 +512,6 @@ fn standing_invites(
         false => say!(no_invite_of_yours_stands),
     };
     let none = (rows.is_empty()).then(|| secondary("settings/device-invites/none", none, theme));
-    let dead = (leads_nobody & !rows.is_empty()).then(|| {
-        let words = say!(these_bring_nobody_in_either);
-        said("settings/device-invites/lead-nobody", words, ladder, theme)
-    });
     let problem = (device.refused(InvitePart::Unused))
         .map(|said| refusal_line("device-invites", said, theme));
     let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
@@ -549,7 +533,6 @@ fn standing_invites(
             false => group(label, title, None, theme),
         })
         .children(none)
-        .children(dead)
         .children(rows)
         .children(problem)
         .children(stale)

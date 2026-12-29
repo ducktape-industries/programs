@@ -1,9 +1,10 @@
-//! Whether an invite leads a device to this network: the servers that introduce one to its computers,
-//! as halo names them, and the vote that names one where it names none (README).
+//! From where an invite leads a device to this network: from anywhere by the servers that introduce one
+//! to its computers, as halo names them, and by the vote that names one where it names none (README).
 
 #[macro_use(say)]
 extern crate view as _;
 
+use ducklink::NetworkLink;
 use futures::future::{join_all, try_join_all};
 use halo_contract::{Coordinator, Op as Halo};
 use valset_contract::{Contract as Valset, Motion, Op};
@@ -16,11 +17,12 @@ use vote_view::{open, reads};
 mod tests;
 pub mod ui;
 
-/// Whether an invite leads a device here, which halo alone says.
+/// From where an invite leads a device here, which halo alone says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Way {
     /// A server introduces a device to this network, or its halo is from before it could say.
     Stands,
+    /// Nobody introduces one: a device finds this network only on the networks its computers are on.
     Missing,
 }
 
@@ -66,21 +68,25 @@ pub trait Meets: View {
     fn meeting(&mut self) -> &mut Meeting;
     fn results(&mut self) -> &mut design::Results;
     fn reader(&self) -> Option<u64>;
-    fn leads_here(&mut self, _cx: &mut Context<Self>) {}
+    fn way_was_read(&mut self, _cx: &mut Context<Self>) {}
 }
 
 impl Meeting {
-    pub fn leads_nobody(&self) -> bool {
+    pub fn names_no_server(&self) -> bool {
         matches!(self.way.ready(), Some(Way::Missing))
-    }
-
-    pub fn stands(&self) -> bool {
-        matches!(self.way.ready(), Some(Way::Stands))
     }
 
     pub fn is_reading(&self) -> bool {
         self.way.is_loading()
     }
+}
+
+/// Whether an `invite` says where a computer of its network is, so that it leads there with no server. An app or a node
+/// from before that makes one that doesn't.
+pub fn says_where(invite: &str) -> bool {
+    let link = NetworkLink::read(invite).ok();
+    let brings = link.and_then(|link| link.brings);
+    brings.is_some_and(|brings| !brings.computers.is_empty())
 }
 
 pub fn read<V: Meets>(view: &mut V, cx: &mut Context<V>) {
@@ -94,14 +100,16 @@ pub fn read<V: Meets>(view: &mut V, cx: &mut Context<V>) {
 }
 
 fn reads_what_it_could_name<V: Meets>(view: &mut V, cx: &mut Context<V>) {
-    if view.meeting().leads_nobody() {
-        return read_choices(view, cx);
+    match view.meeting().names_no_server() {
+        true => read_choices(view, cx),
+        false => {
+            let meeting = view.meeting();
+            meeting.choices = Reread::default();
+            meeting.asking = meeting.asking.take().filter(|asking| !asking.is_taken);
+        }
     }
-    let meeting = view.meeting();
-    meeting.choices = Reread::default();
-    meeting.asking = meeting.asking.take().filter(|asking| !asking.is_taken);
-    if meeting.stands() {
-        view.leads_here(cx);
+    if view.meeting().way.ready().is_some() {
+        view.way_was_read(cx);
     }
 }
 

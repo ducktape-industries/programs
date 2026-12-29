@@ -421,16 +421,6 @@ pub(crate) fn network(session: &Session) -> Option<&str> {
     Some(view::design::network_called(&session.chain_id)).filter(|name| !name.is_empty())
 }
 
-pub(crate) fn only_by_address(network: Option<&str>) -> String {
-    let network = network.unwrap_or(say!(this_network));
-    say!(it_works_only_on_device, network)
-}
-
-pub(crate) fn made_before_a_server(network: Option<&str>) -> String {
-    let network = network.unwrap_or(say!(this_network));
-    say!(it_was_made_before_network, network)
-}
-
 pub(crate) fn rings(step: Step) -> (&'static str, &'static str) {
     match step {
         Step::Called => (say!(only_what_calls_me), say!(tag_direct_message_call_to)),

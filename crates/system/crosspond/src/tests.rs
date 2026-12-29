@@ -18,7 +18,7 @@ use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
 pub(super) use crosspond_rig::seat_keys;
 use crosspond_rig::{Kept, certificate, halo as rig};
 use halo_contract as halo;
-use node::{Block, Settled as Sealed};
+use node::{Block, Form, Settled as Sealed};
 use store::Item;
 use valset::{Genesis, Member, Valset};
 
@@ -704,6 +704,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             let (roots, roots_proof) =
                 ::light::roots::open(&programs, &["$network", "crosspond"]).unwrap();
             let mut block = Block {
+                form: Form::Whole,
                 height,
                 parent: Sha256::hash(&[b"the block before".as_slice()]),
                 time: 1_000 + height,

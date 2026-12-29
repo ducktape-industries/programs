@@ -186,6 +186,7 @@ fn link(
         genesis: founding.genesis,
         set: trust.set_by(ctx),
         introducers: introducers.to_vec(),
+        computers: Vec::new(),
     };
     Ok(Some(NetworkLink {
         network,

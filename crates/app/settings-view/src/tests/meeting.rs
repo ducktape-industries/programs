@@ -1,5 +1,5 @@
-//! Invites on a network that names no server to lead a device in: what it says before one is made, the
-//! vote that names a server, and the usual page once that passed.
+//! Invites on a network that names no server to lead a device in: whom an invite brings in there, one
+//! that brings nobody, the vote that names a server, and the usual page once that passed.
 use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -7,6 +7,7 @@ use std::rc::Rc;
 use abi::reason::INVALID_INPUT;
 use approvals_contract::Contract as Approvals;
 use crosspond_contract::{Contract as Crosspond, Listed};
+use ducklink::{Brings, Computer, Lets, NetworkLink};
 use halo_contract::{Contract as Halo, Coordinator, Coordinators};
 use valset::{Asked, Motion, Open, PageResponse};
 use view::host::Error;
@@ -16,9 +17,11 @@ const RELAY: &str = "relay.example.org:9100";
 const ADA: u64 = 9;
 const MAYA: u64 = 7;
 const REQUEST: u64 = 41;
-const NOBODY: &str = "No phone or computer can come in with an invite yet";
-const ANYWAY: &str = "Make an invite anyway";
+const ELSEWHERE: &str = "From anywhere else";
 const USUAL: &str = "Invite a person or a device";
+const NEARBY: &str = "For someone new, or another phone or computer of yours. It has to be on the same Wi-Fi as garage's computer, or on a private network with it, such as Tailscale.";
+const STRAY: &str = "The invite doesn't say where garage's computer is. Update Ducktape here and on that computer, then make another one.";
+const CODE: &str = "settings/device-invite/code";
 const ASK: &str = "meeting/ask/0";
 const MAKE: &str = "settings/device-invite/button";
 
@@ -137,6 +140,33 @@ fn people(asked: identity::Query) -> identity::Reply {
     }
 }
 
+/// An invite of a network that no server finds, which names a computer of it.
+fn says_where() -> String {
+    let link = NetworkLink {
+        network: "garage-0a1b2c3d".parse().unwrap(),
+        brings: Some(Brings {
+            lets: Lets::Invited([3; 32]),
+            genesis: [0; 32],
+            set: [0; 16],
+            introducers: Vec::new(),
+            computers: vec![Computer {
+                key: vec![8; 32],
+                at: vec!["192.168.0.7:9100".into()],
+            }],
+        }),
+    };
+    link.to_string()
+}
+
+fn makes_invites(cx: &TestAppContext, text: String) {
+    cx.host().handle::<InviteDevice>(move |_| {
+        Ok(DeviceInvite {
+            key: vec![0x6b; 32],
+            text: text.clone(),
+        })
+    });
+}
+
 fn answers(cx: &TestAppContext, held: &Held) {
     let host = cx.host();
     names(cx, Vec::new());
@@ -149,12 +179,7 @@ fn answers(cx: &TestAppContext, held: &Held) {
     host.handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     host.handle::<LinkVisit>(|_| Ok(()));
     host.handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
-    host.handle::<InviteDevice>(|_| {
-        Ok(DeviceInvite {
-            key: vec![0x6b; 32],
-            text: "duck://#B7K2Q9".into(),
-        })
-    });
+    makes_invites(cx, says_where());
     let net = held.clone();
     host.handle::<Submit<Valset>>(move |op| {
         let valset::Op::Ask { motion, note } = op else {
@@ -217,7 +242,7 @@ fn reads(cx: &TestAppContext, lines: &[&str]) {
 
 fn is_the_usual_page(cx: &TestAppContext) {
     reads(cx, &[USUAL]);
-    for gone in [NOBODY, ANYWAY] {
+    for gone in [ELSEWHERE, NEARBY] {
         assert!(!cx.has_text(gone), "{gone}: {:?}", cx.texts());
     }
 }
@@ -253,23 +278,21 @@ fn adds(at: &str) -> Motion {
 }
 
 #[test]
-fn an_invite_that_leads_nobody_in_is_said_before_it_is_made() {
+fn whom_an_invite_brings_in_and_what_brings_in_the_others_is_said_before_it_is_made() {
     let (mut cx, _) = invites_of(Net::with_a_neighbour());
     let says = |cx: &TestAppContext| {
         reads(
             cx,
             &[
-                NOBODY,
-                "An invite leads a device here through a small server that introduces it to one of garage's computers. garage names no such server, so an invite made now brings nobody in, at home or away.",
+                USUAL,
+                NEARBY,
+                ELSEWHERE,
+                "A small server has to introduce a new device to one of garage's computers. garage names no such server yet.",
                 "Use the server workshop uses",
                 RELAY,
                 &vote_view::ui::STARTING,
-                ANYWAY,
-                "It works only on a device that already opened garage by its address.",
-                "These bring nobody in either. Withdraw them, and make new ones once a server is named.",
             ],
         );
-        assert!(!cx.has_text(USUAL), "{:?}", cx.texts());
     };
     says(&cx);
     phone::on_phone(&mut cx);
@@ -293,7 +316,7 @@ fn a_press_has_the_validators_asked_and_the_page_turns_once_the_vote_passed() {
     reads(
         &cx,
         &[
-            NOBODY,
+            ELSEWHERE,
             "Use the server workshop uses",
             RELAY,
             "0 of 1 agreed",
@@ -357,24 +380,31 @@ fn a_vote_for_another_server_shows_that_one_beside_what_the_links_offer() {
 }
 
 #[test]
-fn an_invite_made_before_a_server_was_named_gives_way_to_a_word_to_make_another() {
+fn an_invite_that_says_where_a_computer_is_stands_before_and_after_a_server_is_named() {
     let (mut cx, held) = invites_of(Net::with_a_neighbour());
     click(&mut cx, MAKE);
-    let has_code = |cx: &TestAppContext| cx.find("settings/device-invite/code").is_some();
-    assert!(has_code(&cx), "{:?}", cx.texts());
+    for _ in 0..2 {
+        assert!(cx.find(CODE).is_some(), "{:?}", cx.texts());
+        assert!(!cx.has_text(STRAY), "{:?}", cx.texts());
+        a_server_is_named(&mut cx, &held);
+        is_the_usual_page(&cx);
+    }
+}
+
+#[test]
+fn an_invite_that_says_nowhere_is_not_kept_and_the_page_says_what_to_do() {
+    let (mut cx, held) = invites_of(Net::with_a_neighbour());
+    makes_invites(&cx, "duck://#B7K2Q9".into());
+    click(&mut cx, MAKE);
+    reads(&cx, &[STRAY]);
+    assert!(cx.find(CODE).is_none());
+    let kept = cx.host().requests::<Submit<Identity>>();
+    assert!(kept.is_empty(), "{kept:?}");
     a_server_is_named(&mut cx, &held);
     is_the_usual_page(&cx);
-    reads(
-        &cx,
-        &[
-            "This invite brings nobody in",
-            "It was made before garage named a server. Make another one now.",
-        ],
-    );
-    assert!(!has_code(&cx));
     click(&mut cx, MAKE);
-    assert!(has_code(&cx), "{:?}", cx.texts());
-    assert!(!cx.has_text("This invite brings nobody in"));
+    assert!(cx.find(CODE).is_some(), "{:?}", cx.texts());
+    assert!(!cx.has_text(STRAY));
 }
 
 #[test]
@@ -382,7 +412,7 @@ fn a_network_whose_links_prove_no_server_says_who_can_name_one() {
     let linked = vec![("workshop", None), ("attic", Some(Vec::new()))];
     for net in [Net::linked(Vec::new()), Net::linked(linked)] {
         let (cx, _) = invites_of(net);
-        reads(&cx, &[NOBODY, "Name a server", ANYWAY]);
+        reads(&cx, &[ELSEWHERE, "Name a server", NEARBY]);
         assert!(cx.find(ASK).is_none(), "{:?}", cx.texts());
     }
     let (mut cx, props, _) = seated_on(Net::with_a_neighbour());
@@ -390,7 +420,7 @@ fn a_network_whose_links_prove_no_server_says_who_can_name_one() {
     cx.host()
         .refuse::<Query<Crosspond>>(unknown, crosspond_contract::PROGRAM);
     opens(&mut cx, &props);
-    reads(&cx, &[NOBODY, "Name a server"]);
+    reads(&cx, &[ELSEWHERE, "Name a server"]);
 }
 
 #[test]
@@ -452,7 +482,7 @@ fn an_unread_answer_is_said_over_the_usual_row_and_read_again() {
     reads(&cx, &["Halo did not answer.", USUAL]);
     names(&cx, Vec::new());
     click(&mut cx, "meeting-retry");
-    reads(&cx, &[NOBODY]);
+    reads(&cx, &[ELSEWHERE]);
     assert!(!cx.has_text("Halo did not answer."), "{:?}", cx.texts());
 }
 
@@ -477,26 +507,24 @@ fn what_could_be_named_left_unread_takes_nothing_from_what_halo_said() {
         let (mut cx, props, held) = seated_on(Net::with_a_neighbour());
         goes_away(&cx, &held);
         opens(&mut cx, &props);
-        reads(&cx, &[NOBODY, UNREAD, ANYWAY]);
-        for unsaid in ["Name a server", USUAL] {
-            assert!(!cx.has_text(unsaid), "{unsaid}: {:?}", cx.texts());
-        }
+        reads(&cx, &[ELSEWHERE, UNREAD, USUAL, NEARBY]);
+        let named = cx.has_text("Name a server");
+        assert!(!named, "{:?}", cx.texts());
         answers(&cx, &held);
         click(&mut cx, "meeting/choices-retry");
-        reads(&cx, &[NOBODY, "Use the server workshop uses"]);
+        reads(&cx, &[ELSEWHERE, "Use the server workshop uses"]);
         assert!(!cx.has_text(UNREAD), "{:?}", cx.texts());
         assert!(cx.find(ASK).is_some(), "{:?}", cx.texts());
     }
 }
 
 #[test]
-fn an_invite_made_while_the_links_are_away_is_known_to_bring_nobody_in() {
+fn an_invite_that_says_nowhere_is_not_kept_while_the_links_are_away_either() {
     let (mut cx, props, held) = seated_on(Net::with_a_neighbour());
     links_are_away(&cx, &held);
+    makes_invites(&cx, "duck://#B7K2Q9".into());
     opens(&mut cx, &props);
     click(&mut cx, MAKE);
-    a_server_is_named(&mut cx, &held);
-    is_the_usual_page(&cx);
-    reads(&cx, &["This invite brings nobody in"]);
-    assert!(!cx.has_text(UNREAD), "{:?}", cx.texts());
+    reads(&cx, &[STRAY]);
+    assert!(cx.find(CODE).is_none());
 }

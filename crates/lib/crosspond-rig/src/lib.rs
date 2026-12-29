@@ -15,7 +15,7 @@ use commonware_cryptography::ed25519::certificate::Certificate;
 use commonware_cryptography::{Digestible as _, Hasher as _, Sha256, Signer as _, ed25519};
 use commonware_runtime::{Supervisor as _, deterministic};
 use commonware_utils::ordered::Set;
-use node::{Block, Settled};
+use node::{Block, Form, Settled};
 use state::{Commitment, OpProof, RowAt, Rows, Slot, Storage};
 use tempfile::TempDir;
 
@@ -172,6 +172,7 @@ impl Network {
         let (roots, roots_proof) = light::roots::open(&programs, &["$network", "crosspond"])
             .expect("both programs are rooted");
         let mut block = Block {
+            form: Form::Whole,
             height: opening,
             parent: Sha256::hash(&[b"the block before".as_slice()]),
             time: 1_000 + opening,

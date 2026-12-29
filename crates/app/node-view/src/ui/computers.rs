@@ -321,8 +321,6 @@ pub(super) fn adding(
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     let network = network(view);
-    let title = (!one_page).then(|| head("nodes-adding-title", adding_title(view), ladder));
-    let page = div().id("nodes-adding").flex().flex_col();
     let shown = meeting_view::ui::Shown {
         chain: view.chain.as_deref().unwrap_or_default(),
         reader: view.storages.reader,
@@ -330,13 +328,38 @@ pub(super) fn adding(
         theme,
     };
     let meeting = &view.owned.meeting;
-    if let Some(missing) = meeting_view::ui::missing(meeting, Some(&network), shown, cx) {
-        let instead = design::section(theme).children(title).child(missing);
-        return page.child(instead);
+    let elsewhere = meeting_view::ui::elsewhere(meeting, Some(&network), shown, cx);
+    let Some(elsewhere) = elsewhere else {
+        return line_page(view, one_page, &network, ladder, theme, cx);
+    };
+    match meeting.names_no_server() {
+        true => line_page(view, one_page, &network, ladder, theme, cx)
+            .child(design::section(theme).child(elsewhere)),
+        false => {
+            let (title, page) = page(view, one_page, ladder);
+            page.child(design::section(theme).children(title).child(elsewhere))
+        }
     }
+}
+
+/// The page that adds a computer with nothing on it yet, and its title where it is not told above.
+fn page(view: &Nodes, one_page: bool, ladder: &Ladder) -> (Option<Stateful<Div>>, Stateful<Div>) {
+    let title = (!one_page).then(|| head("nodes-adding-title", adding_title(view), ladder));
+    (title, div().id("nodes-adding").flex().flex_col())
+}
+
+fn line_page(
+    view: &Nodes,
+    one_page: bool,
+    network: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let (title, page) = page(view, one_page, ladder);
     let quiet = |words: &'static str| design::quiet(words, theme);
     let is_full = view.owned.line.is_full();
-    let what = is_full.then(|| design::quiet(words::full_node(&network), theme));
+    let what = is_full.then(|| design::quiet(words::full_node(network), theme));
     let lead = design::section(theme).children(title).children(what);
     let needs_none = (!is_full).then(|| quiet(say!(for_computer_you_are_using)));
     let read = &view.owned.read;
@@ -346,10 +369,14 @@ pub(super) fn adding(
         let refused = no_line(why, read.is_tried(), again, ladder, theme);
         return page.child(lead.child(refused));
     }
-    let (line, asks, notes) = match &view.owned.line {
+    let (line, asks, nearby, notes) = match &view.owned.line {
         Line::Made {
-            line, asks, notes, ..
-        } if view.owned().is_some() => (line.clone(), *asks, notes),
+            line,
+            asks,
+            nearby,
+            notes,
+            ..
+        } if view.owned().is_some() => (line.clone(), *asks, *nearby, notes),
         Line::Refused { why, .. }
         | Line::Making {
             again: Some(why), ..
@@ -366,6 +393,13 @@ pub(super) fn adding(
             let lead = lead.child(design::announced(goes));
             return page.child(lead.child(design::quiet(why.clone(), theme)));
         }
+        Line::InTheApp => {
+            let words = words::line_is_made_in_the_app(network);
+            let words = toned("nodes-line-in-the-app", words, theme.foreground, ladder);
+            let needs_none = needs_none.map(|words| design::section(theme).child(words));
+            let lead = lead.child(design::announced(words));
+            return page.child(lead).children(needs_none);
+        }
         Line::None | Line::Waits { .. } | Line::Making { .. } | Line::Made { .. } => {
             let making = design::under_way("nodes-line-making", say!(making_line), theme);
             return page.child(lead.child(making));
@@ -375,8 +409,10 @@ pub(super) fn adding(
         true => say!(paste_this_line_on_computer_that),
         false => say!(open_terminal_on_computer_you),
     };
+    let nearby = nearby.then(|| design::quiet(meeting_view::ui::nearby(Some(network)), theme));
     let lead = lead
         .child(quiet(paste))
+        .children(nearby)
         .children(made(view, line, ladder, theme, cx))
         .children(notes.iter().map(|note| design::quiet(note.clone(), theme)));
     let notes = design::section(theme)
@@ -387,16 +423,24 @@ pub(super) fn adding(
         true => "nodes-picked-back",
         false => list::ADD_ROW,
     };
-    let instead = moves(Some(above), cx, |view, cx| view.add_computer(true, cx));
-    let instead = goes_on(
-        "nodes-full",
-        say!(make_it_full_node_instead).to_owned(),
-        words::full_node_keeps(&network),
-        instead,
-        ladder,
-        theme,
-    );
-    let instead = (!is_full).then(|| design::section(theme).child(instead));
+    let instead = match view.owned.meeting.names_no_server() {
+        true => design::section(theme).child(design::quiet(
+            words::full_node_needs_a_server(network),
+            theme,
+        )),
+        false => {
+            let instead = moves(Some(above), cx, |view, cx| view.add_computer(true, cx));
+            design::section(theme).child(goes_on(
+                "nodes-full",
+                say!(make_it_full_node_instead).to_owned(),
+                words::full_node_keeps(network),
+                instead,
+                ladder,
+                theme,
+            ))
+        }
+    };
+    let instead = (!is_full).then_some(instead);
     page.child(lead).child(notes).children(instead)
 }
 
