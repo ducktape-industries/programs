@@ -22,7 +22,9 @@ use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
 use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
+use network::{Network, lists_asked, rooms, thing, things_asked};
 use std::rc::Rc;
+use store::things::Thing;
 
 mod apart;
 mod apps;
@@ -40,6 +42,7 @@ mod groups;
 mod korean;
 mod letters;
 mod names;
+mod network;
 mod new_code;
 mod phone;
 mod previews;
@@ -1145,7 +1148,6 @@ fn a_removed_row_closes_its_item_everywhere_as_the_slot_close_scenario_plays() {
 
 #[test]
 fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
-    use view::methods::ListRow;
     let mut rows = Rows::default();
     for (program, item, title) in [("pages", "7", "Spec"), ("chat", "7", "#seven")] {
         let writes = rows.opened(&opened(1, program, item, title));
@@ -1153,19 +1155,12 @@ fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
     }
     let starred = rows.starred("pages", "7", "");
     applied(&mut rows, starred);
-    let told = [
-        ListRow {
-            item: "7".into(),
-            title: "Spec, shipped".into(),
-            ..ListRow::default()
-        },
-        ListRow {
-            item: "9".into(),
-            title: "Not a row".into(),
-            ..ListRow::default()
-        },
-    ];
-    let writes = rows.titled("pages", &told);
+    let told = |program: &str, item: &str| match (program, item) {
+        ("pages", "7") => Some("Spec, shipped".to_owned()),
+        ("pages", "9") => Some("Not a row".to_owned()),
+        _ => None,
+    };
+    let writes = rows.titled(told);
     assert_eq!(
         writes.open.len(),
         1,
@@ -1179,13 +1174,13 @@ fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
     );
     applied(&mut rows, writes);
     assert!(
-        rows.titled("pages", &told).is_empty(),
+        rows.titled(told).is_empty(),
         "a title the row already holds writes nothing"
     );
 }
 
 #[test]
-fn an_item_its_program_tells_ended_drops_its_row_unless_starred() {
+fn a_thing_that_leaves_every_list_drops_its_row_unless_starred() {
     let mut rows = Rows::default();
     for (program, item, title) in [
         ("chat", "jobs", "#jobs"),
@@ -1197,64 +1192,40 @@ fn an_item_its_program_tells_ended_drops_its_row_unless_starred() {
     }
     let starred = rows.starred("chat", "kept", "");
     applied(&mut rows, starred);
-    let ended: Vec<String> = vec!["jobs".into(), "kept".into(), "never-opened".into()];
-    let writes = rows.ended("chat", &ended);
+    for room in ["jobs", "kept", "never-opened"] {
+        let gone = thing(room, "").leaves_lists();
+        rows.said.insert(("chat".into(), room.into()), Some(gone));
+    }
+    let writes = rows.left();
     assert_eq!(
         writes.dropped,
         [open_key("chat", "jobs")],
-        "only the unstarred row of that program's ended item goes"
+        "only the unstarred row of that program's thing goes"
     );
     applied(&mut rows, writes);
     assert!(!rows.open.contains_key(&open_key("chat", "jobs")));
     assert!(rows.open.contains_key(&open_key("chat", "kept")));
     assert!(rows.open.contains_key(&open_key("pages", "jobs")));
     assert!(
-        rows.ended("chat", &ended).is_empty(),
-        "an ended item with no row left writes nothing"
+        rows.left().is_empty(),
+        "a thing with no row left writes nothing"
     );
-}
-
-fn titles_asked(cx: &TestAppContext) -> Vec<(String, Vec<String>)> {
-    (cx.host()
-        .requests::<view::methods::SlotTitles>()
-        .into_iter())
-    .map(|ask| (ask.program, ask.items))
-    .collect()
 }
 
 #[test]
-fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_the_row_it_names() {
-    use view::methods::{ListRow, SlotListed, SlotTitles, Titles, WatchSlotTitled};
+fn a_row_is_asked_of_its_program_and_goes_by_the_title_it_says_once_it_says_one() {
     let mut cx = TestAppContext::new();
-    let openings = openings(&cx);
-    let titled = cx.host().stream::<WatchSlotTitled>();
-    let titles = cx.host().stream::<SlotTitles>();
-    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
+    let openings = seated(&mut cx);
+    let network = Network::of(&cx, &["pages"], &["chat"]);
     openings.send(opened(0, "pages", "7", "Spec"));
     openings.send(opened(0, "chat", "general", "#general"));
     cx.run_until_parked();
-    assert!(
-        titles_asked(&cx).is_empty(),
-        "no program is asked before slot.titled names it"
-    );
-    titled.send(SlotListed {
-        programs: vec!["pages".into()],
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        titles_asked(&cx),
-        [("pages".to_owned(), vec!["7".to_owned()])]
-    );
-    titles.send(Titles {
-        rows: vec![ListRow {
-            item: "7".into(),
-            title: "Spec, shipped".into(),
-            ..ListRow::default()
-        }],
-    });
+    assert_eq!(things_asked(&cx, "pages"), [["7"]]);
+    assert!(cx.has_text("Spec"), "its program says nothing of it yet");
+    assert!(cx.has_text("#general"), "its program has no such question");
+
+    network.says("pages", vec![thing("7", "Spec, shipped")]);
     cx.run_until_parked();
     let key = open_key("pages", "7");
     assert!(cx.has_text("Spec, shipped"));
@@ -1266,42 +1237,9 @@ fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_th
 
     openings.send(opened(0, "pages", "8", "Plans"));
     cx.run_until_parked();
-    assert_eq!(
-        titles_asked(&cx).last(),
-        Some(&("pages".to_owned(), vec!["7".to_owned(), "8".to_owned()]))
-    );
-    assert_eq!(
-        titles.subscriptions(),
-        1,
-        "the ask of the rows before closes as the new one opens"
-    );
-
-    titled.send(SlotListed {
-        programs: Vec::new(),
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        titles.subscriptions(),
-        0,
-        "a program gone from slot.titled has its ask closed"
-    );
-}
-
-#[test]
-fn a_host_without_titles_is_asked_none_and_a_row_keeps_the_title_it_holds() {
-    use view::methods::{WatchSlotTitled, refusal};
-    let mut cx = TestAppContext::new();
-    let openings = openings(&cx);
-    cx.host()
-        .refuse::<WatchSlotTitled>(refusal::UNKNOWN_REQUEST, "unknown request");
-    cx.host().never::<Asked<Programs>>();
-    shared(&cx, &Rc::new(Tree::default()));
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
-    openings.send(opened(0, "pages", "7", "Spec"));
-    cx.run_until_parked();
-    assert!(titles_asked(&cx).is_empty());
-    assert!(cx.has_text("Spec"));
+    let asked = things_asked(&cx, "pages").pop();
+    assert_eq!(asked, Some(vec!["7".to_owned(), "8".to_owned()]));
+    assert!(cx.has_text("Spec, shipped") & cx.has_text("Plans"));
 }
 
 fn chat_on_the_rail() -> SlotRail {
@@ -1319,44 +1257,6 @@ fn chat_on_the_rail() -> SlotRail {
             },
         ],
     }
-}
-
-fn chat_listed() -> view::methods::SlotListed {
-    view::methods::SlotListed {
-        programs: vec!["chat".into()],
-    }
-}
-
-fn chat_top() -> view::methods::FolderListing {
-    use view::methods::{FolderListing, FolderPage, FolderRow, ListRow};
-    FolderListing::Page(FolderPage {
-        rows: vec![
-            FolderRow::Folder {
-                path: "jobs".into(),
-                title: "jobs".into(),
-                own: None,
-            },
-            FolderRow::Folder {
-                path: "extra".into(),
-                title: "extra".into(),
-                own: Some("extra".into()),
-            },
-            FolderRow::Item(ListRow {
-                item: "general".into(),
-                title: "#general".into(),
-                ..ListRow::default()
-            }),
-        ],
-        more: true,
-    })
-}
-
-fn levels_asked(cx: &TestAppContext) -> Vec<(String, Option<String>)> {
-    (cx.host()
-        .requests::<view::methods::SlotFolderList>()
-        .into_iter())
-    .map(|ask| (ask.program, ask.folder))
-    .collect()
 }
 
 #[test]
@@ -1831,33 +1731,37 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
 }
 
 #[test]
-fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
-    use view::methods::{Endings, SlotEndings, SlotListed, WatchSlotTitled};
+fn a_room_that_leaves_every_list_leaves_desk_and_the_store() {
     let mut cx = TestAppContext::new();
-    let openings = openings(&cx);
-    let titled = cx.host().stream::<WatchSlotTitled>();
-    let endings = cx.host().stream::<SlotEndings>();
-    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
+    let openings = seated(&mut cx);
+    let chat = Network::of(&cx, &["chat"], &[]);
+    chat.says("chat", vec![thing("jobs", "#jobs-done")]);
     openings.send(opened(0, "chat", "jobs", "#jobs-done"));
     cx.run_until_parked();
-    titled.send(SlotListed {
-        programs: vec!["chat".into()],
-    });
-    cx.run_until_parked();
     assert!(cx.has_text("#jobs-done"));
-    endings.send(Endings {
-        items: vec!["jobs".into()],
-    });
+    chat.says("chat", vec![thing("jobs", "#jobs-done").leaves_lists()]);
     cx.run_until_parked();
-    assert!(!cx.has_text("#jobs-done"), "the row is gone from Open");
+    assert!(!cx.has_text("#jobs-done"), "the row is gone from Desk");
     assert_eq!(
         shared_row(&cx, &open_key("chat", "jobs")),
         None,
         "and from the store, so the next launch does not bring it back"
     );
+}
+
+#[test]
+fn a_row_stays_while_no_account_is_known_to_ask_what_is_theirs_to_read() {
+    let cx = TestAppContext::new();
+    workspace_host(&cx, &Rc::new(Tree::default()));
+    let openings = openings(&cx);
+    let chat = Network::of(&cx, &["chat"], &[]);
+    chat.says("chat", vec![thing("dm-7-9", "").leaves_lists()]);
+    let mut cx = names::started(cx, false);
+    openings.send(opened(0, "chat", "dm-7-9", "ada"));
+    cx.run_until_parked();
+    assert_eq!(things_asked(&cx, "chat"), [["dm-7-9"]]);
+    assert!(cx.has_text("ada"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -2048,33 +1952,37 @@ fn resources_leaves_out_a_program_whose_view_has_no_door_and_an_older_host_lists
     assert!(older.find("app-chat").is_some());
 }
 
+fn rooms_past_three_pages() -> Vec<Thing> {
+    let rooms = (0..90).map(|at| thing(&format!("room-{at}"), &format!("#room-{at}")));
+    rooms.collect()
+}
+
+fn rooms_listed(cx: &TestAppContext) -> u32 {
+    let is_drawn = |at: &u32| cx.find(&format!("entry-chat/room-{at}")).is_some();
+    (0..90).filter(is_drawn).count() as u32
+}
+
 #[test]
-fn a_finger_in_an_app_has_its_list_flat_and_nothing_is_followed_outside_one() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+fn a_finger_in_an_app_has_its_list_and_nothing_is_read_outside_one() {
     let mut cx = TestAppContext::new();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
-    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
+    let network = Network::of(&cx, &["chat"], &[]);
+    network.lists("chat", rooms_past_three_pages());
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     cx.run_until_parked();
     assert!(cx.find("app-chat").is_none(), "Workspace shows no programs");
-    let followed = |sidebar: &Sidebar| -> Vec<(String, Option<String>)> {
-        sidebar.followed.keys().cloned().collect()
-    };
     cx.simulate_click("mode-resources");
     cx.run_until_parked();
     cx.simulate_click("app-chat");
     cx.run_until_parked();
-    assert!(
-        view.read(followed).is_empty(),
-        "under a pointer an app opens and unfolds no list"
+    let none: [u64; 0] = [];
+    assert_eq!(
+        lists_asked(&cx, "chat"),
+        none,
+        "under a pointer an app opens and reads no list"
     );
 
     phone::in_resources(&mut cx);
@@ -2082,36 +1990,23 @@ fn a_finger_in_an_app_has_its_list_flat_and_nothing_is_followed_outside_one() {
         cx.find("app-forge").is_some(),
         "a program with no list is an app too"
     );
-    assert!(
-        view.read(followed).is_empty(),
-        "nothing is followed before a finger is in an app"
+    assert_eq!(
+        lists_asked(&cx, "chat"),
+        none,
+        "nothing is read before a finger is in an app"
     );
     phone::tap(&mut cx, "app-chat");
-    assert_eq!(levels_asked(&cx).last(), Some(&("chat".to_owned(), None)));
-    levels.send(chat_top());
-    cx.run_until_parked();
-    assert!(cx.find("entry-chat/general").is_some());
-    assert!(
-        cx.find("entry-chat/extra").is_some(),
-        "a listed folder with a room of its own is that room"
-    );
-    assert!(
-        cx.find("entry-chat/jobs").is_some(),
-        "a listed folder is one more row of the flat list"
-    );
-    assert!(
-        cx.find("folder-chat/jobs").is_none(),
-        "Resources draws no folders"
-    );
     let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
+    assert_eq!(lists_asked(&cx, "chat"), [u64::from(fits)]);
+    assert_eq!(rooms_listed(&cx), fits, "{:?}", cx.texts());
     assert!(
         cx.find(&format!("more-list-chat-{fits}")).is_some(),
         "the list ends in its own mark where more follows"
     );
-    assert_eq!(view.read(followed), [("chat".to_owned(), None)]);
 
     phone::tap(&mut cx, "sidebar-back");
-    assert!(view.read(followed).is_empty(), "a list left is let go");
+    let is_let_go = view.read(|sidebar| sidebar.list.things().next().is_none());
+    assert!(is_let_go, "a list left is let go");
 }
 
 /// A question the fake hierarchy can be held back on, answering it as the tree stood then.
@@ -2346,6 +2241,8 @@ fn trail_in(rows: &[(Parent, Placed)], address: &str) -> Option<Vec<hierarchy::S
     Some(within)
 }
 
+const PAGES: &str = "ducktape-industries/pages";
+
 #[test]
 fn a_row_that_comes_to_a_long_desk_is_asked_of_hierarchy_without_the_rows_before_it() {
     let mut cx = TestAppContext::new();
@@ -2384,10 +2281,7 @@ fn a_row_that_comes_to_a_long_desk_is_asked_of_hierarchy_without_the_rows_before
 
 #[test]
 fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trail() {
-    use view::methods::{
-        ListRow, SetSlotTrails, SlotListed, SlotTitles, Titles, Trail, WatchSlotTitled,
-        WatchSlotWindows,
-    };
+    use view::methods::{SetSlotTrails, Trail, WatchSlotWindows};
     let page = "@ducktape-industries/pages/7";
     let sub = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
@@ -2400,30 +2294,18 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
     tree.put(under_page.clone(), filed(sub, under_page));
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
+    let pages = Network::of(&cx, &[PAGES], &[]);
+    pages.says(PAGES, vec![thing("7", "Harbor")]);
+    let openings = seated(&mut cx);
     let shown = cx.host().stream::<WatchSlotWindows>();
-    let openings = openings(&cx);
-    cx.host().never::<Asked<Programs>>();
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
     openings.send(opened(1, "chat", "notes", "#notes"));
     openings.send(opened(1, "chat", "general", "#general"));
     let panes = [
         (1, "chat", "notes"),
-        (1, "ducktape-industries/pages", "8"),
+        (1, PAGES, "8"),
         (1, "chat", "general"),
     ];
     shown.send(windows(1, 1, &panes));
-    cx.host().stream::<WatchSlotTitled>().send(SlotListed {
-        programs: vec!["ducktape-industries/pages".into()],
-    });
-    cx.run_until_parked();
-    cx.host().stream::<SlotTitles>().send(Titles {
-        rows: vec![ListRow {
-            item: "7".into(),
-            title: "Harbor".into(),
-            ..ListRow::default()
-        }],
-    });
     cx.run_until_parked();
 
     let notes_place = format!("place-{}", open_key("chat", "notes"));
@@ -2459,7 +2341,7 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
                 within: within(&["Specs", "App", "Harbor"]),
             },
             Trail {
-                program: "ducktape-industries/pages".into(),
+                program: PAGES.into(),
                 item: "8".into(),
                 within: within(&["Specs", "App", "Harbor"]),
             },
@@ -2581,25 +2463,8 @@ fn now_running(cx: &mut TestAppContext, runs: &'static [&'static str]) {
     cx.run_until_parked();
 }
 
-fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
-    use view::methods::{FolderListing, FolderPage, FolderRow, ListRow};
-    FolderListing::Page(FolderPage {
-        rows: (rooms.iter())
-            .map(|room| {
-                FolderRow::Item(ListRow {
-                    item: (*room).into(),
-                    title: format!("#{room}"),
-                    ..ListRow::default()
-                })
-            })
-            .collect(),
-        more: false,
-    })
-}
-
 #[test]
 fn workspace_draws_the_folders_at_its_top_unfolded_and_reads_no_programs_list() {
-    use view::methods::{WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
@@ -2610,17 +2475,14 @@ fn workspace_draws_the_folders_at_its_top_unfolded_and_reads_no_programs_list() 
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    cx.host().never::<Asked<Programs>>();
+    let network = Network::of(&cx, &["chat"], &[]);
+    network.lists("chat", rooms(&["general"]));
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     cx.run_until_parked();
     assert!(
-        levels_asked(&cx).is_empty(),
+        lists_asked(&cx, "chat").is_empty(),
         "Workspace reads no program's own list"
     );
     assert!(cx.find("folder-1").is_some());
@@ -3130,7 +2992,7 @@ fn an_entry_folds_only_when_something_is_filed_under_it() {
 
 #[test]
 fn an_apps_list_folds_its_ungrouped_and_its_menu_adds_one_to_workspace() {
-    use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
+    use view::methods::Submit;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
@@ -3139,20 +3001,14 @@ fn an_apps_list_folds_its_ungrouped_and_its_menu_adds_one_to_workspace() {
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
-    cx.host().never::<Asked<Programs>>();
+    let network = Network::of(&cx, &["chat"], &[]);
+    network.lists("chat", rooms(&["general", "notes"]));
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     cx.run_until_parked();
     phone::in_resources(&mut cx);
     phone::tap(&mut cx, "app-chat");
-    levels.send(chat_rooms(&["general", "notes"]));
-    cx.run_until_parked();
     assert!(
         cx.find("ungrouped-chat").is_some(),
         "a program holding what is filed nowhere shows its Ungrouped"
@@ -3277,7 +3133,6 @@ fn the_per_device_group_keys_are_removed_on_load() {
 
 #[test]
 fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_its_apps_list() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let page = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
@@ -3289,20 +3144,14 @@ fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_its_apps_list() {
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
-    cx.host().never::<Asked<Programs>>();
+    let network = Network::of(&cx, &["chat"], &[]);
+    network.lists("chat", rooms(&["general"]));
     cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     cx.run_until_parked();
     phone::in_resources(&mut cx);
     phone::tap(&mut cx, "app-chat");
-    levels.send(chat_rooms(&["general"]));
-    cx.run_until_parked();
     phone::tap(&mut cx, "ungrouped-chat");
     assert!(
         cx.find("filed-chat/general-folds").is_some(),
@@ -3818,14 +3667,12 @@ fn notes_filed() -> Workspace {
 }
 
 fn sharing(tree: Tree) -> Workspace {
-    use view::methods::{HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
+    use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(tree));
     let _node = cx.host().stand::<Hierarchy>();
     let session = cx.host().stream::<HostSession>();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
     let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     let view = cx.open::<Sidebar>();
@@ -3835,8 +3682,6 @@ fn sharing(tree: Tree) -> Workspace {
         ..Session::default()
     });
     rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     cx.run_until_parked();
     Workspace { cx, view, openings }
 }
@@ -3945,13 +3790,13 @@ fn the_menu_key_opens_the_menu_of_the_picked_line() {
 }
 
 fn told(rows: &mut Rows, program: &str, told: &[(&str, &str)]) {
-    let told: Vec<view::methods::ItemOf> = (told.iter())
-        .map(|(address, item)| view::methods::ItemOf {
-            address: (*address).into(),
-            item: (*item).into(),
-        })
-        .collect();
-    rows.items_told(program, &told);
+    for (address, item) in told {
+        let path = item.split('/').filter(|step| !step.is_empty());
+        let thing = Thing::named(path.map(str::to_owned).collect(), "");
+        let id = (program.to_owned(), (*address).to_owned());
+        rows.said.insert(id, Some(thing));
+    }
+    rows.mark_unread();
 }
 
 #[test]
@@ -3963,15 +3808,14 @@ fn a_row_at_an_address_inside_an_item_folds_into_that_items_row_and_keeps_its_st
     }
     let starred = rows.starred("pages", "7/2", "");
     applied(&mut rows, starred);
-    rows.heard_itemed(vec!["pages".into()]);
     assert!(
         rows.folded().is_empty(),
-        "nothing folds before the program's notifier answers"
+        "nothing folds before the program answers"
     );
     told(&mut rows, "pages", &[("7/2", "7")]);
     assert!(
         rows.folded().is_empty(),
-        "nor before it names that item as an item of its own"
+        "nor before it says that thing is one itself"
     );
     told(&mut rows, "pages", &[("7", "7")]);
     let folded = rows.folded();
@@ -3993,7 +3837,6 @@ fn a_row_alone_at_an_address_takes_its_items_key_and_a_row_of_no_item_goes() {
         let writes = rows.opened(&opened(1, program, item, title));
         applied(&mut rows, writes);
     }
-    rows.heard_itemed(vec!["pages".into(), "task".into()]);
     told(&mut rows, "pages", &[("7/2", "7"), ("7", "7")]);
     told(&mut rows, "task", &[("channel-1", "")]);
     let folded = rows.folded();
@@ -4001,27 +3844,24 @@ fn a_row_alone_at_an_address_takes_its_items_key_and_a_row_of_no_item_goes() {
     assert_eq!(
         shown_items(&rows),
         ["7", "general/4"],
-        "a program whose notifier answers no item asks keeps its rows as they are"
+        "a program that says nothing of its links keeps its rows as they are"
     );
     let (_, row) = rows.shown()[0];
     assert_eq!((row.title.as_str(), row.place), ("Spec", 0));
 }
 
 #[test]
-fn a_program_that_names_no_address_its_own_item_folds_nothing() {
+fn a_program_whose_answers_contradict_each_other_moves_no_row() {
     let mut rows = Rows::default();
     let writes = rows.opened(&opened(1, "pages", "a", "A"));
     applied(&mut rows, writes);
-    rows.heard_itemed(vec!["pages".into()]);
     told(&mut rows, "pages", &[("a", "b"), ("b", "a")]);
     assert!(rows.folded().is_empty());
-    assert_eq!(rows.belongs("pages", "a"), None);
 }
 
 #[test]
 fn a_notice_about_an_address_raises_its_items_row_and_one_of_no_item_raises_none() {
     let mut rows = Rows::default();
-    rows.heard_itemed(vec!["pages".into(), "task".into()]);
     let front = windows(1, 1, &[(1, "chat", "x")]);
     rows.heard_unread(unread(&[("pages", "7/2", 12)]));
     told(&mut rows, "pages", &[("7/2", "7"), ("7", "7")]);
@@ -4055,59 +3895,22 @@ fn a_notice_about_an_address_raises_its_items_row_and_one_of_no_item_raises_none
 }
 
 #[test]
-fn desk_asks_the_addresses_of_its_rows_and_notices_and_the_items_they_were_told_to_be() {
-    let mut rows = Rows::default();
-    for (program, item) in [("pages", "7/2"), ("chat", "general")] {
-        let writes = rows.opened(&opened(1, program, item, ""));
-        applied(&mut rows, writes);
-    }
-    rows.heard_itemed(vec!["pages".into()]);
-    rows.heard_unread(unread(&[("pages", "9/1", 3)]));
-    let asked = |rows: &Rows| -> Vec<String> {
-        let asked = rows.addresses_to_judge();
-        assert_eq!(asked.len(), 1, "only the programs slot.itemed names");
-        asked["pages"].iter().cloned().collect()
-    };
-    assert_eq!(asked(&rows), ["7/2", "9/1"]);
-    told(&mut rows, "pages", &[("7/2", "7"), ("9/1", "")]);
-    assert_eq!(asked(&rows), ["7", "7/2", "9/1"]);
-}
-
-#[test]
-fn a_program_slot_itemed_names_is_asked_its_rows_addresses_and_the_answer_folds_the_rows() {
-    use view::methods::{ItemOf, ItemsOf, SlotItemsOf, SlotListed, WatchSlotItemed};
+fn a_row_inside_a_thing_folds_into_its_row_and_what_is_unread_there_is_asked_too() {
+    use view::methods::WatchSlotUnread;
     let mut cx = TestAppContext::new();
-    let openings = openings(&cx);
-    let itemed = cx.host().stream::<WatchSlotItemed>();
-    let items = cx.host().stream::<SlotItemsOf>();
-    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
-    openings.send(opened(0, "pages", "7", "Spec"));
+    let openings = seated(&mut cx);
+    let network = Network::of(&cx, &["pages"], &["task"]);
+    let spec = thing("7", "Spec");
+    network.says("pages", vec![spec.clone(), thing("9", "Plans")]);
+    network.belongs("pages", "7/2", spec);
+    network.belongs("pages", "9/1", thing("9", "Plans"));
     openings.send(opened(0, "pages", "7/2", "Spec"));
+    openings.send(opened(0, "pages", "9", "Plans"));
     openings.send(opened(0, "task", "channel-1", "qa"));
-    cx.run_until_parked();
-    assert!(
-        cx.host().requests::<SlotItemsOf>().is_empty(),
-        "no program is asked before slot.itemed names it"
-    );
-    itemed.send(SlotListed {
-        programs: vec!["pages".into()],
-    });
-    cx.run_until_parked();
-    let asked = cx.host().requests::<SlotItemsOf>().pop();
-    assert_eq!(
-        asked.map(|ask| (ask.program, ask.items)),
-        Some(("pages".to_owned(), vec!["7".to_owned(), "7/2".to_owned()]))
-    );
-    let belongs = |address: &str, item: &str| ItemOf {
-        address: address.into(),
-        item: item.into(),
-    };
-    items.send(ItemsOf {
-        rows: vec![belongs("7", "7"), belongs("7/2", "7")],
-    });
+    cx.host()
+        .stream::<WatchSlotUnread>()
+        .send(unread(&[("pages", "9/1", 3)]));
     cx.run_until_parked();
     let kept = |item: &str| shared_row(&cx, &open_key("pages", item));
     assert_eq!(kept("7/2"), None);
@@ -4115,16 +3918,18 @@ fn a_program_slot_itemed_names_is_asked_its_rows_addresses_and_the_answer_folds_
     let stray = shared_row(&cx, &open_key("task", "channel-1"));
     assert!(
         stray.is_some(),
-        "a program slot.itemed does not name keeps its rows"
+        "a program that says nothing of its links keeps its rows"
     );
+    let has_a_dot = |item: &str| {
+        let dot = format!("unread-{}", open_key("pages", item));
+        cx.find(&dot).is_some()
+    };
+    assert!(has_a_dot("9") & !has_a_dot("7"));
 }
 
 #[test]
 fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
-    use view::methods::{
-        HostSession, ItemOf, ItemsOf, Session, SlotItemsOf, SlotListed, WatchSlotItemed,
-        WatchSlotUnread,
-    };
+    use view::methods::{HostSession, Session, WatchSlotUnread};
     let seated = |signer: &str| Session {
         chain_id: "testnet#0a1b2c3d".into(),
         signer: signer.into(),
@@ -4138,39 +3943,22 @@ fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
         favourite: false,
         pushed: false,
     };
-    let belongs = |address: &str, item: &str| ItemOf {
-        address: address.into(),
-        item: item.into(),
-    };
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
     let centre = cx.host().stream::<WatchSlotUnread>();
-    let itemed = cx.host().stream::<WatchSlotItemed>();
-    let items = cx.host().stream::<SlotItemsOf>();
-    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
+    let pages = Network::of(&cx, &["pages"], &[]);
+    pages.says("pages", vec![thing("7", "Spec")]);
+    pages.belongs("pages", "7/2", thing("7", "Spec"));
     cx.open::<Sidebar>();
     cx.run_until_parked();
     session.send(seated(""));
-    itemed.send(SlotListed {
-        programs: vec!["pages".into()],
-    });
     centre.send(unread(&[("pages", "7/2", 3)]));
     cx.run_until_parked();
-    items.send(ItemsOf {
-        rows: vec![belongs("7/2", "7"), belongs("7", "7")],
-    });
-    cx.run_until_parked();
-    let asks = cx.host().requests::<SlotItemsOf>().len();
     cx.host().keep(&open_key("pages", "7"), &row("7"));
     cx.host().keep(&open_key("pages", "7/2"), &row("7/2"));
     session.send(seated("aa01"));
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<SlotItemsOf>().len(),
-        asks,
-        "the rows name no address Desk has not asked, so no answer comes again"
-    );
     let kept = |item: &str| shared_row(&cx, &open_key("pages", item));
     assert_eq!(kept("7/2"), None);
     assert!(kept("7").is_some());
@@ -4487,9 +4275,7 @@ fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
 
 #[test]
 fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
-    use view::methods::{
-        HostSession, ListRow, Session, SlotListed, SlotTitles, Titles, WatchSlotTitled,
-    };
+    use view::methods::{HostSession, NamedQuery, Session};
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
@@ -4502,28 +4288,20 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     let mut before = TestAppContext::new();
     workspace_host(&before, &tree);
     let session = before.host().stream::<HostSession>();
-    let titled = before.host().stream::<WatchSlotTitled>();
-    let titles = before.host().stream::<SlotTitles>();
+    let chat = Network::of(&before, &["chat"], &[]);
+    chat.says("chat", vec![thing("infra", "Infrastructure")]);
     before.open::<Sidebar>();
     before.run_until_parked();
     session.send(signed_in.clone());
-    titled.send(SlotListed {
-        programs: vec!["chat".into()],
-    });
-    before.run_until_parked();
-    titles.send(Titles {
-        rows: vec![ListRow {
-            item: "infra".into(),
-            title: "Infrastructure".into(),
-            ..ListRow::default()
-        }],
-    });
     before.run_until_parked();
     let state = before.snapshot().expect("the sidebar's state");
 
     let mut away = TestAppContext::new();
     away.host().never::<Asked<Hierarchy>>();
     away.host().never::<Asked<Programs>>();
+    away.host().never::<NamedQuery>();
+    away.host().never::<BlobSection>();
+    away.host().never::<BlobManifest>();
     away.host().never::<Asked<subscriptions::Subscriptions>>();
     away.host().never::<Asked<attribution::Attribution>>();
     let session = away.host().stream::<HostSession>();
@@ -5517,7 +5295,7 @@ fn desk_asks_nothing_of_tasks_or_approvals_where_both_run() {
     cx.run_until_parked();
     for query in cx.host().requests::<Asked<Programs>>() {
         if let programs::Query::Program(program) = query {
-            assert_eq!(program, quickchat::PROGRAM, "whose code Desk asks for");
+            assert!(!both.contains(&&*program), "Desk asks for {program}'s code");
         }
     }
 }
@@ -5972,133 +5750,75 @@ fn desk_draws_its_next_rows_as_it_is_scrolled_to_until_it_ends() {
     );
 }
 
-#[test]
-fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_by_a_press() {
-    use view::methods::{FolderListing, SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+/// The sidebar with a finger in Chat, once `setup` said what Chat lists.
+fn a_finger_in_chat(
+    setup: impl FnOnce(&Network),
+) -> (TestAppContext, view::Entity<Sidebar>, Network) {
     let mut cx = TestAppContext::new();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     shared(&cx, &Rc::new(Tree::default()));
+    let network = Network::of(&cx, &["chat"], &[]);
+    setup(&network);
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     cx.run_until_parked();
     phone::in_resources(&mut cx);
     phone::tap(&mut cx, "app-chat");
-    levels.send(chat_top());
-    cx.run_until_parked();
-    let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
-    let limits = |cx: &TestAppContext| -> Vec<u32> {
-        (cx.host().requests::<SlotFolderList>().into_iter())
-            .map(|ask| ask.limit)
-            .collect()
-    };
-    let before = limits(&cx).len();
-
-    scrolled_to(&mut cx, &format!("more-list-chat-{fits}"));
-    assert_eq!(limits(&cx)[before..], [2 * fits]);
-    assert!(
-        cx.find(&format!("more-list-chat-{fits}")).is_none(),
-        "while a page is on its way there is no mark to scroll to"
-    );
-    assert!(cx.find("entry-chat/general").is_some(), "the rows stay");
-
-    levels.send(FolderListing::Failed("no node".into()));
-    cx.run_until_parked();
-    assert!(cx.find("entry-chat/general").is_some());
-    assert!(cx.has_text("Try again"));
-    assert_eq!(limits(&cx).len(), before + 1, "nothing asks by itself");
-
-    phone::tap(&mut cx, "fold-end-chat");
-    assert_eq!(limits(&cx)[before..], [2 * fits, 2 * fits]);
-    levels.send(chat_top());
-    cx.run_until_parked();
-    assert!(!cx.has_text("Try again"));
-    assert!(cx.find(&format!("more-list-chat-{}", 2 * fits)).is_some());
-}
-
-fn a_finger_in_chat() -> (
-    TestAppContext,
-    view::testing::StreamSender<view::methods::SlotFolderList>,
-) {
-    use view::methods::{
-        HostSession, Session, SlotFolderList, WatchSlotFolderListed, WatchSlotListed,
-    };
-    let mut cx = TestAppContext::new();
-    let session = cx.host().stream::<HostSession>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
-    shared(&cx, &Rc::new(Tree::default()));
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
-    session.send(Session {
-        chain_id: "testnet#0a1b2c3d".into(),
-        ..Session::default()
-    });
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    phone::in_resources(&mut cx);
-    phone::tap(&mut cx, "app-chat");
-    (cx, levels)
+    (cx, view, network)
 }
 
 #[test]
-fn an_app_with_nothing_in_its_list_says_so() {
-    use view::methods::{FolderListing, FolderPage};
-    let (mut cx, levels) = a_finger_in_chat();
-    assert!(
-        cx.find("nothing-chat").is_none(),
-        "a list still being read is not an empty one"
-    );
+fn a_programs_list_goes_on_as_it_is_scrolled_to_and_past_a_refused_page_by_a_press() {
+    let (mut cx, view, network) =
+        a_finger_in_chat(|chat| chat.lists("chat", rooms_past_three_pages()));
+    let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
+    let mark = |asked: u32| format!("more-list-chat-{asked}");
+    assert_eq!(rooms_listed(&cx), fits);
+    scrolled_to(&mut cx, &mark(fits));
+    assert_eq!(rooms_listed(&cx), 2 * fits);
+    assert!(cx.find(&mark(fits)).is_none());
 
-    levels.send(FolderListing::Page(FolderPage {
-        rows: Vec::new(),
-        more: false,
-    }));
-    cx.run_until_parked();
+    network.held.borrow_mut().refuses_to_list = Some("no node".to_owned());
+    scrolled_to(&mut cx, &mark(2 * fits));
+    assert_eq!(rooms_listed(&cx), 2 * fits, "the rows read stay");
+    assert!(cx.has_text("Try again"), "{:?}", cx.texts());
+    for asked in [2 * fits, 3 * fits] {
+        assert!(cx.find(&mark(asked)).is_none(), "nothing asks by itself");
+    }
+
+    network.held.borrow_mut().refuses_to_list = None;
+    phone::tap(&mut cx, "list-end-chat");
+    assert_eq!(rooms_listed(&cx), 3 * fits);
+    assert!(!cx.has_text("Try again"));
+}
+
+#[test]
+fn an_app_with_nothing_in_its_list_says_so_until_something_is() {
+    let (mut cx, _, network) = a_finger_in_chat(|_| {});
     assert!(cx.find("nothing-chat").is_some(), "{:?}", cx.texts());
     assert!(cx.has_text("Nothing here"), "{:?}", cx.texts());
 
-    levels.send(chat_top());
+    network.lists("chat", rooms(&["general"]));
     cx.run_until_parked();
     assert!(cx.find("entry-chat/general").is_some());
     assert!(cx.find("nothing-chat").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_list_the_app_refuses_says_why_and_is_asked_for_again_by_a_press() {
-    let (mut cx, levels) = a_finger_in_chat();
-    let before = levels_asked(&cx).len();
-    let why = "This node holds no copy of the program that lists these.";
-    levels.end_refused("unavailable", why);
-    cx.run_until_parked();
+fn a_list_its_program_refuses_says_why_and_is_asked_for_again_by_a_press() {
+    let why = "This node holds no copy of what lists these.";
+    let (mut cx, _, network) = a_finger_in_chat(|chat| {
+        chat.lists("chat", rooms(&["general"]));
+        chat.refuses_to_list(why);
+    });
     assert!(cx.has_text(why), "{:?}", cx.texts());
     assert!(!cx.cut().contains(&why.to_owned()), "{:?}", cx.cut());
 
-    phone::tap(&mut cx, "fold-end-chat");
-    assert_eq!(levels_asked(&cx).len(), before + 1);
-    assert!(!cx.has_text(why), "the press is answered at once");
-    levels.send(chat_top());
-    cx.run_until_parked();
+    network.held.borrow_mut().refuses_to_list = None;
+    phone::tap(&mut cx, "list-end-chat");
+    assert!(!cx.has_text(why), "{:?}", cx.texts());
     assert!(cx.find("entry-chat/general").is_some());
-}
-
-#[test]
-fn a_program_that_keeps_no_list_says_so_and_offers_no_press() {
-    let (mut cx, levels) = a_finger_in_chat();
-    levels.send(view::methods::FolderListing::Unlisted);
-    cx.run_until_parked();
-    let line = cx.interactivity("fold-end-chat");
-    assert!(line.on_click.is_none() && line.hover.is_none());
-    assert!(!cx.has_text("Try again"));
 }
 
 #[test]

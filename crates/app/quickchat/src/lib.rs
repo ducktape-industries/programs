@@ -7,6 +7,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod things;
 
 pub use program::Quickchat;
 pub use quickchat_contract::*;

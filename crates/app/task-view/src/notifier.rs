@@ -11,8 +11,8 @@ use view::methods::{
 use view::prelude::*;
 
 use crate::PAGE;
-use crate::words::{item_of, route_of, tab_title};
-use ::task_contract::PageRequest;
+use crate::words::{item_of, route_of};
+use ::task_contract::{PageRequest, listed_title};
 
 mod lists;
 #[cfg(test)]
@@ -114,7 +114,7 @@ async fn titles_of(
     let pages = futures::future::try_join_all(pages).await?;
     let titles: HashMap<u32, String> = (pages.into_iter())
         .flat_map(|page| page.items)
-        .map(|row| (row.id, tab_title(row.status.into(), row.id, &row.title)))
+        .map(|row| (row.id, listed_title(row.status, row.id, &row.title)))
         .collect();
     let titled = |item: String| {
         let title = route_of(&item).and_then(|task| titles.get(&task)).cloned();

@@ -33,6 +33,7 @@ pub mod ownership;
 pub mod programs;
 pub mod scheduler;
 pub mod sessions;
+pub mod things;
 pub mod validators;
 
 /// An env for `program` at `height`, as the kernel would send it.

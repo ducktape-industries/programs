@@ -791,6 +791,9 @@ pub enum Query {
     #[ask(Reply::MergeAskedAt(Option<u64>))]
     #[tool_query(description = "The height at which the merge of change n was asked for: the MergeAsk, Merge or SquashMerge that landed it, or that waits in its merge line. A merge line lands a change long after that, so whoever wants to know whether the person who merged it sent that op themselves asks identity's HadSent with this height. Null while no merge was asked for, and for a change that landed before forge kept it.", example = crate::examples::merge_asked_at)]
     MergeAskedAt { repo: String, n: u64 },
+    #[ask(Reply::LinkThings(::store::things::Things))]
+    #[tool_query(description = "The change or repository each link into forge is in, as a line of a list keeps it, a page at a time: a change and what is said on it answer the change, by its repository, number and title; any other place in a repository answers the repository by its name. Null for what forge has none of.", example = crate::examples::link_things)]
+    LinkThings(::store::things::LinkThings),
 }
 
 impl Query {
@@ -833,6 +836,7 @@ impl Query {
             Query::LinkPreviews(ask) => Some(&ask.page),
             Query::LinkStandings(ask) => Some(&ask.page),
             Query::LinkEnds(ask) => Some(&ask.page),
+            Query::LinkThings(ask) => Some(&ask.page),
             Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
@@ -900,6 +904,7 @@ impl Query {
             Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::LinkStandings(ask) => Some(&mut ask.page),
             Query::LinkEnds(ask) => Some(&mut ask.page),
+            Query::LinkThings(ask) => Some(&mut ask.page),
             Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
@@ -1187,6 +1192,7 @@ pub enum Reply {
     },
     LinkEnds(::store::ends::Endings),
     MergeAskedAt(Option<u64>),
+    LinkThings(::store::things::Things),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

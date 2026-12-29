@@ -90,7 +90,7 @@ impl Sidebar {
                 }
             }
             Spot::Entry(..) => self.look(self.address_of(spot), cx),
-            Spot::End(level) => self.follow_again(level),
+            Spot::End(_) => self.read_list(cx),
             Spot::Refused => self.workspace.refusal_heard(),
         }
         cx.notify();
@@ -306,14 +306,8 @@ pub(crate) fn spot_of(line: &Line) -> Option<Spot> {
         | Line::Naming
         | Line::Reading(_)
         | Line::More { .. }
-        | Line::Nothing { .. }
-        | Line::End { failed: false, .. } => return None,
-        Line::End {
-            program,
-            folder,
-            failed: true,
-            ..
-        } => Spot::End((program.clone(), folder.clone())),
+        | Line::Nothing { .. } => return None,
+        Line::End { program, .. } => Spot::End(program.clone()),
     })
 }
 

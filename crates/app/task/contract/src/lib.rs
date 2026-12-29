@@ -51,6 +51,32 @@ impl Status {
             Status::Cancelled => "cancelled",
         }
     }
+
+    fn mark(self) -> &'static str {
+        match self {
+            Status::Todo => "📝",
+            Status::Active => "🛠️",
+            Status::Waiting => "⏳",
+            Status::Done => "🚢",
+            Status::Cancelled => "🚫",
+        }
+    }
+}
+
+/// What a task is called on a line of its own, as its view's title and the lists that hold it are:
+/// how it stands, then its number and title.
+pub fn listed_title(status: Status, task: TaskId, title: &str) -> String {
+    format!("{} T-{task} · {title}", status.mark())
+}
+
+#[test]
+fn a_listed_title_leads_with_its_status() {
+    let listed = |status| listed_title(status, 1111, "Op cards");
+    assert_eq!(listed(Status::Todo), "📝 T-1111 · Op cards");
+    assert_eq!(listed(Status::Active), "🛠️ T-1111 · Op cards");
+    assert_eq!(listed(Status::Waiting), "⏳ T-1111 · Op cards");
+    assert_eq!(listed(Status::Done), "🚢 T-1111 · Op cards");
+    assert_eq!(listed(Status::Cancelled), "🚫 T-1111 · Op cards");
 }
 
 /// Who wrote something and when: account, block height, block time (ms).
@@ -551,6 +577,12 @@ pub enum Query {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
+    #[ask(Reply::LinkThings(::store::things::Things))]
+    #[tool_query(description = "The task each link into tasks is in, as a line of a list keeps it for whoever asks, a page at a time: a task and what is said on it answer that task, called by its status, number and title. A finished task keeps its line. One kept in another account's Personal Workspace leaves lists. Null for a task there is none by; a link that names no task leads to no one thing.", example = crate::examples::link_things)]
+    LinkThings(::store::things::LinkThings),
+    #[ask(Reply::LinksListed(::store::things::Listed))]
+    #[tool_query(description = "The tasks that are not finished, for whoever asks, the newest first, a page at a time: each called by its status, number and title. A page may hold fewer than its limit, or none, and still have next. NewestInStatus answers those of one status whole.", example = crate::examples::links_listed)]
+    LinksListed(::store::things::LinksListed),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -589,6 +621,8 @@ pub enum Reply {
     Asks(Vec<Open<notifier_trait::PanelRow>>),
     KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>),
     Holds(PageResponse<(TaskId, Open<Held>)>),
+    LinkThings(::store::things::Things),
+    LinksListed(::store::things::Listed),
 }
 
 #[test]
@@ -685,6 +719,8 @@ fn query_and_reply_variants_only_append() {
             "Asks",
             "KeptOpen",
             "Holds",
+            "LinkThings",
+            "LinksListed",
         ]
     );
     assert_eq!(
@@ -725,6 +761,8 @@ fn query_and_reply_variants_only_append() {
             "Asks",
             "KeptOpen",
             "Holds",
+            "LinkThings",
+            "LinksListed",
         ]
     );
 }

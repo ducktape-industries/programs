@@ -6,6 +6,7 @@
 extern crate view as _;
 
 mod acts;
+mod answering;
 mod apps;
 mod asking;
 mod begins;
@@ -35,6 +36,7 @@ mod recent;
 mod render;
 mod resources;
 mod rows;
+mod said;
 mod settled;
 mod shape;
 mod sharing;
@@ -59,10 +61,10 @@ use files_sealed::settings::{Seat, Shared};
 use notifications_contract::Filed;
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
-use view::labels::{Glances, Labels};
+use view::labels::{Glances, Labels, Things};
 use view::methods::{
-    Findable, FolderRow, HostRoute, HostSession, HostVisible, KeyState, Session, SetSlotFindable,
-    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges, TitleRead, WatchKey,
+    Findable, HostRoute, HostSession, HostVisible, KeyState, Session, SetSlotFindable,
+    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges, WatchKey,
 };
 use view::prelude::*;
 use view::stamped::Stamped;
@@ -72,7 +74,7 @@ use view::{Task, design};
 use apps::Apps;
 use desk::{Desk, DeskDrawn, Previewing};
 use finding::{Finder, Finds, Sought};
-use lists::{Fold, Level};
+use lists::List;
 use menu::Over;
 use model::{FOLLOWS_SHARED, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, names_an_app};
 use notices::Notices;
@@ -104,20 +106,14 @@ pub struct Sidebar {
     stood: Option<coming::Stood>,
     #[serde(default)]
     icons: Reread<BTreeMap<String, (String, Tint)>>,
-    #[serde(default)]
-    entry_titles: Stamped<BTreeMap<(String, String), String>>,
-    #[serde(default)]
-    ended: Stamped<BTreeSet<(String, String)>>,
     #[serde(skip)]
     known: Stamped<titles::Known>,
     #[serde(skip)]
     labels: Labels,
     #[serde(skip)]
-    written: BTreeSet<titles::Id>,
+    things: Things,
     #[serde(skip)]
-    untitled: Stamped<BTreeSet<titles::Id>>,
-    #[serde(skip)]
-    only_here: Stamped<BTreeSet<titles::Id>>,
+    written: Stamped<BTreeMap<titles::Id, String>>,
     #[serde(skip)]
     finder: Finder,
     #[serde(default)]
@@ -152,13 +148,15 @@ pub struct Sidebar {
     #[serde(skip)]
     workspace: Workspace,
     #[serde(skip)]
-    followed: Stamped<BTreeMap<Level, Fold>>,
+    list: Stamped<List>,
+    #[serde(default)]
+    listers: Stamped<BTreeSet<String>>,
+    #[serde(skip)]
+    learning_who_lists: Option<Task<()>>,
     #[serde(skip)]
     trails: trails::Trails,
     #[serde(skip)]
     ungrouped_on_desk: view::Each<String, bool>,
-    #[serde(skip)]
-    item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(default)]
     now: now::Now,
     #[serde(default)]
@@ -331,7 +329,7 @@ pub(crate) enum Spot {
     Filed(String),
     Entry(String, String),
     Held(Holder),
-    End(Level),
+    End(String),
     Refused,
     Ungrouped(String),
 }
@@ -341,7 +339,7 @@ pub(crate) enum Spot {
 pub(crate) enum Longer {
     Desk,
     Held(Holder),
-    Fold(Level),
+    List(String),
 }
 
 impl Longer {
@@ -349,7 +347,7 @@ impl Longer {
         match self {
             Longer::Desk => format!("more-desk-{asked}"),
             Longer::Held(holder) => format!("more-held-{holder:?}-{asked}"),
-            Longer::Fold((program, _)) => format!("more-list-{program}-{asked}"),
+            Longer::List(program) => format!("more-list-{program}-{asked}"),
         }
     }
 }
@@ -444,7 +442,7 @@ impl Sidebar {
     fn settle(&mut self, cx: &mut Context<Self>) {
         self.tell_place(cx);
         self.take_openings(cx);
-        self.once_moved(Step::Judging, Self::judge_items, cx);
+        self.once_moved(Step::Judging, Self::settle_rows_by_what_was_said, cx);
         self.settle_naming(cx);
         self.settle_ask();
         self.settle_notes();
@@ -454,13 +452,13 @@ impl Sidebar {
         self.settle_apps();
         self.settle_tidys_line(cx);
         self.settle_pull();
-        self.once_moved(Step::Lists, Self::follow_lists, cx);
+        self.once_moved(Step::Lists, Self::settle_list, cx);
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::Ungrouped, Self::follow_ungrouped, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
-        self.once_moved(Step::Titles, Self::ask_titles, cx);
-        self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titled, cx);
+        self.once_moved(Step::Things, Self::ask_of_things, cx);
+        self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titles, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
         self.once_moved(Step::Stood, Self::remember_what_desk_stood_as, cx);
         self.follow_glances(cx);
@@ -492,6 +490,9 @@ impl Sidebar {
             self.glances = Glances::default();
             self.labels = Labels::default();
             self.waits = waits::Waits::default();
+        }
+        if self.reader.whom() != next.whom() {
+            self.ask_of_things_anew();
         }
         self.reader = next;
         if another_network {
@@ -536,6 +537,7 @@ impl Sidebar {
         }
         self.accounts = before.accounts;
         self.icons = before.icons;
+        self.listers = before.listers;
         self.renames = before.renames;
         self.tidy.quickchat = before.tidy.quickchat;
         if let Some(renames) = self.renames.ready().cloned() {
@@ -663,44 +665,25 @@ impl Sidebar {
     }
 
     fn listed_unless(&self, is_asked: impl Fn(&str) -> bool) -> Vec<Listed> {
-        let is_only_here = |program: &str, item: &str| {
-            let id = (program.to_owned(), item.to_owned());
-            self.only_here.contains(&id)
+        let of_a_row = |title: String, program: &str, item: &str| {
+            let is_found_there = is_asked(program) & !self.is_found_nowhere_else(program, item);
+            let is_offered = !names_an_app(item) & !is_found_there;
+            is_offered.then(|| (title, program.to_owned(), item.to_owned()))
         };
-        let desk = self.desk.rows.shown().into_iter().map(|(_, row)| {
-            let only_here = is_only_here(&row.program, &row.item);
-            (
-                row.shown_title(),
-                row.program.clone(),
-                row.item.clone(),
-                only_here,
-            )
-        });
-        let lists = self.followed.iter().flat_map(|((program, _), fold)| {
-            fold.rows.iter().filter_map(|row| match row {
-                FolderRow::Item(listed) => {
-                    let (title, item) = (listed.title.clone(), listed.item.clone());
-                    Some((title, program.clone(), item, listed.only_here))
-                }
-                FolderRow::Folder { .. } => None,
-            })
-        });
-        let entries =
-            (self.workspace_entries().into_iter()).filter_map(|(program, item)| {
-                match self.entry_title(&program, &item) {
-                    TitleRead::Titled(title) => {
-                        let only_here = is_only_here(&program, &item);
-                        Some((title, program, item, only_here))
-                    }
-                    TitleRead::TitledOnlyHere(title) => Some((title, program, item, true)),
-                    TitleRead::Unread | TitleRead::Untitled => None,
-                }
+        let desk = (self.desk.rows.shown().into_iter())
+            .filter_map(|(_, row)| of_a_row(self.row_called(row)?, &row.program, &row.item));
+        let list = (self.list.things())
+            .filter(|(program, thing)| !(is_asked(program) & thing.is_found))
+            .map(|(program, thing)| {
+                let title = titles::worded(&thing.title);
+                (title, program.clone(), thing.path.join("/"))
             });
-        (desk.chain(lists).chain(entries))
-            .filter(|(_, program, item, only_here)| {
-                !names_an_app(item) & (*only_here | !is_asked(program))
-            })
-            .filter_map(|(title, program, item, _)| {
+        let entries = (self.workspace_entries().into_iter()).filter_map(|(program, item)| {
+            let title = self.entry_title(&program, &item).name()?;
+            of_a_row(title, &program, &item)
+        });
+        (desk.chain(list).chain(entries))
+            .filter_map(|(title, program, item)| {
                 let link = self.listed_link(&program, &item)?;
                 Some(Listed {
                     title,
@@ -773,7 +756,6 @@ impl Sidebar {
         self.stood = shape.stood;
         self.recent = shape.recent;
         self.apps.stand(&self.recent);
-        self.ended.extend(shape.known.ended.iter().cloned());
         self.known = shape.known.into();
     }
 

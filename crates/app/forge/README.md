@@ -1409,3 +1409,12 @@ reader shows of one link to this program when it previews it. A code link
 (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) gives its lines from `a`, at most `lines` of
 them and none past `b`; a change or check path its label as `LinkPreviews` gives it; null
 where forge holds nothing the link names.
+
+## Lines of a list
+
+`LinkThings { paths, page }` (the contract `store::things`) answers a reader that keeps lines of what
+forge has, as a sidebar does: the change each link leads into, its conversation's messages too, called
+`<repo> · #<n> <title>` (`change_title` in the contract, which forge-view names its tabs by too), or
+the repository, by its name, where the link leads to anything else in it. How a change stands is left
+to `LinkPreviews`, so a line is not renamed as it merges. Of a repository or a change forge does not
+have it says nothing.

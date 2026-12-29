@@ -7,6 +7,7 @@ use ::program::implements::Called;
 use ::program::{Env, Error, ExecCtx, MockHost, Program, Sibling};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use store::PageRequest;
+use store::things::Thing;
 
 use crate::state::{WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
 use crate::*;
@@ -690,4 +691,78 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let run = || host.exec(with_workspace(MockHost::env(PROGRAM)));
     moves::walked(run, crate::upgrade::MOVES);
     assert!(index_writers(&host));
+}
+
+fn reader(account: u64) -> Env {
+    with_workspace(MockHost::env(PROGRAM).signed(key(account), None))
+}
+
+fn line(page: PageId) -> Thing {
+    Thing::named(vec![page.to_string()], format!("page {page}"))
+}
+
+#[test]
+fn a_link_into_a_page_leads_to_its_line_and_one_removed_or_kept_by_another_leaves_every_list() {
+    let host = host();
+    send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
+    told(&host, 7).unwrap();
+    send(&host, TECH, make(8, Place::Home(TECH))).unwrap();
+    send(&host, TECH, make(9, Place::Shared)).unwrap();
+    send(&host, TECH, Op::RemovePage { page: 9 }).unwrap();
+    let unnamed = Op::CreatePage {
+        page: 10,
+        place: Place::Shared,
+        parent: None,
+        title: " ".into(),
+    };
+    send(&host, TECH, unnamed).unwrap();
+    let said = |account, paths: &[&[&str]]| {
+        conformance::things::of::<Pages>(&host, reader(account), paths)
+    };
+    let gone = |page: PageId| Some(Thing::named(vec![page.to_string()], "").leaves_lists());
+    let untitled = Some(Thing::named(vec!["10".into()], ""));
+    let nowhere = Some(Thing::default());
+    let paths: [&[&str]; 6] = [&["7", "3"], &["8"], &["9"], &["10"], &["12"], &["new"]];
+    let to_its_keeper = [
+        Some(line(7).found()),
+        Some(line(8)),
+        gone(9),
+        untitled.clone(),
+        None,
+        nowhere.clone(),
+    ];
+    assert_eq!(said(ORTHORY, &paths), to_its_keeper);
+    let to_another = [
+        gone(7),
+        Some(line(8).found()),
+        gone(9),
+        untitled,
+        None,
+        nowhere,
+    ];
+    assert_eq!(said(TECH, &paths), to_another);
+}
+
+#[test]
+fn the_shared_pages_are_listed_and_then_the_readers_own_as_titles_orders_each() {
+    let host = host();
+    let founding = with_workspace(MockHost::env(PROGRAM).signed(key(TECH), Some(TECH)));
+    moves::founded(&host.exec(founding), crate::upgrade::MOVES);
+    send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
+    told(&host, 7).unwrap();
+    for (who, page, place) in [
+        (TECH, 3, Place::Shared),
+        (TECH, 5, Place::Home(TECH)),
+        (ORTHORY, 6, Place::Home(ORTHORY)),
+    ] {
+        send(&host, who, make(page, place)).unwrap();
+    }
+    for limit in [1, 20] {
+        let listed = |account| conformance::things::listed::<Pages>(&host, reader(account), limit);
+        let of = |pages: &[PageId]| -> Vec<Thing> {
+            pages.iter().map(|page| line(*page).found()).collect()
+        };
+        assert_eq!(listed(ORTHORY), of(&[3, 7, 6]), "{limit} at a time");
+        assert_eq!(listed(TECH), of(&[3, 5]), "{limit} at a time");
+    }
 }

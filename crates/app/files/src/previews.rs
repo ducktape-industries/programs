@@ -5,9 +5,9 @@ use ::store::contents::{LinkContents, LinkedContents};
 
 /// What a link stands at: its path's entry, or the file whose own inside its last step names, as a
 /// canvas's frame.
-type Stands<'a> = Option<(&'a [String], crate::EntryInfo)>;
+pub(crate) type Stands<'a> = Option<(&'a [String], crate::EntryInfo)>;
 
-fn stands<'a>(ctx: &QueryCtx, path: &'a [String]) -> Result<Stands<'a>, Error> {
+pub(crate) fn stands<'a>(ctx: &QueryCtx, path: &'a [String]) -> Result<Stands<'a>, Error> {
     let entry_at = |path: &[String]| {
         let (_, entry) = crate::queries::stat(ctx, &format!("/{}", path.join("/")), None)?;
         Ok::<_, Error>(entry)
@@ -99,12 +99,12 @@ fn items(entries: u64) -> String {
     }
 }
 
-fn names_a_page(name: &str) -> bool {
+pub(crate) fn names_a_page(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.ends_with(".html") || name.ends_with(".htm")
 }
 
-fn text_of(bytes: &[u8]) -> Option<&str> {
+pub(crate) fn text_of(bytes: &[u8]) -> Option<&str> {
     let text = match std::str::from_utf8(bytes) {
         Ok(text) => text,
         Err(cut) if cut.error_len().is_none() => {

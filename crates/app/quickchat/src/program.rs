@@ -84,6 +84,14 @@ impl Program for Quickchat {
                 Reply::Hearing(access.and_then(|access| access.hearing))
             }
             Query::LinkPreviews(ask) => Reply::LinkPreviews(link_previews(ctx, ask)?),
+            Query::LinkThings(ask) => {
+                Reply::LinkThings(::store::things::answer(ctx, ask, |path| {
+                    crate::things::thing(ctx, path)
+                })?)
+            }
+            Query::LinksListed(ask) => Reply::LinksListed(::store::things::listing(ask, |page| {
+                crate::things::listed(ctx, &page)
+            })?),
         })
     }
 }

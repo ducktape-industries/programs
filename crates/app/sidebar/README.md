@@ -161,9 +161,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   icon and tint each one's view manifest names).
 - `slot.findable`: the view hands the host the rows Search can find by nothing else. An app itself is
   left out, on Desk or filed in Workspace: Search finds every app by itself. From level 116 what a
-  program answers `links_found` for is left out too, since that program is asked (below), but for a title
-  only this device made out (`ListRow.only_here`): a sealed name it opened, or the title inside a page of
-  Files. A host before it is handed every row.
+  program answers `links_found` for is left out too, since that program is asked (below), but for a thing
+  the program says it finds by no such title (`Thing::is_found`), as an HTML page of Files, which is found
+  by its name and called by the title inside it. A host before it is handed every row.
 - `slot.askable`, `slot.questions` and `slot.reports` (level 118): what the person presses in the app itself
   for this network, which the notifier does (`errands.rs`). They can ask the agents harness says hear them
   (`Askable`), while quickchat runs here; a question opens a quickchat under the message id `ask-<key>`. A
@@ -198,42 +198,6 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   folder. An Ungrouped item, or one
   filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
-- `slot.listed`: the programs on this network whose notifier answers lists.
-- `slot.list`: a subscription to the first rows of one program's list, an item each time they move.
-  The host opens an ask with the notifier of that program running for the person here
-  (`notify.lists`), which answers it with `notify.list` and again whenever those rows move, until
-  the subscription drops and the ask closes. An item is the rows and whether more follow, why the
-  notifier could not read them, or `Unlisted` or `Gone` (the notifier stopped), which end it.
-- `slot.folder_listed`: the programs on this network whose notifier answers its list a level at a
-  time; a notifier declares it by following `notify.folder_lists`. A host before level 48 refuses it
-  `unknown_request`, and every list stays flat.
-- `slot.folder_list`: `slot.list` of one level of a program's list, its top or one folder's by path
-  (`notify.folder_lists`, answered with `notify.folder_list`). Its rows are items, and folders with
-  their path, title and the item of the folder's own row, if it has one.
-- `slot.titled`: the programs on this network whose notifier answers titles; a notifier declares it
-  by following `notify.titles`. It names those heard so far: the app starts the notifiers one after
-  another once it has read what runs, so for a while after it opens a program that tells titles is
-  missing here, and one that is missing is never known to tell none. A host before level 48 refuses it
-  `unknown_request`, and the view asks no titles.
-- `slot.titles`: a subscription to the titles of some items of one program, an item each time some
-  move. The host opens an ask with that program's notifier (`notify.titles`), which answers with
-  `notify.title` once every item asked is read, though none has a title, so one the first answer
-  leaves out has none, and again each title that moves. The ask stays open while that
-  notifier is replaced: the host hands it to the next one, which answers it afresh.
-- `slot.endings` (level 56): a subscription to which of some items of one program have ended, such
-  as an archived room, a removed file or a deleted page, an item each time they move. The host opens
-  an ask with that program's notifier (`notify.endings`), which tells all the asked items that have
-  ended with `notify.ended` once each is read, and again as they move: one that is there again is left
-  out, and Workspace lists it as before.
-  A host before level 56 refuses it `unknown_request`, and rows then stay as before.
-- `slot.itemed` (level 81): the programs on this network whose notifier answers which of its items
-  an address belongs to; a notifier declares it by following `notify.items_of`. A host before
-  level 81 refuses it `unknown_request`, and rows then stay at the address they were written at.
-- `slot.items_of` (level 81): a subscription to the item of one program each of some addresses
-  belongs to. The host opens an ask with that program's notifier (`notify.items_of`), which
-  answers every asked address with `notify.item_of`: the item, as the program's view answers
-  `host.item` for the same route, or an empty item for an address that is none of its items. The
-  ask stays open while that notifier is replaced, as a title ask does.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
   `creates` line names (chat's Chat, pages' Page, task's Task). A host before level 57 refuses
   it `unknown_request`, and the + offers New folder alone.
@@ -317,20 +281,16 @@ only the person puts it there, from Resources (below) or by the same two acts on
 Workspace, never an opening of it, and it leaves by the person's own acts alone. A row is taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 or one in a Desk group stays, and the new item gets a row of its own, in no group), renamed only by a
-retitle of its own item or a title its program's notifier tells (`slot.titles`), never by being
-opened again. While a pane shows an item its own view retitled, that title stands and what the notifier tells of it
-is passed over: the view knew the title first, so what is told then is that title or an older one, such as
-its first letters while a person still types. An app's row is renamed by the
+retitle of its own item or a title its program tells (What a program says of its things, below), never by being
+opened again. While a pane shows an item its own view retitled, that title is drawn over what the program tells of
+it: the view knew the title first, so what is told then is that title or an older one, such as its first letters
+while a person still types. It is let go at the next answer after no pane shows the item. The row itself keeps
+what its program says all the while, as the account's other devices do. An app's row is renamed by the
 label the rail gives that app (`name_apps_as_the_rail_does`, on this device and shared with none). A row is removed by
-the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program's
-notifier tells its item ended (`slot.endings`), unless the row is starred. An app's row names no item,
-so no notifier is asked its title, its end or where it belongs, there or where it is filed in Workspace,
+the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program
+says that nothing is left there for them (`leaves_lists`), unless the row is starred. An app's row names no item,
+so no program is asked its title, its end or where it belongs, there or where it is filed in Workspace,
 whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which they are).
-The view asks each program `slot.titled` names for the titles and the endings of the rows it holds of that program, asks afresh when those rows
-change, and lets the ask go when the program leaves
-`slot.titled`. A program tells each title once for the rows and Workspace together, so a row made after
-that, by a notice, by the label Desk begins with (below) or by another device, takes the title told
-(`titles.rs`'s `name_as_told`).
 
 Someone new lands on the app's own welcome page with the sidebar beside it, and on no program: the
 view names nothing in its manifest for a new window to open first (`View::STARTS`), since a program
@@ -393,18 +353,41 @@ and wakes no phone for one that was. While no sidebar is open nothing is told, a
 and the push sender wakes the phone at once. A page Desk takes in tells nothing by itself. Beside a notice and how Desk begins, nothing raises a row by itself: not the centre's unread list, and
 not an entry filed in Workspace.
 
-Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and
-matches no title. It asks each program `slot.itemed` names (`slot.items_of`) about the address of
-every row it holds of that program, the address of every notice `slot.unread` lists for it, and
-each item those were told to be. A row at an address the notifier places in another item, which
-the notifier also names as an item of its own, folds into that item's row: the item's row keeps its
-title and place and is starred if either was, and where the item had no row the folded row takes
-its key. A row at an address that is none of the program's items is dropped. Desk folds whenever
-its rows, a notifier's answers or `slot.itemed` change, so a row read from the store after its
-program answered folds as it loads. A notice about an address of such a program raises the row
-of the item the notifier says it belongs to, and that row carries the notice's dot; one the
-notifier has not answered yet raises a row at its address, which folds once it answers, and one
-of no item raises none. Rows of a program `slot.itemed` does not name stay as they were written.
+### What a program says of its things
+
+Which thing a link belongs to, what a line calls it and whether the line stands are its program's to
+say, never the sidebar's: it cuts no address and matches no title. It asks the program itself, by a
+question any program may answer (`link_things`, the contract `store::things`), of every row of Desk, every
+entry of Workspace and of a trail, every address with something unread, and each thing those were
+said to be in (`said.rs`). Whether a program answers is read off the schema its code carries
+(`view::labels::Things`), so the sidebar knows none by name, a program registers nowhere, and one added to
+the network by anybody is asked as the rest are. The questions stand: the node answers again as the
+program writes, so a renamed room or a removed page moves its lines by itself. They are asked as the
+account whose lines they are, and all of them anew when another account or network is seated, since what is
+not theirs to read is told by who asks. What was said last is kept with the view's state, so new code
+draws by it at once.
+
+- A program that says nothing of a link, as one without the question, leaves its line as it stands: a
+  row of Desk keeps its title, and an entry of Workspace goes by its link's label. Only a program's own
+  word takes a line away: a question that is refused is no such word, so what the program said last
+  stands through it, and a thing it never said anything of goes by its label meanwhile.
+- A row whose link belongs to another thing, which the program also says is one of its own, folds into
+  that thing's row: that row keeps its title and place and is starred if either was, and where there was
+  none the folded row takes its key. Without the second word two answers that name each other would move
+  a row back and forth for ever, and write the account's Desk each time.
+- A row whose link belongs to no thing, as one to a program's front screen, is dropped.
+- A thing that leaves lists (`leaves_lists`: removed, put away, or not theirs to read) takes its row
+  off Desk, unless it is starred, and only while an account is seated, since that is whom the answer is for.
+  A program that will not name such a thing leaves the title empty: a starred row keeps the title it had, and
+  Workspace draws no line of it. A finished task is no such thing: it is still there to read, and keeps its row.
+- A thing nobody named keeps an empty title, on Desk and in what this device remembers of Workspace, and is
+  worded where it is drawn, `Untitled`: that word is never written, or two devices of the account in two
+  languages would rename a row at each other.
+
+A notice about an address raises the row of the thing the program says it belongs to, and that row
+carries the notice's dot; one the program has not answered yet raises a row at its address, which folds
+once it answers, and one of no thing raises none. A row raised so, or one Desk begins with, is
+written by the title its program said already, where it did.
 
 A row is kept under the id its program runs under now, which the programs role owns. A program
 renamed since (chat to `ducktape-industries/chat`) is still named by its former id in rows stored
@@ -412,9 +395,8 @@ before the rename, in panes a device kept since, and by another device or an old
 each of those would otherwise give one item a second row. Desk reads the role's `Renames` at its
 `Roster`'s height when it attaches, when its network changes and on every block that writes to
 programs (`program.changes`), so a rename that lands while the app runs is taken in as it lands.
-Every program id that reaches Desk (an opening, the front pane, a notice, a star, a program's
-titles, endings and items) is read through those renames before Desk keys a row
-by it or asks a notifier about it. A row stored under a former id folds as rows fold by item, at
+Every program id that reaches Desk (an opening, the front pane, a notice, a star) is read through those renames before Desk keys a row
+by it or asks the program about it, so a question goes to the program that runs now. A row stored under a former id folds as rows fold by item, at
 every point Desk folds: into the same item's row under the current id, which keeps its title,
 takes the earlier place of the two with that row's rank, and is starred if either was; where there
 was none the folded row moves there with its place and rank. Until a network's renames are first
@@ -426,11 +408,11 @@ each under the id Desk can read then, and fold once the renames are heard.
 Desk's rows follow the reader across the account's approved devices. Each row is four fields
 of the sidebar's shared settings, kept sealed in the sidebar's personal Files folder through
 files-sealed's `settings` (see its README): `desk/row/<hex program>.<hex item>` (program, item
-and title, the title as its view, a notice or its program's notifier last gave it), or for an app
+and title, the title as its view, a notice or its program last gave it), or for an app
 `desk/app/<hex program>.` (program and the label it had, shown once the rail no longer names it),
 `desk/star/…`, `desk/place/…` and `desk/group/…` (the name of the Desk group the row sits in;
 absent, it sits in none), so a star on one device never undoes a move on another. An app has a family
-of its own because a sidebar from before it asks the program's notifier which item a row under
+of its own because a sidebar from before it asks which item a row under
 `desk/row/` belongs to, hears none and takes the row off for every device; a field it does not declare
 it keeps and never shows. A group is
 only the rows that name it: there is no list of groups, and one goes when its last row leaves it.
@@ -678,14 +660,14 @@ shows as one line at the top:
 
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
-  every line above and below staying. An entry shows its program's icon and the title its program's
-  notifier tells. Until that is told here it goes by the one told last on this device
-  (`shape/known`), and where none was, by its link's label (`link_previews`), which is asked while
-  `slot.titled` does not name its program; what its label named keeps that name until a title is
-  told. An entry whose program gives it no label reads as its link does in a message: by the name of the
+  every line above and below staying. An entry shows its program's icon and the title its program
+  tells. Until that is told here it goes by the one told last on this device (`shape/known`). Where the
+  program says nothing of it, it goes by its link's label (`link_previews`), which is asked for those
+  alone, and one whose program gives it no label reads as its link does in a message: by the name of the
   screen it opens, else as its app and where in it. Until one of these is read its row stands in its
-  place with a bar where the name goes, pressed and carried as any other, so no row under it moves as names come. One its
-  program told to have no title is not drawn. One it told to have ended, as an archived room, is drawn
+  place with a bar where the name goes, pressed and carried as any other, so no row under it moves as
+  names come. One that leaves lists and is not named to who asks is not drawn. One that leaves them by
+  its name, as an archived room, is drawn
   only while something filed under it is, at any depth, so that what is still alive there is found
   where it was filed: its row then has an archive mark before its fold and no dot, and is not offered to
   Desk, which holds an ended row only while it is starred. The level under it is read while it is folded
@@ -850,9 +832,11 @@ The draw only reads, and lowers again only the rows of which something shown mov
   holds nothing.
 - `rows.rs`: a row of Desk, Workspace or an app's list as it is drawn, from what it is handed alone, and
   what a press on it does: it holds its own spot, never its place in the list, which moves under it.
-- `titles.rs`: the titles and the endings asked of each program, which of them a pane's view wrote,
-  what was told last on this device, the labels asked where nothing told a title,
-  what each app on Desk or in Workspace is called, and the icons.
+- `said.rs`: what each program says of the things the sidebar keeps something of, and how Desk's rows follow
+  it. `answering.rs`: which programs answer one question, read off their code.
+- `titles.rs`: what each thing is called: the title a pane's view wrote, the one its program said or told last
+  on this device, the labels asked where a program says nothing, what each app on Desk or in Workspace is
+  called, and the icons.
 - `menu_bar.rs`: what the notifier has the computer's menu bar list of the notices this device holds.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as harness answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
@@ -865,12 +849,11 @@ The draw only reads, and lowers again only the rows of which something shown mov
   here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line,
   and whether it is drawn, for the ages of what waits.
 
-When another account is seated, or this one on another network, the sidebar begins again from
-nothing: `begin_again` names what stays, so what one reader read, asked or was refused never reaches
-the next. An opening told before any key was seated is the first key's, and so is what a program told
-by then of the item an address belongs to. While no account is told the rows are read again, and a
-name being typed, what Tidy asks and what is on its way or refused in Workspace wait for the account
-they are of.
+When another account is seated, or this one on another network, the sidebar begins again from nothing:
+`begin_again` names what stays, so what one reader read, asked or was refused never reaches the next. An
+opening told before any key was seated is the first key's. While no account is told the rows are read
+again, and a name being typed, what Tidy asks and what is on its way or refused in Workspace wait for the
+account they are of.
 
 ### On a phone
 
@@ -920,14 +903,17 @@ app's dock.
   lit, and letting go opens it as the field of that page. Short of that the place goes back. A program's list
   one level in, which has no magnifier, takes no pull, and neither does any place in an app that does not tell
   of one (`Hosted::pulls_down`, from wire level 117).
-- A tap on a program with a list (`slot.listed` or `slot.folder_listed`) shows that list one level in, flat, without
-  folders: Back and the dock's Resources show the apps again, and Open opens the program. A program with no list
-  opens. The list follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
-  rows as the screen fits, and that many more each time it is scrolled near where it goes on, and Search offers
-  its rows while it is shown. Above it stands Ungrouped, folded, while the hierarchy's `Ungrouped` holds any of the
-  program's resources: what it registered that is filed nowhere, read the same way, each unfolding what is filed
-  under it. A list that fails or whose notifier stops says so at its end, and with neither a row nor Ungrouped it
-  says `Nothing here`. A long press on an app opens its menu on a sheet at any time.
+- A tap on a program with a list shows that list one level in, flat, without folders: Back and the dock's
+  Resources show the apps again, and Open opens the program. A program with no list opens. Which programs
+  keep one is read off their code while a finger holds the sidebar (whoever answers `links_listed`, the
+  contract `store::things`), and the list is what the program answers whoever asks, in the program's own
+  order. It is read for as many things as the screen fits, and that many more each time it is scrolled
+  near where it goes on, always from its start, since a list whose order moves would else repeat or miss
+  some, and Search offers its rows while it is shown. Above it stands Ungrouped, folded, while the
+  hierarchy's `Ungrouped` holds any of the program's resources: what it registered that is filed nowhere,
+  read the same way, each unfolding what is filed under it. A list that fails says so at its end, and with
+  neither a row nor Ungrouped it says `Nothing here`. A long press on an app opens its menu on a sheet at
+  any time.
 - What an app says of itself stands in its row on Desk too, where a row of a thing in a program says the program,
   and App where it says nothing. A computer's row there is one line and shows none, so it asks for none.
 - An op the network refused is said on every place until there was time to read it, and a tap takes it away at once.

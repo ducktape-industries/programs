@@ -820,10 +820,13 @@ that a person is not there to copy.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
 what a link names stands, none for a program with no such query. `labels::Glances` is the same reader of
 `link_glances` (`store::glance`): what stands there now, for whoever reads it, in a few words beside its
-name, where the link with no path is the program itself. `heard(link)` tells that none from a
+name, where the link with no path is the program itself. `labels::Things` is the same reader of
+`link_things` (`store::things`): the thing a link belongs to, what a line calls it and whether the line stands,
+for a view that keeps lines of programs it knows none of, as the sidebar does. `heard(link)` tells that none from a
 link not answered yet: a link of another network, or one that does not read as a link, is asked of nobody
-and so has its none at once, and `moved()` is another number once any link reads otherwise, for a view that
-keeps one thing made of them all. `labels::of_link::<Q>(host, link)` asks any of them of one link inside a view's own read, for
+and so has its none at once, as has one whose program only refused so far. `said(link)` is none there
+still, for a view to which "it says nothing of this" is an answer, as it is to the sidebar. `moved()` is
+another number once any link reads otherwise, for a view that keeps one thing made of them all. `labels::of_link::<Q>(host, link)` asks any of them of one link inside a view's own read, for
 a reader that must know before it draws the line at all, and `labels::of_paths::<Q>(host, program, paths)`
 of many of one program's, as approvals-view asks what the rooms an op names are called.
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
@@ -2581,8 +2584,9 @@ part is `view::Visits`, one field of its state:
   from the list returns to the thing, and a page opened from the list is the view's to pop. Under a
   finger every landed page has it, since one page fills the screen and Back leads past the list. Under
   a pointer a page with its list beside it needs none, and neither does a view whose things the app
-  lists in its sidebar, which stands beside every page (its notifier answers `notify.lists`). A title
-  row the view draws itself puts `design::list_button` before its own controls.
+  lists in its sidebar, which stands beside every page (its program answers `links_listed`, the contract
+  `store::things`). A title row the view draws itself puts `design::list_button` before its own
+  controls.
 
 A step up names the place it lands on with the bytes the view named it by when the reader was
 there. The host finds that visit in the view's unbroken run of visits and returns to it past every

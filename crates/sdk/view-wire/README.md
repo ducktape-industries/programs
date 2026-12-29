@@ -740,44 +740,22 @@ words.
 
 An app before the level each came at refuses it `unknown_request`.
 
-### Passed on between programs' views
+### What the app holds of its own
 
-These fail the second question: the app carries what one program's view asks to another program's,
-and back. They stand while the sidebar reads the other programs through the app and go once it asks
-them itself, so build nothing new on them, and add none.
+What the app can open, which notices this device holds and how far the person read on it are the app's
+own facts, whatever programs a network runs. The sidebar's view and the views that show them read them here.
 
 | Name | What it does |
 |---|---|
 | `slot.rail` | The programs with a view. |
 | `slot.doorless` | Those of them with no door of their own. |
-| `slot.listed` | The programs whose notifier lists its items. |
-| `slot.list` | The first rows of a program's list. |
-| `slot.folder_listed` | The programs whose list has folders. |
-| `slot.folder_list` | The first rows of one folder. |
-| `slot.titled` | The programs whose notifier tells titles. |
-| `slot.titles` | The titles of some items. |
-| `slot.itemed` | The programs whose notifier tells which item an address is. |
-| `slot.items_of` | The items some addresses belong to. |
-| `slot.endings` | Which of some items have ended. |
-| `slot.unread` | The items with notices that show as new. |
-| `slot.oldest_unread` | The link of an item's oldest notice that shows as new. |
-| `slot.findable` | The rows the app's search matches by itself: what the sidebar lists and no program can be asked for. |
 | `slot.creatables` | What each program's view can make. |
 | `slot.create` | One of those, made. |
 | `host.create_asks` | A view hears such an ask. |
 | `host.created` | Its answer. |
-| `notify.lists` | A notifier hears an ask of its list. |
-| `notify.list` | Its rows. |
-| `notify.folder_lists` | A notifier hears an ask of a folder. |
-| `notify.folder_list` | Its rows. |
-| `notify.titles` | A notifier hears an ask of titles. |
-| `notify.title` | Those titles: all of them once each is read, then each that moves. |
-| `notify.items_of` | A notifier hears an ask of addresses. |
-| `notify.item_of` | Their items. |
-| `notify.endings` | A notifier hears an ask of what has ended. |
-| `notify.ended` | All that have, once each is read and again as they move. |
-| `notify.change` | A notice about one attribution change, for an app before `notify.filed`. |
-| `notify.told` | The same, saying what it is to the person. |
+| `slot.unread` | The items with notices that show as new. |
+| `slot.oldest_unread` | The link of an item's oldest notice that shows as new. |
+| `slot.findable` | The rows the app's search matches by itself: what the sidebar lists and no program can be asked for. |
 | `host.read_places` | How far the person read each conversation of a program. |
 | `host.read_parts` | The same for some conversations and threads, with their unread. |
 | `host.start_read_display` | Where what is new begins in a conversation. |
@@ -786,15 +764,6 @@ them itself, so build nothing new on them, and add none.
 | `host.reads_owed` | What this device read that the person's record does not hold. |
 | `host.reads_taken` | What that record holds. |
 | `host.reads_told` | Read marks, sealed, for the app to write there. |
-
-At level 81 the sidebar asks each program which of its items an address belongs to.
-`slot.itemed` lists the programs whose notifier answers, an item at subscribe and one
-per change. `slot.items_of` subscribes to one program's answer for some addresses, with
-no pane of that program open. The host hands each ask to that program's notifier
-(`notify.items_of`), which answers every asked address with its item (`notify.item_of`),
-as its view answers `host.item` for the same route. An empty item says the address is
-none of the program's items. Older hosts omit these methods from `host.methods` and
-refuse them with `unknown_request`.
 
 At level 79 `host.read_parts` watches just the requested conversation paths
 and thread roots (`None` for the timeline). The first snapshot and each
@@ -839,6 +808,41 @@ read (`host.read_places`, `host.read_parts`, `host.notice_counts`, `slot.unread`
 `notify.told` is `notify.change` with what the notice is to the person (`NoticeNews`): one another
 device received stays unread until some device reads it, where `fresh: false` filed it read. A
 host lists what it answers in `host.methods` and refuses the rest `unknown_request`.
+
+### What the app still does for an older sidebar
+
+A network takes a new sidebar when its owner chooses, and one from before may ask the app for what a
+newer one does itself. These names fail the second question: through them the app carries what one program
+says of its things to another's view, and reads a notice's change for it. A newer sidebar asks any program
+of its things itself, by `link_things` and `links_listed` (the contract `store::things`), and hands the
+app each notice finished (`notify.filed`). No view here asks by these names. The notifiers of the programs
+still answer them, since a network takes each app by itself and may run a new program beside an older
+sidebar. Names and answers go together once no sidebar on a network asks by them ("Names nothing took
+over", below), so build nothing on them, and add none.
+
+| Name | What it does |
+|---|---|
+| `slot.listed` | The programs whose notifier lists its items. |
+| `slot.list` | The first rows of a program's list. |
+| `slot.folder_listed` | The programs whose list has folders. |
+| `slot.folder_list` | The first rows of one folder. |
+| `slot.titled` | The programs whose notifier tells titles. |
+| `slot.titles` | The titles of some items. |
+| `slot.itemed` | The programs whose notifier tells which item an address is. |
+| `slot.items_of` | The items some addresses belong to. |
+| `slot.endings` | Which of some items have ended. |
+| `notify.lists` | A notifier hears an ask of its list. |
+| `notify.list` | Its rows. |
+| `notify.folder_lists` | A notifier hears an ask of a folder. |
+| `notify.folder_list` | Its rows. |
+| `notify.titles` | A notifier hears an ask of titles. |
+| `notify.title` | Those titles: all of them once each is read, then each that moves. |
+| `notify.items_of` | A notifier hears an ask of addresses. |
+| `notify.item_of` | Their items; an empty one says the address is none of the program's. |
+| `notify.endings` | A notifier hears an ask of what has ended. |
+| `notify.ended` | All that have, once each is read and again as they move. |
+| `notify.change` | A notice about one attribution change, for an app before `notify.filed`. |
+| `notify.told` | The same, saying what it is to the person. |
 
 ### Names that went
 

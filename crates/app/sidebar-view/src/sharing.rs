@@ -7,7 +7,6 @@ use files_sealed::settings::{self, Edits, Field, Kind, Seat, Shared, Sharing, Va
 use view::prelude::*;
 
 use crate::model::{FOLLOWS_SHARED, NOTICED, OPEN, OpenItem, Writes, hex, open_key};
-use crate::titles::name_as_told;
 use crate::{choices, tidy};
 
 const PROGRAM: &str = "sidebar";
@@ -201,7 +200,8 @@ impl crate::Sidebar {
     pub(super) fn take_shared_rows(&mut self) {
         *self.desk.rows.open = rows(&self.shared);
         self.desk.rows.folded_groups = folded_groups(&self.shared);
-        name_as_told(&self.entry_titles, self.desk.rows.open.values_mut());
+        let titled = (self.desk.rows).titled(|program, item| self.title_said(program, item));
+        self.desk.rows.open.extend(titled.open);
         self.name_apps_as_the_rail_does();
     }
 

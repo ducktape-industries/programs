@@ -14,18 +14,20 @@ use crate::model::{OpenItem, names_an_app};
 use crate::phone::rows_rest;
 use crate::picks::{spot_of, target_of};
 use crate::render::Drawn;
-use crate::resources::{self, Raise, Raised, Shown, Stands, Wears};
+use crate::resources::{self, Picked, Raise, Raised, Shown, Stands, Wears};
 use crate::workspace::Holder;
 use crate::{Sidebar, Spot, words};
 
-/// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
-/// in, and under a finger what its program is called or what an app says of itself now, with what
-/// those words are to the reader (`mark`); `described` is what a screen reader adds. It `rides` with
-/// the page while a finger pulls that. A row the hand is at listens to it no more.
+/// All an item's row on Desk draws: the row, and the `title` it goes by here. What stands `beside` its
+/// title is the nearest folder it is filed in, and under a finger what its program is called or what an
+/// app says of itself now, with what those words are to the reader (`mark`); `described` is what a
+/// screen reader adds. It `rides` with the page while a finger pulls that. A row the hand is at listens
+/// to it no more.
 #[derive(Clone, PartialEq)]
 pub(crate) struct DeskRow {
     pub(crate) key: String,
     pub(crate) item: OpenItem,
+    pub(crate) title: String,
     pub(crate) address: Option<String>,
     pub(crate) drawn: Drawn,
     pub(crate) beside: Option<String>,
@@ -41,6 +43,14 @@ pub(crate) struct DeskRow {
 impl DeskRow {
     pub(crate) fn id(&self) -> String {
         format!("row-{}", self.key)
+    }
+
+    fn picked(&self) -> Picked {
+        Picked {
+            program: self.item.program.clone(),
+            item: self.item.item.clone(),
+            title: self.title.clone(),
+        }
     }
 }
 
@@ -119,7 +129,7 @@ impl Sidebar {
         let gone_to = key.clone();
         let hand =
             cx.listener(move |view, _: &MouseMoveEvent, _, cx| view.hand_goes_to(&gone_to, cx));
-        let target = Target::Row(item.picked());
+        let target = Target::Row(shown.picked());
         let menu = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
             view.open_menu(target.clone(), Some(event.position), window, cx)
         });
@@ -145,7 +155,7 @@ impl Sidebar {
             key,
             &shown.drawn.icon,
             shown.beside.as_deref(),
-            Some(item.shown_title().as_str()),
+            Some(shown.title.as_str()),
             *wears,
             ladder,
             theme,
@@ -177,14 +187,11 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let row = design::sidebar_gap(row, shown.stands.gap)
             .motion(design::appears_in_turn(shown.came, rows_rest(shown.rides)))
-            .aria_label(resources::said(
-                &shown.item.shown_title(),
-                shown.wears.unread,
-            ))
+            .aria_label(resources::said(&shown.title, shown.wears.unread))
             .aria_description(shown.described.clone())
             .when_some(shown.address.clone(), |row, address| row.resource(address))
             .aria_level(shown.stands.depth + 1);
-        let target = Target::Row(shown.item.picked());
+        let target = Target::Row(shown.picked());
         let row = shows_its_menu(row, shown.key.clone(), target.clone(), cx);
         let presses = presses(Spot::Row(shown.key.clone()), Some(target), cx);
         design::item(row, view::Role::TreeItem, shown.stands.leads).on_click(presses)

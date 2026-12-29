@@ -1,13 +1,12 @@
 //! The apps of Resources under a pointer, and an app itself on Desk: put there from Resources or from
 //! its menu, opened, starred, placed, grouped and taken off as any row, called as the rail calls it,
-//! kept in a shared field of its own, and asked of no notifier.
-use std::collections::{BTreeMap, BTreeSet};
+//! kept in a shared field of its own, and asked of no program.
+use std::collections::BTreeMap;
 
 use super::*;
 use crate::Spot;
 use view::methods::{
-    CloseSlotItem, KeyState, LinkPlace, ListRow, SetSlotFindable, SetSlotTrails, SlotItemsOf,
-    SlotListed, SlotTitles, Submit, Titles, WatchKey, WatchSlotItemed, WatchSlotTitled,
+    CloseSlotItem, KeyState, LinkPlace, SetSlotFindable, SetSlotTrails, Submit, WatchKey,
     WatchSlotWindows,
 };
 
@@ -40,13 +39,15 @@ fn put_on_desk(cx: &mut TestAppContext, program: &str) {
 #[test]
 fn a_press_on_an_app_opens_it_whether_or_not_it_lists() {
     let Workspace { mut cx, .. } = resources();
+    Network::of(&cx, &["chat"], &[]).lists("chat", rooms(&["general"]));
     press(&mut cx, &["app-chat", "app-forge"]);
     let own_view = |program| ducklink::mint("testnet#0a1b2c3d", program, &[]).unwrap();
     assert_eq!(
         cx.host().visited(LinkPlace::Here),
         ["chat", "forge"].map(own_view)
     );
-    assert!(levels_asked(&cx).is_empty(), "and unfolds no list");
+    let is_read = !lists_asked(&cx, "chat").is_empty();
+    assert!(!is_read, "and unfolds no list");
 }
 
 #[test]
@@ -226,18 +227,14 @@ fn an_apps_row_stars_moves_groups_and_clears_as_any_row_does() {
 }
 
 #[test]
-fn an_app_on_desk_is_asked_of_no_notifier_previews_nothing_and_is_left_to_search_itself() {
+fn an_app_on_desk_is_asked_of_no_program_previews_nothing_and_is_left_to_search_itself() {
     let Workspace { mut cx, view, .. } = resources();
-    let forge = || SlotListed {
-        programs: vec!["forge".into()],
-    };
-    cx.host().stream::<WatchSlotItemed>().send(forge());
-    cx.host().stream::<WatchSlotTitled>().send(forge());
+    Network::of(&cx, &["forge"], &[]);
     cx.run_until_parked();
     put_on_desk(&mut cx, "forge");
-    assert_eq!(on_desk(&view), ["Forge"], "its notifier's items leave it");
-    assert!(cx.host().requests::<SlotItemsOf>().is_empty());
-    assert!(titles_asked(&cx).is_empty(), "{:?}", titles_asked(&cx));
+    assert_eq!(on_desk(&view), ["Forge"]);
+    let asked = things_asked(&cx, "forge");
+    assert!(asked.is_empty(), "{asked:?}");
     let told = cx.host().requests::<SetSlotFindable>();
     let mut findable = told.iter().flat_map(|told| &told.rows);
     assert!(findable.all(|row| row.title != "Forge"), "{told:?}");
@@ -258,20 +255,10 @@ fn an_app_filed_in_workspace_has_the_rails_name_and_is_not_findable_or_asked_abo
     let Workspace { mut cx, view, .. } = sharing(tree);
     let rail = cx.host().stream::<WatchSlotRail>();
     let shown = cx.host().stream::<WatchSlotWindows>();
-    let titled = SlotListed {
-        programs: vec!["chat".into(), "forge".into()],
-    };
-    cx.host().stream::<WatchSlotTitled>().send(titled);
+    let network = Network::of(&cx, &["chat", "forge"], &[]);
+    let named = ["general", "notes"].map(|room| thing(room, room));
+    network.says("chat", named.to_vec());
     shown.send(windows(1, 1, &[(1, "chat", "notes")]));
-    cx.run_until_parked();
-    let named = |item: &str| ListRow {
-        item: item.to_owned(),
-        title: item.to_owned(),
-        ..ListRow::default()
-    };
-    cx.host().stream::<SlotTitles>().send(Titles {
-        rows: ["general", "notes"].map(named).to_vec(),
-    });
     cx.run_until_parked();
     let within = |cx: &TestAppContext| {
         let told = cx.host().requests::<SetSlotTrails>();
@@ -280,9 +267,8 @@ fn an_app_filed_in_workspace_has_the_rails_name_and_is_not_findable_or_asked_abo
     assert!(cx.has_text("Forge"), "{:?}", cx.texts());
     assert_eq!(within(&cx), Some(vec!["Forge".to_owned()]));
 
-    let asked = titles_asked(&cx);
-    let programs: BTreeSet<&str> = asked.iter().map(|(program, _)| program.as_str()).collect();
-    assert_eq!(programs, BTreeSet::from(["chat"]), "{asked:?}");
+    let asked = things_asked(&cx, "forge");
+    assert!(asked.is_empty(), "{asked:?}");
     let told = cx.host().requests::<SetSlotFindable>();
     let rows = &told.last().expect("what is filed is findable").rows;
     let own_view = ducklink::mint("testnet#0a1b2c3d", "forge", &[]).unwrap();
@@ -362,12 +348,10 @@ fn an_apps_row_is_called_as_the_rail_calls_it_and_keeps_its_name_off_the_rail() 
 }
 
 #[test]
-fn a_programs_items_leave_its_app_on_desk_and_a_rename_takes_the_row_along() {
+fn a_notice_of_no_item_puts_no_app_on_desk_and_a_rename_takes_an_apps_row_along() {
     let mut rows = Rows::default();
     let raised = rows.raised("chat", "", "Chat");
     applied(&mut rows, raised);
-    rows.heard_itemed(vec!["chat".into(), "pages".into()]);
-    assert!(rows.addresses_to_judge().is_empty());
     assert!(rows.folded().is_empty());
     let naming_no_item = [notified("pages", ""), notified("task", "")];
     let writes = rows.noticed(&filer_here(), Some(5), &naming_no_item);

@@ -25,7 +25,7 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../program" }
-# `labels`: a reader's link_previews, encoded and read by the program's schema
+# `labels`, `things`: a reader's questions of a program's links, encoded and read by the program's schema
 borsh-json = { workspace = true }
 serde_json = { workspace = true }
 store = { path = "../store", features = ["json"] }

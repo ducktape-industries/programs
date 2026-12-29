@@ -210,7 +210,7 @@ impl Forge {
             (None, _) => say!(repositories).to_owned(),
             (Some(repo), None) => repo.clone(),
             (Some(repo), Some(n)) => match self.change() {
-                Some((change, ..)) => format!("{repo} · #{n} {}", change.title),
+                Some((change, ..)) => forge_contract::change_title(repo, n, &change.title),
                 None => format!("{repo} · #{n}"),
             },
         }

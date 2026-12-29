@@ -158,6 +158,12 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "What each quickchat a link names (its path, [n]) is called, a page at a time: its title, New quickchat until it has one; null for a path that names no quickchat, and to an asker that is neither of its two. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::LinkThings(::store::things::Things))]
+    #[tool_query(description = "The quickchat each link leads into, as a line of a list keeps it for whoever asks, a page at a time: the quickchat and a message in it answer that quickchat by its title, New quickchat until it has one. One the asker neither opened nor is the agent of leaves lists and is not named. Null for a number no quickchat has; a link that names no quickchat leads to no one thing.", example = crate::examples::link_things)]
+    LinkThings(::store::things::LinkThings),
+    #[ask(Reply::LinksListed(::store::things::Listed))]
+    #[tool_query(description = "The quickchats whoever asks opened or is the agent of, newest first, a page at a time, without those they asked aside. Nothing for an asker with no account. Mine answers their rows.", example = crate::examples::links_listed)]
+    LinksListed(::store::things::LinksListed),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -171,6 +177,8 @@ pub enum Reply {
     Hearing(Option<resource_trait::Hearing>),
     Listed(Vec<QuickchatRow>),
     LinkPreviews(::store::labels::Labels),
+    LinkThings(::store::things::Things),
+    LinksListed(::store::things::Listed),
 }
 
 #[test]
@@ -194,7 +202,9 @@ fn query_and_reply_variants_only_append() {
             "Label",
             "Hearing",
             "Listed",
-            "LinkPreviews"
+            "LinkPreviews",
+            "LinkThings",
+            "LinksListed"
         ]
     );
     assert_eq!(
@@ -208,7 +218,9 @@ fn query_and_reply_variants_only_append() {
             "Label",
             "Hearing",
             "Listed",
-            "LinkPreviews"
+            "LinkPreviews",
+            "LinkThings",
+            "LinksListed"
         ]
     );
     assert_eq!(

@@ -104,3 +104,16 @@ pub(crate) fn link_previews() -> Query {
         },
     })
 }
+
+pub(crate) fn link_things() -> Query {
+    Query::LinkThings(::store::things::LinkThings {
+        paths: vec![vec!["7".into(), "12".into()]],
+        page: PageRequest::first(20),
+    })
+}
+
+pub(crate) fn links_listed() -> Query {
+    Query::LinksListed(::store::things::LinksListed {
+        page: PageRequest::first(20),
+    })
+}

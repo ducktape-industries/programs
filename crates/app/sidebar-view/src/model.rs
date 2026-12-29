@@ -1,5 +1,5 @@
 //! Desk's rows as one state machine: what the store holds, what each opening, notice the person was
-//! told, program's titles, endings and items, star, clear and placing by hand do to them, and the
+//! told, what its program says of a row's thing, star, clear and placing by hand do to them, and the
 //! lines they show as. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,14 +7,16 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::{Kind, Notice, Strength};
 use serde::{Deserialize, Serialize};
 
+use store::things::Thing;
 use view::design::Lands;
-use view::methods::{ItemOf, ListRow, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
+use view::methods::{SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
 use view::stamped::Stamped;
 
 use notifications_contract::Filed;
 
 use crate::read::Unread;
-use crate::resources::{Line, Picked};
+use crate::resources::Line;
+use crate::said::Said;
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
@@ -28,7 +30,9 @@ pub(crate) const RETIRED: [&str; 6] = [
     "shape/node/01",
 ];
 
-/// One row the user has: an item they opened or a notice pushed, or, with no item, the app itself.
+/// One row the user has: an item they opened or a notice pushed, or, with no item, the app itself. It
+/// keeps the title its program says, with nothing in it where nobody named the thing, and what its pane
+/// calls it only where the program said nothing of it: what a row reads as is `titles.rs`' to say.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OpenItem {
     pub(crate) program: String,
@@ -80,20 +84,6 @@ impl OpenItem {
     pub(crate) fn shown_group(&self) -> Option<&str> {
         self.group.as_deref().filter(|_| !self.favourite)
     }
-
-    pub(crate) fn picked(&self) -> Picked {
-        Picked {
-            program: self.program.clone(),
-            item: self.item.clone(),
-            title: self.shown_title(),
-        }
-    }
-
-    pub(crate) fn shown_title(&self) -> String {
-        let names = [&self.title, &self.item, &self.program];
-        let mut named = names.into_iter().filter(|name| !name.is_empty());
-        named.next().cloned().unwrap_or_default()
-    }
 }
 
 /// One line of Desk: the head of a group, or a row, one step in where it shows under one.
@@ -141,8 +131,8 @@ pub(crate) fn hex(text: &str) -> String {
 /// The rows, the names of the groups folded and the last of the person's notices Desk has read, as
 /// the store holds them, whether Desk has read up to the newest since it loaded, whether it goes on
 /// from the point the account's devices share (`sharing.rs`), what the centre says shows as new (`slot.unread`)
-/// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
-/// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
+/// and the involved places lit (`involved.rs`) with the rows they dot, what each program says of its
+/// things (`said.rs`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -162,21 +152,11 @@ pub(crate) struct Rows {
     #[serde(with = "view::undrawn")]
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
     pub(crate) involved: Vec<Lit>,
-    pub(crate) itemed: BTreeSet<String>,
-    pub(crate) told: BTreeMap<String, BTreeMap<String, String>>,
+    pub(crate) said: Said,
     #[serde(skip)]
     pub(crate) names: BTreeMap<String, String>,
     #[serde(skip)]
     pub(crate) heard_renames: bool,
-}
-
-/// Where an address of a program belongs, as that program's notifier told it.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Belongs {
-    /// To this item, which the notifier names as an item of its own.
-    To(String),
-    /// To none of the program's items.
-    Nowhere,
 }
 
 /// A place the reader is involved in that holds something unread here, and the item it files under.
@@ -203,13 +183,6 @@ impl Writes {
             & self.dropped.is_empty()
             & self.folds.is_empty()
             & self.noticed.is_none()
-    }
-
-    fn extend(&mut self, more: Writes) {
-        self.open.extend(more.open);
-        self.dropped.extend(more.dropped);
-        self.folds.extend(more.folds);
-        self.noticed = more.noticed.or(self.noticed);
     }
 }
 
@@ -249,7 +222,6 @@ impl Rows {
     pub(crate) fn begun_again(self) -> Rows {
         let mut rows = Rows {
             listed_unread: self.listed_unread,
-            itemed: self.itemed,
             ..Rows::default()
         };
         rows.mark_unread();
@@ -359,31 +331,30 @@ impl Rows {
         (!was_put_there).then_some((key, frame))
     }
 
-    pub(crate) fn ended(&self, program: &str, items: &[String]) -> Writes {
-        let mut writes = Writes::default();
-        for item in items {
-            let key = self.key(program, item);
-            let is_an_unstarred_row = (self.open.get(&key)).is_some_and(|item| !item.favourite);
-            if is_an_unstarred_row {
-                writes.extend(self.removed(&key));
-            }
+    /// The rows whose thing left every list for whoever asked, but the starred.
+    pub(crate) fn left(&self) -> Writes {
+        let has_left = |row: &OpenItem| {
+            let said = self.said_of(&row.program, &row.item).flatten();
+            !row.favourite & said.is_some_and(|thing| thing.leaves_lists)
+        };
+        let left = self.open.iter().filter(|(_, row)| has_left(row));
+        Writes {
+            dropped: left.map(|(key, _)| key.clone()).collect(),
+            ..Writes::default()
         }
-        writes
     }
 
-    pub(crate) fn titled(&self, program: &str, told: &[ListRow]) -> Writes {
+    /// Each row whose thing goes by another title than it holds, by that title.
+    pub(crate) fn titled(&self, title: impl Fn(&str, &str) -> Option<String>) -> Writes {
         let mut writes = Writes::default();
-        for row in told {
-            let key = self.key(program, &row.item);
-            let Some(item) = self.open.get(&key) else {
-                continue;
-            };
-            if item.title != row.title {
+        for (key, row) in self.open.iter().filter(|(_, row)| !row.is_an_app()) {
+            let title = title(&row.program, &row.item);
+            if let Some(title) = title.filter(|title| *title != row.title) {
                 let titled = OpenItem {
-                    title: row.title.clone(),
-                    ..item.clone()
+                    title,
+                    ..row.clone()
                 };
-                writes.open.push((key, titled));
+                writes.open.push((key.clone(), titled));
             }
         }
         writes
@@ -401,33 +372,6 @@ impl Rows {
         !dots_the_same
     }
 
-    pub(crate) fn heard_itemed(&mut self, programs: Vec<String>) -> bool {
-        let itemed: BTreeSet<String> = programs.into_iter().collect();
-        let moved = self.itemed != itemed;
-        if moved {
-            self.itemed = itemed;
-            self.mark_unread();
-        }
-        moved
-    }
-
-    pub(crate) fn items_told(&mut self, program: &str, told: &[ItemOf]) -> bool {
-        if told.is_empty() {
-            return false;
-        }
-        let program = self.current(program).to_owned();
-        let held = self.told.entry(program).or_default();
-        let mut moved = false;
-        for row in told {
-            let before = held.insert(row.address.clone(), row.item.clone());
-            moved |= before.as_ref() != Some(&row.item);
-        }
-        if moved {
-            self.mark_unread();
-        }
-        moved
-    }
-
     pub(crate) fn heard_involved(&mut self, lit: Vec<Lit>) -> bool {
         let moved = self.involved != lit;
         if moved {
@@ -438,22 +382,24 @@ impl Rows {
     }
 
     pub(crate) fn mark_unread(&mut self) {
-        let noticed = (self.listed_unread.iter())
-            .filter(|row| row.unread > 0)
-            .map(|row| (row.program.as_str(), row.item.as_str()));
-        let involved = (self.involved.iter()).map(|lit| (lit.program.as_str(), lit.item.as_str()));
-        let unread = (noticed.chain(involved))
+        let unread = (self.lit_places())
             .filter_map(|(program, item)| self.dotted_key(program, item))
             .collect();
         *self.unread = unread;
     }
 
+    /// Where something is unread, as the centre files it and as the places the reader is involved in do.
+    pub(crate) fn lit_places(&self) -> impl Iterator<Item = (&str, &str)> {
+        let noticed = (self.listed_unread.iter())
+            .filter(|row| row.unread > 0)
+            .map(|row| (row.program.as_str(), row.item.as_str()));
+        let involved = (self.involved.iter()).map(|lit| (lit.program.as_str(), lit.item.as_str()));
+        noticed.chain(involved)
+    }
+
     fn dotted_key(&self, program: &str, item: &str) -> Option<String> {
-        let program = self.current(program);
-        match self.belongs(program, item)? {
-            Belongs::To(item) => Some(open_key(program, &item)),
-            Belongs::Nowhere => None,
-        }
+        let item = self.belongs(program, item)?;
+        Some(self.key(program, &item))
     }
 
     pub(crate) fn involved_held(
@@ -468,68 +414,40 @@ impl Rows {
             .collect()
     }
 
-    pub(crate) fn belongs(&self, program: &str, address: &str) -> Option<Belongs> {
-        if !self.itemed.contains(program) {
-            return Some(Belongs::To(address.to_owned()));
-        }
-        let told = |address: &str| self.told.get(program)?.get(address);
-        let item = told(address)?;
-        if item.is_empty() {
-            return Some(Belongs::Nowhere);
-        }
-        let named_as_its_own_item = told(item) == Some(item);
-        named_as_its_own_item.then(|| Belongs::To(item.clone()))
+    /// What its program says of an item, once it was heard: none where it says nothing.
+    pub(crate) fn said_of(&self, program: &str, item: &str) -> Option<Option<&Thing>> {
+        let id = (self.current(program).to_owned(), item.to_owned());
+        self.said.get(&id).map(Option::as_ref)
     }
 
-    pub(crate) fn addresses_to_judge(&self) -> BTreeMap<String, BTreeSet<String>> {
-        let stored = self.open.values().map(|row| (&row.program, &row.item));
-        let listed = (self.listed_unread.iter()).map(|row| (&row.program, &row.item));
-        let involved = (self.involved.iter()).map(|lit| (&lit.program, &lit.item));
-        let mut asked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (program, address) in stored.chain(listed).chain(involved) {
-            let program = self.current(program);
-            let is_judged = self.itemed.contains(program) & !address.is_empty();
-            if !is_judged {
-                continue;
-            }
-            let told = (self.told.get(program)).and_then(|told| told.get(address));
-            let of_program = asked.entry(program.to_owned()).or_default();
-            of_program.insert(address.clone());
-            if let Some(item) = told.filter(|item| !item.is_empty()) {
-                of_program.insert(item.clone());
-            }
+    /// The item an address of a program is in, as the program says it: itself where the program says
+    /// nothing of it, and none where it leads to no one thing.
+    pub(crate) fn belongs(&self, program: &str, address: &str) -> Option<String> {
+        match self.said_of(program, address).flatten() {
+            Some(thing) => (!thing.path.is_empty()).then(|| thing.path.join("/")),
+            None => Some(address.to_owned()),
         }
-        asked
     }
 
-    pub(crate) fn keep_told(&mut self, asked: &BTreeMap<String, BTreeSet<String>>) -> bool {
-        let held = |told: &BTreeMap<String, BTreeMap<String, String>>| {
-            told.values().map(|told| told.len() + 1).sum::<usize>()
-        };
-        let before = held(&self.told);
-        self.told.retain(|program, told| {
-            let Some(asked) = asked.get(program) else {
-                return false;
-            };
-            told.retain(|address, _| asked.contains(address));
-            true
-        });
-        held(&self.told) != before
+    fn is_a_thing_itself(&self, program: &str, item: &str) -> bool {
+        let said = self.said_of(program, item).flatten();
+        said.is_some_and(|thing| thing.path.join("/") == item)
     }
 
+    /// A row goes under the thing its item is in once the program says that thing is one itself, so a
+    /// program whose answers contradict each other moves none back and forth.
     pub(crate) fn folded(&self) -> Writes {
         let mut writes = Writes::default();
         let mut taken: BTreeMap<String, OpenItem> = BTreeMap::new();
         for (key, row) in &self.open {
             let program = self.current(&row.program).to_owned();
-            let item = match (row.is_an_app(), self.belongs(&program, &row.item)) {
-                (true, _) => String::new(),
-                (false, None) => continue,
-                (false, Some(Belongs::Nowhere)) => {
-                    writes.dropped.push(key.clone());
-                    continue;
-                }
-                (false, Some(Belongs::To(item))) => item,
+            let Some(item) = self.belongs(&program, &row.item) else {
+                writes.dropped.push(key.clone());
+                continue;
+            };
+            let item = match self.is_a_thing_itself(&program, &item) {
+                true => item,
+                false => row.item.clone(),
             };
             let onto = open_key(&program, &item);
             if onto == *key {
@@ -562,14 +480,8 @@ impl Rows {
     }
 
     pub(crate) fn unread_held(&self, program: &str, item: &str) -> Unread {
-        let key = self.key(program, item);
-        let held_here = |row: &&SlotUnreadItem| {
-            let program = self.current(&row.program);
-            match self.belongs(program, &row.item) {
-                Some(Belongs::To(item)) => open_key(program, &item) == key,
-                _ => false,
-            }
-        };
+        let key = Some(self.key(program, item));
+        let held_here = |row: &&SlotUnreadItem| self.dotted_key(&row.program, &row.item) == key;
         let rows = (self.listed_unread.iter())
             .filter(|row| row.unread > 0)
             .filter(held_here)
@@ -616,10 +528,8 @@ impl Rows {
         let mut place = self.next_place();
         for filed in filed.iter().filter(|filed| !filed.item.is_empty()) {
             let program = self.current(&filed.program).to_owned();
-            let item = match self.belongs(&program, &filed.item) {
-                Some(Belongs::Nowhere) => continue,
-                Some(Belongs::To(item)) => item,
-                None => filed.item.clone(),
+            let Some(item) = self.belongs(&program, &filed.item) else {
+                continue;
             };
             let key = open_key(&program, &item);
             let held = self.open.contains_key(&key) | rows.iter().any(|(at, _)| *at == key);

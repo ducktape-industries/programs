@@ -760,6 +760,12 @@ pub enum Query {
     #[ask(Reply::OutsidePicture(Open<crate::OutsidePicture>))]
     #[tool_query(description = "The bytes of the picture that an image block shows on the page a link opens, signed as outside is: as many from offset as one answer carries, so ask on from there until ends is true. file is the same in every answer while the picture is; where it differs, begin again at 0. Refused where the block shows no picture.", example = crate::examples::outside_picture)]
     OutsidePicture { block: BlockId, offset: u64 } = 44,
+    #[ask(Reply::LinkThings(::store::things::Things))]
+    #[tool_query(description = "The page each link into pages is in, as a line of a list keeps it for whoever asks, a page at a time: a page, its blocks, comments, versions and runs answer that page by its title, empty where nobody titled it. One removed, or not the asker's to read, leaves lists. Null for a number no page has; a link that names no page leads to no one thing.", example = crate::examples::link_things)]
+    LinkThings(::store::things::LinkThings) = 45,
+    #[ask(Reply::LinksListed(::store::things::Listed))]
+    #[tool_query(description = "The pages pages lists for whoever asks, a page at a time: the shared ones, the one made last first, then those of the asker's own Home. A page may hold fewer than its limit, or none, and still have next. Titles answers one place's.", example = crate::examples::links_listed)]
+    LinksListed(::store::things::LinksListed) = 46,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -801,6 +807,8 @@ pub enum Reply {
     Removed(PageRows<RemovedPage>) = 36,
     Outside(Open<Outside>) = 37,
     OutsidePicture(Open<OutsidePicture>) = 38,
+    LinkThings(::store::things::Things) = 39,
+    LinksListed(::store::things::Listed) = 40,
 }
 
 #[test]
@@ -906,7 +914,9 @@ fn query_variants_only_append() {
             "LinksFound",
             "Removed",
             "Outside",
-            "OutsidePicture"
+            "OutsidePicture",
+            "LinkThings",
+            "LinksListed"
         ]
     );
 }
@@ -954,7 +964,9 @@ fn reply_variants_only_append() {
             "LinksFound",
             "Removed",
             "Outside",
-            "OutsidePicture"
+            "OutsidePicture",
+            "LinkThings",
+            "LinksListed"
         ]
     );
 }

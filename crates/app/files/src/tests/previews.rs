@@ -1,4 +1,6 @@
 //! File previews reflect current file metadata and retain missing references.
+use store::things::Thing;
+
 use super::*;
 
 #[test]
@@ -83,4 +85,58 @@ fn a_link_preview_is_a_page_for_html_the_first_lines_of_text_and_null_where_noth
     assert_eq!(inside, text);
     assert!(previewed(&host, &["shared", "missing"], 2).is_none());
     assert!(previewed(&host, &["shared", "missing", "frame-1"], 2).is_none());
+}
+
+#[test]
+fn a_link_is_called_by_what_stands_there_and_what_stood_there_and_is_gone_leaves_lists() {
+    let host = host();
+    let people = vec![profile(1, "ada"), profile(2, "bo")];
+    host.identity(identity_contract::mock::Roster {
+        keys: [(vec![2; 32], 2)].into(),
+        ..people.into()
+    });
+    let changes = vec![
+        put(&host, "/shared/board.html", "<title>Launch board</title>"),
+        put(&host, "/shared/bare.html", "<p>hi</p>"),
+        put(&host, "/shared/plan.canvas", "{}"),
+        put(&host, "/shared/gone.md", "one"),
+        put(&host, "/shared/drafts/one.md", "one"),
+    ];
+    let written = commit(&host, ada(), None, changes).unwrap();
+    let remove = |path: &str| Change::Remove { path: path.into() };
+    let gone = vec![remove("/shared/gone.md"), remove("/shared/drafts")];
+    commit(&host, ada(), Some(written), gone).unwrap();
+    let paths: [&[&str]; 9] = [
+        &["shared", "board.html"],
+        &["shared", "bare.html"],
+        &["shared", "plan.canvas", "frame-1"],
+        &["shared"],
+        &["home", "bo"],
+        &["shared", "gone.md"],
+        &["shared", "drafts", "one.md"],
+        &["shared", "coming.md"],
+        &[],
+    ];
+    let named = |path: &[&str], title: &str| {
+        Thing::named(path.iter().map(|step| step.to_string()).collect(), title)
+    };
+    let home = named(&["home", "bo"], "Home");
+    let shared = named(&["shared"], "Shared").found();
+    let expected = [
+        Some(named(paths[0], "Launch board")),
+        Some(named(paths[1], "bare.html").found()),
+        Some(named(&["shared", "plan.canvas"], "plan.canvas").found()),
+        Some(shared.clone()),
+        Some(home.clone()),
+        Some(named(paths[5], "gone.md").leaves_lists()),
+        Some(named(paths[6], "one.md").leaves_lists()),
+        None,
+        Some(Thing::default()),
+    ];
+    let said = conformance::things::of::<Files>(&host, bo(), &paths);
+    assert_eq!(said, expected);
+    let listed = |reader| conformance::things::listed::<Files>(&host, reader, 1);
+    assert_eq!(listed(bo()), [home, shared.clone()]);
+    let nobody = MockHost::env(PROGRAM).signed(Vec::new(), None);
+    assert_eq!(listed(nobody), [shared]);
 }

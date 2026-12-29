@@ -370,3 +370,4 @@ every page.
 - **`ChangedSince`** reads the runs opened after the version and none before, whatever the page holds, since a freeze closes every open run.
 - **`Titles`** is what a reader keeping a place's pages follows: no edit under a title moves its answer.
 - **`Removed`** tells a page removed in a Personal Workspace to its owner alone, and neither the rows nor the cursor say that one was left out.
+- **`LinkThings`** (the contract `store::things`), which a sidebar asks of the lines it keeps of pages, says nothing of a number no page has, and not that it left, so a line made a moment before its page lands stands.

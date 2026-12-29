@@ -68,6 +68,7 @@ mod spine;
 mod stages;
 mod standings;
 mod state;
+mod things;
 mod told;
 pub mod tool;
 mod upgrade;

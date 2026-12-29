@@ -64,6 +64,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<Thing>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Thing>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -1672,6 +1683,25 @@
       }
     ],
     [
+      "LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Linked",
       {
         "struct": {
@@ -1727,6 +1757,21 @@
                 "text",
                 "String"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -3572,6 +3617,19 @@
       }
     ],
     [
+      "Open<Thing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Vec<Block>>",
       {
         "sequence": {
@@ -3791,6 +3849,26 @@
               1,
               "Some",
               "Open<SealsAcross>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Thing>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Thing>"
             ]
           ]
         }
@@ -4169,6 +4247,44 @@
               [
                 "items",
                 "Vec<UntakenWrite>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<(Vec<String>, Option<Open<Thing>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Thing>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Thing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Thing>>"
               ],
               [
                 "next",
@@ -4758,6 +4874,16 @@
               81,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              82,
+              "LinkThings",
+              "Query__LinkThings"
+            ],
+            [
+              83,
+              "LinksListed",
+              "Query__LinksListed"
             ]
           ]
         }
@@ -5079,12 +5205,36 @@
       }
     ],
     [
+      "Query__LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkThings"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinksFound",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "LinksFound"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksListed"
             ]
           }
         }
@@ -5661,6 +5811,16 @@
               77,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              78,
+              "LinkThings",
+              "Reply__LinkThings"
+            ],
+            [
+              79,
+              "LinksListed",
+              "Reply__LinksListed"
             ]
           ]
         }
@@ -5847,12 +6007,36 @@
       }
     ],
     [
+      "Reply__LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(Vec<String>, Option<Open<Thing>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinksFound",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<FoundLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Thing>>"
             ]
           }
         }
@@ -6981,6 +7165,33 @@
       }
     ],
     [
+      "Thing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "leaves_lists",
+                "bool"
+              ],
+              [
+                "is_found",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Told",
       {
         "struct": {
@@ -7141,6 +7352,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<Open<Thing>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Thing>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<String>)>",
       {
         "sequence": {
@@ -7275,6 +7499,19 @@
       {
         "sequence": {
           "elements": "Open<FoundLink>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Thing>>",
+      {
+        "sequence": {
+          "elements": "Open<Thing>",
           "length_range": {
             "end": 4294967295,
             "start": 0

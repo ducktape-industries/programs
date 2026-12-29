@@ -237,6 +237,12 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 crate::finding::links(ctx, reader, typed, &page)
             })?)
         }
+        Query::LinkThings(ask) => Reply::LinkThings(::store::things::answer(ctx, ask, |path| {
+            crate::things::thing(ctx, reader, path)
+        })?),
+        Query::LinksListed(ask) => Reply::LinksListed(::store::things::listing(ask, |page| {
+            crate::things::listed(ctx, reader, &page)
+        })?),
         Query::LinkPreview { path, lines } => {
             Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?)
         }

@@ -616,6 +616,7 @@ fn a_page_that_is_refused_leaves_every_link_as_it_was_heard() {
         assert_eq!(view.stage("5"), Some(Stage::UnderWay));
         let refused = link("titled", &["9"]);
         assert_eq!(view.standings.heard(&refused), Some(None));
+        assert_eq!(view.standings.said(&refused), None, "it said nothing yet");
     });
     let mut moves = node.borrow_mut();
     moves.refuses = Some("7");
@@ -626,6 +627,8 @@ fn a_page_that_is_refused_leaves_every_link_as_it_was_heard() {
     view.read(|view| {
         assert_eq!(view.stage("5"), Some(over().stage), "its page was answered");
         assert_eq!(view.stage("7"), Some(Stage::UnderWay), "as before");
+        let answered = link("titled", &["9"]);
+        assert!(view.standings.said(&answered).is_some());
     });
 }
 

@@ -25,6 +25,7 @@ pub mod said;
 pub mod standings;
 mod starting;
 mod table;
+pub mod things;
 mod walk;
 
 sentence::sentences!();

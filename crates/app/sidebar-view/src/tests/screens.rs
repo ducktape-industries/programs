@@ -4,10 +4,10 @@
 //! computer's column Resources and Tidy's line, and what waits on the reader in both.
 use store::glance::{Glance, GlanceMark};
 
-use super::glances::{answers_glances, runs, says};
+use super::glances::says;
 use super::phone::hold;
 use super::*;
-use view::methods::{HostRoute, HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
+use view::methods::{HostRoute, HostSession, Session};
 use view::testing::{Screen, export_screens};
 
 /// Each app: its program, its name, its icon and tint, and the group it is in, if any.
@@ -175,24 +175,34 @@ fn knows_who_works(cx: &TestAppContext) {
     });
 }
 
-fn answers_the_roster(cx: &TestAppContext) {
-    cx.host().handle::<Asked<Programs>>(|query| {
+/// The apps' own programs, each by code of its own: Chat, which keeps a list, and those that say
+/// something at a glance and keep none.
+fn answers_the_roster(cx: &TestAppContext) -> Network {
+    let running: Vec<programs::Entry> = (APPS.iter().zip(1u8..))
+        .map(|((program, ..), code)| programs::Entry {
+            program: (*program).into(),
+            code: BlobId::Sha256([code; 32]),
+            params: Vec::new(),
+        })
+        .collect();
+    let codes = |runs_it: &dyn Fn(&str) -> bool| -> Vec<[u8; 32]> {
+        let run = (APPS.iter().zip(1u8..)).filter(|((program, ..), _)| runs_it(program));
+        run.map(|(_, code)| [code; 32]).collect()
+    };
+    let glances = |program: &str| said().iter().any(|(one, _)| *one == program);
+    let network = Network::answering(cx, codes(&|program| program == "chat"), codes(&glances));
+    network.glances(said());
+    cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
                 height: 10,
-                programs: (APPS.iter().zip(1u8..))
-                    .map(|((program, ..), code)| programs::Entry {
-                        program: (*program).into(),
-                        code: BlobId::Sha256([code; 32]),
-                        params: Vec::new(),
-                    })
-                    .collect(),
+                programs: running.clone(),
                 views: Vec::new(),
             },
             programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
             programs::Query::Program(program) => programs::Reply::Program {
                 height: 10,
-                entry: Some(runs(program, &said())),
+                entry: running.iter().find(|one| one.program == program).cloned(),
             },
             programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
@@ -208,6 +218,7 @@ fn answers_the_roster(cx: &TestAppContext) {
             manifested
         }))
     });
+    network
 }
 
 fn team() -> TestAppContext {
@@ -229,14 +240,13 @@ fn team() -> TestAppContext {
     tree.put(Parent::Top, filed("chat/engineering", Parent::Top));
     tree.put(Parent::Top, filed("chat/QA", Parent::Top));
     shared(&cx, &tree);
-    answers_the_roster(&cx);
-    answers_glances(&cx, said());
+    let network = answers_the_roster(&cx);
+    let listed = ["engineering", "QA", "design", "모바일", "사이드바"];
+    network.lists("chat", rooms(&listed));
     knows_who_works(&cx);
     let _node = cx.host().stand::<Hierarchy>();
     let session = cx.host().stream::<HostSession>();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
     let heard = cx.host().stream::<view::methods::WatchSlotUnread>();
     let openings = openings(&cx);
     cx.open::<Sidebar>();
@@ -258,8 +268,6 @@ fn team() -> TestAppContext {
             })
             .collect(),
     });
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
     for (program, item, title) in [
         ("chat", "QA", "#QA"),
         ("chat", "engineering", "#engineering"),
@@ -316,15 +324,7 @@ fn open(state: &str) -> TestAppContext {
         cx.run_until_parked();
     }
     if state == "list" {
-        let levels = cx.host().stream::<view::methods::SlotFolderList>();
         cx.simulate_click("app-chat");
-        levels.send(chat_rooms(&[
-            "engineering",
-            "QA",
-            "design",
-            "모바일",
-            "사이드바",
-        ]));
         cx.run_until_parked();
     }
     if state == "sheet" {

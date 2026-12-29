@@ -3,8 +3,7 @@
 //! sweep over all three.
 use super::*;
 use view::methods::{
-    Haptic, HostRoute, HostSession, HostShowing, HostVisible, LinkPlace, Session, SlotFolderList,
-    Submit, Submitted,
+    Haptic, HostRoute, HostSession, HostShowing, HostVisible, LinkPlace, Session, Submit, Submitted,
 };
 use view::wire;
 
@@ -456,8 +455,7 @@ fn grouped(cx: &mut TestAppContext, new: &str) {
 #[test]
 fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes_it() {
     let Workspace { mut cx, .. } = phone();
-    network_running(&cx, &[]);
-    cx.host().answer_held::<Asked<Programs>>();
+    Network::of(&cx, &["chat"], &[]).lists("chat", rooms(&["general"]));
     grouped(&mut cx, "forge");
     for place in ["desk", "workspace", "resources"] {
         turned_to(&mut cx, place);
@@ -599,12 +597,13 @@ fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     let Workspace { mut cx, view, .. } = under_a_finger(sharing(tree));
-    let levels = cx.host().stream::<SlotFolderList>();
+    Network::of(&cx, &["chat"], &[]).lists("chat", rooms(&["general", "notes"]));
     turned_to(&mut cx, "resources");
-    assert!(levels_asked(&cx).is_empty(), "the grid reads no list");
+    assert!(
+        lists_asked(&cx, "chat").is_empty(),
+        "the grid reads no list"
+    );
     tap(&mut cx, "app-chat");
-    levels.send(chat_rooms(&["general", "notes"]));
-    cx.run_until_parked();
     (cx, view)
 }
 
@@ -624,6 +623,14 @@ fn a_program_with_a_list_shows_it_one_level_in_and_back_shows_the_grid() {
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn new_code_stays_in_the_list_a_finger_was_in() {
+    let (mut cx, _) = in_chats_list();
+    taken_over(&mut cx);
+    assert!(cx.find("app-open").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("app-forge").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -700,7 +707,8 @@ fn every_place_and_its_sheet_fit_a_finger_at_every_width() {
     let mut phone = phone();
     on_desk(&mut phone, &["notes", "general"]);
     let Workspace { mut cx, .. } = phone;
-    let _levels = cx.host().stream::<SlotFolderList>();
+    Network::of(&cx, &["chat"], &[]).lists("chat", rooms(&["general", "notes"]));
+    cx.run_until_parked();
     view::testing::sweep(&mut cx, |cx| {
         for place in ["workspace", "resources", "desk"] {
             turned_to(cx, place);

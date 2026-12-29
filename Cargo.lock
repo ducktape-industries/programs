@@ -9785,6 +9785,7 @@ name = "quickchat"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "conformance",
  "conversations",
  "describe",
  "identity-contract",
@@ -12473,6 +12474,7 @@ dependencies = [
  "attribution",
  "borsh",
  "chat",
+ "conformance",
  "conversations",
  "crosspond-trait",
  "describe",

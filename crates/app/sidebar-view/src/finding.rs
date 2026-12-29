@@ -12,6 +12,8 @@ use view::schema::{self, Part, Unanswered};
 use view::stamped::Stamped;
 use words::Fit;
 
+use crate::answering::{Answering, answering};
+
 const ROWS: usize = 20;
 
 /// What holds a finder: the sidebar a person looks in, or its notifier, which looks for the app's
@@ -29,13 +31,6 @@ pub(crate) struct Sought {
     pub(crate) text: String,
 }
 
-/// The programs that answer, each with how it is asked; short where one that may answer was not read.
-#[derive(Clone, Default, PartialEq)]
-struct Finders {
-    programs: BTreeMap<String, Part>,
-    is_short: bool,
-}
-
 /// What one program found, short where there may be more that it did not say. It is asked on while its
 /// pages bring too few, since one may bring none and still not be the last.
 #[derive(Default)]
@@ -48,7 +43,7 @@ struct Said {
 /// until something is found for the new one or all have answered.
 #[derive(Default)]
 pub(crate) struct Finder {
-    finders: Stamped<Option<Finders>>,
+    finders: Stamped<Option<Answering>>,
     sought: Sought,
     said: BTreeMap<String, Said>,
     found: SlotFound,
@@ -79,11 +74,11 @@ impl Finder {
             return;
         }
         let following = cx.keep(
-            |_: &mut V, reading| finders(reading.host()),
+            |_: &mut V, reading| answering(reading.host(), found::QUERY),
             |view: &mut V, read, cx| {
                 let held = &mut view.finder().finders;
                 let before = held.take();
-                **held = Some(read.unwrap_or_else(|_| Finders {
+                **held = Some(read.unwrap_or_else(|_| Answering {
                     is_short: true,
                     ..before.unwrap_or_default()
                 }));
@@ -117,7 +112,7 @@ impl Finder {
     ) -> Option<impl Future<Output = SlotFound> + use<>> {
         let chain = self.sought.chain.clone();
         let finders = self.finders.as_ref().filter(|_| !chain.is_empty());
-        let Finders { programs, is_short } = finders?.clone();
+        let Answering { programs, is_short } = finders?.clone();
         Some(async move {
             let asks = programs.into_iter().map(|(program, part)| {
                 let answer = answer(host.clone(), program.clone(), part, text.clone());
@@ -197,28 +192,6 @@ fn settle<V: Finds>(view: &mut V, cx: &mut Context<V>) {
         finder.found = found;
         view.moved(cx);
     }
-}
-
-async fn finders(host: Host) -> Result<Finders, Error> {
-    let (_, running, _) = host.query(programs_contract::ask::Roster).await?;
-    let read = running.into_iter().map(|entry| {
-        let host = host.clone();
-        async move {
-            let part = schema::part_in(&host, &entry.program, entry.code, found::QUERY).await;
-            (entry.program, part)
-        }
-    });
-    let mut finders = Finders::default();
-    for (program, part) in join_all(read).await {
-        match part {
-            Ok(Some(part)) => {
-                finders.programs.insert(program, part);
-            }
-            Ok(None) => {}
-            Err(_) => finders.is_short = true,
-        }
-    }
-    Ok(finders)
 }
 
 async fn answer(host: Host, program: String, part: Part, text: String) -> Said {

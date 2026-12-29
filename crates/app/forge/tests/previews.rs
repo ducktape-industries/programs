@@ -3,6 +3,7 @@
 use crate::common;
 use common::story::*;
 use common::*;
+use store::things::Thing;
 
 #[test]
 fn link_previews_label_change_check_and_missing_targets() {
@@ -45,4 +46,37 @@ fn link_previews_label_change_check_and_missing_targets() {
             (check, Some(format!("{REPO} 26607f5 · stable#testflight"))),
         ]
     );
+}
+
+#[test]
+fn a_link_into_a_change_leads_to_its_line_and_one_to_anything_else_to_its_repositorys() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Feature")).unwrap();
+    let reader = program::Env {
+        height: rig.height,
+        ..MockHost::env(forge::PROGRAM)
+    };
+    let paths: [&[&str]; 7] = [
+        &[REPO, "change", "1"],
+        &[REPO, "change", "1", "4"],
+        &[REPO, "1"],
+        &[REPO, "commit", "26607f522099476177a45a8058a93108fba5a84d"],
+        &[REPO, "change", "9999"],
+        &["nowhere"],
+        &[],
+    ];
+    let said = conformance::things::of::<forge::Forge>(&rig.sandbox.forge, reader, &paths);
+    let change = Thing::named(forge::change_path(REPO, 1), format!("{REPO} · #1 Feature"));
+    let repo = Thing::named(vec![REPO.to_owned()], REPO);
+    let expected = [
+        Some(change.clone()),
+        Some(change.clone()),
+        Some(change),
+        Some(repo),
+        None,
+        None,
+        Some(Thing::default()),
+    ];
+    assert_eq!(said, expected);
 }

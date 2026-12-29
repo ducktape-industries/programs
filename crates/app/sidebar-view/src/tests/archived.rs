@@ -1,6 +1,6 @@
 //! An archived room in the tree: its row stands, marked, as long as something under it is still alive,
 //! and goes once nothing is.
-use super::names::Started;
+use super::names::started;
 use super::*;
 
 const PAGE: &str = "@ducktape-industries/pages/7";
@@ -28,29 +28,31 @@ fn a_page_two_rooms_deep_and_a_room_that_holds_only_a_room() -> Rc<Tree> {
     tree
 }
 
-fn chat_tells_what_it_is_asked(started: &mut Started, archived: &[&str]) {
-    let mut told: Vec<String> = Vec::new();
-    loop {
-        let asked = titles_asked(&started.cx).pop();
-        let rooms = asked.map(|(_, rooms)| rooms).unwrap_or_default();
-        if told == rooms {
-            return;
-        }
-        let titled: Vec<(&str, &str)> = rooms.iter().map(|room| (&**room, &**room)).collect();
-        let is_asked = |room: &&str| rooms.iter().any(|asked| asked == room);
-        let ended: Vec<&str> = archived.iter().copied().filter(is_asked).collect();
-        started.tells(&titled, &ended);
-        told = rooms;
-    }
+/// The sidebar over a tree of Chat's rooms, of which Chat says which are archived.
+struct Started {
+    cx: TestAppContext,
+    chat: Network,
 }
 
-fn started_over(tree: &Rc<Tree>, touch: bool, archived: &[&str]) -> Started {
-    let cx = TestAppContext::new();
-    workspace_host(&cx, tree);
-    let mut started = Started::on(cx, touch);
-    started.hears_chats_notifier();
-    chat_tells_what_it_is_asked(&mut started, archived);
-    started
+impl Started {
+    fn over(tree: &Rc<Tree>, touch: bool, archived: &[&str]) -> Started {
+        let cx = TestAppContext::new();
+        workspace_host(&cx, tree);
+        let chat = Network::of(&cx, &["chat"], &[]);
+        let cx = started(cx, touch);
+        let mut started = Started { cx, chat };
+        started.archives(archived);
+        started
+    }
+
+    fn archives(&mut self, archived: &[&str]) {
+        let said = ROOMS.map(|room| match archived.contains(&room) {
+            true => thing(room, room).leaves_lists(),
+            false => thing(room, room),
+        });
+        self.chat.says("chat", said.to_vec());
+        self.cx.run_until_parked();
+    }
 }
 
 fn is_drawn(cx: &TestAppContext, room: &str) -> bool {
@@ -80,7 +82,7 @@ fn press_the_fold(cx: &mut TestAppContext, room: &str) {
 fn an_archived_room_stands_while_a_page_is_under_it_and_goes_with_the_last_one() {
     for touch in [false, true] {
         let tree = a_page_two_rooms_deep_and_a_room_that_holds_only_a_room();
-        let mut started = started_over(&tree, touch, &ALL_BUT_GENERAL);
+        let mut started = Started::over(&tree, touch, &ALL_BUT_GENERAL);
         let cx = &mut started.cx;
         assert_eq!(
             rooms_drawn(cx),
@@ -107,13 +109,13 @@ fn a_room_keeps_its_row_from_being_archived_until_what_it_holds_is_read() {
     for touch in [false, true] {
         let tree = rooms_at_the_top(&["halo"]);
         put_under(&tree, "halo", PAGE);
-        let mut started = started_over(&tree, touch, &[]);
+        let mut started = Started::over(&tree, touch, &[]);
         assert!(is_drawn(&started.cx, "halo") & !is_marked(&started.cx, "halo"));
         started.cx.host().never::<Asked<Hierarchy>>();
-        chat_tells_what_it_is_asked(&mut started, &["halo"]);
+        started.archives(&["halo"]);
         assert!(is_drawn(&started.cx, "halo"), "what it holds is not read");
         assert!(is_marked(&started.cx, "halo"));
-        chat_tells_what_it_is_asked(&mut started, &[]);
+        started.archives(&[]);
         assert!(is_drawn(&started.cx, "halo") & !is_marked(&started.cx, "halo"));
     }
 }
@@ -122,10 +124,10 @@ fn a_room_keeps_its_row_from_being_archived_until_what_it_holds_is_read() {
 fn a_sidebar_that_starts_again_draws_the_archived_rooms_it_drew_last() {
     for touch in [false, true] {
         let tree = a_page_two_rooms_deep_and_a_room_that_holds_only_a_room();
-        let first = started_over(&tree, touch, &ALL_BUT_GENERAL);
-        let again = Started::on(on_the_same_device(&first.cx, &tree), touch);
-        assert_eq!(rooms_drawn(&again.cx), ["general", "halo"]);
-        assert!(is_marked(&again.cx, "halo"), "no notifier is heard yet");
+        let first = Started::over(&tree, touch, &ALL_BUT_GENERAL);
+        let again = started(on_the_same_device(&first.cx, &tree), touch);
+        assert_eq!(rooms_drawn(&again), ["general", "halo"]);
+        assert!(is_marked(&again, "halo"), "Chat has not answered yet");
     }
 }
 
@@ -134,14 +136,14 @@ fn an_archived_room_says_so_wears_no_dot_and_is_not_put_on_desk() {
     use view::methods::WatchSlotUnread;
     let tree = rooms_at_the_top(&["general", "halo"]);
     put_under(&tree, "halo", PAGE);
-    let mut started = started_over(&tree, false, &[]);
+    let mut started = Started::over(&tree, false, &[]);
     let centre = started.cx.host().stream::<WatchSlotUnread>();
     centre.send(unread(&[("chat", "halo", 3)]));
     started.cx.run_until_parked();
     let wears_a_dot = |cx: &TestAppContext| cx.find("unread-filed-chat/halo").is_some();
     assert!(wears_a_dot(&started.cx));
 
-    chat_tells_what_it_is_asked(&mut started, &["halo"]);
+    started.archives(&["halo"]);
     let cx = &mut started.cx;
     assert!(!wears_a_dot(cx));
     let described = cx.interactivity("filed-chat/halo").aria.description.clone();
@@ -163,27 +165,20 @@ fn an_archived_room_says_so_wears_no_dot_and_is_not_put_on_desk() {
 
 #[test]
 fn an_archived_room_filed_nowhere_stands_in_resources_while_a_page_is_under_it() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let tree = Rc::new(Tree::default());
     put_under(&tree, "halo", PAGE);
     let ungrouped = ["general", "halo", "closed"].map(|room| format!("chat/{room}"));
     tree.ungrouped.borrow_mut().extend(ungrouped);
-    let mut started = started_over(&tree, false, &[]);
+    let mut started = Started::over(&tree, false, &[]);
+    started.chat.lists("chat", rooms(&["general"]));
     let cx = &mut started.cx;
     cx.host().stream::<WatchSlotRail>().send(chat_on_the_rail());
-    cx.host().stream::<WatchSlotListed>().send(chat_listed());
-    cx.host()
-        .stream::<WatchSlotFolderListed>()
-        .send(chat_listed());
     cx.run_until_parked();
     super::phone::in_resources(cx);
     super::phone::tap(cx, "app-chat");
-    let levels = cx.host().stream::<SlotFolderList>();
-    levels.send(chat_rooms(&["general"]));
-    cx.run_until_parked();
     cx.simulate_click("ungrouped-chat");
     cx.run_until_parked();
-    chat_tells_what_it_is_asked(&mut started, &["halo", "closed"]);
+    started.archives(&["halo", "closed"]);
     let cx = &mut started.cx;
     assert_eq!(rooms_drawn(cx), ["general", "halo"]);
     press_the_fold(cx, "halo");

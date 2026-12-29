@@ -74,7 +74,6 @@ use crate::panes::Panes;
 use crate::steer::Changing;
 use crate::typed::{Field, Typing};
 use crate::whom::Picking;
-use crate::words::tab_title;
 view::export_notifier!(TaskTitles);
 
 pub const PAGE: u64 = 20;
@@ -494,7 +493,9 @@ impl Tasks {
 
     fn say_where(&mut self, cx: &mut Context<Self>) {
         let title = match (self.shown(), self.open.head()) {
-            (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
+            (Some(_), Some(task)) => {
+                ::task_contract::listed_title(task.status.into(), task.id, &task.title)
+            }
             (Some(id), None) => format!("T-{id}"),
             (None, _) if self.drafted().is_some() => making::NEW.to_owned(),
             (None, _) => say!(tasks).to_owned(),

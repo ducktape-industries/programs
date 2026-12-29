@@ -248,6 +248,13 @@ read instead. In a script written without spaces every letter starts a word (the
 `의실` finds `회의실`. A direct room's name is its two people, whom identity's `Named` finds, so it is in no
 such row and `LinksFound` asks identity for it.
 
+## Rooms in a list
+
+A sidebar keeps lines of rooms and asks chat of them (the contract `store::things`, `things.rs`). Of a
+room that isn't there `LinkThings` says nothing, and not that it left, so a line made a moment before its
+room lands stands. When a room was last spoken in is conversations' fact, so chat keeps no copy of it and
+`LinksListed` asks `SpokenAt` in every answer.
+
 ## A room's texts
 
 `SetChannelMetaOver` puts what two wrote into one text with `crates/lib/both-edits`: what only one of them

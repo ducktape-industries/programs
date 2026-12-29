@@ -107,7 +107,7 @@ impl design::Carries for Sidebar {
 
     fn called(&self, row: &String) -> String {
         if let Some(item) = self.desk.rows.open.get(row) {
-            return item.shown_title();
+            return self.row_title(item);
         }
         match resources::desk_group(row) {
             Some(group) => group.to_owned(),

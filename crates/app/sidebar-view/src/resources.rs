@@ -55,9 +55,7 @@ pub(crate) enum Line {
     Naming,
     End {
         program: String,
-        folder: Option<String>,
         words: String,
-        failed: bool,
     },
     Ungrouped {
         program: String,
@@ -81,7 +79,7 @@ impl Line {
             Line::Naming => "folder-naming".to_owned(),
             Line::Refused(_) => "workspace-refused".to_owned(),
             Line::Reading(id) => id.clone(),
-            Line::End { program, .. } => format!("fold-end-{program}"),
+            Line::End { program, .. } => format!("list-end-{program}"),
             Line::Ungrouped { program, .. } => format!("ungrouped-{program}"),
             Line::Nothing { program } => format!("nothing-{program}"),
         }
@@ -92,14 +90,10 @@ impl Line {
             Line::Group { name, .. } | Line::Folder { name, .. } => name.clone(),
             Line::Filed { title, .. } => title.clone().unwrap_or_else(|| words::READING.to_owned()),
             Line::Entry { title, .. } => title.clone(),
-            Line::Held(_, words)
-            | Line::End {
-                words,
-                failed: true,
-                ..
-            } => format!("{}: {words}", design::TRY_AGAIN),
+            Line::Held(_, words) | Line::End { words, .. } => {
+                format!("{}: {words}", design::TRY_AGAIN)
+            }
             Line::Refused(refused) => format!("{}: {}", design::DISMISS, refused.says),
-            Line::End { words, .. } => words.clone(),
             Line::Head(_, label) => (*label).to_owned(),
             Line::Ungrouped { .. } => words::UNGROUPED.to_owned(),
             Line::Nothing { .. } => NOTHING.to_owned(),
@@ -326,12 +320,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             let title = Some(title.as_str());
             item(&id, icon, title, wears, depth, active, ladder, theme)
         }
-        Line::Held(_, words)
-        | Line::End {
-            words,
-            failed: true,
-            ..
-        } => indented(
+        Line::Held(_, words) | Line::End { words, .. } => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
@@ -356,8 +345,6 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 .flex_none()
                 .text_color(theme.sidebar_muted),
         ),
-        Line::End { words, .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
-            .child(whole(words, ladder, theme)),
         Line::Nothing { .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
             .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
         Line::Reading(_) => indented(design::sidebar_line(id.clone(), ladder, theme), depth)

@@ -5,7 +5,6 @@ use view::methods::{AnswerList, ListAsked, ListAsks, ListRow};
 use view::prelude::*;
 
 use super::{TaskTitles, log_refused};
-use crate::words::tab_title;
 
 const OPEN: [Status; 3] = [Status::Active, Status::Waiting, Status::Todo];
 
@@ -76,7 +75,7 @@ async fn open_tasks(host: Host, limit: u64) -> Result<Vec<ListRow>, Error> {
     open.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
     let row = |task: ::task_contract::TaskRow| ListRow {
         item: task.id.to_string(),
-        title: tab_title(task.status.into(), task.id, &task.title),
+        title: ::task_contract::listed_title(task.status, task.id, &task.title),
         ..ListRow::default()
     };
     Ok(open.into_iter().map(row).collect())

@@ -131,6 +131,11 @@ impl Program for Forge {
                     crate::link_ends::end(ctx, path)
                 })?)
             }
+            Query::LinkThings(ask) => {
+                Reply::LinkThings(::store::things::answer(ctx, ask.clone(), |path| {
+                    crate::things::thing(ctx, path)
+                })?)
+            }
             Query::Link { tail } => Reply::Link(crate::conversation::link(tail)),
             Query::LinkPreview { path, lines } => {
                 Reply::LinkPreview(crate::previews::preview(ctx, &bounds, path, *lines)?)

@@ -215,6 +215,18 @@ impl Program for Files {
                 ask,
                 |path| crate::previews::label(ctx, path),
             )?)),
+            Query::LinkThings(ask) => {
+                let starts = crate::things::starts(ctx)?;
+                let things = ::store::things::answer(ctx, ask, |path| {
+                    crate::things::thing(ctx, &starts, path)
+                })?;
+                Ok(Reply::LinkThings(things))
+            }
+            Query::LinksListed(ask) => {
+                let listed =
+                    ::store::things::listing(ask, |page| crate::things::listed(ctx, &page));
+                Ok(Reply::LinksListed(listed?))
+            }
             Query::LinkPreview { path, lines } => Ok(Reply::LinkPreview(crate::previews::preview(
                 ctx, &path, lines,
             )?)),

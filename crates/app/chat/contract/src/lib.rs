@@ -399,6 +399,12 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "For whoever searches the whole network at once: the open rooms whose name has a word that starts with text, then the reader's direct rooms with someone called so, each as its link and name. A page may hold few or none and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound) = 81,
+    #[ask(Reply::LinkThings(::store::things::Things))]
+    #[tool_query(description = "The room each link into chat is in, as a line of a list keeps it for whoever asks, a page at a time: a room and a message in it answer that room, called as link_previews calls it. An archived room leaves lists, and so does a direct room the asker is no peer of, which is not named. Null for a room there is none by.", example = examples::link_things)]
+    LinkThings(::store::things::LinkThings) = 82,
+    #[ask(Reply::LinksListed(::store::things::Listed))]
+    #[tool_query(description = "The rooms chat lists for whoever asks, a page at a time: the shared ones they sit in by id, then their direct ones, the one last spoken in first (conversations says when), an open room each. Nothing for an asker with no account. A page may hold fewer than its limit, or none, and still have next. Rooms answers every room with its head.", example = examples::links_listed)]
+    LinksListed(::store::things::LinksListed) = 83,
 }
 
 /// What the other network of a sealed direct room has told of taking what one needs.
@@ -447,6 +453,8 @@ pub enum Reply {
     SealsAcross(Option<Open<SealsAcross>>) = 75,
     Hears(PageResponse<String>) = 76,
     LinksFound(::store::found::Found) = 77,
+    LinkThings(::store::things::Things) = 78,
+    LinksListed(::store::things::Listed) = 79,
 }
 
 #[derive(

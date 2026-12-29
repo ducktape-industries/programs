@@ -44,6 +44,7 @@ mod tests_search;
 #[cfg(test)]
 mod tests_workspace;
 pub mod text;
+mod things;
 #[cfg(test)]
 mod two_writers;
 mod upgrade;

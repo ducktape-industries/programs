@@ -54,7 +54,11 @@ pub(crate) fn preview(
     }
 }
 
-fn room_title(ctx: &QueryCtx, reader: &Reader, room: &str) -> Result<Option<String>, Error> {
+pub(crate) fn room_title(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    room: &str,
+) -> Result<Option<String>, Error> {
     if !reader.may_read(ctx, room)? {
         return Ok(None);
     }

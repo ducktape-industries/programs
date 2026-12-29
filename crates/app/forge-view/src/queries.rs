@@ -92,6 +92,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::LinkPreviews(page) => page.next.as_ref(),
         Reply::LinkStandings(page) => page.next.as_ref(),
         Reply::LinkEnds(page) => page.next.as_ref(),
+        Reply::LinkThings(page) => page.next.as_ref(),
         Reply::Repos { page, .. } => page.next.as_ref(),
         Reply::OwnedRepos { page, .. } => page.next.as_ref(),
         Reply::Tree { page, .. } => page.next.as_ref(),

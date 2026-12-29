@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<Thing>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Thing>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -392,6 +403,40 @@
       }
     ],
     [
+      "LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mark",
       {
         "enum": {
@@ -676,6 +721,19 @@
       }
     ],
     [
+      "Open<Thing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Access>",
       {
         "enum": {
@@ -750,6 +808,26 @@
               1,
               "Some",
               "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Thing>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Thing>"
             ]
           ]
         }
@@ -921,6 +999,44 @@
       }
     ],
     [
+      "PageRows<(Vec<String>, Option<Open<Thing>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Thing>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Thing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Thing>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Posting",
       {
         "enum": {
@@ -1059,6 +1175,16 @@
               8,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              9,
+              "LinkThings",
+              "Query__LinkThings"
+            ],
+            [
+              10,
+              "LinksListed",
+              "Query__LinksListed"
             ]
           ]
         }
@@ -1128,6 +1254,30 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkThings"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksListed"
             ]
           }
         }
@@ -1345,6 +1495,16 @@
               8,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              9,
+              "LinkThings",
+              "Reply__LinkThings"
+            ],
+            [
+              10,
+              "LinksListed",
+              "Reply__LinksListed"
             ]
           ]
         }
@@ -1393,6 +1553,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkThings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(Vec<String>, Option<Open<Thing>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Thing>>"
             ]
           }
         }
@@ -1715,6 +1899,33 @@
       }
     ],
     [
+      "Thing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "leaves_lists",
+                "bool"
+              ],
+              [
+                "is_found",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Title",
       {
         "struct": {
@@ -1798,6 +2009,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<Open<Thing>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Thing>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<String>)>",
       {
         "sequence": {
@@ -1854,6 +2078,19 @@
       {
         "sequence": {
           "elements": "Mark",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Thing>>",
+      {
+        "sequence": {
+          "elements": "Open<Thing>",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -7,8 +7,6 @@ use view::accounts::Principal;
 use view::design;
 use view::faces::Faces;
 
-use crate::Word;
-
 const A_DAY: u64 = 86_400_000;
 
 pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
@@ -52,24 +50,6 @@ fn when(now: u64, time: u64) -> String {
         0 => clock,
         1 => say!(yesterday_clock, clock),
         _ => format!("{} {clock}", design::day(time)),
-    }
-}
-
-pub fn task_title(id: u32, title: &str) -> String {
-    format!("T-{id} · {title}")
-}
-
-pub fn tab_title(status: Word, id: u32, title: &str) -> String {
-    format!("{} {}", mark(status), task_title(id, title))
-}
-
-fn mark(status: Word) -> &'static str {
-    match status {
-        Word::Todo => "📝",
-        Word::Active => "🛠️",
-        Word::Waiting => "⏳",
-        Word::Done => "🚢",
-        Word::Cancelled => "🚫",
     }
 }
 
@@ -191,8 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_reads_as_its_number_and_title_and_its_route_is_its_number() {
-        assert_eq!(task_title(1111, "Op cards"), "T-1111 · Op cards");
+    fn a_tasks_route_is_its_number() {
         assert_eq!(route_of("1111"), Some(1111));
         assert_eq!(route_of("/1112/"), Some(1112));
         assert_eq!(route_of(""), None);
@@ -244,20 +223,5 @@ mod tests {
     fn tasks_takes_its_task_conversations() {
         let taken = view::wire::manifest::taken_type(task::PROGRAM, task::TASK);
         assert_eq!(<crate::Tasks as view::View>::TAKES, [taken.as_str()]);
-    }
-
-    #[test]
-    fn a_tab_title_leads_with_its_status() {
-        assert_eq!(
-            tab_title(Word::Active, 1111, "Op cards"),
-            "🛠️ T-1111 · Op cards"
-        );
-        assert_eq!(
-            tab_title(Word::Done, 1105, "Design boards"),
-            "🚢 T-1105 · Design boards"
-        );
-        assert_eq!(tab_title(Word::Todo, 1, "a"), "📝 T-1 · a");
-        assert_eq!(tab_title(Word::Waiting, 1, "a"), "⏳ T-1 · a");
-        assert_eq!(tab_title(Word::Cancelled, 1, "a"), "🚫 T-1 · a");
     }
 }

@@ -9,13 +9,14 @@ use hierarchy_contract::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
 use view::Task;
 use view::design::Lands;
-use view::methods::{Submit, Submitted, TitleRead};
+use view::methods::{Submit, Submitted};
 use view::prelude::*;
 use view::stamped::Stamped;
 
 use crate::carried::Holding;
 use crate::menu::Writing;
 use crate::resources::{self, Line, Picked};
+use crate::titles::Called;
 use crate::{Longer, Mode, Node, Sidebar, fits, shape};
 
 /// What a level sits under: the top, a folder or an entry of the shared hierarchy, the reader's
@@ -853,10 +854,7 @@ impl Sidebar {
         if !self.is_drawn(level, address, drawn_under) {
             return;
         }
-        let title = match self.entry_title(&program, &item) {
-            TitleRead::Unread | TitleRead::Untitled => None,
-            TitleRead::Titled(title) | TitleRead::TitledOnlyHere(title) => Some(title),
-        };
+        let title = self.entry_title(&program, &item).name();
         let inner = Holder::Entry(address.to_owned());
         let holds = self.holds(level, address);
         let unfolded = holds & self.is_open_in(holder, &inner);
@@ -883,7 +881,7 @@ impl Sidebar {
         let Some((program, item)) = resource(address) else {
             return false;
         };
-        if self.entry_title(&program, &item) == TitleRead::Untitled {
+        if self.entry_title(&program, &item) == Called::Nothing {
             return false;
         }
         if !self.has_ended(&program, &item) {

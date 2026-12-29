@@ -1,133 +1,102 @@
-//! The list of the app a finger is in: its lines, and the list it is followed in. What is followed is
-//! what `followed` is asked with: a list asked for anew (a longer one, a press on its end, a slot
-//! that lists its program again) is followed again, no other is.
-use std::collections::BTreeMap;
-
-use view::Task;
-use view::methods::{
-    FolderAsk, FolderListing, FolderPage, FolderRow, ListAsk, Listing, SlotFolderList, SlotList,
-};
+//! The list of the app a finger is in: what its program lists for the reader (`links_listed`), read
+//! from its start again as it moves and as more of it is scrolled to. Which programs keep one is read
+//! off their code while a finger holds the sidebar.
+use store::things::{self, Thing};
+use view::host::malformed;
 use view::prelude::*;
+use view::schema::{self, Unanswered, Unread};
 
+use crate::answering::answering;
 use crate::resources::Line;
+use crate::titles::worded;
 use crate::{Longer, Node, Sidebar, fits, shape};
 
-const UNLISTED: Words = crate::sentences::this_program_keeps_no_list;
-const GONE: Words = crate::sentences::its_list_went_away_it;
-
-/// A program, and the path of one of its folders or none for the top of its list.
-pub(crate) type Level = (String, Option<String>);
-
-/// The level of a program's list a phone shows on top: a level at a time (`slot.folder_list`), or
-/// the whole list flat (`slot.list`) where its notifier answers only that; its first `limit` rows,
-/// of which the `answered` first were last answered, and how it was asked for as it is followed.
+/// The list shown, if any app is entered: as many of its first things as `limit` says, of which
+/// `asked` were asked for last.
 #[derive(Default)]
-pub(crate) struct Fold {
-    pub(crate) rows: Vec<FolderRow>,
-    more: bool,
+pub(crate) struct List {
+    program: Option<String>,
     limit: u32,
-    answered: u32,
-    state: FoldState,
-    asked: Option<Asked>,
-    follow: Option<Task<()>>,
+    asked: u32,
+    pub(crate) shown: Reread<Shown>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Asked {
-    by_level: bool,
+#[derive(Clone, PartialEq)]
+pub(crate) struct Shown {
+    pub(crate) things: Vec<Thing>,
+    goes_on: bool,
     limit: u32,
 }
 
-/// `Failed` goes on as its notifier answers again; `Ended` is a list no notifier answers now, and
-/// `Refused` one the app would not follow, which a press asks for again.
-#[derive(Default)]
-enum FoldState {
-    #[default]
-    Asking,
-    Shown,
-    Failed(String),
-    Ended(String),
-    Refused(String),
-}
-
-impl Fold {
-    fn ended(&self) -> bool {
-        matches!(self.state, FoldState::Ended(_) | FoldState::Refused(_))
+impl List {
+    pub(crate) fn things(&self) -> impl Iterator<Item = (&String, &Thing)> {
+        let things = self.shown.ready().into_iter();
+        let things = things.flat_map(|shown| &shown.things);
+        (self.program.iter())
+            .flat_map(move |program| things.clone().map(move |thing| (program, thing)))
     }
 }
 
 impl Sidebar {
-    pub(crate) fn follow_lists(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn lists(&self, program: &str) -> bool {
+        self.listers.contains(program)
+    }
+
+    pub(crate) fn settle_list(&mut self, cx: &mut Context<Self>) {
+        if self.phone.held {
+            self.learn_who_lists(cx);
+        }
         let entered = self.entered_app().map(|row| row.program.clone());
-        let wanted: BTreeMap<Level, bool> = (entered.into_iter())
-            .filter_map(|program| {
-                let by_level = self.slot.by_level(&program)?;
-                Some(((program, None), by_level))
-            })
-            .collect();
-        self.followed.retain(|level, _| wanted.contains_key(level));
-        for (level, by_level) in wanted {
-            let fold = self.followed.entry(level.clone()).or_default();
-            fold.limit = fold.limit.max(fits(cx));
-            let asks = Asked {
-                by_level,
-                limit: fold.limit,
+        if self.list.program != entered {
+            *self.list = List {
+                program: entered,
+                ..List::default()
             };
-            let before = fold.asked.replace(asks);
-            if before == Some(asks) {
-                continue;
-            }
-            if before.is_some_and(|before| before.by_level != by_level) {
-                fold.rows.clear();
-            }
-            let goes_on = matches!(fold.state, FoldState::Shown) & !fold.rows.is_empty();
-            if !goes_on {
-                fold.state = FoldState::Asking;
-            }
-            fold.follow = Some(followed(level, asks, cx));
+        }
+        let wanted = self.list.limit.max(fits(cx));
+        let is_asked = self.list.program.is_none() | (self.list.asked == wanted);
+        if !is_asked {
+            self.list.limit = wanted;
+            self.read_list(cx);
         }
     }
 
-    pub(crate) fn follow_again(&mut self, level: &Level) {
-        if let Some(fold) = self.followed.get_mut(level) {
-            fold.asked = None;
-        }
-    }
-
-    pub(crate) fn follow_ended_lists_again(&mut self, cx: &mut Context<Self>) {
-        let has_ended = self.followed.values().any(Fold::ended);
-        if !has_ended {
+    fn learn_who_lists(&mut self, cx: &mut Context<Self>) {
+        if self.learning_who_lists.is_some() {
             return;
         }
-        for fold in self.followed.values_mut().filter(|fold| fold.ended()) {
-            fold.asked = None;
-        }
-        cx.notify();
+        let learning = cx.keep(
+            |_: &mut Self, reading| answering(reading.host(), things::LISTED),
+            |view, read, cx| match read {
+                Ok(read) => {
+                    let mut listers = match read.is_short {
+                        true => (*view.listers).clone(),
+                        false => Default::default(),
+                    };
+                    listers.extend(read.programs.into_keys());
+                    if *view.listers != listers {
+                        *view.listers = listers;
+                        cx.notify();
+                    }
+                }
+                Err(refused) => cx.log_refused("which programs keep a list", &refused),
+            },
+        );
+        self.learning_who_lists = Some(learning);
     }
 
-    fn listed_rows(
-        &mut self,
-        level: &Level,
-        listing: Result<FolderListing, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(fold) = self.followed.get_mut(level) else {
+    pub(crate) fn read_list(&mut self, cx: &mut Context<Self>) {
+        let Some(program) = self.list.program.clone() else {
             return;
         };
-        fold.state = match listing {
-            Ok(FolderListing::Page(page)) => {
-                (fold.rows, fold.more, fold.answered) = (page.rows, page.more, fold.limit);
-                FoldState::Shown
-            }
-            Ok(FolderListing::Failed(why)) => FoldState::Failed(why),
-            Ok(FolderListing::Unlisted) => FoldState::Ended(UNLISTED.to_owned()),
-            Ok(FolderListing::Gone) => FoldState::Ended(GONE.to_owned()),
-            Err(refusal) => FoldState::Refused(design::sentence(&refusal)),
-        };
-        if fold.ended() {
-            fold.rows.clear();
-        }
-        cx.notify();
+        let limit = self.list.limit;
+        self.list.asked = limit;
+        cx.reread(
+            self,
+            |view| &mut view.list.shown,
+            move |_, reading| listed_by(reading.host(), program, limit),
+            Self::read_list,
+        );
     }
 
     pub(crate) fn reach(&mut self, list: &Longer, asked: u32, cx: &mut Context<Self>) {
@@ -138,7 +107,10 @@ impl Sidebar {
                 let level = self.workspace.levels.get_mut(holder);
                 level.map(|level| &mut level.limit)
             }
-            Longer::Fold(level) => self.followed.get_mut(level).map(|fold| &mut fold.limit),
+            Longer::List(program) => {
+                let is_shown = self.list.program.as_ref() == Some(program);
+                is_shown.then(|| &mut self.list.limit)
+            }
         };
         if let Some(limit) = limit.filter(|limit| **limit < wanted) {
             *limit = wanted;
@@ -175,86 +147,70 @@ impl Sidebar {
         let above = lines.len();
         let program = entered.program.clone();
         self.ungrouped_lines(&program, 0, &mut lines);
-        self.level_lines(&(program.clone(), None), 0, &mut lines);
+        lines.extend(self.list_lines(&program).into_iter().map(|line| (0, line)));
         if lines.len() == above {
             lines.push((0, Line::Nothing { program }));
         }
         lines
     }
 
-    fn level_lines(&self, level: &Level, depth: usize, lines: &mut Vec<(usize, Line)>) {
-        let (program, folder) = level;
+    fn list_lines(&self, program: &str) -> Vec<Line> {
         let icon = self.icon(program);
-        let end = |words: String, failed: bool| Line::End {
-            program: program.clone(),
-            folder: folder.clone(),
-            words,
-            failed,
+        let entry = |thing: &Thing| Line::Entry {
+            program: program.to_owned(),
+            item: thing.path.join("/"),
+            title: worded(&thing.title),
+            icon: icon.clone(),
         };
-        let Some(fold) = self.followed.get(level) else {
-            lines.push((depth, end(UNLISTED.to_owned(), false)));
-            return;
-        };
-        for row in &fold.rows {
-            let (item, title) = match row {
-                FolderRow::Item(listed) => (listed.item.clone(), listed.title.clone()),
-                FolderRow::Folder { path, title, own } => {
-                    (own.clone().unwrap_or(path.clone()), title.clone())
-                }
-            };
-            let entry = Line::Entry {
-                program: program.clone(),
-                item,
-                title,
-                icon: icon.clone(),
-            };
-            lines.push((depth, entry));
-        }
-        let reads_more = fold.more & (fold.limit > fold.answered);
-        let ends_in = match &fold.state {
-            FoldState::Asking => Some(Line::Reading(format!("fold-end-{program}"))),
-            FoldState::Failed(why) | FoldState::Refused(why) => Some(end(why.clone(), true)),
-            FoldState::Ended(why) => Some(end(why.clone(), false)),
-            FoldState::Shown if reads_more => Some(Line::Reading(format!("fold-end-{program}"))),
-            FoldState::Shown if fold.more => Some(Line::More {
-                list: Longer::Fold(level.clone()),
-                asked: fold.answered,
+        let mut lines: Vec<Line> = self.list.things().map(|(_, thing)| entry(thing)).collect();
+        let shown = self.list.shown.ready();
+        let refused = self.list.shown.failed().or(self.list.shown.refused());
+        let is_all_there = shown.is_some_and(|shown| shown.limit >= self.list.limit);
+        lines.extend(match (refused, shown.filter(|_| is_all_there)) {
+            (Some(refused), _) => Some(Line::End {
+                program: program.to_owned(),
+                words: design::sentence(refused),
             }),
-            FoldState::Shown => None,
+            (None, None) => Some(Line::Reading(format!("list-end-{program}"))),
+            (None, Some(shown)) => shown.goes_on.then(|| Line::More {
+                list: Longer::List(program.to_owned()),
+                asked: shown.limit,
+            }),
+        });
+        lines
+    }
+}
+
+async fn listed_by(host: Host, program: String, limit: u32) -> Result<Shown, Error> {
+    let interface = schema::read_for(&host, &program, things::LISTED).await;
+    let interface = interface.map_err(|unread| match unread {
+        Unread::Refused(refused) => refused,
+        unread => malformed(design::unread(&program, &unread)),
+    })?;
+    let mut shown = Shown {
+        things: Vec::new(),
+        goes_on: false,
+        limit,
+    };
+    let mut after = None;
+    loop {
+        let left = u64::from(limit) - shown.things.len() as u64;
+        let query = things::listed_query(after.as_ref(), left);
+        let page = match schema::ask(&host, &program, &interface, &query).await {
+            Ok(reply) => things::listed_page(&reply),
+            Err(Unanswered::Unfit(_)) => return Ok(shown),
+            Err(unanswered) => return Err(unanswered.into()),
         };
-        lines.extend(ends_in.map(|line| (depth, line)));
-    }
-}
-
-fn followed(level: Level, asks: Asked, cx: &mut Context<Sidebar>) -> Task<()> {
-    let heard = level.clone();
-    let (program, folder) = level;
-    let limit = asks.limit;
-    match asks.by_level {
-        true => {
-            let ask = FolderAsk {
-                program,
-                folder,
-                limit,
-            };
-            cx.follow::<SlotFolderList>(ask, move |view, listing, cx| {
-                view.listed_rows(&heard, listing, cx)
-            })
+        let goes_on = |next: &Option<_>| next.is_none() | (*next != after);
+        let Some((things, next)) = page.filter(|(_, next)| goes_on(next)) else {
+            return Err(malformed(say!(what_program_lists_doesnt_read, program)));
+        };
+        shown.things.extend(things);
+        shown.goes_on = next.is_some();
+        let is_enough = shown.things.len() as u64 >= u64::from(limit);
+        if next.is_none() | is_enough {
+            return Ok(shown);
         }
-        false => cx.follow::<SlotList>(ListAsk { program, limit }, move |view, listing, cx| {
-            view.listed_rows(&heard, listing.map(flat), cx)
-        }),
-    }
-}
-
-fn flat(listing: Listing) -> FolderListing {
-    match listing {
-        Listing::Page(page) => FolderListing::Page(FolderPage {
-            rows: page.rows.into_iter().map(FolderRow::Item).collect(),
-            more: page.more,
-        }),
-        Listing::Failed(why) => FolderListing::Failed(why),
-        Listing::Unlisted => FolderListing::Unlisted,
-        Listing::Gone => FolderListing::Gone,
+        after = next;
     }
 }

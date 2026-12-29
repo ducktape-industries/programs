@@ -57,6 +57,11 @@ pub fn change_path(repo: &str, n: u64) -> Vec<String> {
         .collect()
 }
 
+/// What a change is called on a line of its own, as its view's title and the lists that hold it are.
+pub fn change_title(repo: &str, n: u64, title: &str) -> String {
+    format!("{repo} · #{n} {title}")
+}
+
 pub fn commit_link(tail: &[String]) -> Option<(String, String)> {
     let (repo, rest) = crate::repo_in(tail)?;
     let [kind, commit] = rest else {

@@ -392,6 +392,15 @@ since what it left out would read as not being there: one under a folder rests o
 the first alone. `LinksFound` answers the same hits as links with the words to show for each (`store::found`),
 for a reader who looks through every program at once: a search of everything.
 
+## In a list
+
+A sidebar keeps lines of files and asks files of them (the contract `store::things`, `things.rs`). A web
+page's `<title>` is read from its contents, so an op that needs this answer isn't refused but gets the
+file's name. What stood at a path and is gone leaves every list: nothing stands there, and a commit named the
+path or a folder above it. Of a path no commit named files says nothing, so a line made a moment before its
+file lands stands. A sealed folder keeps its line for those who can't read it too, and below one a path is
+called by its last step, whether or not anything stands there.
+
 ## Reads
 
 Reads (stat, list, read, find, grep) take the head or any snapshot it minted, and an object a newer commit let
@@ -457,14 +466,11 @@ message says what the change does (`Change::says`, which harness's file tools us
 words whoever wrote); a new folder or file may be narrowed to the writers its maker names: files-view sends
 its guard with the commit in one bulk, so the path is never there without it.
 
-Its notifier names the places Files starts from to the sidebar (`notify.lists`), and titles each path the
-sidebar asks about (`notify.titles`): a place as it lists it, an `.html` or `.htm` page by its `<title>` as
-the first 64 KiB the view reads of a file hold it, anything else by its name. A pane is titled by that name
-too (`words::called`), so a place, a folder or a file is called the same in its strip and in the sidebar, save
-an `.html` page; its whole path stands in the trail over it. The notifier also tells which asked paths have
-ended (`notify.endings`): those nothing stands at any more, so a folder that was deleted leaves the sidebar.
-It keeps those answers standing, so a page rewritten at the same path is titled anew and a commit elsewhere
-reads nothing.
+A pane is titled by the name of what it shows (`words::called`), as the program calls it to whoever keeps a
+list (`LinkThings`, "In a list"), so a place, a folder or a file is called the same in its strip and in the
+sidebar, save an `.html` page, which a list calls by its `<title>`; its whole path stands in the trail over
+it. What a pane shows of a sealed folder is told the app as far as the seal alone (`in_the_open`), so no name
+in it reaches a list.
 
 ## What a commit or a question may cost
 

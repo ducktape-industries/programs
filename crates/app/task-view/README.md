@@ -4,9 +4,9 @@ The Tasks screen: a list of the network's tasks and, beside it or in its place, 
 
 ## Its notifier
 
-The view carries a notifier that answers the sidebar's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, asked twenty tasks to a question that stands on the node (`Numbered`), so it is told again only once a block moved one of those titles. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
+The view carries a notifier for a sidebar from before it asked task itself. It answers that one's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, asked twenty tasks to a question that stands on the node (`Numbered`), so it is told again only once a block moved one of those titles. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
 
-Asked by the host (`host.items`), the view names a route's item as its task's number (`words::item_of`), the path task's conversations label names: a task, its conversation's messages and a notice about it are one sidebar row. A route that names no task names no item: the view answers an empty item, and the app files no sidebar row for it. The notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
+Asked by the host (`host.items`), the view names a route's item as its task's number (`words::item_of`), the path task's conversations label names: a task, its conversation's messages and a notice about it are one sidebar row. A route that names no task names no item: the view answers an empty item, and the app files no sidebar row for it. What that row is called, and which tasks a sidebar lists, it asks of task itself (the contract `store::things`); an older one asks which task an address is by `notify.items_of`, which the notifier answers with the same function, with no pane open.
 
 ## Making a task
 

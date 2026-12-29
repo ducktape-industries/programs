@@ -798,3 +798,10 @@ pub fn adopt() -> Op {
         limit: 100,
     }
 }
+
+pub(crate) fn link_things() -> Query {
+    Query::LinkThings(::store::things::LinkThings {
+        paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
+        page: page(),
+    })
+}

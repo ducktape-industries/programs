@@ -16,4 +16,6 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# `conformance::things`: what a list says of it, read as a sidebar reads it
+conformance = { path = "../../sdk/conformance" }
 conversations = { path = "../conversations" }

@@ -396,3 +396,16 @@ pub(crate) fn outside_picture() -> Query {
         offset: 0,
     }
 }
+
+pub(crate) fn link_things() -> Query {
+    Query::LinkThings(::store::things::LinkThings {
+        paths: vec![vec!["7".into(), "3".into()]],
+        page: PageRequest::first(20),
+    })
+}
+
+pub(crate) fn links_listed() -> Query {
+    Query::LinksListed(::store::things::LinksListed {
+        page: PageRequest::first(20),
+    })
+}

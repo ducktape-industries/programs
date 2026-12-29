@@ -648,6 +648,12 @@ pub enum Query {
     #[ask(Reply::History(PageResponse<SnapshotRow>))]
     #[tool_query(description = "The commits to read as what people and agents did here, newest first, a page at a time: without those that make, write or close a personal folder, where an account's own apps keep its settings, and those made only inside sealed folders the reader may not read. A page may hold fewer than its limit, or none, and still go on. After the upgrade that brings this query, a commit made before it is answered once the walk that upgrade starts (CarryOn goes on with it) has reached it.", example = examples::commits)]
     Commits { page: PageRequest },
+    #[ask(Reply::LinkThings(::store::things::Things))]
+    #[tool_query(description = "What stands at each link into files, as a line of a list keeps it for whoever asks, a page at a time: a file or folder by its own name, a web page by its title, the asker's home and /shared by what files calls them. Where nothing stands any more it leaves lists. What is under a sealed folder answers by the last step of its path alone, whether or not anything stands there. A page whose contents this node cannot read is called by its file's name.", example = examples::link_things)]
+    LinkThings(::store::things::LinkThings),
+    #[ask(Reply::LinksListed(::store::things::Listed))]
+    #[tool_query(description = "The folders files starts from for whoever asks: their home, for an asker with an account, then /shared.", example = examples::links_listed)]
+    LinksListed(::store::things::LinksListed),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -721,6 +727,8 @@ pub enum Reply {
     SealedTo(Vec<Option<Open<SealedTo>>>),
     LinkContents(Option<::store::contents::LinkedContents>),
     LinksFound(::store::found::Found),
+    LinkThings(::store::things::Things),
+    LinksListed(::store::things::Listed),
 }
 
 /// files as its callers speak to it.
@@ -738,6 +746,7 @@ impl Query {
                 | Query::GrepFiles { .. }
                 | Query::LinkPreview { .. }
                 | Query::PersonalContents { .. }
+                | Query::LinkThings(_)
         )
     }
 }

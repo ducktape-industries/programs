@@ -71,7 +71,7 @@ which is English whoever reads.
   its retry keeps them. The other rooms with new messages stand by name beside the open one's, as
   many as the header has room for (`ui/rooms_board.rs`, `unread`), and `+N` drops the board. Asked by
   the host (`host.items`), chat names a route's item as its room (`watch.rs`, `item_of`), so a room, its
-  messages and its threads are one sidebar row. Its notifier answers the sidebar's `notify.items_of`
+  messages and its threads are one sidebar row. Its notifier answers an older sidebar's `notify.items_of`
   with the same function, with no pane open.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree. A room's menu
@@ -442,14 +442,15 @@ reader's attribution changes, which conversations writes as each message is post
 (`crates/app/sidebar-view`, `notifier.rs`), and names the sender and the message's first line; a
 message with no readable text (a sealed one) shows the sender and why it reached the reader. The
 notifier keeps the rooms as their standing questions answer them, and the names of those its direct
-rooms are with, asked again only when that set moves, and from them answers the sidebar's `notify.lists`,
+rooms are with, asked again only when that set moves, and from them answers an older sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
 rooms (`listed.rs`, as the view holds them) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
 from the same rooms, and from `RoomsOf` for those the list leaves out: an ask is told every asked room whose
 channel row is archived, with each of its threads (`notify.ended`), again each time that set moves, so the
 sidebar lets their rows go and has them again once the room is unarchived. A room `RoomsOf` has not
-answered, or was refused, is told neither untitled nor going on: its ask waits for it. It also says where
+answered, or was refused, is told neither untitled nor going on: its ask waits for it. A newer sidebar asks chat itself
+(`LinkThings` and `LinksListed`, `crates/app/chat/README.md`). The notifier also says where
 a room this device never read begins (Read places, above), and keeps this device among its account's others, so
 that a new one reads the sealed rooms with Chat closed on the older one (Device group, above).
 

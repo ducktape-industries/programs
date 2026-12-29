@@ -19,7 +19,7 @@ use crate::apps::glyph;
 use crate::glances::ink;
 use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
-use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
+use crate::render::{Drawn, desk_gaps, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
 use crate::rows::{self, DeskRow};
 use crate::tidy::{Chat, Says};
@@ -166,9 +166,8 @@ impl Sidebar {
 
     pub(crate) fn entered_app(&self) -> Option<&SlotRow> {
         let mut apps = (self.slot.offered()).filter(|row| self.phone.entered(&row.program));
-        apps.next().filter(|row| {
-            (self.phone.place == Place::Resources) & self.slot.by_level(&row.program).is_some()
-        })
+        apps.next()
+            .filter(|row| (self.phone.place == Place::Resources) & self.lists(&row.program))
     }
 
     pub(crate) fn draws_the_list(&self) -> bool {
@@ -333,7 +332,7 @@ impl Sidebar {
             return self.place("phone-desk", column.child(says), theme, cx);
         }
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
-        let menus = desk_menus(&lines);
+        let menus = self.desk_menus(&lines);
         let at = self.active_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
         let carried = self.carried_of(&ids);
@@ -388,6 +387,7 @@ impl Sidebar {
                     let shown = Rc::new(DeskRow {
                         key: (*key).clone(),
                         item: (*row).clone(),
+                        title: self.row_title(row),
                         address: self.item_link(row),
                         drawn: self.drawn(&row.program),
                         beside: Some(of),
@@ -553,11 +553,11 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let DeskRow { key, item, .. } = shown;
         let unread = shown.wears.unread;
-        let title = design::row_title(item.shown_title(), ladder, theme)
+        let title = design::row_title(shown.title.clone(), ladder, theme)
             .when(unread, |title| title.font_weight(theme.strong));
         let of = shown.beside.clone().unwrap_or_default();
         let program = match item.is_an_app() {
-            true => item.shown_title(),
+            true => shown.title.clone(),
             false => of.clone(),
         };
         let tile = tile(&shown.drawn, &program, theme, ladder);

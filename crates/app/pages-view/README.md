@@ -481,9 +481,10 @@ the reader may bring back (`Removed`), twenty at a time. What was on the screen 
 page was asked for, the side or another page, stays there until that page is read; one opened by its
 address with nothing on the screen yet stands as shapes of a title and its lines, under its title
 where that is known.
-The sidebar notifier reads the first pages of a place, as many as the widest list open shows, and
-the title of each page asked for; one the reader does not have, deleted or kept by another, it tells
-ended (`notify.endings`), so it leaves the sidebar. A `[[` menu lists the newest pages of the
+The sidebar asks pages itself what it lists and what a page is called (`LinksListed` and `LinkThings`,
+`crates/app/pages/README.md`). For one from before that, the notifier reads the first pages of a place,
+as many as the widest list open shows, and the title of each page asked for; one the reader does not
+have, deleted or kept by another, it tells ended (`notify.endings`), so it leaves that sidebar. A `[[` menu lists the newest pages of the
 places, then the ones `Search` finds by title, and an `@` menu the people identity finds by name;
 every other name drawn is asked of identity for the accounts drawn alone. Of the open page the view
 keeps its row (`Page`), which says that it moved, that it was deleted or that this account may no

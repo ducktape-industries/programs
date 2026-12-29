@@ -190,6 +190,14 @@ impl Program for Task {
                     crate::search::links(ctx, typed, &page)
                 })?)
             }
+            Query::LinkThings(ask) => {
+                Reply::LinkThings(::store::things::answer(ctx, ask, |path| {
+                    crate::things::thing(ctx, path)
+                })?)
+            }
+            Query::LinksListed(ask) => Reply::LinksListed(::store::things::listing(ask, |page| {
+                crate::things::listed(ctx, &page)
+            })?),
         };
         crate::kept::reply_shown(ctx, reply)
     }

@@ -397,6 +397,10 @@ Every write to a task (an op or a heard event) posts a notice at `task/<n>` (mes
 
 `LinksFound { text, page }` (the contract `store::found`) answers the tasks whose number or title alone holds every word of the text, as `2012 · Desk design` with the status beside, from rows of its own (`tw/`), since a task whose NOW mentions a thing is not called that; `#2012`, `T-2012` and the word task before the number read as the number, and until the titles of the tasks from before those rows are read (`titles-whole`) it is refused.
 
+## In a list
+
+A sidebar keeps lines of tasks and asks task of them (the contract `store::things`). A task is called there as its pane's tab calls it (`listed_title` in the contract, which task-view names its tabs by). Of a number no task has `LinkThings` says nothing, and not that it left, so a line made a moment before its task lands stands.
+
 ## How its lists are read
 
 `Finished` ends at the page that meets an older task than `since`, so a reader of one day reads that day. `LinkProgress` says of a finished task that its end is worth seeing for fifteen minutes. `Search` needs no other program: it reads the list of the longest word, or of each word the last one begins, newest first, and a page ends once its fuel is spent, so it may hold few or none and still have `next`. `LinkGlances` answers the empty path with how many tasks wait on the reader, as `AwaitedBy` lists them, marked due and without those kept from them.

@@ -159,6 +159,14 @@ impl Program for Pages {
                     crate::search::links(ctx, typed, &list)
                 })?)
             }
+            Query::LinkThings(ask) => {
+                Reply::LinkThings(::store::things::answer(ctx, ask, |path| {
+                    crate::things::thing(ctx, path)
+                })?)
+            }
+            Query::LinksListed(ask) => Reply::LinksListed(::store::things::listing(ask, |list| {
+                crate::things::listed(ctx, &list)
+            })?),
             Query::PlaceOf { kind, id } => {
                 Reply::Place(crate::discussed::place_of(ctx, &kind, &id)?)
             }

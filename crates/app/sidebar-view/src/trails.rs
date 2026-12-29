@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 
 use hierarchy_contract::Step;
 use view::Each;
-use view::methods::{SlotTrails, TitleRead, Trail};
+use view::methods::{SlotTrails, Trail};
 use view::prelude::*;
 
 use crate::Sidebar;
 use crate::model::names_an_app;
+use crate::titles::Called;
 use crate::workspace::{address, resource};
 
 /// What each address sits within, or none while Ungrouped.
@@ -62,7 +63,7 @@ impl Sidebar {
         let within = self.trails.heard().get(&at);
         let steps = within.and_then(Option::as_deref).unwrap_or_default();
         let is_read = |step: &Step| match step_in_a_program(step) {
-            Some((program, item)) => self.entry_title(&program, &item) != TitleRead::Unread,
+            Some((program, item)) => self.entry_title(&program, &item) != Called::Unread,
             None => true,
         };
         if !steps.iter().all(is_read) {
@@ -91,10 +92,7 @@ impl Sidebar {
             return Some(name.clone());
         }
         let (program, item) = step_in_a_program(step)?;
-        match self.entry_title(&program, &item) {
-            TitleRead::Titled(title) | TitleRead::TitledOnlyHere(title) => Some(title),
-            TitleRead::Unread | TitleRead::Untitled => None,
-        }
+        self.entry_title(&program, &item).name()
     }
 
     /// The entries the trails read name, so their programs title them.

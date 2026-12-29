@@ -28,6 +28,8 @@ mod sight;
 mod state;
 #[cfg(test)]
 mod tests;
+mod things;
+mod title;
 mod tour;
 mod tree;
 mod upgrade;

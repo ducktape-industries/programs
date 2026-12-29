@@ -4,6 +4,7 @@ use ::program::implements::Called;
 use ::program::{Env, Error, MockHost, Origin, Program, ProgramId};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use identity_contract::{Category, Kind, Profile, Standing};
+use store::things::Thing;
 
 use crate::*;
 
@@ -625,6 +626,8 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         Reply::Discussable(access) => access.is_some(),
         Reply::MayPost(may) => may,
         Reply::LinkPreviews(page) => page.items.iter().any(|(_, title)| title.is_some()),
+        Reply::LinkThings(things) => things.items.iter().any(|(_, thing)| thing.is_some()),
+        Reply::LinksListed(listed) => !listed.items.is_empty(),
     };
     let queries = || {
         let mut queries = vec![
@@ -668,4 +671,45 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         assert!(told, "a program told of no quickchat takes it for anyone's");
     }
     assert!(!shows(asked(an_agents_runner(), title)));
+}
+
+fn told_as(account: u64) -> Env {
+    env().signed(format!("key-{account}").into_bytes(), None)
+}
+
+#[test]
+fn a_link_into_a_quickchat_leads_to_its_line_for_its_two_peers_alone_as_their_lists_do() {
+    let host = MockHost::default();
+    let keys =
+        [ORTHORY, EDDY, TECH].map(|account| (format!("key-{account}").into_bytes(), account));
+    host.identity(Roster {
+        keys: keys.into(),
+        ..Roster::from(profiles())
+    });
+    open(&host, ORTHORY, TECH);
+    open(&host, EDDY, TECH);
+    retitle(&host, TECH, 1, "Release build").unwrap();
+    let line = |id: &str, title: &str| Thing::named(vec![id.into()], title);
+    let (first, second) = (line("1", "Release build"), line("2", UNTITLED));
+    let said = |account| {
+        let paths: [&[&str]; 4] = [&["1", "12"], &["2"], &["9"], &["mine"]];
+        conformance::things::of::<Quickchat>(&host, told_as(account), &paths)
+    };
+    let not_theirs = |id| Some(line(id, "").leaves_lists());
+    let nowhere = Some(Thing::default());
+    assert_eq!(
+        said(ORTHORY),
+        [Some(first.clone()), not_theirs("2"), None, nowhere.clone()]
+    );
+    assert_eq!(
+        said(EDDY),
+        [not_theirs("1"), Some(second.clone()), None, nowhere]
+    );
+    for limit in [1, 20] {
+        let listed =
+            |account| conformance::things::listed::<Quickchat>(&host, told_as(account), limit);
+        assert_eq!(listed(TECH), [second.clone(), first.clone()]);
+        assert_eq!(listed(EDDY), std::slice::from_ref(&second));
+        assert_eq!(listed(99), []);
+    }
 }

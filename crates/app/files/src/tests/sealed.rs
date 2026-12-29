@@ -962,3 +962,31 @@ fn a_lost_folder_stays_whole_beside_the_one_a_writer_starts_for_its_readers() {
     folder.run(1, &key, start(group, THIRD)).unwrap();
     assert_eq!(started(&folder), Reply::FolderBeside(Some(THIRD.into())));
 }
+
+#[test]
+fn a_sealed_folder_and_what_lies_below_one_are_called_by_their_last_step_whoever_asks() {
+    let (mut folder, ada, _, _) = joined();
+    let file = folder.sealed_put(1, ID, Some("00"));
+    folder
+        .run(1, &ada.key.clone(), write(1, vec![file]))
+        .unwrap();
+    let nothing = ID.replace('0', "f");
+    let paths: [&[&str]; 3] = [
+        &["shared", "company"],
+        &["shared", "company", ID],
+        &["shared", "company", &nothing],
+    ];
+    let named = |path: &[&str]| {
+        let title = path.last().copied().unwrap_or_default();
+        ::store::things::Thing::named(path.iter().map(|step| step.to_string()).collect(), title)
+    };
+    let said =
+        |key: Option<&[u8]>| conformance::things::of::<Files>(&folder.host, env_of(key), &paths);
+    let below = [named(paths[1]), named(paths[2])].map(Some);
+    let seen_by_a_reader = said(Some(&ada.key));
+    assert_eq!(seen_by_a_reader[0], Some(named(paths[0]).found()));
+    assert_eq!(seen_by_a_reader[1..], below);
+    let seen_by_a_stranger = said(None);
+    assert_eq!(seen_by_a_stranger[0], Some(named(paths[0])));
+    assert_eq!(seen_by_a_stranger[1..], below);
+}

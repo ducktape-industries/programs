@@ -1,9 +1,9 @@
 //! What each program says of its own duck:// links a view shows: their labels (`store::labels`), how
-//! the things they name stand (`store::standings`), how far along they are (`store::progress`) and
-//! what they say at a glance (`store::glance`). A program labels its things; its view names itself and
-//! the screens it offers (`screens`), so a link to the app or to one of those reads by that name, and no
-//! program is asked for it. What nothing names reads as where it leads, which is this file's own and
-//! never a label.
+//! the things they name stand (`store::standings`), how far along they are (`store::progress`), what
+//! they say at a glance (`store::glance`) and which thing each belongs to (`store::things`). A program
+//! labels its things; its view names itself and the screens it offers (`screens`), so a link to the app
+//! or to one of those reads by that name, and no program is asked for it. What nothing names reads as
+//! where it leads, which is this file's own and never a label.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -29,6 +29,8 @@ pub type Standings = Links<Stands>;
 pub type Progresses = Links<Goes>;
 
 pub type Glances = Links<Says>;
+
+pub type Things = Links<Belongs>;
 
 /// One question every program answers of its own links, a page at a time.
 pub trait Question: 'static {
@@ -79,6 +81,15 @@ impl Question for Says {
     const QUERY: &'static str = ::store::glance::QUERY;
 }
 
+/// The thing a link belongs to, as a line of a list shows it to the reader: `link_things`.
+pub enum Belongs {}
+
+impl Question for Belongs {
+    type Answer = ::store::things::Thing;
+
+    const QUERY: &'static str = ::store::things::QUERY;
+}
+
 /// What a view does once some of its links read otherwise, which it is told.
 pub type Then<V> = fn(&mut V, Vec<String>, &mut Context<V>);
 
@@ -90,6 +101,13 @@ enum Read<T> {
     Refused,
     /// What refused it stands for nothing: its interface was not fetched, or a write outran its cursor. It is asked again at the program's next block.
     Unstood,
+}
+
+/// What a program was heard to say of a path: nothing of it, too, or that it only refused so far.
+#[derive(Clone, PartialEq)]
+enum Heard<T> {
+    Said(Option<T>),
+    Refused,
 }
 
 /// The links asked of one program, by the path each leads to there.
@@ -158,8 +176,7 @@ impl<T> Round<T> {
 
 struct Source<T> {
     asked: Asked,
-    /// What the program said of each path it was heard of, nothing too.
-    heard: BTreeMap<Path, Option<T>>,
+    heard: BTreeMap<Path, Heard<T>>,
     asks: Asks,
     interface: Option<Known>,
     offered: Option<Offered>,
@@ -211,8 +228,8 @@ impl<T: Clone + PartialEq> Source<T> {
             for path in page.paths.iter() {
                 let before = self.heard.get(path);
                 let now = match &mut answers {
-                    Some(answers) => answers.remove(path),
-                    None => before.cloned().flatten(),
+                    Some(answers) => Heard::Said(answers.remove(path)),
+                    None => before.cloned().unwrap_or(Heard::Refused),
                 };
                 if before != Some(&now) {
                     self.heard.insert(path.clone(), now);
@@ -428,17 +445,36 @@ fn unsaid<'a>(path: &'a [String], title: &str) -> &'a [String] {
 
 impl<Q: Question> Links<Q> {
     pub fn answer(&self, link: &str) -> Option<&Q::Answer> {
-        self.heard(link).flatten()
+        self.said(link).flatten()
     }
 
+    /// What its program said of `link`, nothing too. None while no question about it was answered.
+    pub fn said(&self, link: &str) -> Option<Option<&Q::Answer>> {
+        match self.of_link(link)? {
+            Heard::Said(answer) => Some(answer),
+            Heard::Refused => None,
+        }
+    }
+
+    /// `said`, with nothing said too where its program only refused so far.
     pub fn heard(&self, link: &str) -> Option<Option<&Q::Answer>> {
+        match self.of_link(link)? {
+            Heard::Said(answer) => Some(answer),
+            Heard::Refused => Some(None),
+        }
+    }
+
+    fn of_link(&self, link: &str) -> Option<Heard<&Q::Answer>> {
         let on_chain = self.chain.parse::<ducklink::ChainId>().ok()?;
         let link = ducklink::Link::parse(link).ok();
         let Some(link) = link.filter(|link| link.chain == on_chain) else {
-            return Some(None);
+            return Some(Heard::Said(None));
         };
         let heard = self.sources.get(&link.program)?.heard.get(&link.tail)?;
-        Some(heard.as_ref())
+        Some(match heard {
+            Heard::Said(answer) => Heard::Said(answer.as_ref()),
+            Heard::Refused => Heard::Refused,
+        })
     }
 
     /// Whether an answer about `link` is still to come: its program is asked and not heard, or no

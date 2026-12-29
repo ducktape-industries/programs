@@ -26,7 +26,7 @@ impl Sidebar {
         let mut acts = Vec::new();
         if self.desk_ready() {
             for (key, row) in self.desk.rows.shown() {
-                let title = row.shown_title();
+                let title = self.row_title(row);
                 let star = match row.favourite {
                     true => act(UNSTAR, key, &title, &words::UNSTAR),
                     false => act(STAR, key, &title, &words::STAR),
@@ -50,7 +50,7 @@ impl Sidebar {
         let Some(row) = self.desk.rows.open.get(key).cloned() else {
             return running.refused(GONE.to_owned());
         };
-        let title = row.shown_title();
+        let title = self.row_title(&row);
         match does {
             STAR | UNSTAR => {
                 let starred = does == STAR;

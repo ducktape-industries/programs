@@ -26,6 +26,7 @@ mod tests;
 mod tests_kept;
 #[cfg(test)]
 mod tests_linking;
+mod things;
 mod upgrade;
 mod waits;
 

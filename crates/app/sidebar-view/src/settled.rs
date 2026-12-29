@@ -16,7 +16,7 @@ pub(crate) enum Step {
     Trails,
     Ungrouped,
     ReadPlaces,
-    Titles,
+    Things,
     Labels,
     Known,
     Stood,
@@ -68,17 +68,15 @@ impl Sidebar {
         let windows = self.slot.windows.stamp();
         let [levels, moved] = self.workspace.stamps();
         let trails = self.trails.stamp();
-        let titles = self.entry_titles.stamp();
-        let titled = self.slot.titled.stamp();
-        let names = [
-            titles,
-            self.untitled.stamp(),
-            self.known.stamp(),
-            self.labels.moved(),
-        ];
-        let followed = self.followed.stamp();
+        let said = self.desk.rows.said.stamp();
+        let written = self.written.stamp();
+        let known = self.known.stamp();
+        let asked = [self.things.moved(), self.labels.moved()];
+        let names = [&asked[..], &[said, written, known]].concat();
+        let unread = self.desk.rows.unread.stamp();
+        let list = self.list.stamp();
         let stamps = match step {
-            Step::Judging => vec![open, self.desk.rows.unread.stamp()],
+            Step::Judging => vec![open, unread, said],
             Step::Lists | Step::Workspace => {
                 let folds = [
                     self.opened.stamp(),
@@ -86,27 +84,28 @@ impl Sidebar {
                     self.unfolded.stamp(),
                 ];
                 let own = match step {
-                    Step::Lists => vec![followed],
-                    _ => vec![levels, moved, self.ended.stamp()],
+                    Step::Lists => vec![list, self.listers.stamp()],
+                    _ => vec![levels, moved, said, known],
                 };
                 (folds.into_iter().chain(self.slot.offers()).chain(own)).collect()
             }
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
-            Step::Titles => vec![open, levels, trails, titled],
-            Step::Labels => [&names[..], &[levels, trails, titled]].concat(),
-            Step::Known => [&names[..], &[levels, self.ended.stamp()]].concat(),
+            Step::Things => vec![open, unread, said, levels, trails],
+            Step::Labels => [&names[..], &[levels, trails]].concat(),
+            Step::Known => [&names[..], &[levels]].concat(),
             Step::Stood => vec![open, trails, self.desk.rows.folded_groups.len() as u64],
             Step::Findable => {
                 let asked = [self.finder.stamp(), u64::from(self.slot.asks_finders)];
-                let listed = [open, followed, levels, self.only_here.stamp()];
+                let listed = [open, list, levels];
                 [&names[..], &listed, &asked].concat()
             }
             Step::Strips => {
                 let rail = self.slot.rail.stamp();
                 [&names[..], &[open, windows, trails, rail]].concat()
             }
-            Step::Ungrouped | Step::Acts => vec![open],
+            Step::Ungrouped => vec![open],
+            Step::Acts => vec![open, said, written],
         };
         let desk_ready = matches!(step, Step::Judging | Step::Acts) & self.desk_ready();
         let desk_is_all_there = matches!(step, Step::Stood) & self.desk_is_all_there();

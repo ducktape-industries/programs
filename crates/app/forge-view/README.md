@@ -316,7 +316,8 @@ a change that way (`navigate::item_of`), so a change's pane and its notices are 
 Any other route it names by its repository, so the branches and files a reader passes through are
 one row too. A route that names no more than the item on screen (`Forge::stands_in`), as a row
 pressed again does, leaves the reader on the tab, branch or file they are at.
-Its notifier answers the sidebar's `notify.items_of` with the same function, with no pane open, and
+The program answers the sidebar the same of a link (`LinkThings`, `crates/app/forge/README.md`), and the
+view's notifier an older sidebar's `notify.items_of`, by the same function with no pane open. The view
 posts no notice: forge reports each review it asks to the notifications role and words it
 (`crates/app/forge/src/told.rs`), and sidebar's notifier raises it.
 

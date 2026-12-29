@@ -4,11 +4,9 @@ use std::cell::RefCell;
 
 use conversations::{Conversations, Query, Reply};
 use view::host::Error;
-use view::methods::{
-    HostSession, ListRow, Session, SlotListed, SlotTitles, StoreChanges, Titles, WatchSlotTitled,
-    WatchSlotWindows,
-};
+use view::methods::{HostSession, Session, StoreChanges, WatchSlotWindows};
 
+use super::network::{Network, thing};
 use super::phone::tap;
 use super::*;
 
@@ -145,21 +143,9 @@ fn a_first_room_goes_by_the_title_its_program_told_before_desk_began() {
     let seats = seated_in(&["founders"]);
     network_over(&cx, tree, &seats);
     cx.host().never::<Asked<Conversations>>();
-    let titled = cx.host().stream::<WatchSlotTitled>();
-    let titles = cx.host().stream::<SlotTitles>();
+    let chat = Network::of(&cx, &["chat"], &[]);
+    chat.says("chat", vec![thing("founders", "#first-people")]);
     let mut first = Opened::on(cx, false);
-    titled.send(SlotListed {
-        programs: vec!["chat".into()],
-    });
-    first.cx.run_until_parked();
-    titles.send(Titles {
-        rows: vec![ListRow {
-            item: "founders".into(),
-            title: "#first-people".into(),
-            ..ListRow::default()
-        }],
-    });
-    first.cx.run_until_parked();
     assert_eq!(first.stands(&["founders"]), [false]);
     for _ in 0..2 {
         answers_seats(&first.cx, &seats);

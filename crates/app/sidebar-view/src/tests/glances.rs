@@ -65,7 +65,7 @@ pub(super) fn says(words: &str, mark: GlanceMark, who: &[u64]) -> Glance {
     }
 }
 
-pub(super) fn runs(program: String, said: &[(&'static str, Glance)]) -> programs::Entry {
+fn runs(program: String, said: &[(&'static str, Glance)]) -> programs::Entry {
     let code = match said.iter().any(|(one, _)| *one == program) {
         true => SAYS,
         false => QUIET,
@@ -78,7 +78,7 @@ pub(super) fn runs(program: String, said: &[(&'static str, Glance)]) -> programs
 }
 
 /// Every program's code is read by its schema, and those of `said` answer with it.
-pub(super) fn answers_glances(cx: &TestAppContext, said: Vec<(&'static str, Glance)>) {
+fn answers_glances(cx: &TestAppContext, said: Vec<(&'static str, Glance)>) {
     cx.host().handle::<BlobSection>(|ask| {
         let interface = match ask.id.contains(&abi::hex(&SAYS)) {
             true => program::schema::interface::<Says>(),
@@ -166,8 +166,10 @@ fn times(cx: &TestAppContext, text: &str) -> usize {
 #[test]
 fn an_app_opened_from_resources_stands_on_top_with_what_it_says_and_nowhere_below() {
     let Workspace { mut cx, .. } = phone();
-    let _levels = cx.host().stream::<view::methods::SlotFolderList>();
-    told(&cx, &waits_on_you());
+    let chat = Network::of(&cx, &["chat"], &[]);
+    chat.lists("chat", rooms(&["general"]));
+    chat.glances(waits_on_you().to_vec());
+    cx.run_until_parked();
     turned_to(&mut cx, "resources");
     assert!(cx.find("apps-recent").is_none(), "nothing was opened yet");
     assert_eq!(apps_in(&cx, "apps"), ["chat", "forge"]);

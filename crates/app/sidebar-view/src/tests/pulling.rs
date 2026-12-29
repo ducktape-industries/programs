@@ -195,6 +195,7 @@ fn a_place_turned_to_while_another_is_pulled_stands() {
 #[test]
 fn a_programs_list_and_a_host_that_pulls_nothing_down_hear_no_pull() {
     let Workspace { mut cx, .. } = phone();
+    Network::of(&cx, &["chat"], &[]).lists("chat", rooms(&["general"]));
     turned_to(&mut cx, "resources");
     tap(&mut cx, "app-chat");
     assert!(cx.find("phone-list").is_some());

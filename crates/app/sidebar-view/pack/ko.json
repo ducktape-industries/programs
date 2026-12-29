@@ -171,10 +171,6 @@
     "Item",
     "항목"
   ],
-  "its_list_went_away_it": [
-    "Its list went away. It comes back when its program does.",
-    "목록이 사라졌습니다. 프로그램이 돌아오면 목록도 돌아옵니다."
-  ],
   "keep_it_in_personal_workspace": [
     "Keep it in Personal Workspace",
     "개인 작업 공간에 두기"
@@ -471,10 +467,6 @@
     "This network has no open #qa channel.",
     "이 네트워크에 열린 #qa 채널이 없습니다."
   ],
-  "this_program_keeps_no_list": [
-    "This program keeps no list now.",
-    "현재 이 프로그램에 목록이 없습니다."
-  ],
   "tidied_by_agent": [
     "Tidied by {agent}",
     "{agent, particle, 이/가} 정리함"
@@ -539,6 +531,10 @@
     "Unstarred {title}",
     "{title}에서 별표를 뗐습니다"
   ],
+  "untitled": [
+    "Untitled",
+    "제목 없음"
+  ],
   "what_goes_here": [
     "What goes here",
     "이곳의 용도"
@@ -554,6 +550,10 @@
   "what_it_is": [
     "What you opened and what was pushed to you.",
     "열어 봤거나 알림을 받은 항목을 모아 보여 줍니다."
+  ],
+  "what_program_lists_doesnt_read": [
+    "What {program} lists doesn’t read.",
+    "{program} 목록을 읽지 못했습니다."
   ],
   "what_this_network_says_of": [
     "What this network says of where reports go names no conversation on it.",

@@ -235,7 +235,7 @@ impl Sidebar {
         if self.apps.puts_on_desk {
             return self.turn_on_desk(program, cx);
         }
-        let shows_its_list = self.phone.held & self.slot.by_level(program).is_some();
+        let shows_its_list = self.phone.held & self.lists(program);
         match shows_its_list {
             true => {
                 self.opened_from_resources(program, cx);

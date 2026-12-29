@@ -62,6 +62,17 @@ pub(crate) fn to(
     )
 }
 
+pub(crate) fn shared(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<ChannelId>, Error> {
+    let everyone: Option<Principal> = None;
+    if NOTED.whole(ctx)? {
+        return Ok(SHOWN.range_of(ctx, &everyone, page)?.map(|(_, id)| id));
+    }
+    let listing = page.listing(ctx, SHOWN.key(&everyone))?;
+    let every = CHANNELS.all(ctx)?.into_iter();
+    let open = every.filter(|(id, channel)| !is_direct(id) & !channel.archived);
+    Ok(listing.reply(open.map(|(id, _)| (SHOWN.key(&(everyone.clone(), id.clone())), id))))
+}
+
 pub(crate) fn directs(
     ctx: &QueryCtx,
     reader: &Principal,

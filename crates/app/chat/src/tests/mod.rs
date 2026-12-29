@@ -24,6 +24,7 @@ mod origin;
 mod readers;
 mod room_names;
 mod rooms;
+mod things;
 mod two_writers;
 mod wired;
 mod workspace;

@@ -260,7 +260,7 @@ impl Sidebar {
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let at = self.active_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
-        let menus = desk_menus(&lines);
+        let menus = self.desk_menus(&lines);
         let list = self.list(DESK, words::DESK, ids.clone(), spots, menus, at, cx);
         let mut drawn = design::CarriedRows::new(self, ids.clone(), theme.sidebar, theme);
         for (index, line) in lines.iter().enumerate() {
@@ -290,6 +290,7 @@ impl Sidebar {
                     let shown = DeskRow {
                         key: (*key).clone(),
                         item: (*row).clone(),
+                        title: self.row_title(row),
                         address: self.item_link(row),
                         drawn: self.drawn(&row.program),
                         described: self.described(row, folder.as_deref()),
@@ -682,9 +683,9 @@ impl Sidebar {
                 let caption = design::POINTER.caption;
                 let bar = placeholder::line(caption, relative(0.7), theme.surface_raised);
                 let bar = placeholder::region("caption", words::READING, bar);
-                (item.shown_title(), Some(bar), None)
+                (self.row_title(item), Some(bar), None)
             }
-            Shown::Unread => (item.shown_title(), None, None),
+            Shown::Unread => (self.row_title(item), None, None),
             Shown::Read(preview) => {
                 let caption = (!preview.caption.is_empty()).then(|| {
                     div()
@@ -904,16 +905,18 @@ pub(crate) fn desk_gaps(lines: &[DeskLine]) -> Vec<bool> {
     )
 }
 
-pub(crate) fn desk_menus(lines: &[DeskLine]) -> Menus {
-    (lines.iter())
-        .map(|line| {
-            let target = match line {
-                DeskLine::Head(head) => target_of(head)?,
-                DeskLine::Row { row, .. } => Target::Row(row.picked()),
-            };
-            Some((line.id(), target))
-        })
-        .collect()
+impl Sidebar {
+    pub(crate) fn desk_menus(&self, lines: &[DeskLine]) -> Menus {
+        (lines.iter())
+            .map(|line| {
+                let target = match line {
+                    DeskLine::Head(head) => target_of(head)?,
+                    DeskLine::Row { row, .. } => Target::Row(self.picked_row(row)),
+                };
+                Some((line.id(), target))
+            })
+            .collect()
+    }
 }
 
 pub(crate) fn head_shown(head: &Line, stands: Stands) -> resources::Shown {

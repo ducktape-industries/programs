@@ -1106,7 +1106,7 @@ pub(crate) fn listed_page(ctx: &QueryCtx, id: PageId) -> Result<Option<Listed>, 
     Ok(Some(Listed { page, title }))
 }
 
-fn title_of(ctx: &QueryCtx, page: PageId) -> Result<String, Error> {
+pub(crate) fn title_of(ctx: &QueryCtx, page: PageId) -> Result<String, Error> {
     let title = BLOCKS.get(ctx, &(page, TITLE))?;
     Ok(title.map(|title| title.text).unwrap_or_default())
 }

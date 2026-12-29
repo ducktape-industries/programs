@@ -1,14 +1,13 @@
 //! What the app's slot tells the sidebar, each as it told it last: the windows and their panes, the
-//! programs on the rail, which of them answer lists and titles, what the views make, and each
-//! opening. It tells whoever reads, so all of it stays when another account is seated, and new code
-//! goes on from what the lists are drawn of.
+//! programs on the rail, which of them have no door, what the views make, and each opening. It tells
+//! whoever reads, so all of it stays when another account is seated, and new code goes on from what
+//! the lists are drawn of.
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use view::methods::{
     Choices, Creatables, Hosted, Method, SlotPane, SlotRail, SlotRow, SlotWindows,
-    WatchSlotCreatables, WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed,
-    WatchSlotListed, WatchSlotRail, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotTyped,
+    WatchSlotCreatables, WatchSlotDoorless, WatchSlotRail, WatchSlotShowingFrom, WatchSlotTyped,
     WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
@@ -23,7 +22,6 @@ const SETTINGS: Words = Words::as_is("Settings");
 pub(crate) struct Slot {
     pub(crate) windows: Stamped<SlotWindows>,
     pub(crate) rail: Stamped<SlotRail>,
-    pub(crate) titled: Stamped<BTreeSet<String>>,
     #[serde(skip)]
     pub(crate) creatables: Creatables,
     #[serde(skip)]
@@ -33,19 +31,12 @@ pub(crate) struct Slot {
     #[serde(skip)]
     pub(crate) asks_finders: bool,
     doorless: Stamped<BTreeSet<String>>,
-    listed: Stamped<BTreeSet<String>>,
-    folder_listed: Stamped<BTreeSet<String>>,
 }
 
 impl Slot {
-    /// The stamps of what says which programs are offered and which of them keep a list.
-    pub(crate) fn offers(&self) -> [u64; 4] {
-        [
-            self.rail.stamp(),
-            self.doorless.stamp(),
-            self.listed.stamp(),
-            self.folder_listed.stamp(),
-        ]
+    /// The stamps of what says which programs are offered.
+    pub(crate) fn offers(&self) -> [u64; 2] {
+        [self.rail.stamp(), self.doorless.stamp()]
     }
 
     pub(crate) fn offered(&self) -> impl Iterator<Item = &SlotRow> {
@@ -69,17 +60,6 @@ impl Slot {
             .filter(|row| row.group.as_deref() == Some(name));
         let said = held.next().and_then(|row| row.group_said.as_deref());
         said.unwrap_or(name)
-    }
-
-    pub(crate) fn by_level(&self, program: &str) -> Option<bool> {
-        match (
-            self.folder_listed.contains(program),
-            self.listed.contains(program),
-        ) {
-            (true, _) => Some(true),
-            (false, true) => Some(false),
-            (false, false) => None,
-        }
     }
 
     /// The view stands in the app's slot, and in no pane of its own.
@@ -144,38 +124,6 @@ impl Sidebar {
                     true => cx.notify(),
                     false => view.walk_pressed(cx),
                 }
-            }
-        })
-        .detach();
-        cx.follow::<WatchSlotListed>((), |view, listed, cx| {
-            if let Some(listed) = told_or_logged(listed, "the slot's listed programs", cx) {
-                view.follow_ended_lists_again(cx);
-                let listed = listed.programs.into_iter().collect();
-                moves(&mut view.slot.listed, listed, cx);
-            }
-        })
-        .detach();
-        cx.follow::<WatchSlotFolderListed>((), |view, listed, cx| {
-            if let Some(listed) = told_or_logged(listed, "the slot's programs listed by level", cx)
-            {
-                view.follow_ended_lists_again(cx);
-                let listed = listed.programs.into_iter().collect();
-                moves(&mut view.slot.folder_listed, listed, cx);
-            }
-        })
-        .detach();
-        cx.follow::<WatchSlotTitled>((), |view, titled, cx| {
-            if let Some(titled) = told_or_logged(titled, "the slot's titled programs", cx) {
-                let titled = titled.programs.into_iter().collect();
-                moves(&mut view.slot.titled, titled, cx);
-            }
-        })
-        .detach();
-        cx.follow::<WatchSlotItemed>((), |view, itemed, cx| {
-            let itemed = told_or_logged(itemed, "the slot's itemed programs", cx);
-            let moved = itemed.is_some_and(|told| view.desk.rows.heard_itemed(told.programs));
-            if moved {
-                cx.notify();
             }
         })
         .detach();

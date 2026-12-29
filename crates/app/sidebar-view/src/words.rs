@@ -7,6 +7,7 @@ pub(crate) const DESK: Words = crate::sentences::desk;
 pub(crate) const WORKSPACE: Words = crate::sentences::workspace;
 pub(crate) const RESOURCES: Words = crate::sentences::resources;
 pub(crate) const UNGROUPED: Words = crate::sentences::ungrouped;
+pub(crate) const UNTITLED: Words = crate::sentences::untitled;
 pub(crate) const APP: Words = crate::sentences::app;
 pub(crate) const SETTINGS: Words = crate::sentences::settings;
 pub(crate) const NEW: Words = crate::sentences::new;

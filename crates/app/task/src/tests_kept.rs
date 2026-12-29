@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Env, Error, MockHost, Program, Sibling};
 use identity_contract::mock::{HostIdentity as _, Roster};
+use store::things::Thing;
 
 use crate::tests::TALKS;
 use crate::*;
@@ -626,4 +627,54 @@ fn nothing_ends_a_wait_on_a_kept_task_whose_status_is_announced_to_no_one() {
     };
     assert_eq!(end("1"), None, "its owner alone is told of it");
     assert_eq!(end("2"), Some(store::ends::WaitEnd::Comes));
+}
+
+fn reader(account: u64) -> Env {
+    with_workspace(MockHost::env(PROGRAM).signed(key(account), None))
+}
+
+#[test]
+fn a_link_into_a_task_leads_to_its_line_and_one_another_keeps_leaves_every_list() {
+    let host = host();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    let said =
+        |account, paths: &[&[&str]]| conformance::things::of::<Task>(&host, reader(account), paths);
+    let task = |title: &str| Thing::named(vec!["1".into()], title);
+    let line = Some(task("📝 T-1 · asked by 15").found());
+    let nowhere = Some(Thing::default());
+    assert_eq!(
+        said(ORTHORY, &[&["1"], &["1", "4"], &["9"], &["mine"], &[]]),
+        [line.clone(), line, None, nowhere.clone(), nowhere]
+    );
+    let gone = Some(task("").leaves_lists());
+    assert_eq!(said(TECH, &[&["1"], &["1", "4"]]), [gone.clone(), gone]);
+}
+
+#[test]
+fn what_is_not_finished_is_listed_newest_first_whatever_its_status_and_to_whom_it_is_shown() {
+    let host = host();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    for _ in 2..=5 {
+        send(&host, TECH, open(TECH, TECH)).unwrap();
+    }
+    let stands = [(2, Status::Active), (3, Status::Done), (4, Status::Waiting)];
+    for (task, status) in stands {
+        send(&host, TECH, Op::SetStatus { task, status }).unwrap();
+    }
+    let shown = [
+        "📝 T-5 · asked by 21",
+        "⏳ T-4 · asked by 21",
+        "🛠️ T-2 · asked by 21",
+    ];
+    let its_keeper_too = [&shown[..], &["📝 T-1 · asked by 15"]].concat();
+    for limit in [1, 2, 20] {
+        let titles = |account| -> Vec<String> {
+            let listed = conformance::things::listed::<Task>(&host, reader(account), limit);
+            listed.into_iter().map(|thing| thing.title).collect()
+        };
+        assert_eq!(titles(TECH), shown, "{limit} at a time");
+        assert_eq!(titles(ORTHORY), its_keeper_too, "{limit} at a time");
+    }
 }

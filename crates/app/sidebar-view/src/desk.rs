@@ -1,13 +1,9 @@
 //! Desk: the reader's one list of rows, and what a person, a program and a notice do to it. It is
 //! ready once this device's store and the account's shared rows are both read, and nothing writes
 //! it before: an opening told earlier waits, as a write over rows not yet known would undo them.
-use std::collections::BTreeMap;
-
 use files_sealed::settings::Value;
 use serde::{Deserialize, Serialize};
-use view::methods::{
-    CloseSlotItem, ItemsOf, SlotItem, SlotItemsOf, SlotShowing, TitleAsk, refusal,
-};
+use view::methods::{CloseSlotItem, SlotItem, SlotShowing};
 use view::prelude::*;
 use view::store::Store;
 use view::{Task, design};
@@ -15,7 +11,6 @@ use view::{Task, design};
 use crate::model::{NOTICED, OPEN, OpenItem, Rows, Writes};
 use crate::render::desk_spots;
 use crate::resources::Picked;
-use crate::titles::name_as_told;
 use crate::{Sidebar, fits, shape};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -34,23 +29,18 @@ pub(crate) struct Desk {
     pub(crate) came: design::Arrivals<String>,
     #[serde(skip)]
     openings: Vec<(SlotShowing, bool)>,
-    #[serde(skip)]
-    judging: BTreeMap<String, (Vec<String>, Task<()>)>,
 }
 
 impl Desk {
-    pub(crate) fn begun_again(mut self, nobody_read_it: bool) -> Desk {
-        let told = std::mem::take(&mut self.rows.told);
-        let mut desk = Desk {
+    pub(crate) fn begun_again(self, nobody_read_it: bool) -> Desk {
+        Desk {
             rows: self.rows.begun_again(),
+            openings: match nobody_read_it {
+                true => self.openings,
+                false => Vec::new(),
+            },
             ..Desk::default()
-        };
-        if nobody_read_it {
-            desk.openings = self.openings;
-            desk.judging = self.judging;
-            desk.rows.told = told;
         }
-        desk
     }
 }
 
@@ -112,9 +102,13 @@ impl Sidebar {
         }
     }
 
+    /// Its rows go by what a notice or a label calls each, unless its program said its title already.
     pub(crate) fn write_filed(&mut self, mut writes: Writes, cx: &mut Context<Self>) -> bool {
-        let rows = writes.open.iter_mut().map(|(_, row)| row);
-        name_as_told(&self.entry_titles, rows);
+        for (_, row) in &mut writes.open {
+            if let Some(title) = self.title_said(&row.program, &row.item) {
+                row.title = title;
+            }
+        }
         self.write(writes, cx)
     }
 
@@ -152,10 +146,8 @@ impl Sidebar {
         if self.has_ended(&item.program, &item.item) {
             return;
         }
-        let writes = self
-            .desk
-            .rows
-            .raised(&item.program, &item.item, &item.title);
+        let title = self.title_kept(&item.program, &item.item, &item.title);
+        let writes = self.desk.rows.raised(&item.program, &item.item, &title);
         self.write(writes, cx);
     }
 
@@ -180,7 +172,8 @@ impl Sidebar {
         title: &str,
         cx: &mut Context<Self>,
     ) -> bool {
-        let writes = self.desk.rows.starred(program, item, title);
+        let title = self.title_kept(program, item, title);
+        let writes = self.desk.rows.starred(program, item, &title);
         self.write(writes, cx)
     }
 
@@ -261,46 +254,6 @@ impl Sidebar {
         let height = (span.from + moved).min(span.most).max(span.least);
         self.desk_height = Some(height);
         shape::keep_desk_height(store, height);
-    }
-
-    pub(crate) fn judge_items(&mut self, cx: &mut Context<Self>) {
-        let folded = self.desk.rows.folded();
-        self.write(folded, cx);
-        let asked = self.desk.rows.addresses_to_judge();
-        if self.desk.rows.keep_told(&asked) {
-            cx.notify();
-        }
-        let asked: BTreeMap<String, Vec<String>> = (asked.into_iter())
-            .map(|(program, addresses)| (program, addresses.into_iter().collect()))
-            .collect();
-        (self.desk.judging)
-            .retain(|program, (addresses, _)| asked.get(program) == Some(&*addresses));
-        for (program, addresses) in asked {
-            if self.desk.judging.contains_key(&program) {
-                continue;
-            }
-            let ask = TitleAsk {
-                program: program.clone(),
-                items: addresses.clone(),
-            };
-            let heard = program.clone();
-            let judging = cx.follow::<SlotItemsOf>(ask, move |view, told, cx| {
-                view.items_heard(&heard, told, cx)
-            });
-            self.desk.judging.insert(program, (addresses, judging));
-        }
-    }
-
-    fn items_heard(&mut self, program: &str, told: Result<ItemsOf, Error>, cx: &mut Context<Self>) {
-        match told {
-            Ok(told) => {
-                if self.desk.rows.items_told(program, &told.rows) {
-                    cx.notify();
-                }
-            }
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("a program's items", &refused),
-        }
     }
 
     /// The hand went to a row, whose preview shows as it does, once until the hand leaves it. A row that
