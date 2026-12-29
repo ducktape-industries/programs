@@ -1125,11 +1125,17 @@ reader at the end stays there. A card inside a quoted message never opens by its
 conversation is itself shown in a card none does (`Conversation::is_in_a_card`): it would take the room of
 what the outer card is part of, and could offer the same answer a second time.
 
-What the reader opens in place, a card, a long message, Details or a run of agents' talk, is judged by where they
-pressed it (`in_place.rs`), in a list that rests at its end. In the upper half of its pane it opens down from the
-press: the list lets go of its end, or what was pressed would leave by the top. In the lower half it might open out
-of sight under the composer, so the list keeps its end and what stands over it makes room. A thread's box judges by
-its own halves. A host whose list cannot let go of its end keeps it in both.
+What the reader opens in place, a card, Details or a run of agents' talk, is judged by where they pressed it
+(`in_place.rs`), in a list that rests at its end. In the upper half of its pane it opens down from the press: the
+list lets go of its end, or what was pressed would leave by the top. In the lower half it might open out of sight
+under the composer, so the list keeps its end and what stands over it makes room. A thread's box judges by its own
+halves. A host whose list cannot let go of its end keeps it in both.
+
+Show more under a long message or a file's first lines is no such press: the text comes in over the button, and the
+reader goes on from the line they read last. So the list lets go of its end wherever it was pressed, that line stays
+where it was, and the rest comes in under it. An app would take the text up to show the rest to its foot for a button
+that says `aria_expanded`, so this one says none, but where what frames the conversation scrolls it too (a page, a
+link's card): what the app does there reaches the scroller around the frame by it.
 
 The box a message is edited in opens the same way. In a list away from its end it stands at its whole height at
 once, since the list holds the row at its top and a box that grew there would push what the reader sees a step at a

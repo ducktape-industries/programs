@@ -259,6 +259,13 @@ Desk, which gives way first, down to its head and one row, and leaves the list u
 column too short for all three shortens what waits as well. It starts folded,
 and the device keeps how it was left.
 
+It comes and goes only while the sidebar is left alone, since it moves Desk. So that it doesn't push Desk down
+each time the app starts, the device also keeps whether anything waited as the line was last drawn
+(`shape/waited`). Where something did, one line's room is held, with a placeholder in it, until what waits is
+read. What was read comes into that room under a pointer too, for a folded line moves nothing there; the room
+goes, once the sidebar is left alone, where nothing waits any more, and at once where the read was refused. The
+first Desk of a device holds no room, since nothing is known of it yet.
+
 One of them is told whole, the first as it unfolds or whichever is pressed. A row has a place for that only
 from when it is told (`Waits::were_told`), so the list opens by its height and pushes down what stands under it
 (`design::unfolded_within`). Its words are never cut, since the
@@ -580,7 +587,8 @@ The device store keeps four kinds of key:
   of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it,
   `shape/waits-unfolded` while what waits on the reader is unfolded and `shape/recent` the apps last opened
   from Resources. Each is written as the user changes
-  it. `shape/known` is no choice of theirs: for each entry of the levels Workspace shows, the title its
+  it. `shape/waited` is no choice of theirs: it stands while something waited on them as that line was drawn
+  last, and is written as what was read is drawn, never for a read that was refused. Nor is `shape/known`: for each entry of the levels Workspace shows, the title its
   program told last, or that it has none, or that it left every list and is not named to who asks, so
   that such a one is not drawn before its program answers either. It is written whole as one of
   these moves once every level shown is read, and each entry
@@ -722,7 +730,9 @@ shows as one line at the top:
   one no longer offered. An app opened from Desk or from a link does not count, since Desk keeps those already.
   They are this device's own (`shape/recent`), and with none opened yet there is no such part. Those in one
   line share its width, so an app alone in a line fills it. Under a pointer they move only while the sidebar is
-  left alone, as Now's room does, so nothing goes from under a hand about to press. Each says under its name what
+  left alone, as Now's room does, so nothing goes from under a hand about to press. Under a finger they stay as
+  they are while Resources' own page is on screen (`host.visible`): an app opened from it takes its new place
+  once its page covers the list, and not while that page is still on the way over it. Each says under its name what
   stands in it now (`glances.rs`): its program's own answer to `link_glances` (`store::glance`) for the program's
   own address, asked by the program's schema through `view::labels::Glances` and followed as the program writes,
   so the sidebar knows no program by name. The words are grey, in Highlight where something is at work, and amber where a

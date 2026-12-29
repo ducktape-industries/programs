@@ -79,9 +79,9 @@ enum Opens {
 ///   ([`handle`](Self::handle), [`refuse`](Self::refuse) or
 ///   [`never`](Self::never)); an ask nothing answers fails the test;
 /// - a subscription stays open, quiet until the test feeds it through
-///   [`stream`](Self::stream), before or after the view subscribes, but for what frames the view:
-///   a host says that to every view that asks, so one a test has not taken the feed of before the
-///   view opens hears that it stands in a pane;
+///   [`stream`](Self::stream), before or after the view subscribes, but for what a host says to
+///   every view that asks: one a test has not taken the feed of before the view opens hears that it
+///   stands in a pane, and that its window holds a visit before the one it shows;
 /// - a notify waits for nothing.
 ///
 /// Every request is recorded: [`requests`](Self::requests).
@@ -727,9 +727,16 @@ pub(super) fn moves_the_tree(frame: &Frame) -> bool {
 
 /// What a subscription hears whose feed no test took.
 fn unfed(kind: &str) -> Stream {
-    let in_a_pane = || methods::FramingGiven::encode_reply(&methods::Framing::default());
+    let held = match kind {
+        methods::FramingGiven::KIND => {
+            let in_a_pane = methods::Framing::default();
+            Some(methods::FramingGiven::encode_reply(&in_a_pane))
+        }
+        methods::HostBefore::KIND => Some(methods::HostBefore::encode_reply(&true)),
+        _ => None,
+    };
     Rc::new(RefCell::new(StreamState {
-        held: (kind == methods::FramingGiven::KIND).then(in_a_pane),
+        held,
         ..StreamState::default()
     }))
 }

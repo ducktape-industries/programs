@@ -303,20 +303,17 @@ fn an_unfolded_message_of_agents_shows_two_lines_of_its_words_and_the_rest_when_
         };
         assert_eq!(logs(&cx), 1, "a message with no words stands whole");
         assert!(cx.find("chat-message-m4-fold-toggle").is_none());
-        let is_open = |cx: &TestAppContext| {
-            let toggle = cx.interactivity("chat-message-m3-fold-toggle");
-            toggle.aria.expanded
-        };
-        assert_eq!(is_open(&cx), Some(false));
+        let is_open = |cx: &TestAppContext| cx.has_text("Show less");
+        assert!(!is_open(&cx));
         cx.simulate_click("chat-message-m3-fold-toggle");
         cx.run_until_parked();
-        assert_eq!(is_open(&cx), Some(true));
+        assert!(is_open(&cx));
         assert_eq!(logs(&cx), 2, "{:?}", cx.texts());
         let state = cx.snapshot().expect("the view hands its state over");
         (cx.restore::<Conversation>(&state)).expect("new code takes the state");
         framed(&mut cx, true);
         assert_eq!(logs(&cx), 2, "as new code takes over: {:?}", cx.texts());
-        assert!(cx.has_text("Show less"), "{:?}", cx.texts());
+        assert!(is_open(&cx), "{:?}", cx.texts());
         cx.simulate_click("chat-message-m3-fold-toggle");
         cx.run_until_parked();
         assert_eq!(logs(&cx), 1);

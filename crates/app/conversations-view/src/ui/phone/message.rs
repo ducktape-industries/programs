@@ -8,6 +8,7 @@ use view::{FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
 use super::{full, lifted, rich};
+use crate::in_place::says_it_shows_more;
 use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
 use crate::shortcuts::{DELETE, EDIT};
@@ -605,8 +606,8 @@ fn body(
         let id = format!("chat-message-{}-fold-toggle", message.id);
         let button = design::button(id, said, ladder, theme, click)
             .kind(design::Kind::Quiet)
-            .small()
-            .shows_more(is_open);
+            .small();
+        let button = says_it_shows_more(chat, Some(pane), button, is_open);
         div().flex().child(button).into_any_element()
     });
     let quiet = |words: String| {

@@ -3,6 +3,7 @@
 use conversations::frame::{Given, decode};
 use view::ListOffset;
 use view::methods::{Framing, FramingGiven, LinkPlace};
+use view::testing::drawn_px;
 use view::wire::{ListSizingBehavior, Node};
 
 use super::history::keeps_a_history;
@@ -14,6 +15,7 @@ type Routes = view::testing::StreamSender<HostRoute>;
 
 const PHONE: (f32, f32) = (342., 281.);
 const WINDOW: (f32, f32) = (760., 300.);
+const FADE: &str = "pages-card-fade";
 
 /// What stands around a page on its own screen, and what is drawn before one is opened.
 const THE_SCREENS_OWN: [&str; 20] = [
@@ -121,6 +123,21 @@ fn a_page_shows_what_is_written_on_it_and_nothing_of_its_screen() {
 }
 
 #[test]
+fn what_shows_last_fades_out_and_the_last_line_ends_over_the_fade() {
+    for size in [PHONE, WINDOW] {
+        let (cx, ..) = carded(size, 3);
+        let room_under = |line: u64| {
+            let line = cx.style(&format!("pages-card-line-{line}"));
+            drawn_px(line.padding.bottom.map(Into::into))
+        };
+        let fade = drawn_px(cx.style(FADE).size.height);
+        assert!(fade.is_some_and(|tall| tall > 0.), "{fade:?}");
+        assert_eq!([0, 1, 2].map(room_under), [None, None, fade]);
+        assert!(cx.interactivity(FADE).on_click.is_none());
+    }
+}
+
+#[test]
 fn nothing_is_drawn_until_the_host_says_what_frames_it_and_no_first_screen_on_the_way() {
     for size in [PHONE, WINDOW] {
         let (mut cx, _pages, chain, routes) = unframed(size, 1);
@@ -163,12 +180,14 @@ fn a_page_with_nothing_written_and_one_that_is_gone_say_so() {
             routes.send(PLANS.to_string());
             in_the_card(&mut cx);
             assert_eq!(cx.texts(), [words::NOTHING_WRITTEN.said()]);
+            assert!(cx.find(FADE).is_none(), "nothing more comes");
             shows_nothing_of_the_screen(&cx, size);
         }
         let (mut cx, _pages, _chain, routes) = unframed(size, 0);
         routes.send("77".to_owned());
         in_the_card(&mut cx);
         assert_eq!(cx.texts(), [words::GONE.said()]);
+        assert!(cx.find(FADE).is_none());
         shows_nothing_of_the_screen(&cx, size);
     }
 }
@@ -221,6 +240,7 @@ fn the_link_of_a_version_shows_the_history_that_holds_it() {
         shows_nothing_of_the_screen(&cx, size);
         let card = cx.style("pages-card");
         assert!(card.size.height.is_some(), "its list scrolls in the card");
+        assert!(cx.find(FADE).is_none());
     }
 }
 

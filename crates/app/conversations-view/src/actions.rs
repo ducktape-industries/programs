@@ -252,7 +252,7 @@ impl Conversation {
             Control::Save => self.toggle_saved(seq, cx),
             Control::Fold(id) => {
                 let opens = self.toggle_fold(pane, &id, cx);
-                self.stands_as_it_opens(opens, from, window);
+                self.text_stands_as_it_opens(Some(pane), opens, from, window);
             }
             Control::Unfold(key) => {
                 let opens = self.toggle_opened(&key, cx);

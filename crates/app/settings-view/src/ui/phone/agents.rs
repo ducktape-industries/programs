@@ -22,11 +22,10 @@ use crate::Settings;
 use crate::queries::HARNESS;
 use crate::queries::{Agent, Seat};
 use crate::state::{Answering, Choice, Sheet};
-use crate::ui::shared::{WORDS, ownership_choices};
+use crate::ui::shared::{CHOICES_REST_AT, WORDS, ownership_choices};
 use crate::words;
 
 const CREATE_NAME: &str = "settings/agents/create/name";
-const ANSWERS_DETENTS: [f32; 1] = [0.85];
 
 pub(super) fn pane(
     view: &Settings,
@@ -197,7 +196,7 @@ pub(super) fn sheet(
     };
     let sheet = design::sheet(id, label, ladder, theme).on_dismiss(close);
     let sheet = match open {
-        Sheet::Answers(_) => sheet.detents(ANSWERS_DETENTS),
+        Sheet::Answers(_) => sheet.detents(CHOICES_REST_AT),
         Sheet::Actions(_) | Sheet::Rename(_) | Sheet::CreateAgent | Sheet::AddKey => sheet,
     };
     Some(sheet.child(body).into_any_element())

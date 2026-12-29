@@ -350,7 +350,8 @@ fn chip(
         wide,
         cx,
         (theme, ladder),
-    );
+    )
+    .when(ladder.touch, Stateful::block_mouse_except_scroll);
     let number = file.id;
     let removed = target.clone();
     let remove =

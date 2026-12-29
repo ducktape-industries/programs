@@ -100,6 +100,9 @@ pub struct Sidebar {
     desk_height: Option<f32>,
     #[serde(default)]
     waits_unfolded: bool,
+    /// Whether something waited on the reader as this device drew it last.
+    #[serde(default)]
+    waited: bool,
     #[serde(default)]
     shape_is_read: bool,
     #[serde(default)]
@@ -752,7 +755,7 @@ impl Sidebar {
         (self.opened, self.closed) = (shape.opened.into(), shape.closed.into());
         self.unfolded = shape.unfolded.into();
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
-        self.waits_unfolded = shape.waits_unfolded;
+        (self.waits_unfolded, self.waited) = (shape.waits_unfolded, shape.waited);
         self.stood = shape.stood;
         self.recent = shape.recent;
         self.apps.stand(&self.recent);
@@ -768,6 +771,7 @@ impl Sidebar {
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
             waits_unfolded: self.waits_unfolded,
+            waited: self.waited,
             stood: self.stood.clone(),
             recent: self.recent.clone(),
             known: (*self.known).clone(),

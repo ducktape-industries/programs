@@ -194,7 +194,8 @@ fn itself(
         };
     }
     if let Some(text) = shown.and_then(|shown| shown.text.as_deref()) {
-        return crate::ui::snippet::view(chat, id, file, text, cx, theme, ladder);
+        let pane = holder.map(|(pane, _)| pane);
+        return crate::ui::snippet::view(chat, pane, id, file, text, cx, theme, ladder);
     }
     let saves = shown.is_some_and(|shown| shown.chunks.is_some());
     let glyph = match view::file_preview::is_picture(&file.content_type, &file.name) {

@@ -1,14 +1,17 @@
 //! A page in a link's card, whose own line says its title and whose press opens it: its words to read,
 //! drawn as a version's are and as tall as they are up to what the card gives, where they scroll, with
-//! nothing of the screen around them. Nothing is written in a card, and whatever is pressed there opens
-//! in the app, since nothing here leads back. The link of a comment shows that comment alone, as
-//! conversations draws it, and the link of a version or an edit the page's history.
+//! nothing of the screen around them. The last of what shows fades into the ground while more comes
+//! after it, and the lines end in room of their own under the fade. Nothing is written in a card, and
+//! whatever is pressed there opens in the app, since nothing here leads back. The link of a comment
+//! shows that comment alone, as conversations draws it, and the link of a version or an edit the page's
+//! history.
 use std::rc::Rc;
 
 use conversations_contract::frame::{self, Given};
 use pages_contract::{Kind, TITLE};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
+use view::wire::gpui::{linear_color_stop, linear_gradient};
 use view::{CardOpens, Div, Linked, ListOffset, ListSizingBehavior, Stateful, fitted};
 
 use crate::edit::Target;
@@ -17,6 +20,8 @@ use crate::rows::Rows;
 use crate::sync::Tree;
 use crate::ui::{self, blocks, history, unread};
 use crate::{Cx, Kit, Pages, Side, frozen, words};
+
+const FADES_OVER: view::Rems = space::XL;
 
 /// The page's words as the card draws them, and the page they were read from.
 #[derive(Default)]
@@ -108,8 +113,10 @@ impl Pages {
             (None, Some(why)) => design::quiet(why, &k.theme).into_any_element(),
             (None, None) => self.not_here(cx, k),
         };
+        let shows_lines = self.doc.is_some() & !(shows_history | self.is_blank());
         let card = div()
             .id("pages-card")
+            .relative()
             .w_full()
             .flex()
             .flex_col()
@@ -119,7 +126,8 @@ impl Pages {
                 true => card.text_type(ladder.body),
                 false => card.text_size(design::text::BODY),
             })
-            .child(shown);
+            .child(shown)
+            .when(shows_lines, |card| card.child(fade(k.theme.background)));
         let card = fitted(card, move |size, style| match shows_history {
             true => style.h(size.height),
             false => style.max_h(size.height),
@@ -141,8 +149,12 @@ impl Pages {
         }
     }
 
+    fn is_blank(&self) -> bool {
+        self.card.lines.held().iter().all(is_empty)
+    }
+
     fn words_to_read(&self, cx: Cx, k: &Kit) -> AnyElement {
-        if self.card.lines.held().iter().all(is_empty) {
+        if self.is_blank() {
             let blank = design::quiet(words::NOTHING_WRITTEN, &k.theme);
             return blank.id("pages-card-blank").into_any_element();
         }
@@ -172,9 +184,11 @@ impl Pages {
         });
         let document = format!("pages-{}-card", self.shown_page().unwrap_or_default());
         let drawn = picture.unwrap_or_else(|| history::to_read(self, (document, at), line, cx, k));
+        let is_last = at + 1 == self.card.lines.held().len();
         div()
             .id(ElementId::Name(format!("pages-card-line-{at}").into()))
             .when(at > 0, |line| line.pt(space::SM))
+            .when(is_last, |line| line.pb(FADES_OVER))
             .child(drawn)
             .into_any_element()
     }
@@ -196,6 +210,21 @@ impl Pages {
         });
         Some(div().id("pages-card").w_full().children(message))
     }
+}
+
+fn fade(ground: Hsla) -> Stateful<Div> {
+    let (none, whole) = (
+        linear_color_stop(ground.opacity(0.), 0.),
+        linear_color_stop(ground, 1.),
+    );
+    div()
+        .id("pages-card-fade")
+        .absolute()
+        .bottom_0()
+        .left_0()
+        .right_0()
+        .h(FADES_OVER)
+        .bg(linear_gradient(180., none, whole))
 }
 
 fn is_empty((_, line): &frozen::Line) -> bool {

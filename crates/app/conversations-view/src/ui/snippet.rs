@@ -5,9 +5,9 @@ use view::design::Ladder;
 use view::prelude::*;
 
 use super::full;
-use crate::in_place::toggles;
+use crate::in_place::{says_it_shows_more, shows_more};
 use crate::snippets::{PREVIEW_LINES, lang, preview};
-use crate::{Conversation, words};
+use crate::{Conversation, Pane, words};
 
 pub(crate) fn copy(
     chat: &Conversation,
@@ -32,8 +32,10 @@ pub(crate) fn copy(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
     chat: &Conversation,
+    pane: Option<Pane>,
     id: String,
     file: &Attachment,
     text: &str,
@@ -101,15 +103,15 @@ pub(crate) fn view(
     };
     let toggle = (lines > PREVIEW_LINES).then(|| {
         let toggled = key.clone();
-        let click = toggles(move |chat, cx| chat.toggle_opened(&toggled, cx), cx);
+        let click = shows_more(pane, move |chat, cx| chat.toggle_opened(&toggled, cx), cx);
         let said = match open {
             true => words::SHOW_LESS.to_owned(),
             false => words::show_all_lines(lines),
         };
         let button = design::button(format!("{id}/toggle"), said, ladder, theme, click)
             .kind(design::Kind::Quiet)
-            .small()
-            .shows_more(open);
+            .small();
+        let button = says_it_shows_more(chat, pane, button, open);
         div().flex().child(button)
     });
     div()

@@ -255,6 +255,19 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
     }
 }
 
+/// The field under it takes the keyboard for any press it is handed.
+#[test]
+fn a_finger_on_a_voice_kept_in_the_field_never_reaches_the_field() {
+    for touch in [false, true] {
+        let (mut cx, ..) = opened_speaking(touch);
+        cx.simulate_click(&mic(touch));
+        records(&mut cx, 1, 24);
+        cx.simulate_click(&format!("{}/keep", draft()));
+        hands_over(&mut cx, 1, 2400);
+        assert_eq!(cx.interactivity(&chip()).block_mouse_except_scroll, touch);
+    }
+}
+
 #[test]
 fn the_button_itself_waits_for_the_microphone_and_a_press_on_it_takes_the_wait_back() {
     for touch in [false, true] {

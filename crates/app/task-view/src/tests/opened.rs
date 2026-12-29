@@ -667,6 +667,60 @@ fn on_a_phone_a_task_a_link_opened_shows_the_way_to_the_list() {
     assert!(cx.find("task-page-list").is_none(), "Back leads there");
 }
 
+fn stands_in_its_title(cx: &TestAppContext, key: &str) -> bool {
+    holds(cx.node("task-page-title"), key)
+}
+
+fn on_its_way_to_a_phone(cx: &mut TestAppContext) {
+    cx.host()
+        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+            Query::Task { .. } => None,
+            query => Some(answer(query, false)),
+        });
+    cx.open::<Tasks>();
+    in_session(cx, true);
+    cx.simulate_resize(PHONE.0, PHONE.1);
+    route(cx, "1111");
+    assert!(!shows_task(cx));
+}
+
+fn it_is_read(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| answer(query, false));
+    cx.host().answer_held::<Asked<::task::Task>>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn on_a_phone_the_title_row_of_a_task_stands_from_the_first_and_loses_nothing_as_it_is_read() {
+    let mut cx = hosted(false);
+    let before = cx.host().stream::<view::methods::HostBefore>();
+    on_its_way_to_a_phone(&mut cx);
+    assert!(stands_in_its_title(&cx, "task-details-open"));
+    let list = "task-page-list";
+    assert!(!stands_in_its_title(&cx, list), "Back may lead there");
+    it_is_read(&mut cx);
+    assert!(shows_task(&cx));
+    assert!(stands_in_its_title(&cx, "task-details-open"));
+    for is_before in [true, false] {
+        before.send(is_before);
+        cx.run_until_parked();
+        assert_eq!(stands_in_its_title(&cx, list), is_before);
+    }
+}
+
+#[test]
+fn details_asked_for_before_the_task_is_read_come_with_it() {
+    let mut cx = hosted(false);
+    on_its_way_to_a_phone(&mut cx);
+    details(&mut cx);
+    assert!(stands_in_its_title(&cx, "task-details-open"));
+    it_is_read(&mut cx);
+    has(&cx, &["Agent record"]);
+    press(&mut cx, "task-details-back");
+    assert!(shows_task(&cx));
+}
+
 #[test]
 fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
     let mut cx = opened_with(false, false);

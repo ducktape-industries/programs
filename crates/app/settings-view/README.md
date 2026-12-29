@@ -67,6 +67,10 @@ the reader added, took off and typed; the rest of it is drawn from the policy as
 policy's save holds its sheet until it is answered, and the sheet waits in its section where the
 reader left it.
 
+A sheet whose choices bring a list with them, a policy's and whom an agent answers, rests at one height
+under a finger (`ui::shared::CHOICES_REST_AT`) and scrolls inside: one as tall as what it holds hangs
+from the foot of the screen, and its choices would drop from under the finger as the list goes.
+
 Invites lists the device invites that still stand, read while the section is open and drawn last,
 since they come after the page stands. The one shown as a code is no row of theirs. One write is out
 at a time: the button that sent it turns, the others wait, and a refusal is said where it was pressed.

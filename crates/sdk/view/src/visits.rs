@@ -49,15 +49,17 @@ impl Visits {
                 if !serves {
                     return;
                 }
-                if says_before {
-                    cx.follow::<HostBefore>((), move |view, before, cx| match before {
-                        Ok(before) => {
-                            of(view).before = Some(before);
-                            cx.notify();
-                        }
-                        Err(refusal) => cx.log_refused("whether a visit is before", &refusal),
-                    })
-                    .detach();
+                match says_before {
+                    true => cx
+                        .follow::<HostBefore>((), move |view, before, cx| match before {
+                            Ok(before) => {
+                                of(view).before = Some(before);
+                                cx.notify();
+                            }
+                            Err(refusal) => cx.log_refused("whether a visit is before", &refusal),
+                        })
+                        .detach(),
+                    false => of(view).before = Some(true),
                 }
                 cx.follow::<HostReturn>((), move |view, place, cx| match place {
                     Ok(place) => returned(view, place, cx),
@@ -208,8 +210,11 @@ impl Visits {
         depth > floor
     }
 
+    /// Whether the page `depth` over the root is one a link landed on, with the window's Back past
+    /// what is under it. Until the host has said that a visit is before, it isn't known to be.
     pub fn landed_on(&self, depth: usize) -> bool {
-        depth > 0 && !self.pops(depth)
+        let is_the_windows = self.before == Some(true) && !self.pops(depth);
+        depth > 0 && is_the_windows
     }
 
     pub fn back<V: 'static>(&self, cx: &mut Context<V>) {
@@ -593,6 +598,24 @@ mod tests {
     }
 
     #[test]
+    fn a_page_is_known_to_be_landed_on_only_once_the_host_has_said_that_a_visit_is_before() {
+        let mut cx = TestAppContext::new();
+        let before = cx.host().stream::<HostBefore>();
+        let view = cx.open::<Shelf>();
+        cx.run_until_parked();
+        route(&mut cx, "a");
+        let is_landed_on = || view.read(|shelf| shelf.visits.landed_on(1));
+        assert!(!is_landed_on());
+        assert_eq!(cx.back_handler(), None, "Back is the window's until then");
+        for is_before in [true, false] {
+            before.send(is_before);
+            cx.run_until_parked();
+            assert_eq!(is_landed_on(), is_before);
+            assert_eq!(cx.back_handler().is_none(), is_before);
+        }
+    }
+
+    #[test]
     fn a_host_that_does_not_say_whether_a_visit_is_before_is_asked_back_from_a_landed_page() {
         let mut cx = TestAppContext::new();
         cx.host().handle::<HostMethods>(|()| {
@@ -601,10 +624,11 @@ mod tests {
                 kinds: vec![<HostNavigate as Method>::KIND.to_owned()],
             })
         });
-        let _view = cx.open::<Shelf>();
+        let view = cx.open::<Shelf>();
         cx.run_until_parked();
         route(&mut cx, "a");
         assert_eq!(cx.back_handler(), None);
+        assert!(view.read(|shelf| shelf.visits.landed_on(1)));
     }
 
     #[test]

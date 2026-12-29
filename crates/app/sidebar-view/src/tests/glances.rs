@@ -3,7 +3,7 @@
 //! places, when they move, and that they are there when the sidebar starts again.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::glance::{Glance, GlanceMark, Glances, LinkGlances};
-use view::methods::{BlobSection, Call, NamedQuery, Sectioned};
+use view::methods::{BlobSection, Call, HostVisible, NamedQuery, Sectioned};
 use view::wire::Node;
 
 use super::phone::{hold, phone, tap, turned_to};
@@ -294,4 +294,23 @@ fn the_apps_on_top_move_only_once_the_pointer_has_left_them() {
     cx.run_until_parked();
     assert_eq!(apps_in(&cx, "apps-recent"), ["forge"]);
     assert_eq!(apps_in(&cx, "apps"), ["chat"]);
+}
+
+#[test]
+fn on_a_phone_an_opened_app_keeps_its_place_until_its_page_covers_the_apps() {
+    let Workspace { mut cx, .. } = phone();
+    let shown = |cx: &mut TestAppContext, on_screen: bool| {
+        cx.host().stream::<HostVisible>().send(on_screen);
+        cx.run_until_parked();
+    };
+    turned_to(&mut cx, "resources");
+    shown(&mut cx, true);
+    tap(&mut cx, "app-forge");
+    assert!(cx.find("apps-recent").is_none(), "its page is on the way");
+    assert_eq!(apps_in(&cx, "apps"), ["chat", "forge"]);
+    for on_screen in [false, true] {
+        shown(&mut cx, on_screen);
+        assert_eq!(apps_in(&cx, "apps-recent"), ["forge"]);
+        assert_eq!(apps_in(&cx, "apps"), ["chat"]);
+    }
 }

@@ -577,6 +577,25 @@ fn on_the_phone_a_page_a_link_opened_shows_the_way_to_the_pages_and_one_picked_t
 }
 
 #[test]
+fn the_way_to_the_pages_waits_until_the_host_says_where_back_leads() {
+    for is_before in [true, false] {
+        let mut cx = TestAppContext::new();
+        lists_one(&cx);
+        let before = cx.host().stream::<view::methods::HostBefore>();
+        a_link_opens(&mut cx);
+        let ways = |cx: &TestAppContext| {
+            let named = ["pages-page-list", "pages-page-back-to"];
+            named.map(|way| cx.find(way).is_some())
+        };
+        assert_eq!(ways(&cx), [false, false]);
+        assert!(cx.find("pages-page-back").is_some());
+        before.send(is_before);
+        cx.run_until_parked();
+        assert_eq!(ways(&cx), [is_before, !is_before]);
+    }
+}
+
+#[test]
 fn a_page_a_link_opens_that_is_gone_says_so_where_it_would_stand() {
     for touch in [true, false] {
         let mut cx = TestAppContext::new();

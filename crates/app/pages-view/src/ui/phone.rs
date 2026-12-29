@@ -193,9 +193,10 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
 
 fn over_the_list(view: &Pages, cx: Cx) -> Nav {
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.step_back(cx));
-    match view.visits.pops(1) {
-        true => Nav::back_to(1, words::PAGES.to_owned(), back),
-        false => {
+    match (view.visits.landed_on(1), view.visits.pops(1)) {
+        (false, true) => Nav::back_to(1, words::PAGES.to_owned(), back),
+        (false, false) => Nav::back(1, back),
+        (true, _) => {
             let list = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.step_under(cx));
             Nav::landed(1, back, words::PAGES.to_owned(), list)
         }

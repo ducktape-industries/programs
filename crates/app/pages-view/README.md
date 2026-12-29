@@ -159,7 +159,9 @@ The card's own line says the page's title and a press on it opens the page, so i
 pages-view draws the page's words to read and nothing of the screen around them (`card.rs`). They are drawn as
 a version's are (`frozen::lines`, `ui::history::to_read`) and never with the editor, so nothing is written, ticked
 or commented there and no menu opens. A picture is drawn as on the page, and an embed is its link. The list is
-as tall as its lines up to what the card gives it (`ListSizingBehavior::Infer`) and scrolls past that; an edit
+as tall as its lines up to what the card gives it (`ListSizingBehavior::Infer`) and scrolls past that. What it
+shows last fades into the card's ground, so a card that ends between two lines, or two rows of a table, still
+shows that more comes; the last line has room of its own under the fade, so none is covered at the end. An edit
 that lands changes its lines alone and leaves the reader where they were (`Rows`). The link of a block opens at the
 line that holds it. The link of a comment (`Target::Message`) shows that comment alone, as conversations draws
 it, and the link of a version or an edit the page's history with no Freeze and no bar over it. Whatever is

@@ -163,7 +163,7 @@ impl Sidebar {
         if !on_screen {
             self.find_is_covered(cx);
         }
-        if self.tidy_has_news() {
+        if self.tidy_has_news() | self.apps_wait_to_move() {
             cx.notify();
         }
     }

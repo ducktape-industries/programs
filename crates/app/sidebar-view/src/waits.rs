@@ -2,7 +2,9 @@
 //! Desk that says how much it is and unfolds to it where it stands, one of it told whole over the answer
 //! its asker recommends. It comes and goes only while the sidebar is left alone, and what one press would
 //! answer changes only when the reader asks to see it, so nobody answers what they have not read. One let
-//! go without an answer is gone at once, and no other is told in its place.
+//! go without an answer is gone at once, and no other is told in its place. Where something waited as
+//! the line was drawn last on this device, its room is held until what waits is read, so that Desk
+//! doesn't go down as it comes.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -10,6 +12,7 @@ use notifications_contract::ask::Asks;
 use notifications_contract::{PanelClear, PanelPress, PanelRow, PanelsFor, ProgramId, Unanswered};
 use serde::{Deserialize, Serialize};
 use view::accounts::Principal;
+use view::design::placeholder::{self, TITLE};
 use view::design::{self, Kind, Ladder, space};
 use view::host::Ended;
 use view::methods::{Call, ChainHeads, NamedSubmit};
@@ -91,6 +94,9 @@ pub(crate) struct Waits {
     drawn: Vec<Waiting>,
     #[serde(skip)]
     has_moved: bool,
+    /// What was read has been drawn, by this code.
+    #[serde(skip)]
+    was_drawn: bool,
     told: Option<String>,
     tells_none: bool,
     /// Those told since the list was unfolded.
@@ -159,7 +165,7 @@ impl Waits {
         self.cleared.retain(|id| still_read.contains(id));
         self.given
             .retain(|id, _| self.drawn.iter().any(|waiting| waiting.id() == *id));
-        self.has_moved = false;
+        (self.has_moved, self.was_drawn) = (false, true);
         draws_others
     }
 
@@ -192,10 +198,10 @@ impl Waits {
     }
 
     /// Answers whether anything moved in what is drawn or told.
-    fn settle(&mut self, is_left_alone: bool, is_unfolded: bool) -> bool {
+    fn settle(&mut self, may_move: bool, is_unfolded: bool) -> bool {
         let stood = self.told.as_deref().and_then(|told| self.place(told));
         let before = (self.told.clone(), self.tells_none);
-        let draws_others = match is_left_alone & self.has_moved {
+        let draws_others = match may_move & self.has_moved {
             true => self.take_what_was_read(),
             false => false,
         };
@@ -247,10 +253,11 @@ impl Sidebar {
     }
 
     pub(crate) fn settle_waits(&mut self, cx: &mut Context<Self>) {
-        let is_left_alone = self.is_left_alone();
-        if self.waits.settle(is_left_alone, self.waits_unfolded) {
+        let may_move = self.is_left_alone() | self.fills_the_waits_room();
+        if self.waits.settle(may_move, self.waits_unfolded) {
             cx.notify();
         }
+        self.remember_whether_something_waited(cx);
         let shows_ages =
             self.waits_unfolded & !self.attended.is_undrawn & !self.waits.drawn.is_empty();
         match (shows_ages, self.waits.heads.is_some()) {
@@ -263,6 +270,17 @@ impl Sidebar {
             }
             (false, true) => self.waits.heads = None,
             (true, true) | (false, false) => {}
+        }
+    }
+
+    /// The room held for the line goes by it too, so a change to it is drawn.
+    fn remember_whether_something_waited(&mut self, cx: &mut Context<Self>) {
+        let waits = !self.waits.drawn.is_empty();
+        let is_known = self.shape_is_read & self.waits.was_drawn;
+        if is_known & (self.waited != waits) {
+            self.waited = waits;
+            shape::keep_waited(&cx.store(), waits);
+            cx.notify();
         }
     }
 
@@ -366,6 +384,25 @@ impl Sidebar {
         self.shape_is_read & !self.waits.drawn.is_empty()
     }
 
+    /// Whether the line is on its way: something waited here last, and what waits now is yet to be read.
+    fn waits_are_coming(&self) -> bool {
+        let Waits {
+            read,
+            drawn,
+            was_drawn,
+            ..
+        } = &self.waits;
+        let is_over = *was_drawn | !drawn.is_empty() | read.failed().is_some();
+        self.shape_is_read & self.waited & !is_over
+    }
+
+    /// Whether what was read is one line in the room held for it, which moves nothing under a hand.
+    fn fills_the_waits_room(&self) -> bool {
+        let read = self.waits.read.ready();
+        let is_a_line = !self.waits_unfolded & read.is_some_and(|read| !read.is_empty());
+        self.waits_are_coming() & is_a_line
+    }
+
     /// What waits as rows of its own, by the ids they are drawn under.
     pub(crate) fn waits_drawn(&self) -> Vec<String> {
         match self.waits_show() & self.waits_unfolded {
@@ -384,7 +421,8 @@ impl Sidebar {
 
     /// The line and what it unfolds to, or its place alone while nothing waits. On a computer that
     /// scrolls within its share of the column, which Desk makes room for; under a finger the whole
-    /// page scrolls.
+    /// page scrolls. The line's place comes with the shape that says what it stood as: an app shows what
+    /// a place holds from the first at its height, and unfolds what comes into it later.
     pub(crate) fn waits_line(
         &self,
         ladder: &Ladder,
@@ -392,7 +430,11 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let shows = self.waits_show();
-        let head = shows.then(|| self.waits_head(ladder, theme, cx));
+        let head = match shows {
+            true => Some(self.waits_head(ladder, theme, cx)),
+            false => (self.waits_are_coming()).then(|| line_to_come(ladder, theme)),
+        };
+        let line = (self.shape_is_read).then(|| design::unfolded("waits-line", head));
         let rows = (shows & self.waits_unfolded).then(|| {
             let rows = self.waits.drawn.iter();
             let rows: Vec<_> = rows
@@ -409,8 +451,8 @@ impl Sidebar {
         });
         let rows = design::unfolded("waits-unfolded", rows);
         if ladder.touch {
-            let line = design::unfolded("waits-line", head);
-            return div().id("waits").flex_none().child(line).child(rows);
+            let waits = div().id("waits").flex_none();
+            return waits.children(line).child(rows);
         }
         div()
             .id("waits")
@@ -419,7 +461,7 @@ impl Sidebar {
             .max_h(relative(SHARE))
             .flex()
             .flex_col()
-            .child(design::unfolded("waits-line", head).flex_none())
+            .children(line.map(Styled::flex_none))
             .child(
                 div()
                     .id("waits-scroll")
@@ -699,6 +741,13 @@ impl Sidebar {
         let link = link.to_owned();
         cx.listener(move |view, _: &ClickEvent, _, cx| view.open(Some(link.clone()), cx))
     }
+}
+
+fn line_to_come(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let words = placeholder::line(ladder.body, TITLE, theme.sidebar_raised);
+    let line = design::sidebar_line("waits-to-come", ladder, theme).child(words);
+    let said = say!(reading_what_waits_on_you);
+    placeholder::region("waits-reading", said, div().child(line))
 }
 
 /// A row's lead beside its words, as wide under the ones told whole as over them.

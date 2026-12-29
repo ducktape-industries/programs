@@ -1,13 +1,17 @@
 //! What a reader opens where a list rests at its end: pressed in the upper half of its pane it opens
-//! down from there, lower down the list keeps its end. A list's last commands stand in the frames
-//! that give it none, so a new revision alone says it was told something.
+//! down from there, lower down the list keeps its end. Show more leaves the text it stands under where
+//! it is in both. A list's last commands stand in the frames that give it none, so a new revision
+//! alone says it was told something.
 use super::threads::list_rests_at_its_end;
 use super::*;
+use conversations::frame::{Given, encode};
+use view::methods::{FrameLayout, Framing, FramingGiven};
 use view::wire::gpui::{KeyboardClickEvent, MouseClickEvent, MouseUpEvent};
 use view::wire::{Event, ListCommand, Node};
 
 const TIMELINE: &str = "chat-timeline";
 const REPLIES: &str = "chat-thread-below-2-replies";
+const MORE: &str = "chat-message-m4-fold-toggle";
 
 fn details() -> Vec<conversations::Block> {
     vec![conversations::Block::Details {
@@ -161,29 +165,40 @@ fn an_edit_begun_in_the_upper_half_leaves_what_was_read_where_it_is() {
     }
 }
 
+fn with_a_reply(reply: MsgRow) -> (TestAppContext, Entity<Conversation>) {
+    let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..reply
+    });
+    let (mut cx, view, _) = open_on(talk, |_| {});
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    in_a_window(&mut cx, false);
+    (cx, view)
+}
+
+fn opens_the_thread(cx: &mut TestAppContext, view: &Entity<Conversation>) {
+    cx.update(view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
+    cx.run_until_parked();
+    cx.simulate_bounds(REPLIES, (0., 400.), (700., 160.));
+    cx.run_until_parked();
+}
+
 #[test]
 fn a_thread_in_its_box_judges_a_press_by_its_own_halves() {
     let summary = "chat-message-m4-block-0-summary";
     let halves = [(410., [false, true]), (490., [false, false])];
     let ways = halves.map(|half| [(half, false), (half, true)]);
     for ((y, halves), lands_again) in ways.into_iter().flatten() {
-        let talk = Talk::new();
-        talk.replies.borrow_mut().push(MsgRow {
-            thread: Some(2),
+        let (mut cx, view) = with_a_reply(MsgRow {
             blocks: details(),
             ..row(4, 8, "")
         });
-        let (mut cx, view, _) = open_on(talk, |_| {});
-        let route = conversations::link::path(&Address::of(a_page()), None).join("/");
-        cx.host().stream::<HostRoute>().send(route);
-        cx.run_until_parked();
-        in_a_window(&mut cx, false);
-        cx.update(&view, |chat, _, cx| {
-            chat.toggle_thread(InThread::under(2), cx)
-        });
-        cx.run_until_parked();
-        cx.simulate_bounds(REPLIES, (0., 400.), (700., 160.));
-        cx.run_until_parked();
+        opens_the_thread(&mut cx, &view);
         if lands_again {
             let on_a_reply = InThread {
                 root: 2,
@@ -199,4 +214,95 @@ fn a_thread_in_its_box_judges_a_press_by_its_own_halves() {
             "{y}, landed on again: {lands_again}"
         );
     }
+}
+
+fn with_a_long_message(given: Given, layout: FrameLayout) -> TestAppContext {
+    let talk = Talk::new();
+    let long = row(4, 8, "a long account of it");
+    talk.rows.borrow_mut().push(long);
+    let (mut cx, ..) = open_on(talk, |_| {});
+    in_a_window(&mut cx, false);
+    folds_long_ones(&cx, given, layout);
+    is_too_tall(&mut cx);
+    cx
+}
+
+fn folds_long_ones(cx: &TestAppContext, given: Given, layout: FrameLayout) {
+    let given = Given {
+        fold: true,
+        ..given
+    };
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: encode(&given),
+        layout,
+        ..Framing::default()
+    });
+}
+
+fn is_too_tall(cx: &mut TestAppContext) {
+    cx.run_until_parked();
+    let sensor = "chat-message-m4-fold-0-measure";
+    cx.simulate_bounds(sensor, (0., 0.), (300., 900.));
+    cx.run_until_parked();
+    assert!(cx.has_text("Show more"), "{:?}", cx.texts());
+}
+
+fn says_it_is_unfolded(cx: &TestAppContext) -> Option<bool> {
+    cx.interactivity(MORE).aria.expanded
+}
+
+/// An app takes up the text over a button in the lower half that says it is unfolded.
+#[test]
+fn the_rest_of_a_long_message_comes_in_under_the_line_read_last_wherever_it_was_asked_for() {
+    for touch in [false, true] {
+        for press in [by_hand(100.), by_hand(590.), by_the_keys(590.)] {
+            let mut cx = with_a_long_message(Given::default(), FrameLayout::Fill);
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            assert_eq!(says_it_is_unfolded(&cx), None);
+            let let_go = lets_go_of_its_end(&mut cx, (MORE, press), &[TIMELINE]);
+            assert_eq!(let_go, [true]);
+            assert!(cx.has_text("Show less"), "{:?}", cx.texts());
+            assert_eq!(says_it_is_unfolded(&cx), None);
+            let let_go = lets_go_of_its_end(&mut cx, (MORE, by_hand(100.)), &[TIMELINE]);
+            assert_eq!(let_go, [false], "it shuts");
+            assert!(cx.has_text("Show more"), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn where_what_frames_it_scrolls_the_message_the_app_hears_that_it_unfolds() {
+    let in_a_card = Given {
+        in_a_card: true,
+        ..Given::default()
+    };
+    let framed = [
+        (Given::default(), FrameLayout::Flow),
+        (in_a_card, FrameLayout::Fill),
+    ];
+    for (given, layout) in framed {
+        let mut cx = with_a_long_message(given, layout);
+        assert_eq!(says_it_is_unfolded(&cx), Some(false));
+        cx.simulate_click(MORE);
+        cx.run_until_parked();
+        assert!(cx.has_text("Show less"), "{:?}", cx.texts());
+        assert_eq!(says_it_is_unfolded(&cx), Some(true));
+    }
+}
+
+#[test]
+fn a_long_reply_in_a_thread_unfolds_down_with_the_list_around_it_standing_too() {
+    let (mut cx, view) = with_a_reply(row(4, 8, "a long account of it"));
+    folds_long_ones(&cx, Given::default(), FrameLayout::Fill);
+    cx.run_until_parked();
+    opens_the_thread(&mut cx, &view);
+    is_too_tall(&mut cx);
+    for list in [TIMELINE, REPLIES] {
+        list_rests_at_its_end(&mut cx, list, 0..usize::MAX);
+    }
+    let lists = [TIMELINE, REPLIES];
+    let let_go = lets_go_of_its_end(&mut cx, (MORE, by_hand(490.)), &lists);
+    assert_eq!(let_go, [true, true]);
+    assert!(cx.has_text("Show less"), "{:?}", cx.texts());
 }

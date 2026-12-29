@@ -1,4 +1,5 @@
-//! What both designs draw alike, once: the three answers an agent can take.
+//! What both designs draw alike, once: the three answers an agent can take, and how tall a sheet
+//! stands that holds such choices.
 //! Each design passes its own ladder; neither design's tree reaches into the
 //! other's.
 use view::design::Ladder;
@@ -11,6 +12,10 @@ use crate::state::Choice;
 use crate::words;
 
 pub(crate) const WORDS: view::Rems = design::rem(120.);
+
+/// The one height of a sheet whose choices bring what they ask for with them. Docked, one as tall as
+/// what it holds hangs from the foot of the screen and takes the choices from under the finger.
+pub(crate) const CHOICES_REST_AT: [f32; 1] = [0.85];
 
 pub(crate) fn side(most: f32, cx: &App) -> f32 {
     let margins = f32::from(design::space::BLOCK.to_pixels(cx.rem_size())) * 2.;

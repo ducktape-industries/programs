@@ -170,6 +170,12 @@ impl Sidebar {
             .filter(|row| (self.phone.place == Place::Resources) & self.lists(&row.program))
     }
 
+    /// Whether the page that shows is Resources' own, with every app.
+    pub(crate) fn shows_the_apps(&self) -> bool {
+        let is_over_them = self.phone.find.is_some() | self.entered_app().is_some();
+        (self.phone.place == Place::Resources) & !is_over_them
+    }
+
     pub(crate) fn draws_the_list(&self) -> bool {
         match self.phone.place {
             _ if !self.phone.held => true,

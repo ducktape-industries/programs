@@ -236,7 +236,7 @@ fn on_a_phone(
         .child(design::back_arrow("task-page", back, ladder, theme))
         .child(div().flex_1())
         .children(list)
-        .children(task.map(|_| details_word(view, look, cx)));
+        .child(details_word(view, look, cx));
     div()
         .id("task-page")
         .page_depth(1)

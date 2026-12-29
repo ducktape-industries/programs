@@ -327,6 +327,10 @@
     "Reading Now…",
     "활동 현황을 불러오는 중…"
   ],
+  "reading_what_waits_on_you": [
+    "Reading what waits on you",
+    "내 답을 기다리는 일을 불러오는 중"
+  ],
   "reason_why": [
     "The reason: {why}",
     "이유: {why}"

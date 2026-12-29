@@ -6,8 +6,13 @@ use view::methods::Navigation;
 
 fn boot(touch: bool) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
-    configure(&mut cx);
-    threaded(&cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
+    let view = booted(&mut cx, touch);
+    (cx, view)
+}
+
+fn booted(cx: &mut TestAppContext, touch: bool) -> Entity<Chat> {
+    configure(cx);
+    threaded(cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
     if touch {
         let below = super::folds::chosen("threads-below", true);
         cx.host().keep("files-settings/values", &below);
@@ -18,8 +23,8 @@ fn boot(touch: bool) -> (TestAppContext, Entity<Chat>) {
         true => cx.simulate_resize(390., 844.),
         false => cx.simulate_resize(1280., 800.),
     }
-    seat(&mut cx);
-    (cx, view)
+    seat(cx);
+    view
 }
 
 fn route_untaken(cx: &mut TestAppContext, route: &str) {
@@ -302,10 +307,15 @@ fn on_the_phone_a_room_back_leaves_for_the_rooms_shows_no_second_way_there() {
 
 #[test]
 fn on_the_phone_a_link_to_a_reply_comes_as_one_page_and_not_a_room_with_a_thread_slid_over_it() {
-    let (mut cx, _view) = boot(true);
+    let mut cx = TestAppContext::new();
+    let before = cx.host().stream::<view::methods::HostBefore>();
+    let _view = booted(&mut cx, true);
     let depth = |cx: &TestAppContext, page: &str| cx.interactivity(page).page;
     route_untaken(&mut cx, "general/150");
     assert_eq!(depth(&cx, "chat-room-page"), None, "it is still read");
+    before.send(true);
+    cx.run_until_parked();
+    assert_eq!(depth(&cx, "chat-room-page"), None);
     super::frame::landing_in_thread(&mut cx, 10, Some(150));
     assert_eq!(depth(&cx, "chat-thread-page"), Some(2));
     route(&mut cx, "general/250");

@@ -23,6 +23,7 @@ pub(crate) mod rich;
 use crate::copy_picture::Holder;
 use crate::fences::message_key;
 use crate::find::Found;
+use crate::in_place::says_it_shows_more;
 use crate::markup::{Drawn, Part, Piece, Standing, folded_key, nested, opens, pieces, standing};
 use crate::state::Spot;
 use crate::words;
@@ -985,8 +986,8 @@ fn fold_control(
     let button = design::button(id.clone(), said, ladder, theme, click)
         .kind(design::Kind::Quiet)
         .small()
-        .shows_more(is_open)
         .item(active);
+    let button = says_it_shows_more(chat, Some(pane), button, is_open);
     Some(
         div()
             .flex()

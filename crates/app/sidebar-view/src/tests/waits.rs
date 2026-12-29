@@ -83,7 +83,13 @@ fn session_of(account: u64) -> Session {
 }
 
 impl Waits {
-    fn on(mut cx: TestAppContext, waiting: Vec<(String, PanelRow)>) -> Self {
+    fn on(cx: TestAppContext, waiting: Vec<(String, PanelRow)>) -> Self {
+        let mut waits = Self::to_start(cx, waiting);
+        waits.starts();
+        waits
+    }
+
+    fn to_start(cx: TestAppContext, waiting: Vec<(String, PanelRow)>) -> Self {
         cx.host().handle::<Asked<identity::Identity>>(|query| {
             let asker = identity::Profile {
                 number: ASKER,
@@ -93,9 +99,17 @@ impl Waits {
             let answer = identity::mock::found(&[asker.into()], &query);
             Ok(answer.unwrap_or_else(|| panic!("the sidebar asked identity {query:?}")))
         });
-        let asks: Asking = Rc::new(RefCell::new(waiting));
-        let read = asks.clone();
-        cx.host()
+        let node = cx.host().stand::<Attribution>();
+        let asks = Rc::new(RefCell::new(waiting));
+        let waits = Self { cx, asks, node };
+        waits.answers();
+        waits
+    }
+
+    fn answers(&self) {
+        let read = self.asks.clone();
+        self.cx
+            .host()
             .handle::<Asked<Attribution>>(move |query| match query {
                 attribution::Query::Asks { of } => {
                     let read = read.borrow();
@@ -105,7 +119,10 @@ impl Waits {
                 }
                 other => panic!("the sidebar asked attribution {other:?}"),
             });
-        let node = cx.host().stand::<Attribution>();
+    }
+
+    fn starts(&mut self) {
+        let cx = &mut self.cx;
         let _ = cx.host().stream::<ChainHeads>();
         let session = cx.host().stream::<HostSession>();
         let on_screen = cx.host().stream::<HostVisible>();
@@ -114,7 +131,27 @@ impl Waits {
         session.send(session_of(READER));
         on_screen.send(true);
         cx.run_until_parked();
-        Self { cx, asks, node }
+    }
+
+    /// The app started again on the same device, where what waits is still being read.
+    fn starts_again(&self, touch: bool, waiting: Vec<(String, PanelRow)>) -> Self {
+        let mut cx = TestAppContext::new();
+        cx.host().share_store(&self.cx.host());
+        shared(&cx, &Rc::new(Tree::default()));
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        let mut again = Self::to_start(cx, waiting);
+        again.cx.host().never::<Asked<Attribution>>();
+        again.starts();
+        again
+    }
+
+    fn is_read(&mut self) {
+        self.answers();
+        self.cx.host().answer_held::<Asked<Attribution>>();
+        self.cx.run_until_parked();
     }
 
     fn of(waiting: Vec<(String, PanelRow)>) -> Self {
@@ -492,6 +529,61 @@ fn it_comes_and_goes_only_while_the_sidebar_is_left_alone_and_leaves_no_line_beh
     assert!(waits.cx.has_text("1 thing waits on you"));
     waits.becomes(Vec::new());
     assert!(!waits.stands("waits-head"));
+}
+
+#[test]
+fn where_something_waited_the_line_has_its_room_before_what_waits_is_read() {
+    for touch in [false, true] {
+        let first = match touch {
+            false => Waits::of(vec![a_task(1)]),
+            true => Waits::under_a_finger(vec![a_task(1)]),
+        };
+        let mut again = first.starts_again(touch, vec![a_task(1), a_task(2)]);
+        assert!(again.stands("waits-reading"));
+        assert!(!again.stands("waits-head"));
+        let tall = |waits: &Waits, line: &str| waits.cx.style(line).min_size.height;
+        let room = tall(&again, "waits-to-come");
+        assert!(room.is_some());
+        again.is_read();
+        assert!(!again.stands("waits-reading"));
+        assert_eq!(tall(&again, "waits-head"), room);
+    }
+}
+
+#[test]
+fn the_room_is_held_by_what_was_drawn_last_and_not_by_a_read_that_failed() {
+    let waited = Waits::of(vec![a_task(1)]);
+    let mut unread = waited.starts_again(false, Vec::new());
+    unread
+        .cx
+        .host()
+        .refuse::<Asked<Attribution>>("unavailable", "The node is gone");
+    unread.cx.host().answer_held::<Asked<Attribution>>();
+    unread.cx.run_until_parked();
+    assert!(!unread.stands("waits-reading"), "nothing is on its way");
+
+    let mut emptied = unread.starts_again(false, Vec::new());
+    assert!(emptied.stands("waits-reading"));
+    emptied.is_read();
+    assert!(!emptied.stands("waits-reading"));
+    assert!(!emptied.stands("waits-head"));
+
+    let after = emptied.starts_again(false, vec![a_task(1)]);
+    assert!(!after.stands("waits-reading"), "nothing waited here last");
+}
+
+#[test]
+fn under_a_hand_the_line_comes_into_its_room_alone() {
+    let first = Waits::of(vec![a_task(1)]);
+    for (waiting, comes) in [(vec![a_task(1)], true), (Vec::new(), false)] {
+        let mut again = first.starts_again(false, waiting);
+        again.point(true);
+        again.is_read();
+        assert_eq!(again.stands("waits-head"), comes);
+        assert_eq!(again.stands("waits-reading"), !comes);
+        again.point(false);
+        assert!(!again.stands("waits-reading"));
+    }
 }
 
 #[test]

@@ -152,6 +152,28 @@ fn the_pane_says_each_policy_in_words_and_what_new_items_use() {
     }
 }
 
+fn sheet_rests_at(cx: &TestAppContext) -> Vec<f32> {
+    let wire::Node::Sheet { detents, .. } = cx.node("settings/policies/sheet") else {
+        panic!("the policy's sheet")
+    };
+    detents.clone()
+}
+
+/// Docked, a sheet as tall as what it holds would take the choices down with the list that goes.
+#[test]
+fn on_a_phone_who_may_write_is_chosen_in_a_sheet_that_keeps_its_height() {
+    let mut cx = policies();
+    phone::on_phone(&mut cx);
+    click(&mut cx, "settings/policies/2");
+    assert!(sheet_rests_at(&cx).is_empty(), "as tall as its actions");
+    click(&mut cx, "settings/policies/2/edit");
+    for choice in ["anyone", "specific", "manager"] {
+        click(&mut cx, &format!("settings/policies/edit/write/{choice}"));
+        assert_eq!(sheet_rests_at(&cx), [0.85], "{choice}");
+        assert!(cx.find("settings/policies/scroll").is_some());
+    }
+}
+
 #[test]
 fn a_new_policy_is_named_and_lists_whom_it_lets_write() {
     let mut cx = policies();

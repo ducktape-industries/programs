@@ -2041,7 +2041,8 @@ where
         self
     }
     /// The button shows more of what it stands under, and less again, and its label says which:
-    /// `aria_expanded` alone.
+    /// `aria_expanded` alone, by which the app shows what comes to its foot, also where the line read
+    /// last goes out of sight for it.
     pub fn shows_more(mut self, open: bool) -> Self {
         self.opens = Some((open, None));
         self

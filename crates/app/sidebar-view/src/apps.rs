@@ -23,7 +23,9 @@ const FACES: usize = 3;
 const APPS: Words = crate::sentences::apps;
 const LAST_OPENED: Words = crate::sentences::recently_opened;
 
-/// Whether a press puts an app on Desk, and those on top: `Recent` as it stood when it could last move.
+/// Whether a press puts an app on Desk, and those on top: `Recent` as it stood when it could last move,
+/// which it can't while a pointer is on it or a phone shows it: an app opened from there would leave
+/// its place as its page is still on the way over it.
 #[derive(Default)]
 pub(crate) struct Apps {
     pub(crate) puts_on_desk: bool,
@@ -167,9 +169,11 @@ impl<'a> Drawing<'a> {
 
 impl Sidebar {
     pub(crate) fn settle_apps(&mut self) {
-        let shows_them_to_a_pointer = (self.mode == Mode::Resources) & !self.phone.held;
-        let may_move = !shows_them_to_a_pointer | self.is_left_alone();
-        if may_move {
+        let is_under_the_hand = match self.phone.held {
+            true => self.attended.on_screen & self.shows_the_apps(),
+            false => (self.mode == Mode::Resources) & !self.is_left_alone(),
+        };
+        if !is_under_the_hand {
             self.apps.stand(&self.recent);
         }
     }
