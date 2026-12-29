@@ -86,7 +86,7 @@ pub(super) fn asks(chain: &MockChain, motion: &Motion) {
     sends(chain, ADAS, &asks_for(motion)).unwrap();
 }
 
-fn requests(chain: &MockChain, signer: AccountNumber) -> Vec<Approval> {
+pub(super) fn requests(chain: &MockChain, signer: AccountNumber) -> Vec<Approval> {
     let page = PageRequest::default();
     let waiting = approvals::Query::Waiting { signer, page };
     match chain.query(approvals::PROGRAM, &waiting).unwrap() {
@@ -119,11 +119,11 @@ fn answers(chain: &MockChain, signer: u8, request: &Approval, answered: &Answere
     passes(chain, SETTLED);
 }
 
-fn approves(chain: &MockChain, signer: u8, request: &Approval) {
+pub(super) fn approves(chain: &MockChain, signer: u8, request: &Approval) {
     answers(chain, signer, request, &Answered::Approved);
 }
 
-fn became(chain: &MockChain, request: &Approval) -> (State, Vec<Answered>) {
+pub(super) fn became(chain: &MockChain, request: &Approval) -> (State, Vec<Answered>) {
     let read = approvals::Query::Approval { n: request.n };
     match chain.query(approvals::PROGRAM, &read).unwrap() {
         approvals::Reply::Approval(Some(now)) => {

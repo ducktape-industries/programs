@@ -11,6 +11,8 @@ crate-type = ["cdylib"]
 describe = { path = "../../../sdk/describe" }
 identity-contract = { path = "../contract" }
 sentence = { path = "../../../sdk/sentence" }
+# the name of the program whose vote a person may entrust
+valset-contract = { path = "../../valset/contract" }
 
 [build-dependencies]
 sentences = { path = "../../../sdk/sentences" }

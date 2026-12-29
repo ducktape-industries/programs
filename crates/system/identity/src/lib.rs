@@ -16,6 +16,7 @@ mod blocks;
 mod card;
 mod computers;
 mod devices;
+mod entrusted;
 mod finding;
 mod groups;
 mod invites;
@@ -40,7 +41,7 @@ use ::program::BlobId;
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {
-    use describe::{Value, field};
+    use describe::{To, Value, field};
     let account = |number: &AccountNumber| field("account", Value::Account(*number));
     let optional = |text: &Option<String>| Value::Text(text.clone().unwrap_or_else(|| "—".into()));
     let party = |party: &Party| match party {
@@ -55,6 +56,17 @@ pub fn describe(op: &Op) -> describe::Description {
                 .collect(),
         ),
         Ownership::Anyone => Value::text("anyone"),
+    };
+    let holder = |to: &Holder| match to {
+        Holder::Account(number) => Value::Account(*number),
+        Holder::Owners => Value::text("whoever owns the network"),
+    };
+    let named = |ops: &[NamedOp]| {
+        let ops = ops.iter();
+        let ops = ops.flat_map(|NamedOp { program, op }| {
+            [Value::text(op.as_str()), Value::Program(program.clone())]
+        });
+        Value::List(ops.collect())
     };
     let picture_shown = |picture: &Option<BlobId>| match picture {
         Some(blob) => Value::Hash(blob.digest().to_vec()),
@@ -451,6 +463,76 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("kind", Value::Text(kind.clone())),
                 field("id", Value::Text(id.clone())),
                 field("name", Value::Text(name.clone())),
+            ],
+        ),
+        Op::Entrust {
+            to,
+            managed_by,
+            ops,
+        } => {
+            let managed_by = managed_by.map(|person| field("managed by", Value::Account(person)));
+            let fields = [field("who", holder(to))].into_iter().chain(managed_by);
+            (
+                "Let someone act as you".into(),
+                fields.chain([field("for", named(ops))]).collect(),
+            )
+        }
+        Op::TakeBack { to, ops } => (
+            "Take back what someone does as you".into(),
+            vec![
+                field("who", holder(to)),
+                field(
+                    "for",
+                    match ops.is_empty() {
+                        true => Value::text("everything they do as you"),
+                        false => named(ops),
+                    },
+                ),
+            ],
+        ),
+        Op::GiveBack {
+            account: person,
+            ops,
+        } => (
+            "Stop acting as someone who let you".into(),
+            vec![
+                field("as", Value::Account(*person)),
+                field(
+                    "for",
+                    match ops.is_empty() {
+                        true => Value::text("everything you do as them"),
+                        false => named(ops),
+                    },
+                ),
+            ],
+        ),
+        Op::ActFor {
+            account: person,
+            program,
+            op,
+        } => (
+            "Act as someone who let you".into(),
+            vec![
+                field("as", Value::Account(*person)),
+                field(
+                    "op",
+                    Value::Op {
+                        to: To::Program(program.clone()),
+                        op: op.clone(),
+                    },
+                ),
+            ],
+        ),
+        Op::UseEntrusted {
+            account: person,
+            by,
+            op,
+        } => (
+            "Use what someone was let do".into(),
+            vec![
+                field("as", Value::Account(*person)),
+                field("by", Value::Account(*by)),
+                field("op", Value::text(op)),
             ],
         ),
         Op::AskToJoin { scheme: s, .. } => ("Ask to join an account".into(), vec![scheme(s)]),

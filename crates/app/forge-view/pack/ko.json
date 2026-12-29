@@ -1007,6 +1007,10 @@
     "{name}, submodule",
     "{name}, 서브모듈"
   ],
+  "name_via_agent": [
+    "{name} via {agent}",
+    "{name} ({agent, particle, 이/가} 대신)"
+  ],
   "names_failing": [
     "{names} failing",
     "{names} 실패"

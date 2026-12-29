@@ -258,6 +258,28 @@ fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
 }
 
 #[test]
+fn nobody_asks_as_somebody_else() {
+    let host = two_people_and_two_agents();
+    let (agent, message_id) = (SCOUT, "ask-15-1".to_owned());
+    let blocks = vec![said("Why is the release build slow?")];
+    let ask = Op::Ask {
+        agent,
+        message_id: message_id.clone(),
+        blocks: blocks.clone(),
+    };
+    let ask_aside = Op::AskAside {
+        agent,
+        message_id,
+        blocks,
+    };
+    for op in [ask, ask_aside] {
+        let sent = host.sent_for(ORTHORY, TECH, env());
+        let refused = host.refused(|| Quickchat::execute(&host.exec(sent), op));
+        assert_eq!(refused.code, ::program::code::UNAUTHORIZED);
+    }
+}
+
+#[test]
 fn an_asked_quickchat_takes_its_first_line_as_its_title_until_a_peer_names_it() {
     let host = two_people_and_two_agents();
     let ask_with = |message_id: &str, blocks: Vec<conversations::Block>| {

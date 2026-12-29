@@ -81,6 +81,17 @@ pub fn last_left(rig: &Rig, n: u64) -> Option<MergeLeft> {
     }
 }
 
+pub fn merge_asked_at(rig: &Rig, n: u64) -> Option<u64> {
+    let query = Query::MergeAskedAt {
+        repo: REPO.into(),
+        n,
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::MergeAskedAt(height) => height,
+        other => panic!("{other:?}"),
+    }
+}
+
 pub fn report(rig: &mut Rig, commit: &str, state: CheckState) {
     let status = Op::Status {
         repo: REPO.into(),

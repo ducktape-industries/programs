@@ -107,8 +107,9 @@ async fn read(
     let mut names = Names::default();
     let (steps, next) = steps_page(&host, &mut names, task, after).await?;
     let wanted = told.borrow().wanted(&steps);
-    let found = read_all(&host, &mut names, &chain, wanted).await;
-    told.borrow_mut().keep(found);
+    let found = read_all(&host, &mut names, &chain, wanted);
+    let (found, via) = futures::future::join(found, crate::via::read(&host, &steps)).await;
+    told.borrow_mut().keep(found, via);
     Ok((steps, next))
 }
 

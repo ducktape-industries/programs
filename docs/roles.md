@@ -154,7 +154,10 @@ hands it to the program as `Env.sender`:
   that program, or the account of a resource that program keeps, while the
   account is active. Any other answer, or a refusal,
   rejects the message, so no key is held anywhere for an account a program
-  runs;
+  runs. For a person identity answers it to nobody but itself, and sends such
+  a message only for whoever that person entrusted with that op (`ActFor`);
+  the program it goes to sees the person as the sender and can ask identity
+  who had it sent (`identity_contract::had_it_sent`);
 - a user of a linked network acts as the account identity issued them
   (`Kind::Foreign`), through the same `acting` path: identity answers
   `Runs` for a foreign account only to the program bound to the crosspond

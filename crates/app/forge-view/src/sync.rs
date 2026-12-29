@@ -243,7 +243,8 @@ impl Forge {
             move |forge: &mut Forge| forge.messages.get_mut(&held),
             cx,
         );
-        self.messages.insert(talk, lines);
+        self.messages
+            .insert(talk, lines.on_moved(Forge::settle_via));
     }
 
     pub(crate) fn show_earlier_lines(&mut self, cx: &mut Context<Self>) {
@@ -354,6 +355,7 @@ impl Forge {
         self.settle_badge(cx);
         self.sync_writers(cx);
         self.settle_ci(cx);
+        self.settle_via(cx);
         let open = self.talk();
         self.messages.retain(|talk, _| open.as_ref() == Some(talk));
         let unread = open.filter(|talk| !self.messages.contains_key(talk));
@@ -464,6 +466,7 @@ impl Forge {
             page: PAGE,
         }];
         wanted.extend(self.merge_query());
+        wanted.extend(self.merge_asked_query());
         let (Some(_), Some(_)) = (self.change(), self.endpoints()) else {
             return wanted;
         };

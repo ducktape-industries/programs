@@ -1,6 +1,7 @@
 //! The identity program's interface: what an account is and how others read it, the ops the kernel
 //! and crosspond send it and the queries it answers.
 mod acting;
+mod entrusted;
 pub mod examples;
 mod invites;
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,6 +20,9 @@ use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
 pub use acting::{account_of, by_itself, name_and_number, nobody_signs_for};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use entrusted::{
+    DoneFor, Entrusted, Holder, NamedOp, SentAt, entrusted_by, had_it_sent, in_person,
+};
 pub use invites::invite_proven;
 use program::{BlobId, Scheme};
 pub use program::{Ownership, Party};
@@ -1048,6 +1052,31 @@ pub enum Op {
         invite: Vec<u8>,
         proof: Vec<u8>,
     },
+    #[tool_op(ends = at_once, description = "Let an agent, or someone else, do the ops you name as you, from now on and with nobody asking you, until you take it back (TakeBack). A person signs it for themselves with their own key, so an agent that is told to go on doing something for somebody asks them for it through approvals (ask_from, with this op and them as the signer). to is an account of this network, or owners: whoever owns the network (Operators) at the moment they act. managed_by is, for an agent, the person who manages it, directly or through agents between (Get, manager by manager), since that person decides what it does and whom it answers; it is null for a person and for owners, and a wrong one is refused, naming the right one. Each of ops is a program and the name of one of its ops as network_schema spells it, such as squash_merge of ducktape-industries/forge; what is entrusted already stays. The one entrusted sends ActFor. vote of valset is used otherwise: valset casts the person's vote itself for each motion the one entrusted asks for (its Ask) or votes for. A vote can put new code in any program, so where the person's vote alone is enough, that is a right to change everything on the network, and the request says so. No op of identity's can be entrusted: a person's keys, recovery words and agents, and this right itself, stay theirs. Three kinds of op are refused as they are used: one the person does in person only, such as a message in their name or more power over their computer; one that needs their key to sign it, such as reading a sealed folder; and one that only a program may send, such as an egress request. A right counts while both accounts act and while the agent has the manager named here.", example = examples::entrust)]
+    Entrust {
+        to: Holder,
+        managed_by: Option<AccountNumber>,
+        ops: Vec<NamedOp>,
+    },
+    #[tool_op(ends = at_once, description = "Take back ops you entrusted (Entrust) to an account or to owners; with no ops, all you entrusted to it. It counts from this op on, and what was done as you before stays done. Entrusted by you answers what there is. The person who entrusted them.", example = examples::take_back)]
+    TakeBack { to: Holder, ops: Vec<NamedOp> },
+    #[tool_op(ends = at_once, description = "Give back ops account entrusted you with (Entrust), at once and with nobody asked; with no ops, all of them. Send it when that person tells you to stop doing something as them. What everyone who owns the network may do as them is not yours to give back. The one entrusted.", example = examples::give_back)]
+    GiveBack {
+        account: AccountNumber,
+        ops: Vec<NamedOp>,
+    },
+    #[tool_op(ends = later, description = "Send an op as a person who entrusted you with it (Entrust): account is that person, program and op the op as you would send it yourself. The program sees the person as the sender, so what it makes is theirs, and DoneFor lists it with your account as the one that had it sent. It answers what the program answered, as bytes (harness reads them as that op's own answer), and its end comes to you. EntrustedTo answers what you may do and as whom. Refused where the person has not entrusted you with that op, for an op of identity's, where the person does it in person only, such as writing a message, where the program wants the person's own key or another program as the sender, and for a vote of valset's, which you ask for with its Ask.", returns = Vec<u8>, example = examples::act_for)]
+    ActFor {
+        account: AccountNumber,
+        program: ProgramId,
+        op: Vec<u8>,
+    },
+    #[tool_op(ends = at_once, description = "From a program, as itself, before it does an op of its own as a person for an account that person entrusted with that op, as valset does with a vote. It answers whether by may do it: true lists it in DoneFor, as what ActFor sends is, and false writes nothing, so the program leaves it undone.", returns = bool, example = examples::use_entrusted)]
+    UseEntrusted {
+        account: AccountNumber,
+        by: AccountNumber,
+        op: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1364,6 +1393,34 @@ pub enum Query {
         program: ProgramId,
         keys: Vec<(AccountNumber, u64)>,
     },
+    #[ask(Reply::Entrusted(PageResponse<Open<Entrusted>>))]
+    #[tool_query(description = "What a person lets others do as them (Entrust), a page at a time: to whom, which op of which program, since when, and whether it stands now. It does not while either account is stopped, once another person came to be above the one entrusted, and for owners while the network names none.", example = examples::entrusted)]
+    Entrusted {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Entrusted(PageResponse<Open<Entrusted>>))]
+    #[tool_query(description = "What an account may do as other people, and as whom, a page at a time: what they entrusted to it (Entrust). ActFor sends such an op; valset casts an entrusted vote itself as the account asks for one. What stands for whoever owns the network is under owners, and is yours while Operates says so of you.", example = examples::entrusted_to)]
+    EntrustedTo { to: Holder, page: PageRequest },
+    #[ask(Reply::MayActFor(Vec<AccountNumber>))]
+    #[tool_query(description = "Those of accounts that an account may do one op as now, because they entrusted it with that op: itself or as one of the network's owners.", example = examples::may_act_for)]
+    MayActFor {
+        by: AccountNumber,
+        op: NamedOp,
+        accounts: Vec<AccountNumber>,
+    },
+    #[ask(Reply::DoneFor(PageResponse<Open<DoneFor>>))]
+    #[tool_query(description = "What was sent as a person by those they entrusted it to, newest first, a page at a time: which op of which program, who had it sent, and when. An op is listed as it is sent, whatever becomes of the work it starts; one refused at once is not.", example = examples::done_for)]
+    DoneFor {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "For a program that runs an op now and must know whether its sender acts in person: who had the op sent as them (ActFor), by the ticket of the call it answers (its cause); null where nobody did. identity_contract's had_it_sent asks it.", example = examples::sent_by)]
+    SentBy { ticket: u64 },
+    #[ask(Reply::Sent(Vec<Open<DoneFor>>))]
+    #[tool_query(description = "Of ops a screen or a record names by their sender, the program they went to and the height they ran at, those that somebody else had sent as that person (ActFor), each naming who did. What the sender did in person is absent.", example = examples::had_sent)]
+    HadSent { ops: Vec<SentAt> },
 }
 
 /// What somebody pastes on a computer to add it, before the text that says to which network.
@@ -1457,6 +1514,10 @@ pub enum Reply {
     ActsFor(bool),
     NodeInvite(Option<Open<NodeInvite>>),
     LastLeft(Vec<Option<u64>>),
+    Entrusted(PageResponse<Open<Entrusted>>),
+    MayActFor(Vec<AccountNumber>),
+    DoneFor(PageResponse<Open<DoneFor>>),
+    Sent(Vec<Open<DoneFor>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1880,6 +1941,11 @@ fn op_variants_only_append() {
             "SetStandIns",
             "InviteNode",
             "NodeInvited",
+            "Entrust",
+            "TakeBack",
+            "GiveBack",
+            "ActFor",
+            "UseEntrusted",
         ]
     );
 }
@@ -1955,6 +2021,12 @@ fn query_and_reply_variants_only_append() {
             "ActsFor",
             "NodeInvite",
             "LastLeft",
+            "Entrusted",
+            "EntrustedTo",
+            "MayActFor",
+            "DoneFor",
+            "SentBy",
+            "HadSent",
         ]
     );
     assert_eq!(
@@ -2011,6 +2083,10 @@ fn query_and_reply_variants_only_append() {
             "ActsFor",
             "NodeInvite",
             "LastLeft",
+            "Entrusted",
+            "MayActFor",
+            "DoneFor",
+            "Sent",
         ]
     );
 }

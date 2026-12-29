@@ -29,6 +29,7 @@ mod following;
 mod gate;
 mod heads;
 mod hearing;
+mod in_person;
 mod in_timeline;
 mod label;
 mod leases;

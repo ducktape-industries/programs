@@ -2204,6 +2204,16 @@
               "Op__TakenOut"
             ],
             [
+              21,
+              "CastEntrusted",
+              "Op__CastEntrusted"
+            ],
+            [
+              22,
+              "CastRefused",
+              "Op__CastRefused"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -2273,6 +2283,44 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Part>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CastEntrusted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CastRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "refused",
+                "RunRefused"
+              ]
             ]
           }
         }
@@ -4345,6 +4393,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -5050,6 +5117,25 @@
       }
     ],
     [
+      "RunRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Running",
       {
         "struct": {
@@ -5332,6 +5418,42 @@
       }
     ],
     [
+      "Stand",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "No",
+              "Stand__No"
+            ],
+            [
+              1,
+              "VotedFor",
+              "Stand__VotedFor"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stand__No",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stand__VotedFor",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "struct": {
@@ -5605,6 +5727,10 @@
               [
                 "asked-under/",
                 "()"
+              ],
+              [
+                "stand/",
+                "Stand"
               ],
               [
                 "moves/",

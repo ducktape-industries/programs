@@ -2,6 +2,7 @@
 //! is open, refused where nobody is asked or nothing can be posted, and never told of a kept task.
 use super::*;
 use ::program::code;
+use identity_contract::mock::HostIdentity as _;
 
 const OWN_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/task/1104/4";
 
@@ -209,6 +210,16 @@ fn the_one_asked_gives_the_answer_with_one_op_posted_as_theirs() {
         };
         assert_eq!(posts(&host), [posted], "{link}");
     }
+}
+
+#[test]
+fn nobody_gives_the_answer_as_the_one_asked() {
+    let (host, id) = asking(OWN_MESSAGE);
+    recommend(&host, TECH, (id, OWN_MESSAGE), Some(answer("Go ahead"))).unwrap();
+    let sent = host.sent_for(ORTHORY, TECH, env());
+    let give = answers(id, OWN_MESSAGE, answer("Go ahead"), &[]);
+    let refused = host.refused(|| Task::execute(&host.exec(sent), give));
+    assert_eq!(refused.code, code::UNAUTHORIZED);
 }
 
 #[test]

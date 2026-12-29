@@ -6363,7 +6363,10 @@ dependencies = [
  "abi",
  "access",
  "access-contract",
+ "awaits",
+ "awaits-contract",
  "borsh",
+ "borsh-json",
  "conformance",
  "crosspond-contract",
  "crosspond-trait",
@@ -6376,6 +6379,7 @@ dependencies = [
  "light",
  "mls-groups",
  "moves",
+ "notifier-trait",
  "ownership-contract",
  "program",
  "programs-contract",
@@ -6443,6 +6447,7 @@ dependencies = [
  "identity-contract",
  "sentence",
  "sentences",
+ "valset-contract",
 ]
 
 [[package]]
@@ -13458,6 +13463,7 @@ name = "valset"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "access",
  "approvals",
  "approvals-trait",
  "awaits",
@@ -13467,6 +13473,7 @@ dependencies = [
  "ducklink",
  "halo",
  "halo-contract",
+ "identity",
  "identity-contract",
  "moves",
  "notifications-trait",
@@ -13495,6 +13502,7 @@ dependencies = [
  "notifier-trait",
  "program",
  "programs-contract",
+ "scheduler-contract",
  "store",
 ]
 

@@ -1822,7 +1822,9 @@ that names the agent's own account says it is the agent's, `told_which_is_it`, a
 says who signs the op (`Env::ask_to_sign`) ends with the approvals request that asks them,
 `tools::sign`, ready to send: the voters or whoever asked the agent (the person it still owes an
 answer, else the one who gave it the turn) are its signers where the sentence says so, and bytes that
-are text stand as that text), and `network_encode` writes an op from JSON
+are text stand as that text; where a signer entrusted the agent with that op, the op is written out as
+identity's `ActFor` instead, and a vote as valset's `Ask`, `tools::entrusted`, and an `ActFor` reads
+back what the op it sent answered), and `network_encode` writes an op from JSON
 the same way and answers its bytes as hex without sending it, beside the program and the op they
 are, so the answers of two calls are told apart, and says that nobody is asked by it; given
 `payload`, such bytes, it answers the op they are. An op that carries another program's op as bytes

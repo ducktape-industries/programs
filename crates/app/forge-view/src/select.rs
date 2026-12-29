@@ -9,6 +9,7 @@ use crate::state::{
     self, Anchor, ChangeTab, Dropdown, Forge, Menu, Nav, Progress, RepoTab, Scope, SettingsForm,
     Sheet, Talk,
 };
+use crate::via::Act;
 use crate::words::{self, ref_label};
 use conversations_contract::MsgRow;
 use forge_contract::Principal;
@@ -143,6 +144,8 @@ pub(crate) struct Standings<'a> {
 /// A reviewer's latest verdict, and whether it is of an earlier commit of the change.
 pub(crate) struct Answered<'a> {
     pub who: &'a Principal,
+    /// the block its review landed in
+    pub height: u64,
     pub verdict: Verdict,
     pub outdated: bool,
 }
@@ -1140,6 +1143,7 @@ impl Forge {
         for review in &reviews.items {
             let said = Answered {
                 who: &review.author,
+                height: review.height,
                 verdict: review.draft.verdict,
                 outdated: self.outdated(&review.draft.commit_oid),
             };
@@ -1165,7 +1169,7 @@ impl Forge {
             .items
             .iter()
             .flat_map(|review| {
-                let author = self.principal_name(&review.author);
+                let author = self.who_did(&review.author, Act::Reviewed(review.height));
                 let outdated = self.outdated(&review.draft.commit_oid);
                 review.draft.comments.iter().map(move |comment| Published {
                     anchor: (

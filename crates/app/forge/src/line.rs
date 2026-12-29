@@ -18,9 +18,9 @@ use crate::made_from::ThroughSquashes;
 use crate::objects::ObjectStore;
 use crate::ops::cap;
 use crate::state::{
-    MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED,
-    MERGE_TESTED, STATUS_REQUIRED, load_bounds, load_change, load_ref, load_repo, next, parse_oid,
-    protected, repo_hash, resolve, set_ref,
+    MERGE_ASKED_AT, MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_PLACE,
+    MERGE_STAGED, MERGE_TESTED, STATUS_REQUIRED, load_bounds, load_change, load_ref, load_repo,
+    next, parse_oid, protected, repo_hash, resolve, set_ref,
 };
 use crate::{
     Change, CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply,
@@ -351,6 +351,7 @@ pub(crate) fn enter(
     };
     MERGE_LINE.put(ctx, &(repo.to_owned(), change.into.clone(), seq), &waiting);
     MERGE_PLACE.put(ctx, &place, &(change.into.clone(), seq));
+    MERGE_ASKED_AT.put(ctx, &place, &ctx.env().height);
     MERGE_LEFT.remove(ctx, &place);
     crate::announced::merge_asked(ctx, repo, n, actor);
     match unbuildable {

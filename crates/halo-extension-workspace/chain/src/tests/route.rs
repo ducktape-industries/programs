@@ -64,7 +64,7 @@ fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
 
 pub(super) fn world() -> World {
     let mut chain = MockChain::founded(MockHost::roles());
-    chain.seat::<identity::Identity>(identity::PROGRAM);
+    chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);

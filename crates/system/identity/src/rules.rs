@@ -1546,6 +1546,11 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AnswerAsking { .. }
         | Op::Block { .. }
         | Op::SetStandIns { .. }
+        | Op::Entrust { .. }
+        | Op::TakeBack { .. }
+        | Op::GiveBack { .. }
+        | Op::ActFor { .. }
+        | Op::UseEntrusted { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }

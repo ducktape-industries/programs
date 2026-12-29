@@ -7,6 +7,7 @@ use harness_contract::CallRow;
 use serde_json::{Value, json};
 use valset_contract::voters;
 
+use super::entrusted;
 use super::inner_op::{to_copy, unpacked};
 use super::interface::{CallArgs, encoded};
 use crate::schema::schema_of;
@@ -26,8 +27,10 @@ pub(crate) fn after(ctx: &QueryCtx, thread: u64, call: &CallRow, refused: &str) 
     }
     let asked = ctx.env().asked_in(refused)?;
     let args: CallArgs = serde_json::from_str(&call.input).ok()?;
-    let program = args.program;
-    let payload = encoded(ctx, &program, &args.op).ok()?;
+    let sent = encoded(ctx, &args.program, &args.op).ok()?;
+    let as_somebody = entrusted::sends(ctx, &args.program, &sent);
+    let was_its_own = as_somebody.is_none();
+    let (program, payload) = as_somebody.unwrap_or((args.program, sent));
     let Asked {
         signers,
         is_the_asker,
@@ -63,7 +66,11 @@ pub(crate) fn after(ctx: &QueryCtx, thread: u64, call: &CallRow, refused: &str) 
             }
         }
     };
-    request(ctx, thread, target, signers)
+    let agent = crate::agents::thread(ctx, thread).ok()?.agent;
+    let by_their_leave = was_its_own
+        .then(|| entrusted::instead_of_asking(ctx, agent, &target, &signers))
+        .flatten();
+    by_their_leave.or_else(|| request(ctx, thread, target, signers))
 }
 
 /// The request for any target; ops that belong together are one, `Target::Ops`. `None` where no
@@ -88,8 +95,7 @@ pub(crate) fn request(
         signers,
         from: asked_at(ctx, thread).unwrap_or_else(|| FROM.to_owned()),
     });
-    let written = schema_of(ctx, &approvals).ok()?.decode_op(&ask).ok()?;
-    let mut op = with_text_as_text(ctx, &approvals, unpacked(ctx, written), &ask);
+    let mut op = written_out(ctx, &approvals, &ask)?;
     if is_unnamed {
         op["ask_from"]["signers"] = json!([unnamed]);
     }
@@ -99,12 +105,23 @@ pub(crate) fn request(
     ))
 }
 
+/// An op in the words `network_call` takes, to send as it stands.
+pub(super) fn call_to_copy(ctx: &QueryCtx, program: &str, op: &[u8]) -> Option<String> {
+    let op = written_out(ctx, program, op)?;
+    Some(to_copy(&json!({ "program": program, "op": op })))
+}
+
+fn written_out(ctx: &QueryCtx, program: &str, op: &[u8]) -> Option<Value> {
+    let written = schema_of(ctx, program).ok()?.decode_op(op).ok()?;
+    Some(with_text_as_text(ctx, program, unpacked(ctx, written), op))
+}
+
 // Bytes that are text, such as a key made of a path, read as that text where the op stays the same:
 // whoever copies the request has nothing to turn into hex.
-fn with_text_as_text(ctx: &QueryCtx, approvals: &str, op: Value, ask: &[u8]) -> Value {
+fn with_text_as_text(ctx: &QueryCtx, program: &str, op: Value, bytes: &[u8]) -> Value {
     let read = as_text(op.clone());
-    match encoded(ctx, approvals, &read) {
-        Ok(bytes) if bytes == ask => read,
+    match encoded(ctx, program, &read) {
+        Ok(written) if written == bytes => read,
         _ => op,
     }
 }

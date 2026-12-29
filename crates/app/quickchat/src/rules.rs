@@ -81,6 +81,7 @@ pub(crate) fn ask_aside(
     message_id: String,
     blocks: Vec<Block>,
 ) -> Result<QuickchatId, Error> {
+    identity_contract::in_person(ctx)?;
     let opener = ctx.sender_account()?;
     let id = opened(ctx, agent, Title::of_a_question(&blocks))?;
     let wakes_it = messaging_trait::mentioned(&blocks).any(|account| account == agent)

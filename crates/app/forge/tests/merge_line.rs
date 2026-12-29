@@ -48,6 +48,36 @@ fn the_line_lands_the_staged_squash_once_the_required_status_passes() {
 }
 
 #[test]
+fn a_change_keeps_the_height_its_merge_was_asked_at_however_long_the_line_takes() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    assert_eq!(merge_asked_at(&rig, 1), None);
+    require_merge(&mut rig);
+    let answer = asked(&mut rig, 1, &story.feature);
+    let OpReply::Change { height, n: 1 } = answer else {
+        panic!("{answer:?}")
+    };
+    rig.height += 40;
+    let commit = staged(&rig).commit;
+    report(&mut rig, &commit, CheckState::Passed);
+    assert_eq!(merged(&rig), vec![(1, commit)]);
+    assert_eq!(merge_asked_at(&rig, 1), Some(height));
+}
+
+#[test]
+fn a_merge_that_waits_in_no_line_was_asked_at_the_height_it_landed_at() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    let answer = abi::decode(&run(&mut rig, &squash(&story))).unwrap();
+    let OpReply::Merged { height, .. } = answer else {
+        panic!("{answer:?}")
+    };
+    assert_eq!(merge_asked_at(&rig, 1), Some(height));
+}
+
+#[test]
 fn squash_and_merge_refuse_while_a_status_is_required() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

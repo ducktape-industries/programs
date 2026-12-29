@@ -10,6 +10,7 @@ use crate::state::verdict_verb;
 use crate::ui::answers::with_its_answers;
 use crate::ui::components::{badge, button, check_mark, empty_state, id, line_comment, quiet};
 use crate::ui::{reading, scroller, segments};
+use crate::via::Act;
 use crate::words;
 use conversations_contract::MsgRow;
 use forge_contract::{Change, CheckState, CommitStatus, PageResponse, Reply, Review};
@@ -126,7 +127,7 @@ fn review_card(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let author = forge.principal_name(&review.author);
+    let author = forge.who_did(&review.author, Act::Reviewed(review.height));
     let outdated = forge.outdated(&review.draft.commit_oid);
     let wearer = forge.faces().by(&review.author);
     let (verb, when) = (
@@ -187,14 +188,14 @@ fn review_card(
 fn line(
     forge: &Forge,
     row: &conversations_contract::MsgRow,
-    what: ChangeEvent,
+    event: ChangeEvent,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let (change, ..) = forge.change()?;
     let key = row.message_id.clone();
-    let (by, what) = match what {
+    let (by, what) = match event {
         ChangeEvent::Reply => return Some(message(forge, row, cx, ladder, theme)),
         ChangeEvent::Review(review) => return Some(review_card(forge, review, cx, theme, ladder)),
         ChangeEvent::Told => (Some(&row.author), row.notice()?.detail.clone()),
@@ -202,7 +203,7 @@ fn line(
         ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
         ChangeEvent::Closed { by } => (by, say!(closed_this_change).to_owned()),
     };
-    let who = by.map(|by| forge.principal_name(by));
+    let who = by.map(|by| forge.who_did_event(by, event, row));
     let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
     let line = design::timeline_event(
         id(format!("forge-event-{key}")),

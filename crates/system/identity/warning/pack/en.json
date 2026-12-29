@@ -2,11 +2,17 @@
   "a_network_may_word": {},
   "no_network_may_word": {
     "a_key_of_who_stops_signing": "A key of {who} stops signing for it",
+    "a_vote_reaches_everything": "A vote can change the code of any program here. Where yours alone is enough, this hands over control of the whole network.",
     "accounts_stop_for_good": "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
     "every_key_is_dropped": "Every key is dropped, and nothing brings it back.",
     "it_does_nothing_until_then": "It does nothing until then. Its keys stay. Suspended by whoever runs the network, it stops the accounts it manages too.",
+    "it_stops_once_taken_back": "You can take it back at any time, and it stops at once.",
     "key_can_no_longer_sign": "{key} can no longer sign as this account.",
+    "manager_decides_what_it_does": "{manager} manages that account, directly or through other agents, and decides what it does and whom it listens to.",
     "no_program_acts_for_it": "No program acts for it until it is given one again.",
+    "owners_can_do_this_as_you": "From now on whoever owns this network can do this as you, without asking you each time",
+    "who_can_do_this_as_you": "From now on {who} can do this as you, without asking you each time",
+    "who_changes_the_owners_decides": "Whoever adds people to the network's owners decides who can.",
     "who_stops_for_good": "{who} stops for good",
     "who_stops_running": "{who} stops running",
     "who_stops_until_resumed": "{who} stops until it is resumed"

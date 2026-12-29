@@ -262,6 +262,12 @@ impl Awaiting for Valset {
                 after,
             } if from_itself => crate::asked::replace_next(&ctx, &motion, since, after),
             Op::CarryTogether(parts) if from_itself => crate::together::carry(&ctx, parts).await,
+            Op::CastEntrusted { motion, by } if from_itself => {
+                crate::entrusted::cast(&ctx, motion, by).await
+            }
+            Op::CastRefused { motion, .. } if from_itself => {
+                crate::asked::ask_the_rest(&ctx, &motion)
+            }
             Op::Begun if from_itself => crate::announced::begun(&ctx),
             Op::TellPassed { vote } if from_itself => crate::passed::tell(&ctx, &vote),
             op => execute(&ctx, op),

@@ -52,6 +52,7 @@ impl Settings {
         self.rings_reseated(cx);
         self.read_account(cx);
         self.read_governed(cx);
+        self.read_acting(cx);
         self.read_device_invites(cx);
         meeting_view::read(self, cx);
     }

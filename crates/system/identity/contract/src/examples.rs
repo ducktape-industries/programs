@@ -3,8 +3,8 @@
 use ::program::Scheme;
 
 use crate::{
-    Being, Consent, Crossing, DeviceKind, HomeCard, Op, Ownership, PageRequest, Party, Query,
-    Reference, Script, Sort,
+    Being, Consent, Crossing, DeviceKind, Holder, HomeCard, NamedOp, Op, Ownership, PageRequest,
+    Party, Query, Reference, Script, SentAt, Sort,
 };
 
 fn key() -> Vec<u8> {
@@ -816,5 +816,93 @@ pub(crate) fn last_left() -> Query {
     Query::LastLeft {
         program: "ducktape-industries/chat".into(),
         keys: vec![(21, 0), (15, 3)],
+    }
+}
+
+fn squash_merge() -> NamedOp {
+    NamedOp {
+        program: "ducktape-industries/forge".into(),
+        op: "squash_merge".into(),
+    }
+}
+
+pub(crate) fn entrust() -> Op {
+    Op::Entrust {
+        to: Holder::Account(21),
+        managed_by: Some(15),
+        ops: vec![squash_merge()],
+    }
+}
+
+pub(crate) fn take_back() -> Op {
+    Op::TakeBack {
+        to: Holder::Account(21),
+        ops: Vec::new(),
+    }
+}
+
+pub(crate) fn give_back() -> Op {
+    Op::GiveBack {
+        account: 15,
+        ops: Vec::new(),
+    }
+}
+
+pub(crate) fn act_for() -> Op {
+    Op::ActFor {
+        account: 15,
+        program: "ducktape-industries/forge".into(),
+        op: vec![7],
+    }
+}
+
+pub(crate) fn use_entrusted() -> Op {
+    Op::UseEntrusted {
+        account: 15,
+        by: 21,
+        op: "vote".into(),
+    }
+}
+
+pub(crate) fn entrusted() -> Query {
+    Query::Entrusted {
+        account: 15,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn entrusted_to() -> Query {
+    Query::EntrustedTo {
+        to: Holder::Account(21),
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn may_act_for() -> Query {
+    Query::MayActFor {
+        by: 21,
+        op: squash_merge(),
+        accounts: vec![15],
+    }
+}
+
+pub(crate) fn done_for() -> Query {
+    Query::DoneFor {
+        account: 15,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn sent_by() -> Query {
+    Query::SentBy { ticket: 4096 }
+}
+
+pub(crate) fn had_sent() -> Query {
+    Query::HadSent {
+        ops: vec![SentAt {
+            account: 15,
+            program: "ducktape-industries/forge".into(),
+            height: 6_100_000,
+        }],
     }
 }

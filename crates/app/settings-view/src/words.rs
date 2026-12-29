@@ -4,7 +4,7 @@
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
 use identity_contract::view::Removal;
-use identity_contract::{Category, Kind, Ownership, Party, Standing};
+use identity_contract::{Category, Holder, Kind, NamedOp, Ownership, Party, Standing};
 use view::accounts::{Names, Principal};
 use view::methods::Session;
 use view::{HelpSection, Words};
@@ -86,6 +86,41 @@ pub(crate) fn key_actions(key: &str) -> String {
 
 pub(crate) fn acts_on(verb: &str, whom: &str) -> String {
     format!("{verb} {whom}")
+}
+
+pub(crate) fn votes_unasked(network: &str) -> String {
+    say!(owner_asks_and_your_computer, network)
+}
+
+pub(crate) fn owners(network: &str) -> String {
+    say!(owners_of_network, network)
+}
+
+pub(crate) fn not_in_use(to: Holder, name: &str) -> String {
+    match to {
+        Holder::Account(_) => say!(name_is_stopped_or_moved, name),
+        Holder::Owners => say!(network_names_no_owners).into(),
+    }
+}
+
+fn op_named(op: &NamedOp) -> String {
+    view::design::capital(&op.op.replace('_', " "))
+}
+
+/// Each program once, with the ops of it: `Forge: Squash merge, Merge ask · Task: Set status`.
+pub(crate) fn ops(ops: &[NamedOp]) -> String {
+    let of_one = ops.chunk_by(|one, next| one.program == next.program);
+    let said = of_one.map(|ops| {
+        let named: Vec<String> = ops.iter().map(op_named).collect();
+        let program = view::design::program_called(&ops[0].program);
+        format!("{program}: {}", named.join(", "))
+    });
+    said.collect::<Vec<_>>().join(" · ")
+}
+
+pub(crate) fn act(op: &NamedOp) -> String {
+    let program = view::design::program_called(&op.program);
+    say!(op_in_program, op = op_named(op), program)
 }
 
 pub(crate) fn renamed(name: &str) -> String {

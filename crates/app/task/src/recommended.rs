@@ -134,6 +134,7 @@ pub(crate) fn answer(
     read: &Recommended,
     takes: &[String],
 ) -> Result<(), Error> {
+    identity_contract::in_person(ctx)?;
     stored(ctx, id)?;
     let link = address(ctx, to)?;
     let account = ctx.sender_account()?;

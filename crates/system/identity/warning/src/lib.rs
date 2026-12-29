@@ -1,5 +1,5 @@
-//! The `identity` program's `ducktape.warning` module: what an identity op takes away, in the words the person is asked with
-//! before their key signs it.
+//! The `identity` program's `ducktape.warning` module: what an identity op takes away or gives away, in the words the person
+//! is asked with before their key signs it.
 #[macro_use(say)]
 extern crate sentence as _;
 
@@ -7,9 +7,12 @@ extern crate sentence as _;
 mod tests;
 
 use describe::{DRAWN, Description, Value, around};
-use identity_contract::{AccountNumber, Op};
+use identity_contract::{AccountNumber, Holder, NamedOp, Op};
 
 use crate::sentences::PACK;
+
+/// The op that casts a validator's vote, as a person entrusts it.
+const VOTE: (&str, &str) = (valset_contract::PROGRAM, "vote");
 
 describe::export!(Op, warning);
 
@@ -50,6 +53,11 @@ pub fn warning(op: &Op) -> Description {
                 vec![Value::text(say!(no_program_acts_for_it))],
             ]
         }),
+        Op::Entrust {
+            to,
+            managed_by,
+            ops,
+        } => entrusted(*to, *managed_by, ops),
         Op::SetScript {
             script: Some(_), ..
         }
@@ -94,6 +102,10 @@ pub fn warning(op: &Op) -> Description {
         | Op::StopAsking { .. }
         | Op::AnswerAsking { .. }
         | Op::CarryOn
+        | Op::TakeBack { .. }
+        | Op::GiveBack { .. }
+        | Op::ActFor { .. }
+        | Op::UseEntrusted { .. }
         | Op::Block { .. } => Description::default(),
     }
 }
@@ -115,8 +127,35 @@ fn revoked(accounts: &[AccountNumber]) -> Description {
     })
 }
 
-fn said(lines: impl Fn() -> [Vec<Value>; 2]) -> Description {
-    Description::warning(PACK.in_each(|| lines().to_vec()))
+fn entrusted(to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]) -> Description {
+    let (program, vote) = VOTE;
+    let is_a_vote = |named: &NamedOp| named.program == program && named.op == vote;
+    let votes = ops.iter().any(is_a_vote);
+    said(|| {
+        let (head, decides) = match to {
+            Holder::Account(who) => {
+                let decides = managed_by.map(|manager| {
+                    let says = say!(manager_decides_what_it_does, manager = DRAWN);
+                    around(says, &[Value::Account(manager)])
+                });
+                let head = say!(who_can_do_this_as_you, who = DRAWN);
+                (around(head, &[Value::Account(who)]), decides)
+            }
+            Holder::Owners => {
+                let decides = Value::text(say!(who_changes_the_owners_decides));
+                let head = Value::text(say!(owners_can_do_this_as_you));
+                (vec![head], Some(vec![decides]))
+            }
+        };
+        let reaches = votes.then(|| vec![Value::text(say!(a_vote_reaches_everything))]);
+        let ends = vec![Value::text(say!(it_stops_once_taken_back))];
+        let lines = [Some(head), reaches, decides, Some(ends)];
+        lines.into_iter().flatten().collect::<Vec<_>>()
+    })
+}
+
+fn said<L: AsRef<[Vec<Value>]>>(lines: impl Fn() -> L) -> Description {
+    Description::warning(PACK.in_each(|| lines().as_ref().to_vec()))
 }
 
 sentence::sentences!();

@@ -11,6 +11,7 @@ use crate::words;
 use view::design::{Ladder, Orientation};
 
 mod account;
+mod entrusted;
 pub(crate) mod keys;
 pub(crate) mod name;
 pub(crate) mod phone;

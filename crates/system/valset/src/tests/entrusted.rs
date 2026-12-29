@@ -1,0 +1,420 @@
+//! Votes people entrusted to someone, on a network with identity itself seated: Ada manages one
+//! validator and an agent, Bob two validators, and nobody the fourth.
+use ::program::{Blob, BlobId, MockChain, Scheme, interface_code};
+use abi::kernel::identity::Ask::RegisterProgram;
+use approvals::State;
+use identity::{Consent, Holder, NamedOp, Op as Identity, Script};
+
+use super::asked::{
+    ADAS, BOBS, approves, asked, asks_for, became, core, motions, opens, outcome, passes, request,
+    requests, sends,
+};
+use super::*;
+use crate::Limits;
+
+const NOBODYS: u8 = 4;
+const HARNESS: &str = "harness";
+const SETTLED: u64 = 3;
+
+struct Town {
+    chain: MockChain,
+    ada: AccountNumber,
+    bob: AccountNumber,
+    agent: AccountNumber,
+}
+
+fn seated() -> MockChain {
+    let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    let mut chain = MockChain::founded(roles);
+    chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
+    chain.seat_awaiting::<Valset>(crate::PROGRAM);
+    chain.seat::<access::Access>(access::PROGRAM);
+    chain.seat::<approvals::Approvals>(approvals::PROGRAM);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    let mut host = chain.host(identity::PROGRAM).borrow_mut();
+    host.verifier = Some(Box::new(|_, _, _, _, _| true));
+    let lists_no_computer = |_: Env, _: &[u8]| Ok(abi::encode(&halo_contract::Reply::Node(None)));
+    let halo = MockHost::role(abi::role::HALO);
+    host.siblings.insert(halo, Box::new(lists_no_computer));
+    // A chain with no roster names this one code for every program on it.
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<Valset>(),
+    };
+    host.blobs.insert(BlobId::Sha256([0; 32]), code);
+    drop(host);
+    chain
+}
+
+fn network() -> Town {
+    let chain = seated();
+    for program in [
+        crate::PROGRAM,
+        approvals::PROGRAM,
+        scheduler::PROGRAM,
+        HARNESS,
+    ] {
+        let register = RegisterProgram {
+            program: program.into(),
+        };
+        let register = abi::kernel::Ask::Identity(register);
+        chain.kernel(identity::PROGRAM, register).unwrap();
+    }
+    let params = (
+        settings::genesis(&[1, 2, 3, NOBODYS]),
+        settings::founding(abi::version::Version::Running as u64),
+        settings::named(Some(Limits::default())),
+    );
+    chain.init(crate::PROGRAM, &params).unwrap();
+    let person = |signer: u8, name: &str| -> AccountNumber {
+        let create = Identity::Create {
+            name: name.into(),
+            scheme: Scheme::Ed25519,
+        };
+        abi::decode(&tells(&chain, signer, &create)).unwrap()
+    };
+    let (ada, bob) = (person(ADAS, "Ada"), person(BOBS, "Bob"));
+    for (manager, validator) in [(ADAS, 1), (BOBS, 2), (BOBS, 3)] {
+        computer(&chain, manager, validator);
+    }
+    let agent = managed_by(&chain, ADAS, "Helper");
+    let script = Script {
+        calls: HARNESS.into(),
+        config: String::new(),
+    };
+    let runs = Identity::SetScript {
+        account: agent,
+        script: Some(script),
+    };
+    tells(&chain, ADAS, &runs);
+    passes(&chain, 6);
+    Town {
+        chain,
+        ada,
+        bob,
+        agent,
+    }
+}
+
+fn tells(chain: &MockChain, signer: u8, op: &Identity) -> Vec<u8> {
+    let signed = Origin::Signed(key(signer));
+    chain.submit(signed, identity::PROGRAM, op).unwrap()
+}
+
+fn managed_by(chain: &MockChain, manager: u8, name: &str) -> AccountNumber {
+    let create = Identity::CreateAgent { name: name.into() };
+    abi::decode(&tells(chain, manager, &create)).unwrap()
+}
+
+fn computer(chain: &MockChain, manager: u8, validator: u8) {
+    let account = managed_by(chain, manager, &format!("node {validator}"));
+    let consent = Consent {
+        key: key(validator),
+        account,
+        expires_at: chain.env(identity::PROGRAM).time + 100,
+        proof: vec![1],
+    };
+    let holds = Identity::AddKey {
+        scheme: Scheme::Ed25519,
+        label: None,
+        consent,
+    };
+    tells(chain, manager, &holds);
+}
+
+fn vote() -> Vec<NamedOp> {
+    vec![NamedOp {
+        program: crate::PROGRAM.into(),
+        op: "vote".into(),
+    }]
+}
+
+impl Town {
+    fn entrusts(&self, signer: u8, to: AccountNumber, managed_by: Option<AccountNumber>) {
+        let entrust = Identity::Entrust {
+            to: Holder::Account(to),
+            managed_by,
+            ops: vote(),
+        };
+        tells(&self.chain, signer, &entrust);
+    }
+
+    fn agent_asks(&self) {
+        self.agent_asks_for(&opens());
+    }
+
+    fn agent_asks_for(&self, motion: &Motion) {
+        self.agent_asks_in_this_block(motion);
+        passes(&self.chain, SETTLED);
+    }
+
+    fn agent_asks_in_this_block(&self, motion: &Motion) {
+        let ask = asks_for(motion);
+        let sent = self
+            .chain
+            .submit_acting(HARNESS, self.agent, crate::PROGRAM, &ask);
+        sent.unwrap();
+    }
+
+    fn votes(&self) -> Vec<(Motion, Vec<Vec<u8>>)> {
+        let open = motions(&self.chain).into_iter();
+        let open = open.map(|motion| motion.read().unwrap());
+        open.map(|open| (open.motion.read().unwrap(), open.voters))
+            .collect()
+    }
+
+    fn voters(&self) -> Vec<Vec<u8>> {
+        let voters = self.votes().into_iter().flat_map(|(_, voters)| voters);
+        voters.collect()
+    }
+
+    fn waits_on(&self) -> Vec<AccountNumber> {
+        let asked = asked(&self.chain);
+        asked.into_iter().flat_map(|asked| asked.waits_on).collect()
+    }
+
+    fn requests(&self, person: AccountNumber) -> usize {
+        requests(&self.chain, person).len()
+    }
+
+    fn done_for(&self, person: AccountNumber) -> Vec<AccountNumber> {
+        let page = PageRequest::first(10);
+        let asked = identity::Query::DoneFor {
+            account: person,
+            page,
+        };
+        match self.chain.query(identity::PROGRAM, &asked).unwrap() {
+            identity::Reply::DoneFor(page) => {
+                let done = page.items.iter().map(|row| row.read().unwrap());
+                done.map(|done| done.by).collect()
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_vote_entrusted_to_an_agent_is_cast_as_it_asks_and_the_others_get_their_request() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    town.agent_asks();
+    assert_eq!(town.voters(), [key(1)]);
+    assert_eq!(town.done_for(town.ada), [town.agent]);
+    assert_eq!(town.requests(town.ada), 0);
+    assert_eq!(town.waits_on(), [town.bob]);
+    let bobs = request(&town.chain, town.bob);
+    approves(&town.chain, BOBS, &bobs);
+    assert_eq!(outcome(&town.chain, &opens()), Some(Outcome::Applied));
+}
+
+#[test]
+fn what_enough_people_entrusted_passes_with_nobody_asked() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    town.entrusts(BOBS, town.agent, Some(town.ada));
+    town.agent_asks();
+    assert_eq!(outcome(&town.chain, &opens()), Some(Outcome::Applied));
+    assert_eq!(asked(&town.chain), []);
+    assert_eq!(town.requests(town.ada) + town.requests(town.bob), 0);
+}
+
+#[test]
+fn a_vote_never_entrusted_or_taken_back_is_asked_for() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let take_back = Identity::TakeBack {
+        to: Holder::Account(town.agent),
+        ops: Vec::new(),
+    };
+    tells(&town.chain, ADAS, &take_back);
+    town.agent_asks();
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+    assert!(town.done_for(town.ada).is_empty());
+    assert_eq!(town.waits_on(), [town.ada, town.bob]);
+    request(&town.chain, town.ada);
+}
+
+#[test]
+fn a_right_taken_back_before_its_vote_is_cast_leaves_the_person_asked() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    town.agent_asks_in_this_block(&opens());
+    let chain = &town.chain;
+    let account = town.agent;
+    tells(chain, ADAS, &Identity::Suspend { account });
+    passes(chain, SETTLED);
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+    assert_eq!(town.waits_on(), [town.ada, town.bob]);
+    request(chain, town.ada);
+}
+
+#[test]
+fn nothing_is_cast_for_what_gave_its_place_to_another_ask_in_the_same_block() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let (first, second) = (core(&town.chain, 1), core(&town.chain, 2));
+    town.agent_asks_in_this_block(&first);
+    sends(&town.chain, BOBS, &asks_for(&second)).unwrap();
+    assert_eq!(town.votes(), []);
+    assert!(town.done_for(town.ada).is_empty());
+    let [left] = asked(&town.chain).try_into().unwrap();
+    assert_eq!(left.motion.read().unwrap(), second);
+    request(&town.chain, town.ada);
+}
+
+#[test]
+fn what_people_passed_themselves_in_the_same_block_is_not_passed_again() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    town.entrusts(BOBS, town.agent, Some(town.ada));
+    let motion = Motion::Role {
+        role: abi::role::SCHEDULER.into(),
+        op: vec![u8::MAX],
+    };
+    town.agent_asks_in_this_block(&motion);
+    for voter in [ADAS, BOBS] {
+        let signed = Origin::Signed(key(voter));
+        let vote = Op::Vote(motion.clone());
+        town.chain.submit(signed, crate::PROGRAM, &vote).unwrap();
+    }
+    passes(&town.chain, SETTLED);
+    assert!(outcome(&town.chain, &motion).is_some());
+    assert_eq!(asked(&town.chain), []);
+    for person in [town.ada, town.bob] {
+        assert!(town.done_for(person).is_empty());
+    }
+}
+
+#[test]
+fn a_persons_own_no_stands_over_what_they_entrusted_until_they_vote_themselves() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    town.agent_asks();
+    sends(&town.chain, ADAS, &Op::Unvote(opens())).unwrap();
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+    town.agent_asks();
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+    assert_eq!(town.done_for(town.ada), [town.agent]);
+    let adas = request(&town.chain, town.ada);
+    approves(&town.chain, ADAS, &adas);
+    assert_eq!(town.voters(), [key(1)]);
+}
+
+#[test]
+fn votes_entrusted_to_a_voter_follow_their_own_vote() {
+    let town = network();
+    town.entrusts(BOBS, town.ada, None);
+    town.agent_asks();
+    assert_eq!(town.waits_on(), [town.ada, town.bob]);
+    let bobs = request(&town.chain, town.bob);
+    let adas = request(&town.chain, town.ada);
+    approves(&town.chain, ADAS, &adas);
+    assert_eq!(outcome(&town.chain, &opens()), Some(Outcome::Applied));
+    assert_eq!(town.done_for(town.bob), [town.ada]);
+    assert_ne!(became(&town.chain, &bobs).0, State::Open);
+}
+
+#[test]
+fn nobody_vouches_for_a_persons_own_computer_in_their_place() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let host = town.chain.host(crate::PROGRAM);
+    let ctx = host.query(town.chain.env(crate::PROGRAM));
+    let any_for = |motion: Motion| crate::entrusted::any_for(&ctx, &motion, town.agent).unwrap();
+    let Ok(Reply::ProtocolAt(Some(previous))) = town
+        .chain
+        .query(crate::PROGRAM, &Query::ProtocolAt { height: 6 })
+    else {
+        panic!("the network runs by some rules");
+    };
+    let upgrade = crate::protocol::Upgrade {
+        previous,
+        next: previous,
+    };
+    assert!(any_for(Motion::Upgrade(upgrade)));
+    assert!(!any_for(Motion::UpgradeVouched(upgrade)));
+}
+
+#[test]
+fn a_vote_somebody_else_cast_moves_with_the_next_they_ask_for() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let (first, second) = (core(&town.chain, 1), core(&town.chain, 2));
+    town.agent_asks_for(&first);
+    assert_eq!(town.votes(), [(first, vec![key(1)])]);
+    town.agent_asks_for(&second);
+    assert_eq!(town.votes(), [(second, vec![key(1)])]);
+    assert_eq!(town.requests(town.ada), 0);
+}
+
+#[test]
+fn a_persons_own_vote_stands_over_one_cast_for_them_before_it() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let (first, second) = (core(&town.chain, 1), core(&town.chain, 2));
+    town.agent_asks_for(&first);
+    sends(&town.chain, ADAS, &Op::Vote(second.clone())).unwrap();
+    passes(&town.chain, SETTLED);
+    let hers = [(second, vec![key(1)])];
+    assert_eq!(town.votes(), hers);
+    town.agent_asks_for(&first);
+    assert_eq!(town.votes(), hers);
+    request(&town.chain, town.ada);
+}
+
+#[test]
+fn a_person_is_asked_for_what_would_take_back_a_vote_of_their_own() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let (first, second) = (core(&town.chain, 1), core(&town.chain, 2));
+    sends(&town.chain, ADAS, &Op::Vote(first.clone())).unwrap();
+    town.agent_asks_for(&second);
+    assert_eq!(town.votes(), [(first, vec![key(1)])]);
+    let adas = request(&town.chain, town.ada);
+    approves(&town.chain, ADAS, &adas);
+    assert_eq!(town.votes(), [(second, vec![key(1)])]);
+}
+
+#[test]
+fn a_vote_that_moves_says_no_for_nobody_who_had_none_there() {
+    let town = network();
+    town.entrusts(ADAS, town.agent, Some(town.ada));
+    let (first, second) = (core(&town.chain, 1), core(&town.chain, 2));
+    town.agent_asks_for(&first);
+    let host = town.chain.host(crate::PROGRAM);
+    let ctx = host.exec(town.chain.env(crate::PROGRAM));
+    let both = [town.ada, town.bob];
+    let voices = vec![key(1), key(2), key(3)];
+    crate::rules::put_in(&ctx, &second, &both, voices).unwrap();
+    let [first] = asked(&town.chain).try_into().unwrap();
+    assert_eq!(first.declined, [town.ada]);
+    assert_eq!(first.waits_on, [town.bob]);
+}
+
+#[test]
+fn nobody_passes_on_votes_by_asking_as_whoever_they_are_entrusted_to() {
+    let town = network();
+    town.entrusts(BOBS, town.ada, None);
+    let ask = NamedOp {
+        program: crate::PROGRAM.into(),
+        op: "ask".into(),
+    };
+    let entrust = Identity::Entrust {
+        to: Holder::Account(town.agent),
+        managed_by: Some(town.ada),
+        ops: vec![ask],
+    };
+    tells(&town.chain, ADAS, &entrust);
+    let as_ada = Identity::ActFor {
+        account: town.ada,
+        program: crate::PROGRAM.into(),
+        op: abi::encode(&asks_for(&opens())),
+    };
+    let chain = &town.chain;
+    let refused = chain.submit_acting(HARNESS, town.agent, identity::PROGRAM, &as_ada);
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    passes(chain, SETTLED);
+    assert_eq!(asked(chain), []);
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+}

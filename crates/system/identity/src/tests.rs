@@ -9,6 +9,7 @@ mod changed;
 mod closed;
 mod computers;
 mod devices;
+mod entrusted;
 mod finding;
 mod foreign;
 mod founder;

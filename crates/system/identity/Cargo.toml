@@ -6,6 +6,10 @@ license.workspace = true
 
 [dependencies]
 access-contract = { path = "../access/contract" }
+# the end of an op sent as a person reaches whoever had it sent (`src/entrusted.rs`)
+awaits-contract = { path = "../awaits/contract" }
+# which of its ops the bytes for a program are, by the schema its code carries
+borsh-json = { workspace = true }
 identity-contract = { path = "contract" }
 crosspond-contract = { path = "../crosspond/contract" }
 # `finding.rs`: what an account of a linked network is called here
@@ -33,7 +37,7 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 access = { path = "../access" }
-light = { workspace = true, features = ["local"] }
+awaits = { path = "../awaits" }
 # `mock::Renamer`: the programs role a founded store asks
 programs-contract = { path = "../programs/contract" }
 design = { path = "../../sdk/design" }
@@ -43,3 +47,5 @@ conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 # a program's code with the faces it brings in a section, as `program/` builds it
 wasm-encoder = "0.251"
+# a trait the program in a test implements, so that it takes calls by one
+notifier-trait = { path = "../../traits/notifier" }

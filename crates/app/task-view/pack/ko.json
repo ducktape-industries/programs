@@ -375,6 +375,10 @@
     "{name} can’t be shown here",
     "여기서는 {name} 이미지를 표시할 수 없습니다"
   ],
+  "name_via_agent": [
+    "{name} via {agent}",
+    "{name} ({agent, particle, 이/가} 대신)"
+  ],
   "names_helped_earlier": [
     "{names} helped earlier",
     "{names, particle, 이/가} 앞서 이 일을 도왔습니다"

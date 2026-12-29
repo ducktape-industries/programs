@@ -23,6 +23,7 @@ mod covers;
 mod deploy;
 mod depth;
 mod encode;
+mod entrusted;
 mod extensions;
 mod external;
 mod file_tools;
@@ -536,7 +537,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let lists_decide = roles.get(abi::role::ACCESS).is_some();
     let mut chain = MockChain::founded(roles);
     chain.list_a_storage();
-    chain.seat::<identity::Identity>(identity::PROGRAM);
+    chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);

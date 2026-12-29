@@ -26,6 +26,7 @@ use crate::ui::answers::with_its_answers;
 use crate::ui::components::{Count, check_mark, line_comment, uncompared};
 use crate::ui::dock::head;
 use crate::ui::{counts, segments};
+use crate::via::Act;
 use crate::words::{self, path_text};
 use ::markdown::phone as document;
 use forge_contract::{
@@ -418,14 +419,16 @@ fn events(
 ) -> Vec<AnyElement> {
     let rows = forge.conversation().into_iter().flatten();
     rows.filter_map(|row| {
-        let (by, what) = match forge.change_event(row)? {
+        let event = forge.change_event(row)?;
+        let (by, what) = match event {
             ChangeEvent::Opened => (Some(&change.author), say!(opened_this_change).to_owned()),
             ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
             ChangeEvent::Closed { by } => (by, say!(closed_this_change).to_owned()),
             ChangeEvent::Told => (Some(&row.author), row.notice()?.detail.clone()),
             ChangeEvent::Reply | ChangeEvent::Review(_) => return None,
         };
-        let who = by.map(|by| forge.principal_name(by)).unwrap_or_default();
+        let who = by.map(|by| forge.who_did_event(by, event, row));
+        let who = who.unwrap_or_default();
         let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
         let said = div().text_color(theme.muted).child(what).into_any_element();
         let line = TimelineLine {
@@ -567,7 +570,7 @@ fn review_line(
         .collect();
     let line = TimelineLine {
         key: format!("forge-review-{}", review.id),
-        name: forge.principal_name(&review.author),
+        name: forge.who_did(&review.author, Act::Reviewed(review.height)),
         wearer: forge.faces().by(&review.author),
         agent: forge.is_agent(&review.author),
         meta: words::block(review.height),
@@ -1039,6 +1042,7 @@ fn reviewers(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
         .map(|answered| {
             let Answered {
                 who,
+                height,
                 verdict,
                 outdated,
             } = answered;
@@ -1051,6 +1055,7 @@ fn reviewers(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
             person_row(
                 forge,
                 who,
+                forge.who_did(who, Act::Reviewed(height)),
                 words::standing(verdict, outdated),
                 tint,
                 ladder,
@@ -1058,9 +1063,10 @@ fn reviewers(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
             )
         })
         .collect();
-    let waiting = asked
-        .into_iter()
-        .map(|who| person_row(forge, who, say!(asked), Tint::Plain, ladder, theme));
+    let waiting = asked.into_iter().map(|who| {
+        let name = forge.principal_name(who);
+        person_row(forge, who, name, say!(asked), Tint::Plain, ladder, theme)
+    });
     let rows: Vec<AnyElement> = answered.into_iter().chain(waiting).collect();
     match rows.is_empty() {
         true => vec![
@@ -1080,12 +1086,12 @@ fn reviewers(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
 fn person_row(
     forge: &Forge,
     who: &Principal,
+    name: String,
     word: &str,
     tint: Tint,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let name = forge.principal_name(who);
     let key = format!(
         "forge-details-reviewer-{}",
         who.account().unwrap_or_default()

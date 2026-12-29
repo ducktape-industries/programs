@@ -1,0 +1,94 @@
+//! An act an agent had sent as its person names both, wherever the change names who did it, on both
+//! designs.
+use super::phone_tests::change;
+use super::*;
+use identity::{DoneFor, NamedOp};
+
+const AGENT: u64 = 9;
+const ASKED_TO_MERGE: u64 = 7_000;
+
+/// The change as `state` leaves it, by Tal, with every op of `ops` sent by the agent in each block
+/// the view asks about.
+fn sent_by_the_agent(cx: &mut TestAppContext, state: ChangeState, ops: &'static [&'static str]) {
+    cx.host().handle::<Ask>(move |query| {
+        if let Query::MergeAskedAt { .. } = query {
+            return Ok(Reply::MergeAskedAt(Some(ASKED_TO_MERGE)));
+        }
+        let mut answered = answer(&query, "reviewed");
+        if let Reply::Change {
+            change, reviews, ..
+        } = &mut answered
+        {
+            let tal = Some(forge::Principal::Account(4));
+            change.state = state;
+            match state {
+                ChangeState::Merged => {
+                    change.merge_oid = Some("4e".repeat(20));
+                    change.merged_by = tal;
+                }
+                _ => change.closed_by = tal,
+            }
+            reviews.next = None;
+        }
+        Ok(answered)
+    });
+    cx.host().handle::<ProgramQuery<Identity>>(move |query| {
+        let identity::Query::HadSent { ops: asked } = &query else {
+            return Ok(known(&query));
+        };
+        let sent = asked.iter().flat_map(|at| {
+            ops.iter().map(|op| DoneFor {
+                account: at.account,
+                by: AGENT,
+                op: NamedOp {
+                    program: at.program.clone(),
+                    op: (*op).to_owned(),
+                },
+                time: 1,
+                height: at.height,
+            })
+        });
+        Ok(identity::Reply::Sent(sent.map(Into::into).collect()))
+    });
+    cx.host().stand::<forge::Forge>().moved();
+    cx.host().stand::<Identity>().moved();
+    cx.run_until_parked();
+}
+
+fn names(cx: &TestAppContext, who: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(who))
+}
+
+fn both_designs() -> [TestAppContext; 2] {
+    let desktop = change_screen("reviewed", ChangeTab::Conversation).0;
+    [desktop, change("reviewed")]
+}
+
+#[test]
+fn each_act_the_agent_had_sent_names_it_with_its_person() {
+    for mut cx in both_designs() {
+        let merged = &["change_open", "review_submit", "merge_ask"];
+        sent_by_the_agent(&mut cx, ChangeState::Merged, merged);
+        for who in ["Ada via Wren", "Rae via Wren", "Tal via Wren"] {
+            assert!(names(&cx, who), "{who}: {:?}", cx.texts());
+        }
+        let asked = cx.host().requests::<ProgramQuery<Identity>>();
+        let merge_asked = asked.iter().any(|query| match query {
+            identity::Query::HadSent { ops } => ops.iter().any(|at| at.height == ASKED_TO_MERGE),
+            _ => false,
+        });
+        assert!(merge_asked, "by the block the merge was asked in");
+
+        sent_by_the_agent(&mut cx, ChangeState::Closed, &["change_close"]);
+        assert!(names(&cx, "Tal via Wren"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_act_the_person_sent_themselves_names_them_alone() {
+    for mut cx in both_designs() {
+        sent_by_the_agent(&mut cx, ChangeState::Merged, &["push", "change_edit"]);
+        assert!(names(&cx, "Tal"), "{:?}", cx.texts());
+        assert!(!names(&cx, "via"), "{:?}", cx.texts());
+    }
+}

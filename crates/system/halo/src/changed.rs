@@ -46,6 +46,9 @@ pub(crate) fn may(
     add: Vec<Capability>,
     remove: Vec<Capability>,
 ) -> Result<(), Error> {
+    if !add.is_empty() {
+        identity_contract::in_person(ctx)?;
+    }
     let now = Changed::new(add, remove).on(may::may(ctx, &node, &program)?);
     may::set(ctx, node, program, now)
 }

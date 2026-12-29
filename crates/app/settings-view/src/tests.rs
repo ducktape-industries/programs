@@ -9,6 +9,7 @@ use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
 mod agents;
+mod entrusted;
 mod heard;
 mod invites;
 mod keys;
@@ -33,7 +34,7 @@ fn press(cx: &TestAppContext, key: &str) -> wire::Event {
     }
 }
 
-// What identity answers an account that blocks nobody on a network it does not run.
+// What identity answers an account that blocks nobody, lets nobody act as it and runs no network.
 fn ungoverned(query: identity::Query) -> identity::Reply {
     match query {
         identity::Query::Blocked { .. } => identity::Reply::Blocked(identity::PageResponse {
@@ -44,6 +45,16 @@ fn ungoverned(query: identity::Query) -> identity::Reply {
         identity::Query::Operators { .. } => identity::Reply::Operators(identity::PageResponse {
             height: 42,
             items: vec![1],
+            next: None,
+        }),
+        identity::Query::Entrusted { .. } => identity::Reply::Entrusted(identity::PageResponse {
+            height: 42,
+            items: Vec::new(),
+            next: None,
+        }),
+        identity::Query::DoneFor { .. } => identity::Reply::DoneFor(identity::PageResponse {
+            height: 42,
+            items: Vec::new(),
             next: None,
         }),
         query => panic!("unexpected query: {query:?}"),
@@ -158,6 +169,7 @@ fn respond(cx: &TestAppContext) {
                     role: valset::Role::Validator,
                 }))
             }
+            valset::Query::Voices { .. } => valset::Reply::Voices(Vec::new()),
             q => panic!("unexpected query: {q:?}"),
         })
     });
@@ -1268,9 +1280,10 @@ fn a_key_is_judged_by_its_own_membership_alone() {
     let asked = cx.host().requests::<Query<Valset>>();
     assert!(!asked.is_empty());
     assert!(
-        asked
-            .iter()
-            .all(|q| matches!(q, valset::Query::Membership { .. })),
+        asked.iter().all(|q| matches!(
+            q,
+            valset::Query::Membership { .. } | valset::Query::Voices { .. }
+        )),
         "{asked:?}"
     );
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());

@@ -226,7 +226,7 @@ pub enum Op {
     Register { hooks: Hooks } = 25,
     #[tool_op(ends = at_once, description = "From a resource's own program: its access changed (archived, its posting rule), so conversations asks discussable again. Refused, and the op that sent it with it, where it would open a sealed conversation to everyone.", example = examples::retell)]
     Retell { kind: String, id: String } = 26,
-    #[tool_op(ends = at_once, description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete, a reaction, or a sealed post of a user of another network, each message named by its id. A conversation that takes sealed posts alone takes no other post, notice or edit by it.", example = examples::relay)]
+    #[tool_op(ends = at_once, description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete, a reaction, or a sealed post of a user of another network, each message named by its id. A conversation that takes sealed posts alone takes no other post, notice or edit by it. Words that the program's own op brought in its sender's name are relayed only where the sender sent that op in person: ask identity_contract's in_person first.", example = examples::relay)]
     Relay {
         resource: Resource,
         author: Principal,

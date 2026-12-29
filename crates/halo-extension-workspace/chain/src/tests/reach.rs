@@ -1,11 +1,11 @@
 //! An agent's reach on a node: confined with nothing opened until the node's owner sets it, set or
 //! cleared by that owner alone and counted while it owns the node, and what taking it back ends.
-use ::program::{Error, MockChain, Origin, code};
+use ::program::{Blob, Error, MockChain, Origin, code, interface_code};
 
 use super::route::{
-    NODE_A, agent, bash, claimed, codes, streamed, terms, through_harness, to_stop, world,
+    NODE_A, agent, agent_of, bash, claimed, codes, streamed, terms, through_harness, to_stop, world,
 };
-use super::{AccountNumber, OTHER_KEY, OWNER_KEY};
+use super::{AccountNumber, HARNESS, OTHER_KEY, OWNER_KEY};
 use crate::*;
 
 const AGENT: AccountNumber = 66;
@@ -122,6 +122,75 @@ fn open_to(paths: &[(&str, bool)]) -> Reach {
     Reach::Confined {
         opened: paths.iter().map(opened).collect(),
     }
+}
+
+#[test]
+fn nobody_opens_more_as_the_owner_and_whoever_they_entrusted_closes() {
+    let world = world();
+    let chain = &world.chain;
+    let code = Blob {
+        kind: "program".into(),
+        body: interface_code::<Workspace>(),
+    };
+    let named = programs_contract::mock::ROSTERED;
+    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
+    identity.blobs.insert(named, code);
+    drop(identity);
+    let owner = account_of(chain, OWNER_KEY);
+    let helper = agent_of(chain, OWNER_KEY, "helper");
+    let ops = ["reach", "change_reach"].map(|op| identity::NamedOp {
+        program: PROGRAM.into(),
+        op: op.into(),
+    });
+    let entrusts = identity::Op::Entrust {
+        to: identity::Holder::Account(helper),
+        managed_by: Some(owner),
+        ops: ops.to_vec(),
+    };
+    let signed = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(signed, identity::PROGRAM, &entrusts).unwrap();
+    let as_the_owner = |op: Op| {
+        let sent = identity::Op::ActFor {
+            account: owner,
+            program: PROGRAM.into(),
+            op: abi::encode(&op),
+        };
+        chain.submit_acting(HARNESS, helper, identity::PROGRAM, &sent)
+    };
+    let whole = |reach: Option<Reach>| Op::Reach {
+        node: NODE_A.to_vec(),
+        agent: helper,
+        reach,
+    };
+    let change = |open: &[&str], close: &[&str]| Op::ChangeReach {
+        node: NODE_A.to_vec(),
+        agent: helper,
+        open: (open.iter())
+            .map(|path| Opened {
+                path: (*path).into(),
+                writable: false,
+            })
+            .collect(),
+        close: close.iter().map(|path| (*path).into()).collect(),
+        connect: Vec::new(),
+        disconnect: Vec::new(),
+    };
+    for more in [whole(Some(Reach::Unconfined)), change(&["/letters"], &[])] {
+        let refused = as_the_owner(more).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        assert!(refused.message.contains("in person"), "{refused}");
+    }
+    assert_eq!(listed(chain), []);
+    let both = open_to(&[("/letters", false), ("/notes", false)]);
+    set_for(chain, OWNER_KEY, helper, Some(both)).unwrap();
+    as_the_owner(change(&[], &["/letters"])).unwrap();
+    let left = Reached {
+        agent: helper,
+        reach: open_to(&[("/notes", false)]),
+    };
+    assert_eq!(listed(chain), [left]);
+    as_the_owner(whole(None)).unwrap();
+    assert_eq!(listed(chain), []);
 }
 
 fn listed(chain: &MockChain) -> Vec<Reached> {

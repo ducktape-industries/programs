@@ -93,7 +93,6 @@
     "name_cant_be_shown_here": "{name} can’t be shown here",
     "names_helped_earlier": "{names} helped earlier",
     "new_task": "New task",
-    "no_one": "no one",
     "no_one_yet": "No one yet",
     "no_task_holds_these_words": "No task holds these words.",
     "no_task_id": "No task {id}.",
@@ -190,8 +189,10 @@
   },
   "no_network_may_word": {
     "cancel_task": "Cancel task",
-    "cant_be_undone": "Can’t be undone",
-    "clear": "Clear"
+      "cant_be_undone": "Can’t be undone",
+      "clear": "Clear",
+      "name_via_agent": "{name} via {agent}",
+      "no_one": "no one"
   },
   "the_manifest_says": {
     "task": "Task",

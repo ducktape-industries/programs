@@ -1,6 +1,6 @@
 //! The `identity` program's wasm: its exports over the `identity` crate, and in a custom section the
 //! faces it brings a network to lend, which `stand_ins.rs` there reads.
-program::export!(identity::Identity);
+program::export_awaiting!(identity::Identity);
 
 macro_rules! faces {
     () => {

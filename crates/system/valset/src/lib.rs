@@ -5,6 +5,7 @@
 mod announced;
 mod asked;
 mod by_trait;
+mod entrusted;
 mod kept;
 mod links;
 mod notices;
@@ -90,6 +91,8 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline(motion) => voted("Decline to vote", motion),
         Op::TellAsked { .. } => ("Ask who still has to vote".into(), vec![]),
         Op::CarryTogether(parts) => voted("Send on what passed", &Motion::Together(parts.clone())),
+        Op::CastEntrusted { motion, .. } => voted("Cast the votes entrusted for", motion),
+        Op::CastRefused { motion, .. } => voted("Ask the voters of", motion),
         Op::TellPassed { .. } => ("Tell what a vote left out".into(), vec![]),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),

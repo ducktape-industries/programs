@@ -4,9 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::within::{Sealed, call, filled_by};
-use ::program::{
-    AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, wrong_state,
-};
+use ::program::{AccountNumber, BlobId, Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
 use approvals_trait::{Choice, Op as Approvals, Settled};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use identity_contract::{AsksAccount as _, CallsAccount as _};
@@ -14,6 +12,7 @@ use scheduler_contract::run_apart;
 use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
+use crate::entrusted;
 use crate::notices::{carried_out, proposed, stops, tell_apart, voters_of};
 use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
@@ -52,7 +51,10 @@ pub(crate) fn is_asked(ctx: &QueryCtx, motion: &[u8]) -> bool {
     seat(ctx).is_some() && ASKED.has(ctx, &ctx.sha256(motion).to_vec())
 }
 
+/// Whoever asks has the votes entrusted to them cast, so nobody asks as somebody else: a right to vote
+/// is never passed on.
 pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Error> {
+    identity_contract::in_person(ctx)?;
     let by = ctx.sender_account()?;
     ctx.env().role(abi::role::APPROVALS)?;
     let stands = stands_whole(ctx, &motion)?;
@@ -78,9 +80,9 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
         waits_on: Vec::new(),
         declined: Vec::new(),
     };
-    let waits_on = ask_who_is_left(ctx, &id, asked, &motion, &stands)?;
-    let asks_nobody = matches!(stands, Stands::Now) && waits_on.is_empty();
-    if asks_nobody {
+    let left = ask_who_is_left(ctx, &id, asked, &motion, &stands, Entrusted::AreCastFirst)?;
+    let nobody_is_left = matches!(stands, Stands::Now) && left.is_empty();
+    if nobody_is_left {
         return Err(wrong_state(
             "nobody is left to ask: each validator an account votes for has voted, and any other votes with its node's own key (ducktape vote)",
         ));
@@ -96,6 +98,7 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
 /// Takes back what was asked for once the thing it changes is gone.
 pub(crate) fn over(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
     let id = named(ctx, motion);
+    entrusted::over(ctx, &id)?;
     if !ASKED.has(ctx, &id) {
         return Ok(());
     }
@@ -202,17 +205,46 @@ pub(crate) fn replace_next(
     replace(ctx, motion, Some(Walked { after, since }), at_once)
 }
 
+/// What becomes of the votes entrusted to whoever asked, before the people still to vote are asked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entrusted {
+    /// They are cast in a run of their own, which asks the people left after it (`ask_the_rest`).
+    AreCastFirst,
+    /// That run is over, so nothing waits for it.
+    WereCast,
+}
+
+/// Asks whoever has still to vote for a motion, once the run for its entrusted votes is over.
+pub(crate) fn ask_the_rest(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
+    let id = named(ctx, motion);
+    let Some(asked) = ASKED.get(ctx, &id)? else {
+        return Ok(());
+    };
+    let stands = stands(ctx, motion)?;
+    ask_who_is_left(ctx, &id, asked, motion, &stands, Entrusted::WereCast).map(drop)
+}
+
+/// Who has still to vote, each asked once.
 fn ask_who_is_left(
     ctx: &ExecCtx,
     id: &[u8],
     mut asked: Asked,
     motion: &Motion,
     stands: &Stands,
+    entrusted: Entrusted,
 ) -> Result<Vec<AccountNumber>, Error> {
     let left = match stands {
         Stands::Now => still_to_vote(ctx, motion, &asked.declined)?,
         Stands::From(..) | Stands::OnceRun(_) | Stands::Over(_) => Vec::new(),
     };
+    let some_are_entrusted = entrusted == Entrusted::AreCastFirst
+        && !left.is_empty()
+        && entrusted::any_for(ctx, motion, asked.by)?;
+    if some_are_entrusted {
+        ASKED.put(ctx, &id.to_vec(), &asked);
+        entrusted::book(ctx, motion, asked.by)?;
+        return Ok(left);
+    }
     let gone = asked.waits_on.iter().filter(|who| !left.contains(who));
     for who in gone {
         at_once(ctx, &withdrawal(id, *who));
@@ -369,12 +401,14 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
         let stands = stands(ctx, &motion)?;
         match stands {
             Stands::Over(refusal) => {
+                entrusted::over(ctx, &id)?;
                 take_back(ctx, &id, at_once)?;
                 given_up(ctx, &id, &refusal.message)?;
             }
             Stands::Now | Stands::From(..) | Stands::OnceRun(_) => {
                 let declined = asked.declined.clone();
-                ask_who_is_left(ctx, &id, asked, &motion, &stands)?;
+                let first = Entrusted::AreCastFirst;
+                ask_who_is_left(ctx, &id, asked, &motion, &stands, first)?;
                 if passes_only_with(ctx, &declined, &motion)? {
                     given_up(ctx, &id, &needs(&declined))?;
                 }
@@ -450,6 +484,7 @@ pub(crate) fn runs_another(ctx: &ExecCtx) -> Result<(), Error> {
 /// programs are asked in later runs, and what they take they hold themselves.
 pub(crate) fn passed(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
     let id = named(ctx, motion);
+    entrusted::over(ctx, &id)?;
     let decision = rules::decision(ctx, motion)?;
     let is_on_its_way = decision.is_some_and(|passed| passed.outcome.is_on_its_way());
     if is_on_its_way {
@@ -527,6 +562,7 @@ fn go_on(
     rules::dropped(ctx, was, WorkEnd::withdrawn(anew))?;
     given_up(ctx, before, anew)?;
     let id = named(ctx, motion);
+    entrusted::goes_on_as(ctx, before, &id)?;
     let somebody_asked_since = ASKED.has(ctx, &id);
     if !somebody_asked_since {
         hold(ctx, &id, files(motion)?)?;
@@ -540,19 +576,19 @@ fn go_on(
             waits_on: Vec::new(),
             ..asked
         };
-        ask_who_is_left(ctx, &id, asked, motion, &stands)?;
+        ask_who_is_left(ctx, &id, asked, motion, &stands, Entrusted::AreCastFirst)?;
         MOVED.put(ctx, &id, &ctx.env().time);
     }
     ctx.blob_release_lines(files_line(before));
     Ok(())
 }
 
-pub(crate) fn voted(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
-    answered(ctx, motion, true)
+pub(crate) fn voted(ctx: &ExecCtx, motion: &Motion, who: &[AccountNumber]) -> Result<(), Error> {
+    answered(ctx, motion, who, true)
 }
 
-pub(crate) fn unvoted(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
-    answered(ctx, motion, false)
+pub(crate) fn unvoted(ctx: &ExecCtx, motion: &Motion, who: &[AccountNumber]) -> Result<(), Error> {
+    answered(ctx, motion, who, false)
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
@@ -565,29 +601,34 @@ pub(crate) fn decline(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
             "no request to vote for this motion waits on you: it passed, it can pass no more, or you voted for it (Unvote takes a vote back)",
         ));
     }
-    answered(ctx, motion, false)?;
+    entrusted::declines(ctx, motion, who)?;
+    answered(ctx, motion, &[who], false)?;
     tell_from_the_first(ctx);
     Ok(())
 }
 
-fn answered(ctx: &ExecCtx, motion: &Motion, approved: bool) -> Result<(), Error> {
+fn answered(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    who: &[AccountNumber],
+    approved: bool,
+) -> Result<(), Error> {
     let id = named(ctx, motion);
-    let sender = ctx.env().sender.as_ref().and_then(Principal::account);
-    let (Some(who), Some(mut asked)) = (sender, ASKED.get(ctx, &id)?) else {
+    let Some(mut asked) = ASKED.get(ctx, &id)? else {
         return Ok(());
     };
-    let waited = asked.waits_on.contains(&who);
-    asked.waits_on.retain(|other| *other != who);
-    asked.declined.retain(|other| *other != who);
+    let waited = asked.waits_on.clone();
+    asked.waits_on.retain(|other| !who.contains(other));
+    asked.declined.retain(|other| !who.contains(other));
     if !approved {
-        asked.declined.push(who);
+        asked.declined.extend(who);
     }
     ASKED.put(ctx, &id, &asked);
-    if waited {
-        let key = request_key(&id, who);
+    for by in who.iter().copied().filter(|who| waited.contains(who)) {
+        let key = request_key(&id, by);
         let settled = match approved {
-            true => Settled::Approved { by: who },
-            false => Settled::Declined { by: who },
+            true => Settled::Approved { by },
+            false => Settled::Declined { by },
         };
         at_once(ctx, &Approvals::Settle { key, settled });
     }

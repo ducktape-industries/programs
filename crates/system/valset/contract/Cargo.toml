@@ -19,6 +19,8 @@ programs-contract = { path = "../../programs/contract" }
 halo-contract = { path = "../../halo/contract" }
 # how a notice of a waiting vote is asked its words
 notifier-trait = { path = "../../../traits/notifier" }
+# why a run valset booked was refused, as the scheduler hands it back
+scheduler-contract = { path = "../../scheduler/contract" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

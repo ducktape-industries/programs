@@ -330,6 +330,12 @@ turn reads as moving, never as empty.
 `PostText` makes the message `Post` makes of `parse_message(text)`, the composer's own markdown, each line its own
 paragraph.
 
+Whoever reads a message takes it for its author's own words, so nobody writes one as somebody else.
+An op that writes words (`Post`, `PostText`, `Notify`, `Edit`, `EditOver`) is refused where identity says
+that another account had it sent as its sender (`in_person`), whatever that person entrusted: an agent
+says it as itself (`src/in_person.rs`). A program that relays the words of its own op's sender (`Relay`)
+asks the same first, as quickchat's `Ask` and task's `Answer` do.
+
 People write `<@N>` in what another program keeps as markdown too, such as a change's description. Its view
 draws the account's name there with `document::mentions_named`, over the blocks it parsed itself.
 

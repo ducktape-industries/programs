@@ -1,0 +1,206 @@
+//! The votes people entrusted to someone (identity's `Entrust`). As that someone asks for a motion or
+//! votes for it, the votes are cast in a run of valset's own at the end of the block, each by leave of
+//! identity (`UseEntrusted`), and whoever has still to vote after that is asked as ever. Where the run is
+//! refused, everyone is asked. A person's own word stands over what they entrusted: no vote is cast for
+//! them for a motion they said no to, nor one that would take back a vote they cast themselves.
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::{NamedOp, entrusted_by};
+use scheduler_contract::{Op as Scheduler, RunRefused, When};
+use store::Map;
+
+use crate::asked::is_asked;
+use crate::rules::{self, VOTES, named, validators};
+use crate::stands::admissible;
+use crate::together::takes_the_place_of;
+use crate::voters::voter_for;
+use crate::{Motion, Op, Voted, seating};
+
+/// Where a validator stands on a motion, when that isn't a vote its person cast themselves.
+#[derive(Clone, Copy, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) enum Stand {
+    /// Its vote was taken back, declined, or went to a motion that takes this one's place.
+    No,
+    /// Its vote was cast by whom its person entrusted.
+    VotedFor,
+}
+
+/// A motion, by its name, and a validator.
+type Place = (Vec<u8>, Vec<u8>);
+
+pub(crate) const STAND: Map<Place, Stand> = Map::new("stand/");
+
+/// The op a person entrusts for their votes to be cast.
+const VOTE: &str = "vote";
+
+/// The validators nobody has spoken for on this motion, each with the person who votes for it.
+fn silent(ctx: &QueryCtx, motion: &Motion) -> Result<Vec<(AccountNumber, Vec<u8>)>, Error> {
+    let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    let id = named(ctx, motion);
+    let mut silent = Vec::new();
+    for key in validators(ctx)? {
+        let said_no = STAND.get(ctx, &(id.clone(), key.clone()))? == Some(Stand::No);
+        if said_no || voters.contains(&key) {
+            continue;
+        }
+        if let Some(person) = voter_for(ctx, &key)? {
+            silent.push((person, key));
+        }
+    }
+    Ok(silent)
+}
+
+/// The silent ones a vote may be cast for: a vote for this motion would take back what a person voted
+/// for themselves where it takes that motion's place, so they are asked.
+fn to_cast(ctx: &QueryCtx, motion: &Motion) -> Result<Vec<(AccountNumber, Vec<u8>)>, Error> {
+    let mut silent = silent(ctx, motion)?;
+    for (record, voters) in VOTES.all(ctx)? {
+        let other = rules::motion_of(&record)?;
+        if !takes_the_place_of(ctx, motion, &other) {
+            continue;
+        }
+        let id = named(ctx, &other);
+        for key in voters {
+            let voted_themselves = !STAND.has(ctx, &(id.clone(), key.clone()));
+            if voted_themselves {
+                silent.retain(|(_, waits)| *waits != key);
+            }
+        }
+    }
+    Ok(silent)
+}
+
+fn people(silent: &[(AccountNumber, Vec<u8>)]) -> Vec<AccountNumber> {
+    let mut people: Vec<AccountNumber> = silent.iter().map(|(person, _)| *person).collect();
+    people.sort_unstable();
+    people.dedup();
+    people
+}
+
+/// Whether anybody entrusted `by` with a vote that this motion still lacks. A validator's word that its
+/// own node executes a version is never cast for its person.
+pub(crate) fn any_for(ctx: &QueryCtx, motion: &Motion, by: AccountNumber) -> Result<bool, Error> {
+    if matches!(motion, Motion::UpgradeVouched(_)) {
+        return Ok(false);
+    }
+    let vote = NamedOp {
+        program: ctx.env().program.clone(),
+        op: VOTE.to_owned(),
+    };
+    let people = people(&to_cast(ctx, motion)?);
+    Ok(!entrusted_by(ctx, &people, by, vote)?.is_empty())
+}
+
+/// Whether a motion is asked for or voted for and still short of votes. The entrusted ones are cast at the
+/// end of the block, and by then it may have passed or given its place to another.
+fn wants_votes(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
+    let record = abi::encode(motion);
+    let is_open = is_asked(ctx, &record) || VOTES.has(ctx, &record);
+    Ok(is_open && !seating::waits_for_a_word(ctx, motion)?)
+}
+
+pub(crate) fn book(ctx: &ExecCtx, motion: &Motion, by: AccountNumber) -> Result<(), Error> {
+    let env = ctx.env();
+    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
+    let motion = motion.clone();
+    let cast = Scheduler::ScheduleTold {
+        when: When::ThisBlock,
+        target: env.program.clone(),
+        payload: abi::encode(&Op::CastEntrusted {
+            motion: motion.clone(),
+            by,
+        }),
+        told: RunRefused::told_as(|refused| Op::CastRefused { motion, refused }),
+    };
+    ctx.emit(scheduler, &cast, Reply::None);
+    Ok(())
+}
+
+/// Books the votes entrusted to whoever just voted, where the motion is still short of votes.
+pub(crate) fn follow(ctx: &ExecCtx, motion: &Motion, voter: AccountNumber) -> Result<(), Error> {
+    match wants_votes(ctx, motion)? && any_for(ctx, motion, voter)? {
+        true => book(ctx, motion, voter),
+        false => Ok(()),
+    }
+}
+
+pub(crate) async fn cast(ctx: &Ctx, motion: Motion, by: AccountNumber) -> Result<(), Error> {
+    if !wants_votes(ctx, &motion)? {
+        return Ok(());
+    }
+    admissible(ctx, &motion)?;
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let mut silent = to_cast(ctx, &motion)?;
+    let mut voters = Vec::new();
+    for person in people(&silent) {
+        let vote = identity_contract::Op::UseEntrusted {
+            account: person,
+            by,
+            op: VOTE.to_owned(),
+        };
+        if ctx.call::<_, bool>(identity.clone(), &vote).await? {
+            voters.push(person);
+        }
+    }
+    silent.retain(|(person, _)| voters.contains(person));
+    let voices: Vec<Vec<u8>> = silent.into_iter().map(|(_, key)| key).collect();
+    if !voices.is_empty() {
+        stand(ctx, &motion, &voices, Stand::VotedFor);
+        let voted = rules::put_in(ctx, &motion, &voters, voices)?;
+        if matches!(voted, Voted::Enacted) {
+            rules::pass(ctx, motion.clone())?;
+        }
+    }
+    crate::notices::tell_apart(ctx);
+    crate::asked::ask_the_rest(ctx, &motion)
+}
+
+fn stand(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>], stand: Stand) {
+    let id = named(ctx, motion);
+    for voice in voices {
+        STAND.put(ctx, &(id.clone(), voice.clone()), &stand);
+    }
+}
+
+pub(crate) fn say_no(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) {
+    stand(ctx, motion, voices, Stand::No);
+}
+
+/// The person's no, for each validator they vote for that has no vote in.
+pub(crate) fn declines(ctx: &ExecCtx, motion: &Motion, person: AccountNumber) -> Result<(), Error> {
+    let theirs = silent(ctx, motion)?.into_iter();
+    let theirs = theirs.filter_map(|(voter, key)| (voter == person).then_some(key));
+    say_no(ctx, motion, &theirs.collect::<Vec<_>>());
+    Ok(())
+}
+
+/// The vote that now stands for each of these validators is its person's own.
+pub(crate) fn vote_themselves(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) {
+    let id = named(ctx, motion);
+    for voice in voices {
+        STAND.remove(ctx, &(id.clone(), voice.clone()));
+    }
+}
+
+fn stands_on(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Vec<(Place, Stand)>, Error> {
+    STAND.scan(ctx, STAND.prefix_of(id))
+}
+
+/// The motion passed, or can pass no more: how its votes came to stand matters no longer.
+pub(crate) fn over(ctx: &ExecCtx, id: &Vec<u8>) -> Result<(), Error> {
+    for (place, _) in stands_on(ctx, id)? {
+        STAND.remove(ctx, &place);
+    }
+    Ok(())
+}
+
+/// A motion asked for anew under another name keeps who said no to it; its votes are asked for anew.
+pub(crate) fn goes_on_as(ctx: &ExecCtx, before: &Vec<u8>, now: &[u8]) -> Result<(), Error> {
+    for (place, stand) in stands_on(ctx, before)? {
+        STAND.remove(ctx, &place);
+        if stand == Stand::No {
+            STAND.put(ctx, &(now.to_vec(), place.1), &stand);
+        }
+    }
+    Ok(())
+}

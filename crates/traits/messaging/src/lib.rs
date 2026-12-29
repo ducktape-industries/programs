@@ -59,7 +59,8 @@ impl Said {
 }
 
 /// A post is its sender's own unless `author` names another, which only the program of the
-/// resource it stands at may do, for whoever acted there.
+/// resource it stands at may do, for whoever acted there. Words of that person's it posts only from
+/// an op they sent in person (`identity_contract::in_person`), for readers take them for theirs.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Post {
     pub at: Address,

@@ -4,6 +4,7 @@
 mod asking;
 mod blob;
 mod chat;
+mod entrusted;
 pub(crate) mod file;
 pub(crate) mod files;
 pub(crate) mod gather;

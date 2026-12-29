@@ -123,7 +123,7 @@ A computer claimed in halo first has its key on an account that halo manages and
 
 ## Have the validators decide something
 
-`Ask` does it: every person whose validator has yet to vote gets a request in Approvals, and one press there is their vote. A vote is that person's own act, so ask, and say whom it waits on.
+`Ask` does it: every person whose validator has yet to vote gets a request in Approvals, and one press there is their vote. Where one of them entrusted you with their votes, valset casts it as you ask, and only the others get a request (`## Vote without being asked each time`). Say whom it waits on.
 
 1. **Look whether it is decided or asked already.** `{"asked": {"page": {"after": null, "limit": 8}}}` lists what waits and for whom, the settings' own queries what stands.
 2. **Ask,** with the motion and a note: `{"ask": {"motion": {"door": {"open": true}}, "note": "Anyone can then add a computer without an invite."}}`. For an op of a program whose role the validators hold, the motion is `{"role": {"role": "halo", "op": {…}}}`, its op written in JSON as that program takes it where harness's `network_call` sends the ask; anything that sends bytes takes the hex that `network_encode` answers for it.
@@ -132,6 +132,21 @@ A computer claimed in halo first has its key on an account that halo manages and
 5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which.
 
 Where the validators' people can't be asked, because no account votes for their validators, `ducktape vote` on each validator's own computer is the way.
+
+## Vote without being asked each time
+
+A person whose computer votes can stop being asked, by letting valset cast their vote whenever somebody they named asks for one. It is the op `vote` of `valset`, entrusted in identity (its guide, `## Act for a person`), and there are two ways to give it:
+
+| They want | What it takes |
+|---|---|
+| to vote yes on whatever you ask | they say so to you, and you ask them in approvals for `{"entrust": {"to": {"account": 40}, "managed_by": 7, "ops": [{"program": "valset", "op": "vote"}]}}` |
+| to vote yes on whatever an owner of the network asks | "Vote yes without asking me" on their Account page, `duck://example-0a1b2c3d/programs/account` |
+
+An owner is a person or agent in the owners' group itself. An agent of an owner isn't one, so the second way leaves your asks waiting for a press unless you stand in that group too.
+
+The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back on that page or tell you to stop (`give_back`).
+
+From then on send `Ask` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. `act_for` a vote is refused: `Ask` is the way, sent as yourself, since an `Ask` sent as somebody else is refused too.
 
 ## Change what the network runs on
 
@@ -373,7 +388,8 @@ its vote.
 - A request is a choice of valset's own (`approvals_contract::Target::Choice`), its key `request_key`. Its
   approve is the signer's `VoteSince { motion, since }`, `since` the block before it was asked, so an approval
   that comes after the motion passed opens nothing. Its decline is `Decline(motion)`, which is no vote
-  against, since there is none. The signer sends either as themselves: valset casts no vote for anyone.
+  against, since there is none. The signer sends either as themselves. Only a vote they entrusted is cast
+  without them ("Votes that are entrusted").
 - A vote or a decline settles the signer's own request in its frame. A refusal by approvals there leaves the
   vote standing, and a vote by a validator's node key sends approvals nothing, so no program that fills that
   role can hold votes back. Every request the motion no longer needs is taken back in a run of its own, as
@@ -426,6 +442,28 @@ left to ask: where the votes for a new validator are in and its word alone is wa
 still has to vote is a validator whose node key sits on nobody's account, or on one whose manager nobody
 signs for, which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
 (`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
+
+## Votes that are entrusted
+
+identity keeps who may do what as whom, and valset reads it there each time (`src/entrusted.rs`). Whoever may act for a
+person with `vote` has that person's vote cast by asking for the motion or by voting for it.
+
+- As `Ask` finds somebody still to vote who entrusted the asker, it books `CastEntrusted` for the end of the block in
+  place of the requests. That run asks identity for each vote (`UseEntrusted`, which writes it down), casts those it
+  may, counts, and then asks whoever is left. Where the run is refused, `CastRefused` asks everyone. So a request is
+  never sent to somebody whose vote is about to be cast, and nobody is left out where it can't be.
+- By the end of the block the motion may have passed by people's own votes, or given its place to another ask. The run
+  then casts nothing (`wants_votes`), or an op that was carried out would be carried out again. It casts nothing either
+  where a new validator has its votes and only its computer's word is waited for.
+- The rule stands in the one place that asks people (`ask_who_is_left`), judged by who asked for the motion. So a
+  validator seated later, and a core that goes on under a new number of decisions, are met the same way.
+- A person's own word stands before what they entrusted. `stand/` keeps, for a motion and a validator, that its vote was
+  taken back, declined or moved to a motion that takes this one's place (`No`), or that whoever they entrusted cast it
+  (`VotedFor`); a vote with no row there is their own. No vote is cast over a `No`, nor where it would take back a vote
+  of their own for another motion. Their own vote clears the row, and it goes as the motion is over.
+- Whoever asks has the votes entrusted to them cast, so `Ask` is taken only in person (`in_person`): else somebody
+  entrusted with one person's `Ask` would vote for everyone who entrusted that person.
+- `MayActFor` says whether a run is worth booking. No vote is cast on its word.
 
 ## Several at once
 

@@ -154,12 +154,12 @@ pub(crate) async fn change(
     changed: Changed,
 ) -> Result<(), Error> {
     let left_with_less = changed.closes_alone().then_some(agent);
-    owned_by_the_sender(ctx, &node, left_with_less)?;
+    let owner = owned_by_the_sender(ctx, &node, left_with_less)?;
     let stood = reach_of(ctx, node.clone(), agent)?;
     let now = changed.on(agent, stood.clone())?;
     match now == stood {
         true => Ok(()),
-        false => set(ctx, node, agent, Some(now)).await,
+        false => keep(ctx, node, owner, agent, Some(now)).await,
     }
 }
 
@@ -198,6 +198,8 @@ fn left_running(
     ))
 }
 
+/// The node's owner, who sent this. What gives an agent more they send in person: their app names it on
+/// a card before their key signs, and nobody read one for an op somebody else had sent as them.
 fn owned_by_the_sender(
     ctx: &Ctx,
     node: &[u8],
@@ -216,6 +218,9 @@ fn owned_by_the_sender(
             ctx.ask_account_to_sign(owner, "this op")?
         )));
     }
+    if left_with_less.is_none() {
+        identity_contract::in_person(ctx)?;
+    }
     Ok(owner)
 }
 
@@ -229,6 +234,16 @@ pub(crate) async fn set(
         .as_ref()
         .is_none_or(|reach| *reach == nothing_opened());
     let owner = owned_by_the_sender(ctx, &node, is_left_nothing.then_some(agent))?;
+    keep(ctx, node, owner, agent, reach).await
+}
+
+async fn keep(
+    ctx: &Ctx,
+    node: Vec<u8>,
+    owner: AccountNumber,
+    agent: AccountNumber,
+    reach: Option<Reach>,
+) -> Result<(), Error> {
     BEFORE.remove(ctx, &(node.clone(), agent));
     let key = (node.clone(), owner, agent);
     let now = match reach {

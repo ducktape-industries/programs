@@ -16,6 +16,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use candidates::{Candidates, Few};
 pub use passed::{Done, Passed, programs_changed, programs_op, taken_out};
 use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
+use scheduler_contract::RunRefused;
 pub use store::{PageRequest, PageResponse};
 use web::Web;
 
@@ -93,6 +94,18 @@ pub enum Op {
     /// `Leave`, where it holds one, and so does a vote to take it out that still waits.
     TakenOut {
         key: Vec<u8>,
+    },
+    /// valset's own, at the end of the block in which `by` asked for the motion or voted for it: casts the
+    /// votes people entrusted to `by`, then asks whoever has still to vote.
+    CastEntrusted {
+        motion: Motion,
+        by: AccountNumber,
+    },
+    /// The scheduler to valset: the run of `CastEntrusted` was refused, so everyone who has still to vote is
+    /// asked.
+    CastRefused {
+        motion: Motion,
+        refused: RunRefused,
     },
 }
 
@@ -710,7 +723,9 @@ fn op_variants_only_append() {
             "ReplaceAsked",
             "CarryOn",
             "TellPassed",
-            "TakenOut"
+            "TakenOut",
+            "CastEntrusted",
+            "CastRefused"
         ]
     );
 }

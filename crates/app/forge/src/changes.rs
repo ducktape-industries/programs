@@ -20,9 +20,10 @@ use crate::ops::{cap, reach, refusal_of, require_named};
 use crate::spine::{Reads, Shortened};
 use crate::stages::Upload;
 use crate::state::{
-    AUTHORSHIP, Authorship, MADE_FROM, MERGE_LINE, MadeFrom, OPEN_CHANGES_BY_TARGET, delete_ref,
-    load_bounds, load_change, load_ref, load_repo, next, next_number, open_changes_using,
-    parse_oid, protected, repo_hash, resolve, save_change, save_repo, save_review, set_ref,
+    AUTHORSHIP, Authorship, MADE_FROM, MERGE_ASKED_AT, MERGE_LINE, MadeFrom,
+    OPEN_CHANGES_BY_TARGET, delete_ref, load_bounds, load_change, load_ref, load_repo, next,
+    next_number, open_changes_using, parse_oid, protected, repo_hash, resolve, save_change,
+    save_repo, save_review, set_ref,
 };
 use crate::*;
 
@@ -365,6 +366,7 @@ pub(crate) fn merge_heads(
             source: expected_from.to_hex(),
             target: expected_into.to_hex(),
         };
+        MERGE_ASKED_AT.put(ctx, &(repo.to_owned(), change.n), &env.height);
         merged(ctx, actor, repo, change, heads, &result)?;
     }
     set_ref(ctx, repo, &merge.into, &result)?;
@@ -638,6 +640,7 @@ pub(crate) fn squash(
             source: expected_from.to_hex(),
             target: expected_into.to_hex(),
         };
+        MERGE_ASKED_AT.put(ctx, &(repo.to_owned(), change.n), &env.height);
         merged(ctx, actor, repo, change, heads, &id)?;
     }
     set_ref(ctx, repo, &squash.into, &id)?;

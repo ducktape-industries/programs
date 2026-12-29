@@ -788,6 +788,9 @@ pub enum Query {
         prefix: Vec<u8>,
         page: PageRequest,
     },
+    #[ask(Reply::MergeAskedAt(Option<u64>))]
+    #[tool_query(description = "The height at which the merge of change n was asked for: the MergeAsk, Merge or SquashMerge that landed it, or that waits in its merge line. A merge line lands a change long after that, so whoever wants to know whether the person who merged it sent that op themselves asks identity's HadSent with this height. Null while no merge was asked for, and for a change that landed before forge kept it.", example = crate::examples::merge_asked_at)]
+    MergeAskedAt { repo: String, n: u64 },
 }
 
 impl Query {
@@ -856,6 +859,7 @@ impl Query {
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::MergeLeft { .. }
+            | Query::MergeAskedAt { .. }
             | Query::RepoCount
             | Query::FileLimit
             | Query::Words { .. }
@@ -922,6 +926,7 @@ impl Query {
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::MergeLeft { .. }
+            | Query::MergeAskedAt { .. }
             | Query::RepoCount
             | Query::FileLimit
             | Query::Words { .. }
@@ -1181,6 +1186,7 @@ pub enum Reply {
         settings: Guarded,
     },
     LinkEnds(::store::ends::Endings),
+    MergeAskedAt(Option<u64>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -487,6 +487,7 @@
     "let_writers_delete_branches_and": "Let writers delete branches and tags.",
     "let_writers_rewrite_branchs_history": "Let writers rewrite a branch's history.",
     "merge": "Merge",
+    "name_via_agent": "{name} via {agent}",
     "only_owner_writes_here": "Only the owner writes here.",
     "only_who": "Only {who}",
     "only_writers_merge_its_changes": "Only people who can write to this repository merge its changes.",

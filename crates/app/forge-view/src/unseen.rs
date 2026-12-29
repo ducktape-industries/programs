@@ -117,7 +117,8 @@ impl Forge {
         lines
             .filter(|line| !is_mine(&line.author))
             .find_map(|line| {
-                let (who, did, wrote) = match self.change_event(line)? {
+                let event = self.change_event(line)?;
+                let (who, did, wrote) = match event {
                     ChangeEvent::Reply => {
                         let wrote = conversations_contract::plain_text(&line.blocks);
                         (&line.author, say!(replied), wrote)
@@ -128,7 +129,7 @@ impl Forge {
                     }
                     _ => return None,
                 };
-                let who = format!("{} {did}", self.principal_name(who));
+                let who = format!("{} {did}", self.who_did_event(who, event, line));
                 Some(Said::polite(design::heard([who, wrote])).numbered(line.seq))
             })
     }

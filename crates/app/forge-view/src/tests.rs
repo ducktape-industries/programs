@@ -206,6 +206,7 @@ fn merges(cx: &mut TestAppContext, standing: impl Into<abi::open::Open<MergeStan
 fn answer(query: &Query, mode: &str) -> Reply {
     match query {
         Query::MergeStanding { .. } => Reply::MergeStanding(merge_standing(mode).into()),
+        Query::MergeAskedAt { .. } => Reply::MergeAskedAt(None),
         Query::RepoCards { .. } if mode == "empty" => reply("repo-cards-empty"),
         Query::RepoCards { .. } if mode == "many" => many_cards(),
         Query::RepoCards { page } if mode == "many-cards" => paged_cards(page),
@@ -2541,6 +2542,9 @@ mod apart_tests;
 
 #[path = "stands_tests.rs"]
 mod stands_tests;
+
+#[path = "via_tests.rs"]
+mod via_tests;
 
 #[path = "two_writers.rs"]
 mod two_writers;

@@ -26,6 +26,8 @@ store = { path = "../../sdk/store" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
+# what identity's ops are let through by
+access = { path = "../access" }
 # the programs a Role motion sends to, run beside it
 approvals = { path = "../../app/approvals" }
 awaits = { path = "../awaits" }
@@ -34,3 +36,5 @@ subscriptions = { path = "../../app/subscriptions" }
 scheduler = { path = "../scheduler" }
 programs = { path = "../programs" }
 halo = { path = "../halo" }
+# who entrusts a vote to whom, kept and judged as it runs
+identity = { path = "../identity" }

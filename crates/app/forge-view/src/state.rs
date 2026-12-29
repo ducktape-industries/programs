@@ -180,6 +180,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) ci: crate::ci::Ci,
     #[serde(skip)]
+    pub(crate) via: crate::via::Via,
+    #[serde(skip)]
     pub(crate) linked: crate::labels::Linked,
 }
 

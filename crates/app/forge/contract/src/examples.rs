@@ -642,6 +642,10 @@ pub fn merge_tested() -> Query {
     }
 }
 
+pub(crate) fn merge_asked_at() -> Query {
+    Query::MergeAskedAt { repo: repo(), n: 1 }
+}
+
 pub fn merge_left() -> Query {
     Query::MergeLeft { repo: repo(), n: 1 }
 }

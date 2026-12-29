@@ -6,7 +6,7 @@ name is looked up and a number is used.
 
 | An account of | Acted as by | Changed by |
 | --- | --- | --- |
-| a person | the keys on it, one for each of their devices | that person alone |
+| a person | the keys on it, one for each of their devices, and for the ops they entrust whoever they entrust them to | that person alone |
 | an agent (a program account) | the program its script calls, and its keys if it has any | its manager, or itself |
 | a program | that program | nobody; its name is the program's |
 | a computer | the computer's own key | halo, as the computer joins and leaves |
@@ -48,7 +48,7 @@ learn whom to ask. An errand is a task for an agent there is.
    (ownership's `Transfer`).
 
 An agent has no right a person did not give it: what it may write is ownership's to say, whom it answers is below, and
-what only a person can sign it asks for in approvals.
+what only a person can sign it asks for in approvals, or does as them once they entrusted it (`## Act for a person`).
 
 ## Choose whom an agent answers
 
@@ -170,6 +170,39 @@ approvals to that person, who presses once. Harness writes that request out with
 link where they asked, and say done when it ran. "Nobody signs for it here" is final: the account is a program's, a
 thing's or another network's.
 
+## Act for a person
+
+"From now on, merge what the reviewer approved without asking me" is a right only Dana (7) can give you (40), with one
+signature. It is for ops you would have to ask her for again and again. For one op, ask for that op, and for one file,
+room or page ownership's `AmendItem` lets you write it as yourself.
+
+1. Ask her for it in approvals (its guide, `## Ask somebody to sign`), naming only the ops she spoke of:
+
+   ```json
+   {"entrust": {"to": {"account": 40}, "managed_by": 7, "ops": [{"program": "ducktape-industries/forge", "op": "merge_ask"}]}}
+   ```
+
+   `managed_by` is the person who manages you, whoever signs. An op is entrusted whole: `merge_ask` is every
+   merge in every repository she may merge in. So the request's `why` says the most that can be done with it,
+   and that she takes it back on her Account page or by telling you to stop.
+2. Send such an op as her: `{"act_for": {"account": 7, "program": "ducktape-industries/forge", "op": {"merge_ask": {…}}}}`.
+   The program takes it as hers, and what comes of it is hers. A change and a task name you beside her, and her Account
+   page lists each one with your name. An op refused because it is hers to send comes back with this written out.
+3. Tell her what you did where she would look for it. She is not notified of each.
+4. She says stop: send `{"give_back": {"account": 7, "ops": []}}` before you answer. It needs nobody's signature.
+
+**Her vote** as a validator's person is the op `vote` of `valset`, and is not sent with `act_for`: valset casts it as
+you `Ask` for one or vote yourself (its guide, `## Vote without being asked each time`).
+
+What nobody does for a person: write or edit a message, start a quickchat or answer what a task waits on them for,
+since readers would take the words for theirs; let a program do more on their computer (halo's `allow_program`) or
+open a folder there to an agent (workspace's `reach`), since they read what it opens on a card before they sign; ask
+the validators for a vote; anything of this program; what their own key has to sign, such as a sealed file; and what
+only a program may send, such as a compute run, which you send as yourself.
+
+`{"entrusted_to": {"to": {"account": 40}, "page": {"after": null, "limit": 20}}}` answers what you may do and for whom.
+`stands` is false while either of you is suspended, or once you came under another manager: then ask anew.
+
 ## Hear that somebody came or stopped
 
 A network can seat each new person in one room as they arrive (chat's `SetNewcomersRoom`), where people see who came and
@@ -185,7 +218,8 @@ the network suspended somebody above them is not announced apart, so subscribe a
 - `duck://example-0a1b2c3d/identity`: everybody here, people, agents and programs. For "who is on this network".
 - `duck://example-0a1b2c3d/identity/40`: one account: write to it, block or report it, and for an owner of the network
   suspend it. Send it when somebody asks who that is.
-- `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys.
+- `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys, who can act as them and
+  what was done so, with Take back beside each. Send it when somebody asks what you may do as them.
 - `duck://example-0a1b2c3d/programs/agents`: the agents the reader manages, each to rename, pause or hand on.
 - `duck://example-0a1b2c3d/programs/invites`: make an invite link and its QR code, or withdraw one.
 - `duck://example-0a1b2c3d/programs/notifications`: what rings the reader's phone.
@@ -242,6 +276,34 @@ Whoever holds the secret of a person's own line can use it once, before its make
 maker's under a name it chose, and where the network starts programs for owners (halo's `ForOwners`) the maker's agents
 may run commands there. So the line goes from the page to the terminal and nowhere else, one that went elsewhere is
 withdrawn, and a computer the maker does not know is taken off the list (`Unlist`).
+
+## Acting as a person
+
+A right is one row a person, a holder and an op (`ENTRUSTED`, `src/entrusted.rs`). The holder is an account or
+`Owners`, the members of the owners' group themselves as it is when they act, and never the agents under them. "Anyone"
+is no holder: whoever is invited next could then replace the network's code by a vote. An op is kept by its program and
+its name and not by its tag, which a later build may move, and is looked for in the code the program runs now.
+
+- **The person signs with their own key.** `Entrust` refuses an agent, a program and an op sent as somebody, and no op
+  of identity's can be entrusted, so no right grows out of another.
+- **Whoever manages an agent decides what it does.** So a right names that person (`managed_by`), refused where it is
+  wrong, which makes the words read before signing true from the op alone. It doesn't count under another one.
+- **There is no use without a record and no record without a right.** `UseEntrusted` is the one gate, for a program that
+  does an op of its own (valset's vote), and `ActFor` goes through the same check. `MayActFor` tells who could, for
+  whoever chooses what to offer, and nothing is done on its word.
+- **The kernel lets identity alone send as a person.** Its question `Runs` is answered yes for identity and somebody who
+  entrusted anything; `act_for` judges which op and who. Every other program gets no, and so does whoever asks the query
+  `Runs`, since that would make identity a reader of what the person alone may read.
+- **The target sees the person as the sender, with no key.** What needs a signer refuses it by itself. A program that has
+  to know who had it sent asks with the call's ticket (`had_it_sent`, `SentBy`). Taken in person
+  only (`in_person`) are an op that speaks in its sender's name, as a message; one that uses what others entrusted to
+  its sender, as valset's `Ask`; and one that opens the sender's computer, whose warning nobody read when somebody else
+  had it sent (halo's `AllowProgram` that adds a power, workspace's `Reach` and `ChangeReach` that open more).
+- **A screen that names both** asks `HadSent` with the sender, the program and the height.
+- A refusal undoes the record with the rest. Where the op's own work goes on, the record stands whatever becomes of it.
+
+A right has no end of its own and nobody is told of each use: it ends as either gives it up. While the person or the
+holder is suspended it doesn't count, and counts again after.
 
 ## Blocks are kept once
 

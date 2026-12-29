@@ -1,5 +1,5 @@
 use describe::{Description, Field, Value};
-use identity_contract::{Op, Script};
+use identity_contract::{AccountNumber, Holder, NamedOp, Op, Script};
 
 use super::{PACK, warning};
 
@@ -8,6 +8,11 @@ fn script(script: Option<Script>) -> Op {
 }
 
 fn lines(told: &Field) -> (&str, [String; 2]) {
+    let lines = lines_of(told).try_into();
+    (&told.label, lines.expect("a head and what follows it"))
+}
+
+fn lines_of(told: &Field) -> Vec<String> {
     let Value::List(lines) = &told.value else {
         panic!("{told:?}");
     };
@@ -22,10 +27,7 @@ fn lines(told: &Field) -> (&str, [String; 2]) {
             .collect(),
         other => panic!("{other:?}"),
     };
-    let [head, after] = lines.as_slice() else {
-        panic!("{told:?}");
-    };
-    (&told.label, [shown(head), shown(after)])
+    lines.iter().map(shown).collect()
 }
 
 #[test]
@@ -91,4 +93,44 @@ fn an_account_and_a_key_stand_where_the_sentence_has_them() {
     assert_eq!(stops, "3 accounts stop for good: #7, #8, #9");
     let one = Op::RevokeMany { accounts: vec![7] };
     assert_eq!(warning(&one), warning(&Op::Revoke { account: 7 }));
+}
+
+#[test]
+fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
+    let named = |program: &str, op: &str| NamedOp {
+        program: program.into(),
+        op: op.into(),
+    };
+    let merges = named("ducktape-industries/forge", "squash_merge");
+    let entrust = |to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]| {
+        let told = warning(&Op::Entrust {
+            to,
+            managed_by,
+            ops: ops.to_vec(),
+        });
+        let english = told.fields.iter().find(|field| field.label == "en");
+        lines_of(english.expect("English is one of the languages"))
+    };
+    let agent = entrust(Holder::Account(21), Some(15), std::slice::from_ref(&merges));
+    let [head, decides, ends] = agent.as_slice() else {
+        panic!("who can, who decides, how it ends");
+    };
+    assert!(
+        head.starts_with("From now on #21 can do this as you"),
+        "{head}"
+    );
+    assert!(decides.starts_with("#15 manages that account"), "{decides}");
+    assert!(ends.contains("take it back at any time"), "{ends}");
+
+    let person = entrust(Holder::Account(18), None, std::slice::from_ref(&merges));
+    assert_eq!(
+        person.len(),
+        2,
+        "a person decides for themselves: {person:?}"
+    );
+    let votes = [merges, named("valset", "vote")];
+    let everything = entrust(Holder::Owners, None, &votes);
+    assert_eq!(everything.len(), 4, "{everything:?}");
+    assert!(everything[0].contains("whoever owns this network"));
+    assert!(everything[1].contains("the whole network"));
 }

@@ -111,6 +111,7 @@ impl Program for Conversations {
         }
         crate::names::op_in(ctx, &mut op)?;
         crate::sealed::admitted(ctx, &op)?;
+        crate::in_person::said(ctx, &op)?;
         match op {
             Op::Post {
                 at,

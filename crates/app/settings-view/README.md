@@ -24,6 +24,15 @@ with the way to them. A person deletes their own account there: one `RevokeMany`
 they manage that still stand, the computers' accounts they manage, whose votes they cast, then the
 person. The dialog says how many of each and takes it only once their name is typed.
 
+A person sees there who can act as them (identity's `Entrusted`): an account a row, with the ops it
+may send as them and one press that takes them all back, sent with no question asked, since taking
+back harms nothing. What was done as them stands under it, newest first (`DoneFor`). Nobody is
+entrusted here: an agent asked to do something as its person from now on sends them a request for
+identity's `Entrust`, and the app says what it allows before they sign. The one exception is a vote:
+whoever has a computer that votes (valset's `Voices`) finds a switch that entrusts valset's `vote` to
+the network's owners, so what an owner asks to be voted on passes without that person's press. The
+switch is that one right and no setting of its own, so it is no row beside the others.
+
 Notifications is what rings the account beside what calls it, one of three steps: nothing more, the
 answers in threads it is in too, or every message of the rooms it listens to and every `@here` as
 well. Each step is a set of conversations' reasons (`attributed`) the notifications record alerts it

@@ -10,7 +10,8 @@ pub const ENDS: &str = "\
     Declare at_once\nWithdrawInvite at_once\nUnvote at_once\nCarry at_once\nLapse at_once\n\
     Tell at_once\nVoteSince later\nAsk later\nDecline at_once\nTellAsked at_once\n\
     CarryTogether at_once\nBegun at_once\nReplaceAsked at_once\nCarryOn at_once\n\
-    TellPassed at_once\nTakenOut at_once\n";
+    TellPassed at_once\nTakenOut at_once\n\
+    CastEntrusted at_once\nCastRefused at_once\n";
 
 pub struct Ops;
 
@@ -112,7 +113,7 @@ impl Described for Ops {
             ),
             told(
                 "Ask",
-                "Use it to have the validators' people vote for a motion, any of Vote's: each account that votes for a validator still to vote gets one request at the approvals role, whose Approve sends that person's own vote and whose Decline sends Decline. note is what the motion brings, in plain words with no ids, and stands on the request under a headline that names you and the motion; valset adds what a vote does, whether it can be taken back and what declining means. valset withdraws what still waits once the motion passes or can pass no more, and asks a validator seated meanwhile. An ask takes the place of an earlier one that changes nothing the new one does not change too (an older core, web app or rules, or older code for the same programs), and the files a motion brings are held here while it is asked. Where an Upgrade or a Begin is decided first, or the last decision is not active yet, a core is asked for once that one is active. Asked again, a motion asks those who declined it once more; a request still open that says the same, the same account asking with the same note, stays as it is. It is over, for whoever asked, once the motion passed (and its op ran), can pass no more, had its place taken, or was declined by someone it cannot pass without. Any account. Refused where nothing fills the approvals role, where Vote would refuse the motion, and where nobody is left to ask, as once a new validator's votes are in and its computer alone is waited for. The Asked query tells whose answer it waits on.",
+                "Use it to have the validators' people vote for a motion, any of Vote's: each account that votes for a validator still to vote gets one request at the approvals role, whose Approve sends that person's own vote and whose Decline sends Decline. Whoever entrusted you with vote of valset (identity's Entrust) is not asked: their vote is cast at the end of the block, unless they said no to this motion or voted themselves for one it takes the place of. Send it as yourself: one sent as somebody else is refused. note is what the motion brings, in plain words with no ids, and stands on the request under a headline that names you and the motion; valset adds what a vote does, whether it can be taken back and what declining means. valset withdraws what still waits once the motion passes or can pass no more, and asks a validator seated meanwhile. An ask takes the place of an earlier one that changes nothing the new one does not change too (an older core, web app or rules, or older code for the same programs), and the files a motion brings are held here while it is asked. Where an Upgrade or a Begin is decided first, or the last decision is not active yet, a core is asked for once that one is active. Asked again, a motion asks those who declined it once more; a request still open that says the same, the same account asking with the same note, stays as it is. It is over, for whoever asked, once the motion passed (and its op ran), can pass no more, had its place taken, or was declined by someone it cannot pass without. Any account. Refused where nothing fills the approvals role, where Vote would refuse the motion, and where nobody is left to ask, as once a new validator's votes are in and its computer alone is waited for. The Asked query tells whose answer it waits on.",
                 Op::Ask {
                     motion: Motion::Door { open: true },
                     note: "Anyone can then add a computer without an invite.".into(),
@@ -151,6 +152,25 @@ impl Described for Ops {
                 "TakenOut",
                 "The halo role's program's own, refused from anyone else: sent for each key of a computer that halo's TakeOut takes out of the network. A member's key leaves as by its own Leave, and what that refuses refuses the TakeOut. A vote that waits to take the key out goes with it.",
                 Op::TakenOut { key: KEY.to_vec() },
+            ),
+            told(
+                "CastEntrusted",
+                "valset's own, at the end of the block in which by asked for the motion (Ask) or voted for it: casts the vote of each person who entrusted by with vote of valset (identity's Entrust) and has neither voted nor said no to it, then asks whoever has still to vote. Refused from anyone else.",
+                Op::CastEntrusted {
+                    motion: Motion::Door { open: true },
+                    by: 21,
+                },
+            ),
+            told(
+                "CastRefused",
+                "The scheduler's word to valset that its CastEntrusted was refused, with why: valset then asks each person who has still to vote, as it does where nobody entrusted a vote. Refused from anyone else.",
+                Op::CastRefused {
+                    motion: Motion::Door { open: true },
+                    refused: scheduler_contract::RunRefused {
+                        entry: 7,
+                        refusal: abi::Refusal::new("wrong_state", "the motion can pass no more"),
+                    },
+                },
             ),
             told(
                 "ReplaceAsked",

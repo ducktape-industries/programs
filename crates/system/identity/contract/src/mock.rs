@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use abi::kernel::identity::Read as Asked;
 use abi::open::Later;
-use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
+use program::{
+    Acts, Book, Cause, Env, Error, IdentityAnswers, MockChain, Origin, Principal, ProgramId,
+};
 use store::{PageResponse, PageRows};
 
 use crate::{
@@ -230,6 +232,7 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
         }
         Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
         Query::Count { sort } => Some(Reply::Count(sorted(accounts, *sort).count() as u64)),
+        Query::HadSent { .. } => Some(Reply::Sent(Vec::new())),
         _ => None,
     }
 }
@@ -437,6 +440,9 @@ fn answer(
             Reply::Standings(accounts.into_iter().map(standing).collect())
         }
         Query::Operates { account } => Reply::Operates(moderated.operators.contains(&account)),
+        Query::MayActFor { .. } => Reply::MayActFor(Vec::new()),
+        Query::SentBy { .. } => Reply::Number(None),
+        Query::HadSent { .. } => Reply::Sent(Vec::new()),
         Query::Operators { .. } => Reply::Operators(PageResponse {
             height: 0,
             items: moderated.operators.iter().copied().collect(),
@@ -548,6 +554,9 @@ pub trait HostIdentity {
         blocks: &[(AccountNumber, AccountNumber)],
         operators: &[AccountNumber],
     );
+
+    /// The frame of an op that `by` had sent as `account` (`ActFor`), on a host whose identity says so.
+    fn sent_for(&self, account: AccountNumber, by: AccountNumber, env: Env) -> Env;
 }
 
 impl HostIdentity for program::MockHost {
@@ -569,6 +578,24 @@ impl HostIdentity for program::MockHost {
         self.borrow_mut()
             .siblings
             .insert(program::MockHost::role(abi::role::IDENTITY), answer);
+    }
+
+    fn sent_for(&self, account: AccountNumber, by: AccountNumber, env: Env) -> Env {
+        const TICKET: u64 = 9;
+        let role = program::MockHost::role(abi::role::IDENTITY);
+        let mut host = self.borrow_mut();
+        let others = host.siblings.remove(&role).expect("identity is seated");
+        let knows: program::Sibling = Box::new(move |env, asked| match abi::decode(asked) {
+            Ok(Query::SentBy { ticket: TICKET }) => Ok(abi::encode(&Reply::Number(Some(by)))),
+            _ => others(env, asked),
+        });
+        host.siblings.insert(role, knows);
+        Env {
+            origin: Origin::Signed(Vec::new()),
+            sender: Some(Principal::Account(account)),
+            cause: Cause::Call { ticket: TICKET },
+            ..env
+        }
     }
 }
 

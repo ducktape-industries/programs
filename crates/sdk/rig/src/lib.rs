@@ -217,7 +217,7 @@ impl Network {
             handles: 0,
             params: BTreeMap::new(),
         })));
-        let identity = net.seat::<identity::Identity>(identity::PROGRAM);
+        let identity = net.seat_awaiting::<identity::Identity>(identity::PROGRAM);
         identity.borrow_mut().verifier = Some(Box::new(verify));
         net.seat::<awaits::Awaits>(awaits::PROGRAM);
         net.seat_awaiting::<valset::Valset>(valset::PROGRAM);

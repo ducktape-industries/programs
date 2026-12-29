@@ -175,6 +175,8 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         | Op::ReplaceAsked { .. }
         | Op::CarryTogether(_)
         | Op::TellPassed { .. }
+        | Op::CastEntrusted { .. }
+        | Op::CastRefused { .. }
         | Op::Begun => Err(not_its_own()),
     }?;
     if moves_votes {
@@ -461,8 +463,36 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     if matches!(motion, Motion::UpgradeVouched(_)) {
         ready::to_vouch_for_one(&voices)?;
     }
-    leave_others(ctx, &motion, &voices)?;
-    let record = abi::encode(&motion);
+    crate::entrusted::vote_themselves(ctx, &motion, &voices);
+    let voter = ctx.env().sender.as_ref().and_then(Principal::account);
+    let voted = put_in(ctx, &motion, voter.as_slice(), voices)?;
+    let is_enough = matches!(voted, Voted::Enacted);
+    let ends_here = is_enough && !goes_on(&motion);
+    Unhindered(ctx).ending(match ends_here {
+        true => Ending::Now,
+        false => Ending::later(&named(ctx, &motion), None),
+    })?;
+    if is_enough {
+        pass(ctx, motion.clone())?;
+    }
+    ctx.set_return_data(abi::encode(&voted));
+    match voter {
+        Some(voter) => crate::entrusted::follow(ctx, &motion, voter),
+        None => Ok(()),
+    }
+}
+
+/// Puts these validators' votes in for a motion that may be voted for, each by the word of one of `who`,
+/// and says what they come to: whoever put them in passes it (`pass`) once they are enough.
+pub(crate) fn put_in(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    who: &[AccountNumber],
+    voices: Vec<Vec<u8>>,
+) -> Result<Voted, Error> {
+    let validators = validators(ctx)?;
+    leave_others(ctx, motion, who, &voices)?;
+    let record = abi::encode(motion);
     let mut voters = VOTES.get(ctx, &record)?.unwrap_or_default();
     voters.retain(|held| validators.contains(held));
     for voice in voices {
@@ -470,33 +500,30 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
             voters.push(voice);
         }
     }
-    crate::asked::voted(ctx, &motion)?;
+    crate::asked::voted(ctx, motion, who)?;
     let needed = quorum(validators.len());
-    let seated = seating::seats(&motion);
+    let seated = seating::seats(motion);
     if let Some(key) = seated {
         seating::call(ctx, key)?;
     }
-    let passed = voters.len() >= needed && seated.is_none();
-    let work = named(ctx, &motion);
-    if !passed {
-        if !VOTES.has(ctx, &record) {
-            crate::schedule::lapses(ctx, &motion)?;
-        }
-        VOTES.put(ctx, &record, &voters);
-        moved(ctx, &work);
-        counted(ctx, &voters, needed);
-        return Unhindered(ctx).ending(Ending::later(&work, None));
+    let is_enough = voters.len() >= needed && seated.is_none();
+    if is_enough {
+        return Ok(Voted::Enacted);
     }
-    VOTES.remove(ctx, &record);
-    let ending = match goes_on(&motion) {
-        true => Ending::later(&work, None),
-        false => Ending::Now,
-    };
-    Unhindered(ctx).ending(ending)?;
+    if !VOTES.has(ctx, &record) {
+        crate::schedule::lapses(ctx, motion)?;
+    }
+    VOTES.put(ctx, &record, &voters);
+    moved(ctx, &named(ctx, motion));
+    Ok(counted(&voters, needed))
+}
+
+/// Enacts a motion whose votes are enough.
+pub(crate) fn pass(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+    let seated = validators(ctx)?.len();
+    VOTES.remove(ctx, &abi::encode(&motion));
     enact(ctx, motion)?;
-    recount(ctx, validators.len())?;
-    ctx.set_return_data(abi::encode(&Voted::Enacted));
-    Ok(())
+    recount(ctx, seated)
 }
 
 /// Whether a motion, once it passed, waits for the answers of the programs its ops go to.
@@ -509,22 +536,44 @@ fn goes_on(motion: &Motion) -> bool {
 }
 
 /// A validator stands by its latest word: its votes for what the motion it votes for now takes the
-/// place of are taken back.
-fn leave_others(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) -> Result<(), Error> {
+/// place of are taken back. That is a no to each of those, from those of `who` whose votes were there.
+fn leave_others(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    who: &[AccountNumber],
+    voices: &[Vec<u8>],
+) -> Result<(), Error> {
     for (record, cast) in VOTES.all(ctx)? {
         let other = motion_of(&record)?;
-        let voted_there = cast.iter().any(|voter| voices.contains(voter));
-        let leaves = voted_there && takes_the_place_of(ctx, motion, &other);
+        let (gone, left): (Vec<_>, Vec<_>) =
+            cast.into_iter().partition(|voter| voices.contains(voter));
+        let leaves = !gone.is_empty() && takes_the_place_of(ctx, motion, &other);
         if !leaves {
             continue;
         }
-        let mut left = cast;
-        left.retain(|voter| !voices.contains(voter));
         keep_votes(ctx, &other, &left)?;
         moved(ctx, &named(ctx, &other));
-        crate::asked::unvoted(ctx, &other)?;
+        crate::entrusted::say_no(ctx, &other, &gone);
+        crate::asked::unvoted(ctx, &other, &voting_for(ctx, who, &gone)?)?;
     }
     Ok(())
+}
+
+/// Those of `who` who vote for one of these validators: nobody, where a node's key alone voted.
+fn voting_for(
+    ctx: &QueryCtx,
+    who: &[AccountNumber],
+    keys: &[Vec<u8>],
+) -> Result<Vec<AccountNumber>, Error> {
+    if who.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut voters = Vec::new();
+    for key in keys {
+        voters.extend(voter_for(ctx, key)?);
+    }
+    let theirs = who.iter().filter(|person| voters.contains(person));
+    Ok(theirs.copied().collect())
 }
 
 fn others_are_over(ctx: &ExecCtx, passed: &Motion) -> Result<(), Error> {
@@ -577,8 +626,11 @@ fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     left.retain(|voter| validators.contains(voter));
     keep_votes(ctx, &motion, &left)?;
     moved(ctx, &named(ctx, &motion));
-    crate::asked::unvoted(ctx, &motion)?;
-    counted(ctx, &left, quorum(validators.len()));
+    crate::entrusted::say_no(ctx, &motion, &voices);
+    let who = ctx.env().sender.as_ref().and_then(Principal::account);
+    crate::asked::unvoted(ctx, &motion, who.as_slice())?;
+    let voted = counted(&left, quorum(validators.len()));
+    ctx.set_return_data(abi::encode(&voted));
     Ok(())
 }
 
@@ -612,12 +664,11 @@ fn own_voices(
     Ok(voices)
 }
 
-fn counted(ctx: &ExecCtx, voters: &[Vec<u8>], needed: usize) {
-    let counted = Voted::Counted {
+fn counted(voters: &[Vec<u8>], needed: usize) -> Voted {
+    Voted::Counted {
         votes: voters.len() as u64,
         needed: needed as u64,
-    };
-    ctx.set_return_data(abi::encode(&counted));
+    }
 }
 
 fn keep_votes(ctx: &ExecCtx, motion: &Motion, voters: &Vec<Vec<u8>>) -> Result<(), Error> {
@@ -663,6 +714,7 @@ fn lapsed(ctx: &ExecCtx) -> Result<(), Error> {
         }
         if let Err(refusal) = can_pass(ctx, &schedule, &motion) {
             let why = format!("the motion can no longer pass: {}", refusal.message);
+            crate::entrusted::over(ctx, &named(ctx, &motion))?;
             dropped(ctx, &motion, WorkEnd::failed(why))?;
         }
     }

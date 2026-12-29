@@ -847,6 +847,68 @@
       }
     ],
     [
+      "DoneFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "op",
+                "NamedOp"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Entrusted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "to",
+                "Holder"
+              ],
+              [
+                "op",
+                "NamedOp"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "stands",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Face",
       {
         "struct": {
@@ -1001,6 +1063,46 @@
       }
     ],
     [
+      "Holder",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Holder__Account"
+            ],
+            [
+              1,
+              "Owners",
+              "Holder__Owners"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Holder__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder__Owners",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "HomeCard",
       {
         "struct": {
@@ -1021,6 +1123,25 @@
               [
                 "being",
                 "Being"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "managed_by",
+                "Option<u64>"
               ]
             ]
           }
@@ -1521,6 +1642,25 @@
       }
     ],
     [
+      "NamedOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Nature",
       {
         "enum": {
@@ -1875,8 +2015,56 @@
               50,
               "NodeInvited",
               "Op__NodeInvited"
+            ],
+            [
+              51,
+              "Entrust",
+              "Op__Entrust"
+            ],
+            [
+              52,
+              "TakeBack",
+              "Op__TakeBack"
+            ],
+            [
+              53,
+              "GiveBack",
+              "Op__GiveBack"
+            ],
+            [
+              54,
+              "ActFor",
+              "Op__ActFor"
+            ],
+            [
+              55,
+              "UseEntrusted",
+              "Op__UseEntrusted"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__ActFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2169,6 +2357,29 @@
       }
     ],
     [
+      "Op__Entrust",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "Holder"
+              ],
+              [
+                "managed_by",
+                "Option<u64>"
+              ],
+              [
+                "ops",
+                "Vec<NamedOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Foreign",
       {
         "struct": {
@@ -2231,6 +2442,25 @@
               [
                 "chain",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__GiveBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "ops",
+                "Vec<NamedOp>"
               ]
             ]
           }
@@ -2856,6 +3086,48 @@
       }
     ],
     [
+      "Op__TakeBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "Holder"
+              ],
+              [
+                "ops",
+                "Vec<NamedOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__UseEntrusted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "op",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__WithdrawInvite",
       {
         "struct": {
@@ -2898,6 +3170,32 @@
     ],
     [
       "Open<Crossing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<DoneFor>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Entrusted>",
       {
         "sequence": {
           "elements": "u8",
@@ -3688,6 +3986,52 @@
       }
     ],
     [
+      "PageResponse<Open<DoneFor>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<DoneFor>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Entrusted>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Entrusted>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<FoundLink>>",
       {
         "struct": {
@@ -4305,6 +4649,36 @@
               65,
               "LastLeft",
               "Query__LastLeft"
+            ],
+            [
+              66,
+              "Entrusted",
+              "Query__Entrusted"
+            ],
+            [
+              67,
+              "EntrustedTo",
+              "Query__EntrustedTo"
+            ],
+            [
+              68,
+              "MayActFor",
+              "Query__MayActFor"
+            ],
+            [
+              69,
+              "DoneFor",
+              "Query__DoneFor"
+            ],
+            [
+              70,
+              "SentBy",
+              "Query__SentBy"
+            ],
+            [
+              71,
+              "HadSent",
+              "Query__HadSent"
             ]
           ]
         }
@@ -4771,6 +5145,63 @@
       }
     ],
     [
+      "Query__DoneFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Entrusted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__EntrustedTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "Holder"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Faces",
       {
         "struct": {
@@ -4859,6 +5290,21 @@
               [
                 "number",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HadSent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ops",
+                "Vec<SentAt>"
               ]
             ]
           }
@@ -5004,6 +5450,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayActFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "op",
+                "NamedOp"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -5355,6 +5824,21 @@
               ],
               [
                 "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SentBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
                 "u64"
               ]
             ]
@@ -5904,6 +6388,26 @@
               50,
               "LastLeft",
               "Reply__LastLeft"
+            ],
+            [
+              51,
+              "Entrusted",
+              "Reply__Entrusted"
+            ],
+            [
+              52,
+              "MayActFor",
+              "Reply__MayActFor"
+            ],
+            [
+              53,
+              "DoneFor",
+              "Reply__DoneFor"
+            ],
+            [
+              54,
+              "Sent",
+              "Reply__Sent"
             ]
           ]
         }
@@ -6138,6 +6642,30 @@
       }
     ],
     [
+      "Reply__DoneFor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<DoneFor>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Entrusted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Entrusted>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Faces",
       {
         "struct": {
@@ -6252,6 +6780,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<FoundLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayActFor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -6440,6 +6980,18 @@
       }
     ],
     [
+      "Reply__Sent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<DoneFor>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__SharedSecret",
       {
         "struct": {
@@ -6579,6 +7131,14 @@
               [
                 "InviteNode",
                 "ComputerInvite"
+              ],
+              [
+                "ActFor",
+                "Vec<u8>"
+              ],
+              [
+                "UseEntrusted",
+                "bool"
               ]
             ]
           }
@@ -6705,6 +7265,29 @@
               [
                 "config",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SentAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
               ]
             ]
           }
@@ -7205,6 +7788,30 @@
                 "Reached"
               ],
               [
+                "entrusted/",
+                "Kept"
+              ],
+              [
+                "entrusted-to/",
+                "()"
+              ],
+              [
+                "done-for/",
+                "DoneFor"
+              ],
+              [
+                "done-for-at/",
+                "()"
+              ],
+              [
+                "done-for-by-call/",
+                "(u64, u64)"
+              ],
+              [
+                "acts-done-for",
+                "u64"
+              ],
+              [
                 "mls-group/",
                 "Group"
               ],
@@ -7400,10 +8007,49 @@
       }
     ],
     [
+      "Vec<NamedOp>",
+      {
+        "sequence": {
+          "elements": "NamedOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<AskingAnswer>>",
       {
         "sequence": {
           "elements": "Open<AskingAnswer>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<DoneFor>>",
+      {
+        "sequence": {
+          "elements": "Open<DoneFor>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Entrusted>>",
+      {
+        "sequence": {
+          "elements": "Open<Entrusted>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7638,6 +8284,19 @@
       {
         "sequence": {
           "elements": "RoleKey",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<SentAt>",
+      {
+        "sequence": {
+          "elements": "SentAt",
           "length_range": {
             "end": 4294967295,
             "start": 0

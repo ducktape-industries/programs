@@ -58,7 +58,9 @@ An op that waits for another program's answer, such as an egress request or a co
 approvals keeps such a request and it is refused only as it is approved. Ask it alone.
 
 Where you will need the same signature again and again, ask once for the right instead: ownership's `AmendItem` lets one
-account write one thing from then on, and its owner can take that back.
+account write one thing from then on, and its owner can take that back. For an op that stays theirs, such as a merge or a
+vote, identity's `Entrust` lets you send it as them (its guide, `## Act for a person`). Ask for it only where they said
+something like "from now on".
 
 ## What only an owner of the network can sign
 

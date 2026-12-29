@@ -1,5 +1,5 @@
-//! The Account pane's sections under the keys, as both designs draw them: running the network,
-//! whom the reader blocks, and deleting the account, with the dialog that asks for its name.
+//! The Account pane's sections under the keys, as both designs draw them: who can act as the reader
+//! (`entrusted.rs`), running the network, whom the reader blocks, and deleting the account, with the dialog that asks for its name.
 use trust_view::Dialog;
 use view::accounts::Principal;
 use view::design::{Kind, Ladder, space};
@@ -18,18 +18,22 @@ pub(crate) fn sections(
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let network = design::network_called(&view.session.chain_id);
-    let mut sections = running(view, network, cx, ladder, theme);
-    sections.extend(blocked(view, cx, ladder, theme));
     let a_person = view
         .person()
         .is_some_and(|person| person.number == account.number);
+    let mut sections = match a_person {
+        true => super::entrusted::sections(view, network, cx, ladder, theme),
+        false => Vec::new(),
+    };
+    sections.extend(running(view, network, cx, ladder, theme));
+    sections.extend(blocked(view, cx, ladder, theme));
     if a_person {
         sections.extend(deleting(network, cx, ladder, theme));
     }
     sections
 }
 
-fn head(
+pub(super) fn head(
     id: &'static str,
     title: String,
     count: Option<String>,
@@ -59,7 +63,7 @@ fn head(
     }
 }
 
-fn row(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+pub(super) fn row(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     match ladder.touch {
         true => design::row(id, ladder, theme).min_h(ladder.row_tall),
         false => design::table_row(id, ladder, theme)
@@ -68,11 +72,26 @@ fn row(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     }
 }
 
-fn said(line: String, ladder: &Ladder, theme: &Theme) -> Div {
+pub(super) fn said(line: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(line)
+}
+
+pub(super) fn refused(
+    id: impl Into<ElementId>,
+    problem: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    design::alerted(div().id(id))
+        .py(space::SM)
+        .when(ladder.touch, |line| line.px(space::BLOCK))
+        .text_type(ladder.small)
+        .text_color(theme.danger)
+        .child(problem.to_owned())
+        .into_any_element()
 }
 
 fn running(
@@ -142,13 +161,8 @@ fn blocked(
         let id = format!("settings/blocked/{account}/unblock");
         let face = view.accounts.faces().of(account);
         let refused = trust.problem(account).map(|problem| {
-            design::alerted(div().id(format!("settings/blocked/{account}/refused")))
-                .py(space::SM)
-                .when(ladder.touch, |line| line.px(space::BLOCK))
-                .text_type(ladder.small)
-                .text_color(theme.danger)
-                .child(problem.to_owned())
-                .into_any_element()
+            let id = format!("settings/blocked/{account}/refused");
+            refused(id, problem, ladder, theme)
         });
         let row = row(format!("settings/blocked/{account}"), ladder, theme)
             .child(design::face(face, ladder.avatar, theme))

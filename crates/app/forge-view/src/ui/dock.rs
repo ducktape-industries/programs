@@ -8,6 +8,7 @@ use crate::Forge;
 use crate::select::{Answered, Standings};
 use crate::ui::components::{badge, copied, id, path_text, quiet, short_hex};
 use crate::ui::reading;
+use crate::via::Act;
 use crate::words;
 use forge_contract::{ChangeState, Mergeability, Verdict};
 use view::design::Ladder;
@@ -102,6 +103,7 @@ fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     for (index, answered) in latest.into_iter().enumerate() {
         let Answered {
             who,
+            height,
             verdict,
             outdated,
         } = answered;
@@ -113,7 +115,7 @@ fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
             Verdict::Comment => (theme.muted, theme.surface_raised),
         };
         section = section.child(person(
-            forge.principal_name(who),
+            forge.who_did(who, Act::Reviewed(height)),
             forge.faces().by(who),
             badge(
                 id(format!("forge-reviewer-verdict-{index}")),
@@ -247,7 +249,7 @@ fn comments(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Stateful<D
         }
     }
     for review in &reviews.items {
-        let author = forge.principal_name(&review.author);
+        let author = forge.who_did(&review.author, Act::Reviewed(review.height));
         for comment in &review.draft.comments {
             let path = path_text(&comment.path);
             rows.push(Comment {

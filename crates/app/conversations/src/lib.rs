@@ -17,6 +17,7 @@ mod finding;
 pub mod foreign;
 mod gate;
 pub mod hearing;
+mod in_person;
 mod index;
 mod involved;
 mod joined;

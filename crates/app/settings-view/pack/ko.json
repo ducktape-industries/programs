@@ -271,6 +271,10 @@
     "Done",
     "완료"
   ],
+  "done_as_you": [
+    "Done as you",
+    "나를 대신해 한 일"
+  ],
   "drag_picture_to_place_it": [
     "Drag the picture to place it in the circle.",
     "사진을 끌어 원 안에 맞추세요."
@@ -467,6 +471,10 @@
     "{name} (built in)",
     "{name}(기본 제공)"
   ],
+  "name_is_stopped_or_moved": [
+    "Not in use: {name} is stopped, or somebody else manages it now.",
+    "지금은 쓸 수 없습니다. {name, particle, 이/가} 멈춰 있거나 관리하는 사람이 바뀌었습니다."
+  ],
   "name_new_account": [
     "Name the new account",
     "새 계정의 이름을 정하세요"
@@ -478,6 +486,10 @@
   "name_policy": [
     "Name the policy.",
     "정책의 이름을 정하세요."
+  ],
+  "network_names_no_owners": [
+    "Not in use: this network names no owners now.",
+    "지금은 쓸 수 없습니다. 이 네트워크에 소유자로 정한 사람이 없습니다."
   ],
   "new_items_use": [
     "New items use",
@@ -547,6 +559,10 @@
     "Only what calls me",
     "나를 부르는 것만"
   ],
+  "op_in_program": [
+    "{op} in {program}",
+    "{program}의 {op}"
+  ],
   "open_in_program": [
     "Open in {program}",
     "{program}에서 열기"
@@ -554,6 +570,14 @@
   "opening": [
     "Opening",
     "여는 중"
+  ],
+  "owner_asks_and_your_computer": [
+    "When an owner of {network} asks for a vote, your computer votes yes at once. Each one is listed below, and a no you give stays.",
+    "{network, particle, 을/를} 소유한 사람이 투표를 요청하면 내 컴퓨터가 바로 찬성합니다. 찬성한 투표는 아래에 남고, 직접 반대한 투표는 그대로 반대입니다."
+  ],
+  "owners_of_network": [
+    "Owners of {network}",
+    "{network} 소유자들"
   ],
   "party_this_agent": [
     "{party}, this agent",
@@ -811,9 +835,17 @@
     "A tag, a direct message, a call to everyone in a room, or something asked of me",
     "태그, 다이렉트 메시지, 방의 모두를 부르는 말, 나에게 묻는 것"
   ],
+  "take_back": [
+    "Take back",
+    "거두기"
+  ],
   "team": [
     "Team",
     "팀"
+  ],
+  "tell_agent_what_it_may": [
+    "Tell an agent what it may do as you, like merging your changes, and approve the request it sends you.",
+    "‘내 변경 병합하기’처럼 대신해도 되는 일을 에이전트에게 말하고, 에이전트가 보내는 요청을 승인하세요."
   ],
   "that_file_isnt_picture_this": [
     "That file isn’t a picture this app can open.",
@@ -887,6 +919,10 @@
     "Validator",
     "검증인"
   ],
+  "vote_yes_without_asking_me": [
+    "Vote yes without asking me",
+    "묻지 않고 찬성하기"
+  ],
   "what_each_new_item_of": [
     "What each new item of yours links to. A row left on Inherit takes the wider one's.",
     "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
@@ -903,9 +939,17 @@
     "What rings your phone and raises a banner.",
     "무엇이 휴대폰을 울리고 배너로 뜰지 정합니다."
   ],
+  "what_was_done_as_you": [
+    "things done as you",
+    "나를 대신해 한 일"
+  ],
   "who_agent_answers": [
     "Who {agent} answers",
     "{agent, particle, 이/가} 답하는 상대"
+  ],
+  "who_can_act_as_you": [
+    "Who can act as you",
+    "나를 대신할 수 있는 계정"
   ],
   "who_it_answers": [
     "Who it answers",

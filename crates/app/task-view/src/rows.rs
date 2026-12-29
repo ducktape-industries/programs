@@ -32,6 +32,8 @@ pub(crate) struct Entry {
     pub(crate) key: String,
     pub(crate) time: u64,
     pub(crate) by: Option<u64>,
+    /// who had it done as them, where they did not do it themselves
+    pub(crate) via: Option<u64>,
     pub(crate) did: Did,
     pub(crate) said: Option<String>,
     pub(crate) is_markdown: bool,
@@ -41,7 +43,11 @@ pub(crate) struct Entry {
 
 impl Entry {
     pub(crate) fn said_by(&self, who: impl Fn(u64) -> String) -> String {
-        let by = self.by.map(&who);
+        let via = self.via.map(&who);
+        let by = self.by.map(|by| match &via {
+            Some(agent) => say!(name_via_agent, name = who(by), agent),
+            None => who(by),
+        });
         match (&self.did, by) {
             (Did::Step(what), by) => step_said(&by.unwrap_or_default(), what, who),
             (
@@ -209,6 +215,7 @@ fn one(step: &Step, told: &Told) -> Entry {
         key: format!("step-{}", step.seq),
         time: step.at.time,
         by: Some(step.at.by),
+        via: told.via(step.seq),
         did: Did::Step(step.what.clone()),
         said: written.or_else(|| gist(told.of(&step.what)?)),
         is_markdown: matches!(step.what, What::Now(_) | What::Note(_)),
@@ -244,6 +251,7 @@ fn checks(steps: &[&Step], link: &str, commit: &str) -> Entry {
         key: format!("checks-{commit}-{link}"),
         time: steps.first().map_or(0, |newest| newest.at.time),
         by: None,
+        via: None,
         did: Did::Checks {
             every,
             passed,
@@ -264,6 +272,7 @@ fn posts(steps: &[&Step], link: &str) -> Entry {
         key: format!("said-{}", oldest.seq),
         time: newest.at.time,
         by: by_one.then_some(newest.at.by),
+        via: None,
         did: Did::Posts(steps.len()),
         said: None,
         is_markdown: false,
@@ -409,6 +418,21 @@ mod tests {
         assert_eq!(read[0].said.as_deref(), Some("Building the list."));
         assert_eq!(read[0].by, Some(21));
         assert_eq!(read[2].link.as_deref(), Some(SPEC));
+    }
+
+    #[test]
+    fn a_step_an_agent_made_as_its_person_names_both() {
+        let mut told = Told::default();
+        told.keep(Vec::new(), [(2, 21)].into());
+        let steps = [
+            step(2, 15, What::Title("Doors".into())),
+            step(1, 15, What::Linked(SPEC.into())),
+        ];
+        let lines = entries(&steps, &told).into_iter();
+        let said: Vec<String> = lines
+            .map(|entry| entry.said_by(|account| format!("#{account}")))
+            .collect();
+        assert_eq!(said, ["#15 via #21 renamed it", "#15 linked"]);
     }
 
     #[test]

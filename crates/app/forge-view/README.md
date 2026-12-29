@@ -173,6 +173,12 @@ reviews. What was answered in a thread under one of those stands folded there, w
 Forge's notice of anything else that happened is drawn only where it was answered or is the message a link
 names (`ChangeEvent::Told`).
 
+A change opened, reviewed, merged or closed by an agent as the person who entrusted it with that op
+(identity's `Entrust`) names both, as in "orthory via tech", wherever the person is named for the act
+(`via.rs`). forge keeps the person alone; identity's `HadSent` says who had the op sent, by the block it
+ran in and its name. A merge that waited in its line is asked about by the block it was asked for in
+(forge's `MergeAskedAt`).
+
 ## State
 - `state.rs`: `Forge`, what the screen shows and what the reader typed; a
   snapshot keeps navigation and drafts, never wire records. `select.rs` reads
@@ -374,7 +380,7 @@ and ownership (no record for any key), and an unhandled ask panics. Accounts: 1
 Ada owns `project` and wrote change 1, 2 Rae reviews and holds no write, 9 Wren
 is access's granted writer. `apart_tests.rs` (what one repository, change or page
 holds never shows in another), `change_tests.rs`, `screen_tests.rs`,
-`log_tests.rs`, `landing_tests.rs` (links to what was said on a change), `stands_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and
+`log_tests.rs`, `landing_tests.rs` (links to what was said on a change), `via_tests.rs`, `stands_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and
 `phone_tests.rs` (the phone at 390 wide) share its helpers;
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
 notifier on its own host.

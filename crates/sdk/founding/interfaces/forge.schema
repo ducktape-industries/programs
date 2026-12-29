@@ -6830,6 +6830,11 @@
               73,
               "RefsBack",
               "Query__RefsBack"
+            ],
+            [
+              74,
+              "MergeAskedAt",
+              "Query__MergeAskedAt"
             ]
           ]
         }
@@ -7435,6 +7440,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MergeAskedAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -8625,6 +8649,11 @@
               69,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              70,
+              "MergeAskedAt",
+              "Reply__MergeAskedAt"
             ]
           ]
         }
@@ -9169,6 +9198,18 @@
                 "page",
                 "PageResponse<CommitInfo>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MergeAskedAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
@@ -10754,6 +10795,10 @@
               [
                 "merge-left/",
                 "MergeLeft"
+              ],
+              [
+                "merge-asked-at/",
+                "u64"
               ],
               [
                 "merge-staged/",

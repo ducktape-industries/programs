@@ -289,6 +289,10 @@ impl Program for Forge {
                     left: crate::line::last_left(ctx, repo, *n)?,
                 }
             }
+            Query::MergeAskedAt { repo, n } => {
+                crate::state::load_change(ctx, repo, *n)?;
+                Reply::MergeAskedAt(crate::state::MERGE_ASKED_AT.get(ctx, &(repo.clone(), *n))?)
+            }
             Query::RepoCount => Reply::RepoCount {
                 height,
                 repos: crate::listing::count(ctx)?,

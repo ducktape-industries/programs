@@ -63,6 +63,8 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) governed: crate::trust::Governed,
     #[serde(skip)]
+    pub(crate) acting: crate::entrusted::Acting,
+    #[serde(skip)]
     pub(crate) rings: crate::rings::Rings,
     /// The route of a link that names no section, until the reader goes on.
     #[serde(skip)]

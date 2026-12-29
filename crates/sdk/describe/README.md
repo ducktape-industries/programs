@@ -68,6 +68,11 @@ part of its own (`say!`), and the app shows it by the name it knows it by. The
 lines of a program of ours stand in that crate's `pack/`, so a language is added
 by its file (`crates/system/identity/warning`).
 
+The app shows the lines as a key signs, so nobody reads them where a person let
+somebody else send the op as them (identity's `ActFor`). An op that opens a person's
+computer counts on their having read what it opens: the program refuses it then, with
+`identity_contract::in_person` (`crates/system/halo`, `crates/halo-extension-workspace`).
+
 ```rust
 Description::warning([
     ("en", vec![

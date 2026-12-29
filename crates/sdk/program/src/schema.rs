@@ -200,7 +200,9 @@ fn trait_tag(name: &str) -> i64 {
     i64::from_ne_bytes((hash >> 1).to_ne_bytes())
 }
 
-fn is_by_trait((tag, name, _): &(i64, String, Declaration)) -> bool {
+/// Whether a variant of a program's `Op` stands for the calls it takes by a trait, which are no op of
+/// its own.
+pub fn is_by_trait((tag, name, _): &(i64, String, Declaration)) -> bool {
     *tag == i64::from(BY_TRAIT[0]) && name == TAKES_BY_TRAIT
 }
 

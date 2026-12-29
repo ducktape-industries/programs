@@ -10,6 +10,7 @@ use view::renamed::Names;
 
 use crate::read::{read_asked, read_task, steps_down};
 use crate::rows::reviewed;
+use crate::via::Via;
 use crate::words::{change_named, message_of_the_task};
 
 const STEPS_IN_A_PAGE: u64 = 100;
@@ -43,11 +44,12 @@ fn said(words: String, blocks: Vec<Block>) -> Row {
     }
 }
 
-fn row(step: &Step, owner: Option<u64>) -> Option<Row> {
+// A NOW reads as the words of whoever wrote it, so one an agent set as its person is the agent's.
+fn row(step: &Step, owner: Option<u64>, via: &Via) -> Option<Row> {
     let by = |key: &str, row: Row| Row {
         key: format!("{key}-{}", step.seq),
         time: step.at.time,
-        actors: vec![step.at.by],
+        actors: vec![via.get(&step.seq).copied().unwrap_or(step.at.by)],
         ..row
     };
     if let What::Now(now) = &step.what {
@@ -135,7 +137,8 @@ pub(crate) async fn read(
         oldest.map(|step| step.at.time),
         began.as_ref().map(|row| row.time),
     ];
-    let rows = steps.iter().filter_map(|step| row(step, owner));
+    let via = crate::via::read(&host, &steps).await;
+    let rows = steps.iter().filter_map(|step| row(step, owner, &via));
     let waits = steps
         .iter()
         .filter_map(|step| said_to(step, chain.as_deref()?));
@@ -191,6 +194,7 @@ mod tests {
         let now = row(
             &step(4, 21, What::Now("화면을 만들고 있습니다.".into())),
             Some(21),
+            &Via::default(),
         );
         let now = now.expect("a NOW is a row");
         assert_eq!(
@@ -200,7 +204,8 @@ mod tests {
         assert_eq!(now.pieces, [Piece::Said("화면을 만들고 있습니다.".into())]);
 
         let now = format!("**물었습니다**: [바꿀 것]({CHANGE}) <@18>");
-        let linking = row(&step(7, 21, What::Now(now.clone())), Some(21));
+        let nobody = Via::default();
+        let linking = row(&step(7, 21, What::Now(now.clone())), Some(21), &nobody);
         let linking = linking.expect("a NOW is a row");
         assert_eq!(linking.blocks, parse_message(&now), "read as a message is");
         assert_eq!(
@@ -209,13 +214,24 @@ mod tests {
             "a frame that draws no blocks says no address"
         );
 
-        let review = row(&step(5, 56, reviewing("approve")), Some(21));
+        let review = row(&step(5, 56, reviewing("approve")), Some(21), &nobody);
         let review = review.expect("a review is a row");
         assert_eq!(
             review.pieces,
             [Piece::Text("approved programs #2783".into())]
         );
         assert_eq!(review.link.as_deref(), Some(CHANGE));
+    }
+
+    #[test]
+    fn a_now_an_agent_set_as_its_person_is_the_agents_words() {
+        let via = Via::from([(4, 21)]);
+        let now = row(
+            &step(4, 15, What::Now("Merging it.".into())),
+            Some(15),
+            &via,
+        );
+        assert_eq!(now.expect("a NOW is a row").actors, [21]);
     }
 
     #[test]
@@ -227,7 +243,9 @@ mod tests {
             What::Title("Tasks".into()),
         ];
         for what in left {
-            assert_eq!(row(&step(6, 21, what.clone()), Some(21)), None, "{what:?}");
+            let nobody = Via::default();
+            let row = row(&step(6, 21, what.clone()), Some(21), &nobody);
+            assert_eq!(row, None, "{what:?}");
         }
     }
 

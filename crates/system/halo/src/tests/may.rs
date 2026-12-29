@@ -2,9 +2,10 @@
 //! name and the power's: no vote, no placer, no new grants row, no yes to another program and no upgrade
 //! of halo gives it one.
 
-use ::program::{Error, ExecCtx, MockChain, MockHost, code};
+use ::program::{Error, ExecCtx, MockChain, MockHost, Program as _, code};
 use abi::carrier::halo;
 use halo_contract::tables::{GRANTS, MAY, OWNER_GRANTS};
+use identity_contract::mock::HostIdentity as _;
 
 use super::owners::does;
 use super::slots::{
@@ -14,7 +15,7 @@ use super::slots::{
 use super::{STRANGER, as_key, enacted, key, owned_by};
 use crate::may::{ALL_SAID, note_a_page};
 use crate::placements::OPTIONAL;
-use crate::{Capability, Grants, Op, PROGRAM, ProgramMay, Query, Reply};
+use crate::{Capability, Grants, Halo, Op, PROGRAM, ProgramMay, Query, Reply};
 
 const NODE: u8 = 20;
 const EGRESS: &str = "egress";
@@ -118,6 +119,26 @@ fn only_the_computers_owner_says_yes_and_only_to_a_program_the_vote_lets_run_on_
     enacted(&chain, &voted).unwrap_err();
     let of_no_row = lets(&chain, OPERATOR_KEY, NODE, "chat", &BUILDS).unwrap_err();
     assert_eq!(of_no_row.code, code::NOT_FOUND);
+    assert_eq!(said(&chain), []);
+}
+
+#[test]
+fn nobody_says_yes_as_the_owner_and_whoever_they_entrusted_may_take_back() {
+    let chain = attached();
+    lets(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS).unwrap();
+    let host = chain.host(PROGRAM);
+    let as_the_owner = host.sent_for(OPERATOR, STRANGER, chain.env(PROGRAM));
+    let ctx = host.exec(as_the_owner);
+    let more = Op::AllowProgram {
+        node: key(NODE),
+        program: EGRESS.into(),
+        add: BUILDS.to_vec(),
+        remove: Vec::new(),
+    };
+    let refused = host.refused(|| Halo::execute(&ctx, more));
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(said(&chain), [(COMPUTE.to_owned(), BUILDS.to_vec())]);
+    Halo::execute(&ctx, less(COMPUTE, &BUILDS)).unwrap();
     assert_eq!(said(&chain), []);
 }
 

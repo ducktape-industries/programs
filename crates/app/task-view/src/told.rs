@@ -8,6 +8,7 @@ use ::task_contract::{Happened, Step, What};
 use view::prelude::*;
 use view::renamed::Names;
 
+use crate::via::Via;
 use crate::words::on_this_chain;
 
 type Forge = Query<forge_contract::Contract>;
@@ -57,6 +58,7 @@ pub(crate) fn gist(words: &str) -> Option<String> {
 #[derive(Clone, Default)]
 pub struct Told {
     words: Rc<HashMap<Fact, String>>,
+    via: Rc<Via>,
     times_kept: u32,
 }
 
@@ -64,6 +66,10 @@ impl Told {
     pub fn of(&self, what: &What) -> Option<&str> {
         let fact = fact(what)?;
         self.words.get(&fact).map(String::as_str)
+    }
+
+    pub(crate) fn via(&self, seq: u32) -> Option<u64> {
+        self.via.get(&seq).copied()
     }
 
     pub fn wanted(&self, steps: &[Step]) -> Vec<Fact> {
@@ -75,8 +81,9 @@ impl Told {
             .collect()
     }
 
-    pub fn keep(&mut self, found: Vec<(Fact, String)>) {
+    pub(crate) fn keep(&mut self, found: Vec<(Fact, String)>, via: Via) {
         Rc::make_mut(&mut self.words).extend(found);
+        Rc::make_mut(&mut self.via).extend(via);
         self.times_kept += 1;
     }
 

@@ -678,7 +678,10 @@ first; `MergeTested { repo, into, page }` reads the depth and what each place is
 the change is in its line, `Merged` when it landed at once (no status is required), `Left` with the
 reason when it is out already (its squash conflicts, say). `MergeLeft { repo, n }` answers why, from
 which target's line and at what height an open change last left, until it is asked again or its
-source moves: a reader that came after `Left` was told reads it there.
+source moves: a reader that came after `Left` was told reads it there. `MergeAskedAt { repo, n }`
+answers the height of the op that asked for the merge, kept for good: a line lands a change long after
+it was asked, and that op is what identity's `HadSent` knows by its height where somebody else had it
+sent as the one who merged.
 Nothing times a staged change out.
 
 `Merge` moves the target to a commit the client built (`result`), which must hold the target's current

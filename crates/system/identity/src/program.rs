@@ -2,7 +2,9 @@
 
 use ::program::schema::Anyone;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{
+    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, wrong_state,
+};
 use abi::open::Open;
 use abi::{carrier, kernel};
 
@@ -257,6 +259,19 @@ impl Program for Identity {
             } => crate::asking::answer(ctx, request, hello, sealed),
             Op::Block { account, blocked } => crate::blocks::block(ctx, account, blocked),
             Op::SetStandIns { faces } => crate::stand_ins::set(ctx, faces),
+            Op::Entrust {
+                to,
+                managed_by,
+                ops,
+            } => crate::entrusted::entrust(ctx, to, managed_by, ops),
+            Op::TakeBack { to, ops } => crate::entrusted::take_back(ctx, to, ops),
+            Op::GiveBack { account, ops } => crate::entrusted::give_back(ctx, account, ops),
+            Op::UseEntrusted { account, by, op } => {
+                crate::entrusted::use_entrusted(ctx, account, by, op)
+            }
+            Op::ActFor { .. } => Err(wrong_state(
+                "an op sent as a person waits for the answer of the program it goes to",
+            )),
         }
     }
 
@@ -298,7 +313,10 @@ impl Program for Identity {
                 OF_PROGRAM.get(ctx, &program)?
             }
             kernel::Read::Identity(kernel::identity::Read::Runs { program, account }) => {
-                runs(ctx, &program, account)?
+                match crate::entrusted::sends_as(ctx, &program, account)? {
+                    true => Some(account),
+                    false => runs(ctx, &program, account)?,
+                }
             }
             other => return Err(::program::kernel_unasked(&other)),
         };
@@ -511,7 +529,37 @@ impl Program for Identity {
             Query::LastLeft { program, keys } => {
                 Reply::LastLeft(crate::groups::last_left(ctx, &program, keys)?)
             }
+            Query::Entrusted { account, page } => {
+                Reply::Entrusted(crate::entrusted::entrusted(ctx, account, &page)?)
+            }
+            Query::EntrustedTo { to, page } => {
+                Reply::Entrusted(crate::entrusted::entrusted_to(ctx, to, &page)?)
+            }
+            Query::MayActFor { by, op, accounts } => {
+                Reply::MayActFor(crate::entrusted::may_act_for(ctx, by, &op, accounts)?)
+            }
+            Query::DoneFor { account, page } => {
+                Reply::DoneFor(crate::entrusted::done_for(ctx, account, &page)?)
+            }
+            Query::SentBy { ticket } => Reply::Number(crate::entrusted::had_it_sent(ctx, ticket)?),
+            Query::HadSent { ops } => Reply::Sent(crate::entrusted::had_sent(ctx, ops)?),
         })
+    }
+}
+
+impl Awaiting for Identity {
+    async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::ActFor {
+                account,
+                program,
+                op,
+            } => {
+                ctx.signed_by_an_account()?;
+                crate::entrusted::act_for(&ctx, account, program, op).await
+            }
+            op => <Identity as Program>::execute(&ctx, op),
+        }
     }
 }
 

@@ -1,12 +1,13 @@
 //! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
-//! (`trust`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
+//! (`trust`), who can act as it (`entrusted`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
 
 #[macro_use(say)]
 extern crate view as _;
 
 mod actions;
 mod avatar;
+mod entrusted;
 mod photo;
 mod policies;
 mod queries;

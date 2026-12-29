@@ -18,6 +18,7 @@ use crate::{
 mod asked;
 mod closed;
 mod ends;
+mod entrusted;
 mod founding;
 mod notices;
 mod passed;

@@ -112,6 +112,7 @@ fn votes(net: &Net, asked: valset::Query) -> Result<valset::Reply, Error> {
         }
         Ask::Asked { .. } => Reply::Asked(page(net.asked.iter().map(Open::of).collect())),
         Ask::Validators => Reply::Validators(vec![vec![1; 32]]),
+        Ask::Voices { .. } => Reply::Voices(Vec::new()),
         asked => panic!("unexpected query: {asked:?}"),
     })
 }
