@@ -215,7 +215,8 @@ the steps so far, what it made, what was before and every press that writes or a
 
 A link names a conversation or a piece of work, or a place whose conversation is looked up first; one that
 leads to none says so in the card alone. Where the link led is the route's own to say (`Led`), never read
-from a notice, which an act or a copy sets too. A link to an agent or to Stats opens that screen, and a
+from a notice, which an act or a copy sets too. A link to an agent or to Stats opens that screen
+(`PLACES` names Work and Stats, by which a link to either reads), and a
 conversation opened from there has its own page, whose Back leads there. Until the host
 has said what frames the view (`Agents::framing_heard`) it draws nothing, and a conversation's card draws
 nothing until all it shows is read (`Agents::settle_card`), so it opens once. `src/tests/card.rs` holds it.

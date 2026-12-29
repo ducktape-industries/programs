@@ -47,6 +47,7 @@ name.
 |---|---|
 | finds its things in search | the query `links_found` |
 | sees a name, not a bare link, for its things | `link_previews` |
+| sees a name for a screen of it that a link opens | nothing: its view's `PLACES` names each by its route |
 | sees in Resources how it stands | `link_glances`, for the program's own address |
 | gets its questions in what waits on them | a list registered with attribution (`RegisterAsks`) |
 | finds a row on Desk when it concerns them | a notice through attribution (`ReportWorded`) |
@@ -681,9 +682,9 @@ shows as one line at the top:
   notifier tells. Until that is told here it goes by the one told last on this device
   (`shape/known`), and where none was, by its link's label (`link_previews`), which is asked while
   `slot.titled` does not name its program; what its label named keeps that name until a title is
-  told. An entry whose program gives it no label goes by its own name, or by its program's where that
-  is only an id. Until one of these is read its row stands in its place with a bar where the name
-  goes, pressed and carried as any other, so no row under it moves as names come. One its
+  told. An entry whose program gives it no label reads as its link does in a message: by the name of the
+  screen it opens, else as its app and where in it. Until one of these is read its row stands in its
+  place with a bar where the name goes, pressed and carried as any other, so no row under it moves as names come. One its
   program told to have no title is not drawn. One it told to have ended, as an archived room, is drawn
   only while something filed under it is, at any depth, so that what is still alive there is found
   where it was filed: its row then has an archive mark before its fold and no dot, and is not offered to

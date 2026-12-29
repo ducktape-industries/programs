@@ -559,7 +559,7 @@ fn a_link_in_a_sealed_conversation_asks_nobody_and_reads_as_its_address() {
     );
     assert!(cx.find(&format!("{card}-naming")).is_none());
     assert!(
-        cx.has_text("56") && cx.has_text("Task · 56"),
+        cx.has_text("Task") && cx.has_text("56") && cx.has_text("Task · 56"),
         "{:?}",
         cx.texts()
     );

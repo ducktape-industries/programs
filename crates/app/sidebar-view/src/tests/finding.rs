@@ -69,6 +69,7 @@ pub(super) fn network_finds(host: &FakeHost, held: Held) {
                 height: 1,
                 entry: running.iter().find(|one| one.program == program).cloned(),
             },
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });

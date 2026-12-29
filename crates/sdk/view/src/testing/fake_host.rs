@@ -266,8 +266,10 @@ impl FakeHost {
     pub fn runs(&self, programs: &[&str]) {
         let runs: Vec<String> = programs.iter().map(|&program| program.to_owned()).collect();
         self.handle::<methods::Query<programs_contract::Contract>>(move |asked| {
-            let programs_contract::Query::Program(program) = asked else {
-                panic!("only whether a program runs is known here: {asked:?}")
+            let program = match asked {
+                programs_contract::Query::Program(program) => program,
+                programs_contract::Query::Views { .. } => return Ok(super::no_view_alone()),
+                _ => panic!("only whether a program runs is known here: {asked:?}"),
             };
             let entry = runs.contains(&program).then(|| programs_contract::Entry {
                 program,

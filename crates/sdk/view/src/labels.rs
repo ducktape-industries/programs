@@ -1,18 +1,21 @@
 //! What each program says of its own duck:// links a view shows: their labels (`store::labels`), how
 //! the things they name stand (`store::standings`), how far along they are (`store::progress`) and
-//! what they say at a glance (`store::glance`). A program without that query says nothing: what a
-//! link reads as then, where it leads, is this file's own and never a label.
+//! what they say at a glance (`store::glance`). A program labels its things; its view names itself and
+//! the screens it offers (`screens`), so a link to the app or to one of those reads by that name, and no
+//! program is asked for it. What nothing names reads as where it leads, which is this file's own and
+//! never a label.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use borsh_json::Interface;
-use futures::future::join_all;
+use futures::future::{join, join_all};
 use serde::de::DeserializeOwned;
 
 use crate::asks::{Asks, Blocks, Given, Landed, is_stale};
 use crate::each::paged;
 use crate::schema::{self, Unanswered, Unread};
+use crate::screens::Screens;
 use crate::{App, Context, Host, Task};
 
 type Path = Vec<String>;
@@ -32,6 +35,10 @@ pub trait Question: 'static {
     type Answer: Clone + PartialEq + DeserializeOwned + 'static;
 
     const QUERY: &'static str;
+
+    /// Whether it asks what a link is called: the program's view says that of itself and of its
+    /// screens, so its screens are read beside the answers, and none is heard of an empty path.
+    const IS_A_NAME: bool = false;
 }
 
 /// What a link reads as: `link_previews`.
@@ -41,6 +48,8 @@ impl Question for Named {
     type Answer = String;
 
     const QUERY: &'static str = ::store::labels::QUERY;
+
+    const IS_A_NAME: bool = true;
 }
 
 /// How what a link names stands now: `link_standings`.
@@ -88,6 +97,9 @@ type Asked = BTreeMap<Path, Vec<String>>;
 
 type Known = (Rc<Interface>, Given);
 
+/// The screens of a program's view, none where it has no view.
+type Offered = (Option<Rc<Screens>>, Given);
+
 /// Links asked in one question. It is read again once an answer it was `given` moved, whatever
 /// becomes of the others.
 #[derive(Clone)]
@@ -110,21 +122,37 @@ impl Page {
     }
 }
 
-/// What a read goes over: the program's interface as last read, and every page of its links.
+/// What a read goes over: the program's interface and screens as last read, and every page of its links.
 struct Held {
     interface: Option<Known>,
+    offered: Option<Offered>,
     pages: Vec<Page>,
 }
 
-/// What a read that is over gave: each page it read, by its place, with the answers it was given.
+/// The pages a read that is over read, each by its place, with the answers it was given.
+type Pages<T> = Vec<(usize, Option<Given>, Read<T>)>;
+
+/// What a read that is over gave.
 struct Round<T> {
     interface: Option<Known>,
-    pages: Vec<(usize, Option<Given>, Read<T>)>,
+    /// Whether the screens were wanted and could not be read. They are asked for again at the
+    /// program's next block, and the names last read stay until then.
+    misses_its_screens: bool,
+    offered: Option<Offered>,
+    pages: Pages<T>,
 }
 
 impl<T> Round<T> {
-    fn any(&self, is_so: impl Fn(&Read<T>) -> bool) -> bool {
-        self.pages.iter().any(|(_, _, read)| is_so(read))
+    fn is_answered(&self) -> bool {
+        let mut pages = self.pages.iter();
+        let is_answered = pages.all(|(_, _, read)| matches!(read, Read::Answered(_)));
+        is_answered & !self.misses_its_screens
+    }
+
+    fn is_unstood(&self) -> bool {
+        let mut pages = self.pages.iter();
+        let is_unstood = pages.any(|(_, _, read)| matches!(read, Read::Unstood));
+        is_unstood | self.misses_its_screens
     }
 }
 
@@ -134,6 +162,8 @@ struct Source<T> {
     heard: BTreeMap<Path, Option<T>>,
     asks: Asks,
     interface: Option<Known>,
+    offered: Option<Offered>,
+    screens: Option<Rc<Screens>>,
     pages: Vec<Page>,
     _kept: Option<Task<()>>,
 }
@@ -145,6 +175,8 @@ impl<T: Clone + PartialEq> Source<T> {
             heard: BTreeMap::new(),
             asks: Asks::new(app),
             interface: None,
+            offered: None,
+            screens: None,
             pages: Vec::new(),
             _kept: None,
         }
@@ -160,6 +192,7 @@ impl<T: Clone + PartialEq> Source<T> {
     fn held(&self) -> Held {
         Held {
             interface: self.interface.clone(),
+            offered: self.offered.clone(),
             pages: self.pages.clone(),
         }
     }
@@ -187,7 +220,15 @@ impl<T: Clone + PartialEq> Source<T> {
                 }
             }
         }
-        moved
+        let screens = round.offered.as_ref().map(|(screens, _)| screens.clone());
+        self.offered = round.offered;
+        match screens {
+            Some(screens) if screens != self.screens => {
+                self.screens = screens;
+                self.asked.values().flatten().cloned().collect()
+            }
+            _ => moved,
+        }
     }
 }
 
@@ -222,11 +263,19 @@ impl Links<Named> {
         links.map(|link| (link.clone(), self.shown(link))).collect()
     }
 
-    /// What a link's card is titled: its label, or what it is called unnamed where its program gives
-    /// it none or is not asked. None while its label is on its way.
+    /// What a link's card is titled: its label, else what the program's view calls the screen, else the
+    /// file its path ends in, else the app that opens it. None while its label is on its way.
     pub fn title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {
-        let title = || (self.label(link)).map_or_else(|| unnamed(link), Cow::Borrowed);
-        (!self.is_coming(link)).then(title)
+        (!self.is_coming(link)).then(|| self.called(link))
+    }
+
+    /// What a card says under its title: the app that opens the link and where in it, without what the
+    /// title says already, else what that app is for.
+    pub fn under(&self, link: &str) -> String {
+        match self.led(link) {
+            Some(led) => led.under(&self.called(link)),
+            None => link.to_owned(),
+        }
     }
 
     pub fn shown(&self, link: &str) -> String {
@@ -236,34 +285,145 @@ impl Links<Named> {
         }
     }
 
+    /// Where a link leads: the screen it opens by its name, else the app and where in it.
     pub fn place(&self, link: &str) -> String {
-        place(&self.chain, link)
+        match self.led(link) {
+            Some(led) => led.place(),
+            None => link.to_owned(),
+        }
+    }
+
+    fn called<'a>(&'a self, link: &'a str) -> Cow<'a, str> {
+        match (self.label(link), self.led(link)) {
+            (Some(label), _) => Cow::Borrowed(label),
+            (None, Some(led)) => Cow::Owned(led.called()),
+            (None, None) => Cow::Borrowed(link),
+        }
+    }
+
+    fn led(&self, link: &str) -> Option<Led<'_>> {
+        let led = Led::on(&self.chain, link)?;
+        let source = self.sources.get(&led.link.program);
+        let screens = source.filter(|_| !led.is_elsewhere);
+        Some(Led {
+            screens: screens.and_then(|source| source.screens.as_deref()),
+            ..led
+        })
     }
 }
 
 /// Where a link leads, read on `chain`: what a link reads as until its program has named it.
 pub fn place(chain: &str, link: &str) -> String {
-    let Ok(led) = ducklink::Link::parse(link) else {
-        return link.to_owned();
-    };
-    let place = program_path(&led.program, &led.tail);
-    let here = chain.parse::<ducklink::ChainId>();
-    match here.is_ok_and(|here| here != led.chain) {
-        true => format!("{} · {place}", led.chain.label),
-        false => place,
+    match Led::on(chain, link) {
+        Some(led) => led.place(),
+        None => link.to_owned(),
     }
 }
 
-/// What a card calls what it links where nothing names it: the end of the link, or the program's name
-/// where that end is only an id.
-fn unnamed(link: &str) -> Cow<'_, str> {
-    let trimmed = link.trim_end_matches('/');
-    let end = trimmed.rsplit('/').next().unwrap_or(trimmed);
-    let led = ducklink::Link::parse(link).ok();
-    match led.filter(|_| crate::design::is_made_up(end)) {
-        Some(led) => Cow::Owned(crate::design::program_called(&led.program)),
-        None => Cow::Borrowed(end),
+/// Where a link leads, by what the view of its program calls itself and its screens, or by the program's
+/// own name where no view was read: another network's never is.
+struct Led<'a> {
+    link: ducklink::Link,
+    is_elsewhere: bool,
+    screens: Option<&'a Screens>,
+}
+
+impl Led<'_> {
+    fn on(chain: &str, link: &str) -> Option<Self> {
+        let link = ducklink::Link::parse(link).ok()?;
+        let here = chain.parse::<ducklink::ChainId>();
+        Some(Led {
+            is_elsewhere: here.is_ok_and(|here| here != link.chain),
+            screens: None,
+            link,
+        })
     }
+
+    fn app(&self) -> String {
+        match self.screens {
+            Some(screens) => screens.name().to_owned(),
+            None => crate::design::program_called(&self.link.program),
+        }
+    }
+
+    fn screen(&self) -> Option<&str> {
+        self.screens?.place(&self.link.tail)
+    }
+
+    fn called(&self) -> String {
+        let last = self.link.tail.last().map(String::as_str);
+        let file = last.filter(|part| is_a_files_name(part));
+        let named = self.screen().or(file);
+        named.map_or_else(|| self.app(), str::to_owned)
+    }
+
+    fn place(&self) -> String {
+        match self.screen() {
+            Some(screen) => self.said([screen]),
+            None => self.said([&self.app(), &self.within(&self.link.tail)]),
+        }
+    }
+
+    fn under(&self, title: &str) -> String {
+        let app = self.app();
+        let within = match self.screen() {
+            Some(_) => String::new(),
+            None => self.within(unsaid(&self.link.tail, title)),
+        };
+        let said = match title == app {
+            true => self.said([&within]),
+            false => self.said([&app, &within]),
+        };
+        let about = self.screens.and_then(Screens::about);
+        match (said.is_empty(), about) {
+            (false, _) => said,
+            (true, Some(about)) => about.to_owned(),
+            (true, None) => app,
+        }
+    }
+
+    /// The path as a person reads it: without an id something made up, and nothing where it only repeats
+    /// the app's name.
+    fn within(&self, path: &[String]) -> String {
+        let told = path.iter().map(String::as_str);
+        let told = told.filter(|part| !crate::design::is_made_up(part));
+        let told = told.collect::<Vec<_>>().join("/");
+        let is_the_app = match self.screens {
+            Some(screens) => told.eq_ignore_ascii_case(screens.name_in_english()),
+            None => told.eq_ignore_ascii_case(crate::design::program_name(&self.link.program)),
+        };
+        match is_the_app {
+            true => String::new(),
+            false => told,
+        }
+    }
+
+    /// The parts that say something, after the network they are on where that is another.
+    fn said<const N: usize>(&self, parts: [&str; N]) -> String {
+        let network = self.is_elsewhere.then_some(&*self.link.chain.label);
+        let parts = network.into_iter().chain(parts);
+        let said: Vec<&str> = parts.filter(|part| !part.is_empty()).collect();
+        said.join(" · ")
+    }
+}
+
+/// Whether a part of a path is the name of a file, which people know the file by.
+fn is_a_files_name(part: &str) -> bool {
+    let named = part.rsplit_once('.');
+    named.is_some_and(|(name, kind)| {
+        let is_kind = kind.bytes().all(|byte| byte.is_ascii_alphanumeric());
+        !name.is_empty() & !kind.is_empty() & is_kind
+    })
+}
+
+/// A link's path without the end of it that is its title, or that its title says before a ` · `.
+fn unsaid<'a>(path: &'a [String], title: &str) -> &'a [String] {
+    let is_said = |from: &usize| {
+        let after = title.strip_prefix(&path[*from..].join("/"));
+        after.is_some_and(|after| after.is_empty() | after.starts_with(" · "))
+    };
+    let said_from = (0..path.len()).find(is_said);
+    &path[..said_from.unwrap_or(path.len())]
 }
 
 impl<Q: Question> Links<Q> {
@@ -390,15 +550,14 @@ fn keep<V: 'static, Q: Question>(
                 return;
             };
             let round = read::<Q>(&asks.begin(), &program, held, limit).await;
-            let answered = !round.any(|read| !matches!(read, Read::Answered(_)));
-            if !answered && asks.waits_for_a_node() {
+            if !round.is_answered() && asks.waits_for_a_node() {
                 continue;
             }
             asks.landed(match round.interface.is_some() {
                 true => Landed::Each,
                 false => Landed::Refused,
             });
-            let unstood = round.any(|read| matches!(read, Read::Unstood));
+            let unstood = round.is_unstood();
             let landed = this.update(cx, |view, cx| {
                 let moved = of(view).landed(&program, round);
                 if !moved.is_empty() {
@@ -427,9 +586,48 @@ fn keep<V: 'static, Q: Question>(
     })
 }
 
-/// Reads the interface unless it stands, and with it the pages that do not.
 async fn read<Q: Question>(asks: &Asks, target: &str, held: Held, limit: u64) -> Round<Q::Answer> {
-    let known = held.interface.filter(|(_, given)| asks.stands(given));
+    let Held {
+        interface,
+        offered,
+        pages,
+    } = held;
+    let offered = async {
+        match Q::IS_A_NAME {
+            true => read_screens(asks, target, offered).await,
+            false => None,
+        }
+    };
+    let answers = read_pages::<Q>(asks, target, (interface, pages), limit);
+    let (offered, (interface, pages)) = join(offered, answers).await;
+    Round {
+        interface,
+        misses_its_screens: Q::IS_A_NAME & offered.is_none(),
+        offered,
+        pages,
+    }
+}
+
+/// The screens of the program's view as they stand, else read; none where they could not be.
+async fn read_screens(asks: &Asks, target: &str, held: Option<Offered>) -> Option<Offered> {
+    let stand = held.filter(|(_, given)| asks.stands(given));
+    if stand.is_some() {
+        return stand;
+    }
+    let given = Given::default();
+    let host = asks.reading_into(&given).host();
+    let screens = schema::screens(&host, target).await.ok()?;
+    Some((screens.map(Rc::new), given))
+}
+
+/// Reads the interface unless it stands, and with it the pages that do not.
+async fn read_pages<Q: Question>(
+    asks: &Asks,
+    target: &str,
+    (interface, pages): (Option<Known>, Vec<Page>),
+    limit: u64,
+) -> (Option<Known>, Pages<Q::Answer>) {
+    let known = interface.filter(|(_, given)| asks.stands(given));
     let is_known = known.is_some();
     let known = match known {
         Some(known) => Ok(known),
@@ -450,17 +648,14 @@ async fn read<Q: Question>(asks: &Asks, target: &str, held: Held, limit: u64) ->
                 };
                 (at, None, read)
             };
-            return Round {
-                interface: None,
-                pages: (0..held.pages.len()).map(of_a_page).collect(),
-            };
+            return (None, (0..pages.len()).map(of_a_page).collect());
         }
     };
     let stands = |page: &Page| {
         let given = page.given.as_ref().filter(|_| is_known);
         given.is_some_and(|given| asks.stands(given))
     };
-    let pages = held.pages.into_iter().enumerate();
+    let pages = pages.into_iter().enumerate();
     let moved = pages.filter(|(_, page)| !stands(page));
     let each = moved.map(|(at, page)| {
         let (given, interface) = (Given::default(), &interface);
@@ -471,10 +666,7 @@ async fn read<Q: Question>(asks: &Asks, target: &str, held: Held, limit: u64) ->
         }
     });
     let pages = join_all(each).await;
-    Round {
-        interface: Some((interface, given)),
-        pages,
-    }
+    (Some((interface, given)), pages)
 }
 
 async fn read_page<Q: Question>(
@@ -498,9 +690,11 @@ async fn read_page<Q: Question>(
         let Some((items, next)) = ::store::labels::page::<Q::Answer>(Q::QUERY, &reply) else {
             return Read::Refused;
         };
+        let is_heard = |path: &Path| !(Q::IS_A_NAME & path.is_empty());
         answers.extend(
             items
                 .into_iter()
+                .filter(|(path, _)| is_heard(path))
                 .filter_map(|(path, answer)| answer.map(|answer| (path, answer))),
         );
         if next.is_null() {
@@ -522,6 +716,22 @@ pub async fn of_link<Q: Question>(host: &Host, link: &ducklink::Link) -> Option<
     }
 }
 
+/// What a link of the network the host is on reads as in a line of words, for a reader that keeps no
+/// `Labels`: what those would say of it (`Links::shown`).
+pub async fn shown(host: &Host, link: &ducklink::Link) -> String {
+    if let Some(label) = of_link::<Named>(host, link).await {
+        return label;
+    }
+    let screens = schema::screens(host, &link.program).await;
+    let screens = screens.ok().flatten();
+    let led = Led {
+        link: link.clone(),
+        is_elsewhere: false,
+        screens: screens.as_ref(),
+    };
+    led.place()
+}
+
 pub async fn of_paths<Q: Question>(
     host: &Host,
     program: &str,
@@ -541,17 +751,6 @@ pub async fn of_paths<Q: Question>(
             Read::Refused | Read::Unstood => None,
         });
     answered.flatten().collect()
-}
-
-fn program_path(program: &str, path: &[String]) -> String {
-    let program = crate::design::program_called(program);
-    let told: Vec<&str> = (path.iter().map(String::as_str))
-        .filter(|part| !crate::design::is_made_up(part))
-        .collect();
-    match told.is_empty() {
-        true => program,
-        false => format!("{program} · {}", told.join("/")),
-    }
 }
 
 #[cfg(test)]

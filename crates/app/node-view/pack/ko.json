@@ -1527,6 +1527,10 @@
     "this node",
     "이 노드"
   ],
+  "this_node_page": [
+    "This node",
+    "이 노드"
+  ],
   "this_node_remembers_no_processing": [
     "This node remembers no processing of the block picked.",
     "이 노드에는 고른 블록을 처리한 기록이 없습니다."

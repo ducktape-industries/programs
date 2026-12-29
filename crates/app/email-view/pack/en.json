@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "add_address": "Add an address",
     "add_one_like_support_example": "Add one, like support@example.org. Its mail comes here, sealed to the people you pick.",
     "add_picture": "Add a picture",
     "add_whoever_should_have_it": "To hand it over, add its new owner as a reader first.",
@@ -194,6 +193,7 @@
     "whole_thread_goes_for_everyone": "The whole thread goes, for everyone who reads this address, and can't be brought back."
   },
   "the_manifest_says": {
+    "add_address": "Add an address",
     "email": "Email",
     "what_it_is": "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each."
   }

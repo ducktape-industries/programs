@@ -116,8 +116,9 @@ impl Conversation {
         self.previews.labels.title(link)
     }
 
-    pub(crate) fn link_place(&self, link: &str) -> String {
-        self.previews.labels.place(link)
+    /// What the card of `link` says under its title.
+    pub(crate) fn under_link_title(&self, link: &str) -> String {
+        self.previews.labels.under(link)
     }
 
     pub(crate) fn link_reads(&self, link: &str) -> String {

@@ -1,20 +1,24 @@
 //! Labels against a fake host whose programs answer by their own schemas: a program's own labels,
 //! a program with no link_previews that names nothing, a read that fails, many links asked a page
-//! to a question, and what moves of them.
+//! to a question, what moves of them, and what a program's view calls itself and its screens.
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use ::program::schema::SECTION;
 use ::store::standings::{On, Stage, Standing};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use design::sentence::{Pack, Put, Rules, Speech};
 use serde::{Deserialize, Serialize};
 
-use super::{Labels, Standings, program_path, unnamed};
+use super::{Labels, Standings, place};
 use crate::methods::{
     BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned, StoreGet,
 };
-use crate::testing::TestAppContext;
-use crate::{Context, IntoElement, Render, View, Window};
+use crate::testing::{TestAppContext, no_view_alone};
+use crate::tests::speech::{IN_THE_MANIFEST, OURS, line};
+use crate::wire::manifest::MANIFEST_SECTION;
+use crate::{Context, Entity, IntoElement, Place, Render, View, Window};
 
 const CHAIN: &str = "testnet#0a1b2c3d";
 const PAGE: u64 = 2;
@@ -164,8 +168,10 @@ fn stood(ask: ::store::standings::LinkStandings) -> Answered {
 fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
     cx.host()
         .handle::<Ask<programs_contract::Contract>>(|query| {
-            let programs_contract::Query::Program(name) = query else {
-                panic!("a program lookup")
+            let name = match query {
+                programs_contract::Query::Program(name) => name,
+                programs_contract::Query::Views { .. } => return Ok(no_view_alone()),
+                other => panic!("a program lookup: {other:?}"),
             };
             let code = match name.as_str() {
                 "titled" => Some(1),
@@ -183,13 +189,12 @@ fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
         });
     cx.host().handle::<BlobSection>(|ask| {
         let titled = ask.id.contains(&abi::hex(&[1u8; 32]));
-        let section = match titled {
+        let schema = match titled {
             true => schema_of::<Titled>(),
             false => schema_of::<Plain>(),
         };
-        Ok(Some(Sectioned {
-            section: Some(section),
-        }))
+        let section = (ask.name == SECTION).then_some(schema);
+        Ok(Some(Sectioned { section }))
     });
     cx.host().handle::<NamedQuery>(move |call: Call| {
         assert_eq!(call.target, "titled", "only titled answers link_previews");
@@ -235,21 +240,21 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(labels.label(&plain), None, "where it leads is no name");
         assert_eq!(labels.shown(&plain), "Plain · a/b");
         assert_eq!(labels.label(&link("gone", &["1"])), None);
-        for (tail, title) in [("7", "Roadmap"), ("8", "8"), ("9", "9")] {
-            assert_eq!(
-                labels.title(&link("titled", &[tail])).as_deref(),
-                Some(title)
-            );
-        }
         assert_eq!(
-            labels.title(&link("gone", &["1"])).as_deref(),
-            Some("1"),
-            "refused"
+            card(labels, &link("titled", &["7"])),
+            ["Roadmap", "Titled · 7"]
+        );
+        assert_eq!(card(labels, &link("titled", &["8"])), ["Titled", "8"]);
+        assert_eq!(
+            card(labels, &link("gone", &["1"])),
+            ["Gone", "1"],
+            "it runs no more"
         );
         let of_no_view = Labels::default();
         assert_eq!(of_no_view.title(&plain), None, "no link is asked of yet");
         let elsewhere = ducklink::mint("elsewhere#0a1b2c3e", "titled", &["7"]).unwrap();
         assert_eq!(labels.label(&elsewhere), None);
+        assert_eq!(card(labels, &elsewhere), ["Titled", "elsewhere · 7"]);
         assert_eq!(labels.shown(&link("titled", &["7"])), "Roadmap");
         assert_eq!(labels.shown(&link("titled", &["8"])), "Titled · 8");
         assert_eq!(labels.shown(&elsewhere), "elsewhere · Titled · 7");
@@ -286,10 +291,7 @@ fn labelled_unlabelled_and_failed_reads() {
 
 #[test]
 fn where_a_link_leads_leaves_out_an_id_something_made_up() {
-    let leads = |path: &[&str]| {
-        let path: Vec<String> = path.iter().map(ToString::to_string).collect();
-        program_path("ducktape-industries/huddle", &path)
-    };
+    let leads = |path: &[&str]| place(CHAIN, &link("ducktape-industries/huddle", path));
     let call = "call-9b771c04e2d85f3a9b771c04e2d85f3a";
     assert_eq!(leads(&["call", call]), "Huddle · call");
     assert_eq!(leads(&["1796724416"]), "Huddle");
@@ -307,12 +309,36 @@ fn where_a_link_leads_leaves_out_an_id_something_made_up() {
     );
 }
 
+/// A card's two lines, once what the link names is known.
+fn card(labels: &Labels, link: &str) -> [String; 2] {
+    let title = labels.title(link).expect("nothing of it is on its way");
+    [title.into_owned(), labels.under(link)]
+}
+
 #[test]
-fn what_nothing_names_is_called_by_its_program_where_its_address_ends_in_an_id() {
-    let call = "duck://net-0a1b2c3d/@a/huddle/call/call-9b771c04e2d85f3a9b771c04e2d85f3a";
-    assert_eq!(unnamed(call), "Huddle");
-    assert_eq!(unnamed("duck://net-0a1b2c3d/@a/pages/1796724416"), "Pages");
-    assert_eq!(unnamed("duck://net-0a1b2c3d/@a/task/2234"), "2234");
+fn what_nothing_names_is_called_by_its_app_or_by_the_file_its_path_ends_in() {
+    let labels = Labels {
+        chain: CHAIN.to_owned(),
+        ..Labels::default()
+    };
+    let leads = |program: &str, path: &[&str]| card(&labels, &link(program, path));
+    let call = "call-9b771c04e2d85f3a9b771c04e2d85f3a";
+    assert_eq!(leads("a/huddle", &["call", call]), ["Huddle", "call"]);
+    assert_eq!(leads("a/task", &["2234"]), ["Task", "2234"]);
+    assert_eq!(
+        leads("a/files", &["shared", "harbor.md"]),
+        ["harbor.md", "Files · shared"]
+    );
+    assert_eq!(
+        leads("a/forge", &["app", "lib.rs", "L7"]),
+        ["Forge", "app/lib.rs/L7"]
+    );
+    for says_no_more in [&["1796724416"][..], &["pages"], &[]] {
+        let said = leads("a/pages", says_no_more);
+        assert_eq!(said, ["Pages", "Pages"], "drawn with an empty second line");
+    }
+    let page = "https://example.com/harbor";
+    assert_eq!(card(&labels, page), [page, page]);
 }
 
 #[test]
@@ -419,9 +445,8 @@ fn an_interface_that_cannot_be_fetched_is_not_asked_without_end() {
     let titled = link("titled", &["7"]);
     view.read(|linked| assert_eq!(linked.labels.label(&titled), None));
     let asked = cx.host().requests::<BlobSection>();
-    let of_titled = asked
-        .iter()
-        .filter(|ask| ask.id.contains(&abi::hex(&[1; 32])));
+    let schemas = asked.iter().filter(|ask| ask.name == SECTION);
+    let of_titled = schemas.filter(|ask| ask.id.contains(&abi::hex(&[1; 32])));
     assert_eq!(
         of_titled.count(),
         2,
@@ -628,4 +653,281 @@ fn what_a_refused_page_said_last_goes_with_the_views_state_as_another_moves() {
         assert_eq!(view.stage("5"), Some(over().stage));
         assert_eq!(view.stage("7"), Some(Stage::UnderWay), "as it last said");
     });
+}
+
+/// The view of a program that names itself, says what it is for and offers a screen by name.
+#[derive(Default, Serialize, Deserialize)]
+struct Now;
+
+const NOW: Pack = Pack {
+    manifest: &[
+        line(&IN_THE_MANIFEST, "now", &["Now", "활동 현황"], true),
+        line(
+            &IN_THE_MANIFEST,
+            "what_everyone_did",
+            &["What everyone here did last.", "모두가 방금 한 일입니다."],
+            true,
+        ),
+        line(&IN_THE_MANIFEST, "agents", &["Agents", "에이전트"], true),
+    ],
+    ..OURS
+};
+
+impl View for Now {
+    const NAME: &'static str = "Now";
+    const DESCRIPTION: &'static str = "What everyone here did last.";
+    const PLACES: &'static [Place] = &[Place {
+        route: "people/agents",
+        icon: "icons/bot.svg",
+        name: "Agents",
+    }];
+    const PACK: Option<&'static Pack> = Some(&NOW);
+}
+
+impl Render for Now {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+/// A view that no program stands behind.
+#[derive(Default, Serialize, Deserialize)]
+struct Atlas;
+
+impl View for Atlas {
+    const NAME: &'static str = "Maps";
+}
+
+impl Render for Atlas {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+fn manifest_of_now() -> Vec<u8> {
+    const LEN: usize = crate::manifest_len::<Now>();
+    crate::manifest_bytes::<Now, LEN>().to_vec()
+}
+
+fn manifest_of_atlas() -> Vec<u8> {
+    const LEN: usize = crate::manifest_len::<Atlas>();
+    crate::manifest_bytes::<Atlas, LEN>().to_vec()
+}
+
+const NOW_CODE: [u8; 32] = [3; 32];
+const ATLAS_CODE: [u8; 32] = [4; 32];
+
+/// A network that runs `guild/now`, which labels its things, and lists `guild/atlas` alone.
+fn host_with_views(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Ask<programs_contract::Contract>>(|query| {
+            Ok(match query {
+                programs_contract::Query::Program(program) => programs_contract::Reply::Program {
+                    height: 1,
+                    entry: (program == "guild/now").then(|| programs_contract::Entry {
+                        code: abi::BlobId::Sha256(NOW_CODE),
+                        program,
+                        params: vec![],
+                    }),
+                },
+                programs_contract::Query::Views { .. } => {
+                    programs_contract::Reply::ListedViews(programs_contract::PageRows {
+                        items: vec![programs_contract::View {
+                            name: "guild/atlas".into(),
+                            view: abi::BlobId::Sha256(ATLAS_CODE),
+                        }],
+                        next: None,
+                    })
+                }
+                other => panic!("neither a program nor the views: {other:?}"),
+            })
+        });
+    cx.host().handle::<BlobSection>(|ask| {
+        let is_atlas = ask.id.contains(&abi::hex(&ATLAS_CODE));
+        let section = match (ask.name.as_str(), is_atlas) {
+            (SECTION, false) => Some(schema_of::<Titled>()),
+            (MANIFEST_SECTION, false) => Some(manifest_of_now()),
+            (MANIFEST_SECTION, true) => Some(manifest_of_atlas()),
+            _ => None,
+        };
+        Ok(Some(Sectioned { section }))
+    });
+    cx.host().handle::<NamedQuery>(|call: Call| {
+        let Ok(Asked::LinkPreviews(ask)) = abi::decode(&call.body) else {
+            panic!("a question of labels")
+        };
+        let labelled = |path: Vec<String>| {
+            let label = match path.join("/").as_str() {
+                "7" => Some("Roadmap"),
+                "9" => Some("9 · Harbor"),
+                "" => Some("Now · 10 items"),
+                _ => None,
+            };
+            (path, label.map(str::to_owned))
+        };
+        let labels = ::store::labels::Labels {
+            height: 1,
+            items: ask.paths.into_iter().map(labelled).collect(),
+            next: None,
+        };
+        Ok(abi::encode(&Answered::LinkPreviews(labels)))
+    });
+}
+
+/// Links to the screens and the things of `guild/now`, and to a view no program stands behind.
+#[derive(Default, Serialize, Deserialize)]
+struct Screened {
+    #[serde(skip)]
+    labels: Labels,
+}
+
+const PATHS: [&[&str]; 7] = [
+    &[],
+    &["now"],
+    &["people", "agents"],
+    &["7"],
+    &["8"],
+    &["9"],
+    &["notes", "harbor.md"],
+];
+
+impl View for Screened {
+    const NAME: &'static str = "Screened";
+    const CAPABILITIES: &'static [Capability] = Linked::CAPABILITIES;
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let links = PATHS.map(|path| link("guild/now", path)).into_iter();
+        let links = links.chain([link("guild/atlas", &["harbor"])]);
+        self.labels
+            .show(CHAIN, links, PAGE, cx, |view: &mut Screened| {
+                &mut view.labels
+            });
+    }
+}
+
+impl Render for Screened {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+fn of_now(view: &Entity<Screened>, path: &[&str]) -> [String; 2] {
+    view.read(|view| card(&view.labels, &link("guild/now", path)))
+}
+
+#[test]
+fn a_link_to_a_screen_reads_by_the_names_the_programs_view_goes_by() {
+    let mut cx = TestAppContext::new();
+    host_with_views(&cx);
+    let view = cx.open::<Screened>();
+    cx.run_until_parked();
+    let about = "What everyone here did last.";
+    assert_eq!(
+        of_now(&view, &["now"]),
+        ["Now", about],
+        "no path, no program's id"
+    );
+    assert_eq!(
+        of_now(&view, &[]),
+        ["Now", about],
+        "the app is not a thing of its program"
+    );
+    assert_eq!(of_now(&view, &["people", "agents"]), ["Agents", "Now"]);
+    assert_eq!(of_now(&view, &["7"]), ["Roadmap", "Now · 7"]);
+    assert_eq!(of_now(&view, &["9"]), ["9 · Harbor", "Now"], "said once");
+    assert_eq!(of_now(&view, &["8"]), ["Now", "8"]);
+    assert_eq!(
+        of_now(&view, &["notes", "harbor.md"]),
+        ["harbor.md", "Now · notes"]
+    );
+    view.read(|view| {
+        let labels = &view.labels;
+        assert_eq!(
+            card(labels, &link("guild/atlas", &["harbor"])),
+            ["Maps", "harbor"]
+        );
+        let agents = link("guild/now", &["people", "agents"]);
+        assert_eq!(
+            labels.label(&agents),
+            None,
+            "a signer is shown no name but a program's"
+        );
+        assert_eq!(labels.shown(&agents), "Agents");
+        assert_eq!(labels.shown(&link("guild/now", &["now"])), "Now");
+        assert_eq!(labels.shown(&link("guild/now", &["8"])), "Now · 8");
+        assert_eq!(labels.place(&link("guild/now", &["7"])), "Now · 7");
+        let elsewhere = ducklink::mint("elsewhere#0a1b2c3e", "guild/now", &["people", "agents"]);
+        let elsewhere = card(labels, &elsewhere.unwrap());
+        assert_eq!(
+            elsewhere,
+            ["Now", "elsewhere · people/agents"],
+            "its view is not read here"
+        );
+    });
+}
+
+#[test]
+fn a_screen_is_named_in_the_language_the_view_speaks_and_as_the_network_words_it() {
+    let mut cx = TestAppContext::new();
+    host_with_views(&cx);
+    let view = cx.open::<Screened>();
+    cx.run_until_parked();
+    let now = || of_now(&view, &["now"]);
+    let agents = || of_now(&view, &["people", "agents"]);
+    let korean = Speech::brought("ko");
+    assert_eq!(
+        korean.saying(now),
+        ["활동 현황", "모두가 방금 한 일입니다."],
+        "the path repeats the English name, which is no other in Korean"
+    );
+    assert_eq!(korean.saying(agents), ["에이전트", "활동 현황"]);
+    let (_, rules) = OURS.languages[1];
+    let put = Put {
+        of: IN_THE_MANIFEST.of.into(),
+        name: "agents".into(),
+        english: "Agents".into(),
+        line: "우리 에이전트".into(),
+    };
+    let worded = Speech::put("ko", Rules::read(rules).unwrap(), [put]);
+    assert_eq!(worded.saying(agents), ["우리 에이전트", "활동 현황"]);
+}
+
+#[test]
+fn a_view_started_from_its_state_names_the_screens_before_the_host_says_anything() {
+    let mut cx = TestAppContext::new();
+    host_with_views(&cx);
+    cx.open::<Screened>();
+    cx.run_until_parked();
+    let state = cx.snapshot().unwrap();
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Ask<programs_contract::Contract>>();
+    cx.host().never::<NamedQuery>();
+    cx.host().never::<BlobSection>();
+    cx.host().never::<StoreGet>();
+    let view = cx.restore::<Screened>(&state).unwrap();
+    assert_eq!(of_now(&view, &["people", "agents"]), ["Agents", "Now"]);
+}
+
+#[test]
+fn a_manifest_that_cannot_be_fetched_leaves_the_programs_own_name_and_the_labels_it_gives() {
+    let mut cx = TestAppContext::new();
+    host_with_views(&cx);
+    cx.host()
+        .handle::<BlobSection>(|ask| match ask.name.as_str() {
+            SECTION => Ok(Some(Sectioned {
+                section: Some(schema_of::<Titled>()),
+            })),
+            _ => Err(crate::host::Error::new(
+                "unavailable",
+                "no node holds the code",
+            )),
+        });
+    cx.host()
+        .refuse::<NamedChanges>("unavailable", "no node says a block");
+    let view = cx.open::<Screened>();
+    cx.run_until_parked();
+    assert_eq!(of_now(&view, &["7"]), ["Roadmap", "Now · 7"]);
+    assert_eq!(
+        of_now(&view, &["people", "agents"]),
+        ["Now", "people/agents"]
+    );
 }

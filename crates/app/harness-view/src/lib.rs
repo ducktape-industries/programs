@@ -444,6 +444,18 @@ impl View for Agents {
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
+    const PLACES: &'static [view::Place] = &[
+        view::Place {
+            route: work::ROUTE,
+            icon: "icons/briefcase.svg",
+            name: crate::sentences::work.english(),
+        },
+        view::Place {
+            route: stats::ROUTE,
+            icon: "icons/chart-column.svg",
+            name: crate::sentences::stats.english(),
+        },
+    ];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,

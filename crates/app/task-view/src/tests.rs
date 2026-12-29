@@ -578,6 +578,7 @@ fn answer_the_host(cx: &TestAppContext) {
             programs_contract::Query::Renames(_) => {
                 Ok(programs_contract::Reply::Renames(Vec::new()))
             }
+            programs_contract::Query::Views { .. } => Ok(view::testing::no_view_alone()),
             other => panic!("unexpected programs query: {other:?}"),
         });
     cx.host().handle::<FrameAnswer>(|_| Ok(()));

@@ -181,6 +181,11 @@ impl View for Email {
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
+    const PLACES: &'static [view::Place] = &[view::Place {
+        route: "add",
+        icon: "icons/mail-plus.svg",
+        name: crate::sentences::add_address.english(),
+    }];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
     const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
 

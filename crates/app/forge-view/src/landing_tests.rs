@@ -208,9 +208,12 @@ fn what_a_link_leads_to_comes_late(cx: &TestAppContext) {
 
 fn what_a_link_leads_to_comes(cx: &TestAppContext) {
     cx.host().handle::<Programs>(|query| {
-        assert!(matches!(query, programs::Query::Program(_)), "{query:?}");
         let (height, entry) = (1, None);
-        Ok(programs::Reply::Program { height, entry })
+        Ok(match query {
+            programs::Query::Program(_) => programs::Reply::Program { height, entry },
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            query => panic!("unexpected programs query: {query:?}"),
+        })
     });
     cx.host().answer_held::<Programs>();
 }

@@ -205,11 +205,23 @@ impl View for Nodes {
         Capability::Clipboard,
         Capability::Invite,
     ];
-    const PLACES: &'static [view::Place] = &[view::Place {
-        route: THIS_COMPUTER,
-        icon: "icons/server.svg",
-        name: crate::sentences::this_computer_page.english(),
-    }];
+    const PLACES: &'static [view::Place] = &[
+        view::Place {
+            route: THIS_COMPUTER,
+            icon: "icons/server.svg",
+            name: crate::sentences::this_computer_page.english(),
+        },
+        view::Place {
+            route: THIS_NODE,
+            icon: "icons/activity.svg",
+            name: crate::sentences::this_node_page.english(),
+        },
+        view::Place {
+            route: ADD,
+            icon: "icons/server-plus.svg",
+            name: crate::sentences::add_computer.english(),
+        },
+    ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
     const MENUS: &'static [view::MenuRow] = &[
         view::MenuRow {

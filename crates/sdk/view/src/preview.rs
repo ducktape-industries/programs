@@ -4,7 +4,7 @@ use futures::future::join_all;
 use serde_json::json;
 
 use crate::host::Host;
-use crate::labels::{Named, of_link};
+use crate::labels::shown;
 use crate::methods::{Call, NamedQuery};
 
 pub use program::preview::{Preview, PreviewBody};
@@ -36,9 +36,9 @@ pub async fn words(host: &Host, link: &ducklink::Link, lines: u64) -> Option<Str
     }
 }
 
-/// `said` with each link of the network `here` that stands bare in it called what its program calls it.
-/// The program that keeps the words answers them as they were written, since a label is for its reader
-/// alone. A link that no program names to them stays as it is.
+/// `said` with each link of the network `here` that stands bare in it read as a conversation reads it:
+/// what its program calls it, else the screen it opens or where it leads (`labels::shown`). The program
+/// that keeps the words answers them as they were written, since a label is for its reader alone.
 pub async fn with_links_named(host: &Host, here: &ducklink::ChainId, said: &str) -> String {
     let bare: Vec<_> = (said.match_indices(typed_link::DUCK))
         .filter_map(|(at, _)| {
@@ -47,15 +47,13 @@ pub async fn with_links_named(host: &Host, here: &ducklink::ChainId, said: &str)
             (link.chain == *here).then_some((at, typed, link))
         })
         .collect();
-    let names = bare.iter().map(|(_, _, link)| of_link::<Named>(host, link));
+    let names = bare.iter().map(|(_, _, link)| shown(host, link));
     let names = join_all(names).await;
     let (mut named, mut told) = (String::new(), 0);
     for ((at, typed, _), name) in bare.iter().zip(names) {
-        if let Some(name) = name {
-            named += &said[told..*at];
-            named += &name;
-            told = at + typed.len();
-        }
+        named += &said[told..*at];
+        named += &name;
+        told = at + typed.len();
     }
     named + &said[told..]
 }

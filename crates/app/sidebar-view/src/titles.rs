@@ -1,14 +1,13 @@
 //! What the programs and their things are called. A thing goes by the title its pane's view wrote
 //! while that shows it, else the one its program told, else the one it told this device before, else
-//! its link's label, else its own name where its program is read to give it none; until one is in it
-//! is unread. `slot.titled` names the programs heard to tell titles so far, and of one it leaves out
-//! nobody knows yet whether it does. An end is held as a title is, told here or on this device
-//! before. An app is called as the rail calls it, with the icon and tint its manifest names.
+//! what its link reads as (`view::labels`); until one is in it is unread. `slot.titled` names the
+//! programs heard to tell titles so far, and of one it leaves out nobody knows yet whether it does. An
+//! end is held as a title is, told here or on this device before. An app is called as the rail calls
+//! it, with the icon and tint its manifest names.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSerialize};
-use view::design;
 use view::methods::{
     BlobManifest, Endings, ListRow, SlotEndings, SlotShowing, SlotTitles, TitleAsk, TitleRead,
     Titles, refusal,
@@ -135,13 +134,10 @@ impl Sidebar {
 
     fn title_by_its_label(&self, program: &str, item: &str) -> TitleRead {
         let link = self.listed_link(program, item);
-        let heard = link.and_then(|link| self.labels.heard(&link).map(Option::<&String>::cloned));
-        match heard {
-            None => TitleRead::Unread,
-            Some(Some(label)) => TitleRead::Titled(label),
-            Some(None) if design::is_made_up(item) => TitleRead::Titled(self.rail_label(program)),
-            Some(None) => TitleRead::Titled(item.to_owned()),
-        }
+        let heard = link.filter(|link| self.labels.heard(link).is_some());
+        heard.map_or(TitleRead::Unread, |link| {
+            TitleRead::Titled(self.labels.shown(&link))
+        })
     }
 
     fn asked_of(&self, program: &str) -> BTreeSet<Id> {

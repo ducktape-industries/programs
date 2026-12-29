@@ -369,6 +369,7 @@ fn an_upgraded_program_shows_the_icon_its_new_view_names() {
                 entry: None,
             },
             programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });

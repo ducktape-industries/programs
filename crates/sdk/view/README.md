@@ -793,18 +793,27 @@ since a full question all of whose links are still shown stays as it is. New cod
 the thing, none where it names nothing, has no `link_previews`, or was refused before it named it.
 `show` draws the view again as a link reads otherwise; `show_then(.., then)` hands `then` the links that
 do in its place, for a view that keeps something of each link: it goes over those and no other.
-`place(link)` is where a link leads as a person reads it, `Task · 1175`, with the network's name before
+A program labels its things; the app itself and its screens are its view's to name, so a link to one reads by the
+names the sidebar and its search show: the view's `NAME`, and in its `PLACES` the name of the screen the path opens. A view
+names there each screen it has a link for. They are read out of the manifest in the program's code (`schema::screens`), or of
+the view listed under that name where no program stands behind it, once per code and kept on this device, and said in
+the language the view that draws the link speaks. What a program answers of an empty path, which is the app, is not read as
+a name. An app whose view was not read, as another network's never is, goes by its program's own name.
+`place(link)` is where a link leads as a person reads it: the screen by its name, else the app and the path,
+`Tasks · 1175`, with the network's name before
 it on another and with no part that is only an id something made up (`design::is_made_up`), so a call's
-`call/call-9b77…` reads `Huddle · call`: `shown(link)` says it where there is no label, and a
-`design::LinkCard` takes it as its caption, the line under the title where nothing says how the thing
-stands. The caption stands empty, as tall as before, where it would say the title again, and a card given
+`call/call-9b77…` reads `Huddle · call`. `shown(link)` says it where there is no label.
+`under(link)` is the caption of a `design::LinkCard`, the line under the title where nothing says how the thing
+stands: the app and the path without what the title says already, so `Now` never stands over `Now · now`, and where that
+leaves nothing, what the app is for (its view's `DESCRIPTION`). The caption stands empty, as tall as before, where it
+would say the title again, and a card given
 none has no such line: what it shows says that itself. Unfolded, a card writes its title out whole and,
 where it says how the thing stands too or shows it whole, hands the view it frames `Given::titled`, so that
 view says neither again; it sets the view in from its sides and its foot, so a view draws no inset of its own
 there. The card's
 label is `title(link)`: none while it is on its way, for which both its lines stand empty and their
-words come at once, and where the program gives no label the end of the address, or the program's name
-where that end is only an id. No line shows an address
+words come at once, and where the program gives no label the screen's name, else the name of the file the path
+ends in, else the app's. Neither a part of a path nor a program's id is a title. No line shows an address
 that a person is not there to copy.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
 what a link names stands, none for a program with no such query. `labels::Glances` is the same reader of
@@ -2442,7 +2451,7 @@ one) and its label, space-separated and followed by a comma, or empty for none (
 since level 96: while the view's program fills the `sidebar` role, the phone's dock draws one cell per place
 before its own Notifications and Settings, hands the picked place's route to the view as its
 `host.route`, and lights the cell whose route the view's `host.showing` names; a view naming none
-leaves the dock the app's own. An app from before level 126 opens two places by their routes: the network's
+leaves the dock the app's own. The sidebar's search finds each, and a link to one reads by its label (`labels`, above). An app from before level 126 opens two places by their routes: the network's
 settings at `settings` in the view of the validators' program, and at `this-computer` in the view of the program
 that holds the halo role, what may run on the computer the app runs on; route and icon with no space or comma, the label one line with no
 comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none

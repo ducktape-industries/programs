@@ -40,7 +40,6 @@
     "late_still_waiting": "Late, still waiting",
     "late_then_called_off": "Late, then called off",
     "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
-    "new_promise": "New promise",
     "no_agent_here_answers_you": "No agent here answers you yet.",
     "no_promise_is_here": "No promise is here",
     "nobody_is_on_it": "Nobody is on it",
@@ -107,6 +106,7 @@
     "take_it": "Take it"
   },
   "the_manifest_says": {
+    "new_promise": "New promise",
     "promises": "Promises",
     "what_it_is": "What this network agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence."
   }

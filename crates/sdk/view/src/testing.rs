@@ -722,6 +722,27 @@ pub fn refused(code: &str, message: &str) -> crate::methods::Submitted {
         refusal: crate::host::Error::new(code, message),
     }
 }
+/// What the network says of the views listed with no program behind them, where none is.
+pub fn no_view_alone() -> programs_contract::Reply {
+    programs_contract::Reply::ListedViews(programs_contract::PageRows {
+        items: Vec::new(),
+        next: None,
+    })
+}
+/// The manifest section of a view of this name that offers these screens, each a route and its name.
+pub fn manifest_naming(name: &str, screens: &[(&str, &str)]) -> Vec<u8> {
+    let screens = screens.iter();
+    let screens = screens.map(|(route, called)| format!("{route} icons/clock.svg {called},"));
+    let screens: String = screens.collect();
+    let lines = crate::wire::manifest::LINES.map(|line| match line {
+        "ducktape.view.manifest" => line,
+        "name" => name,
+        "min_width" | "wire_id" => "1",
+        "places" => screens.as_str(),
+        _ => "",
+    });
+    lines.join("\n").into_bytes()
+}
 pub use fake_host::WeakHost;
 pub use fake_host::{FakeHost, Standings, StreamSender};
 pub(crate) use felt::assert_rows_tick;

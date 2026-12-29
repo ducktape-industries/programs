@@ -1,11 +1,13 @@
 //! A program's interface as its live code's schema section packs it, read once per code and kept in
 //! the view's store, so a view asks any program a query by its names. What one query needs of it goes
 //! with the view's state (`read_for`), or alone is kept where every program is asked it (`part_in`).
+//! What its view calls itself and its screens is read of the same code and kept the same way (`screens`).
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::{Deref, Range};
 use std::rc::Rc;
 
+use ::program::schema::SECTION;
 use abi::section::schema::Types;
 use abi::{BlobId, open};
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
@@ -17,7 +19,9 @@ use serde_json::Value;
 use crate::asks::{Alike, ReadAt, of_the_host};
 use crate::host::{Error, Host, malformed};
 use crate::methods::{self, BlobSection, Call, Method as _, NamedQuery, SectionAsk};
+use crate::screens::Screens;
 use crate::store;
+use crate::wire::manifest::MANIFEST_SECTION;
 
 /// Why a program's interface did not read.
 #[derive(Clone, Debug)]
@@ -183,6 +187,7 @@ pub(crate) struct Schemas(Rc<RefCell<BTreeMap<BlobId, Reading>>>);
 
 const KEPT_SCHEMA: &str = "widget-schema/";
 const KEPT_PART: &str = "schema-part/";
+const KEPT_SCREENS: &str = "view-screens/";
 
 pub async fn read(host: &Host, program: &str) -> Schema {
     let code = code_of(host, program).await?;
@@ -191,7 +196,7 @@ pub async fn read(host: &Host, program: &str) -> Schema {
 
 pub async fn read_for(host: &Host, program: &str, query: &str) -> Schema {
     let code = code_of(host, program).await?;
-    let asked = methods::encode(&(section_ask(code), query.to_owned()));
+    let asked = methods::encode(&(section_ask(code, SECTION), query.to_owned()));
     let asked = of_the_host(BlobSection::KIND, asked);
     if let Some(section) = host.known(&asked) {
         return interface_of(&section);
@@ -201,6 +206,51 @@ pub async fn read_for(host: &Host, program: &str, query: &str) -> Schema {
     let interface = interface_of(&section);
     host.learns(asked, section);
     interface
+}
+
+/// The screens of `program`'s view by their names, or of the view listed under that name with no program
+/// behind it; none where no view is.
+pub(crate) async fn screens(host: &Host, program: &str) -> Result<Option<Screens>, Unread> {
+    let code = match code_of(host, program).await {
+        Err(Unread::NoProgram) => listed_alone(host, program).await?,
+        code => Some(code?),
+    };
+    let Some(code) = code else {
+        return Ok(None);
+    };
+    let asked = methods::encode(&(section_ask(code, MANIFEST_SECTION), KEPT_SCREENS.to_owned()));
+    let asked = of_the_host(BlobSection::KIND, asked);
+    let known = host.known(&asked);
+    if let Some(Ok(screens)) = known.map(|known| methods::decode(&known)) {
+        return Ok(screens);
+    }
+    let screens = code_screens(&host.standing_nothing(), program, code).await;
+    if let Err(unread) = &screens {
+        may_be_read_later(host, unread);
+    }
+    let screens = screens?;
+    host.learns(asked, methods::encode(&screens));
+    Ok(screens)
+}
+
+async fn listed_alone(host: &Host, name: &str) -> Result<Option<BlobId>, Unread> {
+    let views = host.query_all_where_known(|page| programs_contract::ask::Views { page });
+    let views = views.await.map_err(Unread::Refused)?.unwrap_or_default();
+    let listed = views.into_iter().find(|listed| listed.name == name);
+    Ok(listed.map(|listed| listed.view))
+}
+
+async fn code_screens(host: &Host, program: &str, code: BlobId) -> Result<Option<Screens>, Unread> {
+    let key = format!("{KEPT_SCREENS}{program}");
+    let kept = store::get::<(BlobId, Option<Screens>)>(host, &key).await;
+    let kept = kept.ok().flatten().filter(|(kept, _)| *kept == code);
+    if let Some((_, screens)) = kept {
+        return Ok(screens);
+    }
+    let manifest = packed(host, code, MANIFEST_SECTION).await?;
+    let screens = manifest.and_then(|manifest| Screens::read(&manifest));
+    store::set(host, &key, Some(&(code, screens.clone())));
+    Ok(screens)
 }
 
 pub async fn part_in(
@@ -230,7 +280,7 @@ pub async fn part_in(
 }
 
 async fn part_of(host: &Host, code: BlobId, query: &str) -> Result<Option<Vec<u8>>, Unread> {
-    let whole = match packed(host, code).await {
+    let whole = match schema_section(host, code).await {
         Ok(section) => interface_of(&section),
         Err(unread) => Err(unread),
     };
@@ -288,13 +338,13 @@ fn may_be_read_later(host: &Host, unread: &Unread) {
     }
 }
 
-fn section_ask(code: BlobId) -> SectionAsk {
+fn section_ask(code: BlobId, name: &str) -> SectionAsk {
     SectionAsk {
         id: match code {
             BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
             BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
         },
-        name: ::program::schema::SECTION.to_owned(),
+        name: name.to_owned(),
     }
 }
 
@@ -372,17 +422,21 @@ async fn code_schema(host: &Host, program: &str, code: BlobId) -> Schema {
     if let Some(interface) = kept {
         return Ok(interface);
     }
-    let section = packed(host, code).await?;
+    let section = schema_section(host, code).await?;
     let interface = interface_of(&section)?;
     store::set(host, &key, Some(&(code, section)));
     Ok(interface)
 }
 
-async fn packed(host: &Host, code: BlobId) -> Result<Vec<u8>, Unread> {
-    let sectioned = host.ask::<BlobSection>(section_ask(code)).await;
-    let sectioned = sectioned.map_err(Unread::Refused)?;
-    let section = sectioned.ok_or(Unread::NoCode)?.section;
+async fn schema_section(host: &Host, code: BlobId) -> Result<Vec<u8>, Unread> {
+    let section = packed(host, code, SECTION).await?;
     section.ok_or(Unread::NoSchema)
+}
+
+async fn packed(host: &Host, code: BlobId, name: &str) -> Result<Option<Vec<u8>>, Unread> {
+    let sectioned = host.ask::<BlobSection>(section_ask(code, name)).await;
+    let sectioned = sectioned.map_err(Unread::Refused)?;
+    Ok(sectioned.ok_or(Unread::NoCode)?.section)
 }
 
 fn interface_of(section: &[u8]) -> Schema {

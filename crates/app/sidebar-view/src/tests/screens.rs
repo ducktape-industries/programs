@@ -194,6 +194,7 @@ fn answers_the_roster(cx: &TestAppContext) {
                 height: 10,
                 entry: Some(runs(program, &said())),
             },
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });

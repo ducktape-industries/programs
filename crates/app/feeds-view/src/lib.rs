@@ -147,6 +147,11 @@ impl View for Feeds {
         // a thing opened at its service, and the conversation with an agent asked about one
         Capability::Link,
     ];
+    const PLACES: &'static [view::Place] = &[view::Place {
+        route: "new",
+        icon: "icons/rss.svg",
+        name: crate::sentences::new_feed.english(),
+    }];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {

@@ -168,6 +168,7 @@ impl Works {
                     });
                     Ok(programs::Reply::Program { height: 1, entry })
                 }
+                programs::Query::Views { .. } => Ok(view::testing::no_view_alone()),
                 query => panic!("unexpected programs query: {query:?}"),
             });
         cx.host().handle::<BlobSection>(|asked: SectionAsk| {
@@ -952,4 +953,98 @@ fn a_link_reads_as_where_it_leads_until_its_program_names_it_and_its_card_as_not
     cx.host().answer_held::<NamedQuery>();
     cx.run_until_parked();
     assert_eq!(said(&cx)[..2], ["Task 56", "Done"]);
+}
+
+/// The view of a program whose manifest names it and says what it is for.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Now;
+
+impl View for Now {
+    const NAME: &'static str = "Now";
+    const DESCRIPTION: &'static str = "Who works here at this moment.";
+}
+
+impl Render for Now {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+fn now() -> String {
+    const PROGRAM: &str = "ducktape-industries/subscriptions";
+    ducklink::mint(&session().chain_id, PROGRAM, &["now"]).expect("a screen's link")
+}
+
+/// A room of this one message, on a network that runs Now, which answers nothing of its links. The
+/// sections of its code are held.
+fn a_room_that_says(message: MsgRow) -> TestAppContext {
+    let talk = Talk::new();
+    talk.rows.borrow_mut().push(message);
+    let (mut cx, view, _talk) = open_on(talk, |cx| {
+        Works::default().serve(cx);
+        cx.host().handle::<Ask<programs::Programs>>(|query| {
+            let programs::Query::Program(program) = query else {
+                panic!("unexpected programs query: {query:?}")
+            };
+            let entry = Some(programs::Entry {
+                code: TASK_CODE,
+                program,
+                params: Vec::new(),
+            });
+            Ok(programs::Reply::Program { height: 1, entry })
+        });
+        cx.host().never::<BlobSection>();
+    });
+    cx.update(&view, |chat, _, cx| {
+        chat.host_draws_embeds = true;
+        chat.settle_shown_links(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx
+}
+
+fn nows_code_is_read(cx: &mut TestAppContext) {
+    const LEN: usize = view::manifest_len::<Now>();
+    cx.host().handle::<BlobSection>(|asked: SectionAsk| {
+        let manifest = view::manifest_bytes::<Now, LEN>().to_vec();
+        let is_asked_for = asked.name == view::wire::manifest::MANIFEST_SECTION;
+        let section = is_asked_for.then_some(manifest);
+        Ok(Some(Sectioned { section }))
+    });
+    cx.host().answer_held::<BlobSection>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_card_for_a_programs_screen_says_the_name_the_sidebar_shows_and_no_program_or_path() {
+    let mut cx = a_room_that_says(linking(row(4, 8, ""), &now()));
+    nows_code_is_read(&mut cx);
+    let card = says(&cx, "chat-message-m4-block-0-embed-0-open");
+    assert_eq!(card, ["Now", "Who works here at this moment."]);
+    let texts = cx.texts().join("\n");
+    assert!(!texts.contains("Subscriptions"), "{texts}");
+}
+
+#[test]
+fn a_message_drawn_before_a_screen_in_its_words_has_a_name_is_drawn_again_with_it() {
+    let mut message = linking(row(4, 8, ""), &now());
+    let Block::Paragraph(spans) = &mut message.blocks[0] else {
+        panic!("a paragraph")
+    };
+    let words = |text: &str| Span {
+        text: text.into(),
+        marks: Vec::new(),
+    };
+    spans.insert(0, words("Look at "));
+    spans.push(words(" first"));
+    let mut cx = a_room_that_says(message);
+    let texts = cx.texts().join("\n");
+    assert!(
+        texts.contains("Look at Subscriptions · now first"),
+        "{texts}"
+    );
+    nows_code_is_read(&mut cx);
+    let texts = cx.texts().join("\n");
+    assert!(texts.contains("Look at Now first"), "{texts}");
 }

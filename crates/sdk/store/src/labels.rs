@@ -1,5 +1,6 @@
 //! The link_previews contract: what every program answers for its own duck:// link paths and what
-//! every view asks, plain-text labels a page at a time.
+//! every view asks, plain-text labels a page at a time. A program labels its things. The app itself, which an empty
+//! path is, and the screens it offers are named by its view's manifest, where a view reads them.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, QueryCtx};
 use serde::{Deserialize, Serialize};

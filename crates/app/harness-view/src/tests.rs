@@ -1520,6 +1520,7 @@ fn seated_in(
                     params: Vec::new(),
                 }),
             },
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             query => panic!("unexpected programs query: {query:?}"),
         })
     });

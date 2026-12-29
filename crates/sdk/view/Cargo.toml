@@ -29,7 +29,7 @@ laid = ["dep:taffy"]
 error = { path = "../error" }
 borsh.workspace = true
 futures.workspace = true
-view-wire = { path = "../view-wire" }
+view-wire = { path = "../view-wire", features = ["says"] }
 program = { path = "../program", features = ["serde"] }
 # `PageResponse`, the reply `Host::query_all` walks; `labels`, the link_previews contract
 store = { path = "../store", features = ["json"] }

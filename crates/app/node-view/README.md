@@ -260,7 +260,7 @@ reads; Account links there.
 its owner allows there, as soon as that computer is read as one of the reader's or as one that asks to
 be. Until then the list stands with their computers and Add a computer. `MENUS` puts this page in the
 app's own Settings, beside the switch of this computer's halo, and `PLACES` names it for search and for older
-apps.
+apps. `PLACES` names `here` and `add` too, so a link to either reads as `This node` or `Add a computer`.
 
 A route waits for what it opens (`Led`) until something else is opened. One that names nothing here shows the
 list and is said over it (`Visits::follow_links`).

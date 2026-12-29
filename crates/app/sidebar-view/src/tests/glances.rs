@@ -122,6 +122,7 @@ fn told(cx: &TestAppContext, said: &[(&'static str, Glance)]) {
                 views: Vec::new(),
             },
             programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });

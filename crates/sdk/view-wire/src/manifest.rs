@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "manifest")]
 use crate::menus::{HelpSection, Menu, MenuRow};
 use crate::methods::Capability;
+#[cfg(feature = "says")]
+use crate::shortcuts::is_one_line;
 #[cfg(feature = "manifest")]
-use crate::shortcuts::{Act, Declared, is_one_line};
+use crate::shortcuts::{Act, Declared};
 
 pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
@@ -410,7 +412,7 @@ fn declared(said: Said) -> Option<Declared> {
 
 /// What a manifest shows a reader, each text a sentence of the pack its crate keeps for it: `of` is what a network knows
 /// that pack by ([`crate::methods::WordsWanted::of`]).
-#[cfg(feature = "manifest")]
+#[cfg(feature = "says")]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Says {
     pub of: String,
@@ -418,14 +420,14 @@ pub struct Says {
 }
 
 /// One text by its name in the pack, and its line in each language the view brings, by the language's tag.
-#[cfg(feature = "manifest")]
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg(feature = "says")]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, BorshSerialize, BorshDeserialize)]
 pub struct SaidText {
     pub name: String,
     pub lines: Vec<(String, String)>,
 }
 
-#[cfg(feature = "manifest")]
+#[cfg(feature = "says")]
 impl SaidText {
     pub fn line(&self, language: &str) -> Option<&str> {
         let (_, line) = self.lines.iter().find(|(tag, _)| tag == language)?;
@@ -433,7 +435,7 @@ impl SaidText {
     }
 }
 
-#[cfg(feature = "manifest")]
+#[cfg(feature = "says")]
 impl Says {
     /// The text another line of the manifest writes as `english`.
     pub fn text(&self, english: &str) -> Option<&SaidText> {
@@ -443,7 +445,7 @@ impl Says {
     }
 }
 
-#[cfg(feature = "manifest")]
+#[cfg(feature = "says")]
 pub fn says(text: &str) -> Says {
     let line = text.split('\n').nth(26).unwrap_or_default();
     let mut says: Says = serde_json::from_str(line).unwrap_or_default();

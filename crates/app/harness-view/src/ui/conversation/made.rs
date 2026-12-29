@@ -20,7 +20,7 @@ const FEW: usize = 3;
 struct Thing {
     link: String,
     label: Option<String>,
-    program: String,
+    under: String,
     stands: Option<Line>,
     is_unfolded: bool,
 }
@@ -52,9 +52,7 @@ impl Made {
         let things = every[..shown].iter().map(|link| Thing {
             link: link.clone(),
             label: record.labels.title(link).map(Cow::into_owned),
-            program: ducklink::Link::parse(link)
-                .map(|link| design::program_called(&link.program))
-                .unwrap_or_default(),
+            under: record.labels.under(link),
             stands: (record.standings.answer(link))
                 .and_then(|standing| made_stands(standing, lead.row.agent, view)),
             is_unfolded: opened(view, &key(link), false),
@@ -84,7 +82,7 @@ impl Made {
             let card = LinkCard {
                 link: &thing.link,
                 label: thing.label.as_deref(),
-                caption: Some(&thing.program),
+                caption: Some(&thing.under),
                 standing,
                 unfolded: thing.is_unfolded,
                 shows: LinkShows::Framed(|size| size.height / 3.),

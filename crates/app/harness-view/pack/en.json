@@ -535,7 +535,6 @@
     "starts_from_nothing": "starts from nothing",
     "stat_calls_failed_failed": "{stat, number} calls · {failed, number} failed",
     "stat_tokens": "{stat} tokens",
-    "stats": "Stats",
     "steps": "{count, plural, one {# step} other {# steps}}",
     "still_being_read_through": "Still being read through",
     "still_open": "Still open",
@@ -663,7 +662,6 @@
     "window": "Window",
     "with_agents": "with the agents",
     "words_many_at_once": "{words}, {many} at once",
-    "work": "Work",
     "work_says_why": "Work says why",
     "working": "Working",
     "working_now": "Working now",
@@ -718,6 +716,8 @@
   },
   "the_manifest_says": {
     "agents": "Agents",
-    "what_it_is": "The agents harness runs, and how each one worked: threads, tool calls and usage."
+    "stats": "Stats",
+    "what_it_is": "The agents harness runs, and how each one worked: threads, tool calls and usage.",
+    "work": "Work"
   }
 }

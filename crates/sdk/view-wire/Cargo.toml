@@ -33,9 +33,10 @@ name = "view-wire-tests"
 path = "tests/main.rs"
 
 [features]
-# Reads the manifest custom section out of a built view, and its shortcuts'
-# line, which is JSON: host-only, so the views skip both parsers entirely.
-manifest = ["dep:wasmparser", "dep:serde_json"]
+# Reads the manifest custom section out of a built view: host-only, so the views skip its parser entirely.
+manifest = ["dep:wasmparser", "says"]
+# Reads what a manifest says in each language, a line of JSON: a view calls another's screens by it.
+says = ["dep:serde_json"]
 # Derives borsh's schema on every method type, for the golden's
 # `schema.txt`: the tests turn it on, nothing built for a view does.
 schema = ["borsh/unstable__schema", "error/schema", "describe/schema"]

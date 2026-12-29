@@ -125,7 +125,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   a person: a block as the time it comes (`until about 2:50 AM`, corrected once it is a minute off, `until a
   set time` until the node has said), a change of forge as forge labels it, a check by its name, a file by
   its own name, an account by its name; never a block's number, a commit's id or a whole path. A link reads
-  as its own program labels it, and as its program and path where that labels nothing. A view keeps a
+  as its own program labels it, and by the screen or the app and path it leads to where that labels nothing. A view keeps a
   `Waits`, says where it is (`SaysWaits`), or gives it an entity of its own that the parts which say a wait
   read and nothing else is drawn by, calls `follow_waits` with exactly the holds it draws, once what it draws has changed and never while it draws, hands `Waits::ticked` each head, and draws again when that says a time moved.
 

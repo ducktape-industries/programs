@@ -59,7 +59,6 @@
     "minutes_ago": "{minutes} min ago",
     "mon": "Mon",
     "name": "Name",
-    "new_feed": "New feed",
     "next_one": "The next one",
     "no_computer_reads_this_yet": "No computer of this network reads this yet.",
     "no_feed_is_here": "No feed is here",
@@ -135,6 +134,7 @@
   },
   "the_manifest_says": {
     "feeds": "Feeds",
+    "new_feed": "New feed",
     "what_it_is": "The calendars, lists and services outside this network that are followed from here: what is new at each, which rooms hear of it, and a way to follow another by its address."
   }
 }

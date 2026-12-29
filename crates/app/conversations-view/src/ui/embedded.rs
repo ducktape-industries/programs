@@ -54,7 +54,7 @@ struct Card {
     link: String,
     message: Option<MessageCard>,
     title: Option<String>,
-    place: String,
+    under_its_title: String,
     unfolds: bool,
     unfolded: bool,
     is_known: bool,
@@ -78,7 +78,7 @@ pub(crate) fn view(
     let unfolds = crate::links::unfolds(&chat.stored, &link);
     let card = Card {
         title: chat.card_title(&link).map(Cow::into_owned),
-        place: chat.link_place(&link),
+        under_its_title: chat.under_link_title(&link),
         unfolds,
         unfolded: unfolds && chat.card_open(&id, &link),
         is_known: !chat.reads_which_message(&link),
@@ -161,8 +161,8 @@ fn drawn(
     };
     let caption = match message {
         Some(_) if card.unfolded => None,
-        Some(message) => Some(message.caption.as_deref().unwrap_or(&card.place)),
-        None => Some(card.place.as_str()),
+        Some(message) => Some(message.caption.as_deref().unwrap_or(&card.under_its_title)),
+        None => Some(card.under_its_title.as_str()),
     };
     let linked = LinkCard {
         link,

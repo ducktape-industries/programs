@@ -2,7 +2,6 @@
   "a_network_may_word": {
     "account_was_made_for_it": "An account was made for it, but its number can’t be read. Press again to go on with it.",
     "add_another": "Add another",
-    "add_computer": "Add a computer",
     "add_full_node": "Add a full node",
     "add_storage": "Add storage",
     "added_day": "Added {day}",
@@ -444,11 +443,13 @@
     "your_vote_reaches_quorum_this": "Your vote reaches the quorum: this happens now, and a vote can't be taken back."
   },
   "the_manifest_says": {
+    "add_computer": "Add a computer",
     "choose_it_on_this_computers": "Choose it on this computer's page. Your other devices open it too.",
     "its_storage_and_traffic": "Its storage and traffic.",
     "monitor": "Monitor",
     "nodes": "Nodes",
     "this_computer_page": "This computer",
+    "this_node_page": "This node",
     "this_node_row": "This node…",
     "what_it_is": "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.",
     "what_runs_here": "What runs here"

@@ -193,7 +193,7 @@ impl Seen {
                 .collect(),
             embeds: chat.host_draws_embeds,
             labels: (chat.bare_links(&message.blocks).into_iter())
-                .map(|link| chat.preview_label(link).map(str::to_owned))
+                .map(|link| Some(chat.link_reads(link)))
                 .chain(carded().map(|link| chat.card_title(link).map(Cow::into_owned)))
                 .collect(),
             cards: carded().map(|link| chat.message_card(link)).collect(),

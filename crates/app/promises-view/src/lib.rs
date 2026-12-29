@@ -169,6 +169,11 @@ impl View for Promises {
         // the picture of who is on it, or is asked for one
         Capability::Blob,
     ];
+    const PLACES: &'static [view::Place] = &[view::Place {
+        route: "new",
+        icon: "icons/handshake.svg",
+        name: crate::sentences::new_promise.english(),
+    }];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {

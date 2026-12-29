@@ -81,6 +81,7 @@ fn a_node(tip: BlockClock) -> TestAppContext {
                     params: Vec::new(),
                 }),
             }),
+            programs_contract::Query::Views { .. } => Ok(view::testing::no_view_alone()),
             query => panic!("unexpected programs query: {query:?}"),
         });
     cx.host().handle::<BlobSection>(|_| {

@@ -868,6 +868,7 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names_where_the_rail_te
                 entry: None,
             },
             programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -2568,6 +2569,7 @@ fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
                     }),
                 }
             }
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -4816,6 +4818,7 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
                 height: 10,
                 entry: None,
             },
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });

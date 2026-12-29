@@ -1510,6 +1510,7 @@ dependencies = [
  "rmp-serde",
  "sentences",
  "serde",
+ "serde_json",
  "slotmap",
  "strum 0.28.0",
  "uuid",

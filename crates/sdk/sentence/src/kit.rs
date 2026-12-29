@@ -180,19 +180,43 @@ impl Speech {
         if !line.is_open {
             return None;
         }
-        let of = line.pack.of;
+        self.put_for(line.pack.of, line.name, line.english())
+    }
+
+    /// The network's line for a sentence it may word, whose pack it is asked for from now on.
+    fn put_for(
+        &self,
+        of: &'static str,
+        name: &str,
+        english: &str,
+    ) -> Option<(&'static str, &'static Rules)> {
         let mut heard = self.0.heard.borrow_mut();
         if !heard.contains(&of) {
             heard.push(of);
         }
         let network = self.0.network.as_ref()?;
-        let place = (of, line.name, line.english());
+        let place = (of, name, english);
         Some((*network.lines.get(&place)?, network.rules))
     }
 }
 
 pub fn spoken() -> Spoken {
     SPEECH.with_borrow(Speech::spoken)
+}
+
+/// What a sentence of another crate says now, as that crate's code carries it (`ducktape.view.manifest`): what a network
+/// knows its pack and itself by, and its line in each language the crate brings, by the language's tag.
+pub fn carried<'a>(of: &str, name: &str, lines: &'a [(String, String)]) -> &'a str {
+    let in_language = |language: &str| {
+        let line = lines.iter().find(|(tag, _)| tag == language);
+        line.map(|(_, line)| line.as_str())
+    };
+    let english = in_language(ENGLISH.language).unwrap_or_default();
+    let put = SPEECH.with_borrow(|speech| speech.put_for(kept(of), name, english));
+    match put {
+        Some((line, _)) => line,
+        None => in_language(spoken().language()).unwrap_or(english),
+    }
 }
 
 /// What `say` says in English, in the crates' own words: for what is kept, and so read by everyone alike.
@@ -368,7 +392,7 @@ pub const fn takes_no_value(text: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Given, Line, Pack, Put, Speech, Written, in_english, said_with, spoken};
+    use super::{Given, Line, Pack, Put, Speech, Written, carried, in_english, said_with, spoken};
     use language::Rules;
 
     const ENGLISH: Written<'static> = Written {
@@ -468,6 +492,28 @@ mod tests {
         assert_eq!(SAVE.said(), "저장");
         Speech::put("ko", Rules::read(KOREAN).unwrap(), [leaves_the_count_out]).speak();
         assert_eq!(rooms(2), "방 2개");
+    }
+
+    #[test]
+    fn a_sentence_another_crates_code_carries_is_said_as_its_own_crate_would_say_it() {
+        let lines = [("en", "Now"), ("ko", "활동 현황")];
+        let lines = lines.map(|(tag, line)| (tag.to_owned(), line.to_owned()));
+        let said = || carried("theirs/manifest", "now", &lines).to_owned();
+        assert_eq!(said(), "Now");
+        let brought = Speech::brought("ko");
+        brought.speak();
+        assert_eq!(said(), "활동 현황");
+        assert_eq!(brought.heard(), ["theirs/manifest"], "a network is asked");
+        let put = Put {
+            of: "theirs/manifest".into(),
+            name: "now".into(),
+            english: "Now".into(),
+            line: "지금".into(),
+        };
+        Speech::put("ko", Rules::read(KOREAN).unwrap(), [put]).speak();
+        assert_eq!(said(), "지금");
+        Speech::brought("ja").speak();
+        assert_eq!(said(), "Now");
     }
 
     #[test]

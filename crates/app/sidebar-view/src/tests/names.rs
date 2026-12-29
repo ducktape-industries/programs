@@ -10,6 +10,7 @@ use view::methods::{
     SlotEndings, SlotListed, SlotTitles, StoreChanges, Titles, WatchSlotTitled, WatchSlotWindows,
 };
 use view::testing::StreamSender;
+use view::wire::manifest::MANIFEST_SECTION;
 
 fn titles(rows: &[(&str, &str)]) -> Titles {
     let row = |(item, title): &(&str, &str)| ListRow {
@@ -355,6 +356,7 @@ impl program::Program for Labelling {
     }
 }
 
+/// `chat` with no notifier, whose view is called Rooms and offers its path `closed` as a screen.
 fn labels_its_links(cx: &TestAppContext, labels: &'static [(&'static str, &'static str)]) {
     cx.host().handle::<Asked<Programs>>(|query| {
         Ok(match query {
@@ -372,13 +374,17 @@ fn labels_its_links(cx: &TestAppContext, labels: &'static [(&'static str, &'stat
                 views: Vec::new(),
             },
             programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Views { .. } => view::testing::no_view_alone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });
-    cx.host().handle::<BlobSection>(|_| {
-        let interface = program::schema::interface::<Labelling>();
+    cx.host().handle::<BlobSection>(|asked| {
+        let section = match asked.name == MANIFEST_SECTION {
+            true => view::testing::manifest_naming("Rooms", &[("closed", "Closed rooms")]),
+            false => abi::encode(&program::schema::interface::<Labelling>()),
+        };
         Ok(Some(Sectioned {
-            section: Some(abi::encode(&interface)),
+            section: Some(section),
         }))
     });
     cx.host().handle::<NamedQuery>(move |call: Call| {
@@ -499,7 +505,7 @@ fn a_thing_whose_program_tells_no_titles_goes_by_its_links_label_and_keeps_it() 
     let mut started = Started::on(cx, false);
     let labelled = [
         ("chat/founders", "#founders".to_owned()),
-        ("chat/closed", "closed".to_owned()),
+        ("chat/closed", "Closed rooms".to_owned()),
         ("chat/qa", "#qa".to_owned()),
     ];
     assert_eq!(started.rooms_called(), labelled);
@@ -511,4 +517,18 @@ fn a_thing_whose_program_tells_no_titles_goes_by_its_links_label_and_keeps_it() 
         ("chat/qa", "#qa".to_owned()),
     ];
     assert_eq!(started.rooms_called(), told);
+}
+
+#[test]
+fn a_filed_link_that_nothing_names_reads_as_its_app_and_where_in_it() {
+    let cx = TestAppContext::new();
+    workspace_host(&cx, &rooms_over_a_folder());
+    labels_its_links(&cx, &[("qa", "#qa")]);
+    let started = Started::on(cx, false);
+    let read = [
+        ("chat/founders", "Rooms · founders".to_owned()),
+        ("chat/closed", "Closed rooms".to_owned()),
+        ("chat/qa", "#qa".to_owned()),
+    ];
+    assert_eq!(started.rooms_called(), read);
 }
