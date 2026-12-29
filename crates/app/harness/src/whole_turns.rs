@@ -5,14 +5,14 @@
 //! as its answer. It has the tools its settings name and no other, and some ops it never sends.
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
-use messaging_trait::{Address, Message, PageRequest};
+use messaging_trait::{Address, Message, PageRequest, Resource};
 use model_trait::Turns;
 use store::{Map, Set};
 
 use crate::agents::{Agent, name_of, running, thread};
 use crate::config::Pin;
 use crate::model_program;
-use crate::state::{FRAMES, LIVE, MODEL_KEPT};
+use crate::state::{FRAMES, LIVE, MODEL_KEPT, THREADS};
 use crate::{Body, Event, Frame, Op, Place, Said, ThreadRow};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
@@ -25,7 +25,7 @@ pub(crate) const HAD: Set<(u64, u64)> = Set::new("whole-turns-had/");
 /// The talk of a conversation that is held at no one place.
 const EVERYWHERE: &str = "everywhere";
 
-/// How much of what was said at a place a talk that is not known is told, newest first.
+/// How much of what was said at its places a talk that is not known is told, newest first.
 const RECORD_BYTES: usize = 120_000;
 const RECORD_PAGE: u64 = 50;
 
@@ -112,7 +112,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     TOLD.remove(ctx, &thread);
 }
 
-/// What the talk was not told yet, before it all that was said at its place where it is not known.
+/// What the talk was not told yet, before it all that was said at its places where it is not known.
 pub(crate) fn news(ctx: &ExecCtx, thread: &ThreadRow, known: Known) -> Result<Vec<Frame>, Error> {
     let told = TOLD.get(ctx, &thread.id)?.unwrap_or(0);
     let whole = FRAMES.prefix_of(&thread.id);
@@ -170,13 +170,15 @@ fn as_news(body: Body) -> Option<Body> {
     }
 }
 
-fn heard_seqs(news: &[Frame]) -> Vec<u64> {
+/// The messages of a resource that the news brings: a number names one only within its resource.
+fn heard_seqs(news: &[Frame], resource: &Resource) -> Vec<u64> {
     let heard = news.iter().filter_map(|frame| match &frame.body {
         Body::Heard { items } => Some(items),
         _ => None,
     });
     heard
         .flatten()
+        .filter(|item| item.envelope.place.resource == *resource)
         .filter_map(|item| item.envelope.seq)
         .collect()
 }
@@ -185,33 +187,46 @@ const RECORD: &str = "Said here before, as this network keeps it, oldest first:"
 const FORGOTTEN: &str = "You spoke here before and no longer remember it. Open your answer by saying so in one short sentence, in the language spoken here. What was said is below, as this network keeps it, oldest first:";
 const OLDER: &str = "(What was said earlier still is left out here.)";
 
+/// What was said at each place of the conversation. Each may take an equal share of the bytes the ones
+/// read before it left, and the first place, where the talk began, is read last and may take the rest.
 fn record(ctx: &QueryCtx, thread: &ThreadRow, news: &[Frame]) -> Result<Option<String>, Error> {
-    let Some(place) = crate::conversations::binding(ctx, thread)? else {
-        return Ok(None);
-    };
-    let read = Reading {
-        ctx,
-        agent: thread.agent,
-        left_out: heard_seqs(news),
-    };
-    let mut newest_first = Vec::new();
-    let is_whole = read.place(&place, &mut newest_first)?;
-    if newest_first.is_empty() {
+    let first = crate::conversations::binding(ctx, thread)?;
+    let also = crate::conversations::also(ctx, thread.id)?;
+    let places: Vec<Place> = first.into_iter().chain(also).collect();
+    let myself = Principal::Account(thread.agent);
+    let mut left = RECORD_BYTES;
+    let mut spoke = false;
+    let mut last_first = Vec::new();
+    for (before, place) in places.iter().enumerate().rev() {
+        let read = Reading {
+            ctx,
+            agent: thread.agent,
+            left_out: heard_seqs(news, &place.resource()),
+            most: left / (before + 1),
+        };
+        let mut newest_first = Vec::new();
+        let is_whole = read.place(place, &mut newest_first)?;
+        if newest_first.is_empty() {
+            continue;
+        }
+        left = left.saturating_sub(bytes(&newest_first));
+        spoke |= newest_first.iter().any(|said| said.by == myself);
+        let names_it = (places.len() > 1).then(|| format!("In {}:", place.words()));
+        let older = (!is_whole).then(|| OLDER.to_owned());
+        let lines = newest_first.into_iter().rev().map(|said| said.line);
+        let there: Vec<String> = names_it.into_iter().chain(older).chain(lines).collect();
+        last_first.push(there.join("\n\n"));
+    }
+    if last_first.is_empty() {
         return Ok(None);
     }
-    let myself = Principal::Account(thread.agent);
-    let head = match newest_first.iter().any(|said| said.by == myself) {
+    let head = match spoke {
         true => FORGOTTEN,
         false => RECORD,
     };
-    let older = (!is_whole).then(|| OLDER.to_owned());
-    let lines = newest_first.into_iter().rev().map(|said| said.line);
-    let lines: Vec<String> = [head.to_owned()]
-        .into_iter()
-        .chain(older)
-        .chain(lines)
-        .collect();
-    Ok(Some(lines.join("\n\n")))
+    last_first.push(head.to_owned());
+    last_first.reverse();
+    Ok(Some(last_first.join("\n\n")))
 }
 
 struct Line {
@@ -219,10 +234,15 @@ struct Line {
     line: String,
 }
 
+fn bytes(lines: &[Line]) -> usize {
+    lines.iter().map(|said| said.line.len()).sum()
+}
+
 struct Reading<'a> {
     ctx: &'a QueryCtx,
     agent: u64,
     left_out: Vec<u64>,
+    most: usize,
 }
 
 impl Reading<'_> {
@@ -257,8 +277,7 @@ impl Reading<'_> {
                     self.timeline(&replies, into, false)?;
                 }
                 self.take(message, into);
-                let is_full = into.iter().map(|said| said.line.len()).sum::<usize>() > RECORD_BYTES;
-                if is_full {
+                if bytes(into) > self.most {
                     return Ok(false);
                 }
             }
@@ -444,7 +463,7 @@ pub(crate) fn refuses(
     let is_harness = program == ctx.runs_as(&env.program)?;
     let is_identity = program == ctx.runs_as(env.role(abi::role::IDENTITY)?)?;
     let why = if is_harness {
-        (!is_its_own(payload)).then_some("what agents are told and how they run")
+        (!is_its_own(ctx, agent, payload)?).then_some("what agents are told and how they run")
     } else if is_identity {
         Some("who accounts are and whom they answer")
     } else {
@@ -458,16 +477,23 @@ pub(crate) fn refuses(
     }
 }
 
-/// The ops of harness that touch only the agent's own waiting.
-fn is_its_own(payload: &[u8]) -> bool {
-    matches!(
-        abi::decode::<Op>(payload),
-        Ok(Op::Book { .. }
+/// The ops of harness that touch only the agent's own waiting: what it booked, what it answered, and
+/// which of its conversations hears a place, such as the change it opened.
+fn is_its_own(ctx: &QueryCtx, agent: u64, payload: &[u8]) -> Result<bool, Error> {
+    Ok(match abi::decode::<Op>(payload) {
+        Ok(Op::Bind { thread, .. }) => {
+            let row = THREADS.get(ctx, &thread)?;
+            row.is_some_and(|row| row.agent == agent)
+        }
+        Ok(
+            Op::Book { .. }
             | Op::BookAt { .. }
             | Op::Unbook { .. }
             | Op::NoteToSelf { .. }
-            | Op::Answered { .. })
-    )
+            | Op::Answered { .. },
+        ) => true,
+        _ => false,
+    })
 }
 
 fn starts_something(power: &Capability) -> bool {

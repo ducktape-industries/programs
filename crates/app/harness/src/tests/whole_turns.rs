@@ -363,6 +363,43 @@ fn each_thread_and_each_direct_room_is_a_talk_of_its_own() {
 }
 
 #[test]
+fn what_is_said_at_a_place_it_bound_to_a_conversation_of_its_own_goes_on_with_that_talk() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "dig the beds");
+    let first = answers(chain, "The beds are dug.");
+    let thread = the_thread(&world);
+    posted(chain, thread);
+    world.post_owing(ADA, ROOM, "m2", "How the beds are looked over.");
+    let asked = ::conversations::Query::MessageById {
+        message_id: "m2".into(),
+    };
+    let ::conversations::Reply::Message(Some(opened)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("m2 stands");
+    };
+    let bind = |thread: u64| Op::Bind {
+        thread,
+        place: Place::Thread {
+            channel: ROOM.into(),
+            root: opened.seq,
+        },
+    };
+    let nobodys = refused(&world, PROGRAM, abi::encode(&bind(thread + 1)));
+    assert!(nobodys.is_some(), "only a conversation of its own");
+    assert_eq!(refused(&world, PROGRAM, abi::encode(&bind(thread))), None);
+    chain.submit(signed(ADA), PROGRAM, &bind(thread)).unwrap();
+    in_thread(&world, "m3", opened.seq, "dig the left one deeper");
+    let second = answers(chain, "It is deeper now.");
+    assert_eq!(second.talk(), first.talk());
+    assert!(second.told().contains("dig the left one deeper"));
+    assert!(!second.told().contains("dig the beds"), "{}", second.told());
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.thread, Some(opened.seq));
+}
+
+#[test]
 fn a_talk_it_no_longer_remembers_is_told_what_was_said_there() {
     let world = brought(&[]);
     let chain = &world.chain;
@@ -371,6 +408,23 @@ fn a_talk_it_no_longer_remembers_is_told_what_was_said_there() {
     posted(chain, the_thread(&world));
     in_thread(&world, "m2", 1, "and dinner?");
     let gone = turn(chain);
+    let again = begins_again_with_no_session(chain, &gone);
+    for told in [
+        "You spoke here before and no longer remember it.",
+        "when is lunch?",
+        "At noon.",
+        "and dinner?",
+    ] {
+        assert!(again.told().contains(told), "{told}: {}", again.told());
+    }
+    assert!(
+        !again.told().contains("In the thread of message"),
+        "it has one place"
+    );
+}
+
+/// The computer finds that the turn's session is gone, and the turn is asked again.
+fn begins_again_with_no_session(chain: &MockChain, gone: &Turn) -> Turn {
     let failure = Failure::new(Class::Dropped, "the session is gone");
     let answer = http::Response {
         status: 502,
@@ -388,14 +442,51 @@ fn a_talk_it_no_longer_remembers_is_told_what_was_said_there() {
     next_block(chain);
     let again = turn(chain);
     assert_eq!(again.talk(), gone.talk());
+    again
+}
+
+#[test]
+fn a_talk_of_several_places_it_no_longer_remembers_is_told_what_was_said_at_each() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "dig the beds");
+    answers(chain, "The beds are dug.");
+    let thread = the_thread(&world);
+    let answer = posted(chain, thread);
+    let beds = "beds";
+    super::conversations::room(&world, beds);
+    for before in 1..answer.seq {
+        let id = format!("b{before}");
+        world.post_owing(ADA, beds, &id, "Looked over: the left one is flat.");
+    }
+    let bind = Op::Bind {
+        thread,
+        place: super::conversations::in_room(beds),
+    };
+    chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
+    let said = format!("<@{}> dig it deeper", world.agent);
+    world.post_owing(ADA, beds, "b", &said);
+    let gone = turn(chain);
+    let again = begins_again_with_no_session(chain, &gone);
     for told in [
         "You spoke here before and no longer remember it.",
-        "when is lunch?",
-        "At noon.",
-        "and dinner?",
+        "dig the beds",
+        "The beds are dug.",
+        "Looked over: the left one is flat.",
     ] {
         assert!(again.told().contains(told), "{told}: {}", again.told());
     }
+    let times = again.told().matches("dig it deeper").count();
+    assert_eq!(times, 1, "{}", again.told());
+    let ids = ["b".to_owned(), answer.message_id];
+    let [asked, answer] = ids.map(|message_id| {
+        let asked = ::conversations::Query::MessageById { message_id };
+        match chain.query(::conversations::PROGRAM, &asked).unwrap() {
+            ::conversations::Reply::Message(Some(row)) => row,
+            other => panic!("it stands: {other:?}"),
+        }
+    });
+    assert_eq!(asked.seq, answer.seq, "one number in two places");
 }
 
 #[test]

@@ -1995,11 +1995,14 @@ editing a file.
 
 - **A talk is a place.** Each thread and each direct room has a conversation of its own, whatever `single_conversation`
   says, and its requests carry the place's name (`cache_key`), since a renewed conversation goes on with the same talk.
+  What is said at a place the agent bound to that conversation as well (`Bind`), as `forge_change_open` does with the
+  change it opened, belongs to the same talk, and is answered where it was said.
 - **It is told what is new, and once** (`whole-turns-told/`): what was said to it and results that came late. The
   prompt and the tools go whole each time. harness summarizes nothing of it.
 - **A talk it does not know** (`knows_the_talk` false: a first word, or a session that is gone) is told the network's
-  rules again and what was said at that place, read from the network, newest first until 120,000 bytes. Where it
-  had spoken there, it is told to open its answer by saying that it no longer remembers.
+  rules again and what was said at each of its places, which are named where it has several. It is read from the
+  network, newest first until 120,000 bytes in all, which the places share. Where it had spoken there, it is told to
+  open its answer by saying that it no longer remembers.
 - **Its calls run while it goes on.** A `tool_use` runs as its block ends, as any agent's. The result is handed to the
   turn (`Returned`). Once the turn says that its agent took it (the wire's `had`), it is in the transcript and told no
   more (`whole-turns-had/`). Every other one is told with what comes next, a post's too: a turn may end between the
@@ -2017,8 +2020,9 @@ editing a file.
 beside its `tools`, which its file could be made to lengthen, some ops are refused wherever they stand (a tool, a tool
 file, a gather, a booked run, a stream): those of a program that starts something on a computer, which halo's grants
 tell (`process`, `shell`, `screen`, `input`, `command`), so a program added later is held too; those of identity; and
-those of harness but the ones of its own waiting (`Book`, `BookAt`, `Unbook`, `NoteToSelf`, `Answered`). It can still
-ask another agent for any of it, who answers whom its own manager says.
+those of harness but the ones of its own waiting (`Book`, `BookAt`, `Unbook`, `NoteToSelf`, `Answered`, and `Bind` of a
+conversation of its own, so that the review of a change it opened reaches the talk that wrote it). It can still ask
+another agent for any of it, who answers whom its own manager says.
 
 ## The context window
 
