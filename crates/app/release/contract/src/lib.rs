@@ -245,7 +245,7 @@ pub mod op {
             link: LinkId,
             channel: String,
         } = 4,
-        #[tool_op(ends = later, description = "Say yes to one arrived release that waits for a person: arrival is its number, as latest answers it. One in review goes in as it is, so read why it was held first. One whose fetch failed or was withdrawn is fetched again, and one that programs refused, or that did not land, is tried again. Where release may not put it in by itself (its channel is not automatic, or it is a core or a web app) the validators' vote does, and this is refused with whom to ask. Refused too for one that needs newer rules, which goes in once those begin. One told to go already, or landed, is done. Sent by the account the channel rings, or by release's holder or the vote. It ends once the release landed, or did not, with why.", example = crate::examples::go)]
+        #[tool_op(ends = later, description = "Say yes to one arrived release that waits for a person: arrival is its number, as latest answers it. One in review goes in as it is, so read why it was held first. One whose fetch failed or was withdrawn is fetched again, and one that programs refused, or that did not land, is tried again. Where release may not put it in by itself (its channel is not automatic, or it is a core or a web app) the validators' vote does, and this is refused with whom to ask. Refused too for one that needs newer rules, which goes in once those begin. One told to go already, or landed, is done. Sent by the account the channel rings, or by release's holder or the vote. It ends once the release landed, or did not, with why; arrival says how it stands.", example = crate::examples::go)]
         Go { arrival: u64 } = 5,
         #[tool_op(ends = at_once, description = "Stop fetching one arrived release; go fetches it again. Sent by the account its channel rings, or by release's holder or the vote.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
@@ -261,7 +261,7 @@ pub mod op {
         } = 9,
         #[tool_op(ends = at_once, description = "Only crosspond sends it: how fetching one file of an arrived release ended.", example = crate::examples::carried)]
         Carried { arrival: u64, carried: Carried } = 10,
-        #[tool_op(ends = later, description = "Say go to every newest release that waits for one and is yours to say it to, one page of apps after after. It passes over what is held for review, which each take a go of their own, what is being fetched, and what is another account's to answer. Any account may send it. Returns the app to go on after, null once all are done, and ends as the releases it moved do.", returns = Option<String>, example = crate::examples::go_latest)]
+        #[tool_op(ends = later, description = "Say go to every newest release that waits for one and is yours to say it to, one page of apps after after. It passes over what is held for review, which each take a go of their own, what is being fetched, and what is another account's to answer. Any account may send it. Returns the app to go on after, null once all are done, and ends as the releases it moved do; latest says how each stands.", returns = Option<String>, example = crate::examples::go_latest)]
         GoLatest { after: Option<String> } = 11,
         #[deprecated(
             note = "release hears from programs and valset itself as an arrival's code is scheduled, lands or ends, so nothing needs to ask it to look"
@@ -365,7 +365,7 @@ pub mod op {
             auto: Option<bool>,
             ring: Option<Ring>,
         } = 25,
-        #[tool_op(ends = later, description = "Take the new versions of apps that the network with this id publishes in channel (stable unless it names another). Where a link to it is up it is followed at once; otherwise the wish is kept (wanted) and followed as soon as crosspond has the link, with nobody asked again. auto and ring are as in follow. Said again it takes the newest ring and never turns auto off. Sent by release's holder or the vote, with auto true by the vote alone. Refused where no link is up and nothing here fills the subscriptions role, which is how release hears of one. This guide's ## Turning updates on has the one request for the link, this and the right to install.", example = crate::examples::follow_network)]
+        #[tool_op(ends = later, description = "Take the new versions of apps that the network with this id publishes in channel (stable unless it names another). Where a link to it is up it is followed at once; otherwise the wish is kept (wanted) and followed as soon as crosspond has the link, with nobody asked again; follows then says how it stands. auto and ring are as in follow. Said again it takes the newest ring and never turns auto off. Sent by release's holder or the vote, with auto true by the vote alone. Refused where no link is up and nothing here fills the subscriptions role, which is how release hears of one. This guide's ## Turning updates on has the one request for the link, this and the right to install.", example = crate::examples::follow_network)]
         FollowNetwork {
             network: NetworkId,
             channel: String,

@@ -839,7 +839,10 @@ ended), and the compiler refuses a `#[tool_op]` that says neither. The derive li
 lines itself, `"Vote later\n"`, one an op. They are the wasm's `ducktape.ends` section, `parts::of`
 refuses a program with an op they leave out, and `network_schema` answers them. An op that says
 `later` calls `ctx.ending(..)` on every path that returns `Ok` (§6), and a native test of one that
-forgets panics.
+forgets panics. Its description names the query that says how that work stands: the end is brought to
+the program or the agent that called, and whoever signed the op with a key of their own has to ask.
+That query takes what they sent or got back, and still tells once the work is over whether it was
+done or failed, and why.
 
 **Each op and query says what it does, to an agent.** `#[derive(program::Described)]`
 on `Op` and on `Query` lists every variant, in order, with what its one

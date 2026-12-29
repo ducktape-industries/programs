@@ -235,7 +235,7 @@ pub type Labels = ::store::labels::Labels;
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Call people: each of `invited` is rung for 45 seconds, phones too. The sender is in the call at once and until they send Leave, an agent as well; each of the others comes in by answering. `call` is an id you make up, of letters, digits, `-` and `_`, never used before. With nobody invited it is a call whose link you share. Refused by name for a number nobody has, a program's, a resource's or a computer's, and then nobody is rung; whoever blocks the sender is passed over. Its end comes once each one rung joined, declined, or did not answer, and says so of each. To let two people talk without you, see the guide's ## Put people in a call.", example = examples::start)]
+    #[tool_op(ends = later, description = "Call people: each of `invited` is rung for 45 seconds, phones too. The sender is in the call at once and until they send Leave, an agent as well; each of the others comes in by answering. `call` is an id you make up, of letters, digits, `-` and `_`, never used before. With nobody invited it is a call whose link you share. Refused by name for a number nobody has, a program's, a resource's or a computer's, and then nobody is rung; whoever blocks the sender is passed over. Its end comes once each one rung joined, declined, or did not answer, and says so of each; Call says who did so far. To let two people talk without you, see the guide's ## Put people in a call.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
     #[tool_op(ends = later, description = "Ring more people into a call you are in, for 45 seconds each. Someone who declined or did not answer is rung again; someone in it already is left alone. Refused by name as Start does. Its end comes as Start's does.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
@@ -247,7 +247,7 @@ pub enum Op {
     Decline { call: String },
     #[tool_op(ends = at_once, description = "End a call you started, for everyone in it. Refused for anyone else, who may Leave. Over already, nothing changes.", example = examples::end)]
     End { call: String },
-    #[tool_op(ends = later, description = "Ask to come into a call nobody asked you into. Everyone in it is told and has 60 seconds to answer; knock again and it waits anew. Its end says who let you in, who turned you away, or that nobody answered.", example = examples::knock)]
+    #[tool_op(ends = later, description = "Ask to come into a call nobody asked you into. Everyone in it is told and has 60 seconds to answer; knock again and it waits anew. Its end says who let you in, who turned you away, or that nobody answered; KnockOf says how it stands.", example = examples::knock)]
     Knock { call: String },
     #[tool_op(ends = at_once, description = "From someone in the call: let in the account that knocks. They have 10 minutes to Join. Refused naming who waits there where that account is not at the door, and naming who turned it away first.", example = examples::admit)]
     Admit { call: String, account: u64 },

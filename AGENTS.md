@@ -28,11 +28,11 @@ words are part of what it does, and they are written for that agent.
   person asks in, then what it can't do and which program does, then the guide's headings worth
   opening. Nothing of how it works inside.
 - **An op's or a query's description** is its whole contract, and the only place it stands: what it does,
-  who may send it, what is refused and what to do then, what it answers, and what comes later. Who may
-  send it is written from the check in the code (`sent_by`, `sending_program`, `sender_account`, the
-  `Cause`, the op's `Need`s), never from intent, and changes with that check. An op only another program,
-  the program itself or the validators' vote sends says so in its first words. A query says who may ask
-  only where that is not anyone.
+  who may send it, what is refused and what to do then, what it answers, what comes later and which
+  query says how that stands. Who may send it is written from the check in the code (`sent_by`,
+  `sending_program`, `sender_account`, the `Cause`, the op's `Need`s), never from intent, and changes
+  with that check. An op only another program, the program itself or the validators' vote sends says so
+  in its first words. A query says who may ask only where that is not anyone.
 - **The guide**, the crate's README, is for a whole piece of work: a heading names what somebody wants done,
   and under it stand the steps, an example with names that look real, how to see that it worked, and
   the habit that makes it go well, with its reason. It lists no ops. `## Links` has every link that opens a

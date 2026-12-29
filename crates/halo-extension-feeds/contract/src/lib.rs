@@ -58,7 +58,7 @@ pub struct Card {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Any account: have a public address read once, to see what it lists. address is what a person opens in the browser, or a calendar's or RSS feed's own; recipe null finds how to read it by itself. Returns the feed's number at once and ends within seconds, once a computer has read it: sample then holds real things to confirm on, or the end says why it could not be read. Look in feeds first whether it is followed already. The address leaves the network and stays on record with who gave it, so put nothing private in one.", returns = FeedId, example = crate::examples::try_an_address)]
+    #[tool_op(ends = later, description = "Any account: have a public address read once, to see what it lists. address is what a person opens in the browser, or a calendar's or RSS feed's own; recipe null finds how to read it by itself. Returns the feed's number at once and ends within seconds, once a computer has read it: feed says how it stands, and why where it could not be read; sample then holds real things to confirm on. Look in feeds first whether it is followed already. The address leaves the network and stays on record with who gave it, so put nothing private in one.", returns = FeedId, example = crate::examples::try_an_address)]
     Try {
         address: String,
         recipe: Option<String>,

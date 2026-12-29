@@ -37,7 +37,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "End a session: from the person who opened it, or the agent they talk with, once they asked to hang up. Ended already, nothing changes.", example = crate::examples::close)]
     Close { session: String },
-    #[tool_op(ends = later, description = "From an agent: call a person so that they talk with you by voice. Their phone and app ring for 45 seconds, showing `reason`, so say there what it is about. `ring` is an id you make up, with no /; `room` is your direct room with them, `dm-` and the two account numbers, the lower first. Its end says whether they answered, declined or let it ring out. Refused where nothing here can answer (Serving names no computer) or where that person may not open a session (Openers). For people to talk with each other, huddle's Start.", example = crate::examples::ring)]
+    #[tool_op(ends = later, description = "From an agent: call a person so that they talk with you by voice. Their phone and app ring for 45 seconds, showing `reason`, so say there what it is about. `ring` is an id you make up, with no /; `room` is your direct room with them, `dm-` and the two account numbers, the lower first. Its end says whether they answered, declined or let it ring out, as the query Ring does. Refused where nothing here can answer (Serving names no computer) or where that person may not open a session (Openers). For people to talk with each other, huddle's Start.", example = crate::examples::ring)]
     Ring {
         ring: String,
         to: AccountNumber,
