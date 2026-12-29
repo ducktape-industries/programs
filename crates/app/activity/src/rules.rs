@@ -4,8 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::abi::open::Open;
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, wrong_state};
-use store::{Indexed, Item, Map, PageRequest, PageResponse, Renamed, Set};
+use ::program::abi::role;
+use ::program::{
+    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, unexpected_reply,
+    wrong_state,
+};
+use store::{Indexed, Item, Map, Name, PageRequest, PageResponse, Renamed, Set};
 
 use crate::{Day, Frame, Sent, Used};
 
@@ -15,6 +19,7 @@ pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
 pub(crate) const SENT_TO: Set<(AccountNumber, ProgramId, u64, u32)> =
     Set::packed("to/", "sent-to/");
 pub(crate) const NOTED: Indexed = Indexed::new("sent-to-noted");
+pub(crate) const LISTED: Item<()> = Item::new("sent-to-listed");
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const DAYS: Map<(AccountNumber, u64), Day> = Map::new("d/");
 pub(crate) const COUNTED_FROM: Item<u64> = Item::new("counted-from");
@@ -44,9 +49,7 @@ pub(crate) fn keep(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
     ACTED.put(ctx, &(account, height, position), &frame);
     let first_id = NAMES.stored(ctx, &frame.target)?;
     SENT_TO.insert(ctx, &(account, first_id.clone(), height, position));
-    let used = (account, first_id);
-    let frames = USED.get(ctx, &used)?.unwrap_or(0);
-    USED.put(ctx, &used, &(frames + 1));
+    count(ctx, (account, first_id), 1)?;
     let counted_from = match COUNTED_FROM.get(ctx)? {
         Some(height) => height,
         None => {
@@ -62,6 +65,12 @@ pub(crate) fn keep(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
     let mut hours = [0; 24];
     hours[hour] = 1;
     add(ctx, account, day, &hours)
+}
+
+fn count(ctx: &ExecCtx, used: (AccountNumber, ProgramId), more: u64) -> Result<(), Error> {
+    let frames = USED.get(ctx, &used)?.unwrap_or(0);
+    USED.put(ctx, &used, &(frames + more));
+    Ok(())
 }
 
 fn hour_of(time: u64) -> (u64, usize) {
@@ -119,6 +128,47 @@ pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
     Ok(done)
 }
 
+pub(crate) fn count_under_first_ids_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let is_first_page = after.is_none();
+    if is_first_page {
+        follow_every_rename(ctx)?;
+    }
+    let batch = USED.batch(ctx, after.as_deref(), limit)?;
+    for ((account, program), frames) in batch.rows {
+        let first_id = NAMES.stored(ctx, &program)?;
+        let is_a_later_id = first_id != program;
+        if is_a_later_id {
+            USED.remove(ctx, &(account, program));
+            count(ctx, (account, first_id), frames)?;
+        }
+    }
+    Ok(batch.next)
+}
+
+fn follow_every_rename(ctx: &ExecCtx) -> Result<(), Error> {
+    let env = ctx.env();
+    let programs = env.role(role::PROGRAMS)?.clone();
+    let asked = programs_contract::Query::Renames(env.height);
+    let landed_in_order = match ctx.query(&programs, &asked)? {
+        programs_contract::Reply::Renames(renames) => renames,
+        other => return Err(unexpected_reply(&programs, "Renames", &other)),
+    };
+    let mut newest_before: BTreeMap<ProgramId, ProgramId> = BTreeMap::new();
+    for (before, now) in landed_in_order {
+        if let Some(earlier) = newest_before.insert(now, before.clone()) {
+            NAMES.follow(ctx, &earlier, &before)?;
+        }
+    }
+    for (now, before) in newest_before {
+        NAMES.follow(ctx, &before, &now)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn note_sent_to_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let mut first_ids = BTreeMap::new();
     let mut places = BTreeSet::new();
@@ -136,6 +186,45 @@ pub(crate) fn note_sent_to_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error
     })?;
     SENT_TO.insert_all(ctx, &places);
     Ok(whole)
+}
+
+pub(crate) fn list_under_first_ids_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut later_ids: BTreeMap<ProgramId, Vec<ProgramId>> = BTreeMap::new();
+    for (id, name) in NAMES.names().all(ctx)? {
+        if let Name::StoredAs(first_id) = name {
+            later_ids.entry(first_id).or_default().push(id);
+        }
+    }
+    let counts = USED.batch(ctx, after.as_deref(), limit)?;
+    let mut done_through = after;
+    let mut left = limit;
+    for ((account, first_id), _) in counts.rows {
+        for later_id in later_ids.get(&first_id).into_iter().flatten() {
+            let under_it = SENT_TO.prefix_of(&(account, later_id.clone()));
+            let places = SENT_TO.scan(ctx, under_it.limit(left))?;
+            for place in &places {
+                SENT_TO.remove(ctx, place);
+            }
+            left -= places.len() as u64;
+            let under_the_first: Vec<_> = (places.into_iter())
+                .map(|(account, _, height, position)| (account, first_id.clone(), height, position))
+                .collect();
+            SENT_TO.insert_all(ctx, &under_the_first);
+            let more_may_be_under_it = left == 0;
+            if more_may_be_under_it {
+                return Ok(Some(done_through.unwrap_or_default()));
+            }
+        }
+        done_through = Some(USED.key(&(account, first_id)));
+    }
+    if counts.next.is_none() {
+        LISTED.put(ctx, &());
+    }
+    Ok(counts.next)
 }
 
 pub(crate) fn acted(
@@ -160,7 +249,8 @@ pub(crate) fn sent_to(
     program: &ProgramId,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Sent>>, Error> {
-    if !NOTED.whole(ctx)? {
+    let some_are_not_listed_yet = LISTED.get(ctx)?.is_none();
+    if some_are_not_listed_yet {
         return Err(wrong_state(
             "What each account sent each program before this version is still being listed, which \
              an upgrade does once: ask again in a while",

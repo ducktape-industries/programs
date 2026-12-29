@@ -873,6 +873,10 @@
                 "Reached"
               ],
               [
+                "sent-to-listed",
+                "()"
+              ],
+              [
                 "d/",
                 "Day"
               ],
@@ -1033,7 +1037,15 @@
                 "()"
               ],
               [
+                "counts under first ids",
+                "()"
+              ],
+              [
                 "frames by program",
+                "()"
+              ],
+              [
+                "frames by program under first ids",
                 "()"
               ],
               [

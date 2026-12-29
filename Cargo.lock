@@ -91,6 +91,7 @@ dependencies = [
  "describe",
  "moves",
  "program",
+ "programs-contract",
  "scheduler-contract",
  "store",
 ]

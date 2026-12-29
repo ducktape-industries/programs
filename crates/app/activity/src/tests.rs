@@ -1,7 +1,9 @@
 // The program natively over `program::MockHost`, told of frames as the kernel tells a hook.
 
+use ::program::abi::role;
 use ::program::{Env, MockHost, Program, Work, code, hook};
 
+use programs_contract::mock::Renamer;
 use store::PageRequest;
 
 use crate::{Activity, Day, Frame, PROGRAM, Query, Reply, Sent, Used};
@@ -396,6 +398,7 @@ fn an_upgrade_counts_the_days_of_every_earlier_frame() {
     }
     let whole = [days(&host, 5), days(&host, 8)];
     before_days_were_counted(&host);
+    renames_landed(&host, &[]);
     moves::walked(each_block_from(&host, 6), crate::upgrade::MOVES);
     assert_eq!([days(&host, 5), days(&host, 8)], whole);
 }
@@ -430,7 +433,7 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
 }
 
 fn before_frames_were_listed_by_program(host: &MockHost) {
-    let since = ["to/", "sent-to/", "sent-to-noted"];
+    let since = ["to/", "sent-to/", "sent-to-noted", "sent-to-listed"];
     (host.borrow_mut().state).retain(|key, _| {
         let listed = |prefix: &&str| key.starts_with(prefix.as_bytes());
         !since.iter().any(listed)
@@ -454,9 +457,112 @@ fn an_upgrade_lists_every_earlier_frame_by_program_and_answers_once_all_are() {
     let asked = Activity::query(&host.query(MockHost::env(PROGRAM)), query);
     assert_eq!(asked.unwrap_err().code, code::WRONG_STATE);
     while !page(13) {}
+    put_under_first_ids(&host, 14, None);
     let every = |program| sent_to(&host, program, PageRequest::default());
     assert_eq!(every("o/chat"), (vec![12, 10, 9, 4, 3], None));
     assert_eq!(every("forge"), (vec![3], None));
+}
+
+fn under_first_ids_page(host: &MockHost, height: u64, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let run = host.exec(kernel(height));
+    crate::rules::list_under_first_ids_page(&run, moves::row(after), 2).unwrap()
+}
+
+fn put_under_first_ids(host: &MockHost, height: u64, after: Option<Vec<u8>>) {
+    let mut left = under_first_ids_page(host, height, after);
+    while left.is_some() {
+        left = under_first_ids_page(host, height, left);
+    }
+}
+
+fn renames_landed(host: &MockHost, renames: &[(&str, &str)]) {
+    let programs = MockHost::default();
+    host.sibling::<Renamer>(MockHost::role(role::PROGRAMS), &programs);
+    let renames = (renames.iter())
+        .map(|(before, now)| ((*before).to_owned(), (*now).to_owned()))
+        .collect();
+    Renamer::execute(&programs.exec(MockHost::env("programs")), renames).unwrap();
+}
+
+fn renamed_before_names_were_kept(host: &MockHost, from: &str, to: &str) {
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    let used = crate::rules::USED;
+    for ((account, program), frames) in used.all(&ctx).unwrap() {
+        if program == from {
+            used.remove(&ctx, &(account, program));
+            used.put(&ctx, &(account, to.to_owned()), &frames);
+        }
+    }
+}
+
+fn upgraded_from_a_build_without(host: &MockHost, walks: &[&str]) {
+    let run = || {
+        host.exec(Env {
+            height: 20,
+            ..MockHost::env(PROGRAM)
+        })
+    };
+    for walk in walks {
+        store::REACHED.remove(&run(), &(*walk).to_owned());
+    }
+    crate::rules::LISTED.remove(&run());
+    while !moves::are_done(&run(), crate::upgrade::MOVES).unwrap() {
+        crate::upgrade::carry_on(&run()).unwrap();
+    }
+}
+
+#[test]
+fn a_program_renamed_before_names_were_kept_has_one_count_and_the_whole_list_of_it() {
+    let (host, _) = told_to(founded());
+    renamed_before_names_were_kept(&host, "chat", "o/chat");
+    tell(&host, &record(10, 0, ADA, Some(5), "o/chat"));
+    renamed_before_names_were_kept(&host, "o/chat", "p/chat");
+    tell(&host, &record(11, 0, ADA, Some(5), "p/chat"));
+    tell(&host, &record(12, 0, ADA, Some(5), "chat"));
+    let listed = |program| sent_to(&host, program, PageRequest::default()).0;
+    assert_eq!(listed("p/chat"), [11], "as an earlier build answered");
+    renames_landed(&host, &[("chat", "p/chat"), ("o/chat", "p/chat")]);
+    upgraded_from_a_build_without(
+        &host,
+        &[
+            "counts under first ids",
+            "frames by program under first ids",
+        ],
+    );
+    assert_eq!(
+        counts(&host),
+        [(5, "p/chat".to_owned(), 6), (5, "forge".to_owned(), 1)]
+    );
+    for id in ["chat", "o/chat", "p/chat"] {
+        assert_eq!(listed(id), [12, 11, 10, 9, 4, 3], "{id}");
+    }
+    assert_eq!(listed("forge"), [3]);
+}
+
+#[test]
+fn a_list_under_two_ids_is_refused_until_it_stands_under_the_first() {
+    let (host, _) = told_to(founded());
+    renamed_before_names_were_kept(&host, "chat", "o/chat");
+    for height in 10..=14 {
+        tell(&host, &record(height, 0, ADA, Some(5), "o/chat"));
+    }
+    renames_landed(&host, &[("chat", "o/chat")]);
+    crate::rules::LISTED.remove(&host.exec(kernel(15)));
+    let counted = crate::rules::count_under_first_ids_page(&host.exec(kernel(15)), None, 9);
+    assert_eq!(counted.unwrap(), None);
+    let after = under_first_ids_page(&host, 16, None);
+    assert!(after.is_some());
+    tell(&host, &record(17, 0, ADA, Some(5), "o/chat"));
+    let query = Query::SentTo {
+        account: 5,
+        program: "o/chat".into(),
+        page: PageRequest::default(),
+    };
+    let asked = Activity::query(&host.query(MockHost::env(PROGRAM)), query);
+    assert_eq!(asked.unwrap_err().code, code::WRONG_STATE);
+    put_under_first_ids(&host, 18, after);
+    let every = sent_to(&host, "o/chat", PageRequest::default());
+    assert_eq!(every, (vec![17, 14, 13, 12, 11, 10, 9, 4, 3], None));
 }
 
 #[test]
@@ -506,6 +612,7 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
         host.borrow_mut().state.insert(row.to_vec(), Vec::new());
     }
     Activity::renamed(&run(), "chat", "o/chat").unwrap();
+    renames_landed(&host, &[("chat", "o/chat")]);
     moves::walked(each_block_from(&host, 9), crate::upgrade::MOVES);
     let state = &host.borrow().state;
     assert!(earlier.iter().all(|row| !state.contains_key(*row)));

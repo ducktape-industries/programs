@@ -5,7 +5,8 @@ use moves::Move;
 
 use crate::Op;
 use crate::rules::{
-    ACTED, COUNTED, COUNTED_FROM, DAYS, NOTED, SENT_TO, count_days_page, note_sent_to_page,
+    ACTED, COUNTED, COUNTED_FROM, DAYS, LISTED, NAMES, NOTED, SENT_TO, count_days_page,
+    count_under_first_ids_page, list_under_first_ids_page, note_sent_to_page,
 };
 
 pub(crate) const MOVES: &[Move] = &[
@@ -22,11 +23,19 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(COUNTED.table(), |ctx| COUNTED.put(ctx, &None))
     .refilling(&[DAYS.table(), COUNTED_FROM.table()]),
+    Move::new("counts under first ids", |ctx, after| {
+        count_under_first_ids_page(ctx, after, 2_000)
+    })
+    .into(&[NAMES.table()]),
     Move::new("frames by program", |ctx, _| {
         Ok(moves::more(!note_sent_to_page(ctx, 2_000)?))
     })
     .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .into(&[SENT_TO.table(), SENT_TO.packs_table()]),
+    Move::new("frames by program under first ids", |ctx, after| {
+        list_under_first_ids_page(ctx, moves::row(after), 2_000)
+    })
+    .whole_at(LISTED.table(), |ctx| LISTED.put(ctx, &())),
     Move::new(ACTED.walk(), |ctx, after| ACTED.bring(ctx, after)).into(&[ACTED.packs_table()]),
 ];
 
