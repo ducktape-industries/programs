@@ -1,4 +1,12 @@
 {
+  "disk_free": [
+    "Free disk on the building computers",
+    "빌드하는 컴퓨터에 남은 디스크"
+  ],
+  "disk_free_means": [
+    "How much is free on the disk of each computer that takes runs, as it stood when a run last ended there.",
+    "빌드와 테스트를 맡는 컴퓨터마다 디스크에 남은 용량이며, 그 컴퓨터에서 마지막 실행이 끝났을 때의 값입니다."
+  ],
   "runs_waiting": [
     "Runs that wait",
     "기다리는 실행"

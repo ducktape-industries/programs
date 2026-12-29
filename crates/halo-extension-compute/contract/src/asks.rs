@@ -42,6 +42,10 @@ pub(crate) fn how_many_wait() -> Query {
     Query::HowManyWait
 }
 
+pub(crate) fn disks() -> Query {
+    Query::Disks { page: page() }
+}
+
 pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }

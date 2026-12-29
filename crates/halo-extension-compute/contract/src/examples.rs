@@ -103,6 +103,12 @@ pub(crate) fn fill() -> Op {
     }
 }
 
+pub(crate) fn disk_free() -> Op {
+    Op::DiskFree {
+        free: 1_400_000_000_000,
+    }
+}
+
 pub(crate) fn hear() -> Op {
     Op::Hear
 }

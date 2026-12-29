@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use abi::open::Open;
 use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, ProcessAsk, RunOutcome};
 use compute::{Call, Job, Offer, Op, Outcome};
 use program::awaiting::{Step, resume, start};
@@ -415,6 +416,7 @@ struct Node {
     taken: Vec<BlobId>,
     handed: Option<Call>,
     runs_on: bool,
+    disk_free: Option<u64>,
 }
 
 impl Node {
@@ -431,6 +433,7 @@ impl Node {
             taken: Vec::new(),
             handed: None,
             runs_on: false,
+            disk_free: None,
         }
     }
 
@@ -476,6 +479,10 @@ impl Node {
                 since: 0,
             })),
             halo::PROCESS => Ok(self.processed(abi::decode(&call.payload).unwrap())),
+            halo::HALO_COUNTED => Ok(abi::encode(&Open::of(&halo::HaloCounted {
+                disk_free: self.disk_free,
+                ..halo::HaloCounted::default()
+            }))),
             halo::LAND => {
                 self.landed += 1;
                 match self.refuses {
@@ -649,4 +656,21 @@ fn a_run_whose_kept_files_compute_refuses_ends_saying_why_and_its_custody_ends()
     let said = String::from_utf8(said[0].data.clone()).unwrap();
     assert!(said.starts_with("event: refused"), "{said}");
     assert!(said.contains("files takes no such path"), "{said}");
+}
+
+#[test]
+fn a_run_that_is_over_leaves_word_of_the_disk_and_one_its_halo_counts_none_for_leaves_none() {
+    let mut node = Node::running(vec![kept()]);
+    node.disk_free = Some(9_000);
+    node.adopts().unwrap();
+    assert_eq!(node.landed, 1);
+    assert_eq!(node.said, [Op::DiskFree { free: 9_000 }]);
+    let mut full = Node::running(vec![kept()]);
+    full.refuses = Some("files takes no such path");
+    full.disk_free = Some(0);
+    full.adopts().unwrap();
+    assert_eq!(full.said.last(), Some(&Op::DiskFree { free: 0 }));
+    let mut older = Node::running(vec![kept()]);
+    older.adopts().unwrap();
+    assert_eq!(older.said, []);
 }

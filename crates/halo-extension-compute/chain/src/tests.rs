@@ -1928,6 +1928,42 @@ fn a_computer_off_halos_list_takes_its_offer_along_and_one_without_its_slot_keep
     assert_eq!(lost(), (false, false));
 }
 
+fn disks(chain: &MockChain) -> Vec<Disk> {
+    let page = PageRequest::first(10);
+    match chain.query(PROGRAM, &Query::Disks { page }).unwrap() {
+        Reply::Disks(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_computer_that_runs_compute_says_its_free_disk_and_its_word_goes_with_its_slot() {
+    let World { chain, .. } = world();
+    let says = |node: [u8; 32], free| {
+        let its_key = Origin::Signed(node.to_vec());
+        chain.submit(its_key, PROGRAM, &Op::DiskFree { free })
+    };
+    let said = |free, at| Disk {
+        node: NODE.to_vec(),
+        free,
+        at,
+    };
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    says(NODE, 900).unwrap();
+    chain.at(5, 0);
+    says(NODE, 700).unwrap();
+    assert_eq!(disks(&chain), [said(700, 5)]);
+    unplaced(&chain, &NODE);
+    assert_eq!(says(NODE, 1).unwrap_err().code, code::UNAUTHORIZED);
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 10,
+    };
+    let anyone = Origin::Signed(OTHER_KEY.to_vec());
+    chain.submit(anyone, PROGRAM, &lost).unwrap();
+    assert_eq!(disks(&chain), []);
+}
+
 #[test]
 fn a_told_loss_longer_than_its_limit_goes_on_in_the_next_block_until_none_is_left() {
     let World { chain, agent } = world();

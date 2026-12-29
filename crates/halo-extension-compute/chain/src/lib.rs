@@ -49,6 +49,7 @@ pub const LAST: Set<(Vec<u8>, u64)> = Set::new("last/");
 pub const ROOMS: Set<(u64, Vec<u8>)> = Set::new("rooms/");
 pub const ROOM_OF: Map<Vec<u8>, u64> = Map::new("room_of/");
 pub const STOPS: Set<(Vec<u8>, u64, u64)> = Set::new("stops/");
+pub const DISKS: Map<Vec<u8>, Disk> = Map::new("disks/");
 /// How a run ended, from its node's word of it until the run closes and compute announces it.
 pub const SAID_ENDED: Map<u64, (Outcome, String)> = Map::new("said_ended/");
 
@@ -83,6 +84,7 @@ const OWN: &[Table] = &[
     SAID_ENDED.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
+    DISKS.table(),
     outputs::FOLDERS.table(),
     outputs::LOOKED_AT.table(),
 ];
@@ -164,6 +166,10 @@ impl Program for Compute {
                 Ok(Reply::Glances(glances(ctx, node.as_deref(), &page)?))
             }
             Query::HowManyWait => Ok(Reply::HowManyWait(halo_queue::how_many_wait(ctx)?)),
+            Query::Disks { page } => {
+                let page = page.bounded(u64::from(MAX_PAGE));
+                Ok(Reply::Disks(DISKS.range(ctx, &page)?.map(|(_, disk)| disk)))
+            }
             Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 run_ends(ctx, path)
             })?)),
@@ -281,6 +287,7 @@ async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
             STOPS.remove(ctx, &(node, id, assigned));
             Ok(())
         }
+        Op::DiskFree { free } => said_disk_free(ctx, free),
     }
 }
 
@@ -637,6 +644,23 @@ fn said_at_once(ctx: &ExecCtx, node: &[u8], runs: Option<u32>) -> Result<(), Err
     Ok(())
 }
 
+fn said_disk_free(ctx: &ExecCtx, free: u64) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(unauthorized(format!(
+            "node {} runs no compute: only a computer that does says how much of its disk is free",
+            abi::hex(&node)
+        )));
+    }
+    let disk = Disk {
+        node: node.clone(),
+        free,
+        at: ctx.env().height,
+    };
+    DISKS.put(ctx, &node, &disk);
+    Ok(())
+}
+
 struct Room {
     taker: Taker,
     held: u64,
@@ -923,6 +947,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
         keep_offer(ctx, &node, None)?;
         AT_ONCE_SAID.remove(ctx, &node);
     }
+    DISKS.remove(ctx, &node);
     seat(ctx, &node)?;
     let stops = STOPS.range_of(ctx, &node, &page)?;
     for stop in &stops.items {
@@ -1422,6 +1447,10 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Stopped { id, .. } => run(format!("Say run {id} is stopped on its node"), *id),
+        Op::DiskFree { free } => (
+            "Say how much of this computer's disk is free".to_owned(),
+            vec![field("bytes", Value::count(*free))],
+        ),
         Op::Lost { node, limit } => (
             format!("Queue again up to {limit} runs of node {}", abi::hex(node)),
             vec![field("limit", Value::count(*limit))],

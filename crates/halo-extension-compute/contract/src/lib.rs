@@ -147,6 +147,8 @@ pub enum Op {
         description = "The next page of what compute's rows from earlier builds need. An upgrade starts it and compute books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed."
     )]
     CarryOn = 22,
+    #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed: how many bytes are free on the disk its runs are built on, as its halo counts them once a run there has ended. Disks answers what each said last.", example = crate::examples::disk_free)]
+    DiskFree { free: u64 } = 23,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -205,6 +207,17 @@ pub enum Query {
     #[ask(Reply::HowManyWait(u64))]
     #[tool_query(description = "How many runs wait for a computer, however many that is. Glances answers them.", example = crate::asks::how_many_wait)]
     HowManyWait = 13,
+    #[ask(Reply::Disks(PageResponse<crate::Disk>))]
+    #[tool_query(description = "How many bytes are free on the disk of each computer that takes runs, as it stood when a run last ended there and in which block it said so, by key, a page at a time. One whose core counts no disk isn't in it.", example = crate::asks::disks)]
+    Disks { page: PageRequest } = 14,
+}
+
+/// The disk one computer's runs are built on: the bytes free there, and the block it said so in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Disk {
+    pub node: Vec<u8>,
+    pub free: u64,
+    pub at: u64,
 }
 
 /// An open run in short: what tells it from the others in a line, without what it runs.
@@ -235,6 +248,7 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings) = 11,
     Glances(PageResponse<Glance>) = 12,
     HowManyWait(u64) = 13,
+    Disks(PageResponse<Disk>) = 14,
 }
 
 pub struct Contract;

@@ -397,6 +397,29 @@
       }
     ],
     [
+      "Disk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "free",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "End",
       {
         "enum": {
@@ -1064,6 +1087,11 @@
               "Op__CarryOn"
             ],
             [
+              23,
+              "DiskFree",
+              "Op__DiskFree"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1121,6 +1149,21 @@
           "fields": {
             "unnamed_fields": [
               "Asked"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DiskFree",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "free",
+                "u64"
+              ]
             ]
           }
         }
@@ -1815,6 +1858,29 @@
       }
     ],
     [
+      "PageResponse<Disk>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Disk>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Glance>",
       {
         "struct": {
@@ -1915,6 +1981,11 @@
               13,
               "HowManyWait",
               "Query__HowManyWait"
+            ],
+            [
+              14,
+              "Disks",
+              "Query__Disks"
             ]
           ]
         }
@@ -1929,6 +2000,21 @@
               [
                 "node",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Disks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2194,6 +2280,11 @@
               13,
               "HowManyWait",
               "Reply__HowManyWait"
+            ],
+            [
+              14,
+              "Disks",
+              "Reply__Disks"
             ]
           ]
         }
@@ -2206,6 +2297,18 @@
           "fields": {
             "unnamed_fields": [
               "u32"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Disks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Disk>"
             ]
           }
         }
@@ -2613,6 +2716,10 @@
                 "()"
               ],
               [
+                "disks/",
+                "Disk"
+              ],
+              [
                 "kept/",
                 "()"
               ],
@@ -2794,6 +2901,19 @@
       {
         "sequence": {
           "elements": "Call",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Disk>",
+      {
+        "sequence": {
+          "elements": "Disk",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,13 +1,17 @@
-//! One run compute handed this computer, started here as Steps or, left by an earlier load, found by
-//! its name: waited on until it ends, each phase a `note`, what it kept landed under its keep folder,
-//! its custody ended; stopped, keeping nothing, as compute's row asks once its call ended.
-use abi::role::halo::{self, FollowAsk, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
+//! One run compute handed this computer, started here as Steps or, left by an earlier load, found by its
+//! name: waited on, each phase a `note`, what it kept landed under its keep folder, its custody ended;
+//! stopped, keeping nothing, as compute's row asks once its call ended; then the disk left free is said.
+use abi::open::Open;
+use abi::role::halo::{
+    self, FollowAsk, HALO_COUNTED, HaloCounted, Phase, ProcessAsk, RunOutcome, Started, Stopped,
+    Waited,
+};
 use compute::{
     Call, End, Event, Job, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Refused, Run,
     Told, stream,
 };
 use halo_queue::Come;
-use program::{Ctx, Error};
+use program::{Ctx, Error, code};
 
 use crate::{RESTARTED, cut, land, process, requeue, steps, submit, taken};
 
@@ -138,10 +142,24 @@ pub(crate) async fn taken_up(
     come: Come,
     offer: Option<Offer>,
 ) -> Result<(), Error> {
-    match come {
+    let ended = match come {
         Come::Due => run(ctx, row, offer).await,
         Come::Left => adopt(ctx, row, offer).await,
         Come::Refused(why) => refused(ctx, row, why).await,
+    };
+    ended?;
+    says_what_is_free(ctx).await
+}
+
+async fn says_what_is_free(ctx: &Ctx) -> Result<(), Error> {
+    let counted = match ctx.call_raw(HALO_COUNTED, Vec::new()).await {
+        Err(older) if older.code == code::UNSUPPORTED => return Ok(()),
+        counted => counted?,
+    };
+    let counted: Open<HaloCounted> = abi::decode(&counted).map_err(program::kernel::error_from)?;
+    match counted.read().and_then(|counted| counted.disk_free) {
+        Some(free) => submit(ctx, &Op::DiskFree { free }).await,
+        None => Ok(()),
     }
 }
 
