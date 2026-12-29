@@ -146,6 +146,12 @@ impl Program for Halo {
             Op::Lacks { grants } => lacks(ctx, grants),
             Op::Follow { program } => follow(ctx, program),
             Op::ChangeAllowed { node, add, remove } => changed::allowed(ctx, node, add, remove),
+            Op::AllowProgram {
+                node,
+                program,
+                add,
+                remove,
+            } => changed::may(ctx, node, program, add, remove),
             Op::ChangeTerms {
                 id,
                 add_labels,
@@ -290,6 +296,14 @@ impl Program for Halo {
                 Reply::LentTo {
                     height: ctx.env().height,
                     accounts,
+                    next,
+                }
+            }
+            Query::May { node, after, limit } => {
+                let (programs, next) = crate::may::listed(ctx, node, after, limit)?;
+                Reply::May {
+                    height: ctx.env().height,
+                    programs,
                     next,
                 }
             }

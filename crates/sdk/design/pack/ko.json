@@ -15,6 +15,10 @@
     "Computer",
     "컴퓨터"
   ],
+  "do_what_has_no_name_yet": [
+    "do something this app has no name for yet",
+    "이 앱이 아직 이름 붙이지 못한 일"
+  ],
   "external": [
     "external",
     "외부"
@@ -23,9 +27,21 @@
     "group #{number}",
     "그룹 #{number}"
   ],
+  "keep_a_folder_of_its_own": [
+    "keep files in a folder of its own",
+    "전용 폴더에 파일 보관"
+  ],
+  "keep_sealed_keys_there": [
+    "keep keys and sign-ins there sealed",
+    "키와 로그인 정보를 봉인해 보관"
+  ],
   "linked_network_link_link": [
     "Linked network · link {link}",
     "연결된 네트워크 · 연결 {link}"
+  ],
+  "move_the_mouse_and_type": [
+    "move the mouse and type",
+    "마우스를 움직이고 키보드 치기"
   ],
   "name_group": [
     "{name} (group)",
@@ -43,6 +59,18 @@
     "revoked",
     "폐기됨"
   ],
+  "run_any_command_as_you": [
+    "run any command as you",
+    "내 권한으로 모든 명령 실행"
+  ],
+  "run_commands_in_a_sandbox": [
+    "run commands in a sandbox",
+    "격리된 공간에서 명령 실행"
+  ],
+  "see_your_screen": [
+    "see your screen",
+    "화면 보기"
+  ],
   "suspended": [
     "suspended",
     "정지됨"
@@ -51,6 +79,18 @@
     "system",
     "시스템"
   ],
+  "take_connections_there": [
+    "take connections from other computers",
+    "다른 컴퓨터의 연결 받기"
+  ],
+  "talk_to_apps_that_run_there": [
+    "talk to apps that run there",
+    "거기서 실행 중인 앱과 통신"
+  ],
+  "use_the_internet": [
+    "use the internet",
+    "인터넷 접속"
+  ],
   "user": [
     "User",
     "사용자"
@@ -58,5 +98,9 @@
   "what_managed_by_manager": [
     "{what} · managed by {manager}",
     "{what} · 관리자 {manager}"
+  ],
+  "write_to_the_network_as_it": [
+    "write to the network as that computer",
+    "그 컴퓨터 이름으로 네트워크에 쓰기"
   ]
 }

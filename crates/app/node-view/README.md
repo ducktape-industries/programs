@@ -50,9 +50,9 @@ where the vote lets it answer them, and else for the ones named. Change (`src/wh
 and ticks agents one by one, or, with it on, lends every computer of the reader's to somebody else too,
 found by name (`src/ui/lending.rs`): their agents, or a team that manages itself. It says there that they may
 restart a computer's node too (halo's `StartAgain`).
-A program that works for the whole network has no switch here. What an owner decides for the network is
-one thing, whether it may run programs on the computer (`Rules`, below), and which of them run there is the
-network's to say. Those programs are one folded row under the switches, which opens in place: each with its
+A program that works for the whole network has no switch there: which of them run is the network's to say,
+once the owner lets the network run programs on the computer and lets each of them do what it asks for (What
+you allow, below). Those programs are one folded row under the switches, which opens in place: each with its
 name, its sentence and how many computers run it now, and a press opens it in Software, whose page of an app
 says where it runs and runs it on one of the reader's. A program whose code says nothing yet goes by its id,
 and one whose code has no part on a node any more is left out, whatever row halo still keeps for it.
@@ -61,13 +61,17 @@ the switch. A computer tells which grants it takes before it tells why not the o
 in between, as the one of a computer that has just arrived is, says that it has not said why. A press
 reads as pressed until the changed answer is read.
 
-Under those switches stand two of the owner's own, which hold for every program (hosting-view's `Rules`
-and `set_rule`): whether the validators, and whoever they let place a program, place it there too (`Attach`),
-and whether a program may run any command (`ChangeAllowed` of the shell). The second is not only a
-program's switch read again: switching on a program that runs commands allows it, and switching that program
-off leaves it allowed. What stands beside it names the programs that go off with it. This page is the one
-place of these rules, whatever device the reader is at; the app's Settings leads here. Where the computer
-got no account of its own its page says why (`Writes`).
+Under those switches stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
+validators, and whoever they let place a program, place it there too (`Attach`), and then one switch for each
+program with no switch above, which says what it can do there or asks to. No program does anything on a
+computer beside speaking to the network before its owner says yes to that program and each of those powers
+(halo's `AllowProgram`), so this is where that yes is read and taken back. Those with no yes yet are one folded
+row. A program that was let do something and asks for more, as one may after an update, stays on with what it
+has, and one press allows the rest; so does one with a switch of its own. It is asked as soon as the code that runs
+needs more, whether or not the network lets it ask for that yet: that press brings the vote too where it passes with
+the reader's alone, and else the row says what waits for the network (hosting-view, `waits`). The app itself then asks with a card that
+names each power, whoever sent the op. Allowing starts nothing, and what a program can do is said as what it
+could once it runs there. Where the computer got no account of its own its page says why (`Writes`).
 
 Remove takes the computer out of the network whole (halo's `TakeOut`), from any device its owner signs on,
 and its question says what goes with it (`Seat`): the vote of one that votes, and that a copy of the
@@ -75,10 +79,8 @@ network stays on one that keeps it. The only validator has a sentence in the pla
 valset refuses to lose it. A computer that asks is taken (`Claim`) or turned away (`Unlist`). A name is
 whatever a computer calls itself, so its row and its page show its key in the short form its own terminal
 prints, and the page asks to compare the two. The computer the reader is at asks with no key to compare,
-since no terminal stands beside it. Where the vote has something start by itself on a computer a line
-brought, the page of one that asks says so over Make it mine (`Asking::starts`), and Add a computer over
-its line, since pasting is the yes; a computer that asked with no line starts nothing. Both name everyone
-the reader lends their computers to (`LentTo`).
+since no terminal stands beside it. Neither that press nor the line
+starts anything there, and both pages say so: the computer's own page then stands open with its switches.
 
 Add a computer (`src/computers.rs`) makes one line to paste on the other computer. It is an invite this
 device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever

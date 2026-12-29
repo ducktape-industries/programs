@@ -249,6 +249,9 @@ fn chain() -> MockChain {
     chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
     chain.seat_awaiting::<Worker>(WORKER);
     chain.seat_awaiting::<Asker>(ASKER);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     chain.hold(OWNER_KEY.to_vec(), OWNER);
     for node in [NODE, UNPLACED] {
         let register = halo::Op::Register { owner: OWNER };

@@ -568,8 +568,10 @@ enum Existing<'a> {
 
 fn starting(ctx: &QueryCtx, node: &[u8]) -> String {
     let (node, program) = (abi::hex(node), &ctx.env().program);
+    let needs = Model::REQUIRES.halo.map_or(&[][..], |halo| halo.grants);
+    let lets = halo_contract::letting(&node, program, needs);
     format!(
-        r#"its owner places model there with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
+        r#"its owner lets model work there with halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
     )
 }
 

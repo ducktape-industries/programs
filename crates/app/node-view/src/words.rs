@@ -1,9 +1,9 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
-use hosting_view::{Computer, Does};
+use halo_contract::Capability;
+use hosting_view::May;
 use node_wire::traffic::{Peer, PeerPath};
-use program::requires::StatedOnAComputer;
 use view::prelude::*;
 
 use crate::Unheard;
@@ -318,29 +318,29 @@ pub(crate) fn network_places(allowed: bool) -> &'static str {
     }
 }
 
-pub(crate) fn any_command(computer: &Computer) -> String {
-    fn titles<'a>(does: impl Iterator<Item = &'a Does>) -> Vec<String> {
-        let by_command = does.filter(|does| does.by_command);
-        by_command.map(|does| does.title.clone()).collect()
-    }
-    let allowed = computer.rules.any_command;
-    let what = match allowed {
-        true => [titles(computer.on()), computer.others_by_command.clone()].concat(),
-        false => titles(computer.does.iter()),
-    };
-    let is_one = what.len() == 1;
-    let listed = design::listed(&what);
-    let then = match (allowed, is_one) {
-        (true, true) => say!(turned_off_listed_goes_off, listed),
-        (true, false) => say!(turned_off_listed_go_off, listed),
-        (false, true) => say!(listed_needs_it, listed),
-        (false, false) => say!(listed_need_it, listed),
-    };
-    let as_whom = say!(as_person_who_started_ducktape);
-    match what.is_empty() {
-        true => as_whom.to_owned(),
-        false => format!("{as_whom} {then}"),
-    }
+/// What an app has its owner's yes to there: what it can do, and what it could once the network let it ask.
+pub(crate) fn can(may: &[Capability], waits: &[Capability], runs: bool) -> Option<String> {
+    let now = (!may.is_empty()).then(|| match runs {
+        true => say!(it_can, powers = design::powers(may)),
+        false => say!(once_it_runs_here_it, powers = design::powers(may)),
+    });
+    let later = (!waits.is_empty())
+        .then(|| say!(once_network_allows_it_too, powers = design::powers(waits)));
+    let said: Vec<String> = now.into_iter().chain(later).collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+pub(crate) fn lets(app: &May) -> String {
+    let can = can(&app.may, &app.waits, app.runs);
+    can.unwrap_or_else(|| say!(it_asks_to, asks = design::powers(&app.asks)))
+}
+
+pub(crate) fn now_asks(asks: &[Capability]) -> String {
+    say!(it_now_asks_to, asks = design::powers(asks))
+}
+
+pub(crate) fn more_ask(count: usize) -> String {
+    say!(more_apps_ask, count)
 }
 
 pub(crate) fn cannot_write(name: &str, network: &str, why: &str) -> String {
@@ -362,21 +362,6 @@ pub(crate) fn it_came(name: &str, on: usize, works: usize) -> String {
         (_, 0) => say!(name_is_yours_what_it, name),
         _ => say!(name_is_yours_and_what, name),
     }
-}
-
-pub(crate) fn starts(each: &[StatedOnAComputer], lent: &[String]) -> Option<String> {
-    let each = each.iter().map(|starts| {
-        let title = starts.title.trim_end_matches('.');
-        match lent.is_empty() {
-            true => say!(title_is_then_on, title, says = starts.says),
-            false => {
-                let lent = design::listed(lent);
-                say!(title_is_then_on_and_for, title, lent, says = starts.says)
-            }
-        }
-    });
-    let each: Vec<String> = each.collect();
-    (!each.is_empty()).then(|| each.join(" "))
 }
 
 pub(crate) fn for_anyone(network: &str) -> String {

@@ -17,7 +17,7 @@ use abi::role::halo::{QUERY, QueryAsk};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo::{Query as HaloQuery, Reply as HaloReply};
-pub use halo::{Terms, claimed_owner, node_label, signed_by_an_account_or_node};
+pub use halo::{Terms, claimed_owner, letting, node_label, signed_by_an_account_or_node};
 use scheduler_contract::EntryId;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};

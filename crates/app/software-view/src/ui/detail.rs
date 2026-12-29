@@ -49,24 +49,40 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     );
     let waits = waits
         .child(design::quiet(say!(this_does_not_work_until), theme))
+        .children(asks_the_reader(on, app))
         .child(start)
         .children(went(on, &[Busy::Allowing]));
     Some(waits)
 }
 
-/// What the vote has yet to say of an app that works without that word.
+/// That the vote's press asks the reader too, whose own computer runs the app with no yes to that yet.
+fn asks_the_reader(on: On, app: &str) -> Option<Div> {
+    let hosted = on.view.hosted(app);
+    let mut mine = hosted.into_iter().flat_map(|hosted| &hosted.mine);
+    let is_asked = mine.any(|node| node.slot.is_some() && !node.refuses.is_empty());
+    is_asked.then(|| design::quiet(say!(it_runs_on_your_computer_so), on.theme))
+}
+
+/// What the vote has yet to say of an app that works without that word: what it could do on a computer
+/// beside its work, and whether it works for each computer's owner.
 fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let row = on.view.unvoted(app)?;
     if !on.view.is_allowed(app) {
         return None;
     }
+    let is_for_owners = row.undecided.is_some();
+    let for_owners = is_for_owners.then_some(say!(it_works_on_computer_once));
     let undecided = group()
         .child(heading(
             "apps-head-by-itself",
-            say!(on_computers_people_add),
+            say!(on_peoples_computers),
             on,
         ))
-        .child(design::quiet(say!(it_works_on_computer_once), on.theme));
+        .children(for_owners.map(|words| design::quiet(words, on.theme)))
+        .children((row.offers()).map(|words| hosting_view::asked(words, on.ladder)));
+    if let Some(why) = row.unnamed() {
+        return Some(undecided.child(design::quiet(why, on.theme)));
+    }
     let pack = &on.shelf.pack;
     if let Some(vote) = pack.vote_allowing(row) {
         return Some(undecided.child(vote::open(on, say!(in_vote), vote, pack.needed)));
@@ -79,7 +95,8 @@ fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         Software::allow,
         cx,
     );
-    Some(undecided.child(start).children(went(on, &[Busy::Allowing])))
+    let undecided = undecided.children(asks_the_reader(on, app)).child(start);
+    Some(undecided.children(went(on, &[Busy::Allowing])))
 }
 
 fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {

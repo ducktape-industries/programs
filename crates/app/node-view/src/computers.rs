@@ -1,11 +1,11 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
-use hosting_view::{Computer, Computers, Rule, Stands, Whom};
+use halo_contract::Capability;
+use hosting_view::{Computer, Computers, May, Stands, Whom};
 use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
 };
 use meeting_view::{Meeting, Meets};
-use program::requires::StatedOnAComputer;
 use schedule_view::Reader;
 use view::Ended;
 use view::accounts::Found;
@@ -26,6 +26,7 @@ pub(crate) struct Owned {
     pub(crate) came: Option<Vec<u8>>,
     pub(crate) asked: Option<Asked>,
     pub(crate) unfolds_the_others: bool,
+    pub(crate) unfolds_what_asks: bool,
     pub(crate) picking: Option<Picking>,
     pub(crate) people: Found,
     pub(crate) sending: Option<Task<()>>,
@@ -37,7 +38,6 @@ pub(crate) struct Owned {
 pub(crate) struct Read {
     pub(crate) computers: Computers,
     pub(crate) agents: Vec<Named>,
-    pub(crate) starts: Vec<StatedOnAComputer>,
     names: Vec<(Vec<u8>, String)>,
     days: Vec<(Vec<u8>, String)>,
     here: Option<Vec<u8>>,
@@ -68,7 +68,6 @@ pub(crate) enum Line {
         asks: bool,
         line: String,
         notes: Vec<String>,
-        starts: Vec<StatedOnAComputer>,
         before: Option<Vec<Vec<u8>>>,
     },
     Refused {
@@ -104,8 +103,10 @@ pub(crate) enum Seat {
 pub(crate) enum Switch {
     /// One thing the computer may do.
     Program(String),
-    /// What the reader allows there, whatever program asks.
-    Rule(Rule),
+    /// Whether the network may run programs there too.
+    NetworkPlaces,
+    /// What a program with no switch of its own is let do there.
+    Lets(String),
 }
 
 /// A switch as it was pressed: it reads so until what the press changed is read.
@@ -125,8 +126,8 @@ pub(crate) struct Refused {
 }
 
 impl Refused {
-    pub(crate) fn is_of_a_rule(&self) -> bool {
-        matches!(self.switch, Some(Switch::Rule(_)))
+    pub(crate) fn is_of_what_is_allowed(&self) -> bool {
+        matches!(self.switch, Some(Switch::NetworkPlaces | Switch::Lets(_)))
     }
 }
 
@@ -159,6 +160,7 @@ impl Owned {
         self.leaves_the_question();
         self.came = None;
         self.unfolds_the_others = false;
+        self.unfolds_what_asks = false;
     }
 }
 
@@ -240,9 +242,6 @@ async fn read(host: Host, account: u64) -> Result<Read, Error> {
     let asking = read.computers.asking.iter();
     let called = asking.filter_map(|asking| Some((asking.key.clone(), asking.name.clone()?)));
     read.names.extend(called);
-    if !read.computers.asking.is_empty() {
-        read.starts = hosting_view::starts(&host).await?;
-    }
     let door = hosting_view::door(host.clone(), HaloAt::Computer).await;
     read.here = door.ok().and_then(|door| door.halo().map(<[u8]>::to_vec));
     if let Ok(clock) = BlockClock::read(&host).await {
@@ -303,17 +302,13 @@ async fn invite(host: &Host) -> Result<Invite, String> {
 struct Made {
     invite: Invite,
     notes: Vec<String>,
-    starts: Vec<StatedOnAComputer>,
 }
 
 async fn line(host: Host, full: bool) -> Result<Made, String> {
-    let starts = hosting_view::starts(&host).await;
-    let starts = starts.map_err(|refused| design::sentence(&refused))?;
     if !full {
         return Ok(Made {
             invite: invite(&host).await?,
             notes: Vec::new(),
-            starts,
         });
     }
     let node = host.ask::<InviteCreate>(CreateInvite {
@@ -323,11 +318,7 @@ async fn line(host: Host, full: bool) -> Result<Made, String> {
     let notes = node.notes.iter().map(design::sentence).collect();
     let mut invite = invite(&host).await?;
     invite.line = format!("{} '{}'", invite.line, node.invite);
-    Ok(Made {
-        invite,
-        notes,
-        starts,
-    })
+    Ok(Made { invite, notes })
 }
 
 impl Meets for Nodes {
@@ -427,16 +418,11 @@ impl Nodes {
         let made = cx.hear(line(cx.host(), full), move |view, made, cx| {
             let before = view.owned().map(Read::keys);
             view.owned.line = match made {
-                Ok(Made {
-                    invite,
-                    notes,
-                    starts,
-                }) => Line::Made {
+                Ok(Made { invite, notes }) => Line::Made {
                     full,
                     asks: invite.asks,
                     line: invite.line,
                     notes,
-                    starts,
                     before,
                 },
                 Err(why) => Line::Refused { full, why },
@@ -502,21 +488,48 @@ impl Nodes {
             }
             Stands::Off => {
                 let agents = read.agents.iter().map(|agent| agent.account).collect();
-                let owner = self.reader().account.unwrap_or_default();
-                let on = hosting_view::switch_on(host, owner, key.clone(), does, agents);
+                let on = hosting_view::switch_on(host, self.reader(), key.clone(), does, agents);
                 self.sends(key, Some((switch, true)), on, cx);
             }
         }
     }
 
-    pub(crate) fn rules(&mut self, key: Vec<u8>, rule: Rule, cx: &mut Context<Self>) {
+    pub(crate) fn let_network_place(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let computer = self.owned().and_then(|read| read.computers.of(&key));
         let Some(computer) = computer else {
             return;
         };
-        let allowed = !computer.rules.allows(rule);
-        let sets = hosting_view::set_rule(cx.host(), key.clone(), rule, allowed);
-        self.sends(key, Some((Switch::Rule(rule), allowed)), sets, cx);
+        let may = !computer.network_places;
+        let sets = hosting_view::let_network_place(cx.host(), key.clone(), may);
+        self.sends(key, Some((Switch::NetworkPlaces, may)), sets, cx);
+    }
+
+    pub(crate) fn lets_or_takes_back(&mut self, key: Vec<u8>, app: May, cx: &mut Context<Self>) {
+        let switch = Switch::Lets(app.program.clone());
+        match app.is_let() {
+            true => {
+                let said = [app.may, app.waits].concat();
+                let back = hosting_view::takes_back(cx.host(), key.clone(), app.program, said);
+                self.sends(key, Some((switch, false)), back, cx);
+            }
+            false => self.lets(key, switch, app.asks, cx),
+        }
+    }
+
+    /// The reader lets the program behind `switch` do what it asks for on that computer.
+    pub(crate) fn lets(
+        &mut self,
+        key: Vec<u8>,
+        switch: Switch,
+        asks: Vec<Capability>,
+        cx: &mut Context<Self>,
+    ) {
+        let (Switch::Program(program) | Switch::Lets(program)) = &switch else {
+            return;
+        };
+        let (host, reader) = (cx.host(), self.reader());
+        let lets = hosting_view::lets(host, reader, key.clone(), program.clone(), asks);
+        self.sends(key, Some((switch, true)), lets, cx);
     }
 
     pub(crate) fn account_name(&self, account: u64) -> String {
@@ -539,6 +552,11 @@ impl Nodes {
 
     pub(crate) fn fold_the_others(&mut self, cx: &mut Context<Self>) {
         self.owned.unfolds_the_others = !self.owned.unfolds_the_others;
+        cx.notify();
+    }
+
+    pub(crate) fn fold_what_asks(&mut self, cx: &mut Context<Self>) {
+        self.owned.unfolds_what_asks = !self.owned.unfolds_what_asks;
         cx.notify();
     }
 

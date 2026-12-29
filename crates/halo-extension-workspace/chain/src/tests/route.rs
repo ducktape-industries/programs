@@ -73,6 +73,9 @@ pub(super) fn world() -> World {
     chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
     chain.seat_awaiting::<Workspace>(PROGRAM);
     chain.seat_awaiting::<Harness>(HARNESS);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let owner = user(&chain, OWNER_KEY, "Owner");
     user(&chain, OTHER_KEY, "Other");
     for program in [HARNESS, "valset"] {
@@ -101,6 +104,14 @@ pub(super) fn world() -> World {
     };
     by_the_vote(&chain, &optional);
     for node in [NODE_A, NODE_B] {
+        let lets = halo::Op::AllowProgram {
+            node: node.to_vec(),
+            program: PROGRAM.into(),
+            add: vec![halo::Capability::Shell, halo::Capability::Screen],
+            remove: Vec::new(),
+        };
+        let its_owner = Origin::Signed(OWNER_KEY.to_vec());
+        chain.submit(its_owner, halo::PROGRAM, &lets).unwrap();
         let place = halo::Op::PlaceOn {
             node: node.to_vec(),
             program: PROGRAM.into(),

@@ -885,6 +885,13 @@ pub(super) fn workspaced(mut world: World) -> World {
     chain.submit(signed(ADA), halo::PROGRAM, &allow).unwrap();
     described(chain, &WORKSPACE_NODE, screened.clone());
     crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
+    let lets = halo::Op::AllowProgram {
+        node: WORKSPACE_NODE.to_vec(),
+        program: workspace::PROGRAM.into(),
+        add: screened.clone(),
+        remove: Vec::new(),
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &lets).unwrap();
     granted_and_named(chain, screened);
     for (name, text) in workspace_tools() {
         commit(chain, ADA, &format!("/home/Scout/tools/{name}.toml"), &text);

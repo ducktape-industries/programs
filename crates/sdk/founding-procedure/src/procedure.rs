@@ -1,5 +1,6 @@
 //! The pack declares the two stages it shows, each with the things it makes listed before any is made.
 
+mod allows;
 mod call;
 mod catalog;
 mod folder;
@@ -23,6 +24,8 @@ use programs_contract::Entry;
 
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
+use allows::Answered;
+use folder::{WORKSPACE, Works};
 use pack::Recommended;
 
 const CHAT: &str = chat_contract::PROGRAM;
@@ -190,6 +193,29 @@ impl Runs {
     fn takes_updates(&self) -> bool {
         self.crosspond & self.egress.is_some() & self.releases
     }
+
+    /// The programs of the network that run code on the founder's computer for all of it.
+    fn on_the_node(&self) -> Vec<&'static str> {
+        let runs = [
+            (self.model, MODEL),
+            (self.egress.is_some(), EGRESS),
+            (self.secrets, SECRETS),
+            (self.crosspond, CROSSPOND),
+        ];
+        let runs = runs.into_iter().filter(|(runs, _)| *runs);
+        runs.map(|(_, program)| program).collect()
+    }
+
+    fn let_in(self, answered: &Answered) -> Self {
+        let runs = |program: &str| !answered.keeps_off(program);
+        Self {
+            model: self.model && runs(MODEL),
+            crosspond: self.crosspond && runs(CROSSPOND),
+            secrets: self.secrets && runs(SECRETS),
+            egress: self.egress.filter(|_| runs(EGRESS)),
+            ..self
+        }
+    }
 }
 
 async fn entry(port: &impl Port, program: &str) -> Result<Option<Entry>, Refused> {
@@ -247,14 +273,42 @@ pub(crate) async fn founding(
         say!(account_cannot_vote_yet),
     );
     let voter = stages.run(MADE, giving, voter).await?;
+    let answered_before = voter.is_none();
     let checking = doing(
         say!(checking_what_the_network_runs),
         say!(what_the_network_runs_is_not_known),
     );
     let runs = stages.run(MADE, checking, runs(port)).await?;
+    let claiming = network::claim(port, &genesis.halo);
+    let taking = doing(
+        say!(making_the_computer_yours),
+        say!(computer_not_yours_yet),
+    );
+    stages.run(MADE, taking, claiming).await?;
+    let works = match runs.team {
+        true => {
+            let works = folder::works(port, &genesis.halo);
+            let placing = doing(say!(finding_agents_a_place), say!(agents_have_no_place_yet));
+            stages.run(MADE, placing, works).await?
+        }
+        false => Works::Nowhere,
+    };
+    let mut asks = runs.on_the_node();
+    if works == Works::Here {
+        asks.insert(asks.len().min(1), WORKSPACE);
+    }
+    let asked = allows::ask(port, &genesis.halo, &asks, answered_before);
+    let asking = doing(say!(asking_what_apps_may_do), say!(no_app_may_run_yet));
+    let answered = stages.run(MADE, asking, asked).await?;
+    let runs = runs.let_in(&answered);
+    let works = match works {
+        Works::Here if answered.keeps_off(WORKSPACE) => Works::Later,
+        works => works,
+    };
     let recommended = recommended.filter(|_| runs.takes_updates());
     stages.says_whose_updates_come(recommended);
-    let started = network::start(port, &genesis.halo, number, voter, &runs, recommended);
+    let let_in = (&runs, &answered);
+    let started = network::start(port, &genesis.halo, number, voter, let_in, recommended);
     let starting = doing(
         say!(starting_what_the_network_runs_on),
         say!(network_not_running_yet),
@@ -268,16 +322,16 @@ pub(crate) async fn founding(
         }
         return Ok(());
     }
-    let works = folder::works(port, &genesis.halo);
-    let placing = doing(say!(finding_agents_a_place), say!(agents_have_no_place_yet));
-    let works = stages.run(MADE, placing, works).await?;
-    let selected = models::team_model(port, &genesis.halo, number, works, &action);
-    let works_here = works == folder::Works::Here;
-    let checking = doing(say!(checking_the_model_account), say!(team_has_no_ai_yet));
-    let model = stages
-        .run(MADE, checking, selected)
-        .await
-        .map_err(Stop::Recover)?;
+    let works_here = works == Works::Here;
+    let model = match runs.model {
+        true => {
+            let selected = models::team_model(port, &genesis.halo, number, works, &action);
+            let checking = doing(say!(checking_the_model_account), say!(team_has_no_ai_yet));
+            let selected = stages.run(MADE, checking, selected).await;
+            selected.map_err(Stop::Recover)?
+        }
+        false => None,
+    };
     if works_here {
         let letting_in = doing(
             say!(letting_agents_work_on_this_node),

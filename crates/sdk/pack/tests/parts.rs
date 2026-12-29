@@ -364,7 +364,7 @@ fn an_offer_packed_elsewhere_is_left_out_with_no_packed_folder_and_refused_with_
 }
 
 #[test]
-fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
+fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
     let lanes = || Genesis {
         lanes: Vec::new(),
         grants: Vec::new(),
@@ -384,7 +384,12 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         halo: Some(StatedHalo {
             grants: vec![Capability::Submit],
             targets: vec!["blobs".into()],
-            optional: vec![Capability::Screen],
+            optional: vec![
+                Capability::Http,
+                Capability::Shell,
+                Capability::Screen,
+                Capability::Loopback,
+            ],
         }),
         fills: vec!["bells".into()],
         on_a_computer: on_a_computer(false),
@@ -400,11 +405,13 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         ..Stated::default()
     };
     let stated = [
-        ("bells/bell".to_owned(), bell),
+        ("bells/bell".to_owned(), bell.clone()),
         ("bells/chime".to_owned(), chime),
+        ("bells/offered".to_owned(), bell),
         ("bells/tower".to_owned(), Stated::default()),
     ];
-    let granted = pack::granted(lanes(), &stated).unwrap();
+    let founds = |id: &str| id != "bells/offered";
+    let granted = pack::granted(lanes(), &stated, founds).unwrap();
     let row = Grants {
         grants: vec![Capability::Submit],
         targets: vec!["blobs".into()],
@@ -418,18 +425,20 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         [
             ("bells/bell".to_owned(), row),
             ("bells/chime".to_owned(), bare)
-        ]
+        ],
+        "a program the network is only offered may ask for nothing until a vote adds it"
     );
     assert_eq!(
         granted.for_owners,
-        [("bells/chime".to_owned(), true)],
-        "what works for an owner's own agents starts with their computer, what works for everyone does not"
+        [("bells/chime".to_owned(), false)],
+        "what has a switch works for all of an owner's agents once they switch it on"
     );
     assert_eq!(
         granted.optional,
-        [("bells/bell".to_owned(), vec![Capability::Screen])]
+        [("bells/bell".to_owned(), vec![Capability::Http])],
+        "beside what it needs no program may ask for a shell, the screen, the pointer or the servers inside a computer"
     );
-    let refused = pack::granted(granted, &stated).unwrap_err();
+    let refused = pack::granted(granted, &stated, founds).unwrap_err();
     assert!(refused.to_string().contains("name grants"), "{refused}");
 }
 

@@ -1,6 +1,6 @@
 //! After genesis, on the network: the founder's account, the validator vote its node holds for it,
-//! the web app the network serves, and the halo programs placed on the node, which the founder lets
-//! the network place on and allows the grants they need.
+//! the web app the network serves, and the halo programs placed on the node, which the founder claims,
+//! says what each may do on and lets the network place on.
 
 use abi::founding::Blob;
 use crosspond_contract as crosspond;
@@ -8,9 +8,10 @@ use halo_contract as halo;
 use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
+use super::allows::Answered;
 use super::call::{self, Batch};
 use super::pack::Recommended;
-use super::{Runs, SECRETS, catalog, owners, updates};
+use super::{Runs, catalog, owners, updates};
 use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
@@ -103,28 +104,31 @@ async fn agent(port: &impl Port, manager: u64, name: &str) -> Result<u64, Refuse
     }
 }
 
+/// The founder makes the node's computer theirs, from which on it tells what it can do.
+pub async fn claim(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
+    if hosting(port, node).await?.node.owner.is_none() {
+        let claim = halo::Op::Claim {
+            node: node.to_vec(),
+        };
+        call::send(port, HALO, &claim).await?;
+    }
+    writes(port, node).await
+}
+
 pub async fn start(
     port: &impl Port,
     node: &[u8],
     founder: u64,
     voter: Option<identity::Op>,
-    runs: &Runs,
+    (runs, answered): (&Runs, &Answered),
     recommended: Option<Recommended>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
     if let Some(key) = voter {
         batch.add(IDENTITY, &key);
     }
-    let hosted: Vec<&str> = [
-        (runs.model, model_contract::PROGRAM),
-        (runs.crosspond, crosspond::PROGRAM),
-        (runs.secrets, SECRETS),
-        (runs.egress.is_some(), egress_contract::PROGRAM),
-    ]
-    .into_iter()
-    .filter_map(|(runs, program)| runs.then_some(program))
-    .collect();
-    let mut votes = place(port, node, &hosted, &mut batch).await?;
+    answered.say(&mut batch);
+    let mut votes = place(port, node, &runs.on_the_node(), &mut batch).await?;
     votes.extend(serve(port, &mut batch).await?);
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
@@ -139,7 +143,6 @@ pub async fn start(
         catalog::connect(port, node, code, &mut batch).await?;
     }
     let outputs = batch.send(port).await?;
-    writes(port, node).await?;
     passed(port, &outputs, votes).await
 }
 
@@ -262,20 +265,9 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
     Ok(Some(vote))
 }
 
-pub async fn claimed(
-    port: &impl Port,
-    node: &[u8],
-    batch: &mut Batch,
-) -> Result<halo::Hosting, Refused> {
+async fn hosting(port: &impl Port, node: &[u8]) -> Result<halo::Hosting, Refused> {
     let listed = || halo::ask::Hosting { key: node.to_vec() };
-    let hosting = call::awaited(port, HALO, listed).await?;
-    if hosting.node.owner.is_none() {
-        let claim = halo::Op::Claim {
-            node: node.to_vec(),
-        };
-        batch.add(HALO, &claim);
-    }
-    Ok(hosting)
+    call::awaited(port, HALO, listed).await
 }
 
 async fn place(
@@ -291,29 +283,7 @@ async fn place(
     if unplaced.is_empty() {
         return Ok(Vec::new());
     }
-    let hosting = claimed(port, node, batch).await?;
-    let mut add = Vec::new();
-    for program in &unplaced {
-        let row = halo::ask::Grants {
-            program: (*program).to_owned(),
-        };
-        let needs = call::asked(port, HALO, row).await?.unwrap_or_default();
-        for grant in needs.grants {
-            let is_allowed = hosting.allowed.contains(&grant) || add.contains(&grant);
-            if !is_allowed {
-                add.push(grant);
-            }
-        }
-    }
-    if !add.is_empty() {
-        let allow = halo::Op::ChangeAllowed {
-            node: node.to_vec(),
-            add,
-            remove: Vec::new(),
-        };
-        batch.add(HALO, &allow);
-    }
-    if !hosting.chain_places {
+    if !hosting(port, node).await?.chain_places {
         let attach = halo::Op::Attach {
             node: node.to_vec(),
             attached: true,

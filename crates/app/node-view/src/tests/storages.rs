@@ -273,6 +273,12 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 allowed: vec![Grant::Submit],
                 takes: vec![Grant::Submit],
             })),
+            Query::Machine { .. } => Reply::Machine(Some(vec![Grant::Submit])),
+            Query::May { .. } => Reply::May {
+                height: 10,
+                programs: Vec::new(),
+                next: None,
+            },
             Query::Writes { .. } => Reply::Writes(Some(halo::Writes {
                 account: Some(1),
                 why: None,

@@ -19,7 +19,7 @@ pub struct Shown<'a> {
 }
 
 fn if_allowed(grant: Capability) -> String {
-    say!(grant_only_where_its_owner, grant = asks_to(grant))
+    say!(grant_it_runs_without, grant = asks_to(grant))
 }
 
 fn beyond<T: PartialEq>(held: &[T], whole: Vec<T>) -> impl Iterator<Item = T> {
@@ -36,6 +36,11 @@ impl Row {
         unnamed(&grants, &optional).then_some(say!(it_asks_for_something_this))
     }
 
+    /// What its code could do beside its work, which it does without that too.
+    pub fn offers(&self) -> impl Iterator<Item = String> {
+        beyond(&self.optional, self.completed().optional).map(if_allowed)
+    }
+
     pub fn asks(&self) -> Vec<String> {
         let kept = self.kept.clone().unwrap_or_default();
         let whole = self.completed();
@@ -43,8 +48,7 @@ impl Row {
         let grants = beyond(&kept.grants, rows.grants).map(|grant| asks_to(grant).to_owned());
         let targets = beyond(&kept.targets, rows.targets)
             .map(|target| say!(write_to_target_signed_as, target));
-        let optional = beyond(&self.optional, whole.optional).map(if_allowed);
-        let asks: Vec<String> = grants.chain(targets).chain(optional).collect();
+        let asks: Vec<String> = grants.chain(targets).chain(self.offers()).collect();
         let asks = match asks.is_empty() && !self.lacks.is_empty() {
             true => vec![say!(run_there).to_owned()],
             false => asks,
@@ -183,10 +187,8 @@ pub fn section<V: 'static>(
 }
 
 fn opens(node: &Mine) -> Option<String> {
-    let refused = node.refuses.iter();
-    let refused = refused.map(|grant| asks_to(*grant).to_lowercase());
-    let refused = refused.collect::<Vec<_>>().join(", ");
-    (!refused.is_empty()).then(|| say!(your_node_does_not_allow, refused))
+    let asks = design::powers(&node.refuses);
+    (!asks.is_empty()).then(|| say!(running_it_there_asks_you, asks))
 }
 
 fn barred(node: &Mine) -> String {

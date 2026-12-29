@@ -1,12 +1,12 @@
 //! What a computer does for its owner: a program the vote has work for owners, once it is switched on
 //! there, answers the owner, every agent of theirs, also one made later, and whoever they lend their
-//! computers to. That it starts by itself on one a line brought is `accounts`'.
+//! computers to. That it starts nowhere by itself, on one a line brought either, is `accounts`'.
 
 use ::program::{Error, MockChain, code};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Standing};
 
-use super::slots::{OPERATOR, OPERATOR_KEY, OUTSIDER, granting, placed, rule, terms};
+use super::slots::{OPERATOR, OPERATOR_KEY, OUTSIDER, granting, lets, placed, rule, terms};
 use super::{PLACER, STRANGER, as_key, enacted, key, owned_by};
 use crate::{Capability, Does, Grants, Op, PROGRAM, PlacementId, Query, Reply, Terms, node_label};
 
@@ -15,6 +15,7 @@ const SCOUT: u64 = 80;
 const PUP: u64 = 81;
 const CHIEF: u64 = 82;
 const HELPER: u64 = 83;
+const COMMANDS: [Capability; 2] = [Capability::Workdir, Capability::Shell];
 
 pub(super) fn agent(chain: &MockChain, number: u64, manager: u64) {
     agent_that(chain, number, manager, Standing::Active);
@@ -52,7 +53,7 @@ fn works_for_owners(chain: &MockChain, program: &str, starts: Option<bool>) {
     enacted(chain, &vote).unwrap();
 }
 
-fn does(chain: &MockChain, program: &str) -> Does {
+pub(super) fn does(chain: &MockChain, program: &str) -> Does {
     let asked = Query::Does {
         node: key(NODE),
         after: None,
@@ -97,6 +98,7 @@ fn place_for(program: &str, callers: Option<Vec<u64>>) -> Op {
 
 fn works_for_its_owner(chain: &MockChain) {
     owned_by(chain, NODE, OPERATOR);
+    lets(chain, OPERATOR_KEY, NODE, "workspace", &COMMANDS).unwrap();
     sent(chain, OPERATOR_KEY, &place_for("workspace", None)).unwrap();
 }
 
@@ -113,7 +115,9 @@ fn a_computer_works_for_its_owners_agents_whenever_they_were_made() {
     agent(&chain, SCOUT, OPERATOR);
     works_for_its_owner(&chain);
     let works = does(&chain, "workspace");
-    assert_eq!(works.kept_back, [], "the grants it needs came with it");
+    let beside = vec![Capability::Screen];
+    assert_eq!((works.kept_back, works.asks.0), (Vec::new(), beside));
+    assert_eq!(works.may.0, COMMANDS);
     let stands = works.stands.expect("its owner switched it on");
     assert!(stands.for_its_owner);
     assert_eq!(stands.callers, Some(Vec::new()));
@@ -138,16 +142,21 @@ fn a_computer_works_for_its_owners_agents_whenever_they_were_made() {
 }
 
 #[test]
-fn a_program_the_vote_only_lets_work_for_owners_starts_when_the_owner_says_so() {
+fn a_program_the_vote_lets_work_for_owners_starts_when_the_owner_says_so() {
     let chain = founded();
-    works_for_owners(&chain, "workspace", Some(false));
     owned_by(&chain, NODE, OPERATOR);
     let waits = does(&chain, "workspace");
     assert_eq!((waits.for_owners, waits.stands), (true, None));
-    assert_eq!(waits.kept_back, [Capability::Shell]);
+    assert_eq!(
+        (waits.kept_back, waits.may.0),
+        (COMMANDS.to_vec(), Vec::new())
+    );
     let on = place_for("workspace", None);
     let strange = sent(&chain, OUTSIDER, &on).unwrap_err();
     assert_eq!(strange.code, code::UNAUTHORIZED);
+    let nobody_said = sent(&chain, OPERATOR_KEY, &on).unwrap_err();
+    assert_eq!(nobody_said.code, code::WRONG_STATE);
+    lets(&chain, OPERATOR_KEY, NODE, "workspace", &COMMANDS).unwrap();
     sent(&chain, OPERATOR_KEY, &on).unwrap();
     assert!(takes(&chain, slot(&chain, "workspace"), OPERATOR));
     works_for_owners(&chain, "workspace", None);
@@ -257,7 +266,8 @@ fn a_computer_that_only_asked_runs_nothing_as_it_is_claimed_and_none_owned_befor
         (true, None),
         "no line told anybody what would run there"
     );
-    assert_eq!(waits.kept_back, [Capability::Shell]);
+    let and_beside = [&COMMANDS[..], &[Capability::Screen]].concat();
+    assert_eq!(waits.asks.0, and_beside);
     works_for_owners(&chain, "compute", Some(true));
     assert_eq!(does(&chain, "compute").stands, None);
     let egress = does(&chain, "egress");

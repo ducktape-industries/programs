@@ -6,12 +6,13 @@ extern crate view as _;
 
 use futures::future::{join_all, try_join_all};
 use halo_contract::{
-    Capability, Contract as Halo, Grants, PlacementId, lacking, unheld, unsaid_of_owners,
+    Capability, Contract as Halo, Grants, PlacementId, lacking, over_a_computer, unsaid_of_owners,
 };
 use program::requires::{self, Stated};
 use schedule_view::{Reader, Waits, known};
-use valset_contract::Motion;
-use view::methods::{BlobSection, SectionAsk, Submit};
+use valset_contract::{Motion, Op as ValsetOp};
+use view::bulk;
+use view::methods::{BlobSection, BulkStep, Bulked, SectionAsk, Submit, Submitted};
 use view::prelude::*;
 use vote_view::{RoleVote, Undone, reads};
 
@@ -23,8 +24,8 @@ mod tests;
 mod ui;
 
 pub use computer::{
-    Able, Answers, AtWork, Computer, Computers, Does, Rule, Rules, Stands, Whom, answer, computers,
-    set_rule, starts, switch_off, switch_on, take, take_out, turn_away,
+    Able, Answers, AtWork, Computer, Computers, Does, May, Stands, Whom, answer, computers,
+    let_network_place, lets, switch_off, switch_on, take, take_out, takes_back, turn_away,
 };
 pub use door::{Door, door};
 pub use standing::Standing;
@@ -34,7 +35,7 @@ pub use ui::{Shown, asked, section, short};
 pub struct Hosted {
     pub asks: Vec<Capability>,
     pub optional: Vec<Capability>,
-    /// Whether the vote has yet to say if it starts by itself on the computers people add.
+    /// Whether the vote has yet to say if it works for each computer's owner and all their agents.
     pub undecided: bool,
     pub allowed: bool,
     pub runs_on: Vec<Vec<u8>>,
@@ -48,7 +49,7 @@ pub struct Mine {
     pub slot: Option<PlacementId>,
     pub answers: Option<Answers>,
     pub by_vote: bool,
-    pub allowed: Vec<Capability>,
+    /// What its owner has not said yes to, which running the app there asks them.
     pub refuses: Vec<Capability>,
     pub computer_lacks: Vec<Capability>,
     /// Why the computer cannot do what it lacks, as it told; none where its own settings leave it out.
@@ -74,7 +75,7 @@ impl Press {
 pub struct Row {
     pub kept: Option<Grants>,
     pub optional: Vec<Capability>,
-    /// What its code does not do its work without.
+    /// What its code states and the vote has yet to let it have, some of which it works without.
     pub lacks: Vec<halo_contract::Op>,
     /// What the vote has not said of it on the computers people add: it works without that word.
     pub undecided: Option<halo_contract::Op>,
@@ -84,6 +85,18 @@ impl Row {
     pub fn holds(&self, grant: Capability) -> bool {
         let kept = self.kept.iter().flat_map(|row| &row.grants);
         kept.chain(&self.optional).any(|held| *held == grant)
+    }
+
+    /// Whether it lacks what its code does not do its work without.
+    pub fn lacks_a_need(&self) -> bool {
+        use halo_contract::Op;
+        let is_needed = |op: &Op| matches!(op, Op::ChangeGrants { .. } | Op::Grants { .. });
+        self.lacks.iter().any(is_needed)
+    }
+
+    /// Whether what it lacks stays out of the vote that brings its code (`halo_contract::waits_for_owners`).
+    pub fn waits_for_owners(&self) -> bool {
+        halo_contract::waits_for_owners(self.kept.as_ref(), &self.lacks)
     }
 
     pub fn votes(&self) -> Vec<halo_contract::Op> {
@@ -160,7 +173,10 @@ pub async fn read(
     };
     let mine = async {
         match reader.account {
-            Some(account) => mine(&host, &reader, account, &program, &asks).await,
+            Some(account) => {
+                let may_ask = (asks.as_slice(), whole.optional.as_slice());
+                mine(&host, &reader, account, &program, may_ask).await
+            }
             None => Ok(Vec::new()),
         }
     };
@@ -181,7 +197,7 @@ async fn mine(
     reader: &Reader,
     account: u64,
     program: &str,
-    asks: &[Capability],
+    (asks, optional): (&[Capability], &[Capability]),
 ) -> Result<Vec<Mine>, Error> {
     let owned = halo_contract::ask::NodesOf {
         owner: account,
@@ -202,20 +218,30 @@ async fn mine(
             program: program.to_owned(),
             node: node.key.clone(),
         });
+        let machine = host.query(halo_contract::ask::Machine {
+            key: node.key.clone(),
+        });
         let Some(hosting) = hosting.await? else {
             return Ok(None);
         };
-        let slot = slot.await?.map(|slot| slot.id);
+        let accepts = machine.await?.unwrap_or_default();
+        let may = may(host, &node.key, program).await?;
+        let slot = slot.await?;
+        let by_vote = passes && hosting.chain_places;
+        let its_owner_places_it = match &slot {
+            Some(slot) => slot.by == account,
+            None => !by_vote,
+        };
+        let optional = may_ask(optional, its_owner_places_it);
+        let slot = slot.map(|slot| slot.id);
         let rows = match slot {
             Some(_) => computer::does_on(host, &node.key).await?,
             None => Vec::new(),
         };
         let stands = rows.into_iter().find(|row| row.program == program);
         let stands = stands.and_then(|row| row.stands);
-        let lacks = |grant: &&Capability| !hosting.takes.contains(grant);
-        let computer_lacks: Vec<Capability> = (asks.iter().filter(lacks).copied())
-            .filter(|grant| hosting.allowed.contains(grant))
-            .collect();
+        let computer_lacks = asks.iter().filter(|grant| !accepts.contains(grant));
+        let computer_lacks: Vec<Capability> = computer_lacks.copied().collect();
         let cannot = match computer_lacks.is_empty() {
             true => Vec::new(),
             false => cannot(host, &node.key, &computer_lacks).await?,
@@ -223,15 +249,68 @@ async fn mine(
         Ok::<_, Error>(Some(Mine {
             slot,
             answers: stands.map(|stands| Answers::of(&stands, account)),
-            by_vote: passes && hosting.chain_places,
-            refuses: asks.iter().filter(lacks).copied().collect(),
+            by_vote,
+            refuses: unsaid(asks, &optional, may.as_deref(), &hosting.allowed),
             computer_lacks,
             cannot,
-            allowed: hosting.allowed,
             key: node.key,
         }))
     });
     Ok(try_join_all(mine).await?.into_iter().flatten().collect())
+}
+
+/// What the node's owner lets `program` do there. None from a halo that keeps one list for every
+/// program, before it kept a yes for each.
+async fn may(host: &Host, node: &[u8], program: &str) -> Result<Option<Vec<Capability>>, Error> {
+    let mut after = None;
+    loop {
+        let asked = halo_contract::ask::May {
+            node: node.to_vec(),
+            after,
+            limit: None,
+        };
+        let Some((_, said, next)) = known(host.query(asked).await)? else {
+            return Ok(None);
+        };
+        let mut said = said.into_iter();
+        if let Some(said) = said.find(|said| said.program == program) {
+            return Ok(Some(said.may));
+        }
+        after = next;
+        if after.is_none() {
+            return Ok(Some(Vec::new()));
+        }
+    }
+}
+
+/// What an app asks an owner for beside what it needs: what nobody but them gives it has only where they
+/// place it, so a yes to that beside the vote's placement would stop the vote.
+fn may_ask(optional: &[Capability], its_owner_places_it: bool) -> Vec<Capability> {
+    (optional.iter().copied())
+        .filter(|grant| its_owner_places_it || !grant.is_its_owners_alone())
+        .collect()
+}
+
+fn unsaid(
+    asks: &[Capability],
+    optional: &[Capability],
+    may: Option<&[Capability]>,
+    allowed: &[Capability],
+) -> Vec<Capability> {
+    let Some(may) = may else {
+        let barred = asks.iter().filter(|grant| !allowed.contains(grant));
+        return barred.copied().collect();
+    };
+    let is_said = |grant: &Capability| match over_a_computer(*grant) {
+        true => may.contains(grant),
+        false => allowed.contains(grant),
+    };
+    let mut unsaid = Vec::new();
+    for grant in asks.iter().chain(optional) {
+        let is_new = !is_said(grant) && !unsaid.contains(grant);
+        unsaid.extend(is_new.then_some(*grant));
+    }
+    unsaid
 }
 
 async fn cannot(host: &Host, key: &[u8], lacks: &[Capability]) -> Result<Vec<String>, Error> {
@@ -353,52 +432,83 @@ pub async fn allow(
 }
 
 pub async fn send(host: Host, program: String, press: Press) -> Result<Option<String>, Error> {
-    Ok(match press {
-        Press::Stop(id) => design::failure(
-            &host
-                .ask::<Submit<Halo>>(halo_contract::Op::Unplace { id })
-                .await,
-        ),
-        Press::Run(node) => {
-            let opened = reopened(&host, &node.key, &node.allowed, &node.refuses);
-            if let Some(problem) = opened.await {
-                return Ok(Some(problem));
-            }
-            let place = halo_contract::Op::PlaceOn {
-                node: node.key,
-                program,
-                folder: None,
-            };
-            match node.by_vote {
-                true => {
-                    stopped(vote(&host, &place, &Waits::default()).await).map(|undone| undone.why)
-                }
-                false => design::failure(&host.ask::<Submit<Halo>>(place).await),
-            }
+    let node = match press {
+        Press::Run(node) => node,
+        Press::Stop(id) => {
+            let stop = halo_contract::Op::Unplace { id };
+            return Ok(design::failure(&host.ask::<Submit<Halo>>(stop).await));
         }
+    };
+    let place = halo_contract::Op::PlaceOn {
+        node: node.key.clone(),
+        program: program.clone(),
+        folder: None,
+    };
+    let vote = node.by_vote.then(|| ValsetOp::Vote(motion(&place)));
+    let runs = match &vote {
+        Some(vote) => step(valset_contract::PROGRAM, abi::encode(vote)),
+        None => step(halo_contract::PROGRAM, abi::encode(&place)),
+    };
+    let sent = with_yes(&host, &node.key, &program, &node.refuses, vec![runs]).await;
+    Ok(match vote {
+        Some(vote) => {
+            stopped(vote_view::submitted(&host, vote, sent).await).map(|undone| undone.why)
+        }
+        None => design::failure(&sent),
     })
 }
 
-async fn reopened(
+fn step(target: &str, body: Vec<u8>) -> BulkStep {
+    BulkStep {
+        target: target.to_owned(),
+        body,
+        fills: Vec::new(),
+    }
+}
+
+/// The owner's yes to what `program` does on that node, where that is unsaid, and in one act with it what
+/// waits on that yes: the app asks for all of it with one card, and none stands without the others.
+pub(crate) async fn with_yes(
     host: &Host,
     node: &[u8],
-    allowed: &[Capability],
-    refuses: &[Capability],
-) -> Option<String> {
-    if refuses.is_empty() {
+    program: &str,
+    unsaid: &[Capability],
+    then: Vec<BulkStep>,
+) -> Result<Submitted, Error> {
+    let yes = yes(host, node, program, unsaid).await;
+    let yes = yes.map(|yes| step(halo_contract::PROGRAM, abi::encode(&yes)));
+    let steps = yes.into_iter().chain(then).collect();
+    bulk::send(host, steps).await.map(Bulked::submitted)
+}
+
+/// The reader's yes on each computer of theirs that runs `program`, to what a vote would have it do
+/// there beside what it does: halo takes that vote once the owner of every such computer said so.
+pub async fn yes_where_it_runs(host: &Host, program: &str, mine: &[Mine]) -> Vec<BulkStep> {
+    let runs = mine.iter().filter(|node| node.slot.is_some());
+    let each = runs.map(|node| yes(host, &node.key, program, &node.refuses));
+    let each = join_all(each).await.into_iter().flatten();
+    each.map(|yes| step(halo_contract::PROGRAM, abi::encode(&yes)))
+        .collect()
+}
+
+/// The owner's yes to what `program` would do there and has none for yet. A halo from before it kept a
+/// yes for each program takes it for every program on that node.
+async fn yes(
+    host: &Host,
+    node: &[u8],
+    program: &str,
+    unsaid: &[Capability],
+) -> Option<halo_contract::Op> {
+    if unsaid.is_empty() {
         return None;
     }
-    let change = halo_contract::Op::ChangeAllowed {
+    let yes = computer::letting(node, program, unsaid, &[]);
+    let for_every_program = halo_contract::Op::ChangeAllowed {
         node: node.to_vec(),
-        add: refuses.to_vec(),
+        add: unsaid.to_vec(),
         remove: Vec::new(),
     };
-    let whole = halo_contract::Op::Allow {
-        node: node.to_vec(),
-        grants: [allowed, &unheld(allowed, refuses.to_vec())].concat(),
-    };
-    let allow = change_or_whole(host, change, whole).await;
-    design::failure(&host.ask::<Submit<Halo>>(allow).await)
+    Some(change_or_whole(host, yes, for_every_program).await)
 }
 
 pub fn stopped(voted: Result<RoleVote, Undone>) -> Option<Undone> {

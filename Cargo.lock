@@ -5340,6 +5340,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "halo-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "halo-contract",
+ "sentence",
+ "sentences",
+]
+
+[[package]]
 name = "harness"
 version = "0.1.0"
 dependencies = [
@@ -14108,6 +14118,17 @@ dependencies = [
  "halo-extension-workspace-halo",
  "program",
  "workspace",
+]
+
+[[package]]
+name = "workspace-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "halo-extension-workspace-contract",
+ "identity-contract",
+ "sentence",
+ "sentences",
 ]
 
 [[package]]

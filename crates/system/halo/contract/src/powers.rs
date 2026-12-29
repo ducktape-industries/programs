@@ -2,7 +2,7 @@
 //! would let it, and what each lets, in words.
 use program::requires::StatedHalo;
 
-use crate::{Capability, Grants, Op, asks_to};
+use crate::{Capability, Grants, Op, asks_to, over_a_computer};
 
 /// The ops that let `program` do on nodes what its code states, over its row and its optional grants
 /// as they stand; `None` where nothing told what the optional ones are.
@@ -39,6 +39,33 @@ pub fn lacking(
     grants.into_iter().chain(optional).collect()
 }
 
+/// The op by which the owner of the computer whose key is `node` lets `program` do there what is over a
+/// computer of `does`, as whoever asks them for it writes it.
+pub fn letting(node: &str, program: &str, does: &[Capability]) -> String {
+    let powers = does.iter().filter(|grant| over_a_computer(**grant));
+    let add: Vec<&str> = powers.map(|power| power.as_str()).collect();
+    format!(
+        r#"{{"allow_program":{{"node":"{node}","program":"{program}","add":{add:?},"remove":[]}}}}"#
+    )
+}
+
+/// Whether what a program's new code lacks stays out of the vote that brings that code. A program with a
+/// row may run on some computer already, and its owner says yes there to each new power, apart from any
+/// update. One with no row runs on none, so the vote brings its first row with its code.
+pub fn waits_for_owners(row: Option<&Grants>, lacking: &[Op]) -> bool {
+    row.is_some() && lacking.iter().any(asks_an_owner)
+}
+
+/// Whether `op` lets a program newly do something over a computer.
+fn asks_an_owner(op: &Op) -> bool {
+    let adds = match op {
+        Op::ChangeGrants { add, .. } => &add.grants,
+        Op::ChangeOptional { add, .. } => add,
+        _ => return false,
+    };
+    adds.iter().any(|grant| over_a_computer(*grant))
+}
+
 pub fn unsaid_of_owners(
     program: &str,
     has_switch: bool,
@@ -47,7 +74,7 @@ pub fn unsaid_of_owners(
     let says_nothing = ruled == Some(None);
     (says_nothing && has_switch).then(|| Op::ForOwners {
         program: program.to_owned(),
-        starts: Some(true),
+        starts: Some(false),
     })
 }
 
@@ -100,18 +127,10 @@ pub fn allows(op: &Op) -> Option<String> {
         }
         Op::ForOwners {
             program,
-            starts: Some(starts),
-        } => {
-            let by_itself = match starts {
-                true => {
-                    ", and start there by itself, with no press of theirs, on each computer somebody adds from now on"
-                }
-                false => ", once the owner switches it on",
-            };
-            Some(format!(
-                "Let {program} work on a person's computer for them, their agents and whoever they lend it to{by_itself}"
-            ))
-        }
+            starts: Some(_),
+        } => Some(format!(
+            "Let {program} work on a person's computer for them, their agents and whoever they lend it to, once they switch it on there"
+        )),
         _ => None,
     }
 }

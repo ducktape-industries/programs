@@ -399,6 +399,14 @@
               [
                 "kept_back",
                 "Vec<Capability>"
+              ],
+              [
+                "asks",
+                "Later<Vec<Capability>>"
+              ],
+              [
+                "may",
+                "Later<Vec<Capability>>"
               ]
             ]
           }
@@ -525,6 +533,16 @@
         "tuple": {
           "elements": [
             "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<Capability>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<Capability>"
           ]
         }
       }
@@ -771,6 +789,11 @@
               38,
               "LendTo",
               "Op__LendTo"
+            ],
+            [
+              39,
+              "AllowProgram",
+              "Op__AllowProgram"
             ]
           ]
         }
@@ -788,6 +811,33 @@
               ],
               [
                 "grants",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AllowProgram",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "add",
+                "Vec<Capability>"
+              ],
+              [
+                "remove",
                 "Vec<Capability>"
               ]
             ]
@@ -1820,6 +1870,25 @@
       }
     ],
     [
+      "ProgramMay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "may",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ProgramPlacers",
       {
         "struct": {
@@ -1988,6 +2057,11 @@
               36,
               "LentTo",
               "Query__LentTo"
+            ],
+            [
+              37,
+              "May",
+              "Query__May"
             ]
           ]
         }
@@ -2196,6 +2270,29 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__May",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -2690,6 +2787,11 @@
               36,
               "LentTo",
               "Reply__LentTo"
+            ],
+            [
+              37,
+              "May",
+              "Reply__May"
             ]
           ]
         }
@@ -2890,6 +2992,29 @@
           "fields": {
             "unnamed_fields": [
               "Option<Vec<Capability>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__May",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "programs",
+                "Vec<ProgramMay>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
             ]
           }
         }
@@ -3165,6 +3290,10 @@
               ],
               [
                 "TakeOut",
+                "Removed"
+              ],
+              [
+                "AllowProgram",
                 "Removed"
               ]
             ]
@@ -3447,6 +3576,14 @@
                 "Vec<Capability>"
               ],
               [
+                "may/",
+                "Vec<Capability>"
+              ],
+              [
+                "may-noted",
+                "bool"
+              ],
+              [
                 "h/",
                 "bool"
               ],
@@ -3716,6 +3853,19 @@
       }
     ],
     [
+      "Vec<ProgramMay>",
+      {
+        "sequence": {
+          "elements": "ProgramMay",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ProgramPlacers>",
       {
         "sequence": {
@@ -3834,6 +3984,10 @@
               ],
               [
                 "nodes that ask for an owner",
+                "()"
+              ],
+              [
+                "what each computer's owner lets a program do",
                 "()"
               ]
             ]

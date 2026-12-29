@@ -47,6 +47,27 @@ fn a_vote_that_did_not_pass_says_how_it_stands_by_itself() {
 }
 
 #[test]
+fn a_vote_sent_in_one_act_with_other_ops_is_read_from_its_own_step() {
+    let of = |program: &str, nested| Receipt {
+        program: program.into(),
+        nested,
+        ..voted(Voted::Enacted)
+    };
+    let counted = || {
+        voted(Voted::Counted {
+            votes: 1,
+            needed: 2,
+        })
+    };
+    let steps = vec![of("halo", vec![]), counted()];
+    let voter = valset_contract::PROGRAM;
+    let act = of(abi::bulk::PROGRAM, steps);
+    assert_eq!(of_the_vote(act, voter), Some(counted()));
+    assert_eq!(of_the_vote(counted(), voter), Some(counted()));
+    assert_eq!(of_the_vote(of("halo", vec![]), voter), None);
+}
+
+#[test]
 fn a_spent_press_is_told_from_a_refusal() {
     let of = |refused: Error| Undone::of(&Err(refused)).unwrap();
     let spent = Error::new(view::methods::refusal::NEEDS_GESTURE, "needs a press");

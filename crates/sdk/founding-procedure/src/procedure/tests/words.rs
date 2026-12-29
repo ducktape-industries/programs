@@ -31,6 +31,15 @@ fn foundings() -> Vec<Fake> {
         unpooled(vec![choose("openai"), choose("openai/chatgpt")]),
         unpooled(vec![choose("nobody")]),
         Fake {
+            leaves_out: vec![WORKSPACE],
+            allows_said: RefCell::new([choose("nobody")].into()),
+            ..unpooled(vec![choose("later")])
+        },
+        Fake {
+            leaves_out: vec![model::PROGRAM, egress_contract::PROGRAM],
+            ..Fake::default()
+        },
+        Fake {
             alone: Some(true),
             ..unpooled(vec![choose("acme"), choose("later")])
         },
@@ -81,7 +90,8 @@ fn every_word(fake: &Fake) -> Vec<String> {
         words.extend([step.title, step.caption, step.about]);
         words.extend(step.parts.into_iter().map(|part| part.title));
     }
-    for input in fake.asked.borrow_mut().drain(..) {
+    let allows = fake.allows.take();
+    for input in allows.into_iter().chain(fake.asked.take()) {
         words.extend([input.title, input.caption]);
         if let InputKind::Choose { choices, .. } = input.kind {
             let rows = choices.into_iter();

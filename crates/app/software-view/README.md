@@ -420,16 +420,23 @@ Changing the code leaves the row as it was, so code that needs more would land w
 working. The page asks `hosting_view::unvoted` what the vote has yet to say of the code an app is added with,
 the code an update brings and the code that runs:
 
-- for the first two it goes in the same vote, and the pane shows it above the button. It allows nothing
-  the check did not show, so where halo's row lost something since, the app stands under "Not allowed yet"
-  once it lands. valset leaves such a part out where the change it is for was left out;
-- a running app that lacks something stands under "Not allowed yet", with a vote of its own to allow it.
+- for the first two it goes in the same vote, and the pane shows it above the button. Where the app has a
+  grants row already, so that a computer may run it, a new power over a computer (any grant but writing to the
+  network and taking connections) goes in no update, with whatever else that app would newly do there
+  (`Row::waits_for_owners`): each computer's owner says yes to it apart from any update, and an app whose code
+  needs it stands under "Not allowed yet" once it lands. It allows nothing
+  the check did not show, so one from whose row halo lost something since stands there too. valset leaves such a part out where the change it is for was left out;
+- a running app that lacks something its code needs stands under "Not allowed yet", with a vote of its own to
+  allow it. halo takes that vote once the owner of each computer that runs the app said yes to what it would do
+  there, so on the reader's own computers their yes goes with the vote as one act (`Ask::yes`), and the pane
+  says so over the button. Where the computer is somebody else's, halo's refusal names whom to ask;
+- what the code states as optional it does its work without, so an app that lacks nothing else stands among
+  those that run, and its pane offers the same vote quietly, under "On people's computers" (`Row::offers`).
 
-An app may also work for whoever owns a computer (halo `ForOwners`). Until the vote says so, its owner switches
-it on there, for the accounts they name; from then on for all their agents, and it starts by itself on each
-computer that comes by an invite. An app does its work without that word (`Row::undecided`), so it is never held
+An app may also work for whoever owns a computer (halo `ForOwners`). Its owner switches it on there either way,
+until the vote says so for the accounts they name and from then on for all their agents. An app does its work without that word (`Row::undecided`), so it is never held
 as not allowed for want of it: the vote that adds or updates the app carries it, said among what that vote
-allows, and a running app's pane offers a vote for it alone, under "On computers people add".
+allows, and a running app's pane offers a vote for it alone, under "On people's computers".
 
 Nobody can agree to what is not said to them, so where the code asks for a grant this page is too old to
 name, the page asks for none of that app's, and says so where the button would stand (`Row::votes`,

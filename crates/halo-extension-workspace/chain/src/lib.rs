@@ -379,16 +379,11 @@ fn unopened(
             let key = abi::hex(node);
             let grant = calling.call.tool.grant();
             let placed_with = Workspace::REQUIRES.halo.map_or(&[][..], |halo| halo.grants);
-            let beside = match placed_with.contains(&grant) {
-                true => String::new(),
-                false => format!(
-                    "halo's ChangeAllowed adding {}, {}, and then ",
-                    grant.as_str(),
-                    also_allowed(node, grant.as_str())
-                ),
-            };
+            let beside = (!placed_with.contains(&grant)).then_some(grant);
+            let does: Vec<Capability> = placed_with.iter().copied().chain(beside).collect();
             format!(
-                r#"{beside}halo's PlaceFor of {PROGRAM} there for its owner and account {agent}, {{"place_for":{{"node":"{key}","program":"{PROGRAM}","callers":[{owner},{agent}]}}}}"#,
+                r#"{}, and then, in one request, halo's PlaceFor of {PROGRAM} there for its owner and account {agent}, {{"place_for":{{"node":"{key}","program":"{PROGRAM}","callers":[{owner},{agent}]}}}}"#,
+                lets(node, &does),
                 agent = calling.agent
             )
         }
@@ -411,11 +406,7 @@ fn taking_when_named(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<V
 
 fn lacking(slot: &Placement, called: bool, calling: &Calling) -> String {
     let grant = calling.call.tool.grant();
-    let allows = format!(
-        "halo's ChangeAllowed adding {}, {}",
-        grant.as_str(),
-        also_allowed(&slot.node, grant.as_str())
-    );
+    let allows = lets(&slot.node, &[grant]);
     let calls = format!(
         "halo's ChangeTerms of slot {} adding account {} to its callers, {}",
         slot.id,
@@ -430,9 +421,9 @@ fn lacking(slot: &Placement, called: bool, calling: &Calling) -> String {
 }
 
 // halo's ops as whoever asks for them writes them, since a refusal's reader copies its shape
-fn also_allowed(node: &[u8], grant: &str) -> String {
-    let key = abi::hex(node);
-    format!(r#"{{"change_allowed":{{"node":"{key}","add":["{grant}"],"remove":[]}}}}"#)
+fn lets(node: &[u8], does: &[Capability]) -> String {
+    let op = halo_queue::letting(&abi::hex(node), PROGRAM, does);
+    format!("halo's AllowProgram, {op}")
 }
 
 fn callers_changed(slot: u64, add: &[AccountNumber], remove: &[AccountNumber]) -> String {

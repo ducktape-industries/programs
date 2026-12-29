@@ -106,6 +106,9 @@ fn founded(placed_on: &[[u8; 32]]) -> MockChain {
     chain.seat::<programs::Programs>(programs::PROGRAM);
     chain.seat_awaiting::<Transcripts>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let create = identity::Op::Create {
         name: "Owner".into(),
         scheme: Scheme::Ed25519,

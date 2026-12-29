@@ -9,8 +9,10 @@ const LATER: &[Capability] = &[Capability::Submit, Capability::Other(200)];
 const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
 const NEWLY: &str = "Newly allowed on a node";
 const TAKES_CONNECTIONS: &str = "Take connections from other computers";
-const BY_ITSELF: &str = "Work for a computer's owner and all their agents, and start by itself on each computer added from now on";
-const ON_ADDED_COMPUTERS: &str = "On computers people add";
+const FOR_OWNERS: &str =
+    "Work for a computer's owner and all their agents, once the owner switches it on";
+const ON_PEOPLES_COMPUTERS: &str = "On people's computers";
+const SEES_THE_SCREEN: &str = "See the screen (it runs without this too)";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
 
 fn gains(program: &str) -> halo::Op {
@@ -106,17 +108,42 @@ fn a_halo_that_reads_no_change_is_asked_for_the_row_whole() {
 
 #[test]
 fn an_update_that_newly_does_what_this_page_cannot_name_goes_without_allowing_it() {
+    for (is_said, rows) in [(true, Vec::new()), (false, vec![("identity", row(BEFORE))])] {
+        let (mut cx, chain) = on_chain(Network {
+            does: LATER.to_vec(),
+            rows,
+            ..new_accounts_takes_connections()
+        });
+        let before = chain.borrow().row("identity");
+        press(&mut cx, "app-identity");
+        press(&mut cx, "apps-update");
+        assert_eq!(cx.has_text(UNNAMED), is_said, "{:?}", cx.texts());
+        press(&mut cx, "apps-update-checked");
+        assert_eq!(asked(&cx), [vote(both())]);
+        agreed(&mut cx, &chain);
+        assert_eq!(chain.borrow().row("identity"), before);
+    }
+}
+
+#[test]
+fn an_update_brings_no_power_over_a_computer_that_runs_the_app_and_it_waits_to_be_allowed() {
+    let process = [BEFORE, &[Capability::Process]].concat();
     let (mut cx, chain) = on_chain(Network {
-        does: LATER.to_vec(),
+        does: process,
         ..new_accounts_takes_connections()
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
-    reads(&cx, &[UNNAMED]);
+    assert!(!cx.has_text(NEWLY), "{:?}", cx.texts());
     press(&mut cx, "apps-update-checked");
     assert_eq!(asked(&cx), [vote(both())]);
     agreed(&mut cx, &chain);
+    let at = chain.borrow().waiting[0].height;
+    comes(&mut cx, &chain, at);
+    cx.run_until_parked();
     assert_eq!(chain.borrow().row("identity"), Some(row(BEFORE)));
+    reads(&cx, &["Not allowed on a node yet"]);
+    assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -197,10 +224,10 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
     }
 }
 
-fn starts_by_itself(program: &str) -> halo::Op {
+fn works_for_owners(program: &str) -> halo::Op {
     halo::Op::ForOwners {
         program: program.into(),
-        starts: Some(true),
+        starts: Some(false),
     }
 }
 
@@ -219,22 +246,55 @@ fn an_app_that_works_while_the_vote_is_silent_on_it_is_not_held_up_and_a_press_s
     reads(&cx, &["3 apps run · 2 to add"]);
     assert!(!cx.has_text("Not allowed yet"), "{:?}", cx.texts());
     press(&mut cx, "app-files");
-    reads(&cx, &[UP_TO_DATE, ON_ADDED_COMPUTERS]);
+    reads(&cx, &[UP_TO_DATE, ON_PEOPLES_COMPUTERS]);
     has_none(&cx, &["apps-allow"]);
     press(&mut cx, "apps-by-itself");
-    let motion = hosting_view::motion(&starts_by_itself("files"));
-    let note = "Files runs already, and works without this.\nLet files work on a person's computer for them, their agents and whoever they lend it to, and start there by itself, with no press of theirs, on each computer somebody adds from now on.";
+    let motion = hosting_view::motion(&works_for_owners("files"));
+    let note = "Files runs already, and works without this.\nLet files work on a person's computer for them, their agents and whoever they lend it to, once they switch it on there.";
     assert_eq!(started(&cx), [(motion, note.to_owned())]);
     reads(&cx, &["In a vote", "0 of 1 agreed"]);
     has_none(&cx, &["apps-by-itself"]);
 
     agreed(&mut cx, &chain);
     reads(&cx, &[UP_TO_DATE]);
-    assert!(!cx.has_text(ON_ADDED_COMPUTERS), "{:?}", cx.texts());
+    assert!(!cx.has_text(ON_PEOPLES_COMPUTERS), "{:?}", cx.texts());
 }
 
 #[test]
-fn an_update_says_that_its_vote_also_has_the_app_start_by_itself() {
+fn what_a_running_app_does_its_work_without_is_offered_and_holds_nothing_up() {
+    let (mut cx, chain) = on_chain(Network {
+        works_without: vec![Capability::Screen],
+        rows: vec![
+            ("identity", row(AFTER)),
+            (CROSSPOND, row(AFTER)),
+            ("files", row(AFTER)),
+        ],
+        ..running_files_waits()
+    });
+    reads(&cx, &["3 apps run · 2 to add"]);
+    assert!(!cx.has_text("Not allowed yet"), "{:?}", cx.texts());
+    press(&mut cx, "app-files");
+    reads(&cx, &[UP_TO_DATE, ON_PEOPLES_COMPUTERS]);
+    let texts = cx.texts();
+    let said = texts.iter().filter(|text| *text == SEES_THE_SCREEN);
+    assert_eq!(said.count(), 2, "over the button and among all it asks for");
+    has_none(&cx, &["apps-allow"]);
+    press(&mut cx, "apps-by-itself");
+    let op = halo::Op::ChangeOptional {
+        program: "files".into(),
+        add: vec![Capability::Screen],
+        remove: Vec::new(),
+    };
+    let note = "Files runs already, and works without this.\nLet files, on a node whose owner also allows it, see the screen.";
+    assert_eq!(started(&cx), [(hosting_view::motion(&op), note.to_owned())]);
+
+    agreed(&mut cx, &chain);
+    reads(&cx, &[UP_TO_DATE]);
+    assert!(!cx.has_text(ON_PEOPLES_COMPUTERS), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_update_says_that_its_vote_also_has_the_app_work_for_each_computers_owner() {
     let mut cx = network(Network {
         switched: vec![IDENTITY],
         for_owners: Some(Vec::new()),
@@ -243,9 +303,9 @@ fn an_update_says_that_its_vote_also_has_the_app_start_by_itself() {
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
-    reads(&cx, &[NEWLY, BY_ITSELF]);
+    reads(&cx, &[NEWLY, FOR_OWNERS]);
     press(&mut cx, "apps-update-checked");
-    let motion = with_accounts(starts_by_itself("identity"), both());
+    let motion = with_accounts(works_for_owners("identity"), both());
     assert_eq!(asked(&cx), [motion]);
 }
 

@@ -223,6 +223,9 @@ fn founded(roles: Roles) -> MockChain {
     chain.seat::<::programs::Programs>(::programs::PROGRAM);
     chain.seat_awaiting::<Egress>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let members = [ADA, BO].map(|key| Member {
         key: key.to_vec(),
         address: None,
@@ -306,6 +309,17 @@ fn register_node(chain: &MockChain, node: [u8; 32]) {
         .unwrap();
 }
 
+fn its_owner_lets(chain: &MockChain, node: [u8; 32], add: Vec<Capability>) {
+    let lets = halo::Op::AllowProgram {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        add,
+        remove: Vec::new(),
+    };
+    let its_owner = Origin::Signed(OWNER.to_vec());
+    chain.submit(its_owner, halo::PROGRAM, &lets).unwrap();
+}
+
 fn place(chain: &MockChain, node: [u8; 32], grants: Vec<Capability>) {
     let by_the_vote = Origin::Program("valset".into());
     let register = abi::kernel::identity::Ask::RegisterProgram {
@@ -314,6 +328,14 @@ fn place(chain: &MockChain, node: [u8; 32], grants: Vec<Capability>) {
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
+    let vote = |op: &halo::Op| chain.submit(by_the_vote.clone(), halo::PROGRAM, op);
+    let named = halo::Op::ChangeGrants {
+        program: PROGRAM.into(),
+        add: halo::Grants::default(),
+        remove: halo::Grants::default(),
+    };
+    vote(&named).unwrap();
+    its_owner_lets(chain, node, grants.clone());
     let granted = halo::Op::Grants {
         program: PROGRAM.into(),
         grants: Some(halo::Grants {
@@ -321,15 +343,13 @@ fn place(chain: &MockChain, node: [u8; 32], grants: Vec<Capability>) {
             targets: Vec::new(),
         }),
     };
-    chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
-        .unwrap();
+    vote(&granted).unwrap();
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),
         program: PROGRAM.into(),
         folder: None,
     };
-    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+    vote(&place).unwrap();
 }
 
 fn unplace(chain: &MockChain, id: u64) {
@@ -696,6 +716,7 @@ fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() 
         place(&chain, STRANGER, lacking);
         assert!(serving(&chain, SERVICE).is_empty());
     }
+    its_owner_lets(&chain, ADA, needs.clone());
     place(&chain, STRANGER, needs);
     assert_eq!(serving(&chain, SERVICE), [ADA.to_vec(), STRANGER.to_vec()]);
     let cleared = Op::Endpoint {

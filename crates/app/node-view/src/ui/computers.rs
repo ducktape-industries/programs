@@ -1,7 +1,8 @@
 //! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
 //! and one computer's page with what it may do and what its owner allows there, what it asks in its
 //! place, and the one that asks to be the reader's.
-use hosting_view::{Able, Answers, AtWork, Computer, Does, Rule, Stands, Whom};
+use halo_contract::Capability;
+use hosting_view::{Able, Answers, AtWork, Computer, Does, May, Stands, Whom};
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
@@ -86,7 +87,8 @@ fn refusal(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let stands = |refused: &&Refused| refused.key == key && refused.is_of_a_rule() == of_a_rule;
+    let stands =
+        |refused: &&Refused| refused.key == key && refused.is_of_what_is_allowed() == of_a_rule;
     let refused = view.owned.refused.as_ref().filter(stands)?;
     let line = toned(
         "nodes-computer-refused",
@@ -247,15 +249,6 @@ fn drawn_short(line: &str) -> String {
     parts.collect::<Vec<_>>().join("'")
 }
 
-fn starts(view: &Nodes) -> Option<String> {
-    let Line::Made { starts, .. } = &view.owned.line else {
-        return None;
-    };
-    let lent = called(view, &view.owned()?.computers.lent);
-    let starts = words::starts(starts, &lent);
-    Some(starts.unwrap_or_else(|| say!(nothing_runs_on_that_computer).to_owned()))
-}
-
 fn called(view: &Nodes, accounts: &[u64]) -> Vec<String> {
     let names = accounts.iter().map(|account| view.account_name(*account));
     names.collect()
@@ -336,7 +329,7 @@ pub(super) fn adding(
             .child(design::quiet(words::full_node_line(&network), theme))
             .children(line(view, ladder, theme, cx));
         let notes = design::section(theme)
-            .children(starts(view).map(|starts| design::quiet(starts, theme)))
+            .child(quiet(say!(nothing_runs_on_that_computer)))
             .child(quiet(say!(line_works_once_in_next)));
         return page.child(lead).child(notes);
     }
@@ -349,7 +342,7 @@ pub(super) fn adding(
         false => say!(line_works_once_first_computer),
     };
     let notes = design::section(theme)
-        .children(starts(view).map(|starts| design::quiet(starts, theme)))
+        .child(quiet(say!(nothing_runs_on_that_computer)))
         .child(quiet(once))
         .child(quiet(say!(for_computer_you_are_using)));
     let above = match one_page {
@@ -529,29 +522,7 @@ fn at_work(
 ) -> Div {
     let is_open = view.owned.unfolds_the_others;
     let title = words::more_apps(others.len());
-    let (tone, weight) = match is_open {
-        true => (theme.foreground, FontWeight::MEDIUM),
-        false => (theme.muted, FontWeight::NORMAL),
-    };
-    let named = div()
-        .flex_1()
-        .text_type(ladder.secondary)
-        .text_color(tone)
-        .font_weight(weight)
-        .child(title.clone());
-    let head = div()
-        .id("nodes-more-apps")
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .min_h(ladder.hit)
-        .role(Role::Button)
-        .aria_label(title)
-        .aria_expanded(is_open)
-        .focusable()
-        .on_click(moves(None, cx, Nodes::fold_the_others))
-        .child(named)
-        .child(design::fold_mark(is_open, ladder.icon_row).text_color(theme.faint));
+    let toggle = moves(None, cx, Nodes::fold_the_others);
     let held = is_open.then(|| {
         let apps = others.iter().map(|app| works(view, app, ladder, theme));
         let lead = design::quiet(say!(each_opens_in_software), theme);
@@ -563,11 +534,48 @@ fn at_work(
             .child(lead)
             .child(rows)
     });
+    folded("nodes-more-apps", title, toggle, held, ladder, theme)
+}
+
+/// A line that opens what it names in place.
+fn folded(
+    id: &'static str,
+    title: String,
+    toggle: Click,
+    held: Option<Div>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let is_open = held.is_some();
+    let (tone, weight) = match is_open {
+        true => (theme.foreground, FontWeight::MEDIUM),
+        false => (theme.muted, FontWeight::NORMAL),
+    };
+    let named = div()
+        .flex_1()
+        .text_type(ladder.secondary)
+        .text_color(tone)
+        .font_weight(weight)
+        .child(title.clone());
+    let head = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(ladder.hit)
+        .role(Role::Button)
+        .aria_label(title)
+        .aria_expanded(is_open)
+        .focusable()
+        .on_click(toggle)
+        .child(named)
+        .child(design::fold_mark(is_open, ladder.icon_row).text_color(theme.faint));
+    let holds = ElementId::Name(format!("{id}-held").into());
     div()
         .flex()
         .flex_col()
         .child(design::pressed_row(head, ladder))
-        .child(design::unfolded("nodes-more-apps-held", held))
+        .child(design::unfolded(holds, held))
 }
 
 fn works(view: &Nodes, app: &AtWork, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
@@ -631,6 +639,7 @@ fn may(
     });
     let is_on = matches!(does.stands, Stands::On { .. });
     let switch = Switch::Program(does.program.clone());
+    let asks_more = (does.title.as_str(), switch.clone(), does.asks.as_slice());
     let takes_it = does.able == Able::Yes && does.stands == Stands::Off;
     let enabled = (is_on || takes_it) && view.owned.sending.is_none();
     let control = design::switch(
@@ -650,6 +659,8 @@ fn may(
         ladder,
         theme,
     );
+    let can = words::can(&does.may, &does.waits, is_on).filter(|_| is_on);
+    let more = is_on.then(|| more(view, computer, asks_more, ladder, theme, cx));
     div()
         .flex()
         .flex_col()
@@ -657,6 +668,8 @@ fn may(
         .child(row.border_b_0().pb_0())
         .children(whom(view, does, index, ladder, theme, cx))
         .children(why(read, computer, does, index, ladder, theme))
+        .children(can.map(|can| design::quiet(can, theme)))
+        .children(more.flatten())
 }
 
 fn allows(
@@ -667,50 +680,142 @@ fn allows(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let network = words::let_run_apps(&network(view), &read.name(&computer.key));
-    let places = words::network_places(computer.rules.network_places).to_owned();
-    let network = (network, places);
-    let command = words::any_command(computer);
-    let command = (say!(let_apps_run_any_command).to_owned(), command);
-    let rules = [
-        (Rule::NetworkPlaces, "nodes-allow-network", network),
-        (Rule::AnyCommand, "nodes-allow-command", command),
-    ];
-    let rules = rules.map(|(rule, id, words)| {
-        ruled(view, computer, rule, id, words, ladder, theme, cx).into_any_element()
+    let (is_let, asks): (Vec<&May>, Vec<&May>) = computer.may.iter().partition(|app| app.is_let());
+    let is_open = view.owned.unfolds_what_asks;
+    let title = words::more_ask(asks.len());
+    let is_asked = !asks.is_empty();
+    let rows = |apps: Vec<&May>, cx: &mut Context<Nodes>| {
+        let rows = apps.into_iter();
+        let rows = rows.map(|app| app_lets(view, computer, app, ladder, theme, cx));
+        rows.collect::<Vec<_>>()
+    };
+    let is_let = rows(is_let, cx);
+    let asks = is_open.then(|| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .children(rows(asks, cx))
     });
+    let toggle = moves(None, cx, Nodes::fold_what_asks);
+    let asks = is_asked.then(|| folded("nodes-more-ask", title, toggle, asks, ladder, theme));
     design::section(theme)
         .child(head("nodes-computer-allows", say!(what_you_allow), ladder))
-        .children(rules)
+        .child(network_runs(view, read, computer, ladder, theme, cx))
+        .children(is_let)
+        .children(asks)
         .children(refusal(view, &computer.key, true, ladder, theme))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn ruled(
+fn network_runs(
     view: &Nodes,
+    read: &Read,
     computer: &Computer,
-    rule: Rule,
-    id: &'static str,
-    (title, says): (String, String),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     let key = computer.key.clone();
-    let toggle = moves(None, cx, move |view, cx| view.rules(key.clone(), rule, cx));
-    let allowed = computer.rules.allows(rule);
+    let toggle = moves(None, cx, move |view, cx| {
+        view.let_network_place(key.clone(), cx)
+    });
+    let may = computer.network_places;
+    let title = words::let_run_apps(&network(view), &read.name(&computer.key));
     let control = design::switch(
-        id,
+        "nodes-allow-network",
         title.clone(),
-        view.reads_on(&computer.key, &Switch::Rule(rule), allowed),
+        view.reads_on(&computer.key, &Switch::NetworkPlaces, may),
         view.owned.sending.is_none(),
         ladder,
         theme,
         toggle,
     );
-    let row_id = ElementId::Name(format!("{id}-row").into());
-    let row = design::setting_row(row_id, title, says, control, ladder, theme);
+    let says = words::network_places(may);
+    let row = design::setting_row(
+        "nodes-allow-network-row",
+        title,
+        says,
+        control,
+        ladder,
+        theme,
+    );
     row.border_b_0().pb_0()
+}
+
+fn app_lets(
+    view: &Nodes,
+    computer: &Computer,
+    app: &May,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let (key, pressed) = (computer.key.clone(), app.clone());
+    let toggle = moves(None, cx, move |view, cx| {
+        view.lets_or_takes_back(key.clone(), pressed.clone(), cx)
+    });
+    let switch = Switch::Lets(app.program.clone());
+    let id = format!("nodes-allow-{}", app.program);
+    let control = design::switch(
+        ElementId::Name(id.clone().into()),
+        app.title.clone(),
+        view.reads_on(&computer.key, &switch, app.is_let()),
+        view.owned.sending.is_none(),
+        ladder,
+        theme,
+        toggle,
+    );
+    let row = design::setting_row(
+        ElementId::Name(format!("{id}-row").into()),
+        app.title.clone(),
+        words::lets(app),
+        control,
+        ladder,
+        theme,
+    );
+    let asks_more = (app.title.as_str(), switch, app.asks.as_slice());
+    let more = app
+        .is_let()
+        .then(|| more(view, computer, asks_more, ladder, theme, cx));
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(row.border_b_0().pb_0())
+        .children(more.flatten())
+}
+
+/// What a program that may do something there asks for beside it, as after an update, and the yes to it.
+fn more(
+    view: &Nodes,
+    computer: &Computer,
+    (title, switch, asks): (&str, Switch, &[Capability]),
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Option<Div> {
+    let (Switch::Program(program) | Switch::Lets(program)) = &switch else {
+        return None;
+    };
+    if asks.is_empty() {
+        return None;
+    }
+    let id = ElementId::Name(format!("nodes-more-{program}").into());
+    let (key, all) = (computer.key.clone(), asks.to_vec());
+    let lets = moves(None, cx, move |view, cx| {
+        view.lets(key.clone(), switch.clone(), all.clone(), cx)
+    });
+    let allow = design::button(id, say!(allow_that_too), ladder, theme, lets)
+        .small()
+        .named(format!("{}: {title}", say!(allow_that_too)))
+        .enabled(view.owned.sending.is_none());
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .text_type(ladder.secondary)
+        .child(words::now_asks(asks));
+    let line = div().flex().items_center().gap(design::space::SM);
+    Some(line.child(words).child(allow))
 }
 
 fn whom(
@@ -1018,9 +1123,6 @@ fn asks(
     );
     let buttons = [take, away].map(|button| button.enabled(!sends).into_any_element());
     let since = [words::added(read.day(key))];
-    let starts = read.computers.asks(key).is_some_and(|asks| asks.starts);
-    let starts = starts.then(|| words::starts(&read.starts, &called(view, &read.computers.lent)));
-    let then = (starts.flatten()).unwrap_or_else(|| say!(once_it_is_yours_you).to_owned());
     let elsewhere = (!read.is_here(key)).then(|| {
         div()
             .id("nodes-asks-key")
@@ -1037,7 +1139,7 @@ fn asks(
     named(read, key, since, one_page, ladder, theme)
         .child(design::quiet(asked, theme))
         .children(elsewhere)
-        .child(design::quiet(then, theme))
+        .child(design::quiet(say!(once_it_is_yours_you), theme))
         .child(verbs(buttons))
         .children(refusal(view, key, false, ladder, theme))
 }

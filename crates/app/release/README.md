@@ -269,7 +269,8 @@ it off.
 - With `auto` on release Sets each itself, by the right the validators' vote gives its account
   (programs `LetUpdate`): to put new code under what runs already, at least `NOTICE` blocks ahead,
   and nothing else. It sends halo nothing, so on computers the new code does what its program was let do
-  there before: a power it states and does not have is given by the vote alone. release asks programs
+  there before: a power it states and does not have is given by the vote, after the yes of each computer's
+  owner where the program runs, and by no update. release asks programs
   for its right as its first channel is turned `auto`, and gives it back, and asks no more, as the last is turned off or no longer followed. The vote gives it only
   while release asks, so it goes after the op that turns the channel on in the same bulk, and one that passes after the
   channel was turned off or unfollowed gives nothing. Without it nothing goes in, so whoever turns a
@@ -505,7 +506,10 @@ stateDiagram-v2
   own, since it reads through a view and handles adding and undoing as well; both rest on
   `program::schema::judge`.
 - Code that states a grant the halo program does not give it yet brings that grant into the same vote,
-  and the request says so in words, a line each. A grant too new for this release to name leaves all of
+  and the request says so in words, a line each. Where the program has a grants row already, so that a
+  computer may run it, a new power over a computer is left out with whatever else that code would newly do
+  there (`halo_contract::waits_for_owners`): each computer's owner says yes to it apart from any update, and
+  Software shows the program as not allowed yet once the new code runs. A grant too new for this release to name leaves all of
   that program's grants out: nobody can agree to what is not said.
 - A publisher sends its programs as each is ready, so several words may have come by the time a vote is
   asked for. The request says each word said of what the update holds, the newest first. `SAID_OF` keeps

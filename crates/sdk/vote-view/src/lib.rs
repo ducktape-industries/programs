@@ -209,7 +209,11 @@ async fn cast(host: &Host, voter: &str, vote: Op, frame: [u8; 32], until: u64) -
     let Some(found) = landed(host, voter, frame, until).await else {
         return RoleVote::Unknown;
     };
-    let vote = match found.tx.receipt.filter(|receipt| receipt.program == voter) {
+    let receipt = found
+        .tx
+        .receipt
+        .and_then(|receipt| of_the_vote(receipt, voter));
+    let vote = match receipt {
         Some(receipt) => outcome(host, voter, cast, found.height, &receipt).await,
         None => RoleVote::Unknown,
     };
@@ -217,6 +221,15 @@ async fn cast(host: &Host, voter: &str, vote: Op, frame: [u8; 32], until: u64) -
         host.failed();
     }
     vote
+}
+
+/// The vote's own receipt, which for one sent in one act with other ops is that act's step.
+fn of_the_vote(receipt: Receipt, voter: &str) -> Option<Receipt> {
+    let steps = match receipt.program == abi::bulk::PROGRAM {
+        true => receipt.nested,
+        false => vec![receipt],
+    };
+    steps.into_iter().find(|step| step.program == voter)
 }
 
 async fn landed(host: &Host, wrote: &str, frame: [u8; 32], until: u64) -> Option<Located> {

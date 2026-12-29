@@ -373,7 +373,18 @@ itself, built from this pack's own contract crates with the onboarding and catal
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in
 core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
 the node one `Name`; no provider or login is known before the network runs. Model accounts are
-the network's own: once genesis is done the procedure reads the pool from
+the network's own.
+Once genesis is done and the founder has claimed this computer's node, before any app runs there, the
+procedure asks what each may do on it (`procedure/allows.rs`): one `Choose` of `many`, a row for each app
+that asks for a power over the computer (halo's `Does::asks`), with that power in its title. Nothing comes
+ticked, so each yes is the founder's own; the first row lets in every app listed with it. What they tick goes
+as halo's `AllowProgram`, app by app, ahead of the votes that place them.
+An app they leave out is not placed: without model there is no question of a provider, and the rooms open with no
+team; without egress no update installs by itself and no catalog is read; without workspace the team
+gets no folder on that computer. A last row leaves all of them out, since a client takes no answer with
+nothing ticked. A founding taken up again asks none of this twice: what halo kept no yes to then is what the
+founder left out.
+Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),
 with why the held accounts do not answer first in its caption: a `Choose` with a row for each provider
@@ -400,9 +411,9 @@ procedure reads at awaits which call harness opened, waits until that one is shu
 the list. That call is also the first use of an account a founder has just signed in to, so a key its
 provider refuses is refused there, and the founder is asked again with what the provider said. An id
 nobody offers, such as a mistyped `--choose`, is asked again too. A client holds no fact of any provider.
-The team is given a folder on the founder's node without being asked (`procedure/folder.rs`), unless
-workspace is not founded, or needs a grant that computer lacks, which the procedure waits for the node to
-tell halo (one that already runs there is used as it is); the question says so before anyone signs in. The procedure places
+The team is given a folder on the founder's node (`procedure/folder.rs`) where the founder let workspace
+run there, unless workspace is not founded, or needs a grant that computer lacks, which the procedure waits for
+the node to tell halo (one that already runs there is used as it is); the question of a provider says which, before anyone signs in. The procedure places
 workspace once the team has its accounts, rules its halo terms to those accounts and writes each
 member's tools over it in the home files names for it.
 It shows two stages, each with the things it makes listed before any is made and only ticked off after

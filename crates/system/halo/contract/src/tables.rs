@@ -14,6 +14,8 @@ pub const COORDINATORS: Item<Coordinators> = Item::new("coordinators");
 pub const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
 pub const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new(abi::role::halo::OWNER_GRANTS);
+/// What each computer's owner lets each program do there: a program with no row may do nothing there.
+pub const MAY: Map<(String, Vec<u8>), Vec<Capability>> = Map::new("may/");
 pub const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> = Map::new("unrunnable/");
 pub const TERMS: Map<PlacementId, Shrunk<Terms>> = Map::new("t/");
 /// The height each node was last asked to start again at, which its halo follows.

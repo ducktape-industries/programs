@@ -474,7 +474,7 @@ impl Software {
     }
 
     fn is_allowed(&self, app: &str) -> bool {
-        self.unvoted(app).is_none_or(|row| row.lacks.is_empty())
+        !self.unvoted(app).is_some_and(Row::lacks_a_need)
     }
 
     fn checked_for(&self, place: &Place) -> Option<&Checked> {

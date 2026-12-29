@@ -38,6 +38,7 @@
   "no_network_may_word": {
     "agent_is_disconnected": "{agent} is disconnected.",
     "allow": "Allow",
+    "allow_lets_it_there": "Allow also lets it {asks} on this computer.",
     "allow_this_and_anyone_on": "Allow this, and anyone on this network can connect products through a computer of their own.",
     "allowed": "Allowed.",
     "disconnect": "Disconnect",
@@ -45,7 +46,6 @@
     "it_is_still_connected_press": "It is still connected. Press Disconnect again.",
     "once_before_first_one_let": "Once, before the first one: let outside products in through this computer.",
     "that_didnt_go_through_press": "That didn’t go through. Press Allow again.",
-    "this_also_turns_back_on": "This also turns back on permissions you switched off on this computer, for every app that runs there.",
     "whoever_runs_this_network_has": "Whoever runs this network has to allow this first. Ask them to open this page and press Allow.",
     "yours_is_in_others_who": "Yours is in. The others who run this network have to allow it too."
   },

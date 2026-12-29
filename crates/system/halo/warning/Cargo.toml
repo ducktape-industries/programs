@@ -1,0 +1,16 @@
+[package]
+name = "halo-warning"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+describe = { path = "../../../sdk/describe" }
+halo-contract = { path = "../contract" }
+sentence = { path = "../../../sdk/sentence" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

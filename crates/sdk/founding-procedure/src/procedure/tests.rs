@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 
 use abi::founding::{
-    Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LEVEL, Named, Opened,
+    Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LATER, LEVEL, Named, Opened,
     Progress, Reply, Request, Step,
 };
+use abi::open::{Later, Open};
 use abi::{BlobId, Outcome, Refusal, bulk};
 use awaits_contract as awaits;
 use borsh::BorshDeserialize;
@@ -21,11 +22,13 @@ use ownership_contract as ownership;
 use release_contract as release;
 use valset_contract as valset;
 
+use super::allows::ALL;
 use super::folder::{WORKSPACE, Works};
 use super::pack::Recommended;
 use crate::port::Port;
 use crate::sentences::PACK;
 
+mod allows;
 mod folder;
 mod welcome;
 mod words;
@@ -57,6 +60,8 @@ struct Chain {
     voter_keyed: bool,
     web: Option<valset::web::Web>,
     placed: Vec<String>,
+    claimed: bool,
+    let_in: Vec<String>,
     catalog: Option<egress_contract::RegisteredService>,
     endpoint: Option<egress_contract::Endpoint>,
     attached: bool,
@@ -99,6 +104,12 @@ fn owed_harness(ticket: awaits::Ticket, opened: u64) -> awaits::TicketRow {
 }
 
 impl Chain {
+    fn places(&mut self, program: String) {
+        let is_let = asks(&program).is_empty() || self.let_in.contains(&program);
+        assert!(is_let, "{program} is placed before its owner let it");
+        self.placed.push(program);
+    }
+
     fn home_of(&self, account: u64) -> String {
         let mut agents = self.agents.iter();
         let (name, ..) = agents.find(|(_, number, _)| *number == account).unwrap();
@@ -158,6 +169,12 @@ struct Fake {
     alone_votes: bool,
     declines: Option<&'static str>,
     asked: RefCell<Vec<Input>>,
+    /// The questions of what apps may do there, and what the founder answers before ticking each app but
+    /// those they leave out.
+    allows: RefCell<Vec<Input>>,
+    allows_said: RefCell<VecDeque<Reply>>,
+    leaves_out: Vec<&'static str>,
+    keeps_one_list: bool,
 }
 
 fn pooled(provider: &str) -> model::AccountStatus {
@@ -210,6 +227,16 @@ fn agent(name: &str, number: u64, manager: u64) -> identity::Account {
             life: identity::Life::Active { keys: Vec::new() },
             script: None,
         },
+    }
+}
+
+fn asks(program: &str) -> Vec<halo::Capability> {
+    match program {
+        model::PROGRAM => vec![halo::Capability::Http, halo::Capability::Secrets],
+        egress_contract::PROGRAM => vec![halo::Capability::Http],
+        WORKSPACE => vec![halo::Capability::Workdir, halo::Capability::Shell],
+        super::SECRETS => vec![halo::Capability::Secrets],
+        _ => Vec::new(),
     }
 }
 
@@ -319,6 +346,7 @@ impl Fake {
                 }
                 halo::Query::Machine { key } => {
                     assert_eq!(key, HALO);
+                    assert!(chain.claimed, "it tells once an account claimed it");
                     let able = match self.unconfined {
                         true => vec![halo::Capability::Http],
                         false => vec![halo::Capability::Http, halo::Capability::Shell],
@@ -331,7 +359,7 @@ impl Fake {
                 halo::Query::Hosting { key } => halo::Reply::Hosting(Some(halo::Hosting {
                     node: halo::Node {
                         key,
-                        owner: (self.no_account.is_none()).then_some(FOUNDER_ACCOUNT),
+                        owner: chain.claimed.then_some(FOUNDER_ACCOUNT),
                         asks: None,
                         since: 0,
                     },
@@ -339,6 +367,38 @@ impl Fake {
                     allowed: Vec::new(),
                     takes: Vec::new(),
                 })),
+                halo::Query::Does { node, after, .. } => {
+                    assert_eq!((node.as_slice(), after), (&HALO[..], None));
+                    let programs = [
+                        "crosspond",
+                        egress_contract::PROGRAM,
+                        model::PROGRAM,
+                        super::SECRETS,
+                        WORKSPACE,
+                    ];
+                    let does = programs.map(|program| {
+                        let mut unsaid = asks(program);
+                        unsaid.retain(|_| !chain.let_in.iter().any(|it| it == program));
+                        let asks = match self.keeps_one_list {
+                            true => Vec::new(),
+                            false => unsaid.clone(),
+                        };
+                        Open::of(&halo::Does {
+                            program: program.to_owned(),
+                            for_owners: program == WORKSPACE,
+                            stands: None,
+                            lacks: Vec::new(),
+                            kept_back: unsaid,
+                            asks: Later(asks),
+                            may: Later(Vec::new()),
+                        })
+                    });
+                    halo::Reply::Does {
+                        height: 0,
+                        programs: does.to_vec(),
+                        next: None,
+                    }
+                }
                 halo::Query::Placements { node, .. } => {
                     let placed = chain.placed.iter().enumerate();
                     let placements = placed.map(|(id, program)| halo::Placement {
@@ -669,7 +729,7 @@ impl Fake {
                         let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
                             panic!("the vote carries another op than PlaceOn");
                         };
-                        chain.placed.push(program);
+                        chain.places(program);
                     }
                 }
                 abi::encode(&valset::Voted::Enacted)
@@ -693,15 +753,31 @@ impl Fake {
             }
             "halo" => {
                 match decoded(op) {
+                    halo::Op::Claim { node } => {
+                        assert_eq!(node, HALO);
+                        assert!(!chain.claimed, "it is the founder's already");
+                        chain.claimed = true;
+                    }
+                    halo::Op::AllowProgram { program, add, .. } if !self.keeps_one_list => {
+                        assert_eq!(add, asks(&program));
+                        chain.let_in.push(program);
+                    }
+                    halo::Op::ChangeAllowed { add, .. } if self.keeps_one_list => {
+                        let all = [model::PROGRAM, egress_contract::PROGRAM, super::SECRETS];
+                        let let_in = all.into_iter().chain([WORKSPACE]);
+                        let let_in = let_in.filter(|program| asks(program) == add);
+                        let let_in: Vec<String> = let_in.map(str::to_owned).collect();
+                        chain.let_in.extend(let_in);
+                    }
                     halo::Op::Attach { attached, .. } => chain.attached = attached,
                     halo::Op::PlaceFor {
                         program, callers, ..
                     } => {
                         assert_eq!((program.as_str(), callers), (WORKSPACE, None));
-                        chain.placed.push(program);
+                        chain.places(program);
                     }
                     halo::Op::LendTo { add, .. } => chain.lent = add,
-                    _ => (),
+                    other => panic!("unexpected halo op {other:?}"),
                 }
                 Vec::new()
             }
@@ -790,6 +866,15 @@ impl Fake {
 }
 
 impl Fake {
+    fn ticked(&self, input: &Input) -> Reply {
+        let InputKind::Choose { choices, .. } = &input.kind else {
+            panic!("{} is no choice", input.title);
+        };
+        let left_out = |id: &str| [ALL, LATER].contains(&id) || self.leaves_out.contains(&id);
+        let ticked = choices.iter().filter(|row| !left_out(&row.id));
+        Reply::Chosen(ticked.map(|row| row.id.clone()).collect())
+    }
+
     fn written(&self, program: &str, after: u64) -> u64 {
         let mut chain = self.chain.borrow_mut();
         match program {
@@ -836,11 +921,16 @@ impl Fake {
 impl Port for Fake {
     fn call(&self, request: Request) -> impl Future<Output = Answer> {
         let answer = match request {
+            Request::Ask(input) if matches!(input.kind, InputKind::Choose { many: true, .. }) => {
+                let reply = self.allows_said.borrow_mut().pop_front();
+                let reply = reply.unwrap_or_else(|| self.ticked(&input));
+                self.allows.borrow_mut().push(input);
+                Answer::Answered(reply)
+            }
             Request::Ask(input) => {
                 let said = self.said.borrow_mut().pop_front();
                 let reply = said.unwrap_or_else(|| match &input.kind {
-                    InputKind::Choose { choices, many } => {
-                        assert!(!many);
+                    InputKind::Choose { choices, .. } => {
                         let way = match self.way {
                             "" => KEY,
                             way => way,
@@ -1019,8 +1109,8 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         (abi::Scheme::MlDsa65, FOUNDER.to_vec(), "Ada")
     );
     let sent = fake.sent.borrow().clone();
-    let first = ["identity CreateAgent", "identity AddKey"];
-    assert_eq!(&sent[..2], first);
+    let first = ["identity CreateAgent", "halo Claim", "identity AddKey"];
+    assert_eq!(&sent[..3], first);
     assert_eq!(
         sent.last().map(String::as_str),
         Some("ducktape-industries/conversations Notify")
@@ -1197,7 +1287,8 @@ fn what_no_answer_separates_is_one_frame() {
     run(&fake, new()).unwrap();
     let asked = [
         "the voting agent, whose number the node's consent names",
-        "the vote, the halo programs, the links, the network's owners and the catalog",
+        "the founder's claim to the node, from which on it tells what it can do",
+        "the vote, what each app may do, the halo programs, the links, the network's owners and the catalog",
         "the model pool's usage",
         "the provider's models",
         "the agents' workspace on this node",

@@ -2,14 +2,18 @@
 //! in the words the programs that run there state themselves, and changing any of it (README).
 use futures::future::try_join_all;
 use halo_contract::{
-    Asking, Capability, Contract as Halo, Hosting, Op, PlacementId, Removed, ask, asks_to,
+    Asking, Capability, Contract as Halo, Grants, Op, Placement, PlacementId, Removed, ask,
+    over_a_computer,
 };
 use program::requires::StatedOnAComputer;
+use schedule_view::{Reader, known};
+use valset_contract::Op as ValsetOp;
 use view::Ended;
-use view::methods::Submit;
+use view::methods::{BulkStep, Submit};
 use view::prelude::*;
 
 use crate::statement;
+
 /// The reader's computers, those that ask to be, the accounts the reader lends each of them to, and
 /// what else runs on computers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -38,26 +42,25 @@ pub struct Computer {
     pub since: u64,
     pub does: Vec<Does>,
     pub others: usize,
-    /// The titles of the others that run any command.
-    pub others_by_command: Vec<String>,
-    pub rules: Rules,
+    /// What its owner may let the others do there.
+    pub may: Vec<May>,
+    /// The validators, and whoever they let place a program, may place it there too.
+    pub network_places: bool,
     /// Why the network takes nothing the computer writes; none where it does.
     pub unheard: Option<String>,
 }
 
-/// What a computer's owner allows there, whatever program asks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rules {
-    /// The validators, and whoever they let place a program, may place it there too.
-    pub network_places: bool,
-    /// A program placed there may run any command.
-    pub any_command: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rule {
-    NetworkPlaces,
-    AnyCommand,
+/// What a program with no switch there would do on a computer, and its owner's yes to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct May {
+    pub program: String,
+    pub title: String,
+    /// What it asks for and has no yes to.
+    pub asks: Vec<Capability>,
+    pub may: Vec<Capability>,
+    /// What it has that yes to, and the network has yet to let it ask for.
+    pub waits: Vec<Capability>,
+    pub runs: bool,
 }
 
 /// One thing a computer can do, and how it stands there.
@@ -69,8 +72,11 @@ pub struct Does {
     pub for_owners: bool,
     pub stands: Stands,
     pub able: Able,
-    /// It works by running any command.
-    pub by_command: bool,
+    /// What it asks for and has no yes to, which switching it on says.
+    pub asks: Vec<Capability>,
+    pub may: Vec<Capability>,
+    /// What it has that yes to, and the network has yet to let it ask for.
+    pub waits: Vec<Capability>,
 }
 
 /// Whether a computer can do what a program needs of it.
@@ -105,28 +111,57 @@ pub enum Answers {
     Named(Vec<u64>),
 }
 
-/// The programs that run on computers: those with a switch on their pages, the others by title, and
-/// which of them all run any command.
+/// The programs that run on computers: those with a switch on their pages, and the others by title.
 struct Running {
     switched: Vec<Switched>,
     others: Vec<Other>,
-    by_command: Vec<String>,
 }
 
 struct Switched {
     program: String,
     words: StatedOnAComputer,
+    /// What its code needs over a computer that the network does not let it ask for, as after an update.
+    unlet: Vec<Capability>,
 }
 
 struct Other {
     program: String,
     words: Option<StatedOnAComputer>,
+    unlet: Vec<Capability>,
+}
+
+/// How what a program asks for on a computer stands with that computer's owner.
+struct Said {
+    asks: Vec<Capability>,
+    may: Vec<Capability>,
+    waits: Vec<Capability>,
 }
 
 impl Other {
     fn title(&self) -> &str {
         let title = self.words.as_ref().map(|words| words.title.as_str());
         title.unwrap_or(&self.program)
+    }
+}
+
+impl Running {
+    fn has_an_unlet(&self) -> bool {
+        let switched = self.switched.iter().map(|switched| &switched.unlet);
+        let mut each = switched.chain(self.others.iter().map(|other| &other.unlet));
+        each.any(|unlet| !unlet.is_empty())
+    }
+}
+
+impl Said {
+    fn of(row: &halo_contract::Does, unlet: &[Capability]) -> Self {
+        let said = row.may.0.iter().copied();
+        let (waits, may): (Vec<_>, Vec<_>) = said.partition(|power| unlet.contains(power));
+        let unasked = unlet.iter().filter(|power| !waits.contains(power));
+        Self {
+            asks: unsaid(row).into_iter().chain(unasked.copied()).collect(),
+            may,
+            waits,
+        }
     }
 }
 
@@ -159,12 +194,22 @@ impl Computer {
     }
 }
 
-impl Rules {
-    pub fn allows(&self, rule: Rule) -> bool {
-        match rule {
-            Rule::NetworkPlaces => self.network_places,
-            Rule::AnyCommand => self.any_command,
-        }
+impl May {
+    fn of(row: &halo_contract::Does, other: &Other, unlet: &[Capability]) -> Option<Self> {
+        let Said { asks, may, waits } = Said::of(row, unlet);
+        let is_asked = !(row.asks.0.is_empty() && row.may.0.is_empty() && unlet.is_empty());
+        is_asked.then(|| Self {
+            program: row.program.clone(),
+            title: other.title().to_owned(),
+            asks,
+            may,
+            waits,
+            runs: row.stands.is_some(),
+        })
+    }
+
+    pub fn is_let(&self) -> bool {
+        !(self.may.is_empty() && self.waits.is_empty())
     }
 }
 
@@ -237,16 +282,6 @@ pub async fn computers(host: Host, account: u64) -> Result<Computers, Error> {
     })
 }
 
-pub async fn starts(host: &Host) -> Result<Vec<StatedOnAComputer>, Error> {
-    let switched = running(host).await?.switched;
-    let ruled = switched.into_iter().map(|stated| async move {
-        let program = stated.program;
-        let starts = host.query(ask::ForOwners { program }).await?;
-        Ok::<_, Error>((starts == Some(true)).then_some(stated.words))
-    });
-    Ok(try_join_all(ruled).await?.into_iter().flatten().collect())
-}
-
 async fn pages<T, C, F>(mut ask: impl FnMut(Option<C>) -> F) -> Result<Vec<T>, Error>
 where
     F: Future<Output = Result<(Vec<T>, Option<C>), Error>>,
@@ -277,46 +312,70 @@ async fn running(host: &Host) -> Result<Running, Error> {
         .into_iter()
         .filter_map(|row| Some((code(&row.program)?, row)))
         .collect();
-    let by_command = rows.iter().map(|(_, row)| row);
-    let by_command = by_command.filter(|row| row.grants.grants.contains(&Capability::Shell));
-    let by_command = by_command.map(|row| row.program.clone()).collect();
-    let read = rows
-        .into_iter()
-        .map(|(code, row)| async move { Ok::<_, Error>((row, statement(host, &code).await?)) });
+    let read = rows.into_iter().map(|(code, row)| async move {
+        let stated = statement(host, &code).await?;
+        let needs = stated.as_ref().and_then(|stated| stated.halo.as_ref());
+        let needs = needs.map_or(&[][..], |halo| halo.grants.as_slice());
+        let unlet = unlet(host, &row.program, &row.grants.grants, needs).await?;
+        Ok::<_, Error>((row, stated, unlet))
+    });
     let (mut switched, mut others) = (Vec::new(), Vec::new());
-    for (row, stated) in try_join_all(read).await? {
+    for (row, stated, unlet) in try_join_all(read).await? {
         let runs_on_none = stated.as_ref().is_some_and(|stated| stated.halo.is_none());
         let words = stated.and_then(|stated| stated.on_a_computer);
         match words {
             Some(words) if words.has_switch => switched.push(Switched {
                 program: row.program,
                 words,
+                unlet,
             }),
             None if runs_on_none => {}
             words => others.push(Other {
                 program: row.program,
                 words,
+                unlet,
             }),
         }
     }
     others.sort_by_cached_key(|other: &Other| other.title().to_lowercase());
-    Ok(Running {
-        switched,
-        others,
-        by_command,
-    })
+    Ok(Running { switched, others })
 }
 
-async fn at_work(host: &Host, other: &Other) -> Result<AtWork, Error> {
-    let slots = pages(|after| {
+/// Each of `asked` over a computer that neither `held`, the program's grants row, nor what its owners may
+/// add to it lets it ask for. One this page is too old to name is left out: Software says so.
+async fn unlet(
+    host: &Host,
+    program: &str,
+    held: &[Capability],
+    asked: &[Capability],
+) -> Result<Vec<Capability>, Error> {
+    let is_new = |grant: &Capability| match grant {
+        Capability::Other(_) => false,
+        grant => over_a_computer(*grant) && !held.contains(grant),
+    };
+    let new: Vec<Capability> = asked.iter().copied().filter(is_new).collect();
+    if new.is_empty() {
+        return Ok(new);
+    }
+    let offered = crate::optional(host, program).await?.unwrap_or_default();
+    let new = new.into_iter().filter(|grant| !offered.contains(grant));
+    Ok(new.collect())
+}
+
+async fn slots_of(host: &Host, program: &str) -> Result<Vec<Placement>, Error> {
+    pages(|after| {
         let page = host.query(ask::SlotsOf {
-            program: other.program.clone(),
+            program: program.to_owned(),
             after,
             limit: None,
         });
         async move { page.await.map(|(_, slots, next)| (slots, next)) }
-    });
-    let on = slots.await?.len();
+    })
+    .await
+}
+
+async fn at_work(host: &Host, other: &Other) -> Result<AtWork, Error> {
+    let on = slots_of(host, &other.program).await?.len();
     Ok(AtWork {
         program: other.program.clone(),
         title: other.title().to_owned(),
@@ -347,13 +406,17 @@ async fn computer(
 ) -> Result<Option<Computer>, Error> {
     let node = host.query(ask::Beside { key: key.clone() });
     let writes = host.query(ask::Writes { key: key.clone() });
-    let hosting = hosting(host, &key);
+    let hosting = host.query(ask::Hosting { key: key.clone() });
     let (rows, node, hosting, writes) =
         futures::try_join!(does_on(host, &key), node, hosting, writes)?;
     let Some(hosting) = hosting else {
         return Ok(None);
     };
-    let by_command = |program: &String| running.by_command.contains(program);
+    let says_each = running.has_an_unlet() && keeps_a_yes_for_each(host, &key).await?;
+    let shown = |unlet: &[Capability]| match says_each {
+        true => unlet.to_vec(),
+        false => Vec::new(),
+    };
     let mut does = Vec::new();
     for stated in &running.switched {
         let (program, words) = (&stated.program, &stated.words);
@@ -368,6 +431,7 @@ async fn computer(
             },
             None => Stands::Off,
         };
+        let Said { asks, may, waits } = Said::of(row, &shown(&stated.unlet));
         does.push(Does {
             program: program.clone(),
             title: words.title.clone(),
@@ -375,45 +439,55 @@ async fn computer(
             for_owners: row.for_owners,
             stands,
             able: able(&row.lacks),
-            by_command: by_command(program),
+            asks,
+            may,
+            waits,
         });
     }
     let is_switched = |program: &String| {
         let mut switched = running.switched.iter();
         switched.any(|switched| switched.program == *program)
     };
-    let stands = |program: &String| {
-        let mut on = rows.iter().filter(|row| row.stands.is_some());
-        on.any(|row| row.program == *program)
-    };
+    let may = running.others.iter().filter_map(|other| {
+        let row = rows.iter().find(|row| row.program == other.program)?;
+        May::of(row, other, &shown(&other.unlet))
+    });
     let others = rows.iter().filter(|row| row.stands.is_some());
     let others = others.filter(|row| !is_switched(&row.program)).count();
-    let others_by_command = running.others.iter();
-    let others_by_command =
-        others_by_command.filter(|other| by_command(&other.program) && stands(&other.program));
-    let others_by_command = others_by_command.map(|other| other.title().to_owned());
     Ok(Some(Computer {
         key,
         node,
         since,
         does,
         others,
-        others_by_command: others_by_command.collect(),
-        rules: Rules {
-            network_places: hosting.chain_places,
-            any_command: hosting.allowed.contains(&Capability::Shell),
-        },
+        may: may.collect(),
+        network_places: hosting.chain_places,
         unheard: writes.and_then(|writes| writes.why),
     }))
 }
 
+/// Whether the network's halo keeps its owner's yes for each program: an older one has nowhere to put a
+/// yes to what it does not hand out yet.
+async fn keeps_a_yes_for_each(host: &Host, node: &[u8]) -> Result<bool, Error> {
+    let asked = ask::May {
+        node: node.to_vec(),
+        after: None,
+        limit: Some(1),
+    };
+    Ok(known(host.query(asked).await)?.is_some())
+}
+
+/// What the program asks for there and its owner has not said yes to, with what it needs to speak to
+/// the network where they took that back too.
+fn unsaid(row: &halo_contract::Does) -> Vec<Capability> {
+    let needed = row.kept_back.iter();
+    let needed = needed.filter(|grant| !row.asks.0.contains(grant));
+    row.asks.0.iter().chain(needed).copied().collect()
+}
+
 fn not_allowed(kept_back: &[Capability]) -> Option<String> {
-    let barred = kept_back.iter();
-    let barred: Vec<String> = barred.map(|grant| asks_to(*grant).to_lowercase()).collect();
-    (!barred.is_empty()).then(|| {
-        let barred = barred.join(", ");
-        say!(you_do_not_allow_it, barred)
-    })
+    let barred = design::powers(kept_back);
+    (!barred.is_empty()).then(|| say!(you_do_not_allow_it, barred))
 }
 
 pub(crate) fn each_once(told: impl Iterator<Item = String>) -> Vec<String> {
@@ -440,7 +514,7 @@ async fn sent(host: &Host, op: Op) -> Result<(), String> {
 
 pub async fn switch_on(
     host: Host,
-    owner: u64,
+    reader: Reader,
     key: Vec<u8>,
     does: Does,
     named: Vec<u64>,
@@ -449,7 +523,106 @@ pub async fn switch_on(
         true => Answers::ItsOwners { beside: Vec::new() },
         false => Answers::Named(named),
     };
-    sent(&host, place_for(owner, &key, &does.program, callers)).await
+    let owner = reader.account.unwrap_or_default();
+    let place = place_for(owner, &key, &does.program, callers);
+    let place = crate::step(halo_contract::PROGRAM, abi::encode(&place));
+    let there = (key.as_slice(), does.program.as_str());
+    allowed(&host, &reader, there, &does.asks, Some(place)).await
+}
+
+pub(crate) fn letting(node: &[u8], program: &str, add: &[Capability], remove: &[Capability]) -> Op {
+    Op::AllowProgram {
+        node: node.to_vec(),
+        program: program.to_owned(),
+        add: add.to_vec(),
+        remove: remove.to_vec(),
+    }
+}
+
+/// The owner lets `program` do what it asks for there.
+pub async fn lets(
+    host: Host,
+    reader: Reader,
+    node: Vec<u8>,
+    program: String,
+    asks: Vec<Capability>,
+) -> Result<(), String> {
+    allowed(&host, &reader, (&node, &program), &asks, None).await
+}
+
+/// The owner's yes to all a program asks for on a computer, what runs it there where that was pressed,
+/// and the reader's vote for what the network has yet to let it ask for, as one act.
+async fn allowed(
+    host: &Host,
+    reader: &Reader,
+    (node, program): (&[u8], &str),
+    asks: &[Capability],
+    runs: Option<BulkStep>,
+) -> Result<(), String> {
+    let vote = vote_with_yes(host, reader, (node, program), asks).await;
+    let vote = vote.map_err(|error| design::sentence(&error))?;
+    let cast = vote.as_ref().map(abi::encode);
+    let cast = cast.map(|vote| crate::step(valset_contract::PROGRAM, vote));
+    let then = runs.into_iter().chain(cast).collect();
+    let answer = crate::with_yes(host, node, program, asks, then).await;
+    let why = match vote {
+        Some(vote) => {
+            let voted = vote_view::submitted(host, vote, answer).await;
+            crate::stopped(voted).map(|undone| undone.why)
+        }
+        None => design::failure(&answer),
+    };
+    why.map_or(Ok(()), Err)
+}
+
+/// The vote that lets `program` ask computers for what of `asks` the network does not let it yet, where the
+/// reader's votes pass it alone and every other computer that runs it has its owner's yes already: halo
+/// takes it no sooner. Until then the yes stands by itself, and Software offers that vote.
+async fn vote_with_yes(
+    host: &Host,
+    reader: &Reader,
+    (node, program): (&[u8], &str),
+    asks: &[Capability],
+) -> Result<Option<ValsetOp>, Error> {
+    let held = ask::Grants {
+        program: program.to_owned(),
+    };
+    let held = host.query(held).await?.unwrap_or_default().grants;
+    let unlet = unlet(host, program, &held, asks).await?;
+    if unlet.is_empty() {
+        return Ok(None);
+    }
+    let voices = schedule_view::voices(host, reader).await?.len() as u64;
+    if !crate::passes_alone(host, voices).await? {
+        return Ok(None);
+    }
+    let slots = slots_of(host, program).await?;
+    for other in slots.iter().filter(|slot| slot.node != node) {
+        let may = crate::may(host, &other.node, program).await?;
+        let may = may.unwrap_or_default();
+        if unlet.iter().any(|power| !may.contains(power)) {
+            return Ok(None);
+        }
+    }
+    let lets = Op::ChangeGrants {
+        program: program.to_owned(),
+        add: Grants {
+            grants: unlet,
+            targets: Vec::new(),
+        },
+        remove: Grants::default(),
+    };
+    Ok(Some(ValsetOp::Vote(crate::motion(&lets))))
+}
+
+/// The owner takes back what they let `program` do there.
+pub async fn takes_back(
+    host: Host,
+    node: Vec<u8>,
+    program: String,
+    may: Vec<Capability>,
+) -> Result<(), String> {
+    sent(&host, letting(&node, &program, &[], &may)).await
 }
 
 fn place_for(owner: u64, key: &[u8], program: &str, answers: Answers) -> Op {
@@ -464,29 +637,8 @@ fn place_for(owner: u64, key: &[u8], program: &str, answers: Answers) -> Op {
     }
 }
 
-async fn hosting(host: &Host, key: &[u8]) -> Result<Option<Hosting>, Error> {
-    host.query(ask::Hosting { key: key.to_vec() }).await
-}
-
-fn ruled(node: Vec<u8>, rule: Rule, allowed: bool) -> Op {
-    match rule {
-        Rule::NetworkPlaces => Op::Attach {
-            node,
-            attached: allowed,
-        },
-        Rule::AnyCommand => {
-            let shell = vec![Capability::Shell];
-            let (add, remove) = match allowed {
-                true => (shell, Vec::new()),
-                false => (Vec::new(), shell),
-            };
-            Op::ChangeAllowed { node, add, remove }
-        }
-    }
-}
-
-pub async fn set_rule(host: Host, node: Vec<u8>, rule: Rule, allowed: bool) -> Result<(), String> {
-    sent(&host, ruled(node, rule, allowed)).await
+pub async fn let_network_place(host: Host, node: Vec<u8>, attached: bool) -> Result<(), String> {
+    sent(&host, Op::Attach { node, attached }).await
 }
 
 /// Whom a program on a computer answers, and the accounts its owner lends every computer of theirs

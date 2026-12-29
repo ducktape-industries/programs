@@ -1,10 +1,11 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx};
-use halo_contract::tables::{OPEN_SLOTS, OWNER_GRANTS};
+use halo_contract::tables::{MAY, OPEN_SLOTS, OWNER_GRANTS};
 use moves::Move;
 
 use crate::Op;
+use crate::may::{self, ALL_SAID, all_said};
 use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
 use crate::placements::{
     ASKING, CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, askings_noted, codes_dropped,
@@ -40,6 +41,12 @@ pub(crate) const MOVES: &[Move] = &[
         askings_noted(ctx, moves::row(after), PAGE)
     })
     .into(&[ASKING.table()]),
+    Move::new(
+        "what each computer's owner lets a program do",
+        |ctx, after| may::note_a_page(ctx, moves::row(after), PAGE),
+    )
+    .into(&[MAY.table()])
+    .whole_at(ALL_SAID.table(), all_said),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

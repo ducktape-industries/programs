@@ -138,6 +138,9 @@ fn founded(roles: ::program::Roles) -> World {
     chain.seat::<programs::Programs>(programs::PROGRAM);
     chain.seat_awaiting::<Compute>(PROGRAM);
     chain.seat_awaiting::<Caller>(CALLER);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
     listed(&chain);
@@ -2175,6 +2178,16 @@ fn a_computer_that_could_not_run_compute_as_the_upgrade_came_takes_nothing_once_
             .attempt(|| halo::Halo::carrier(&store.exec(env), told))
             .unwrap();
     };
+    for (node, key) in [(NODE, OWNER_KEY), (RESERVED, OTHER_KEY)] {
+        let lets = halo::Op::AllowProgram {
+            node: node.to_vec(),
+            program: PROGRAM.into(),
+            add: vec![Capability::Process],
+            remove: Vec::new(),
+        };
+        let its_owner = Origin::Signed(key.to_vec());
+        chain.submit(its_owner, halo::PROGRAM, &lets).unwrap();
+    }
     granted(&chain, vec![Capability::Process]);
     accepts(Vec::new());
     carried_on_from_the_first_move(&chain);

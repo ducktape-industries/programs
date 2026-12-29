@@ -4,7 +4,7 @@ use std::net::Ipv4Addr;
 
 use ducklink::ChainId;
 use halo_contract::{Capability, Op};
-use hosting_view::{Door, Hosted, Mine, Row};
+use hosting_view::{Door, Hosted, Mine};
 use schedule_view::Waits;
 use view::Words;
 use view::methods::HaloDoor;
@@ -162,11 +162,6 @@ fn way(door: &HaloDoor, when_untold: bool, mine: &[Mine]) -> Option<Way> {
         while_open: door.ends_with_app.unwrap_or(when_untold),
         reach,
     })
-}
-
-pub(crate) fn is_barred_by_the_vote(row: &Row) -> bool {
-    let is_needed = |op: &Op| matches!(op, Op::ChangeGrants { .. } | Op::Grants { .. });
-    row.lacks.iter().any(is_needed)
 }
 
 pub(crate) fn here(part: &Part, node: Option<&Door>, computer: Option<&Door>) -> Here {
@@ -327,7 +322,6 @@ mod tests {
             slot: placed.then_some(4),
             answers: None,
             by_vote: false,
-            allowed: Vec::new(),
             refuses: Vec::new(),
             computer_lacks: Vec::new(),
             cannot: Vec::new(),
@@ -620,25 +614,12 @@ mod tests {
     }
 
     #[test]
-    fn only_what_the_code_needs_bars_connect_until_the_vote_allows_it() {
+    fn what_the_vote_has_yet_to_allow_stands_in_place_of_each_way() {
         let grants = Op::ChangeGrants {
             program: connect_contract::PROGRAM.into(),
             add: halo_contract::Grants::default(),
             remove: halo_contract::Grants::default(),
         };
-        let optional = Op::ChangeOptional {
-            program: connect_contract::PROGRAM.into(),
-            add: vec![Capability::Screen],
-            remove: Vec::new(),
-        };
-        let row = |lacks: &[&Op]| Row {
-            kept: None,
-            optional: Vec::new(),
-            lacks: lacks.iter().map(|op| (*op).clone()).collect(),
-            undecided: None,
-        };
-        assert!(is_barred_by_the_vote(&row(&[&optional, &grants])));
-        assert!(!is_barred_by_the_vote(&row(&[&optional])));
         for why in [
             Why::Unvoted,
             Why::Votes(vec![grants], Waits::default()),

@@ -88,6 +88,9 @@ fn founded(trust: bool) -> MockChain {
     chain.seat::<programs::Programs>(programs::PROGRAM);
     chain.seat_awaiting::<Rank>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let owner = user(&chain, OWNER_KEY, "Owner");
     user(&chain, OTHER_KEY, "Other");
     let labels = match trust {

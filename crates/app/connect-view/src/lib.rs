@@ -305,7 +305,7 @@ async fn part(host: Host, reader: Reader) -> Result<Part, Error> {
     };
     let code = schedule_view::code_id(&entry.code);
     let row = hosting_view::unvoted(&host, PROGRAM, &code).await?;
-    if let Some(row) = row.filter(ways::is_barred_by_the_vote) {
+    if let Some(row) = row.filter(Row::lacks_a_need) {
         return Ok(Part::Unallowed(waits(&host, &reader, row).await?));
     }
     let hosted = hosting_view::read(host, reader, PROGRAM.to_owned(), code).await?;

@@ -72,13 +72,13 @@ ducktape logs 200
 
 ## Let agents work on a computer
 
-For an owner who wants their agents to use a computer of theirs. On a network that has workspace work for owners (halo's `for_owners`), it already does on a computer that came by a line, so read `does` before asking anybody.
+For an owner who wants their agents to use a computer of theirs. Nothing lets them do that before its owner says yes, not the line the computer came by and not a vote. Read halo's `does` before asking: it may stand there already.
 
 1. Say what it means and ask once, in the words the owner's computer goes by: "May your agents each get a new, empty folder on the Mac in the shed? They run commands there and can use its internet connection. They can't read or change your own files unless you open a folder to them."
-2. On a yes, send [the page of their own computer](duck://example-0a1b2c3d/halo/this-computer) if they sit at it, where it is one switch, or ask with approvals for halo's `place_for` with that computer, this program and `callers` null. It lets in every agent of theirs, those made later too. An agent that manages itself, as the first team of a network does, comes in by the owner's `lend_to`.
+2. On a yes, send [the page of their own computer](duck://example-0a1b2c3d/halo/this-computer) if they sit at it, where it is one switch, or ask with approvals for one request of two ops of halo: `allow_program` for this program there, adding `workdir` and `shell`, and then `place_for` with `callers` null. It lets in every agent of theirs, those made later too. An agent that manages itself, as the first team of a network does, comes in by the owner's `lend_to`.
 3. Give each agent its tools, as above, and have one run `uname -a` there.
 
-The screen and the mouse are asked apart, since they show and touch whatever the owner has open: halo's `change_allowed` with `screen` and `input`.
+The screen and the mouse are asked apart, since they show and touch whatever the owner has open: halo's `allow_program` again, adding `screen` and `input`.
 
 ## Open a folder to an agent
 

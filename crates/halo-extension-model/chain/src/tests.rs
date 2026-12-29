@@ -95,6 +95,9 @@ fn founded_on(roles: abi::Roles, params: Vec<u8>) -> MockChain {
     chain.seat_awaiting::<Model>(PROGRAM);
     chain.seat_awaiting::<Caller>(HARNESS);
     chain.seat_awaiting::<Caller>(STRANGER);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
     chain.seat::<Programs>(programs::PROGRAM);
@@ -550,9 +553,13 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
         .unwrap();
     let idle = add_as(&chain, OTHER_KEY, unplaced, "y", BASE).unwrap_err();
     assert_eq!(idle.code, code::WRONG_STATE);
+    let node = abi::hex(&unplaced);
+    let lets = format!(
+        r#"{{"allow_program":{{"node":"{node}","program":"{PROGRAM}","add":["http", "secrets"],"remove":[]}}}}"#
+    );
+    let places = format!(r#"{{"place_on":{{"node":"{node}","program":"{PROGRAM}"}}}}"#);
     let starts = format!(
-        r#"halo's PlaceOn, {{"place_on":{{"node":"{}","program":"{PROGRAM}"}}}}"#,
-        abi::hex(&unplaced)
+        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceOn, {places}"
     );
     assert!(idle.message.ends_with(&starts), "{idle}");
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();

@@ -34,10 +34,17 @@ fn working_for_owners() -> World {
     let world = super::route::world();
     let vote = halo::Op::ForOwners {
         program: PROGRAM.into(),
-        starts: Some(true),
+        starts: Some(false),
     };
     by_the_vote(&world.chain, &vote);
     joined(&world.chain);
+    let lets = halo::Op::AllowProgram {
+        node: LAPTOP.to_vec(),
+        program: PROGRAM.into(),
+        add: vec![halo::Capability::Shell],
+        remove: Vec::new(),
+    };
+    as_owner(&world.chain, &lets);
     let works = halo::Op::PlaceFor {
         node: LAPTOP.to_vec(),
         program: PROGRAM.into(),
@@ -103,7 +110,7 @@ fn a_call_that_names_no_computer_is_told_which_of_its_owners_take_it_by_name() {
 }
 
 #[test]
-fn a_tool_the_program_is_not_placed_with_asks_its_grant_beside_the_place() {
+fn an_owner_is_asked_to_let_workspace_do_what_the_tool_needs_and_to_place_it() {
     let world = super::route::world();
     let chain = &world.chain;
     joined(chain);
@@ -111,10 +118,11 @@ fn a_tool_the_program_is_not_placed_with_asks_its_grant_beside_the_place() {
     through_harness(chain, scout, to_node(Some(LAPTOP), read(), 1));
     let to_run = last_refusal(chain);
     assert!(to_run.contains(r#""place_for""#), "{to_run}");
-    assert!(!to_run.contains("change_allowed"), "{to_run}");
+    assert!(to_run.contains(r#""add":["workdir", "shell"]"#), "{to_run}");
     through_harness(chain, scout, to_node(Some(LAPTOP), click(), 2));
     let to_click = last_refusal(chain);
-    assert!(to_click.contains(r#""change_allowed""#), "{to_click}");
+    let beside = r#""add":["workdir", "shell", "input"]"#;
+    assert!(to_click.contains(beside), "{to_click}");
 }
 
 #[test]

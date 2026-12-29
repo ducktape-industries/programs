@@ -4,10 +4,10 @@ halo keeps the network's computers: whose each one is, what it can do, and which
 
 - **What the program needs**, as grants such as `process`, `shell` or `http`. The validators' vote names them for each program (`grants`), and those it can do without (`optional`).
 - **What the computer can do.** The computer says it itself, with a reason for each thing it can't.
-- **What its owner allows.** A new computer lends every ordinary grant but `shell` and `loopback`, until its owner says otherwise.
+- **What its owner lets that program do there**, power by power: use the internet, keep keys, run commands, a folder, a shell, the screen, the keyboard, the servers that listen only inside it (`allow_program`; `may` reads it). A new computer lets no program do any of these, whichever line it came by, so until its owner says yes nothing runs there.
 - **Whose calls the slot takes**, its terms: its owner's and their agents', some accounts' alone, or everybody's.
 
-The owner decides alone what runs on their computer until they attach it (`attach`). From then on the validators' vote places programs there too, and so does whoever that vote lets place one program (`placers_of`). The computer a network was founded on is attached already.
+The owner decides alone what runs on their computer until they attach it (`attach`). From then on the validators' vote places programs there too, and so does whoever that vote lets place one program (`placers_of`), each program only once the owner said yes to what it does there. The computer a network was founded on is attached already.
 
 Who belongs to the network and who validates is valset's to say. A computer can be on either list without the other.
 
@@ -16,7 +16,7 @@ Who belongs to the network and who validates is valset's to say. A computer can 
 Read this before you promise anybody that a computer will do something. What it was set up for, and what is missing on it, is on the chain, and a person told yes by guess finds out only when the work fails.
 
 1. `nodes_of` with the person's account as `owner` lists their computers by key; `nodes` lists everybody's. `writes` with a key names the account the computer acts as, and that account's name in identity is what the computer is called. Speak of it by that name, "your Mac in the shed", never as "this computer": they may be asking from a phone about one in another building. A name of `machine-` and eight characters is one nobody chose: ask its owner once what they call it, and keep that beside the key in your notes, since no op names a computer anew.
-2. `does` with the key answers the rest in one read, a row for each program that could work there. `stands` is null where the program is switched off; else it says whom it answers. `lacks` is what the program needs that the computer can't do, in the computer's own words where it gave any. `kept_back` is what only the owner's yes is missing for.
+2. `does` with the key answers the rest in one read, a row for each program that could work there. `stands` is null where the program is switched off; else it says whom it answers. `lacks` is what the program needs that the computer can't do, in the computer's own words where it gave any. `kept_back` is what it needs that only the owner's yes is missing for, and `asks` all the network lets it ask for there that the owner hasn't said yes to.
 3. How far a program goes on that computer is the program's own to say: which toolchains it builds with is compute's `offer`, which folders an agent may touch workspace's `reach`, which AI accounts it answers with model's `status`.
 
 Ada asks whether her old laptop can build the app. `does` shows compute with `stands` null and `lacks` `[["process", "bwrap is not on this computer's PATH"]]`. So the true answer is: not yet, that laptop has no bubblewrap, and once she installs it there her laptop can.
@@ -33,20 +33,27 @@ Whom the work is for decides the op, and who has to send it.
 
 A slot the owner makes with `place_on` answers the owner alone and none of their agents. That is the most common way a program ends up running and answering nobody.
 
-1. Read `does` for the computer. What stands under `lacks` no op changes: pass the computer's words on. What stands under `kept_back` the owner's `place_for` allows by itself. Before the vote's `place_on` the owner allows it with `change_allowed`.
-2. Send the op, or ask for it: what somebody else signs goes to them as one request in approvals, and their app shows them what it does. For everybody's work on a computer whose owner is also the network's only validator, it is one request of two ops, kept both or neither, and the first drops out where `hosting` already says `chain_places`:
+1. Read `does` for the computer. What stands under `lacks` no op changes: pass the computer's words on. What stands under `asks` is its owner's to allow, and what of it stands under `kept_back` too has to be allowed first, whoever places the program, or the op below is refused with this one written out:
+
+   ```json
+   {"allow_program": {"node": "<key>", "program": "ducktape-industries/workspace", "add": ["workdir", "shell"], "remove": []}}
+   ```
+
+   Their app shows them a card that names the program and each of these in words, whoever wrote the op. Name what the work needs, and say why for what it could do without.
+2. Send the op, or ask for it: what somebody else signs goes to them as one request in approvals, and their app shows them what it does. For everybody's work on a computer whose owner is also the network's only validator, it is one request of three ops, kept all or none, and the `attach` drops out where `hosting` already says `chain_places`:
 
    ```json
    {"ops": [
+     {"program": "halo", "payload": {"allow_program": {"node": "<key>", "program": "ducktape-industries/compute", "add": ["process"], "remove": []}}},
      {"program": "halo", "payload": {"attach": {"node": "<key>", "attached": true}}},
      {"program": "valset", "payload": {"vote": {"role": {"role": "halo", "op": {"place_on": {"node": "<key>", "program": "ducktape-industries/compute", "folder": null}}}}}}
    ]}
    ```
 
-   With more validators the owner attaches it first, and the `place_on` is then a vote each of them casts.
+   With more validators the owner says yes and attaches it first, and the `place_on` is then a vote each of them casts. For the owner's own agents it is two: `allow_program`, then `place_for`.
 3. Read `does` again: the program has a `stands`, and nothing under `unrunnable`. Then do one small piece of its work, since a slot that stands has not yet shown that it answers: a command through workspace, a run of a second through compute, a request through egress.
 
-A server that listens only inside a computer, such as a model or a database its person runs there, is reached with the grant `loopback`, and that person alone gives it, since they answer for what is kept behind it. The vote offers it to a program (`change_optional`), the owner allows it on the computer (`change_allowed`) and places the program there themselves. Before you ask an owner for it, say that it is a word about the computer and not about one program: every program they placed there that is offered it reaches every such server.
+A server that listens only inside a computer, such as a model or a database its person runs there, is reached with the grant `loopback`, and that person alone gives it, since they answer for what is kept behind it. The vote offers it to a program (`change_optional`). The owner says yes to it for that program (`allow_program`) and places the program there themselves. Before you ask an owner, say that the program then reaches every such server on that computer.
 
 An agent another person manages, or one that manages itself, isn't among the owner's agents. `lend_to` lets it in on every computer the owner has, and with it every agent it manages, those made later too. Tell the owner that it may restart those computers as well.
 
@@ -56,11 +63,12 @@ Send the person [the page that adds a computer](duck://example-0a1b2c3d/halo/add
 
 Where they can't open the app, you can make the line: identity's guide, `## Add a computer`. A computer that comes by a line of yours, and one that asks from the app that runs on it, waits for its owner's yes: `asking` with their account lists it, their `claim` takes it, and `unlist` turns away one that isn't theirs.
 
-What then works by itself is what the vote has start on such a computer (`for_owners`): on a new network their agents can run commands on one that came by a line, and nothing else runs there yet. Read `does` once it is in, and tell the person what the computer lacks for what they wanted it for.
+Nothing runs on it yet, whichever line it came by. Its page opens as it joins, with a switch for each program, so somebody who sits at it presses what they want there. Else read `does` once it is in, tell the person what the computer lacks for what they wanted it for, and ask for the rest as above.
 
 ## Take it back
 
 - **One program off a computer**: `unplace` its slot, whose id `placements` gives. What it was running there stops; the files it made on the computer's disk stay.
+- **One power off a program**: `allow_program` with it under `remove`, which is never refused; a program that needs it stops there. `change_allowed` takes a power from every program on the computer at once.
 - **One account off a slot**: `change_terms` where the slot names accounts. Where it works for its owner, `lend_to` takes back whom they lent to, or `place_for` names who may stay.
 - **The network's say on a computer**: `attach` with false. What stands there goes back to answering its owner, and answers whom it did before once you attach it again.
 - **A computer that stops lending itself**: `unlist`. It stays a member of the network if it was one.
@@ -71,7 +79,7 @@ What then works by itself is what the vote has start on such a computer (`for_ow
 For whoever is asked for help here, most often an agent. Find the cause and mend it. Ask a person only for what they alone can sign, as a request in approvals, or do with their hands, and then name the computer and the one thing to do there. Never give them a command to type.
 
 1. **Is it on?** The chain does not say; a node does. From a shell on any computer of the network, `curl -s $DUCKTAPE_NODE/v1/health` answers JSON about the node that shell asks. `halo` lists the other computers linked to that node at this moment, by node key: never the node itself, nor one that reaches the network through another member. `tip.age_ms` is how old the newest block is. `members` says which block each member signed last, and only the keys in valset's `validators` sign: null is right for the rest. A key that `nodes` lists, that `halo` lacks and that is not the node you ask is off, asleep or without a network, or its halo is down; on a network of several members, ask from a second computer before you say so. A node of an older release refuses this read on a network that answers its own accounts and computers alone. `ducktape query` still answers there, so go on with the next question.
-2. **Does it run what it should?** `does` answers it. A program with no `stands` was never put there or was switched off. One with an `unrunnable` waits for the program's next code, or for the computer to be started again. One whose need stands under `lacks` waits for what is missing on the computer. `slots_of` with the program lists every computer that runs it: where it lists none, nobody does that program's work, and calls to it wait or are refused.
+2. **Does it run what it should?** `does` answers it. A program with no `stands` was never put there or was switched off. One with an `unrunnable` waits for the program's next code, or for the computer to be started again. One whose need stands under `lacks` waits for what is missing on the computer, and one with something under `kept_back` for its owner's yes (`allow_program`). `slots_of` with the program lists every computer that runs it: where it lists none, nobody does that program's work, and calls to it wait or are refused.
 3. **Does it take this call?** `takes` says whether a slot takes an account's calls. One it doesn't take is let in as `## Put a program to work on a computer` says, by the owner whom `node` names.
 4. **What does the computer itself say?** From a shell on it, `ducktape logs` prints the newest lines of its halo's own log, the node's too where the halo runs inside one, and `ducktape logs 4000 | grep -E 'WARN|ERROR'` the trouble alone. `df -h` says whether its disk is full. Whether you have a shell there is step 3 asked of workspace's slot on it.
 5. **Did an update do it?** programs' `landed` says which program changed last and which code ran before.
@@ -92,11 +100,11 @@ Only its person can start one whose halo is down, whose release is older than th
 
 ## What is kept
 
-halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, what its owner rules for it, the commit, core and protocol its halo says it runs, each program's grants row, optional grants, placers and word on working for owners, the coordinators, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
+halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, what its owner rules for it, what its owner lets each program do there, the commit, core and protocol its halo says it runs, each program's grants row, optional grants, placers and word on working for owners, the coordinators, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
 
 A program's node code rides the program's own wasm as its `halo_call` entry, and a node runs it from the program's live code in programs, so one programs Set moves chain and node code at one height.
 
-A founding's `Genesis` seeds the grants row, the optional grants and the word on owners for every program it offers, founded or not, from what each program's own code states (`Program::REQUIRES`), so a program added later runs on a node with no vote of its own. halo reads them there and never from a program's live code, since whoever holds its name could then raise its own powers with a Set. So an upgrade, halo's own too, gives no program more than it was let do, and gives back nothing the vote or a node's owner took (`no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_computers` in founding).
+A founding's `Genesis` seeds the grants row, the optional grants and the word on owners for the programs it founds, from what each program's own code states (`Program::REQUIRES`); a program added later gets its rows from the vote that adds it. halo reads them there and never from a program's live code, since whoever holds its name could then raise its own powers with a Set. So an upgrade, halo's own too, gives no program more than it was let do, and gives back nothing the vote or a node's owner took (`no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_computers` in founding).
 
 ## A node nobody claimed yet
 
@@ -118,11 +126,19 @@ halo hands out no work, so the program that hands a call to a slot asks halo's `
 
 An owner narrowing what the node takes takes away each slot whose row names a grant they no longer allow. A slot whose row names a grant the computer itself no longer offers, as a start without `bwrap` tells, stays under its id but idle: no listing of what runs answers it, only `placed_slot` and `open_slot`, so no work is handed there and the node runs none of its code, until the computer offers the grant again. A node that cannot run a slot's code tells which code and why (`unrunnable`, carrier), and the slot is idle the same way until the program's live code is another one or the node, started again, tells anew what its computer can do. A word about a code that is not live changes nothing, and each word about the live one tells the program, since a Set can make a refused code live again and halo hears no Set.
 
-No grants row names `loopback` (`grants`, `change_grants` and a founding's `Genesis` refuse it; core's `Capability::is_its_owners_alone`): the owner's own `place_for` allows whatever a row needs, which would give it unsaid. So a program has it among its optional grants and runs without it everywhere else. Where the owner allowed it, no slot stands that somebody else placed for a program that is offered it: placing one is refused, and the op that makes one so, the owner's `allow` or the vote's `optional`, takes it away, and the program hears so. This is judged by what the owner allowed and never by what the computer has told so far that it can do, so nobody gains it as the computer tells more. It goes when the computer passes to another owner.
-
 `open_slot` answers the newest of a program's slots that take a call from anyone naming no label, for a program that keeps something for the whole network in one place, as secrets does everyone's values. halo notes which slots are open as it writes their terms (`src/open_slots.rs`), so the answer is one read however many slots a program has, and it stays the same slot while that one is idle, for the choice is the network's and not the computer's.
 
 A node asks the carrier for its slots (`Held`), each with its own row and its program's grants row in the bytes they were written in, so it proves a row a later halo grew. An idle slot is among them, and a slot whose program has no row is left out, alone. `Slots` answers the same rows read, for a node built before `Held`. A node that never told what its computer can do can do every grant but `screen` and `input`, which only a computer that names them hands out.
+
+## A program's power over a computer
+
+A computer is its owner's. The web from there, keys kept there, commands, a folder, a shell, the screen, the keyboard and the servers that listen only inside it are powers over it (`over_a_computer`), and a program has one of them only where that computer's owner said yes to that program and that power by name. `submit` and `lane` are none: they speak to the network and run or read nothing on the computer. The yes is a row of its own (`may/`, `src/may.rs`), written by the owner's `allow_program` and by nothing else: not by placing the program, not by the vote that sets its rows, not by a new version of its code, and not by a yes to another program. Before the owner's key signs one, the app asks them with a card of its own that names the program and each power (`warning/`), whichever program's screen or agent wrote the op. So a computer that has just joined, by whichever line, runs nothing until its owner says so.
+
+So the two rows the vote sets say what the network lets a program ask for, and give it nothing. halo refuses every write after which some computer would hand a program a power its owner has not said yes to: placing it, whoever sends that, adding to its rows while it runs anywhere, and adding to what a computer takes. The refusal names the computer and writes out the `allow_program` its owner signs. halo needs no word of the node's for this. A node hands a slot its program's row and each optional grant that its computer's own list holds, for whichever program the owner allowed it, so halo keeps those two from outgrowing the yes, for a node of any release.
+
+`loopback` reaches only a program that the computer's owner placed there themselves (core's `Capability::is_its_owners_alone`). The owner's yes to it for a program somebody else placed ends that slot, for the owner to place anew, and once the yes stands nobody else places that program there. A vote that offers it to a program somebody else placed on a computer whose list has it is refused like any other. All of it is judged by what the owner said, never by what the computer told so far that it can do, so a halo that is updated and tells more gives it to nobody. `does` leaves it out of `asks` where somebody else placed the program.
+
+Taking back a power is never refused. It takes the program's slot away where the program needs that power, and also where it may only have it besides while another program's yes keeps the power on that computer's list, since the node would hand it on. A yes outlives a slot the vote or a placer took away, so they may place it there again, and ends with the owner's own `unplace`, as the computer leaves the list and as it changes hands. A program's rename takes its yes along. A computer that changes hands, as the account it asks claims it, comes to its new owner as one that just joined: its slots and each yes said there end, and its list and `attach` are a new node's. The upgrade that brought this wrote, for each slot that stood, a yes to what it ran with, and ended each slot whose owner's list kept back something it needs. A yes was written for all but an optional `shell`: that had reached its program on every computer that let some other program have one, so it was taken off the program's row instead, and its owner is asked like anyone. Where a network went back to an earlier halo and then returned, a slot that one handed more than its owner's yes ends, and its owner is asked for the rest.
 
 ## A program hears that a node does less
 

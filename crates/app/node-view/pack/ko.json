@@ -39,6 +39,10 @@
     "All my agents, new ones too",
     "새로 만드는 것까지 내 에이전트 모두"
   ],
+  "allow_that_too": [
+    "Allow",
+    "허용"
+  ],
   "also_on_all_your_computers": [
     "Also on all your computers",
     "내 컴퓨터 모두에서도"
@@ -50,10 +54,6 @@
   "apps": [
     "{others, plural, one {# app} other {# apps}}",
     "앱 {others}개"
-  ],
-  "as_person_who_started_ducktape": [
-    "As the person who started Ducktape there.",
-    "그 컴퓨터에서 Ducktape를 켠 사람의 권한으로 실행합니다."
   ],
   "as_this_node_reaches_it": [
     "as this node reaches it",
@@ -459,6 +459,14 @@
     "in sync",
     "맞춰짐"
   ],
+  "it_asks_to": [
+    "It asks to {asks}.",
+    "허용을 요청하는 일: {asks}."
+  ],
+  "it_can": [
+    "It can {powers}.",
+    "할 수 있는 일: {powers}."
+  ],
   "it_is_on_but_does": [
     "It is on, but does not run: {why}.",
     "켜져 있지만 돌지 않습니다: {why}."
@@ -466,6 +474,10 @@
   "it_keeps_copy_of_everything": [
     "It keeps a copy of everything in {network}, and can help run the network. Its line is made in the app on a computer that already runs one of the network's validators.",
     "{network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다. 추가하는 줄은 이미 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 만듭니다."
+  ],
+  "it_now_asks_to": [
+    "It now asks to {asks} too.",
+    "새로 요청하는 일: {asks}."
   ],
   "it_votes_for_network": [
     "It votes for {network}, and that ends too: {others, plural, one {# validator is} other {# validators are}} left.",
@@ -547,10 +559,6 @@
     "Latest",
     "최신"
   ],
-  "let_apps_run_any_command": [
-    "Let apps run any command",
-    "앱이 어떤 명령이든 실행할 수 있게 하기"
-  ],
   "let_in_someone_elses_agents": [
     "Let in someone else's agents",
     "다른 사람의 에이전트 들이기"
@@ -570,14 +578,6 @@
   "line_works_once_in_next": [
     "The line works once, in the next 7 days. The first computer that runs it becomes yours, so give it to nobody else.",
     "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 처음 실행한 컴퓨터가 내 것이 되니 아무에게도 주지 마세요."
-  ],
-  "listed_need_it": [
-    "{listed} need it, and turn it on by themselves.",
-    "{listed}에 필요해서, 그 앱을 켜면 함께 켜집니다."
-  ],
-  "listed_needs_it": [
-    "{listed} needs it, and turns it on by itself.",
-    "{listed}에 필요해서, 그 앱을 켜면 함께 켜집니다."
   ],
   "live_block_stream_ended": [
     "The live block stream ended",
@@ -622,6 +622,10 @@
   "more_apps": [
     "{others, plural, one {# more app} other {# more apps}}",
     "다른 앱 {others}개"
+  ],
+  "more_apps_ask": [
+    "{count, plural, one {# more app asks} other {# more apps ask}} to do something here",
+    "{count, plural, other {여기서 할 일을 허용해 달라는 앱 #개 더 보기}}"
   ],
   "more_apps_use_computers": [
     "{others, plural, one {# more app uses computers} other {# more apps use computers}}",
@@ -910,6 +914,14 @@
   "once_it_is_yours_you": [
     "Once it is yours, you switch on what it may do.",
     "내 것이 되면 할 수 있는 일을 켭니다."
+  ],
+  "once_it_runs_here_it": [
+    "Once it runs here, it can {powers}.",
+    "여기서 실행되면 할 수 있는 일: {powers}."
+  ],
+  "once_network_allows_it_too": [
+    "Once the network allows it too, it can {powers}.",
+    "네트워크도 허용하면 할 수 있는 일: {powers}."
   ],
   "only_in_storage": [
     "Only in storage",
@@ -1395,14 +1407,6 @@
     "{title} is not filled in.",
     "{title, particle, 이/가} 비어 있습니다."
   ],
-  "title_is_then_on": [
-    "{title} is then on for all your agents: {says}",
-    "{title, particle, 이/가} 내 모든 에이전트에게 켜집니다: {says}"
-  ],
-  "title_is_then_on_and_for": [
-    "{title} is then on for all your agents and for {lent}: {says}",
-    "{title, particle, 이/가} 내 모든 에이전트와 {lent}에게 켜집니다: {says}"
-  ],
   "to_keep_them_open": [
     "To keep them open, bring every file back to the validators first.",
     "계속 열 수 있게 하려면 먼저 모든 파일을 검증인에게 되돌리세요."
@@ -1442,14 +1446,6 @@
   "turn_it_away": [
     "Turn it away",
     "돌려보내기"
-  ],
-  "turned_off_listed_go_off": [
-    "Turned off, {listed} go off too.",
-    "끄면 {listed}도 꺼집니다."
-  ],
-  "turned_off_listed_goes_off": [
-    "Turned off, {listed} goes off too.",
-    "끄면 {listed}도 꺼집니다."
   ],
   "unknown": [
     "unknown",

@@ -111,7 +111,8 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
     let bytes = match offer.params.as_str() {
         "halo.params" => {
             let stated = founding::stated().unwrap();
-            abi::encode(&pack::granted(founding::halo_lanes(), &stated).unwrap())
+            let founds = |id: &str| picked.iter().any(|offer| offer.id == id);
+            abi::encode(&pack::granted(founding::halo_lanes(), &stated, founds).unwrap())
         }
         "programs.params" => abi::encode(&programs::Genesis {
             programs: (picked.iter())
@@ -439,8 +440,29 @@ fn placing(node: [u8; 32], program: &str) -> halo::Op {
     }
 }
 
+/// The owner of `node` says yes to all `program` does there.
+fn lets(chain: &MockChain, node: [u8; 32], program: &str) {
+    let needed = halo::ask::Grants {
+        program: program.into(),
+    };
+    let optional = halo::ask::Optional {
+        program: program.into(),
+    };
+    let mut add = asked(chain, needed).unwrap().grants;
+    add.extend(asked(chain, optional));
+    add.retain(|grant| halo::over_a_computer(*grant));
+    let yes = halo::Op::AllowProgram {
+        node: node.to_vec(),
+        program: program.into(),
+        add,
+        remove: Vec::new(),
+    };
+    by_its_owner(chain, &yes);
+}
+
 fn hosting(chain: &MockChain, program: &str) {
     by_its_owner(chain, &attached(NODE));
+    lets(chain, NODE, program);
     by_the_vote(chain, abi::role::HALO, &placing(NODE, program));
 }
 
@@ -462,7 +484,12 @@ fn asked<A: Question + 'static>(chain: &MockChain, ask: A) -> A::Reply {
     futures::executor::block_on(answer).unwrap()
 }
 
-type OnComputers = (Option<halo::Grants>, Vec<halo::Capability>, Option<bool>);
+type OnComputers = (
+    Option<halo::Grants>,
+    Vec<halo::Capability>,
+    Option<bool>,
+    Vec<halo::ProgramMay>,
+);
 
 fn may_do_on_computers(chain: &MockChain, program: &str) -> OnComputers {
     let program = program.to_owned();
@@ -472,11 +499,21 @@ fn may_do_on_computers(chain: &MockChain, program: &str) -> OnComputers {
     let optional = halo::ask::Optional {
         program: program.clone(),
     };
-    let for_owners = halo::ask::ForOwners { program };
+    let for_owners = halo::ask::ForOwners {
+        program: program.clone(),
+    };
+    let said = halo::ask::May {
+        node: NODE.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let (_, mut said, _) = asked(chain, said);
+    said.retain(|said| said.program == program);
     (
         asked(chain, needed),
         asked(chain, optional),
         asked(chain, for_owners),
+        said,
     )
 }
 
@@ -487,7 +524,7 @@ fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_compute
     let chain = founded(&every);
     let founder = account(&chain);
     owns_the_node(&chain, founder);
-    let nothing = (Some(halo::Grants::default()), Vec::new(), None);
+    let nothing = (Some(halo::Grants::default()), Vec::new(), None, Vec::new());
     for offer in &every {
         let program = || offer.id.clone();
         let taken = [
@@ -507,6 +544,15 @@ fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_compute
         for op in &taken {
             by_the_vote(&chain, abi::role::HALO, op);
         }
+    }
+    for offer in &every {
+        let lets = halo::Op::AllowProgram {
+            node: NODE.to_vec(),
+            program: offer.id.clone(),
+            add: vec![halo::Capability::Http],
+            remove: Vec::new(),
+        };
+        by_its_owner(&chain, &lets);
     }
     let node = NODE.to_vec();
     let grants = Vec::new();
@@ -814,6 +860,7 @@ fn a_computer_whose_owner_runs_secrets_there_is_the_vault_only_once_the_network_
     let vault = || asked(&chain, secrets::ask::Vault);
     hosting(&chain, secrets::PROGRAM);
     assert_eq!(vault(), Some(NODE.to_vec()));
+    lets(&chain, ANOTHER, secrets::PROGRAM);
     by_its_owner(&chain, &placing(ANOTHER, secrets::PROGRAM));
     assert_eq!(vault(), Some(NODE.to_vec()));
     by_its_owner(&chain, &attached(ANOTHER));

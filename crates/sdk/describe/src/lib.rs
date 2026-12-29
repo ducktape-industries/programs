@@ -220,6 +220,24 @@ macro_rules! say {
     };
 }
 
+/// Where in a sentence of a pack an account, a key or a program stands, which an app draws by the name it
+/// knows it by.
+pub const DRAWN: &str = "\u{fffc}";
+
+/// The line `sentence` is, with `drawn` where it has [`DRAWN`].
+pub fn around(sentence: String, drawn: &[Value]) -> Vec<Value> {
+    let mut line = Vec::new();
+    for (at, words) in sentence.split(DRAWN).enumerate() {
+        if at > 0 {
+            line.extend_from_slice(drawn);
+        }
+        if !words.is_empty() {
+            line.push(Value::text(words));
+        }
+    }
+    line
+}
+
 pub fn field(label: &str, value: Value) -> Field {
     Field {
         label: label.into(),
@@ -264,17 +282,16 @@ fn shallow<R: std::io::Read>(reader: &mut R) -> std::io::Result<Vec<Value>> {
 }
 
 impl Description {
-    /// What an op takes away, said in each language by its tag, `en` among them: the first line is
+    /// What an op takes away or opens, said in each language by its tag, `en` among them: the first line is
     /// what happens, the others what follows from it ([`say!`]). An op that takes nothing away
     /// answers the empty description.
-    pub fn warning(said: &[(&str, &[Vec<Value>])]) -> Description {
-        let lines = |lines: &[Vec<Value>]| {
-            Value::List(lines.iter().map(|line| Value::List(line.clone())).collect())
-        };
+    pub fn warning<'a>(said: impl IntoIterator<Item = (&'a str, Vec<Vec<Value>>)>) -> Description {
+        let lines =
+            |lines: Vec<Vec<Value>>| Value::List(lines.into_iter().map(Value::List).collect());
         Description {
             title: String::new(),
             fields: said
-                .iter()
+                .into_iter()
                 .map(|(language, said)| field(language, lines(said)))
                 .collect(),
         }

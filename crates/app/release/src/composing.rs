@@ -3,9 +3,9 @@
 //! that needs it, and waits.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::requires::StatedHalo;
 use ::program::schema::judge;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
+use halo_contract::{Capability, Grants};
 use programs_contract::{Change, Step};
 use release_protocol::{Code, Platform as Released, What};
 use updating::Update;
@@ -277,8 +277,9 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
     })
 }
 
-/// The ops that let new code do on nodes what it states and its program may not do there yet; none
-/// where one of them says something nobody here can put in words.
+/// The ops that let new code do on nodes what it states and its program may not do there yet. None
+/// where one of them says something nobody here can put in words, nor where they wait for the owners of
+/// the computers that may run the program already: theirs is a yes apart from any update.
 fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
     let ctx = codes.ctx;
     let stated = codes.needs(code).ok().flatten().unwrap_or_default();
@@ -287,7 +288,11 @@ fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contra
     let (Some(needs), Ok(halo)) = (stated.halo, env.role(abi::role::HALO)) else {
         return Ok(Vec::new());
     };
-    let mut lacking = lacking(ctx, halo, name, needs)?;
+    let (row, optional) = kept(ctx, halo, name)?;
+    let mut lacking = halo_contract::lacking(name, needs, row.clone(), Some(optional));
+    if halo_contract::waits_for_owners(row.as_ref(), &lacking) {
+        return Ok(Vec::new());
+    }
     let ruled = ruled_of_owners(ctx, halo, name)?;
     lacking.extend(halo_contract::unsaid_of_owners(name, has_switch, ruled));
     let all_said = lacking.iter().all(|op| halo_contract::allows(op).is_some());
@@ -312,12 +317,12 @@ fn ruled_of_owners(
     }
 }
 
-fn lacking(
+/// The program's row and what it may have besides, as halo keeps them.
+fn kept(
     ctx: &QueryCtx,
     halo: &ProgramId,
     name: &str,
-    stated: StatedHalo,
-) -> Result<Vec<halo_contract::Op>, Error> {
+) -> Result<(Option<Grants>, Vec<Capability>), Error> {
     use halo_contract::{Query, Reply};
     let program = name.to_owned();
     let row = match ctx.query(halo.clone(), &Query::Grants { program })? {
@@ -329,5 +334,5 @@ fn lacking(
         Reply::Optional(optional) => optional,
         other => return Err(unexpected_reply(halo, "Optional", &other)),
     };
-    Ok(halo_contract::lacking(name, stated, row, Some(optional)))
+    Ok((row, optional))
 }

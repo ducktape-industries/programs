@@ -38,16 +38,41 @@ async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<Vec<String
         }
     }
     rows.retain(|program| live.iter().any(|(runs, _)| runs == program));
-    let slots = rows.into_iter().map(|program| async move {
-        let asked = halo_contract::ask::SlotsOf {
-            program: program.clone(),
-            after: None,
-            limit: Some(1),
-        };
-        let (_, slots, _) = host.query(asked).await?;
-        Ok::<_, Error>(slots.is_empty().then_some(program))
+    let idle = rows.into_iter().map(|program| async move {
+        let runs = runs_on_a_node(host, &program).await?;
+        Ok::<_, Error>((!runs).then_some(program))
     });
-    Ok(try_join_all(slots).await?.into_iter().flatten().collect())
+    Ok(try_join_all(idle).await?.into_iter().flatten().collect())
+}
+
+async fn runs_on_a_node(host: &Host, program: &str) -> Result<bool, Error> {
+    let mut after = None;
+    loop {
+        let asked = halo_contract::ask::SlotsOf {
+            program: program.to_owned(),
+            after,
+            limit: None,
+        };
+        let (_, running, next) = host.query(asked).await?;
+        if !running.is_empty() {
+            return Ok(true);
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return Ok(false),
+        }
+    }
+}
+
+/// What the vote that brings these codes allows them on a node. What waits for the owner of each computer
+/// that may run the app already is left out: that app stands as not allowed yet once its new code runs.
+pub async fn beside_an_update(
+    host: &Host,
+    codes: Vec<(String, String)>,
+) -> Result<BTreeMap<String, Row>, Error> {
+    let mut rows = unvoted(host, codes).await?;
+    rows.retain(|_, row| !row.waits_for_owners());
+    Ok(rows)
 }
 
 pub async fn unvoted(

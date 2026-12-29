@@ -2,6 +2,7 @@
 //! motion with what whoever approves it should read (README).
 use updating::Update;
 use valset_contract::Motion;
+use view::methods::BulkStep;
 use view::prelude::*;
 
 use crate::pack::{Checked, Pack};
@@ -13,6 +14,8 @@ pub struct Ask {
     pub motion: Motion,
     pub note: String,
     pub brings: Vec<String>,
+    /// The reader's own yes on their computers, sent in one act with the vote that needs it.
+    pub yes: Vec<BulkStep>,
     pub judged: Option<Box<Checked>>,
 }
 
@@ -22,6 +25,7 @@ impl Ask {
             motion,
             note,
             brings: Vec::new(),
+            yes: Vec::new(),
             judged: None,
         }
     }
@@ -48,8 +52,8 @@ impl Prepared {
 }
 
 /// Everything of `checked` that is still new here, with what its code newly does on a node and what
-/// keeps an app heard by linked networks. What a node would newly allow and the reader was not shown
-/// is left out: the app says it is not allowed yet once it runs.
+/// keeps an app heard by linked networks. What the network would newly allow on a node and the reader
+/// was not shown is left out: the app says it is not allowed yet once it runs.
 pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Update, Error> {
     let mut update = Update::default();
     let offered = checked.apps.iter().filter_map(|app| pack.offer(app));
@@ -69,7 +73,7 @@ pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Updat
     }
     let mut codes = pack.new_codes(&checked.apps);
     codes.retain(|(app, _)| update.programs.contains_key(app));
-    for (app, row) in nodes::unvoted(host, codes).await? {
+    for (app, row) in nodes::beside_an_update(host, codes).await? {
         let shown = checked.allows.get(&app).map(hosting_view::Row::asks);
         let shown = shown.unwrap_or_default();
         let was_shown = row.asks().iter().all(|asked| shown.contains(asked));

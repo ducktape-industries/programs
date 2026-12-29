@@ -207,6 +207,7 @@ fn section(
     rules: u64,
     takes_connections: &[u8],
     does: &[Capability],
+    works_without: &[Capability],
     switched: &[u8],
 ) -> Option<Vec<u8>> {
     let runs_the_old = code_asked == code(LIVE);
@@ -228,7 +229,7 @@ fn section(
             halo: takes.then(|| StatedHalo {
                 grants: does.to_vec(),
                 targets: Vec::new(),
-                optional: Vec::new(),
+                optional: works_without.to_vec(),
             }),
             on_a_computer: has_switch.then(|| StatedOnAComputer {
                 title: "Files".to_owned(),
@@ -328,6 +329,8 @@ struct Network {
     touch: bool,
     takes_connections: Vec<u8>,
     does: Vec<Capability>,
+    /// What those codes could do beside, whose halo then keeps what a computer's owner may add.
+    works_without: Vec<Capability>,
     /// The codes that state a switch on each computer.
     switched: Vec<u8>,
     /// What the vote says of each program on the computers people add; none from a halo before that.
@@ -407,6 +410,7 @@ impl Default for Network {
             touch: false,
             takes_connections: Vec::new(),
             does: vec![Capability::Submit, Capability::Lane],
+            works_without: Vec::new(),
             switched: Vec::new(),
             for_owners: None,
             holds_at_once: true,
@@ -438,6 +442,7 @@ struct Chain {
     fills: Vec<(&'static str, &'static str)>,
     serves: Serves,
     rows: Rows,
+    offered: Vec<(String, Vec<Capability>)>,
     for_owners: ForOwners,
     releases: Option<Releases>,
     /// What of the frame sent last the reader sent as themselves.
@@ -591,6 +596,10 @@ impl Chain {
             let ruled = self.for_owners.as_mut().expect("a halo that reads it");
             ruled.retain(|(id, _)| *id != program);
             ruled.extend(starts.map(|starts| (program, starts)));
+            return;
+        }
+        if let halo::Op::ChangeOptional { program, add, .. } = op {
+            self.offered.push((program, add));
             return;
         }
         let row = |program: &str| self.row(program).expect("a row the test gave");
@@ -989,9 +998,10 @@ fn halo_answers(
     cx: &TestAppContext,
     chain: Held,
     takes_connections: Vec<u8>,
-    does: Vec<Capability>,
+    (does, works_without): (Vec<Capability>, Vec<Capability>),
     switched: Vec<u8>,
 ) {
+    let keeps_optional = !works_without.is_empty();
     let rules = chain.borrow().protocol;
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
@@ -1001,6 +1011,7 @@ fn halo_answers(
                 rules,
                 &takes_connections,
                 &does,
+                &works_without,
                 &switched,
             ),
         }))
@@ -1033,6 +1044,11 @@ fn halo_answers(
                 let ruled = chain.for_owners.as_ref().ok_or_else(unread_by_halo)?;
                 let ruled = ruled.iter().find(|(id, _)| *id == program);
                 halo::Reply::ForOwners(ruled.map(|(_, starts)| *starts))
+            }
+            halo::Query::Optional { program } if keeps_optional => {
+                let chain = chain.borrow();
+                let offered = chain.offered.iter().filter(|(id, _)| *id == program);
+                halo::Reply::Optional(offered.flat_map(|(_, add)| add.clone()).collect())
             }
             halo::Query::Optional { .. } => return Err(unread_by_halo()),
             other => panic!("unexpected query: {other:?}"),
@@ -1104,6 +1120,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         fills: network.fills,
         serves: network.serves,
         rows: network.rows,
+        offered: Vec::new(),
         for_owners: network.for_owners,
         releases: network.releases,
         sent: Vec::new(),
@@ -1131,7 +1148,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         &cx,
         chain.clone(),
         network.takes_connections,
-        network.does,
+        (network.does, network.works_without),
         network.switched,
     );
     release_answers(&cx, chain.clone());

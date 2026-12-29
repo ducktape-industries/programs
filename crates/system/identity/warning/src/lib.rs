@@ -6,13 +6,10 @@ extern crate sentence as _;
 #[cfg(test)]
 mod tests;
 
-use describe::{Description, Value};
+use describe::{DRAWN, Description, Value, around};
 use identity_contract::{AccountNumber, Op};
 
 use crate::sentences::PACK;
-
-/// Where in a sentence an account or a key stands, which the app draws by the name it knows it by.
-const DRAWN: &str = "\u{fffc}";
 
 describe::export!(Op, warning);
 
@@ -119,24 +116,7 @@ fn revoked(accounts: &[AccountNumber]) -> Description {
 }
 
 fn said(lines: impl Fn() -> [Vec<Value>; 2]) -> Description {
-    let each = PACK.in_each(lines);
-    let each = each
-        .iter()
-        .map(|(language, lines)| (*language, lines.as_slice()));
-    Description::warning(&each.collect::<Vec<_>>())
-}
-
-fn around(sentence: String, drawn: &[Value]) -> Vec<Value> {
-    let mut line = Vec::new();
-    for (at, words) in sentence.split(DRAWN).enumerate() {
-        if at > 0 {
-            line.extend_from_slice(drawn);
-        }
-        if !words.is_empty() {
-            line.push(Value::text(words));
-        }
-    }
-    line
+    Description::warning(PACK.in_each(|| lines().to_vec()))
 }
 
 sentence::sentences!();

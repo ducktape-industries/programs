@@ -1,0 +1,11 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "it_can_connect_to_port": "It can connect to port {port} of that computer.",
+    "it_can_do_all_you_can": "It can read and change every file you can, and run any command as you.",
+    "it_can_read": "It can read {path}.",
+    "it_can_read_and_change": "It can read and change {path}.",
+    "let_agent_do_this": "Let {agent} do this on your computer?",
+    "that_computer_is": "The computer is {computer}."
+  }
+}

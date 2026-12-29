@@ -127,6 +127,9 @@ fn world(placed_on: &[[u8; 32]]) -> World {
     chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<Room>(ROOM);
     chain.seat_awaiting::<Feeds>(PROGRAM);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let owner = has_an_account(&chain, OWNER, "Owner");
     let other = has_an_account(&chain, OTHER, "Other");
     let register = abi::kernel::identity::Ask::RegisterProgram {

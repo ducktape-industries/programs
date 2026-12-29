@@ -1,5 +1,6 @@
 //! Writes what the founding offers, read from the pack: `FOUNDED` from founding.toml and
-//! catalog.toml, and `RECOMMENDED` from the anchors file FOUNDING_ANCHORS names.
+//! catalog.toml, each app's name in `TITLES` from catalog.toml, and `RECOMMENDED` from the anchors
+//! file FOUNDING_ANCHORS names.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -46,7 +47,17 @@ fn founded(out: &mut String) {
     let offered = rows(&catalog, "programs");
     let offered = |id: &&str| offered.iter().any(|row| word(row, "id") == *id);
     let founded: Vec<&str> = programs.chain(views).filter(offered).collect();
-    writeln!(out, "pub const FOUNDED: &[&str] = &{founded:?};").expect("a string takes a write");
+    let titles = founded.iter().map(|id| {
+        let mut named = rows(&catalog, "programs").into_iter();
+        let named = named.find(|row| word(row, "id") == *id);
+        (*id, named.map_or(*id, |row| word(row, "title")))
+    });
+    let titles: Vec<(&str, &str)> = titles.collect();
+    writeln!(
+        out,
+        "pub const FOUNDED: &[&str] = &{founded:?};\npub const TITLES: &[(&str, &str)] = &{titles:?};"
+    )
+    .expect("a string takes a write");
 }
 
 fn bytes(hex: &str) -> Vec<u8> {

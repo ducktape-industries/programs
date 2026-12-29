@@ -17,10 +17,14 @@ const CALLS_THIS_BOARD: BlobId = BlobId::Sha256([23; 32]);
 const WORKS_FOR_OWNERS: BlobId = BlobId::Sha256([24; 32]);
 const OF_LATER_RULES: BlobId = BlobId::Sha256([25; 32]);
 
+thread_local! {
+    static HAS_A_ROW: Cell<bool> = const { Cell::new(false) };
+}
+
 fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use halo_contract::{Query, Reply};
     let reply = match decoded::<Query>(request)? {
-        Query::Grants { .. } => Reply::Grants(Some(Grants::default())),
+        Query::Grants { .. } => Reply::Grants(HAS_A_ROW.get().then(Grants::default)),
         Query::Optional { .. } => Reply::Optional(Vec::new()),
         Query::ForOwners { .. } => Reply::ForOwners(None),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
@@ -90,6 +94,7 @@ fn follows() -> MockHost {
     LIVE_CODE.set(LIVE_OLDER);
     BOARD_CODE.set(Some(LIVE));
     RULES.set(IN_FORCE);
+    HAS_A_ROW.set(false);
     host
 }
 
@@ -801,8 +806,20 @@ fn what_new_code_may_do_on_nodes_goes_with_it_and_the_request_says_it() {
 }
 
 #[test]
-fn what_works_for_a_computers_owner_does_so_by_the_same_vote_and_the_request_says_it_starts_there()
-{
+fn an_update_leaves_a_new_power_to_the_owner_of_each_computer_that_may_run_it_already() {
+    for states_more in [CALLS_OUT, WORKS_FOR_OWNERS] {
+        let host = follows();
+        HAS_A_ROW.set(true);
+        arrives(&host, 1, chat(states_more, Params::Kept), states_more);
+        hears_they_go_together(&host, "Links show a picture.");
+        let (motion, note) = the_one_ask(&host);
+        assert_eq!(note, "Links show a picture.");
+        assert!(matches!(motion, Motion::Role { .. }), "{motion:?}");
+    }
+}
+
+#[test]
+fn what_works_for_a_computers_owner_does_so_by_the_same_vote_once_they_switch_it_on() {
     let host = follows();
     arrives(
         &host,
@@ -814,11 +831,11 @@ fn what_works_for_a_computers_owner_does_so_by_the_same_vote_and_the_request_say
     let (motion, note) = the_one_ask(&host);
     let for_owners = halo_contract::Op::ForOwners {
         program: CHAT.into(),
-        starts: Some(true),
+        starts: Some(false),
     };
     let says = halo_contract::allows(&for_owners).unwrap();
     assert!(note.contains(&says), "{note}");
-    assert!(says.contains("start there by itself"), "{says}");
+    assert!(says.contains("once they switch it on there"), "{says}");
     let Motion::Together(parts) = motion else {
         panic!("the program and what it may do: {motion:?}");
     };
@@ -851,7 +868,7 @@ fn a_halo_from_before_owners_could_be_served_holds_no_update_back() {
     );
     hears_they_go_together(&host, "Agents run commands on your computers.");
     let (motion, note) = the_one_ask(&host);
-    assert!(!note.contains("start there by itself"), "{note}");
+    assert!(!note.contains("once they switch it on there"), "{note}");
     let Motion::Together(parts) = motion else {
         panic!("the program and what it may do: {motion:?}");
     };

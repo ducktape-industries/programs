@@ -1,4 +1,5 @@
 //! What the page says beside what it draws, in each language it speaks.
+use halo_contract::Capability;
 use view::Words;
 
 use crate::ways::{Fault, Product, Reach, Why};
@@ -14,7 +15,6 @@ pub(crate) const DISCONNECT: Words = crate::sentences::disconnect;
 pub(crate) const KEEP: Words = crate::sentences::cancel;
 pub(crate) const ALLOW: Words = crate::sentences::allow;
 pub(crate) const FIRST: Words = crate::sentences::once_before_first_one_let;
-pub(crate) const OPENS: Words = crate::sentences::this_also_turns_back_on;
 pub(crate) const WHILE_OPEN: Words = crate::sentences::it_works_while_this_app;
 const TERMINAL: Words = crate::sentences::paste_it_in_terminal_your;
 const CLAUDE: Words = crate::sentences::on_page_below_press_add;
@@ -52,6 +52,11 @@ pub(crate) struct Step {
     pub says: Words,
     pub page: Words,
     pub href: &'static str,
+}
+
+pub(crate) fn allow_lets(asks: &[Capability]) -> Option<String> {
+    let asks = view::design::powers(asks);
+    (!asks.is_empty()).then(|| say!(allow_lets_it_there, asks))
 }
 
 pub(crate) fn disconnects(agent: &str) -> String {

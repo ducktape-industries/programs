@@ -84,7 +84,6 @@ fn a_node_read_anew_while_its_press_is_out_is_still_the_one_pressed() {
         slot,
         answers: None,
         by_vote: false,
-        allowed: Vec::new(),
         refuses,
         computer_lacks: Vec::new(),
         cannot: Vec::new(),
@@ -153,7 +152,7 @@ fn a_row_says_in_plain_words_only_what_its_code_newly_asks() {
         [
             "Take connections from other computers",
             "Write to identity, signed as that node",
-            "Run commands in a sandbox there, only where its owner also allows it",
+            "Run commands in a sandbox there (it runs without this too)",
         ]
     );
     let nothing = StatedHalo {
@@ -162,6 +161,31 @@ fn a_row_says_in_plain_words_only_what_its_code_newly_asks() {
         optional: Vec::new(),
     };
     assert_eq!(says(nothing, None), ["Run there"]);
+}
+
+#[test]
+fn an_app_waits_for_the_vote_only_over_what_its_code_needs() {
+    let lacks = |stated: StatedHalo, kept: Grants| {
+        let row = Row {
+            lacks: lacking(MODEL, stated, Some(kept.clone()), Some(Vec::new())),
+            kept: Some(kept),
+            optional: Vec::new(),
+            undecided: None,
+        };
+        (row.lacks_a_need(), row.offers().collect::<Vec<_>>())
+    };
+    let sandbox = "Run commands in a sandbox there (it runs without this too)";
+    let whole = row(vec![Http, Lane, Submit], &["identity"]);
+    assert_eq!(
+        lacks(stated(vec![Process]), whole.clone()),
+        (false, vec![sandbox.to_owned()])
+    );
+    let less = row(vec![Http, Submit], &["identity"]);
+    assert_eq!(
+        lacks(stated(vec![Process]), less),
+        (true, vec![sandbox.to_owned()])
+    );
+    assert_eq!(lacks(stated(Vec::new()), whole), (false, Vec::new()));
 }
 
 #[test]
@@ -271,9 +295,9 @@ fn a_view_votes_for_a_row_only_where_it_can_name_all_the_row_gains() {
 
 #[test]
 fn a_row_the_vote_has_yet_to_decide_of_lacks_nothing_and_says_what_a_vote_brings() {
-    let starts = Op::ForOwners {
+    let for_owners = Op::ForOwners {
         program: MODEL.into(),
-        starts: Some(true),
+        starts: Some(false),
     };
     let decided = Row {
         kept: Some(row(vec![Http, Lane, Submit], &["identity"])),
@@ -282,16 +306,16 @@ fn a_row_the_vote_has_yet_to_decide_of_lacks_nothing_and_says_what_a_vote_brings
         undecided: None,
     };
     let undecided = Row {
-        undecided: Some(starts.clone()),
+        undecided: Some(for_owners.clone()),
         ..decided.clone()
     };
     assert!(decided.votes().is_empty());
     assert!(decided.asks().is_empty());
-    assert_eq!(undecided.votes(), std::slice::from_ref(&starts));
+    assert_eq!(undecided.votes(), std::slice::from_ref(&for_owners));
     assert_eq!(undecided.asks(), [say!(work_for_computers_owner_and)]);
     assert_eq!(undecided.completed(), decided);
     let waits = [valset_contract::Waiting {
-        motion: motion(&starts).into(),
+        motion: motion(&for_owners).into(),
         voters: vec![vec![1; 32]],
     }];
     let standing = undecided.standing(&[vec![1; 32]], &waits);

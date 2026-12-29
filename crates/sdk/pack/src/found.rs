@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use borsh::BorshDeserialize;
-use halo_contract::{Genesis, Grants};
+use halo_contract::{Capability, Genesis, Grants};
 use program::requires::{self, Stated};
 use toml::{Table, Value};
 
@@ -153,10 +153,15 @@ fn foundings(config: &Path) -> Result<Vec<(String, String)>> {
     Ok(foundings)
 }
 
-// halo's params with every program's grants, and with each that works for a computer's owner, as its
-// code states them: a program added later needs no vote for them. The config's name lanes alone, so
-// no list beside the code can say otherwise.
-pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
+// halo's params with what the network lets each program it is founded with ask a computer's owner for,
+// as its code states it, and with each that works for a computer's owner. An app added later brings its
+// own in the vote that adds it. The config's name lanes alone, so no list beside the code can say
+// otherwise.
+pub fn granted(
+    lanes: Genesis,
+    stated: &[(String, Stated)],
+    founds: impl Fn(&str) -> bool,
+) -> Result<Genesis> {
     let names_lanes_alone =
         lanes.grants.is_empty() && lanes.optional.is_empty() && lanes.for_owners.is_empty();
     if !names_lanes_alone {
@@ -166,7 +171,7 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
         );
     }
     let mut genesis = lanes;
-    for (id, stated) in stated {
+    for (id, stated) in stated.iter().filter(|(id, _)| founds(id)) {
         let Some(halo) = stated.halo.clone() else {
             continue;
         };
@@ -175,15 +180,28 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
             targets: halo.targets,
         };
         genesis.grants.push((id.clone(), row));
-        if !halo.optional.is_empty() {
-            genesis.optional.push((id.clone(), halo.optional));
+        let mut beside = halo.optional;
+        beside.retain(|power| !waits_for_a_vote(power));
+        if !beside.is_empty() {
+            genesis.optional.push((id.clone(), beside));
         }
         let does = stated.on_a_computer.as_ref();
         if does.is_some_and(|does| does.has_switch) {
-            genesis.for_owners.push((id.clone(), true));
+            genesis.for_owners.push((id.clone(), false));
         }
     }
     Ok(genesis)
+}
+
+// What a new network lets no program ask for beside what the program needs: a vote of its people adds
+// one where they want it. What a computer's owner alone gives is among them, since it reaches only what
+// they place themselves and a founding places its programs by the vote.
+fn waits_for_a_vote(power: &Capability) -> bool {
+    let acts_as_its_user = matches!(
+        power,
+        Capability::Shell | Capability::Screen | Capability::Input
+    );
+    acts_as_its_user || power.is_its_owners_alone()
 }
 
 fn grant(
@@ -195,9 +213,9 @@ fn grant(
 ) -> Result<()> {
     let founding: Table = toml::from_str(founding)?;
     let programs = founding.get("programs").and_then(Value::as_array);
-    let halo = programs.into_iter().flatten().find(|program| {
-        let id = program.get("id").and_then(Value::as_str);
-        let mut roles = catalog::fills(said, id.unwrap_or_default()).iter();
+    let programs = || programs.into_iter().flatten();
+    let halo = programs().find(|program| {
+        let mut roles = catalog::fills(said, id(program)).iter();
         roles.any(|role| role == abi::role::HALO)
     });
     let params = halo.and_then(|halo| halo.get("params")?.as_str());
@@ -207,10 +225,18 @@ fn grant(
     let bytes = fs::read(config.join(params))?;
     let mut rest = bytes.as_slice();
     let lanes = Genesis::deserialize(&mut rest).map_err(|why| format!("{params}: {why}"))?;
-    let mut written = abi::encode(&granted(lanes, stated)?);
+    let founds = |named: &str| programs().any(|program| id(program) == named);
+    let mut written = abi::encode(&granted(lanes, stated, founds)?);
     written.extend_from_slice(rest);
     fs::write(out.join(params), written)?;
     Ok(())
+}
+
+fn id(program: &Value) -> &str {
+    program
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
 }
 
 fn named(config: &Path, text: &str) -> Result<()> {
@@ -219,10 +245,7 @@ fn named(config: &Path, text: &str) -> Result<()> {
     for program in programs.into_iter().flatten() {
         let params = program.get("params").and_then(Value::as_str);
         if let Some(params) = params.filter(|params| !config.join(params).is_file()) {
-            let id = program
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
+            let id = id(program);
             return Err(format!(
                 "{id}'s params are {params}, which {} does not hold",
                 config.display()

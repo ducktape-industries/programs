@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
     BlobSection, ChainDoor, Description, HaloDoor, HostMethods, Hosted as Answers, LinkPlace,
-    LinkVisit, ProgramDescribe, Query as Asked, Sectioned, refusal,
+    LinkVisit, OpBulk, ProgramDescribe, Query as Asked, Sectioned, refusal,
 };
 use view::testing::{Standings, TestAppContext, applied};
 
@@ -28,7 +28,7 @@ struct Scene {
     tells: bool,
     owns: bool,
     placed: bool,
-    shut: Vec<Grant>,
+    unsaid: Vec<Grant>,
     unaccepted: Vec<Grant>,
     row: Vec<Grant>,
     voters: u64,
@@ -44,7 +44,7 @@ impl Scene {
             tells: true,
             owns: true,
             placed: true,
-            shut: Vec::new(),
+            unsaid: Vec::new(),
             unaccepted: Vec::new(),
             row: NEEDS.to_vec(),
             voters: 1,
@@ -72,10 +72,10 @@ fn halo_answers(
     row: Rc<RefCell<Vec<Grant>>>,
 ) {
     let grants = NEEDS.to_vec();
-    let mut open = grants.clone();
-    open.retain(|grant| !scene.shut.contains(grant));
-    let mut takes = open.clone();
-    takes.retain(|grant| !scene.unaccepted.contains(grant));
+    let mut may = vec![Grant::Http, Grant::Secrets];
+    may.retain(|grant| !scene.unsaid.contains(grant));
+    let mut accepts = grants.clone();
+    accepts.retain(|grant| !scene.unaccepted.contains(grant));
     let owns = scene.owns;
     let listed = halo_contract::Node {
         key: HERE.to_vec(),
@@ -119,9 +119,18 @@ fn halo_answers(
             Query::Hosting { .. } => Reply::Hosting(Some(halo_contract::Hosting {
                 node: listed.clone(),
                 chain_places: false,
-                allowed: open.clone(),
-                takes: takes.clone(),
+                allowed: vec![Grant::Lane, Grant::Submit],
+                takes: Vec::new(),
             })),
+            Query::Machine { .. } => Reply::Machine(Some(accepts.clone())),
+            Query::May { .. } => Reply::May {
+                height: 10,
+                programs: vec![halo_contract::ProgramMay {
+                    program: PROGRAM.into(),
+                    may: may.clone(),
+                }],
+                next: None,
+            },
             Query::Lacks { .. } => Reply::Lacks(Vec::new()),
             Query::Does { .. } => Reply::Does {
                 height: 10,
@@ -532,51 +541,26 @@ fn where_connect_stands_on_no_computer_a_phone_is_sent_to_one() {
 
 #[test]
 fn the_first_time_allow_puts_connect_on_the_readers_halo_and_the_line_follows() {
+    let powers = vec![Grant::Http, Grant::Secrets];
     let scene = Scene {
         placed: false,
+        unsaid: powers.clone(),
         ..Scene::at(NEAR)
     };
     let (mut cx, networks) = opened_beside(scene, false, "ko-KR");
     cx.simulate_click("connect-codex");
     assert!(!cx.texts().iter().any(|text| text.contains(MCP)));
-    cx.simulate_click("connect-allow");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Submit<Halo>>(),
-        [halo_contract::Op::PlaceOn {
-            node: HERE.to_vec(),
-            program: PROGRAM.into(),
-            folder: None,
-        }]
-    );
-    networks.halo.moved();
-    cx.run_until_parked();
-    assert!(
-        cx.texts().iter().any(|text| text.contains(MCP)),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn what_its_owner_switched_off_is_said_before_allow_turns_it_back_on() {
-    let scene = Scene {
-        placed: false,
-        shut: vec![Grant::Http],
-        ..Scene::at(NEAR)
-    };
-    let mut cx = opened(scene, false, "ko-KR");
-    cx.simulate_click("connect-codex");
-    let opens = "이 컴퓨터에서 꺼 둔 권한도 다시 켜지고, 여기서 도는 다른 앱에도 적용됩니다.";
-    assert!(cx.has_text(opens), "{:?}", cx.texts());
+    let lets = "허용하면 이 컴퓨터에서 이런 일도 할 수 있습니다: 인터넷 접속, 키와 로그인 정보를 봉인해 보관.";
+    assert!(cx.has_text(lets), "{:?}", cx.texts());
     cx.simulate_click("connect-allow");
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Halo>>(),
         [
-            halo_contract::Op::ChangeAllowed {
+            halo_contract::Op::AllowProgram {
                 node: HERE.to_vec(),
-                add: vec![Grant::Http],
+                program: PROGRAM.into(),
+                add: powers,
                 remove: Vec::new(),
             },
             halo_contract::Op::PlaceOn {
@@ -585,6 +569,18 @@ fn what_its_owner_switched_off_is_said_before_allow_turns_it_back_on() {
                 folder: None,
             }
         ]
+    );
+    assert_eq!(
+        cx.host().requests::<OpBulk>().len(),
+        1,
+        "one press, one act"
+    );
+    networks.halo.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.texts().iter().any(|text| text.contains(MCP)),
+        "{:?}",
+        cx.texts()
     );
 }
 

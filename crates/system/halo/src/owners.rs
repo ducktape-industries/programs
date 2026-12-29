@@ -1,9 +1,9 @@
-//! What a computer does for whoever owns it: the programs the vote has work for owners, started as a
-//! computer a line brought becomes its owner's, the slots that answer the owner, their agents and whom they lend to,
-//! whichever those are at each call, and what one computer does and what is in its way.
+//! What a computer does for whoever owns it: the programs the vote has work for owners, the slots that
+//! answer the owner, their agents and whom they lend to, whichever those are at each call, and what one
+//! computer does and what is in its way.
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, unexpected_reply, wrong_state};
 use abi::open::Open;
-use halo_contract::tables::{GRANTS, OWNER_GRANTS, UNRUNNABLE};
+use halo_contract::tables::{GRANTS, UNRUNNABLE};
 use identity_contract::{AccountNumber, RequireAccount as _};
 use store::{Map, Set};
 
@@ -12,7 +12,9 @@ use crate::placements::{
     numbered, owner_grants, page_size, placed_at, rostered, rule, ruled_to, seat, stands,
     terms_for, told_lacks, voted,
 };
-use crate::{Capability, Does, Grants, PlacementId, Slot, Stands, Terms};
+use crate::{
+    Capability, Does, Grants, Later, Node, PlacementId, Slot, Stands, Terms, may, over_a_computer,
+};
 
 pub(crate) const FOR_OWNERS: Map<String, bool> = Map::new("for-owners/");
 pub(crate) const OWNERS_SLOTS: Set<PlacementId> = Set::new("owners-slots/");
@@ -72,24 +74,6 @@ pub(crate) fn lent_to(
     Ok((accounts, next))
 }
 
-pub(crate) fn started(ctx: &ExecCtx, node: &[u8], owner: AccountNumber) -> Result<(), Error> {
-    for (program, starts) in FOR_OWNERS.scan(ctx, Range::prefix(FOR_OWNERS.prefix()))? {
-        let row = GRANTS.get(ctx, &program)?;
-        let runs_here = rostered(ctx, &program)?.is_some();
-        let stands_already = placed_at(ctx, program.clone(), node.to_vec())?.is_some();
-        let (true, true, false, Some(row)) = (starts, runs_here, stands_already, row) else {
-            continue;
-        };
-        allowed(ctx, node, &row)?;
-        let its_owners = Answers {
-            terms: Some(terms_for(node, Vec::new())),
-            for_its_owner: true,
-        };
-        placed(ctx, node, &program, owner, its_owners)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn place_for(
     ctx: &ExecCtx,
     node: Vec<u8>,
@@ -107,14 +91,9 @@ pub(crate) fn place_for(
         Some(_) => {}
         None => works_for_an_owner(ctx, &program, listed.owner)?,
     }
-    let row = GRANTS.get(ctx, &program)?.unwrap_or_default();
-    let its_owner_says_so = listed.owner == Some(acting.by());
-    if its_owner_says_so {
-        allowed(ctx, &node, &row)?;
-    }
     let named = callers.unwrap_or_default();
     let Some(id) = held_id(ctx, &node, &program)? else {
-        node_takes(ctx, &node, &program)?;
+        node_takes(ctx, &listed, &program, acting.by())?;
         let now = Answers {
             terms: Some(terms_for(&node, named)),
             for_its_owner,
@@ -167,18 +146,6 @@ fn placed(
     };
     seat(ctx, &slot);
     ruled_to(ctx, &slot.program, slot.id, &now)
-}
-
-fn allowed(ctx: &ExecCtx, node: &[u8], row: &Grants) -> Result<(), Error> {
-    let mut allowed = owner_grants(ctx, node)?;
-    let kept_back = missing(&row.grants, &allowed);
-    if kept_back.is_empty() {
-        return Ok(());
-    }
-    allowed.extend(kept_back);
-    allowed.sort();
-    OWNER_GRANTS.put(ctx, &node.to_vec(), &allowed);
-    Ok(())
 }
 
 pub(crate) fn is_the_owners(
@@ -245,9 +212,9 @@ pub(crate) fn does(
     after: Option<String>,
     limit: Option<u32>,
 ) -> Result<(Vec<Open<Does>>, Option<String>), Error> {
-    if node(ctx, &key)?.is_none() {
+    let Some(node) = node(ctx, &key)? else {
         return Ok((Vec::new(), None));
-    }
+    };
     let mut range = Range::prefix(GRANTS.prefix());
     if let Some(after) = &after {
         range = range.after(GRANTS.key(after));
@@ -258,7 +225,7 @@ pub(crate) fn does(
         can: accepts(ctx, &key)?,
         allowed: owner_grants(ctx, &key)?,
         told: told_lacks(ctx, &key)?,
-        key,
+        node,
     };
     let mut programs = Vec::with_capacity(rows.len());
     for (program, row) in rows {
@@ -271,7 +238,7 @@ pub(crate) fn does(
 }
 
 struct Machine {
-    key: Vec<u8>,
+    node: Node,
     can: Vec<Capability>,
     allowed: Vec<Capability>,
     told: Vec<(Capability, String)>,
@@ -285,7 +252,7 @@ impl Machine {
         row: &Grants,
         live: abi::BlobId,
     ) -> Result<Does, Error> {
-        let stands = match placed_at(ctx, program.clone(), self.key.clone())? {
+        let stands = match placed_at(ctx, program.clone(), self.node.key.clone())? {
             Some(id) => Some(self.stands(ctx, id, live)?),
             None => None,
         };
@@ -295,12 +262,20 @@ impl Machine {
             let does_all_of_it = self.can.contains(grant) && why.is_none();
             (!does_all_of_it).then_some((*grant, why))
         });
+        let may = may::may(ctx, &self.node.key, &program)?;
+        let could = may::asked_for(ctx, &self.node, &program, &row.grants)?;
+        let kept_back = (row.grants.iter().copied()).filter(|grant| {
+            let said = !over_a_computer(*grant) || may.contains(grant);
+            !(said && self.allowed.contains(grant))
+        });
         Ok(Does {
             for_owners: for_owners(ctx, &program)?.is_some(),
             lacks: lacks.collect(),
-            kept_back: missing(&row.grants, &self.allowed),
+            kept_back: kept_back.collect(),
             stands,
             program,
+            asks: Later(missing(&could, &may)),
+            may: Later(may),
         })
     }
 
@@ -309,7 +284,7 @@ impl Machine {
             terms,
             for_its_owner,
         } = answers(ctx, id)?;
-        let told = UNRUNNABLE.get(ctx, &(self.key.clone(), id))?;
+        let told = UNRUNNABLE.get(ctx, &(self.node.key.clone(), id))?;
         let of_the_live_code = told.filter(|(code, _)| *code == live);
         Ok(Stands {
             id,

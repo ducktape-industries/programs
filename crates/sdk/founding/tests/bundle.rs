@@ -141,9 +141,12 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     assert!(roots.is_namespace_root(&home));
     let params = fs::read(out.path().join("halo.params")).unwrap();
     let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
+    let founded = founding::founded().unwrap();
+    let founds = |id: &str| founded.contains(&format!("id = \"{id}\"\n"));
+    let stated = founding::stated().unwrap();
     assert_eq!(
         lanes,
-        pack::granted(founding::halo_lanes(), &founding::stated().unwrap()).unwrap()
+        pack::granted(founding::halo_lanes(), &stated, founds).unwrap()
     );
     let catalog = halo::Grants {
         grants: vec![halo::Capability::Submit],

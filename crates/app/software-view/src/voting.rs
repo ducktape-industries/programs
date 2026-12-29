@@ -11,6 +11,7 @@ use view::prelude::*;
 use vote_view::Undone;
 use vote_view::open::{self, Counted, Vote};
 
+use crate::asking::Ask;
 use crate::{Busy, Went};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,7 +152,7 @@ fn steps(motion: &Motion) -> Option<Vec<Apart>> {
     Some(each.collect())
 }
 
-fn step(program: &str, body: Vec<u8>) -> BulkStep {
+pub fn step(program: &str, body: Vec<u8>) -> BulkStep {
     BulkStep {
         target: program.to_owned(),
         body,
@@ -170,26 +171,27 @@ fn closing(votes: &[Apart], counted: &Counted, voices: &[Vec<u8>]) -> Option<Bul
     is_needed.then(|| step(updates_contract::PROGRAM, abi::encode(&whole)))
 }
 
-/// Casts the reader's votes for all that `motion` carries and they have not voted for yet, kept whole
+/// Casts the reader's votes for all that `ask` carries and they have not voted for yet, kept whole
 /// or not at all.
-pub async fn cast(host: &Host, here: &Here, bulks: bool, motion: &Motion) -> Result<Went, Error> {
+pub async fn cast(host: &Host, here: &Here, bulks: bool, ask: Ask) -> Result<Went, Error> {
     if here.voices.is_empty() {
         return Ok(Went::Refused(vec![
             say!(this_network_cannot_send_its).to_owned(),
         ]));
     }
     let counted = open::counted(host).await?;
-    let votes = apart(motion);
+    let votes = apart(&ask.motion);
     let left = votes.iter();
     let left = left.filter(|vote| !counted.has_every_vote_of(&here.voices, &vote.motion));
     let left = left.map(|vote| {
         let vote = Valset::Vote(vote.motion.clone());
         step(valset_contract::PROGRAM, abi::encode(&vote))
     });
-    let mut left: Vec<BulkStep> = left.collect();
+    let left: Vec<BulkStep> = left.collect();
     if left.is_empty() {
         return Ok(Went::Through);
     }
+    let mut left = [ask.yes, left].concat();
     match bulks {
         true => left.extend(closing(&votes, &counted, &here.voices)),
         false if left.len() > 1 => {

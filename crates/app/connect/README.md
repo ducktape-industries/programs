@@ -25,7 +25,8 @@ connect onto it, and tell them the line to paste. Signing in and approving are t
    several would do, ask them which, by name. One that is off opens no door, and where the app itself runs the node,
    the product works while that app is open.
 3. **Put connect on it** where it stands on none. They press Allow on the page of the link below, which also says
-   what is missing, such as a vote of the network's validators, and asks for it. Or have them approve halo's
+   what is missing, such as a vote of the network's validators, and asks for it. Or have them approve one
+   request of two ops of halo: `allow_program` for connect there, adding `http` and `secrets`, and then
    `{"place_on": {"node": "<key>", "program": "ducktape-industries/connect", "folder": null}}`. The door opens some
    seconds later, for them alone: somebody else connects at a computer of their own.
 4. **Give them the line.** The address is the one they open that computer's network at, with a path after it. Guess no

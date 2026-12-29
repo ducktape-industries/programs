@@ -35,6 +35,10 @@
     "The AI didn't answer: {why}",
     "AI의 답을 받지 못했습니다: {why}"
   ],
+  "all_of_these": [
+    "All of these",
+    "모두 허용하기"
+  ],
   "another_number_of_blobs": [
     "The node put another number of blobs than the pack's one web app.",
     "팩의 웹 앱은 하나인데 노드가 다른 개수를 올렸습니다."
@@ -55,6 +59,18 @@
     "API key",
     "API 키"
   ],
+  "app_would_do": [
+    "{app}: {does}",
+    "{app}: {does}"
+  ],
+  "app_you_pick_may_do": [
+    "Your network runs on this computer. Each app you pick may do what stands beside its name. You can change this later in Nodes.",
+    "네트워크가 이 컴퓨터에서 돕니다. 고른 앱은 이름 옆에 적힌 일을 할 수 있습니다. 나중에 Nodes에서 바꿀 수 있습니다."
+  ],
+  "asking_what_apps_may_do": [
+    "Asking what apps may do on your computer",
+    "앱이 내 컴퓨터에서 해도 되는 일을 묻는 중"
+  ],
   "checking_the_model_account": [
     "Checking the team's model account",
     "팀이 쓸 AI 계정을 확인하는 중"
@@ -66,6 +82,10 @@
   "choose_later": [
     "Choose later",
     "나중에 고르기"
+  ],
+  "computer_not_yours_yet": [
+    "This computer isn't yours on the network yet",
+    "이 컴퓨터가 아직 네트워크에서 내 것이 아닙니다"
   ],
   "configure_outgoing_links": [
     "configure outgoing links",
@@ -139,6 +159,10 @@
     "Making each agent a folder on this node",
     "에이전트마다 이 노드에 폴더를 만드는 중"
   ],
+  "making_the_computer_yours": [
+    "Making this computer yours on the network",
+    "이 컴퓨터를 네트워크에서 내 것으로 만드는 중"
+  ],
   "making_your_network": [
     "Making your network",
     "네트워크를 만들고 있습니다"
@@ -175,6 +199,10 @@
     "The model pool holds no {provider} account.",
     "이 네트워크에 {provider} 계정이 없습니다."
   ],
+  "no_app_may_run_yet": [
+    "No app may run on your computer yet",
+    "아직 어느 앱도 내 컴퓨터에서 돌지 못합니다"
+  ],
   "no_model_listed_yet": [
     "{provider} lists no model yet.",
     "{provider}에서 쓸 수 있는 모델이 아직 없습니다."
@@ -198,6 +226,10 @@
   "node_keeps_the_key_sealed": [
     "The network's node keeps the key sealed.",
     "키는 네트워크의 노드에 암호화해 보관합니다."
+  ],
+  "none_of_these_yet": [
+    "None of these yet",
+    "아직 허용하지 않기"
   ],
   "not_one_of_the_ways": [
     "That is not one of the ways listed. Choose one of these.",
@@ -320,12 +352,12 @@
     "말을 걸 수 있는 사람이면 누가 부탁해도 명령을 실행합니다. 명령은 빈 폴더 안에서만 실행하고 내 파일은 보지 못하지만, 실행하는 컴퓨터의 네트워크는 쓸 수 있습니다."
   ],
   "they_run_them_the_same_way": [
-    "They run them the same way on each computer you add later.",
-    "나중에 추가하는 컴퓨터에서도 똑같이 실행합니다."
+    "On a computer you add later they run them the same way, once you allow it there.",
+    "나중에 추가하는 컴퓨터에서도 거기서 허용하면 똑같이 실행합니다."
   ],
   "this_computer_runs_no_commands": [
-    "This network's computer can't run their commands, so they run them on each computer you add later.",
-    "이 네트워크의 컴퓨터에서는 명령을 실행할 수 없어서, 나중에 추가하는 컴퓨터에서 실행합니다."
+    "This network's computer doesn't run their commands. They run them on a computer you add later, once you allow it there.",
+    "이 네트워크의 컴퓨터에서는 명령을 실행하지 않습니다. 나중에 추가하는 컴퓨터에서 허용하면 거기서 실행합니다."
   ],
   "too_many_random_bytes": [
     "{len, number} random bytes are too many",
@@ -362,6 +394,10 @@
   "which_ai": [
     "Which AI will you work with?",
     "어떤 AI와 일할까요?"
+  ],
+  "which_apps_do_you_allow": [
+    "Which apps do you allow on your computer?",
+    "내 컴퓨터에서 어떤 앱을 허용할까요?"
   ],
   "with_the_account_it_has": [
     "With the account this network already has",

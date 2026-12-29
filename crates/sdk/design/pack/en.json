@@ -16,5 +16,17 @@
     "user": "User",
     "what_managed_by_manager": "{what} · managed by {manager}"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {
+    "do_what_has_no_name_yet": "do something this app has no name for yet",
+    "keep_a_folder_of_its_own": "keep files in a folder of its own",
+    "keep_sealed_keys_there": "keep keys and sign-ins there sealed",
+    "move_the_mouse_and_type": "move the mouse and type",
+    "run_any_command_as_you": "run any command as you",
+    "run_commands_in_a_sandbox": "run commands in a sandbox",
+    "see_your_screen": "see your screen",
+    "take_connections_there": "take connections from other computers",
+    "talk_to_apps_that_run_there": "talk to apps that run there",
+    "use_the_internet": "use the internet",
+    "write_to_the_network_as_it": "write to the network as that computer"
+  }
 }

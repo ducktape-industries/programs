@@ -3,6 +3,7 @@
 mod changed;
 mod coordinators;
 mod kept;
+mod may;
 mod open_slots;
 mod owners;
 mod placements;
@@ -73,15 +74,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Claim { node } => (
             "Make a computer yours".to_owned(),
-            vec![
-                field("key", Value::text(abi::hex(node))),
-                field(
-                    "starts there",
-                    Value::text(
-                        "where a line to add a computer brought it, what this network starts for a computer's owner, for every agent of theirs and whoever they lend their computers to",
-                    ),
-                ),
-            ],
+            vec![field("key", Value::text(abi::hex(node)))],
         ),
         Op::Leave => ("Leave as a node".to_owned(), vec![]),
         Op::PlaceOn { program, node, .. } => (
@@ -116,13 +109,7 @@ pub fn describe(op: &Op) -> describe::Description {
             },
             starts
                 .iter()
-                .map(|starts| {
-                    let starts = match starts {
-                        true => "by itself, on each computer a line brings to its owner",
-                        false => "where the computer's owner says so",
-                    };
-                    field("starts", Value::text(starts))
-                })
+                .map(|_| field("starts", Value::text("where the computer's owner says so")))
                 .collect(),
         ),
         Op::LendTo { add, remove } => (
@@ -251,6 +238,22 @@ pub fn describe(op: &Op) -> describe::Description {
                 .into_iter()
                 .chain(does_if_any("allows", add))
                 .chain(does_if_any("takes back", remove))
+                .collect(),
+        ),
+        Op::AllowProgram {
+            node,
+            program,
+            add,
+            remove,
+        } => (
+            match add.is_empty() {
+                true => format!("Let {program} do less on a computer of mine"),
+                false => format!("Let {program} do more on a computer of mine"),
+            },
+            [field("computer", Value::text(abi::hex(node)))]
+                .into_iter()
+                .chain(does_if_any("lets it", add))
+                .chain(does_if_any("no longer", remove))
                 .collect(),
         ),
         Op::ChangeTerms {

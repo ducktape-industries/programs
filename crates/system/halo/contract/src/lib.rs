@@ -5,7 +5,7 @@ mod powers;
 pub mod tables;
 
 pub use abi::carrier::Runs;
-pub use abi::open::Open;
+pub use abi::open::{Later, Open};
 pub use abi::role::halo::{
     Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
     Placement, PlacementId, Slot,
@@ -14,7 +14,7 @@ use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use placements::{open_slots_key, rows_of_running, slots_key};
-pub use powers::{allows, lacking, unheld, unsaid_of_owners};
+pub use powers::{allows, lacking, letting, unheld, unsaid_of_owners, waits_for_owners};
 use program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
@@ -27,6 +27,13 @@ pub const WAITING_PLACES: u64 = 32_768;
 /// How many bytes a computer calls itself by at most, as many as a host name has: it says so before
 /// any account answers for it.
 pub const LONGEST_COMPUTER_NAME: usize = 255;
+
+/// Whether `grant` is a power over the computer the code runs on, which that computer's owner says yes to
+/// program by program (`Op::AllowProgram`). The two that aren't speak to the network alone: they run and
+/// read nothing there.
+pub fn over_a_computer(grant: Capability) -> bool {
+    !matches!(grant, Capability::Submit | Capability::Lane)
+}
 
 pub fn asks_to(grant: Capability) -> &'static str {
     match grant {
@@ -140,8 +147,8 @@ pub enum Op {
     /// Removes a slot: the node's owner, the node itself, or on a chain-placed node its placers or the vote.
     Unplace { id: PlacementId } = 6,
     /// The account a node's Register asks binds itself as owner; it or the owner gives the key its account.
-    /// What ForOwners starts by itself then runs on one that came by an invite, and on no other. The
-    /// key alone tells one computer from another, and its own terminal shows it too: a name is
+    /// Where another account owned it, what ran there ends: the new owner said yes to none of it.
+    /// The key alone tells one computer from another, and its own terminal shows it too: a name is
     /// whatever the computer calls itself.
     Claim { node: Vec<u8> } = 8,
     PlaceOn {
@@ -251,8 +258,9 @@ pub enum Op {
         program: String,
         callers: Option<Vec<AccountNumber>>,
     } = 36,
-    /// The vote says that a program works for a computer's owner and their agents, and whether it
-    /// starts by itself on each computer that comes to its owner by an invite; none takes that back.
+    /// The vote says that a program works for a computer's owner and their agents, once that owner
+    /// switches it on; none takes that back. `starts` is read and answered as it was said and starts
+    /// nothing: a halo from before it kept its owners' yes started the program on computers added later.
     ForOwners {
         program: String,
         starts: Option<bool>,
@@ -264,6 +272,17 @@ pub enum Op {
         add: Vec<AccountNumber>,
         remove: Vec<AccountNumber>,
     } = 38,
+    /// The node's owner lets one program do more on that computer and takes some back, the rest as it
+    /// is. A program has a power over a computer (`over_a_computer`) by this alone: no vote, no new
+    /// version of its code and no yes to another program gives it one. Taking back is never refused. The
+    /// slot ends, and `Removed` names it, where what is taken back is something the program needs, or
+    /// something it may have besides that another program's yes keeps on that computer's list.
+    AllowProgram {
+        node: Vec<u8>,
+        program: String,
+        add: Vec<Capability>,
+        remove: Vec<Capability>,
+    } = 39,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -464,8 +483,7 @@ pub enum Query {
         labels: Vec<String>,
         caller: Option<AccountNumber>,
     },
-    /// Whether `program` starts by itself on each computer that comes to its owner by an invite;
-    /// none where the vote does not have it work for owners.
+    /// What the vote said as `starts` as it had `program` work for owners; none where it does not.
     #[ask(Reply::ForOwners(Option<bool>))]
     ForOwners { program: String },
     /// The accounts `owner` lends each computer of theirs to, beside every agent they manage, in
@@ -476,6 +494,21 @@ pub enum Query {
         after: Option<AccountNumber>,
         limit: Option<u32>,
     },
+    /// What the owner of `node` lets each program do there (`Op::AllowProgram`), in program order after
+    /// `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::May { height: u64, programs: Vec<ProgramMay>, next: Option<String> })]
+    May {
+        node: Vec<u8>,
+        after: Option<String>,
+        limit: Option<u32>,
+    },
+}
+
+/// What a computer's owner lets one program do there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProgramMay {
+    pub program: String,
+    pub may: Vec<Capability>,
 }
 
 /// A computer that waits for an account to say it is theirs.
@@ -485,8 +518,8 @@ pub struct Asking {
     pub since: u64,
     /// What it calls itself, which one that brought no invite did not say.
     pub name: Option<String>,
-    /// Whether the account's yes starts there what ForOwners starts by itself, as on each computer
-    /// that came by an invite.
+    /// Whether claiming it starts something there: never, since its owner first says yes to each
+    /// program by name.
     pub starts: bool,
 }
 
@@ -500,8 +533,12 @@ pub struct Does {
     /// What it needs that the computer cannot do, each with the computer's own reason where it told
     /// one; one it can do in part stands here with that reason.
     pub lacks: Vec<(Capability, Option<String>)>,
-    /// What it needs that the owner does not allow, which the owner's `PlaceFor` allows.
+    /// What it needs that the owner does not allow, which `AllowProgram` does.
     pub kept_back: Vec<Capability>,
+    /// What the network lets it ask for there that the owner has not said yes to, needed or not.
+    pub asks: Later<Vec<Capability>>,
+    /// What the owner lets it do there.
+    pub may: Later<Vec<Capability>>,
 }
 
 /// A program's slot on one computer, and whom it answers.
@@ -589,6 +626,11 @@ pub enum Reply {
         accounts: Vec<AccountNumber>,
         next: Option<AccountNumber>,
     },
+    May {
+        height: u64,
+        programs: Vec<ProgramMay>,
+        next: Option<String>,
+    },
 }
 
 /// What one listed node's halo says it runs.
@@ -613,6 +655,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("Unlist"),
         ::program::schema::returns::<Removed>("ChangeAllowed"),
         ::program::schema::returns::<Removed>("TakeOut"),
+        ::program::schema::returns::<Removed>("AllowProgram"),
     ];
 }
 
@@ -626,7 +669,7 @@ pub struct Founded {
 
 /// The founding lanes, listed in order from id 0. The founding's params may go on past it with
 /// the `Coordinators` the founder's node held, list and sequence; params that end here found none.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Genesis {
     pub lanes: Vec<Founded>,
     pub grants: Vec<(String, Grants)>,
@@ -677,7 +720,8 @@ fn op_variants_only_append() {
             "RegisterInvited",
             "PlaceFor",
             "ForOwners",
-            "LendTo"
+            "LendTo",
+            "AllowProgram"
         ]
     );
 }

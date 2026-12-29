@@ -53,13 +53,14 @@ The module reads nothing but the op, so it knows no name: a view asks the progra
 for it now (`view::labels::of_paths`), and shows the op's words where there is none.
 What does not exist until the op has run is no item yet.
 
-## What an op takes away
+## What an op takes away, or opens
 
 A program whose ops can take something away from a person (a key, an agent, a
-document) says so itself, in a second module of the same shape: `warning(&Op) ->
-Description` in its `warning/` crate (`<name>-warning`), beside the one
-`export!` line, packed as the custom section `ducktape.warning`
-(`WARNING_SECTION`). An op that takes nothing away answers the empty
+document), or let a program or an agent do something on a computer of theirs, says
+so itself, in a second module of the same shape: `warning(&Op) -> Description` in
+its `warning/` crate (`<name>-warning`), beside the one `export!` line, packed as
+the custom section `ducktape.warning` (`WARNING_SECTION`). An op that does neither
+answers the empty
 description; one that does answers `Description::warning`: for each language, by
 its tag and with `en` among them, a first line that says what happens and lines
 that say what follows from it. An account, a key or a program in a line is a
@@ -68,17 +69,20 @@ lines of a program of ours stand in that crate's `pack/`, so a language is added
 by its file (`crates/system/identity/warning`).
 
 ```rust
-Description::warning(&[
-    ("en", &[
+Description::warning([
+    ("en", vec![
         say![Value::Account(12), " stops for good"],
         say!["Every key is dropped, and nothing brings it back."],
     ]),
-    ("ko", &[
+    ("ko", vec![
         say![Value::Account(12), " 계정이 영구히 멈춥니다"],
         say!["키가 모두 지워지고, 되돌릴 수 없습니다."],
     ]),
 ])
 ```
+
+A line out of a pack says its account, key or program as `DRAWN`, and `around`
+puts the value where the sentence has it, wherever its language puts it.
 
 An app reads it before its key signs an op a view asked for. Warned, the person
 sees those lines first on the app's own card, in the language the app is in,

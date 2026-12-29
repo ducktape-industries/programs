@@ -140,6 +140,8 @@ pub use look::Look;
 
 pub use ::sentence::kit as sentence;
 pub use ::sentence::{as_is, say, sentences};
+mod powers;
+pub use powers::powers;
 mod words;
 pub use words::{badge, kind, named, note, runner_badge, runs};
 

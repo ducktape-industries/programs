@@ -128,7 +128,8 @@ A computer joins to run things for the network or for its owner; a person who on
   by its key, which its terminal shows too; it is compared, since the name beside it is whatever that computer calls
   itself. In ops the wait is halo's `Asking`, yes is `Claim` and no is `Unlist`.
 
-Then halo's `NodesOf { owner }` lists it, and halo's guide says how it is given work. "This network names no
+Then halo's `NodesOf { owner }` lists it. Nothing runs on it for having come by a line: halo's guide says how its owner
+gives it work. "This network names no
 coordinator" means no line or invite would lead anybody here: valset's guide, `## Opening the network to the public`,
 says how one is named. An unused line is withdrawn as any invite is.
 

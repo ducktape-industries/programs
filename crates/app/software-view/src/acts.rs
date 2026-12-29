@@ -7,9 +7,7 @@ use updating::{Update, motion_of};
 use valset_contract::Part;
 use view::bulk;
 use view::host::needs_press;
-use view::methods::{
-    BlobBody, BulkStep, Bulked, NamedSubmit, NewBlob, PutBlobs, Submit, Submitted,
-};
+use view::methods::{BlobBody, BulkStep, Bulked, NamedSubmit, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -328,16 +326,25 @@ impl Software {
         };
         let title = self.shelf.as_ref().map(|shelf| shelf.title(&app));
         let title = title.unwrap_or(&app);
-        let says = match row.lacks.is_empty() {
-            true => say!(title_runs_already_and_works, title),
-            false => say!(title_runs_already_and_needs, title),
+        let says = match row.lacks_a_need() {
+            true => say!(title_runs_already_and_needs, title),
+            false => say!(title_runs_already_and_works, title),
         };
         let update = Update {
-            powers: [(app, row.votes())].into(),
+            powers: [(app.clone(), row.votes())].into(),
             ..Update::default()
         };
-        let prepared = Prepared::of(&update, &says);
-        self.ask(Busy::Allowing, async move { Ok(prepared) }, cx);
+        let mine = self.hosted(&app).map(|hosted| hosted.mine.clone());
+        let mine = mine.unwrap_or_default();
+        let host = cx.host();
+        let prepares = async move {
+            let yes = hosting_view::yes_where_it_runs(&host, &app, &mine).await;
+            Ok(match Prepared::of(&update, &says) {
+                Prepared::Asks(ask) => Prepared::Asks(Ask { yes, ..ask }),
+                ends => ends,
+            })
+        };
+        self.ask(Busy::Allowing, prepares, cx);
     }
 
     pub(crate) fn add(&mut self, cx: &mut Context<Self>) {
@@ -488,7 +495,7 @@ impl Software {
                 pack.and_then(|pack| Some((pack.voting.casts(act.0)?.clone(), pack.bulks())));
             let asks = async move {
                 match here {
-                    Some((here, bulks)) => voting::cast(&host, &here, bulks, &ask.motion).await,
+                    Some((here, bulks)) => voting::cast(&host, &here, bulks, ask).await,
                     None => Ok(asks(&host, ask).await),
                 }
             };
@@ -536,7 +543,9 @@ async fn asks(host: &Host, ask: Ask) -> Went {
         motion: ask.motion,
         note: ask.note,
     };
-    let sent = host.ask::<Submit<valset_contract::Contract>>(op).await;
+    let asks = voting::step(valset_contract::PROGRAM, abi::encode(&op));
+    let steps = ask.yes.into_iter().chain([asks]).collect();
+    let sent = bulk::send(host, steps).await.map(Bulked::submitted);
     match Undone::of(&sent) {
         None => Went::Through,
         Some(undone) if undone.needs_press => Went::NeedsPress(ask.judged),

@@ -2,11 +2,7 @@
 //! change that does not say so.
 use std::collections::{BTreeMap, BTreeSet};
 
-use abi::role::halo::Capability;
-
 const LISTED: &str = include_str!("../powers.toml");
-
-const SPEAK_TO_THE_NETWORK: [Capability; 2] = [Capability::Submit, Capability::Lane];
 
 type Powers = BTreeMap<String, BTreeSet<String>>;
 
@@ -23,8 +19,8 @@ fn asked() -> Powers {
         let on_a_computer = founding::requires(program)?.halo?;
         let grants = on_a_computer.grants.into_iter();
         let grants = grants.chain(on_a_computer.optional);
-        let over_a_computer = grants.filter(|grant| !SPEAK_TO_THE_NETWORK.contains(grant));
-        let named = over_a_computer.map(|grant| grant.as_str().to_owned());
+        let powers = grants.filter(|grant| halo::over_a_computer(*grant));
+        let named = powers.map(|grant| grant.as_str().to_owned());
         let powers: BTreeSet<String> = named.collect();
         Some((founding::name(program)?.to_owned(), powers))
     });

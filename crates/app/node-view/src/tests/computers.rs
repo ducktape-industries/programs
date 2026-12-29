@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use crosspond_contract::{Contract as Crosspond, Reply as Linked};
 use halo_contract as contract;
 use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op};
@@ -12,7 +12,7 @@ use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs::{Entry, Programs};
 use view::methods::{
     BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostRoute, HostSession, InviteCreate,
-    InviteDevice, LinkPlace, ProgramDescribe, Sectioned, Session, Submit, Submitted,
+    InviteDevice, LinkPlace, OpBulk, ProgramDescribe, Sectioned, Session, Submit, Submitted,
 };
 
 use super::*;
@@ -59,7 +59,8 @@ struct Machine {
     key: Vec<u8>,
     owner: Option<u64>,
     says_name: Option<&'static str>,
-    allowed: Vec<Capability>,
+    /// What its owner lets each program do there.
+    may: Vec<(&'static str, Vec<Capability>)>,
     lacks: Vec<(Capability, String)>,
     says_why: bool,
     slots: Vec<Slot>,
@@ -77,24 +78,49 @@ struct World {
     refuses: Option<String>,
     pages: usize,
     here: Option<Vec<u8>>,
-    starts: Option<bool>,
+    works_for_owners: bool,
     lent: Vec<u64>,
     servers: Vec<Coordinator>,
+    /// What the network newly lets a program ask for beside what it needs.
+    asks_more: Option<(&'static str, Capability)>,
+    /// What a program's code needs more since its update landed.
+    needs_more: Option<(&'static str, Capability)>,
+    /// Whether the network lets it ask for that yet.
+    lets_that: bool,
+    /// How many votes pass a motion.
+    needed: u64,
+    /// From before halo kept its owner's yes for each program.
+    halo_is_older: bool,
+    /// Why halo did not take what the vote that passed last carries.
+    left_out: Option<&'static str>,
 }
 
 type Shared = Rc<RefCell<World>>;
 
 impl Machine {
-    fn takes(&self) -> Vec<Capability> {
-        let lacked = |grant: &Capability| self.lacks.iter().any(|(lacked, _)| lacked == grant);
-        let mut takes = self.allowed.clone();
-        takes.retain(|grant| !lacked(grant));
-        takes
+    fn may(&self, program: &str) -> Vec<Capability> {
+        let mut said = self.may.iter().filter(|(said, _)| *said == program);
+        said.next().map(|(_, may)| may.clone()).unwrap_or_default()
+    }
+
+    fn says(&mut self, program: &str, add: &[Capability], remove: &[Capability]) {
+        let mut may = self.may(program);
+        may.retain(|power| !remove.contains(power));
+        may.extend(add);
+        self.may.retain(|(said, _)| *said != program);
+        let program = PROGRAMS.into_iter().find(|each| *each == program);
+        self.may.push((program.unwrap(), may));
+    }
+
+    fn lets(&mut self, program: &str) {
+        self.says(program, &needs(program), &[]);
     }
 
     fn runs(&self, slot: &Slot) -> bool {
-        let takes = self.takes();
-        self.fails.is_none() & needs(&slot.program).iter().all(|need| takes.contains(need))
+        let may = self.may(&slot.program);
+        let lacked = |need: &Capability| self.lacks.iter().any(|(lacked, _)| lacked == need);
+        let has = |need: &Capability| may.contains(need) && !lacked(need);
+        self.fails.is_none() & needs(&slot.program).iter().all(has)
     }
 }
 
@@ -110,7 +136,7 @@ fn shed() -> Machine {
         key: SHED.to_vec(),
         owner: Some(READER),
         says_name: None,
-        allowed: vec![Capability::Process],
+        may: vec![(TESTS, vec![Capability::Process])],
         lacks: Vec::new(),
         says_why: true,
         slots: Vec::new(),
@@ -154,9 +180,22 @@ fn says(program: &str) -> Option<StatedOnAComputer> {
 
 const PROGRAMS: [&str; 5] = [SHELL, TESTS, SILENT, LETTERS, GONE];
 
-fn code(program: &str) -> abi::BlobId {
-    let at = PROGRAMS.iter().position(|each| *each == program).unwrap();
-    abi::BlobId::Sha256([at as u8; 32])
+impl World {
+    fn code(&self, program: &str) -> abi::BlobId {
+        let at = PROGRAMS.iter().position(|each| *each == program).unwrap();
+        let updates = self.since_its_update(program).count();
+        abi::BlobId::Sha256([(at + updates * PROGRAMS.len()) as u8; 32])
+    }
+
+    fn since_its_update(&self, program: &str) -> impl Iterator<Item = Capability> {
+        let more = self.needs_more.filter(|(needs, _)| *needs == program);
+        more.map(|(_, power)| power).into_iter()
+    }
+
+    fn lets(&self, program: &str) -> Vec<Capability> {
+        let more = self.since_its_update(program).filter(|_| self.lets_that);
+        needs(program).into_iter().chain(more).collect()
+    }
 }
 
 fn listed(machine: &Machine) -> contract::Node {
@@ -168,14 +207,28 @@ fn listed(machine: &Machine) -> contract::Node {
     }
 }
 
+fn network_lets(world: &World, program: &str) -> contract::Grants {
+    contract::Grants {
+        grants: world.lets(program),
+        targets: Vec::new(),
+    }
+}
+
 fn does(world: &World, machine: &Machine, program: &str) -> contract::Does {
-    let needs = needs(program);
+    let needs = world.lets(program);
     let slot = machine.slots.iter().find(|slot| slot.program == program);
     let lacked = machine.lacks.iter();
     let lacked = lacked.filter(|(lacked, _)| needs.contains(lacked));
+    let may = machine.may(program);
+    let unsaid = |powers: Vec<Capability>| -> Vec<Capability> {
+        let unsaid = powers.into_iter().filter(|power| !may.contains(power));
+        unsaid.collect()
+    };
+    let more = world.asks_more.filter(|(asks, _)| *asks == program);
+    let more = more.map(|(_, power)| power);
     contract::Does {
         program: program.into(),
-        for_owners: program == SHELL && world.starts.is_some(),
+        for_owners: program == SHELL && world.works_for_owners,
         stands: slot.map(|slot| contract::Stands {
             id: slot.id,
             callers: slot.callers.clone(),
@@ -185,9 +238,9 @@ fn does(world: &World, machine: &Machine, program: &str) -> contract::Does {
         lacks: lacked
             .map(|(grant, why)| (*grant, machine.says_why.then(|| why.clone())))
             .collect(),
-        kept_back: (needs.into_iter())
-            .filter(|grant| !machine.allowed.contains(grant))
-            .collect(),
+        asks: Later(unsaid(needs.iter().copied().chain(more).collect())),
+        kept_back: unsaid(needs),
+        may: Later(may),
     }
 }
 
@@ -209,7 +262,7 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         id: slot.id,
         node: machine.key.clone(),
         program: slot.program.clone(),
-        code: code(&slot.program),
+        code: world.code(&slot.program),
         grants: Vec::new(),
         folder: None,
         by: READER,
@@ -225,7 +278,7 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                     key: machine.key.clone(),
                     since: 4100,
                     name: machine.says_name.map(str::to_owned),
-                    starts: machine.says_name.is_some(),
+                    starts: false,
                 })
                 .map(|asking| Open::of(&asking))
                 .collect(),
@@ -237,10 +290,20 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .iter()
                 .map(|program| contract::ProgramGrants {
                     program: (*program).into(),
-                    grants: contract::Grants {
-                        grants: needs(program),
-                        targets: Vec::new(),
-                    },
+                    grants: network_lets(world, program),
+                })
+                .collect(),
+            next: None,
+        },
+        Query::Grants { program } => Reply::Grants(Some(network_lets(world, &program))),
+        Query::Optional { .. } => Reply::Optional(Vec::new()),
+        Query::May { node, .. } => Reply::May {
+            height: 4200,
+            programs: (machine(&node).into_iter())
+                .flat_map(|machine| machine.may)
+                .map(|(program, may)| contract::ProgramMay {
+                    program: program.into(),
+                    may,
                 })
                 .collect(),
             next: None,
@@ -248,8 +311,8 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         Query::Hosting { key } => Reply::Hosting(machine(&key).map(|machine| contract::Hosting {
             node: listed(&machine),
             chain_places: machine.chain_places,
-            allowed: machine.allowed.clone(),
-            takes: machine.takes(),
+            allowed: Vec::new(),
+            takes: Vec::new(),
         })),
         Query::Writes { key } => Reply::Writes(machine(&key).map(|machine| contract::Writes {
             account: machine.has_no_account.is_none().then_some(40),
@@ -276,7 +339,7 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         },
         Query::Beside { key } => Reply::Beside(machine(&key).and_then(|machine| machine.node)),
         Query::ForOwners { program } => {
-            Reply::ForOwners((program == SHELL).then_some(world.starts).flatten())
+            Reply::ForOwners((program == SHELL && world.works_for_owners).then_some(false))
         }
         Query::LentTo { .. } => Reply::LentTo {
             height: 4200,
@@ -315,8 +378,9 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
             let machine = machine.unwrap();
             let stands = machine.slots.iter().find(|slot| slot.program == program);
             let id = stands.map_or(9, |slot| slot.id);
+            let may = machine.may(&program);
+            assert!(needs(&program).iter().all(|need| may.contains(need)));
             machine.slots.retain(|slot| slot.program != program);
-            machine.allowed.extend(needs(&program));
             machine.slots.push(Slot {
                 id,
                 program,
@@ -364,18 +428,19 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
             machines.retain(|machine| machine.key != node);
             return applied(abi::encode(&contract::Removed::default()));
         }
-        Op::ChangeAllowed { node, add, remove } => {
+        Op::AllowProgram {
+            node,
+            program,
+            add,
+            remove,
+        } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
             let machine = machine.unwrap();
-            machine.allowed.extend(add);
-            machine.allowed.retain(|grant| !remove.contains(grant));
-            let allowed = &machine.allowed;
-            let runs = |slot: &Slot| {
-                needs(&slot.program)
-                    .iter()
-                    .all(|need| allowed.contains(need))
-            };
-            machine.slots.retain(runs);
+            machine.says(&program, &add, &remove);
+            let may = machine.may(&program);
+            let has_all = needs(&program).iter().all(|need| may.contains(need));
+            let slots = &mut machine.slots;
+            slots.retain(|slot| slot.program != program || has_all);
         }
         Op::Attach { node, attached } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
@@ -412,10 +477,20 @@ fn valset_answers(world: &World, query: valset::Query) -> valset::Reply {
             false => Vec::new(),
         }),
         valset::Query::Waiting { .. } => valset::Reply::Waiting {
-            needed: 2,
+            needed: world.needed,
             page: page(Vec::new()),
         },
         valset::Query::Asked { .. } => valset::Reply::Asked(page(Vec::new())),
+        valset::Query::Decision { .. } => valset::Reply::Decision(Some(valset::Decision {
+            height: 4200,
+            outcome: match world.left_out {
+                Some(why) => valset::Outcome::Refused {
+                    code: "wrong_state".into(),
+                    why: why.into(),
+                },
+                None => valset::Outcome::Applied,
+            },
+        })),
         other => panic!("unexpected query: {other:?}"),
     }
 }
@@ -454,8 +529,9 @@ fn opens_with(
     let world = Rc::new(RefCell::new(World {
         machines,
         validators: vec![THIS.to_vec(), OTHER.to_vec()],
-        starts: Some(true),
+        works_for_owners: true,
         servers: vec![relay()],
+        needed: 2,
         ..World::default()
     }));
     let others = [
@@ -470,8 +546,16 @@ fn opens_with(
         agents.into_iter().chain(others).collect(),
     );
     let (halos, votes) = (world.clone(), world.clone());
-    cx.host()
-        .handle::<Query<Halo>>(move |query| Ok(halo_answers(&halos.borrow(), query)));
+    cx.host().handle::<Query<Halo>>(move |query| {
+        let world = halos.borrow();
+        match (&query, world.halo_is_older) {
+            (contract::Query::May { .. }, true) => Err(Error::new(
+                abi::reason::INVALID_INPUT,
+                "halo: Query did not decode",
+            )),
+            _ => Ok(halo_answers(&world, query)),
+        }
+    });
     cx.host()
         .handle::<Query<Valset>>(move |query| Ok(valset_answers(&votes.borrow(), query)));
     let halos = world.clone();
@@ -483,13 +567,15 @@ fn opens_with(
             false => valset::describe(&abi::decode(&op).unwrap()),
         }))
     });
-    cx.host().handle::<Query<Programs>>(|query| {
+    let codes = world.clone();
+    cx.host().handle::<Query<Programs>>(move |query| {
         let programs::Query::Roster = query else {
             panic!("unexpected query: {query:?}");
         };
+        let world = codes.borrow();
         let runs = PROGRAMS.map(|program| Entry {
             program: program.into(),
-            code: code(program),
+            code: world.code(program),
             params: Vec::new(),
         });
         Ok(programs::Reply::Roster {
@@ -508,14 +594,16 @@ fn opens_with(
             ends_with_app: Some(false),
         }))
     });
-    cx.host().handle::<BlobSection>(|ask| {
-        let runs = PROGRAMS.iter();
-        let mut runs = runs.filter(|program| schedule_view::code_id(&code(program)) == ask.id);
-        let program = runs.next().unwrap();
+    let codes = world.clone();
+    cx.host().handle::<BlobSection>(move |ask| {
+        let world = codes.borrow();
+        let is_its_code = |program: &&str| schedule_view::code_id(&world.code(program)) == ask.id;
+        let program = PROGRAMS.into_iter().find(is_its_code).unwrap();
+        let more = world.since_its_update(program);
         let stated = Stated {
             on_a_computer: says(program),
-            halo: (*program != GONE).then(|| StatedHalo {
-                grants: needs(program),
+            halo: (program != GONE).then(|| StatedHalo {
+                grants: needs(program).into_iter().chain(more).collect(),
                 targets: Vec::new(),
                 optional: Vec::new(),
             }),
@@ -565,6 +653,24 @@ fn sent(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<Halo>>()
 }
 
+fn says_yes(program: &str, add: &[Capability]) -> Op {
+    Op::AllowProgram {
+        node: SHED.to_vec(),
+        program: program.into(),
+        add: add.to_vec(),
+        remove: Vec::new(),
+    }
+}
+
+fn takes_back(program: &str, remove: &[Capability]) -> Op {
+    Op::AllowProgram {
+        node: SHED.to_vec(),
+        program: program.into(),
+        add: Vec::new(),
+        remove: remove.to_vec(),
+    }
+}
+
 fn is_on(cx: &TestAppContext, id: &str) -> bool {
     cx.interactivity(id).aria.toggled == Some(view::Toggled::True)
 }
@@ -572,7 +678,8 @@ fn is_on(cx: &TestAppContext, id: &str) -> bool {
 #[test]
 fn the_list_shows_each_computer_with_what_runs_on_it_and_the_ones_that_ask() {
     let mut works = shed();
-    works.allowed.extend([Capability::Shell, Capability::Http]);
+    works.lets(SHELL);
+    works.lets(SILENT);
     works.slots = vec![
         slot(3, SHELL, Some(vec![READER, 20])),
         slot(4, SILENT, None),
@@ -778,7 +885,6 @@ fn where_a_full_nodes_line_is_made_is_said_before_the_press_and_a_refusal_leaves
 #[test]
 fn the_computer_that_runs_the_line_opens_by_itself_and_nothing_runs_on_it() {
     let (mut cx, world) = opens(&THIS, Vec::new());
-    world.borrow_mut().starts = None;
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
     assert!(
@@ -803,14 +909,12 @@ fn the_computer_that_runs_the_line_opens_by_itself_and_nothing_runs_on_it() {
 }
 
 #[test]
-fn what_starts_by_itself_is_said_before_the_line_is_pasted_and_is_on_as_the_computer_comes() {
+fn a_computer_that_comes_with_something_on_is_said_to_do_it_already() {
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
-    let said = "Commands is then on for all your agents: Agents run commands on it.";
-    assert!(cx.has_text(said), "{:?}", cx.texts());
     let mut works = shed();
-    works.allowed.push(Capability::Shell);
+    works.lets(SHELL);
     works.slots = vec![its_owners(3)];
     world.borrow_mut().machines.push(works);
     halo.moved();
@@ -819,24 +923,6 @@ fn what_starts_by_itself_is_said_before_the_line_is_pasted_and_is_on_as_the_comp
     assert!(cx.has_text(came), "{:?}", cx.texts());
     assert!(is_on(&cx, "nodes-may-0"));
     assert!(cx.has_text("For all your agents, new ones too"));
-    assert!(sent(&cx).is_empty(), "nobody pressed a thing");
-}
-
-#[test]
-fn whoever_the_reader_lends_to_is_named_before_the_first_computer_comes_and_as_one_asks() {
-    let (mut cx, world) = opens(&THIS, Vec::new());
-    let halo = cx.host().stand::<Halo>();
-    world.borrow_mut().lent = vec![30];
-    halo.moved();
-    cx.run_until_parked();
-    click(&mut cx, "nodes-add-computer");
-    let said = "Commands is then on for all your agents and for guest: Agents run commands on it.";
-    assert!(cx.has_text(said), "{:?}", cx.texts());
-    world.borrow_mut().machines.push(studio());
-    halo.moved();
-    cx.run_until_parked();
-    click(&mut cx, &row(STUDIO));
-    assert!(cx.has_text(said), "{:?}", cx.texts());
 }
 
 #[test]
@@ -845,7 +931,7 @@ fn a_computer_that_comes_unable_to_do_it_is_not_said_to_do_it() {
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
     let mut unable = shed();
-    unable.allowed.push(Capability::Shell);
+    unable.lets(SHELL);
     unable.lacks = vec![(Capability::Shell, "bubblewrap is not installed".into())];
     unable.slots = vec![its_owners(3)];
     world.borrow_mut().machines.push(unable);
@@ -865,7 +951,18 @@ fn commands_are_switched_on_for_all_the_readers_agents_by_one_press() {
         program: SHELL.into(),
         callers: None,
     };
-    assert_eq!(sent(&cx), [place]);
+    let yes = says_yes(SHELL, &[Capability::Shell]);
+    assert_eq!(sent(&cx), [yes, place], "their yes to it by name, then it");
+    assert_eq!(
+        cx.host().requests::<OpBulk>().len(),
+        1,
+        "one press, one act"
+    );
+    assert!(
+        cx.has_text("It can run any command as you."),
+        "{:?}",
+        cx.texts()
+    );
     assert!(is_on(&cx, "nodes-may-0"));
     let said = "For all your agents, new ones too";
     assert!(cx.has_text(said), "{:?}", cx.texts());
@@ -874,7 +971,7 @@ fn commands_are_switched_on_for_all_the_readers_agents_by_one_press() {
 #[test]
 fn somebody_elses_agents_are_let_in_on_every_computer_by_name() {
     let mut works = shed();
-    works.allowed.push(Capability::Shell);
+    works.lets(SHELL);
     works.slots = vec![its_owners(3)];
     let (mut cx, _) = opens(&THIS, vec![works]);
     click(&mut cx, &row(SHED));
@@ -901,7 +998,7 @@ fn somebody_elses_agents_are_let_in_on_every_computer_by_name() {
 #[test]
 fn all_the_readers_agents_give_way_to_the_ones_chosen_and_come_back() {
     let mut works = shed();
-    works.allowed.push(Capability::Shell);
+    works.lets(SHELL);
     works.slots = vec![its_owners(3)];
     let (mut cx, _) = opens(&THIS, vec![works]);
     click(&mut cx, &row(SHED));
@@ -926,7 +1023,7 @@ fn all_the_readers_agents_give_way_to_the_ones_chosen_and_come_back() {
 #[test]
 fn whoever_the_reader_lends_to_is_among_the_ones_to_choose_from() {
     let mut works = shed();
-    works.allowed.push(Capability::Shell);
+    works.lets(SHELL);
     works.slots = vec![its_owners(3)];
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
@@ -953,7 +1050,7 @@ fn whoever_the_reader_lends_to_is_among_the_ones_to_choose_from() {
 fn where_the_vote_has_nothing_work_for_owners_the_readers_agents_are_named_one_by_one() {
     let (mut cx, world) = opens(&THIS, Vec::new());
     let halo = cx.host().stand::<Halo>();
-    world.borrow_mut().starts = None;
+    world.borrow_mut().works_for_owners = false;
     world.borrow_mut().machines.push(shed());
     halo.moved();
     cx.run_until_parked();
@@ -965,7 +1062,7 @@ fn where_the_vote_has_nothing_work_for_owners_the_readers_agents_are_named_one_b
         program: SHELL.into(),
         callers: Some(vec![READER, 20, 21]),
     };
-    assert_eq!(sent(&cx), [place]);
+    assert_eq!(sent(&cx), [says_yes(SHELL, &[Capability::Shell]), place]);
     assert!(is_on(&cx, "nodes-may-0"));
     assert!(cx.has_text("For scout and builder"), "{:?}", cx.texts());
 }
@@ -973,7 +1070,7 @@ fn where_the_vote_has_nothing_work_for_owners_the_readers_agents_are_named_one_b
 #[test]
 fn whom_it_answers_is_chosen_by_name_and_only_what_changed_is_sent() {
     let mut works = shed();
-    works.allowed.push(Capability::Shell);
+    works.lets(SHELL);
     works.slots = vec![slot(3, SHELL, Some(vec![READER, 20, 30]))];
     let (mut cx, _) = opens(&THIS, vec![works]);
     click(&mut cx, &row(SHED));
@@ -1045,7 +1142,7 @@ fn whoever_has_no_agent_is_told_so_and_may_let_in_somebody_elses() {
 
     let (mut cx, world) = opens_with(Vec::new(), &THIS, vec![studio()]);
     let halo = cx.host().stand::<Halo>();
-    world.borrow_mut().starts = None;
+    world.borrow_mut().works_for_owners = false;
     world.borrow_mut().machines.push(shed());
     halo.moved();
     cx.run_until_parked();
@@ -1075,7 +1172,7 @@ fn what_is_on_and_does_not_run_says_so_and_goes_off_at_a_press() {
 fn what_is_on_and_lost_what_it_needs_stays_on_and_names_what_is_missing() {
     let on = || vec![slot(3, SHELL, Some(vec![READER]))];
     let mut lacks = shed();
-    lacks.allowed.push(Capability::Shell);
+    lacks.lets(SHELL);
     lacks.slots = on();
     lacks.lacks = vec![(Capability::Shell, "its kernel confines nothing".into())];
     let mut barred = studio();
@@ -1089,14 +1186,18 @@ fn what_is_on_and_lost_what_it_needs_stays_on_and_names_what_is_missing() {
     assert!(why(&cx)[0].starts_with(missing), "{:?}", why(&cx));
     click(&mut cx, &row(STUDIO));
     assert!(is_on(&cx, "nodes-may-0"));
-    let off = "It is on, but does not run: you do not allow it to run any command as the person who opened the app there. Switch it off and on again to allow that.";
+    let off = "It is on, but does not run: you do not allow it to run any command as you.";
     assert_eq!(why(&cx), [off]);
+    click(&mut cx, &format!("nodes-more-{SHELL}"));
+    let is_said = cx.find("nodes-may-0-why").is_some();
+    assert!(!is_said, "one press allows it: {:?}", cx.texts());
+    assert!(is_on(&cx, "nodes-may-0"));
 }
 
 #[test]
 fn what_else_runs_on_computers_is_said_in_place_and_opens_in_software() {
     let mut works = shed();
-    works.allowed.extend([Capability::Shell, Capability::Http]);
+    works.lets(LETTERS);
     works.slots = vec![slot(4, LETTERS, None)];
     let (mut cx, _) = opens(&THIS, vec![works]);
     let app = |program: &str| format!("nodes-app-{program}");
@@ -1141,7 +1242,9 @@ fn a_refused_press_says_why_and_the_switch_goes_back() {
 
 fn lends_all() -> Machine {
     Machine {
-        allowed: vec![Capability::Process, Capability::Shell, Capability::Http],
+        may: [SHELL, TESTS, LETTERS]
+            .map(|program| (program, needs(program)))
+            .into(),
         slots: vec![its_owners(3), slot(4, TESTS, None), slot(5, LETTERS, None)],
         chain_places: true,
         ..shed()
@@ -1190,44 +1293,239 @@ fn what_answered_everyone_answers_the_reader_alone_once_the_network_runs_none_th
     assert!(is_on(&cx, "nodes-may-0"), "it stays the reader's");
 }
 
-#[test]
-fn an_app_runs_any_command_only_where_the_reader_allows_it() {
-    let (mut cx, _) = opens(&THIS, vec![lends_all()]);
-    click(&mut cx, &row(SHED));
-    assert!(is_on(&cx, "nodes-allow-command"));
-    let goes = "Turned off, Commands and Letters go off too.";
-    assert!(shows(&cx, goes), "{:?}", cx.texts());
-    click(&mut cx, "nodes-allow-command");
-    let bars = Op::ChangeAllowed {
-        node: SHED.to_vec(),
-        add: Vec::new(),
-        remove: vec![Capability::Shell],
-    };
-    assert_eq!(sent(&cx), [bars]);
-    assert!(!is_on(&cx, "nodes-allow-command"));
-    assert!(!is_on(&cx, "nodes-may-0"));
-    click(&mut cx, "nodes-more-apps");
-    let on = |program: &str| texts_of(&cx, &format!("nodes-app-{program}"))[1].clone();
-    assert_eq!(on(LETTERS), "No computer");
-    assert_eq!(on(TESTS), "1 computer", "what needs no command stays");
-    let needs = "Commands needs it, and turns it on by itself.";
-    assert!(shows(&cx, needs), "{:?}", cx.texts());
-    click(&mut cx, "nodes-may-0");
-    assert!(is_on(&cx, "nodes-allow-command"), "as its words say");
-    click(&mut cx, "nodes-may-0");
-    let allows = texts_of(&cx, "nodes-allow-command-row");
-    let alone = "As the person who started Ducktape there.";
-    assert_eq!(allows, ["Let apps run any command", alone]);
+fn allow(program: &str) -> String {
+    format!("nodes-allow-{program}")
 }
 
 #[test]
-fn a_refused_rule_says_why_and_goes_back() {
+fn an_app_does_on_a_computer_only_what_the_reader_lets_that_app_do() {
+    let (mut cx, _) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    let says = |cx: &TestAppContext, program: &str| {
+        texts_of(cx, &format!("{}-row", allow(program)))[1].clone()
+    };
+    assert!(is_on(&cx, &allow(LETTERS)) && is_on(&cx, &allow(TESTS)));
+    let can = "It can run any command as you, use the internet.";
+    assert_eq!(says(&cx, LETTERS), can);
+    assert_eq!(says(&cx, TESTS), "It can run commands in a sandbox.");
+    assert!(cx.find(&allow(SHELL)).is_none(), "its own switch says it");
+    click(&mut cx, &allow(LETTERS));
+    let powers = [Capability::Shell, Capability::Http];
+    assert_eq!(sent(&cx), [takes_back(LETTERS, &powers)]);
+    assert!(
+        is_on(&cx, "nodes-may-0"),
+        "another app that runs commands stays"
+    );
+    assert!(is_on(&cx, &allow(TESTS)));
+    click(&mut cx, "nodes-more-ask");
+    assert!(!is_on(&cx, &allow(LETTERS)));
+    let asks = "It asks to run any command as you, use the internet.";
+    assert_eq!(says(&cx, LETTERS), asks);
+    click(&mut cx, &allow(LETTERS));
+    assert_eq!(sent(&cx)[1..], [says_yes(LETTERS, &powers)]);
+    assert!(is_on(&cx, &allow(LETTERS)));
+    let then = "Once it runs here, it can run any command as you, use the internet.";
+    assert_eq!(says(&cx, LETTERS), then, "a yes starts nothing");
+}
+
+#[test]
+fn apps_with_no_yes_yet_are_folded_until_they_are_asked_for() {
+    let (mut cx, _) = opens(&THIS, vec![shed()]);
+    click(&mut cx, &row(SHED));
+    assert!(is_on(&cx, &allow(TESTS)));
+    assert_eq!(
+        texts_of(&cx, "nodes-more-ask"),
+        ["2 more apps ask to do something here"],
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find(&allow(LETTERS)).is_none());
+    click(&mut cx, "nodes-more-ask");
+    assert!(cx.find(&allow(LETTERS)).is_some() && cx.find(&allow(SILENT)).is_some());
+    click(&mut cx, "nodes-more-ask");
+    assert!(cx.find(&allow(LETTERS)).is_none());
+}
+
+#[test]
+fn an_app_whose_update_asks_for_more_keeps_what_it_has_until_the_reader_allows_the_rest() {
+    let (mut cx, world) = opens(&THIS, vec![lends_all()]);
+    let halo = cx.host().stand::<Halo>();
+    click(&mut cx, &row(SHED));
+    for (program, switch) in [(TESTS, allow(TESTS)), (SHELL, "nodes-may-0".to_owned())] {
+        assert!(cx.find(&format!("nodes-more-{program}")).is_none());
+        world.borrow_mut().asks_more = Some((program, Capability::Screen));
+        halo.moved();
+        cx.run_until_parked();
+        assert!(is_on(&cx, &switch), "it goes on with what it has");
+        let asks = "It now asks to see your screen too.";
+        assert!(cx.has_text(asks), "{:?}", cx.texts());
+        click(&mut cx, &format!("nodes-more-{program}"));
+        let yes = says_yes(program, &[Capability::Screen]);
+        assert_eq!(sent(&cx).last(), Some(&yes));
+        assert!(!cx.has_text(asks));
+    }
+}
+
+/// An update whose code needs the reader's keys lands: the vote that lets it ask is not taken yet, so
+/// halo tells of nothing the owner could say yes to.
+fn updated(cx: &mut TestAppContext, world: &Shared, program: &'static str) {
+    world.borrow_mut().needs_more = Some((program, Capability::Secrets));
+    cx.host().stand::<Programs>().moved();
+    cx.run_until_parked();
+}
+
+fn votes_on(cx: &TestAppContext, world: &Shared) {
+    let halos = world.clone();
+    cx.host().handle::<Submit<Valset>>(move |op| {
+        let valset::Op::Vote(valset::Motion::Role { op, .. }) = op else {
+            panic!("not a vote of the page: {op:?}");
+        };
+        let Op::ChangeGrants { program, add, .. } = abi::decode(&op).unwrap() else {
+            panic!("not what the page votes for");
+        };
+        let mut world = halos.borrow_mut();
+        let runs = |machine: &&Machine| machine.slots.iter().any(|slot| slot.program == program);
+        let is_let = |machine: &Machine| {
+            let may = machine.may(&program);
+            add.grants.iter().all(|power| may.contains(power))
+        };
+        match world.machines.iter().filter(runs).all(is_let) {
+            true => world.lets_that = true,
+            false => world.left_out = Some(NOBODY_SAID),
+        }
+        Ok(applied(abi::encode(&valset::Voted::Enacted)))
+    });
+    cx.host().handle::<ChainTx>(|_| {
+        let took = |program: &str, output, nested| Receipt {
+            program: program.into(),
+            outcome: Outcome::Applied { output },
+            events: Vec::new(),
+            nested,
+        };
+        let vote = took(
+            valset::PROGRAM,
+            abi::encode(&valset::Voted::Enacted),
+            Vec::new(),
+        );
+        let act = took(abi::bulk::PROGRAM, Vec::new(), vec![vote]);
+        Ok(Some(Located {
+            tx: Tx {
+                target: act.program.clone(),
+                receipt: Some(act),
+                ..Tx::default()
+            },
+            ..Located::default()
+        }))
+    });
+}
+
+fn lets_ask_for_keys(program: &str) -> valset::Op {
+    valset::Op::Vote(hosting_view::motion(&Op::ChangeGrants {
+        program: program.into(),
+        add: contract::Grants {
+            grants: vec![Capability::Secrets],
+            targets: Vec::new(),
+        },
+        remove: contract::Grants::default(),
+    }))
+}
+
+const ASKS_FOR_KEYS: &str = "It now asks to keep keys and sign-ins there sealed too.";
+const NOBODY_SAID: &str = "that computer's owner has not said yes to it";
+const KEYS_LATER: &str =
+    "Once the network allows it too, it can keep keys and sign-ins there sealed.";
+
+#[test]
+fn one_press_lets_an_updated_app_do_more_where_the_reader_is_the_whole_vote() {
+    for (program, switch) in [(TESTS, allow(TESTS)), (SHELL, "nodes-may-0".to_owned())] {
+        let (mut cx, world) = opens(&THIS, vec![lends_all()]);
+        world.borrow_mut().needed = 1;
+        votes_on(&cx, &world);
+        click(&mut cx, &row(SHED));
+        assert!(!cx.has_text(ASKS_FOR_KEYS));
+        updated(&mut cx, &world, program);
+        assert!(is_on(&cx, &switch), "it goes on with what it has");
+        assert!(cx.has_text(ASKS_FOR_KEYS), "{:?}", cx.texts());
+        click(&mut cx, &format!("nodes-more-{program}"));
+        assert_eq!(sent(&cx), [says_yes(program, &[Capability::Secrets])]);
+        let voted = cx.host().requests::<Submit<Valset>>();
+        assert_eq!(voted, [lets_ask_for_keys(program)]);
+        assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "one act");
+        assert!(!cx.has_text(ASKS_FOR_KEYS) && !shows(&cx, KEYS_LATER));
+    }
+}
+
+#[test]
+fn a_yes_the_network_has_yet_to_follow_says_what_it_waits_for() {
+    let (mut cx, world) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    updated(&mut cx, &world, TESTS);
+    click(&mut cx, &format!("nodes-more-{TESTS}"));
+    assert_eq!(sent(&cx), [says_yes(TESTS, &[Capability::Secrets])]);
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    assert!(!cx.has_text(ASKS_FOR_KEYS), "{:?}", cx.texts());
+    assert!(shows(&cx, KEYS_LATER), "{:?}", cx.texts());
+    assert!(shows(&cx, "It can run commands in a sandbox."));
+    click(&mut cx, &allow(TESTS));
+    let all = [Capability::Process, Capability::Secrets];
+    assert_eq!(sent(&cx).last(), Some(&takes_back(TESTS, &all)));
+}
+
+#[test]
+fn the_last_of_the_readers_computers_to_be_allowed_brings_the_vote() {
+    let desk = Machine {
+        key: STUDIO.to_vec(),
+        ..lends_all()
+    };
+    let (mut cx, world) = opens(&THIS, vec![lends_all(), desk]);
+    world.borrow_mut().needed = 1;
+    votes_on(&cx, &world);
+    click(&mut cx, &row(SHED));
+    updated(&mut cx, &world, TESTS);
+    click(&mut cx, &format!("nodes-more-{TESTS}"));
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    assert!(shows(&cx, KEYS_LATER), "{:?}", cx.texts());
+    click(&mut cx, &row(STUDIO));
+    click(&mut cx, &format!("nodes-more-{TESTS}"));
+    let voted = cx.host().requests::<Submit<Valset>>();
+    assert_eq!(voted, [lets_ask_for_keys(TESTS)]);
+}
+
+#[test]
+fn a_vote_halo_did_not_take_says_why_and_the_yes_beside_it_stands() {
+    let idle = Machine {
+        key: STUDIO.to_vec(),
+        fails: Some("its kernel is too old".into()),
+        ..lends_all()
+    };
+    let (mut cx, world) = opens(&THIS, vec![lends_all(), idle]);
+    world.borrow_mut().needed = 1;
+    votes_on(&cx, &world);
+    click(&mut cx, &row(SHED));
+    updated(&mut cx, &world, TESTS);
+    click(&mut cx, &format!("nodes-more-{TESTS}"));
+    assert!(shows(&cx, NOBODY_SAID), "{:?}", cx.texts());
+    assert!(shows(&cx, KEYS_LATER) && !cx.has_text(ASKS_FOR_KEYS));
+}
+
+#[test]
+fn a_halo_that_keeps_one_list_for_every_app_is_not_asked_for_a_yes_it_cannot_keep() {
+    let (mut cx, world) = opens(&THIS, vec![lends_all()]);
+    world.borrow_mut().halo_is_older = true;
+    click(&mut cx, &row(SHED));
+    updated(&mut cx, &world, TESTS);
+    assert!(is_on(&cx, &allow(TESTS)));
+    assert!(!cx.has_text(ASKS_FOR_KEYS), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_refused_yes_says_why_and_its_switch_goes_back() {
     let (mut cx, world) = opens(&THIS, vec![lends_all()]);
     click(&mut cx, &row(SHED));
     world.borrow_mut().refuses = Some("account 1 owns no such node".into());
-    click(&mut cx, "nodes-allow-command");
+    click(&mut cx, &allow(TESTS));
     assert!(shows(&cx, "owns no such node"), "{:?}", cx.texts());
-    assert!(is_on(&cx, "nodes-allow-command"));
+    assert!(is_on(&cx, &allow(TESTS)));
     assert!(is_on(&cx, "nodes-may-0"));
 }
 
@@ -1372,10 +1670,6 @@ fn the_computer_in_use_asks_with_no_key_to_compare() {
     assert!(cx.find("nodes-asks-key").is_none());
     assert!(shows(&cx, "the computer you are using now"));
     assert!(shows(&cx, say!(once_it_is_yours_you)));
-    assert!(
-        !shows(&cx, "is then on"),
-        "nobody pasted a line for it, so nothing starts by itself"
-    );
     assert!(cx.find("nodes-take").is_some());
 }
 
@@ -1383,8 +1677,7 @@ fn the_computer_in_use_asks_with_no_key_to_compare() {
 fn a_computer_that_asks_is_taken_or_turned_away() {
     let (mut cx, _) = opens(&THIS, vec![studio()]);
     click(&mut cx, &row(STUDIO));
-    let said = "Commands is then on for all your agents: Agents run commands on it.";
-    assert!(cx.has_text(said), "{:?}", cx.texts());
+    assert!(shows(&cx, say!(once_it_is_yours_you)));
     assert!(shows(&cx, "named you as its owner"));
     click(&mut cx, "nodes-take");
     let node = STUDIO.to_vec();

@@ -188,10 +188,10 @@ impl Page<'_> {
         let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.allow(node.clone(), done, cx);
         });
-        let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(words::OPENS));
+        let lets = words::allow_lets(&way.node.refuses).map(|lets| self.quiet(lets));
         self.under()
             .child(self.quiet(words::FIRST))
-            .children(opens)
+            .children(lets)
             .child(self.allow(allow))
             .children(self.wrong(Act::Allow, words::NOT_ALLOWED))
     }

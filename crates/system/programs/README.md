@@ -729,7 +729,8 @@ Each wasm the program ships is a crate of its own beside the `poll` crate:
 - `describe/` (`poll-describe`) is the `ducktape.describe` module: the
   `describe` export alone, no program, no imports (section 7).
 - `warning/` (`poll-warning`) is the `ducktape.warning` module and what it says, for
-  a program whose ops can take something away; a program without one leaves it out
+  a program whose ops can take something away, or let a program or an agent do something on a
+  person's computer; a program without one leaves it out
   (section 7).
 
 The exports are global symbols and a wasm crate has one `export!`, so they sit
@@ -1883,9 +1884,10 @@ describe::export!(poll::Op, poll::describe);
 `Time` (ms since the epoch), `Bytes` (`Value::bytes(..)` keeps a preview),
 `List`. Title first, as a sentence a person would say ("Post in #design").
 
-A program whose ops can take something away from a person says which and what,
-in the `warning(&Op) -> describe::Description` of a `warning/` crate beside the
-same one line:
+A program whose ops can take something away from a person, or let a program or an
+agent do something on their computer, says which and what, in the
+`warning(&Op) -> describe::Description` of a `warning/` crate beside the same one
+line:
 
 ```rust
 // warning/src/lib.rs, the poll-warning crate
@@ -1896,12 +1898,12 @@ describe::export!(Op, warning);
 
 pub fn warning(op: &Op) -> describe::Description {
     match op {
-        Op::Close { poll_id } => describe::Description::warning(&[
-            ("en", &[
+        Op::Close { poll_id } => describe::Description::warning([
+            ("en", vec![
                 say![format!("Poll {poll_id} closes for good")],
                 say!["Nobody can vote in it again."],
             ]),
-            ("ko", &[
+            ("ko", vec![
                 say![format!("투표 {poll_id}번이 끝납니다")],
                 say!["다시는 투표할 수 없습니다."],
             ]),

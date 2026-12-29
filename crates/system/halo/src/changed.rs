@@ -3,6 +3,7 @@
 use ::program::{Error, ExecCtx, wrong_state};
 use identity_contract::AccountNumber;
 
+use crate::may;
 use crate::owners::is_the_owners;
 use crate::placements::{self, Answers, owner_grants};
 use crate::{Capability, Grants, PlacementId, Terms};
@@ -36,6 +37,17 @@ pub(crate) fn allowed(
 ) -> Result<(), Error> {
     let allowed = Changed::new(add, remove).on(owner_grants(ctx, &node)?);
     placements::allow(ctx, node, allowed)
+}
+
+pub(crate) fn may(
+    ctx: &ExecCtx,
+    node: Vec<u8>,
+    program: String,
+    add: Vec<Capability>,
+    remove: Vec<Capability>,
+) -> Result<(), Error> {
+    let now = Changed::new(add, remove).on(may::may(ctx, &node, &program)?);
+    may::set(ctx, node, program, now)
 }
 
 pub(crate) fn optional(

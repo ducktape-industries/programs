@@ -252,9 +252,15 @@ fn a_module_is_asked_to_tell_and_only_one_built_before_that_to_describe() {
 
 #[test]
 fn a_warning_says_what_happens_then_what_follows_in_each_language_by_its_tag() {
-    let warned = Description::warning(&[
-        ("en", &[say![Value::Account(7), " goes"], say!["For good."]]),
-        ("ko", &[say![Value::Account(7), " 계정이 사라집니다"]]),
+    let warned = Description::warning([
+        (
+            "en",
+            vec![
+                around(format!("{DRAWN} goes"), &[Value::Account(7)]),
+                say!["For good."],
+            ],
+        ),
+        ("ko", vec![say![Value::Account(7), " 계정이 사라집니다"]]),
     ]);
     let line = |parts: Vec<Value>| Value::List(parts);
     assert_eq!(

@@ -17,15 +17,15 @@
     "your_nodes_computer_does_not": "Your node's computer does not accept what this app asks for. To run it there, add {lacks} to accepts in that computer's halo-node.toml and start it again."
   },
   "no_network_may_word": {
-    "grant_only_where_its_owner": "{grant}, only where its owner also allows it",
+    "grant_it_runs_without": "{grant} (it runs without this too)",
     "it_asks_for_something_this": "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
     "it_can_run_any_command": "It can run any command on the computer it is on, so it is never opened to everyone from here.",
     "only_you_may_use_it": "Only you may use it there. The validators' vote opens it to everyone on this network.",
+    "running_it_there_asks_you": "On your node it has no permission yet to {asks}. Running it there asks you first.",
     "stop_running_it_on_your": "Stop running it on your node",
-    "work_for_computers_owner_and": "Work for a computer's owner and all their agents, and start by itself on each computer added from now on",
+    "work_for_computers_owner_and": "Work for a computer's owner and all their agents, once the owner switches it on",
     "write_to_target_signed_as": "Write to {target}, signed as that node",
     "you_and_all_your_agents": "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.",
-    "you_do_not_allow_it": "you do not allow it to {barred}. Switch it off and on again to allow that",
-    "your_node_does_not_allow": "Your node does not allow this app to {refused}. Running it there allows that, for every app on that node."
+    "you_do_not_allow_it": "you do not allow it to {barred}"
   }
 }

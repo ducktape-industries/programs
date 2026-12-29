@@ -581,6 +581,9 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     chain.init(::subscriptions::PROGRAM, &()).unwrap();
     chain.init(files::PROGRAM, &()).unwrap();
     chain.init(id, &()).unwrap();

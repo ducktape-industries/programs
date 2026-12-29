@@ -17,9 +17,10 @@ pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
 pub enum Works {
     /// None: the pack brings no workspace.
     Nowhere,
-    /// Those the founder adds later, since the node's cannot run any.
+    /// Those the founder adds later and allows it on, since the node's cannot run any or its founder lets
+    /// none run.
     Later,
-    /// The node's, and those the founder adds later.
+    /// The node's, and those the founder adds later and allows it on.
     Here,
 }
 
@@ -67,15 +68,12 @@ pub async fn open(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     if network::placed(port, node, WORKSPACE).await?.is_some() {
         return Ok(());
     }
-    let mut batch = Batch::default();
-    network::claimed(port, node, &mut batch).await?;
     let works = halo::Op::PlaceFor {
         node: node.to_vec(),
         program: WORKSPACE.to_owned(),
         callers: None,
     };
-    batch.add(HALO, &works);
-    batch.send(port).await.map(drop)
+    call::send(port, HALO, &works).await.map(drop)
 }
 
 pub async fn give(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refused> {
