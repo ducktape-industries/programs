@@ -9,8 +9,8 @@ use view::prelude::*;
 use view::{Div, Stateful, TextField};
 
 use crate::open::{AgentPicked, LET_IN, OpenSecret};
-use crate::ui::{Question, in_line, is_by_keys};
-use crate::{Secrets, words};
+use crate::ui::{Question, in_line, is_by_keys, refused_here};
+use crate::{At, Secrets, words};
 
 const TAKE_OFF: &str = "reader-take-off";
 const LET_IT_IN: &str = "agent-let-in";
@@ -43,6 +43,7 @@ impl Secrets {
             return self.close_whom(cx);
         }
         self.picking = Some(Picking::default());
+        self.leaves(At::Share, cx);
         cx.notify();
     }
 
@@ -241,12 +242,15 @@ fn row(
         .child(div().min_w_0().truncate().child(who.to_owned()))
         .children(note);
     let secret = secret.clone();
-    let asks = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
-        secret.update(cx, |open, cx| open.asks_to_take_off(Some(account), cx));
-        if is_by_keys(pressed) {
-            window.focus(TAKE_OFF);
-        }
-    });
+    let asks = cx.listener(
+        move |view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+            secret.update(cx, |open, cx| open.asks_to_take_off(Some(account), cx));
+            view.leaves(At::Reader, cx);
+            if is_by_keys(pressed) {
+                window.focus(TAKE_OFF);
+            }
+        },
+    );
     let cross = design::icon_button(
         SharedString::from(format!("{key}-off")),
         design::icon("x", ladder.icon),
@@ -282,16 +286,20 @@ fn taking_off(
         view.take_off(taken.clone(), account, is_by_keys(pressed), cx)
     });
     let left = secret.clone();
-    let leave = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
-        left.update(cx, |open, cx| open.asks_to_take_off(None, cx));
-        if is_by_keys(pressed) {
-            window.focus(format!("{}-off", key(account)));
-        }
-    });
+    let leave = cx.listener(
+        move |view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+            left.update(cx, |open, cx| open.asks_to_take_off(None, cx));
+            view.leaves(At::Reader, cx);
+            if is_by_keys(pressed) {
+                window.focus(format!("{}-off", key(account)));
+            }
+        },
+    );
     let question = Question {
         id: "reader-off",
         asked: words::take_off_ask(who),
         said: words::take_off_said(who),
+        refused: refused_here(view, At::Reader, theme),
     };
     let take = design::button(TAKE_OFF, say!(remove_access), ladder, theme, take).busy(busy);
     let leave = design::button("reader-keep", say!(cancel), ladder, theme, leave).enabled(!busy);
@@ -318,16 +326,20 @@ fn letting_in(
         view.let_in(picked.clone(), account, is_by_keys(pressed), cx)
     });
     let left = secret.clone();
-    let leave = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
-        left.update(cx, |open, cx| open.asks_to_let_in(None, cx));
-        if is_by_keys(pressed) {
-            window.focus(LET_IN);
-        }
-    });
+    let leave = cx.listener(
+        move |view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+            left.update(cx, |open, cx| open.asks_to_let_in(None, cx));
+            view.leaves(At::Share, cx);
+            if is_by_keys(pressed) {
+                window.focus(LET_IN);
+            }
+        },
+    );
     let question = Question {
         id: "agent-in",
         asked: words::let_in_ask(&who),
         said: words::let_in_said(agent, &who, manager.as_deref()),
+        refused: refused_here(view, At::Share, theme),
     };
     let let_in = design::button(LET_IT_IN, say!(share), ladder, theme, let_in).busy(busy);
     let leave = design::button("agent-leave", say!(cancel), ladder, theme, leave).enabled(!busy);
@@ -382,8 +394,13 @@ pub(crate) fn readers(
     }
     let picked = open.picked.as_ref();
     let picked = picked.map(|agent| letting_in(view, secret, agent, ladder, theme, cx));
+    let refused = match picked {
+        Some(_) => None,
+        None => refused_here(view, At::Share, theme),
+    };
     column
         .children(picked)
         .child(control(view, ladder, theme, cx))
+        .children(refused)
         .children(is_shared.then(|| design::quiet(say!(they_find_it_in_secrets), theme)))
 }

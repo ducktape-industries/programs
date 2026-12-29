@@ -159,7 +159,7 @@ impl Client for Pond {
         Ok((from..kept.len()).map(digest).collect())
     }
 
-    async fn land(&self, ops: Vec<Op>) -> Result<(), Error> {
+    async fn land(&self, ops: Vec<Op>) -> Result<(), Unlanded> {
         self.landed.borrow_mut().push(ops);
         Ok(())
     }

@@ -449,6 +449,6 @@ fn secret_shut(named: &str, why: &Shut, f: &mut fmt::Formatter<'_>) -> fmt::Resu
             "{named} does not open on this computer yet: open Secrets in the app on another device \
              of yours, or run `ducktape-sealed secret list` there, and then try again"
         ),
-        Shut::Failed(error) => f.write_str(&error.message),
+        Shut::Failed(error) | Shut::Unlanded(error) => f.write_str(&error.message),
     }
 }

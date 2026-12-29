@@ -9,7 +9,7 @@ use view::methods::{BlobBody, Bulked, Call, NewBlob, PutBlobs, Query, refusal};
 use view::pictures::read_blob;
 use view::{Ended, Host, bulk, design};
 
-use crate::{Client, Holder, copies_in};
+use crate::{Client, Holder, Unlanded, copies_in};
 
 /// Takes the copies of a refused act off the network again, which one put brought under one number.
 async fn takes_back(host: &Host, copies: Vec<BlobId>) -> Result<(), Error> {
@@ -49,27 +49,26 @@ impl Client for Host {
         Ok(digests.into_iter().map(BlobId::Sha256).collect())
     }
 
-    async fn land(&self, ops: Vec<Op>) -> Result<(), Error> {
+    async fn land(&self, ops: Vec<Op>) -> Result<(), Unlanded> {
         let steps = ops.iter().map(|op| Call::op::<Secrets>(PROGRAM, op).into());
         let steps = steps.collect();
         let answer = bulk::send(self, steps).await.map(Bulked::submitted);
         let ended = self.ended(PROGRAM, answer).await;
-        let said = design::ended(&ended);
-        match ended {
-            Ended::Applied(_) => Ok(()),
-            Ended::Refused(refused) | Ended::Unsent(refused) => {
-                if let Err(kept) = takes_back(self, copies_in(&ops)).await {
-                    let why = kept.message;
-                    self.log(format!(
-                        "secrets: copies nobody has stay on the network: {why}"
-                    ));
-                }
-                Err(refused)
-            }
-            Ended::Lost | Ended::Unknown => {
-                Err(Error::new(refusal::NODE_FAILED, said.unwrap_or_default()))
-            }
+        let Some(said) = design::ended(&ended) else {
+            return Ok(());
+        };
+        if let Ended::Refused(_) | Ended::Unsent(_) = ended
+            && let Err(kept) = takes_back(self, copies_in(&ops)).await
+        {
+            let why = kept.message;
+            self.log(format!(
+                "secrets: copies nobody has stay on the network: {why}"
+            ));
         }
+        Err(match design::why_refused(&ended) {
+            Some(refused) => Unlanded::Refused(refused.clone()),
+            None => Unlanded::Otherwise(Error::new(refusal::NODE_FAILED, said)),
+        })
     }
 
     async fn blob(&self, copy: &BlobId) -> Result<Vec<u8>, Error> {

@@ -6,8 +6,8 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::open::{COPY, Here, OpenSecret, PUT_NEW, Put};
-use crate::ui::{Press, asks, field, framed, in_line, is_by_keys, refused};
-use crate::{Secrets, words};
+use crate::ui::{Press, asks, field, framed, in_line, is_by_keys, refused, refused_here, why};
+use crate::{At, Secrets, words};
 
 pub(crate) const TYPED: &str = "secret-value";
 const HIDDEN: &str = "•••• •••• •••• ••••";
@@ -98,18 +98,22 @@ pub(crate) fn drawn(
         Here::Opens => column.child(value(secret.open, theme)),
     };
     let verbs = opens.then(|| verbs(secret, ladder, theme, cx));
+    let unopened = secret.open.unopened.as_deref();
+    let unopened = unopened.map(|said| why("here-unopened", said, theme));
     if secret.from.is_some() {
-        return column.children(verbs);
+        return column.children(verbs).children(unopened);
     }
     let to_rotate = to_rotate(view, secret.open, theme);
     if secret.open.put.get().is_open {
         let typed = value_box(view, secret.open, ladder, theme, cx);
-        return column.children(verbs).child(typed).children(to_rotate);
+        let column = column.children(verbs).children(unopened).child(typed);
+        let refused = refused_here(view, At::Value, theme);
+        return column.children(refused).children(to_rotate);
     }
     let puts = starts_to_put(secret.open, ladder, theme, cx);
     let row = div().flex().flex_wrap().items_center();
     let row = row.gap(design::space::XS).children(verbs).child(puts);
-    column.child(row.children(to_rotate))
+    column.child(row.children(to_rotate)).children(unopened)
 }
 
 fn value(open: &OpenSecret, theme: &Theme) -> Stateful<Div> {
@@ -195,19 +199,23 @@ fn value_box(
         view.put(named.clone(), typed.clone(), true, cx)
     });
     let left = put.clone();
-    let cancel = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
-        left.update(cx, Put::close);
-        if is_by_keys(pressed) {
-            window.focus(PUT_NEW);
-        }
-    });
+    let cancel = cx.listener(
+        move |view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+            left.update(cx, Put::close);
+            view.leaves(At::Value, cx);
+            if is_by_keys(pressed) {
+                window.focus(PUT_NEW);
+            }
+        },
+    );
     let typed = field(TYPED, &held.typed, say!(paste_a_value), ladder, theme);
     let puts = design::button("secret-put", say!(save), ladder, theme, press)
         .kind(design::Kind::Primary)
         .enabled(!held.typed.text().is_empty())
         .busy(busy);
     let leaves = design::button("secret-put-cancel", say!(cancel), ladder, theme, cancel)
-        .kind(design::Kind::Quiet);
+        .kind(design::Kind::Quiet)
+        .enabled(!busy);
     let typed = typed.secure(true).flex_1().disabled(busy).on_submit(submit);
     let row = div().flex().gap(design::space::XS);
     row.child(typed).child(puts).child(leaves)

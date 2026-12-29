@@ -8,7 +8,7 @@ use crate::mine::Mine;
 use crate::open::OpenSecret;
 use crate::read::Listed;
 use crate::value::{self, Shown};
-use crate::{Route, Secrets, delete, whom, words};
+use crate::{At, Route, Secrets, delete, whom, words};
 
 const LIST: &str = "secrets-rows";
 const SHARED: &str = "shared-rows";
@@ -41,17 +41,18 @@ pub(crate) fn render(
         _ => None,
     };
     let body = body(view, alone, ladder, &theme, cx);
-    let open = view.open.as_ref();
-    let unopened = open.and_then(|open| open.get().unopened.clone());
-    let mut said = view.refused.clone().or(unopened).map(|said| {
-        let line = div()
-            .px(design::space::BLOCK)
-            .py(design::space::XS)
-            .text_color(theme.danger);
-        let dismiss = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.dismiss_refused(cx));
-        let (id, words) = ("secrets-refused", said.clone());
-        design::goes_line(id, words, said, line, ladder, &theme, dismiss)
-    });
+    let mut said = view
+        .refused_at(At::Elsewhere)
+        .map(str::to_owned)
+        .map(|said| {
+            let line = div()
+                .px(design::space::BLOCK)
+                .py(design::space::XS)
+                .text_color(theme.danger);
+            let dismiss = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.dismiss_refused(cx));
+            let (id, words) = ("secrets-refused", said.clone());
+            design::goes_line(id, words, said, line, ladder, &theme, dismiss)
+        });
     let is_over = page_of.is_some();
     let nowhere = view
         .visits
@@ -148,6 +149,18 @@ pub(crate) fn refused(
 ) -> Stateful<Div> {
     let why = words::unread(what, &refusal.message);
     design::refused(id, why, ladder, theme, retry)
+}
+
+pub(crate) fn why(id: &'static str, said: &str, theme: &Theme) -> Stateful<Div> {
+    let line = div().id(id).min_w_0().text_color(theme.danger);
+    line.child(said.to_owned())
+}
+
+/// Why what was asked for here was refused. It has room of its own, so it covers nothing, and stands
+/// until the person asks again or leaves.
+pub(crate) fn refused_here(view: &Secrets, at: At, theme: &Theme) -> Option<Stateful<Div>> {
+    let said = view.refused_at(at)?;
+    Some(why("secrets-refused", said, theme))
 }
 
 /// A refusal in line with the words over it, but for a finger's, whose ground needs its own room.
@@ -536,6 +549,7 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
         .gap(design::space::XS)
         .p(design::space::BLOCK)
         .children(fields)
+        .children(refused_here(view, At::New, theme))
         .child(verb(ladder).gap(design::space::XS).child(make).child(leave))
 }
 
@@ -618,6 +632,7 @@ pub(crate) struct Question {
     pub(crate) id: &'static str,
     pub(crate) asked: String,
     pub(crate) said: String,
+    pub(crate) refused: Option<Stateful<Div>>,
 }
 
 impl Question {
@@ -628,13 +643,19 @@ impl Question {
         ladder: &Ladder,
         theme: &Theme,
     ) -> Stateful<Div> {
-        let Question { id, asked, said } = self;
+        let Question {
+            id,
+            asked,
+            said,
+            refused,
+        } = self;
         framed(theme)
             .id(id)
             .role(Role::Group)
             .aria_label(design::heard([asked.clone(), said.clone()]))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(asked))
             .child(said)
+            .children(refused)
             .child(verb(ladder).gap(design::space::XS).child(act).child(leave))
     }
 }

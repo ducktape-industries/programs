@@ -172,9 +172,9 @@ impl Inbox {
                 .ask::<Submit<::conversations_contract::Contract>>(op),
         );
         cx.land(submit, move |desk, result, cx| {
-            if let Some(said) = design::failure(&result) {
+            if let Some(said) = design::failure_as(&result, not_saved) {
                 desk.removed.retain(|gone| !is(gone, &room, seq));
-                desk.saved_refused = Some(not_saved(&said));
+                desk.saved_refused = Some(said);
             }
             cx.notify();
         })

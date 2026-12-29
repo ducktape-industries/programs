@@ -126,6 +126,7 @@ pub(crate) fn shut(why: &Shut, name: &str, from: Option<&str>) -> String {
         Shut::NoCopy => no_copy(from),
         Shut::OnAnotherDevice => say!(this_device_cant_open_it).to_owned(),
         Shut::Failed(error) => design::sentence(error),
+        Shut::Unlanded(ended) => ended.message.clone(),
     }
 }
 

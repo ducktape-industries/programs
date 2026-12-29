@@ -34,6 +34,29 @@ pub use standing::{Stands, ToChange, mine, shared, stands};
 /// As many readers as one op or one question names.
 const PAGE: u64 = 50;
 
+/// Why an act that a client sent did not land, or may not have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unlanded {
+    /// It was refused, and nothing of it was done.
+    Refused(Error),
+    /// It ended some other way (nobody can tell, no block took it, its person declined it). The
+    /// message is the client's own whole sentence of it, which goes into no other.
+    Otherwise(Error),
+}
+
+impl From<Error> for Unlanded {
+    fn from(error: Error) -> Self {
+        Unlanded::Refused(error)
+    }
+}
+
+impl From<Unlanded> for Error {
+    fn from(unlanded: Unlanded) -> Self {
+        let (Unlanded::Refused(error) | Unlanded::Otherwise(error)) = unlanded;
+        error
+    }
+}
+
 /// What a client brings to seal a value: the network, and nothing that opens one.
 pub trait Client {
     /// The network's name, which every copy and key is bound to.
@@ -43,7 +66,7 @@ pub trait Client {
     fn put(&self, copies: Vec<Vec<u8>>) -> impl Future<Output = Result<Vec<BlobId>, Error>>;
     /// Sends the ops as one act. The copies they name are secrets' own to keep from then on, and where
     /// the act is refused they go from the network again.
-    fn land(&self, ops: Vec<Op>) -> impl Future<Output = Result<(), Error>>;
+    fn land(&self, ops: Vec<Op>) -> impl Future<Output = Result<(), Unlanded>>;
     fn blob(&self, copy: &BlobId) -> impl Future<Output = Result<Vec<u8>, Error>>;
 }
 

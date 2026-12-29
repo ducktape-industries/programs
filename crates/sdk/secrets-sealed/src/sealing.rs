@@ -12,7 +12,7 @@ use secrets_contract::{
 
 use crate::keys::{Reader, reader};
 use crate::opening::{Opened, Shut, open, opened};
-use crate::{Client, Held, Here, Holder, PAGE, Slot, Stands, here, keys};
+use crate::{Client, Held, Here, Holder, PAGE, Slot, Stands, Unlanded, here, keys};
 
 /// A value to put, and over what.
 pub struct New<'a> {
@@ -33,11 +33,22 @@ pub enum Unput {
     /// Nobody who may read it keeps a key, so it would be sealed to nobody and lost.
     NobodyHasAKey,
     Failed(Error),
+    /// What was sent ended as [`Unlanded::Otherwise`] says.
+    Unlanded(Error),
 }
 
 impl From<Error> for Unput {
     fn from(error: Error) -> Self {
         Unput::Failed(error)
+    }
+}
+
+impl From<Unlanded> for Unput {
+    fn from(unlanded: Unlanded) -> Self {
+        match unlanded {
+            Unlanded::Refused(refused) => Unput::Failed(refused),
+            Unlanded::Otherwise(ended) => Unput::Unlanded(ended),
+        }
     }
 }
 
@@ -218,7 +229,7 @@ pub async fn share<H: Holder>(
         Err(why @ (Shut::NoSuchSecret | Shut::Failed(_))) => return Err(why),
         Err(_) => None,
     };
-    Ok(offers(host, &of, accounts, opened.as_ref()).await?)
+    offers(host, &of, accounts, opened.as_ref()).await
 }
 
 async fn offers(
@@ -226,7 +237,7 @@ async fn offers(
     of: &SecretRef,
     accounts: &[AccountNumber],
     opened: Option<&Opened>,
-) -> Result<Vec<AccountNumber>, Error> {
+) -> Result<Vec<AccountNumber>, Shut> {
     let here = Here::of(client).await?;
     let to: BTreeSet<AccountNumber> = accounts.iter().copied().collect();
     let keys = match opened {
@@ -300,6 +311,6 @@ async fn pay_one<H: Holder>(
     let copies = sealed(host, &here, of, &opened.value, &to).await?;
     match copies.is_empty() {
         true => Ok(()),
-        false => host.land(vec![hand(of, opened.number, copies)]).await,
+        false => Ok(host.land(vec![hand(of, opened.number, copies)]).await?),
     }
 }

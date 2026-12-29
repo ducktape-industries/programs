@@ -49,7 +49,7 @@ impl Secrets {
         let owner = secret.and_then(|open| self.owner_named(open));
         let owner = owner.as_deref();
 
-        let refused = self.refused.clone();
+        let refused = self.refused.as_ref().map(|refused| refused.said.clone());
         let refused = refused.or(secret.and_then(|open| open.unopened.clone()));
         let refused = refused.map(Said::alert);
         let opened = secret.and_then(|open| opened_said(open, owner));

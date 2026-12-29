@@ -16,7 +16,7 @@ use mls_keys::{Kept, KeptAt, Names, Store};
 use mls_view::recovery::{self, Opened};
 use mls_view::{Device, Program};
 use program::{Ask, Interface};
-use secrets_sealed::Secrets;
+use secrets_sealed::{Secrets, Unlanded};
 
 use crate::net::{Landed, Net, as_one, step};
 use crate::shelf::Shelf;
@@ -392,13 +392,13 @@ impl<N: Net> secrets_sealed::Client for Hand<N> {
         self.net.put_all(secrets_contract::COPY_KIND, copies).await
     }
 
-    async fn land(&self, ops: Vec<secrets_contract::Op>) -> Result<(), Error> {
+    async fn land(&self, ops: Vec<secrets_contract::Op>) -> Result<(), Unlanded> {
         let copies = secrets_sealed::copies_in(&ops);
         let of_secrets = |op| step(secrets_contract::PROGRAM, abi::encode(op));
         let steps = ops.iter().map(of_secrets).collect();
         let refused = match self.net.act(steps, copies.clone()).await {
             Landed::Applied(_) => return Ok(()),
-            Landed::Unknown(error) => return Err(error),
+            Landed::Unknown(error) => return Err(Unlanded::Otherwise(error)),
             Landed::Refused(refused) => refused,
         };
         let taken_back = self.net.takes_back(secrets_contract::COPY_KIND, copies);
@@ -406,7 +406,7 @@ impl<N: Net> secrets_sealed::Client for Hand<N> {
             let why = error.message;
             self.log(&format!("copies nobody has stay on the network: {why}"));
         }
-        Err(refused)
+        Err(Unlanded::Refused(refused))
     }
 
     async fn blob(&self, copy: &BlobId) -> Result<Vec<u8>, Error> {

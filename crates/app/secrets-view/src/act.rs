@@ -24,12 +24,10 @@ fn said(error: Error) -> String {
     design::sentence(&error)
 }
 
-async fn send(host: &Host, op: Op) -> Done {
+/// Sends `op`; one that is refused is said by `refused`, which is given why.
+async fn send(host: &Host, op: Op, refused: impl FnOnce(&str) -> String) -> Done {
     let answer = host.ask::<Submit<secrets_contract::Contract>>(op).await;
-    match design::failure(&answer) {
-        Some(refused) => Err(refused),
-        None => Ok(()),
-    }
+    design::failure_as(&answer, refused).map_or(Ok(()), Err)
 }
 
 /// Makes a secret with its value in it, or neither.
@@ -92,6 +90,7 @@ async fn seals(device: &Device, of: &SecretRef, new: New<'_>) -> Done {
             say!(not_saved_open_elsewhere_first).to_owned()
         }
         Unput::Failed(refused) => said(refused),
+        Unput::Unlanded(ended) => ended.message,
     })
 }
 
@@ -110,22 +109,27 @@ pub(crate) async fn whom(host: Host, account: u64) -> Result<Option<AgentPicked>
     }
 }
 
-pub(crate) async fn let_in(device: Device, name: String, account: u64) -> Done {
+pub(crate) async fn let_in(device: Device, name: String, account: u64, who: String) -> Done {
     let Device { host, slot, me, .. } = device;
     let shared = secrets_sealed::share(&host, &slot, me, &name, &[account]).await;
-    shared
-        .map(drop)
-        .map_err(|why| words::shut(&why, &name, None))
+    shared.map(drop).map_err(|why| {
+        let said = words::shut(&why, &name, None);
+        match why {
+            Shut::Unlanded(_) => said,
+            _ => words::not_let_in(&who, &said),
+        }
+    })
 }
 
-pub(crate) async fn take_off(host: Host, name: String, account: u64) -> Done {
+pub(crate) async fn take_off(host: Host, name: String, account: u64, who: String) -> Done {
     let accounts = vec![account];
-    send(&host, Op::Withdraw { name, accounts }).await
+    let withdraw = Op::Withdraw { name, accounts };
+    send(&host, withdraw, |why| words::not_taken_off(&who, why)).await
 }
 
 pub(crate) async fn delete(host: Host, name: String) -> Done {
-    let sent = send(&host, Op::Remove { name: name.clone() }).await;
-    sent.map_err(|why| words::not_deleted(&name, &why))
+    let remove = Op::Remove { name: name.clone() };
+    send(&host, remove, |why| words::not_deleted(&name, why)).await
 }
 
 pub(crate) async fn open(device: Device, of: SecretRef) -> Result<Value, Shut> {

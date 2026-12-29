@@ -95,7 +95,7 @@ pub async fn puts(
     put.map_err(|unput| match unput {
         Unput::OwnerHasNoKey => Stop::MakerHasNoKey(of.clone()),
         Unput::NobodyHasAKey => Stop::NobodyToSealTo(of.name.clone()),
-        Unput::Failed(refused) => Stop::Failed(refused),
+        Unput::Failed(error) | Unput::Unlanded(error) => Stop::Failed(error),
     })
 }
 
@@ -210,7 +210,7 @@ impl<N: Net> Person<N> {
         let shared = secrets_sealed::share(hand, &self.secrets, me, &of.name, accounts).await;
         shared.map_err(|why| match why {
             Shut::NoSuchSecret => Stop::NoSuchSecret(named.to_owned()),
-            Shut::Failed(error) => error.into(),
+            Shut::Failed(error) | Shut::Unlanded(error) => error.into(),
             why => Stop::SecretShut {
                 named: named.to_owned(),
                 why,
@@ -220,7 +220,8 @@ impl<N: Net> Person<N> {
 
     async fn sends_secret(&self, op: Op) -> Result<(), Stop> {
         kept_as(&self.for_secrets).await?;
-        Ok(self.for_secrets.land(vec![op]).await?)
+        let landed = self.for_secrets.land(vec![op]).await;
+        landed.map_err(|unlanded| Stop::Failed(unlanded.into()))
     }
 
     pub async fn unshares_secret(

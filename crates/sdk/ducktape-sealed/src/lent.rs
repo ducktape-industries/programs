@@ -10,7 +10,7 @@ use error::Error;
 use mls_keys::mls_member::random;
 use program::{Ask, Interface};
 use secrets_contract::{BlobId, COPY_KIND, Op, PROGRAM};
-use secrets_sealed::{Client, copies_in};
+use secrets_sealed::{Client, Unlanded, copies_in};
 use serde_json::{Value, json};
 
 use crate::stop::Stop;
@@ -170,7 +170,7 @@ impl Client for Lent {
     }
 
     /// One op after another, since the shell sends each alone: a later one refused leaves the earlier.
-    async fn land(&self, ops: Vec<Op>) -> Result<(), Error> {
+    async fn land(&self, ops: Vec<Op>) -> Result<(), Unlanded> {
         let copies = copies_in(&ops);
         let landed = self.lands(&ops, &copies);
         let left = (landed.as_ref().err()).and_then(|_| self.takes_back(&copies).err());
@@ -178,7 +178,7 @@ impl Client for Lent {
             let why = error.message;
             eprintln!("ducktape-sealed: copies nobody has stay on the network: {why}");
         }
-        landed
+        Ok(landed?)
     }
 
     /// It opens no copy, having no key.

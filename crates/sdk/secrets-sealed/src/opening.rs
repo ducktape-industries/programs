@@ -5,7 +5,7 @@ use secret_copy::Opening;
 use secrets_contract::{KeptCopy, PageRequest, SecretRef, ask};
 use zeroize::Zeroizing;
 
-use crate::{AccountNumber, Client as _, Held, Holder, Slot, here, keys};
+use crate::{AccountNumber, Client as _, Held, Holder, Slot, Unlanded, here, keys};
 
 /// A value as this device opened it, and its number.
 pub struct Opened {
@@ -25,11 +25,22 @@ pub enum Shut {
     /// The copy is sealed under a key that this device does not reach, and another one may.
     OnAnotherDevice,
     Failed(Error),
+    /// What was sent for it ended as [`Unlanded::Otherwise`] says.
+    Unlanded(Error),
 }
 
 impl From<Error> for Shut {
     fn from(error: Error) -> Self {
         Shut::Failed(error)
+    }
+}
+
+impl From<Unlanded> for Shut {
+    fn from(unlanded: Unlanded) -> Self {
+        match unlanded {
+            Unlanded::Refused(refused) => Shut::Failed(refused),
+            Unlanded::Otherwise(ended) => Shut::Unlanded(ended),
+        }
     }
 }
 

@@ -137,6 +137,7 @@ impl OpenSecret {
     /// What was shown or refused of a value is of that value, and to whoever may still read it.
     fn moved(&mut self) {
         self.is_elsewhere = false;
+        self.unopened = None;
         let number = self.standing().and_then(|stands| stands.value.as_ref());
         let number = number.map(|value| value.number);
         let may_read = self.is_let_in(self.account);
@@ -194,6 +195,7 @@ impl OpenSecret {
     /// This device's pass into its account ended anew, so what it could not open it may now.
     pub(crate) fn entered(&mut self, cx: &mut Context<Self>) {
         self.is_elsewhere = false;
+        self.unopened = None;
         cx.notify();
     }
 
@@ -228,7 +230,6 @@ impl OpenSecret {
         from: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        self.unopened = None;
         match opened {
             Ok(value) if copy => {
                 design::copies(value.text, COPY, |open: &mut Self| &mut open.answers, cx);

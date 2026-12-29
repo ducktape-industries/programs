@@ -101,6 +101,26 @@ impl Making {
     }
 }
 
+/// Where an act is asked for, which is also where it is said why it was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum At {
+    /// The form of a new secret.
+    New,
+    /// The box a value is typed in.
+    Value,
+    Share,
+    /// The question before somebody's access is removed.
+    Reader,
+    Delete,
+    /// Over whatever the person has gone on to since.
+    Elsewhere,
+}
+
+struct Refused {
+    at: At,
+    said: String,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Secrets {
@@ -130,7 +150,7 @@ pub struct Secrets {
     #[serde(skip)]
     out: Option<Task<()>>,
     #[serde(skip)]
-    refused: Option<String>,
+    refused: Option<Refused>,
     #[serde(skip)]
     deleted: Option<String>,
     #[serde(skip)]
@@ -370,10 +390,19 @@ impl Secrets {
 
     fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
         self.refused = None;
-        if let Some(open) = &self.open {
-            open.update(cx, |open, _| open.unopened = None);
-        }
         cx.notify();
+    }
+
+    pub(crate) fn refused_at(&self, at: At) -> Option<&str> {
+        let refused = self.refused.as_ref().filter(|refused| refused.at == at)?;
+        Some(&refused.said)
+    }
+
+    /// The person leaves what they asked for there, and why it was refused goes with it.
+    pub(crate) fn leaves(&mut self, at: At, cx: &mut Context<Self>) {
+        if self.refused_at(at).is_some() {
+            self.dismiss_refused(cx);
+        }
     }
 
     fn step_back(&mut self, cx: &mut Context<Self>) {
@@ -398,6 +427,7 @@ impl Secrets {
 
     fn act<T: 'static>(
         &mut self,
+        at: At,
         of: String,
         work: impl Future<Output = Result<T, String>> + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -415,8 +445,11 @@ impl Secrets {
                 Err(said) => {
                     view.keys.end();
                     view.refused = Some(match view.route == from {
-                        true => said,
-                        false => words::refused_of(&of, &said),
+                        true => Refused { at, said },
+                        false => Refused {
+                            at: At::Elsewhere,
+                            said: words::refused_of(&of, &said),
+                        },
                     });
                 }
             }
@@ -432,6 +465,7 @@ impl Secrets {
 
     fn leave_form(&mut self, cx: &mut Context<Self>) {
         self.form = None;
+        self.leaves(At::New, cx);
         cx.notify();
     }
 
@@ -478,6 +512,7 @@ impl Secrets {
         let (owner, made) = (device.me, name.clone());
         let work = act::make(device, name.clone(), label, value);
         self.act(
+            At::New,
             name,
             work,
             move |view, (), cx| match view.form.as_ref().is_some_and(|form| form.is_sent) {
@@ -496,6 +531,7 @@ impl Secrets {
         let work = act::delete(cx.host(), name.clone());
         let deleted = words::deleted(&name);
         self.act(
+            At::Delete,
             name,
             work,
             move |view, (), cx| {
@@ -523,6 +559,7 @@ impl Secrets {
         }
         let work = act::put(device, name.clone(), value);
         self.act(
+            At::Value,
             name,
             work,
             move |view, (), cx| {
@@ -542,19 +579,17 @@ impl Secrets {
             return;
         };
         let (open, name) = (open.clone(), open.get().name.clone());
-        let let_in = act::let_in(device.clone(), name.clone(), account);
+        let let_in = act::let_in(device.clone(), name.clone(), account, who.clone());
         let work = async move {
-            let asks = async {
-                let agent = act::whom(device.host, account).await?;
-                if agent.is_none() {
-                    let_in.await?;
-                }
-                Ok(agent)
-            };
-            asks.await
-                .map_err(|why: String| words::not_let_in(&who, &why))
+            let agent = act::whom(device.host, account).await;
+            let agent = agent.map_err(|why| words::not_let_in(&who, &why))?;
+            if agent.is_none() {
+                let_in.await?;
+            }
+            Ok(agent)
         };
         self.act(
+            At::Share,
             name,
             work,
             move |_, agent, cx| {
@@ -578,9 +613,9 @@ impl Secrets {
             self.keys.owe(LET_IN);
         }
         let name = open.get().name.clone();
-        let sent = act::let_in(device, name.clone(), account);
-        let work = async move { sent.await.map_err(|why| words::not_let_in(&who, &why)) };
+        let work = act::let_in(device, name.clone(), account, who);
         self.act(
+            At::Share,
             name,
             work,
             move |view, (), cx| {
@@ -604,9 +639,9 @@ impl Secrets {
             self.keys.owe(LET_IN);
         }
         let (name, who) = (open.get().name.clone(), self.named(account));
-        let sent = act::take_off(cx.host(), name.clone(), account);
-        let work = async move { sent.await.map_err(|why| words::not_taken_off(&who, &why)) };
+        let work = act::take_off(cx.host(), name.clone(), account, who);
         self.act(
+            At::Reader,
             name,
             work,
             move |view, (), cx| {
@@ -626,7 +661,9 @@ impl Secrets {
         };
         let from = self.owner_named(&open.get());
         let opening = act::open(device, open.get().of());
-        open.update(cx, |_, cx| {
+        open.update(cx, |open, cx| {
+            open.unopened = None;
+            cx.notify();
             cx.hear(opening, move |open, opened, cx| {
                 open.opened(opened, copy, from.as_deref(), cx);
             })

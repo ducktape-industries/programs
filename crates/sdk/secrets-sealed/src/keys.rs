@@ -64,7 +64,7 @@ pub(crate) async fn keep<H: Holder>(
         signature: signature.map_err(refused)?.to_vec(),
         public,
     };
-    host.land(vec![op]).await
+    Ok(host.land(vec![op]).await?)
 }
 
 async fn live_secret<H: Holder>(

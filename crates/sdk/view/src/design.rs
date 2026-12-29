@@ -35,7 +35,7 @@
 //!   struck through or written, [`wipes_off`] and [`wipes_in`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
-//! - words: [`sentence`], [`failure`], [`ended`], [`away`], [`fingerprint`], [`short_hex`]
+//! - words: [`sentence`], [`failure`], [`failure_as`], [`ended`], [`why_refused`], [`away`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
 mod afloat;
@@ -209,8 +209,8 @@ pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::{Woken, wakes};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{
-    away, capital, clause, ended, failure, heard, is_made_up, listed, network_called,
-    program_called, sentence, unread,
+    away, capital, clause, ended, failure, failure_as, heard, is_made_up, listed, network_called,
+    program_called, sentence, unread, why_refused,
 };
 
 use crate::element::Capitals;

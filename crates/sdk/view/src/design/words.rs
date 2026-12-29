@@ -158,11 +158,32 @@ pub fn unread(program: &str, unread: &Unread) -> String {
 /// It says how things stand as the host answers. [`Host::ended`](crate::Host::ended) waits a write
 /// in doubt out, and [`ended`] says how it ended.
 pub fn failure(answer: &Result<Submitted, Error>) -> Option<String> {
+    failure_as(answer, did_not_go_through)
+}
+
+/// [`failure`], for a view that names what did not happen itself: `refused` makes its sentence of why
+/// ("Couldn't delete github: .."), in place of the one that begins with "That didn’t go through". How a
+/// write ended otherwise is a whole sentence already, and is said as it is.
+pub fn failure_as(
+    answer: &Result<Submitted, Error>,
+    refused: impl FnOnce(&str) -> String,
+) -> Option<String> {
     match answer {
         Ok(Submitted::Applied { .. }) => None,
-        Ok(Submitted::Refused { refusal, .. }) => Some(did_not_go_through(refusal)),
+        Ok(Submitted::Refused { refusal, .. }) => Some(refused(&sentence(refusal))),
         Ok(Submitted::InDoubt { .. }) => Some(IN_DOUBT.to_owned()),
-        Err(error) => Some(unsent(error)),
+        Err(error) => Some(unsent(error).unwrap_or_else(|| refused(&sentence(error)))),
+    }
+}
+
+/// Why a write that ended was refused, for whoever hands its ending on to a page that names what did
+/// not happen itself. None where it landed, and where [`ended`] is the whole of what there is to say:
+/// nobody can tell, no block took it, the person declined it, or it was not sent.
+pub fn why_refused(ended: &Ended) -> Option<&Error> {
+    match ended {
+        Ended::Refused(refusal) => Some(refusal),
+        Ended::Unsent(error) => unsent(error).is_none().then_some(error),
+        Ended::Applied(_) | Ended::Lost | Ended::Unknown => None,
     }
 }
 
@@ -171,8 +192,10 @@ pub fn failure(answer: &Result<Submitted, Error>) -> Option<String> {
 pub fn ended(ended: &Ended) -> Option<String> {
     match ended {
         Ended::Applied(_) => None,
-        Ended::Refused(refusal) => Some(did_not_go_through(refusal)),
-        Ended::Unsent(error) => Some(unsent(error)),
+        Ended::Refused(refusal) => Some(did_not_go_through(&sentence(refusal))),
+        Ended::Unsent(error) => {
+            Some(unsent(error).unwrap_or_else(|| did_not_go_through(&sentence(error))))
+        }
         Ended::Lost => Some(NO_BLOCK.to_owned()),
         Ended::Unknown => Some(IN_DOUBT.to_owned()),
     }
@@ -202,13 +225,13 @@ const NOT_APPROVED: Words = crate::sentences::nothing_was_done_it_wasnt;
 
 const NOT_ASKED: Words = crate::sentences::nothing_was_done_app_couldnt;
 
-fn did_not_go_through(error: &Error) -> String {
-    let why = sentence(error);
+fn did_not_go_through(why: &str) -> String {
     say!(that_didnt_go_through_why, why)
 }
 
-fn unsent(error: &Error) -> String {
-    match error.code.as_str() {
+/// What is said of a write the app itself did not send; none where it was refused.
+fn unsent(error: &Error) -> Option<String> {
+    Some(match error.code.as_str() {
         refusal::CONSENT_REFUSED => NOT_APPROVED.to_owned(),
         refusal::NOT_ASKED => NOT_ASKED.to_owned(),
         refusal::RPC_CLIENT => say!(not_sent_node_cant_be).to_owned(),
@@ -218,8 +241,8 @@ fn unsent(error: &Error) -> String {
             let why = sentence(error);
             say!(not_sent_why, why)
         }
-        _ => did_not_go_through(error),
-    }
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -310,6 +333,44 @@ mod tests {
         let (title, note) = away("testpond#0a1b2c3d");
         assert_eq!(title, "Can't connect to testpond right now");
         assert_eq!(note, crate::sentences::it_opens_by_itself_once_it);
+    }
+
+    #[test]
+    fn a_view_that_names_what_did_not_happen_is_given_why_alone() {
+        let frame = [0; 32];
+        let said = |answer| failure_as(&answer, |why| format!("Couldn't delete github: {why}"));
+        let refused = Submitted::Refused {
+            frame,
+            until: 9,
+            refusal: error("wrong_state", "It is in use."),
+        };
+        let why = said(Ok(refused));
+        assert_eq!(
+            why.as_deref(),
+            Some("Couldn't delete github: It is in use.")
+        );
+        let why = said(Err(error("unavailable", "no answer")));
+        assert_eq!(why.as_deref(), Some("Couldn't delete github: no answer"));
+        let in_doubt = said(Ok(Submitted::InDoubt { frame, until: 9 }));
+        assert_eq!(in_doubt.as_deref(), Some(IN_DOUBT.said()));
+        let not_asked = said(Err(error(refusal::NOT_ASKED, "another one waits")));
+        assert_eq!(not_asked.as_deref(), Some(NOT_ASKED.said()));
+    }
+
+    #[test]
+    fn whoever_hands_an_ending_on_tells_a_refusal_from_what_is_said_whole() {
+        let refused = error("wrong_state", "It is in use.");
+        for ended in [
+            Ended::Refused(refused.clone()),
+            Ended::Unsent(refused.clone()),
+        ] {
+            assert_eq!(why_refused(&ended), Some(&refused));
+        }
+        let declined = error(refusal::CONSENT_REFUSED, "the person did not confirm");
+        let whole = [Ended::Unsent(declined), Ended::Lost, Ended::Unknown];
+        for ended in whole {
+            assert_eq!(why_refused(&ended), None, "{ended:?}");
+        }
     }
 
     #[test]

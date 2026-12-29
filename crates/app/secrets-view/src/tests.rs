@@ -8,7 +8,7 @@ use rig::{KeptMember, Network};
 use secrets::{Access, Op, PROGRAM, Query, Reply, SecretKind};
 use view::methods::{
     ClipboardWrite, HostNavigate, HostRandom, HostReturn, HostRoute, KeepDevice, KeyMls,
-    Method as _, Navigation, OpBulk, Session, decode,
+    Method as _, Navigation, OpBulk, Session, Submitted, decode, refusal,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
@@ -276,6 +276,12 @@ impl Screen {
         for text in texts {
             assert!(self.cx.has_text(text), "{text}: {:?}", self.cx.texts());
         }
+    }
+
+    /// A refusal said where the person pressed, with room of its own.
+    fn says_here(&self, said: &str) {
+        self.sees(&[said]);
+        assert!(!self.cx.lies_over_content("secrets-refused"), "{said}");
     }
 
     fn sees_none_of(&self, texts: &[&str]) {
@@ -733,6 +739,37 @@ fn a_refusal_that_lands_on_another_secret_names_the_one_it_is_of() {
     let said = texts.iter().find(|text| text.contains("oo long"));
     let names_it = said.is_some_and(|said| said.starts_with("github: "));
     assert!(names_it, "{said:?}");
+    assert!(screen.cx.lies_over_content("secrets-refused"));
+    screen.presses("secrets-refused-dismiss");
+    assert!(!screen.draws("secrets-refused"));
+}
+
+#[test]
+fn a_value_that_is_not_saved_or_not_shown_says_why_there_until_it_is_asked_again_or_left() {
+    let mut screen = Screen::at("github");
+    screen.puts(TOKEN);
+    screen.hears(|query, net| match query {
+        Query::Copy { .. } => Err(Error::new("unavailable", "no copy came")),
+        query => answered(query, net),
+    });
+    screen.presses("here-show");
+    screen.sees(&["no copy came"]);
+    assert!(!screen.cx.lies_over_content("here-unopened"));
+    let net = screen.net.clone();
+    let host = screen.cx.host();
+    host.handle::<Asked<secrets::Secrets>>(move |query| answered(query, &net));
+    screen.presses("here-show");
+    assert_eq!(screen.value(), TOKEN);
+    screen.sees_none_of(&["no copy came"]);
+
+    screen.refuses("too long");
+    screen.puts("ghp_new");
+    screen.says_here("too long");
+    let typed = screen.cx.field_text("secret-value");
+    assert_eq!(typed.as_deref(), Some("ghp_new"));
+    screen.presses("secret-put-cancel");
+    screen.presses("secret-put-new");
+    screen.sees_none_of(&["too long"]);
 }
 
 #[test]
@@ -935,7 +972,11 @@ fn a_name_the_reader_has_already_is_said_at_once_to_be_theirs() {
     screen.by_key("secret-make");
     let told = screen.heard("secrets-refused-told");
     let why = "You already have a secret named github.".to_owned();
-    assert_eq!(told, Some((Role::Alert, why)));
+    screen.says_here(&why);
+    assert_eq!(told, Some((Role::Alert, why.clone())));
+    screen.presses("secret-new-cancel");
+    screen.presses("secret-new");
+    screen.sees_none_of(&[&why]);
 }
 
 #[test]
@@ -1003,10 +1044,14 @@ fn a_deletion_that_is_refused_leaves_the_secret_and_its_question() {
     screen.presses("secret-delete");
     screen.presses("secret-delete-yes");
     let told = screen.heard("secrets-refused-told");
-    let why = told.is_some_and(|(_, said)| said.starts_with("Couldn't delete github: "));
-    assert!(why, "{:?}", screen.cx.texts());
+    let why = "Couldn't delete github: no answer".to_owned();
+    screen.says_here(&why);
+    assert_eq!(told, Some((Role::Alert, why.clone())));
     assert!(screen.draws("secret-detail"));
     assert!(screen.may_press("secret-delete-yes"));
+    screen.presses("secret-delete-no");
+    screen.presses("secret-delete");
+    screen.sees_none_of(&[&why]);
 }
 
 #[test]

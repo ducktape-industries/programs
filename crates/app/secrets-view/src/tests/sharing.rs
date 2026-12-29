@@ -299,29 +299,59 @@ fn a_pick_and_a_taking_off_are_done_with_the_keys_alone() {
 }
 
 #[test]
-fn a_pick_or_a_taking_off_that_is_refused_leaves_the_list_and_says_why() {
+fn a_pick_or_a_taking_off_that_is_refused_leaves_the_list_and_says_why_there() {
     let mut owner = Screen::at("github");
     let kevin = owner.net.person("Kevin");
     let mina = owner.net.person("Mina");
+    let keeper = owner.net.agent(owner.who, "keeper").unwrap();
     owner.lets_in("kevin", kevin);
     owner.refuses("no answer");
     owner.lets_in("mina", mina);
-    let said = |owner: &Screen, of: &str| {
-        let texts = owner.cx.texts();
-        texts.iter().any(|text| text.starts_with(of))
-    };
-    let not_added = said(&owner, "Couldn't share with Mina: ");
-    assert!(not_added, "{:?}", owner.cx.texts());
+    owner.says_here("Couldn't share with Mina: no answer");
     assert!(!owner.draws_reader(mina));
-    owner.presses(&format!("reader-{kevin}-off"));
+    owner.opens_the_people();
+    owner.sees_none_of(&["Couldn't share with Mina: no answer"]);
+    owner.looks_for("keeper");
+    owner.presses(&format!("secret-let-in-{keeper}"));
+    owner.presses("agent-let-in");
+    owner.says_here("Couldn't share with keeper: no answer");
+    owner.presses("agent-leave");
+    owner.sees_none_of(&["Couldn't share with keeper: no answer"]);
+
+    let off = format!("reader-{kevin}-off");
+    owner.presses(&off);
     owner.presses("reader-take-off");
-    let not_off = said(&owner, "Couldn't remove Kevin's access: ");
-    assert!(not_off, "{:?}", owner.cx.texts());
+    let not_off = "Couldn't remove Kevin's access: no answer";
+    owner.says_here(not_off);
     assert!(owner.draws_reader(kevin));
-    assert!(owner.draws("reader-off"), "the question stands");
-    assert!(owner.cx.lies_over_content("secrets-refused"));
-    owner.presses("secrets-refused-dismiss");
-    assert!(!said(&owner, "Couldn't remove Kevin's access: "));
+    owner.presses("reader-keep");
+    owner.presses(&off);
+    owner.sees_none_of(&[not_off]);
+}
+
+#[test]
+fn a_pick_that_may_have_landed_or_was_declined_is_not_said_to_have_failed() {
+    let mut owner = Screen::at("github");
+    let mina = owner.net.person("Mina");
+    let host = owner.cx.host();
+    host.handle::<Submit<secrets::Secrets>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [0; 32],
+            until: 0,
+        })
+    });
+    owner.lets_in("mina", mina);
+    let in_doubt = "This may have gone through: no answer came back. \
+        What you see is read again from the node.";
+    owner.says_here(in_doubt);
+    owner.presses("secret-delete");
+    owner.presses("secret-delete-yes");
+    owner.says_here(in_doubt);
+
+    let declined = refusal::CONSENT_REFUSED;
+    host.refuse::<Submit<secrets::Secrets>>(declined, "the person did not confirm");
+    owner.lets_in("mina", mina);
+    owner.says_here("Nothing was done: it wasn’t approved.");
 }
 
 #[test]
