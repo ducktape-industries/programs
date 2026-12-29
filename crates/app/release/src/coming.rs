@@ -15,7 +15,7 @@ use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
     puts_code_alone, standing_of, where_a_set_lands,
 };
-use crate::state::{COMING, FOLLOWS, PENDING, Pending, SAID_OF};
+use crate::state::{COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
 use crate::{Arrival, Coming, Op, State};
 
 type Channel = (LinkId, String);
@@ -219,7 +219,13 @@ fn ask_what_each_replaces(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<bool, Er
 pub(crate) fn asked(ctx: &ExecCtx, key: Channel, outcome: &Outcome) -> Result<(), Error> {
     match outcome {
         Outcome::Applied { .. } => Ok(()),
-        Outcome::Rejected(refused) => keep_refusal(ctx, key, refused.message.clone()),
+        Outcome::Rejected(refused) => {
+            let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
+            for n in kept(ctx, &key)?.asked {
+                HELD_FOR.insert(ctx, &(valset.clone(), n));
+            }
+            keep_refusal(ctx, key, refused.message.clone())
+        }
     }
 }
 

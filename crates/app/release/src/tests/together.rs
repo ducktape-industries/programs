@@ -904,6 +904,35 @@ fn an_ask_that_was_refused_says_why_and_is_made_again_with_the_next_word() {
 }
 
 #[test]
+fn what_the_validators_program_refused_to_ask_is_asked_again_as_that_program_changes() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let sent = sent_to(&host.take_emitted(), "valset");
+    let reads_no_such_vote = Error::new(code::INVALID_INPUT, "Unexpected variant tag: 15");
+    replied(&host, sent[0].0, Outcome::Rejected(reads_no_such_vote));
+    chat_ends(&host, (1, LIVE_OLDER), None);
+    assert_eq!(asked_of_the_validators(&host), []);
+    let changes = || {
+        let ended = programs::ChangeEnded {
+            height: 1,
+            program: "valset".into(),
+            unlanded: None,
+        };
+        release_hears(
+            &host,
+            programs_says("valset", ENDED_KIND, abi::encode(&ended)),
+        );
+    };
+    changes();
+    let again: valset_contract::Op = decoded(&sent[0].1).unwrap();
+    assert_eq!(asked_of_the_validators(&host), [again]);
+    assert_eq!(coming(&host).refused, None);
+    changes();
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+#[test]
 fn nothing_is_asked_for_a_channel_followed_no_more() {
     let host = follows();
     let last = released(STABLE, chat(NEW, Params::Kept));

@@ -500,6 +500,8 @@ stateDiagram-v2
     Gathering --> Asked: the publisher's word is here and nothing is on its way
     Asked --> Gathering: a newer release arrives
     Asked --> Asked: a program one was left out for moves, or newer rules begin, and it fits now
+    Asked --> Gathering: valset refuses to ask
+    Gathering --> Asked: the program in valset's role changes after it refused
 ```
 
 - `on_the_way` holds the arrivals still fetched or judged and `waiting` those that are `ReadyToSet` for
@@ -508,7 +510,8 @@ stateDiagram-v2
   sends is asked for as it comes.
 - The asking is a run of release's own, booked for the next block (`AskForVotes`), so whatever refuses
   there undoes no arrival. `NotAsked`, and valset's own refusal, are kept as `refused`, which `Coming`
-  answers.
+  answers. What valset refused is asked for again as the program in that role changes (`HELD_FOR`), since
+  an older one may not read a vote that a newer one takes.
 - `composed` judges what waits as the one update it makes. Each program is judged as above, over the code
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
