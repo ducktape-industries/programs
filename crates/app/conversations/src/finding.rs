@@ -7,6 +7,7 @@ use conversations_contract::{author_name, naming_mentions, plain_text};
 use store::found::{FoundBy, FoundLink};
 use store::{PageRequest, PageResponse};
 
+use crate::index::Within;
 use crate::reader::Reader;
 use crate::{Address, MsgRow};
 
@@ -18,7 +19,7 @@ pub(crate) fn links(
 ) -> Result<PageResponse<FoundLink>, Error> {
     let terms = words::search_terms(typed);
     let mut origins: BTreeMap<(String, Principal), String> = BTreeMap::new();
-    let found = crate::queries::text_search(ctx, reader, typed, None, page)?;
+    let found = crate::queries::text_search(ctx, reader, typed, Within::Everywhere, page)?;
     let links = found.try_map(|row| {
         let Some(at) = Address::of_root_key(&row.root_key) else {
             return Ok(None);

@@ -9,11 +9,11 @@ pub use gpui::{AccessibleAction, accesskit};
 extern crate self as view;
 
 pub use gpui::{
-    Anchor, AnchoredPositionMode, Bounds, ClickEvent, CursorStyle, Edges, ElementId, EventEmitter,
-    FileDropEvent, FollowMode, FontStyle, FontWeight, Global, HighlightStyle, HoverListenerMode,
-    Hsla, Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, Length, ListAlignment,
-    ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, Modifiers,
-    ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+    Anchor, AnchoredPositionMode, Bounds, BoxShadow, ClickEvent, CursorStyle, Edges, ElementId,
+    EventEmitter, FileDropEvent, FollowMode, FontStyle, FontWeight, Global, HighlightStyle,
+    HoverListenerMode, Hsla, Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, Length,
+    ListAlignment, ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior,
+    Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,
     ScrollEvent, ScrollEvent as ScrollWheelEvent, ScrollStrategy, SharedString, Size,
     StrikethroughStyle, StyleRefinement, Styled, Subscription, TextRun, TextStyle, Toggled,
@@ -236,6 +236,7 @@ pub struct Manifested {
     pub shared_lanes: &'static [&'static str],
     pub menus: &'static [MenuRow],
     pub help: &'static [HelpSection],
+    pub over_all: &'static str,
     /// The view's pack, whose `manifest` says each text above that a reader is shown. A notifier has none here: its name
     /// stands on what everyone reads alike.
     pub pack: Option<&'static sentence::Pack>,
@@ -288,6 +289,7 @@ impl Manifested {
             shared_lanes: V::SHARED_LANES,
             menus: V::MENUS,
             help: V::HELP,
+            over_all: V::OVER_ALL,
             pack: V::PACK,
         }
     }
@@ -316,6 +318,7 @@ impl Manifested {
             shared_lanes: &[],
             menus: &[],
             help: &[],
+            over_all: "",
             pack: None,
         }
     }
@@ -429,7 +432,7 @@ impl Manifested {
         let line = line::Line { out: None, at: len };
         len = line.menus(self.menus) + 1;
         let line = line::Line { out: None, at: len };
-        line.help(self.help) + 1
+        line.help(self.help) + 1 + self.over_all.len() + 1
     }
 
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -611,6 +614,12 @@ impl Manifested {
         };
         at = line.help(self.help);
         at = put(&mut out, at, b"\n");
+        assert!(
+            self.over_all.is_empty() || wire::manifest::is_start(self.over_all),
+            "OVER_ALL is a link path of one line with no space or comma (@owner/name)"
+        );
+        at = put(&mut out, at, self.over_all.as_bytes());
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -621,7 +630,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 29);
+const _: () = assert!(wire::manifest::LINES.len() == 30);
 
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()

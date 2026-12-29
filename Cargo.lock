@@ -9514,6 +9514,7 @@ name = "quickchat-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "borsh",
  "conversations",
  "conversations-contract",
  "ducklink",
@@ -9528,6 +9529,8 @@ dependencies = [
  "serde",
  "store",
  "view",
+ "words",
+ "working-view",
 ]
 
 [[package]]

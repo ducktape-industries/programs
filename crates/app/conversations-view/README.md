@@ -282,6 +282,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   conversation by its title.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
   width, below), on a phone or on a desktop.
+- `Given { floats: Some(RoomLeft { .. }), .. }`: the frame stands over a screen that is not the
+  conversation's (Words over another screen, below).
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
   timeline's end as the message it is about to write: its face with a ring round it, since when it
@@ -354,6 +356,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   could not read it. Where a room's message stands in a thread, `THREAD_OPEN` was answered before.
   A route that then names that room or thread alone, as the embedder's address does once it drops
   the landing, leaves the view where it stands.
+- `FIELD` (`FieldStands { height }`): how many pixels tall the field stands, told as that moves by a
+  conversation that floats and leaves room over its field (`RoomLeft::over`), so what the embedder draws there
+  stays over a field that grows with its lines. It is never answered.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
   `Rows { items, next, reached, time, said_to }`): an embedder that supplies rows of its own names their
   revision, and the view asks them in pages, newest first, each row whole under a key that stays
@@ -841,6 +846,23 @@ name. The time, `Saved` and what the embedder draws there (`Byline`) keep their 
 status is cut to what is left but keeps as much as the badge does. A line with no badge
 goes on to a second one, since a post of the reader's own may say there that it was not sent, with two
 buttons, and so does an agent's in the largest letters.
+
+## Words over another screen
+
+`Given::floats` is for an embedder that stands the conversation over whatever screen the reader is on
+(`ui/floating.rs`), so nothing is known of what is under it. Each message stands whole in one slab with its
+own ground, edge and lift (`design::Afloat`): its words, its cards, its reactions and what it says of being
+sent, the reader's own at the right in the other ink. An answer under way is a slab too, which says what is
+done now and opens that work at a press, and so is the field. No ground is drawn behind or between them, and
+no name, face, time, day or unread line beside them, nor the hover's actions: a press on a message, and its
+menu, reach those. Who hears the conversation is told all of it. The slabs stand `frame::CLEAR_OF_THE_EDGES`
+from the frame's sides and foot, for their shadow and the bar the rows scroll by, and the field leaves what
+`RoomLeft` says beside and over it.
+
+The view draws nothing at all, and takes no keyboard, before the first messages are read
+(`Conversation::is_yet_to_float`): the embedder keeps what it shows in their place until the frame has a height.
+Escape is heard while something here is there to let go (a chosen message, a mention's list), and is the
+embedder's otherwise.
 
 ## Words at their whole width
 

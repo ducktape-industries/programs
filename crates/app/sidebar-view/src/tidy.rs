@@ -666,10 +666,13 @@ impl Sidebar {
         };
         let ask = question.message_id.clone();
         let (host, runs_as) = (cx.host(), self.reader.quickchat_runs_as.clone());
-        self.tidy.asking = Some(cx.land(
-            async move { Ok::<_, Error>(quickchat_ask::send(host, &runs_as, &question).await) },
-            move |view, asked, cx| view.tidy_asked(&ask, asked, cx),
-        ));
+        self.tidy.asking =
+            Some(cx.land(
+                async move {
+                    Ok::<_, Error>(quickchat_ask::send_aside(host, &runs_as, &question).await)
+                },
+                move |view, asked, cx| view.tidy_asked(&ask, asked, cx),
+            ));
     }
 
     fn tidy_asked(&mut self, ask: &str, asked: Result<Asked, Error>, cx: &mut Context<Self>) {

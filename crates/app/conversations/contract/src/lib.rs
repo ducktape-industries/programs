@@ -974,6 +974,14 @@ pub enum Query {
     #[ask(Reply::SealedOnly(bool))]
     #[tool_query(description = "Whether a resource's conversation takes sealed posts alone, as its program says, before its first group starts too: a client then sends nothing there in the clear, neither words nor a file.", example = examples::sealed_only)]
     SealedOnly { resource: Resource } = 117,
+    #[ask(Reply::TextHits(PageResponse<MsgRow>))]
+    #[tool_query(description = "Find messages by their words as TextSearch does, among the conversations of one kind of a program's resources alone, such as every quickchat or every page you may read. Its pages end as TextSearch's do: one may hold nothing and still have next.", example = examples::text_search_among)]
+    TextSearchAmong {
+        text: String,
+        program: String,
+        kind: String,
+        page: PageRequest,
+    } = 118,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]

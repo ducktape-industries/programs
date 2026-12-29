@@ -1,11 +1,11 @@
 //! What is under way in a conversation whose words take the whole width: one quiet line over its
 //! field that says who answers here, then the work a thread's messages link that is not finished.
 //! A press opens the one it says, or unfolds them all where there are more.
-use view::design::{Ladder, space};
+use view::design::{Afloat, Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful, relative};
 
-use super::full;
+use super::{floating, full};
 use crate::linked::Unfinished;
 use crate::working::AtWork;
 use crate::{Conversation, Pane, words};
@@ -14,6 +14,7 @@ use working_view::Doing;
 const LINE: Rems = design::rem(28.);
 const NAME_KEEPS: f32 = 0.5;
 const DOING_KEEPS: f32 = 0.4;
+const DOTS_REST: f32 = 0.35;
 
 /// What a press on one thing opens.
 #[derive(Clone, PartialEq)]
@@ -51,6 +52,11 @@ impl Since {
             Since::Asked(at) => words::asked_ago(&design::ago(now, at)),
             Since::Moved(at) => design::ago(now, at),
         }
+    }
+
+    fn lasts(self, now: u64) -> String {
+        let (Since::Asked(at) | Since::Moved(at)) = self;
+        design::ago(now, at)
     }
 
     fn heard(self, now: u64) -> String {
@@ -96,6 +102,10 @@ fn drawn(
     look: (&Theme, &Ladder),
 ) -> Stateful<Div> {
     let (answers, more) = crate::working::under_way(chat, pane);
+    if chat.floats {
+        let answers = answers.into_iter().map(|one| answer(one, pane)).collect();
+        return over_a_screen(chat, answers, pane, cx, look);
+    }
     let linked = pane.root().map(|root| chat.unfinished(root));
     let linked = linked.unwrap_or_default();
     let answers = answers.into_iter();
@@ -132,6 +142,88 @@ fn drawn(
             format!("chat-under-way-{pane:?}-room"),
             rows,
         ))
+}
+
+/// Over a screen that is not the conversation's own, each answer under way stands in a slab where the
+/// answer will: what is being done, and for how long.
+fn over_a_screen(
+    chat: &Conversation,
+    answers: Vec<Item>,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Stateful<Div> {
+    let afloat = Afloat::over(theme);
+    let slabs = answers.into_iter().map(|item| {
+        let link = item.opens.link(chat);
+        slab(item, link, &afloat, cx, ladder)
+    });
+    let slabs: Vec<_> = slabs.collect();
+    full::inset(div(), chat, pane)
+        .id(id(pane))
+        .w_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(floating::BETWEEN)
+        .pt(floating::BETWEEN)
+        .role(Role::Group)
+        .aria_label(words::UNDER_WAY)
+        .children(slabs)
+}
+
+fn slab(
+    item: Item,
+    link: Option<String>,
+    afloat: &Afloat,
+    cx: &mut Context<Conversation>,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let lit = Theme {
+        faint: afloat.theme.highlight.opacity(DOTS_REST),
+        foreground: afloat.theme.highlight,
+        ..afloat.theme
+    };
+    let does = item.does.unwrap_or(item.what);
+    let says = format!("{}, {does}", item.who);
+    let doing = div().min_w_0().truncate().child(does);
+    let doing = div().id("doing").min_w_0().child(doing);
+    let doing = match item.moves {
+        true => design::dots_after(doing, &lit),
+        false => doing,
+    };
+    let since = item.since.map(|since| {
+        let id = format!("{}-lasts", item.id);
+        lasts(id, since, ladder.caption, afloat.theme.muted)
+    });
+    let slab = floating::in_a_slab(item.id, afloat)
+        .max_w_full()
+        .min_h(ladder.hit)
+        .items_center()
+        .gap(space::SM)
+        .text_type(ladder.body)
+        .text_color(afloat.theme.highlight)
+        .role(Role::Button)
+        .aria_label(say!(open_says, says))
+        .focusable()
+        .when_some(link, |slab, link| slab.resource(link))
+        .on_click(item.opens.press(cx))
+        .child(doing)
+        .children(since);
+    design::pressed(slab, ladder)
+}
+
+fn lasts(id: String, since: Since, size: design::Type, ink: Hsla) -> Memo {
+    memo(id.clone(), (since, size), move |_, app| {
+        let lasts = app.timed(move |now| since.lasts(now));
+        div()
+            .id(id.clone())
+            .flex_none()
+            .text_type(size)
+            .text_color(ink)
+            .children(lasts)
+    })
 }
 
 // Work on a thing the thread links is one thing where the link's own row names who does it; whoever

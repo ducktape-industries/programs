@@ -31,7 +31,7 @@ pub(super) fn scene(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if !chat.unspoken(pane) {
+    if !chat.unspoken(pane) || chat.floats {
         return None;
     }
     if chat.inline {

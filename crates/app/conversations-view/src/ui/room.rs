@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::dropped::{keeps_the_pointer, lit, takes_files};
-use super::timeline;
+use super::{floating, timeline};
 use crate::actions::COPIED;
 use crate::composer::{Commit, Target};
 use crate::session::Gate;
@@ -36,7 +36,7 @@ pub fn render(
         .min_w(px(0.))
         .flex()
         .flex_col()
-        .bg(theme.background)
+        .when(!chat.floats, |pane| pane.bg(theme.background))
         .text_color(theme.foreground);
     if chat.inline_post().is_some() {
         let post = timeline::list(Pane::Timeline, Rems(0.), cx, theme, ladder);
@@ -203,7 +203,7 @@ fn foot(
     let foot = div().id("chat-room-foot").children(unanswered);
     let foot = match under_way {
         Some(under_way) => {
-            let foot = foot.bg(theme.background);
+            let foot = foot.when(!chat.floats, |foot| foot.bg(theme.background));
             keeps_the_pointer(chat, foot, Pane::Timeline, cx).child(under_way)
         }
         None => foot,
@@ -226,12 +226,18 @@ fn compose(
         return chat.with_close(notice, cx, ladder);
     }
     let editable = chat.session.connected;
-    let field = div().shadow_md().bg(theme.background).child(composer(
-        target,
-        &chat.composer_hint(room),
-        editable,
-        cx,
-    ));
+    let field = composer(target, &chat.composer_hint(room), editable, cx);
+    if chat.floats {
+        let field = chat.with_close(field, cx, ladder);
+        let compose = super::full::inset(div(), chat, Pane::Timeline)
+            .id("chat-room-compose")
+            .pt(floating::BETWEEN)
+            .pb(floating::CLEAR);
+        return keeps_the_pointer(chat, compose, Pane::Timeline, cx)
+            .child(floating::beside_the_embedders(chat, field, cx))
+            .into_any_element();
+    }
+    let field = div().shadow_md().bg(theme.background).child(field);
     let compose = div()
         .id("chat-room-compose")
         .pt(OVER_THE_FIELD)
@@ -414,6 +420,7 @@ fn composed(
         tools: mic.into_iter().collect(),
         tokens: super::pill::pills(chat, draft, &theme, ladder),
         seen: chat.picture_up().map(|up| up.place()),
+        afloat: chat.floats.then(|| design::Afloat::over(&theme)),
     };
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,

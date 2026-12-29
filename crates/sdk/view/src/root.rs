@@ -76,6 +76,9 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// The link path of the view that lists the reader's notices, where this view is the network's
     /// sidebar (`wire::manifest::notices`).
     const NOTICES: &'static str = "";
+    /// The link path of the view that stays over every screen, where this view is the network's
+    /// sidebar (`wire::manifest::over_all`).
+    const OVER_ALL: &'static str = "";
     /// The rows that open this view's pages in the app's menus, in their order.
     const MENUS: &'static [crate::MenuRow] = &[];
     /// What the app's help says of this view, in sections of its own.

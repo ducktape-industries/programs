@@ -553,6 +553,66 @@ fn a_blank_title_a_third_account_and_an_unknown_quickchat_are_refused() {
 }
 
 #[test]
+fn one_asked_aside_is_asked_as_any_other_and_is_on_its_agents_list_alone() {
+    let host = two_people_and_two_agents();
+    let kept = open(&host, ORTHORY, TECH);
+    host.take_emitted();
+    let blocks = vec![said("Put these rooms in folders.")];
+    let op = Op::AskAside {
+        agent: TECH,
+        message_id: "tidy-15-1".into(),
+        blocks: blocks.clone(),
+    };
+    send(&host, ORTHORY, op).unwrap();
+    let aside = abi::decode::<QuickchatId>(&host.borrow().output).unwrap();
+    let sent = host.take_emitted();
+    let to = |program: &str| -> Vec<Vec<u8>> {
+        let to = ProgramId::from(program);
+        let sent = sent.iter().filter(|sent| sent.message.target == to);
+        sent.map(|sent| sent.message.payload.clone()).collect()
+    };
+    let followed = conversations::Op::Follow {
+        resource: the_quickchat(aside),
+        account: ORTHORY,
+        following: true,
+    };
+    let posted = conversations::Op::Relay {
+        resource: the_quickchat(aside),
+        author: Principal::Account(ORTHORY),
+        write: conversations::Carried::Post {
+            blocks,
+            message_id: "tidy-15-1".into(),
+            thread: None,
+        },
+    };
+    let bound = harness::Op::OpenThread {
+        agent: TECH,
+        place: harness::Place::of(conversations::Address::of(the_quickchat(aside)), None),
+    };
+    assert_eq!(
+        to(conversations::PROGRAM),
+        [abi::encode(&followed), abi::encode(&posted)]
+    );
+    assert_eq!(to(harness::PROGRAM), [abi::encode(&bound)]);
+    assert_eq!(label(&host, aside).title, "Put these rooms in folders.");
+    assert_eq!(ids(&mine(&host, ORTHORY, first(10))), [kept]);
+    assert_eq!(ids(&mine(&host, TECH, first(10))), [aside, kept]);
+    let listed = |account: u64| {
+        let quickchats = vec![aside, 9, kept];
+        let asked = Query::Listed {
+            account,
+            quickchats,
+        };
+        match ask(&host, asked) {
+            Reply::Listed(rows) => rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(listed(ORTHORY), [kept]);
+    assert_eq!(listed(TECH), [aside, kept]);
+}
+
+#[test]
 fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
     let host = MockHost::default();
     let named = open(&host, ORTHORY, TECH);
@@ -600,6 +660,7 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         Reply::Quickchat(row) => row.is_some(),
         Reply::Titles(titles) => !titles.is_empty(),
         Reply::Quickchats(page) => !page.items.is_empty(),
+        Reply::Listed(rows) => !rows.is_empty(),
         Reply::Label(label) => label.is_some(),
         Reply::Hearing(hearing) => hearing.is_some(),
         Reply::Discussable(access) => access.is_some(),
@@ -614,6 +675,10 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
             Query::Mine {
                 account: ORTHORY,
                 page: first(10),
+            },
+            Query::Listed {
+                account: ORTHORY,
+                quickchats: vec![quickchat],
             },
         ];
         queries.extend(hooks());

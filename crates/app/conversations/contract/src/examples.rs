@@ -728,6 +728,15 @@ pub(crate) fn text_search() -> Query {
     }
 }
 
+pub(crate) fn text_search_among() -> Query {
+    Query::TextSearchAmong {
+        text: "spring menus".into(),
+        program: "ducktape-industries/quickchat".into(),
+        kind: "quickchat".into(),
+        page: twenty(),
+    }
+}
+
 pub(crate) fn reactors() -> Query {
     Query::Reactors {
         resource: room(),

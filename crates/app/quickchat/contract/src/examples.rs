@@ -26,6 +26,19 @@ pub(crate) fn ask() -> Op {
     }
 }
 
+pub(crate) fn ask_aside() -> Op {
+    Op::AskAside {
+        agent: 7,
+        message_id: "tidy-menus-1".into(),
+        blocks: vec![conversations_contract::Block::Paragraph(vec![
+            conversations_contract::Span {
+                marks: vec![],
+                text: "Put these rooms and pages in folders.".into(),
+            },
+        ])],
+    }
+}
+
 pub(crate) fn register() -> Op {
     Op::Register
 }
@@ -46,6 +59,13 @@ pub(crate) fn mine() -> Query {
 
 pub(crate) fn titles() -> Query {
     Query::Titles {
+        quickchats: vec![12, 13],
+    }
+}
+
+pub(crate) fn listed() -> Query {
+    Query::Listed {
+        account: 3,
         quickchats: vec![12, 13],
     }
 }

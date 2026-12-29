@@ -12,6 +12,7 @@ pub(crate) mod dust;
 pub(crate) mod embedded;
 pub(crate) mod emoji_add;
 pub(crate) mod find;
+pub(crate) mod floating;
 pub(crate) mod folded;
 pub(crate) mod foot;
 pub(crate) mod full;
@@ -183,7 +184,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .relative()
         .flex()
         .map(|root| chat.frame_box(root))
-        .bg(theme.background)
+        .when(!chat.floats, |root| root.bg(theme.background))
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .role(Role::Group)

@@ -371,6 +371,7 @@ impl View for Sidebar {
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
     const PLACES: &'static [view::Place] = phone::PLACES;
     const NOTICES: &'static str = "@ducktape-industries/notices";
+    const OVER_ALL: &'static str = "@ducktape-industries/quickchat";
     const HELP: &'static [view::HelpSection] = help::SECTIONS;
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {

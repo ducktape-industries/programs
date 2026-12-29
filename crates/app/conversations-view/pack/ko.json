@@ -91,6 +91,10 @@
     "As it stood when {by} reported it",
     "{by, particle, 이/가} 신고했을 때의 내용"
   ],
+  "ask_name": [
+    "Ask {name}…",
+    "{name}에게 물어보기…"
+  ],
   "asked_ago_ago": [
     "asked {ago} ago",
     "{ago} 전에 요청"

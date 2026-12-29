@@ -11,7 +11,7 @@ use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
 use crate::ui::columns::Head;
 use crate::ui::reply_mark::{Replies, ThreadButton};
-use crate::ui::{badge, full, proof};
+use crate::ui::{badge, floating, full, proof};
 use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
 use conversations_contract::frame::Slot;
@@ -224,6 +224,7 @@ fn answering_under(chat: &Conversation, pane: Pane, seq: u64) -> Vec<String> {
 #[derive(PartialEq)]
 pub(crate) struct Shared {
     full_width: bool,
+    floats: bool,
     said_alone: bool,
     narrow: bool,
     me: Option<Principal>,
@@ -244,6 +245,7 @@ impl Shared {
     pub(crate) fn of(chat: &Conversation) -> std::rc::Rc<Self> {
         std::rc::Rc::new(Self {
             full_width: chat.full_width,
+            floats: chat.floats,
             said_alone: chat.said_alone,
             narrow: chat.layout.narrow(),
             me: chat.me(),
@@ -306,6 +308,20 @@ pub fn card(
         true => with_its_menu(message_cell, pane, seq, cx),
         false => message_cell,
     };
+    if chat.floats {
+        let afloat = floating::ground(chat, &message, theme);
+        let theme = &afloat.theme.on_any_ground();
+        let drawn = floating::Drawn {
+            said: said(chat, &message, pane, &cells, cx, theme, ladder),
+            under: under(chat, &message, pane, &cells, cx, theme, ladder),
+            pressed_by: Some(message_cell),
+        };
+        let slab = floating::message(chat, (&message, pane), &afloat, drawn, cx, ladder);
+        let body = full::inset(slab, chat, pane).pt(floating::BETWEEN);
+        return body
+            .id(format!("chat-message-{id}-body"))
+            .into_any_element();
+    }
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;

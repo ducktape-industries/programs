@@ -10,7 +10,7 @@ use crate::agent::Pick;
 pub(crate) struct Offered {
     first: Reread<First>,
     picked: Reread<(u64, Option<AskableAgent>)>,
-    found: Reread<Vec<AskableAgent>>,
+    found: Reread<(String, Vec<AskableAgent>)>,
     pub(crate) finder: TextField,
 }
 
@@ -58,7 +58,8 @@ impl Offered {
     }
 
     pub(crate) fn named(&self, agent: u64) -> Option<&AskableAgent> {
-        let found = self.found.ready().into_iter().flatten();
+        let found = self.found.ready().into_iter();
+        let found = found.flat_map(|(_, agents)| agents);
         (self.first_page().iter())
             .chain(self.picked_agent())
             .chain(found)
@@ -76,10 +77,22 @@ impl Offered {
             return Listed::Agents(self.picked_agent().into_iter().chain(first).collect());
         }
         match (self.found.ready(), self.found.failed()) {
-            (Some(found), _) => Listed::Agents(found.iter().collect()),
+            (Some((_, found)), _) => Listed::Agents(found.iter().collect()),
             (None, Some(refused)) => Listed::Refused(refused),
             (None, None) => Listed::Reading,
         }
+    }
+
+    /// Whether what is listed is of the name typed, and not of the one before it.
+    pub(crate) fn is_answered(&self) -> bool {
+        self.typed().is_none_or(|typed| {
+            let found = self.found.ready();
+            found.is_some_and(|(asked, _)| *asked == typed)
+        })
+    }
+
+    pub(crate) fn find_again(&mut self) {
+        self.found = Reread::default();
     }
 
     fn is_past_the_first_page(&self, agent: u64) -> bool {
@@ -154,16 +167,16 @@ impl Quickchats {
                 |_, _| {},
             ),
         }
-        match self.offered.typed().filter(|_| self.choosing) {
-            Some(starts) => cx.stand(
+        match self.offered.typed().filter(|_| self.picking.is_some()) {
+            Some(typed) => cx.stand(
                 self,
                 |view| &mut view.offered.found,
                 ask::AskableNamed {
                     account,
-                    starts,
+                    starts: typed.clone(),
                     page: first_page(),
                 },
-                |page| page.items,
+                move |page| (typed.clone(), page.items),
                 |_, _| {},
             ),
             None if self.awaits_the_picked() => {}

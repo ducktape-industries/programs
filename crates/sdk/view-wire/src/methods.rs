@@ -3037,6 +3037,33 @@ methods! {
     SetNotifyMenu, "notify.menu", 119, NoticeMenu, ();
     /// `spotlight.ask`: a subscription for the view that hears `spotlight.found`: whom the person can ask and where their question stands ([`SpotlightAsk`]), whole each time, an item at subscribe and one per change; `None` while they search, and then what `spotlight.found` said last stands. A view that lays Ask out follows it as it opens, once [`HostMethods`] lists it: a host before level 120 draws Ask itself. For a view that does not follow it, the host lays Ask out with the view it carries. It places each agent with a [`crate::Node::SpotlightRow`], and a press of one picks whom the question goes to. `unknown_request` before.
     WatchSpotlightAsk, "spotlight.ask", 120, (), Option<SpotlightAsk>;
+    /// `host.over_all`: a subscription to where the view of the asking view's program that stays over every screen is ([`OverAll`]), an item at subscribe and one per change: whether this is it, and each time the person calls for it by the app's key for asking. The network's sidebar names that view ([`crate::manifest::over_all`]). The key calls it while it follows this, and opens the app's own asking otherwise. `unknown_request` before.
+    WatchOverAll, "host.over_all", 128, (), OverAll;
+}
+
+/// Where the view that stays over every screen is, as a view of the same program is told
+/// (`host.over_all`).
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum OverAll {
+    /// No view of this program stays over the screens of this window.
+    #[default]
+    Nowhere,
+    /// One does, and it is another than this.
+    Elsewhere,
+    /// This is it: `calls` is how many times the person called for it since it came.
+    Here { calls: u32 },
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how

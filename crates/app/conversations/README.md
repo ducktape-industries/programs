@@ -614,6 +614,8 @@ order, and `next` goes on to the others (`store::starting`), so what a page read
 with the words the network holds. Every page also ends once it has spent what one question may, and
 before a message it can't pay for unless it began there (`words::Budget`), so a search is answered
 under a network's default limits however many messages it reads for the few that hold its words.
+`TextSearchAmong` walks the words of every conversation as well, and of the messages they name it reads
+those said at one kind of a program's things alone, as Quickchat's history does for its reader.
 
 Text is NFC and case folded, and a word is a run of letters and digits, or one character that is
 no letter, digit, whitespace or ASCII punctuation (an emoji, a symbol). Each word of a term is a
@@ -1585,6 +1587,11 @@ long as the host has it on the screen, as in a page that slides off, and once `h
 stands no question and draws nothing until it is shown again. So the embedder keeps such a frame laid out at its size
 where the host finds it off the screen, as past the edge of a box that clips it. In a box of no display the host never
 lays it out and tells it nothing, and the conversation stays live there; `Given { full_width }` gives words the whole width of its pane;
+`Given { floats }` (`RoomLeft { left, right, over }`) says the frame stands over a screen that is not the conversation's: each
+message, what is under way and the field bring a ground of their own, `CLEAR_OF_THE_EDGES` from the frame's sides and foot, and
+nothing is drawn around them, the field leaving that many pixels beside and over it for what the embedder draws there, and
+where it leaves some over it `FIELD` (`FieldStands { height }`) tells how tall it stands as that moves. The frame
+has no height until its first messages are read, which is how its embedder knows that they are there;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
 that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
 to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's

@@ -226,8 +226,22 @@ fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) 
 
 /// Sends `question` once and says how it went.
 pub async fn send(host: Host, runs_as: &str, question: &Question) -> Asked {
-    let sent = host.ask::<Submit<quickchat_contract::Contract>>(op(question));
-    let sent = sent.await;
+    sent(host, runs_as, question, op(question)).await
+}
+
+/// Sends `question` once as one the asker's list leaves out, for a screen that reads the answer
+/// itself, and says how it went.
+pub async fn send_aside(host: Host, runs_as: &str, question: &Question) -> Asked {
+    let aside = quickchat_contract::Op::AskAside {
+        agent: question.agent,
+        message_id: question.message_id.clone(),
+        blocks: conversations_contract::parse_message(&question.text),
+    };
+    sent(host, runs_as, question, aside).await
+}
+
+async fn sent(host: Host, runs_as: &str, question: &Question, op: quickchat_contract::Op) -> Asked {
+    let sent = host.ask::<Submit<quickchat_contract::Contract>>(op).await;
     settled(host, runs_as, question, sent).await
 }
 

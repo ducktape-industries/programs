@@ -20,10 +20,6 @@ pub fn ask(name: &str) -> String {
     say!(ask_name, name)
 }
 
-pub fn title(title: &str) -> String {
-    say!(title_rename, title)
-}
-
 pub fn chooses(name: &str) -> String {
     say!(name_choose_agent, name)
 }
@@ -32,8 +28,27 @@ pub fn renamed(name: &str) -> String {
     say!(renamed_to_name, name)
 }
 
-pub fn opens_with(name: &str) -> String {
-    say!(opens_new_quickchat_with_name, name)
+pub fn opens_on(name: &str) -> String {
+    say!(open_quickchat_with_name, name)
+}
+
+pub fn by(title: &str, name: &str) -> String {
+    say!(title_with_name, title, name)
+}
+
+pub fn by_at(name: &str, time: &str) -> String {
+    say!(name_at_time, name, time)
+}
+
+/// The title the program gives a quickchat that begins with this question.
+pub fn title_of(question: &str) -> Option<String> {
+    let question = conversations_contract::parse_message(question);
+    let title = quickchat_contract::Title::of_a_question(&question);
+    title.map(|title| title.text)
+}
+
+pub fn not_sent(why: &str) -> String {
+    say!(not_sent_why, why)
 }
 
 pub fn not_asked(text: &str, why: &str) -> String {

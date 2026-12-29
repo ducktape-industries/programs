@@ -6,6 +6,7 @@ use view::prelude::*;
 use super::{composer, parts, timeline};
 use crate::composer::Target;
 use crate::ui::dropped::{lit, takes_files};
+use crate::ui::floating;
 use crate::{Conversation, Pane, Room};
 use view::design::Ladder;
 
@@ -57,7 +58,14 @@ pub(super) fn screen(
         .child(timeline::list(Pane::Timeline, cx, theme, ladder))
         .children(unanswered)
         .children(under_way)
-        .children(band)
+        .children(match chat.floats {
+            true => band.map(|band| {
+                let band = band.into_any_element();
+                let band = floating::beside_the_embedders(chat, band, cx);
+                band.pb(floating::CLEAR).into_any_element()
+            }),
+            false => band.map(IntoElement::into_any_element),
+        })
         .children(lit(chat, Pane::Timeline, theme))
         .into_any_element();
     if chat.framed {

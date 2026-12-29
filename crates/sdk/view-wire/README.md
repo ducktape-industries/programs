@@ -218,6 +218,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.float` | The view's pane in a window of its own, over others. |
 | `host.unfloat` | The pane back where it was. |
 | `host.placement` | Where the pane is now. |
+| `host.over_all` | Whether this is the view that stays over every screen, and each time the person calls for it. |
 | `host.pages` | The app's own pages a person may look for by name, such as those of its settings. `notifications` is the one where they choose what may notify them. |
 | `host.show` | One of the app's own places, or a page `host.pages` named. The account's place takes a reader who has none to where one is made, from level 127. |
 | `host.widget` | A command to a part of the drawn tree: scroll here, take the keyboard. |
@@ -238,6 +239,24 @@ is a place this view named, to show again. `Back` needs a press or key (`needs_g
 stand the page's scrollers where they stood as that visit was left, unless the reader or the view's
 own command scrolls them first; a view draws the same page either way. A host before this level answers both `unknown_request`: there a view steps
 back inside itself only.
+
+At wire level 128 one view of a network may stay over every screen, such as what plays while the person
+reads elsewhere, or whom they are asking. The network's `sidebar` view names it (`over_all`, "What a view
+declares"), and the app keeps it in place over whatever the window shows, across every pane, tab and
+page, until the window closes or shows another network. It is laid out over the whole window under its
+title bar, and on a phone over the screen inside its safe edges, so where in it anything stands is the
+view's own. Only what the view draws with a ground or a listener of its own is there for the pointer: a press
+elsewhere reaches the screen beneath. It never has the keys until the person presses into it or calls for
+it. As it lets them go they return to what had them, or on a phone to the screen beneath and no field of it,
+which would bring the keyboard up.
+
+`host.over_all` tells a view of that program which of them it is. The one over the screens is told `Here`,
+with how many times the person called for it by the app's key for asking (⌘E, Ctrl E): the app hands it that
+key while it follows this, and opens its own asking for a view that does not. A view of the same program in a
+pane is told `Elsewhere`, and `Nowhere` where none stands, as in a window of one pane. A link to an item the
+program shows opens in the one over the screens, on its `host.route`, unless a pane shows that item already or the
+person asked for a pane or a window (`link.visit`'s place, a press with ⌘ or Ctrl); a link to the program itself
+opens its page in a pane. A host before this level answers `unknown_request` and opens each of them in a pane.
 
 At wire level 101 the host tells a view whether the window holds a visit before the one the view
 stands in, `host.before`: an item at subscribe and one per change. The history is the host's, and
@@ -624,7 +643,7 @@ what the person's other devices show and this one has not taken in yet.
 The app works for networks whose programs it never heard of, so whatever takes knowing one is done
 by a program of that network. Which one is the network's to say: the one in its `sidebar` role. Its
 view stands in the app's place above, and its notifier runs on every connected network, whichever is
-in front, and does seven things for the app. A network may seat any program there, and one that leaves
+in front, and does eight things for the app. A network may seat any program there, and one that leaves
 a thing out has an app without it and nothing broken: the app offers only what is answered.
 
 | Name | What it does |
@@ -655,6 +674,8 @@ a thing out has an app without it and nothing broken: the app offers only what i
   `slot.questions` ends in a `duck://` link the app opens.
 - **Its view names the list of the person's notices** (level 119), in its manifest (`notices`): "The
   person's notices", above.
+- **Its view names what stays over every screen** (level 128), in its manifest (`over_all`): "Where the
+  view stands", above.
 - **It says what the computer's menu bar lists** (level 119). It hears `notify.held` as that list does
   and answers with `notify.menu`: rows under headings, in the order they stand, each naming the notice a
   press opens. The app draws them, tells how long ago one came as the menu opens, and ends them with a
@@ -1334,6 +1355,12 @@ they change. What it leaves out, as every host before 112 leaves out all of them
 the view declares.
 
 ## What a view declares
+
+At wire level 128 the view of the program in the network's `sidebar` role names the view that stays over
+every screen of that network: its manifest's `over_all` line is a listed view's `@owner/name`
+(`manifest::over_all`; "Where the view stands" above says how it stands). A manifest without the line, or
+naming a view the network does not list, has nothing stand there, as a host before level 128 has, which reads
+the line past.
 
 At wire level 126 a view says which rows it puts in the app's menus and what the app's help says of it,
 so the app names no program's page. Its manifest's `menus` line (`manifest::menus`) is one JSON list of

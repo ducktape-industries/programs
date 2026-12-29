@@ -521,6 +521,49 @@ fn a_text_search_resumes_after_any_hit_it_answered() {
     }
 }
 
+#[test]
+fn a_search_among_one_kind_finds_what_every_conversation_of_it_holds_and_no_other() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.open_room("random", Posting::Anyone);
+    chat.post(&BO, "g1", "ship it", None);
+    chat.ok(&BO, post("random", "r1", "Ship it", None));
+    chat.post(&BO, "g2", "nothing", None);
+    chat.post(&BO, "g3", "ship again", None);
+    let among = |program: &str, kind: &str| {
+        pages(&chat, 1, |page| Query::TextSearchAmong {
+            text: "ship".into(),
+            program: program.into(),
+            kind: kind.into(),
+            page,
+        })
+        .concat()
+    };
+    let every = places(&[(GENERAL, 3), ("random", 1), (GENERAL, 1)]);
+    assert_eq!(among(ROOMS, KIND), every);
+    let kind_cut_short = &KIND[..KIND.len() - 1];
+    for (program, kind) in [
+        (ROOMS, kind_cut_short),
+        (ROOMS, "elsewhere"),
+        ("elsewhere", KIND),
+    ] {
+        assert!(among(program, kind).is_empty(), "{program} {kind}");
+    }
+    let random = text_search("ship", Some("random"), PageRequest::default());
+    let Reply::TextHits(found) = chat.ask(random) else {
+        panic!("a text search answers a page of hits");
+    };
+    let elsewhere = PageRequest::default();
+    let after = crate::text_search_after("ship", None, &elsewhere, &found.items[0]).unwrap();
+    let of_another_search = Query::TextSearchAmong {
+        text: "ship".into(),
+        program: ROOMS.into(),
+        kind: KIND.into(),
+        page: PageRequest::resume(Some(after), 10),
+    };
+    let refused = crate::Conversations::query(&chat.reads(), of_another_search).unwrap_err();
+    assert_eq!(refused.code, code::STALE, "{refused:?}");
+}
+
 fn places(at: &[(&str, u64)]) -> Vec<(String, u64)> {
     at.iter()
         .map(|(channel, seq)| (key(channel), *seq))

@@ -15,7 +15,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 29] = [
+pub const LINES: [&str; 30] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -45,6 +45,7 @@ pub const LINES: [&str; 29] = [
     "says",
     "menus",
     "help",
+    "over_all",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -282,6 +283,13 @@ pub const fn is_start(path: &str) -> bool {
 /// `sidebar` role names: a program (`@owner/name`) the network lists. None has the app seat its own.
 pub fn notices(text: &str) -> Option<String> {
     let line = text.split('\n').nth(24).unwrap_or_default();
+    is_start(line).then(|| line.to_owned())
+}
+
+/// The link path of the view that stays over every screen of a network, which the view in its
+/// `sidebar` role names: a program (`@owner/name`) the network lists. None has nothing stand there.
+pub fn over_all(text: &str) -> Option<String> {
+    let line = text.split('\n').nth(29).unwrap_or_default();
     is_start(line).then(|| line.to_owned())
 }
 

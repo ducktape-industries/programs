@@ -91,6 +91,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   for each thing it is about, four of them. Pressing one opens its newest notice. The list of them all,
   under the bell and in a phone's Notifications tab, is `ducktape-industries/notices`
   (`crates/app/notices-view`), which the view names in its manifest (`View::NOTICES`).
+- The view that stays over every screen (level 128) is `ducktape-industries/quickchat`, which this one
+  names in its manifest (`View::OVER_ALL`), for whoever fills the sidebar decides what a person of this
+  network has at hand on every screen. A network whose sidebar names none, or names one that does not
+  run, has nothing there.
 - `slot.unread` (level 65): the items of this network with notices that show as new, which leaves out
   one of a message its conversation is read past, each with its program, its title, how many there are
   and when the newest was posted.
@@ -465,8 +469,9 @@ answer the reader, a field over it finds them by name (`AskableNamed`, its first
 stays the same however many agents there are. Those questions stand only while who tidies is asked. Another place turned to, a tidy begun on another device or a
 Desk left with nothing to ask and no tidy to take back closes it. Its sentences and those under Desk's head are in the
 reader's language, as every sentence is.
-Tidy there sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
-and opens nothing: the person stays where they are. The request numbers each unstarred
+Tidy there sends quickchat's `AskAside` from the person's account through `quickchat-ask`'s `send_aside`,
+once, and opens nothing: the person stays where they are, and their quickchats do not list it, for Tidy
+reads its answer itself. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with no titles since a quickchat is not
 sealed, and asks for one message holding one code block whose language is `desk-tidy`, holding
 JSON `{"groups": [{"name": …, "rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks

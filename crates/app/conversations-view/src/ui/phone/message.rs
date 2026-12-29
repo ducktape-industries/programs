@@ -78,7 +78,8 @@ pub(super) fn row(
     let (edits, deletes) = (own(Mode::Editing), own(Mode::Delete));
     let is_lifted = chat.is_lifted((pane, seq));
     let is_chosen = chat.has_the_menu((pane, seq)) || chat.marked_as_linked(pane, seq);
-    let is_lit = is_chosen && !is_lifted;
+    let is_lit = is_chosen && !is_lifted && !chat.floats;
+    let lights = !is_lifted && !chat.floats;
     let begins = match chat.full_width {
         true => full::TOP,
         false => top(chat, message, pane),
@@ -101,20 +102,22 @@ pub(super) fn row(
         .aria_label(heard)
         .map(|row| chat.placed(pane, at, row))
         .focusable()
-        .when(!is_lifted, |row| {
-            row.active(|row| row.bg(theme.surface_raised))
-        })
+        .when(lights, |row| row.active(|row| row.bg(theme.surface_raised)))
         .on_click(actions)
         .when(chat.opens_over(), |row| row.on_aux_click(held))
         .on_shortcut(EDIT, edits)
         .on_shortcut(DELETE, deletes);
-    let on_the_row = theme.on_any_ground();
+    let on_the_row = match chat.floats {
+        true => *theme,
+        false => theme.on_any_ground(),
+    };
     let look = (&on_the_row, ladder);
     let row = match chat.full_width {
         true => full::edges(row, chat, pane),
         false => beside_the_face(row, chat, message, pane, cx, look),
     };
-    let in_the_margin = (chat.full_width)
+    let has_a_margin = chat.full_width && !chat.floats;
+    let in_the_margin = has_a_margin
         .then(|| full::in_the_margin(chat, message, pane, cx, &on_the_row, ladder))
         .flatten();
     let row = row

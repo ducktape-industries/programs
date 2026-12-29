@@ -1,16 +1,21 @@
-//! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
-//! which its opener renames in place, and its agent) sits over its conversation drawn by
-//! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
+//! Quickchat: the circle that stands over every screen (`circle`), where a question is asked
+//! (`asking`) and its talk goes on; the program's own screen, the talks there were (`history`) or one
+//! of them whole, its title over its conversation (`render`); and the notifier that tells the sidebar.
+//! Every conversation in it is drawn by conversations-view.
 
 #[macro_use(say)]
 extern crate view as _;
 
 mod agent;
+mod asking;
 mod card;
+mod circle;
+mod history;
 mod kept;
 mod lists;
 mod offered;
 mod render;
+mod talk;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -20,11 +25,11 @@ use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use view::Ended;
 use view::accounts::{Accounts, Principal, Read};
-use view::methods::{HostRoute, KeyState, WatchKey};
+use view::methods::{ChainHeads, HostRoute, KeyState, OverAll, WatchKey};
 use view::nobody::Nobody;
 use view::prelude::*;
-use view::{Ended, Paged};
 
 pub use lists::QuickchatLists;
 view::export_notifier!(QuickchatLists);
@@ -107,6 +112,14 @@ pub struct Quickchats {
     asking: BTreeMap<u64, Asking>,
     records: view::unsent::Records,
     whose: view::Whose,
+    circle: circle::Circle,
+    history: history::History,
+    /// Where the host says the place over every screen is; what this view is waits for it.
+    #[serde(skip)]
+    over_all: Option<OverAll>,
+    /// A route heard before that was known.
+    #[serde(skip)]
+    unopened_route: Option<String>,
     #[serde(skip)]
     key: Option<KeyState>,
     /// Whether a link's card frames it, cut off at the card's edge.
@@ -121,21 +134,15 @@ pub struct Quickchats {
     #[serde(skip)]
     account: Option<u64>,
     #[serde(skip)]
-    listed: Option<Paged<QuickchatRow, Quickchats>>,
-    #[serde(skip)]
     offered: offered::Offered,
     #[serde(skip)]
-    choosing: bool,
+    picking: Option<asking::Picking>,
     #[serde(skip)]
     picked: agent::Picked,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
     visits: view::Visits,
-    #[serde(skip)]
-    walked: Option<u64>,
-    #[serde(skip)]
-    scroll: UniformListScrollHandle,
     #[serde(skip)]
     results: design::Results,
 }
@@ -161,10 +168,7 @@ impl View for Quickchats {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                view.open(words::route_of(&route), cx);
-            }
+            Ok(route) => view.routed(route, cx),
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
@@ -201,11 +205,17 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.follow::<ChainHeads>((), |_, head, cx| match head {
+            Ok(head) => cx.time_is(head.time),
+            Err(refused) => cx.log_refused("the network's time", &refused),
+        })
+        .detach();
         self.hear_what_frames_it(cx);
+        self.follow_the_circle(cx);
         view::unsent::Records::follow(cx);
         self.reread(cx);
-        self.read_list(cx);
-        cx.observe_self(|view, _, cx| view.settle(cx)).detach();
+        cx.observe_self(|view, window, cx| view.settle(window, cx))
+            .detach();
     }
 }
 
@@ -227,6 +237,7 @@ impl Quickchats {
             self.told = None;
             cx.notify();
         }
+        let is_the_first = self.chain.is_none();
         if self.chain.as_ref() != Some(&session.chain_id) {
             self.chain = Some(session.chain_id.clone());
             cx.notify();
@@ -234,14 +245,17 @@ impl Quickchats {
         let runs_as = session.runs_as(quickchat_contract::PROGRAM);
         if self.runs_as != runs_as {
             self.runs_as = runs_as.to_owned();
+            self.follow_the_talks(cx);
             cx.notify();
         }
         self.follow_pick(&session, cx);
-        if self.account == session.account {
+        let is_the_same = self.account == session.account;
+        if is_the_same & !is_the_first {
             return;
         }
         self.account = session.account;
-        self.read_list(cx);
+        self.seat_the_circle(is_the_first, cx);
+        self.read_history(cx);
         self.offered = offered::Offered::default();
         self.look(cx);
         cx.notify();
@@ -251,30 +265,8 @@ impl Quickchats {
         Nobody::of(self.chain.as_deref()?, self.account, self.key.as_ref())
     }
 
-    pub(crate) fn reads_only(&self) -> bool {
-        self.nobody() == Some(Nobody::ReadsOnly)
-    }
-
-    fn read_list(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.account else {
-            self.listed = None;
-            return;
-        };
-        let page = move |reading: &Reading, after| {
-            let host = reading.host();
-            async move {
-                let page = quickchat_contract::PageRequest { after, limit: None };
-                let mine = host
-                    .query(quickchat_contract::ask::Mine { account, page })
-                    .await?;
-                Ok((mine.items, mine.next))
-            }
-        };
-        self.listed = Some(Paged::new(page, |view: &mut Self| view.listed.as_mut(), cx));
-    }
-
     fn open(&mut self, quickchat: Option<u64>, cx: &mut Context<Self>) {
-        let listed = quickchat.and_then(|id| self.listed_as(id));
+        let listed = quickchat.and_then(|id| self.history.shown(id));
         self.open_as(quickchat, listed, cx);
     }
 
@@ -285,7 +277,7 @@ impl Quickchats {
             self.goes_on = false;
             self.rename = None;
             self.told = None;
-            self.choosing = false;
+            self.picking = None;
             self.quickchat = match known {
                 Some(known) => Loadable::Ready(Some(known)).into(),
                 None => Reread::default(),
@@ -293,11 +285,6 @@ impl Quickchats {
             self.reread(cx);
         }
         cx.notify();
-    }
-
-    fn listed_as(&self, quickchat: u64) -> Option<Shown> {
-        let mut rows = self.listed.as_ref()?.rows().iter();
-        rows.find(|row| row.id == quickchat).cloned().map(Shown::of)
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
@@ -329,62 +316,8 @@ impl Quickchats {
 
     fn agent_named(&self, agent: u64) -> String {
         let named = self.offered.named(agent);
-        named.map_or_else(|| words::account(agent), |listed| listed.name.clone())
-    }
-
-    fn toggle_choosing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.choosing = !self.choosing;
-        self.offered.finder.reset("");
-        if let Some(chosen) = self.chosen().filter(|_| self.choosing) {
-            window.focus(render::choice(chosen));
-        }
-        cx.notify();
-    }
-
-    fn put_choices_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.choosing = false;
-        window.focus(render::AGENT);
-        cx.notify();
-    }
-
-    fn choose(&mut self, agent: u64, window: &mut Window, cx: &mut Context<Self>) {
-        self.choosing = false;
-        self.pick(agent, cx);
-        match window.touch() {
-            true => window.focus(render::AGENT),
-            false => window.focus(render::DRAFT),
-        }
-        cx.notify();
-    }
-
-    fn walk_to(&mut self, index: usize, cx: &mut Context<Self>) {
-        let row = self
-            .listed
-            .as_ref()
-            .and_then(|listed| listed.rows().get(index));
-        if let Some(id) = row.map(|row| row.id) {
-            self.walked = Some(id);
-            cx.notify();
-        }
-    }
-
-    fn walked_to(&self) -> usize {
-        let stands_on = self.walked.or(self.opened);
-        let rows = self.listed.as_ref().map_or(&[][..], |listed| listed.rows());
-        rows.iter()
-            .position(|row| Some(row.id) == stands_on)
-            .unwrap_or(0)
-    }
-
-    fn open_listed(&mut self, index: usize, cx: &mut Context<Self>) {
-        let row = self
-            .listed
-            .as_ref()
-            .and_then(|listed| listed.rows().get(index));
-        if let Some(id) = row.map(|row| row.id) {
-            self.walked = Some(id);
-            self.open(Some(id), cx);
-        }
+        let named = named.map(|listed| listed.name.clone());
+        named.or_else(|| self.answers(agent)).unwrap_or_default()
     }
 
     fn asking(&self) -> &Asking {
@@ -427,6 +360,17 @@ impl Quickchats {
         self.asking().question().map(|question| question.agent)
     }
 
+    /// Whom the question goes to, or went to where its answer is missing.
+    pub(crate) fn asks_whom(&self) -> Option<u64> {
+        self.agent_asked().or_else(|| self.chosen())
+    }
+
+    /// The question as it went out, else as it is written.
+    pub(crate) fn words_asked(&self) -> String {
+        let sent = self.asking().question();
+        sent.map_or_else(|| self.draft.text(), |question| question.text.clone())
+    }
+
     fn asking_of(account: u64) -> impl Fn(&mut Self) -> Option<&mut Asking> + 'static {
         move |view| view.asking.get_mut(&account)
     }
@@ -446,17 +390,21 @@ impl Quickchats {
         cx: &mut Context<Self>,
     ) {
         let asker_is_here = self.whose.account() == Some(account);
+        if asker_is_here {
+            self.a_question_ended();
+        }
         match asked {
             Asked::Opened(quickchat) => {
                 self.posted(account, text);
-                if asker_is_here && self.opened.is_none() {
+                let asked_in_the_circle = asker_is_here & self.is_the_circle();
+                if asked_in_the_circle {
+                    self.asked_in_the_circle((quickchat, agent), text, cx);
+                } else if asker_is_here && self.opened.is_none() {
                     self.results.say(say!(sent));
-                    let question = conversations_contract::parse_message(text);
-                    let title = quickchat_contract::Title::of_a_question(&question);
                     let known = Shown {
                         id: quickchat,
                         agent,
-                        named: title.map(|title| title.text),
+                        named: words::title_of(text),
                     };
                     self.open_as(Some(quickchat), Some(known), cx);
                     self.goes_on = true;
@@ -586,19 +534,31 @@ impl Quickchats {
         ducklink::mint(chain, &self.runs_as, &[&quickchat.to_string()])
     }
 
-    fn talk_link(&self) -> Option<String> {
-        let chain = self.chain.as_ref()?;
-        let at = conversations_contract::Address {
-            resource: quickchat_contract::resource(&self.runs_as, self.opened?),
+    fn talk_at(&self, quickchat: u64) -> conversations_contract::Address {
+        conversations_contract::Address {
+            resource: quickchat_contract::resource(&self.runs_as, quickchat),
             anchor: Vec::new(),
-        };
-        let path = conversations_contract::link::path(&at, None);
+        }
+    }
+
+    fn talk_link(&self, quickchat: u64) -> Option<String> {
+        let chain = self.chain.as_ref()?;
+        let path = conversations_contract::link::path(&self.talk_at(quickchat), None);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(chain, conversations_contract::PROGRAM, &path)
     }
 
-    fn settle(&mut self, cx: &mut Context<Self>) {
-        self.follow_offered(cx);
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.over_all {
+            None => return,
+            Some(OverAll::Here { .. }) => {
+                self.follow_offered(cx);
+                return self.settle_the_circle(window, cx);
+            }
+            Some(OverAll::Elsewhere) => {}
+            Some(OverAll::Nowhere) => self.follow_offered(cx),
+        }
+        self.follow_the_search(cx);
         let read = self.shown().map(|shown| shown.title().to_owned());
         let title = match self.opened {
             Some(_) => read.unwrap_or_default(),

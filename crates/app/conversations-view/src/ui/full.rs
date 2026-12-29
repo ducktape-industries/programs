@@ -7,7 +7,7 @@ use view::design::{Face, Ladder, space};
 use view::prelude::*;
 use view::{Div, Hsla, Rems, Stateful};
 
-use super::message;
+use super::{floating, message};
 use crate::markup::{Drawn, Part};
 use crate::message::{ChatMessage, Lay, Parting};
 use crate::{Conversation, Pane};
@@ -79,6 +79,9 @@ pub(super) fn parting(
     theme: &Theme,
 ) -> Option<AnyElement> {
     let part = "parting";
+    if chat.floats {
+        return None;
+    }
     let parting = div().id(format!("chat-message-{}-{part}", message.id));
     let parting = match chat.hangs(pane) {
         true => parting.ml(edge(chat, pane)),
@@ -97,6 +100,9 @@ pub(super) fn parting(
 }
 
 pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {
+    if chat.floats {
+        return floating::CLEAR;
+    }
     match (chat.layout.narrow(), chat.hangs(pane)) {
         (true, _) => space::SM,
         (false, true) => space::LG,
@@ -105,6 +111,9 @@ pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {
 }
 
 pub(super) fn far_edge(chat: &Conversation) -> Rems {
+    if chat.floats {
+        return floating::clear_beside_the_bar(&chat.layout.ladder);
+    }
     match chat.layout.narrow() {
         true => space::SM,
         false => space::BLOCK,
@@ -279,7 +288,7 @@ fn beside_or_else_under(words: Stateful<Div>, aside: Option<Div>) -> Div {
         .children(aside)
 }
 
-fn in_the_lower_edge(sending: Stateful<Div>) -> Div {
+pub(super) fn in_the_lower_edge(sending: Stateful<Div>) -> Div {
     let edge = div().absolute().bottom(space::HAIR).right(space::LG);
     edge.child(sending)
 }

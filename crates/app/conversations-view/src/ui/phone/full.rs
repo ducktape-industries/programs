@@ -10,10 +10,10 @@ use view::{Div, FontWeight, Rems, Stateful};
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
 use crate::ui::columns::{Head, Told};
-use crate::ui::full;
 pub(super) use crate::ui::full::{between, edge, far_edge, is_own, unconfirmed};
 use crate::ui::message::taken;
 use crate::ui::{accessory, answering};
+use crate::ui::{floating, full};
 use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
@@ -32,6 +32,16 @@ pub(super) fn content(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
+    if chat.floats {
+        let afloat = floating::ground(chat, message, theme);
+        let theme = &afloat.theme.on_any_ground();
+        let drawn = floating::Drawn {
+            said: said(chat, message, pane, cx, theme, ladder),
+            under: under(chat, message, pane, cx, theme, ladder),
+            pressed_by: None,
+        };
+        return floating::message(chat, (message, pane), &afloat, drawn, cx, ladder);
+    }
     let is_own = is_own(chat, message);
     let said = said(chat, message, pane, cx, theme, ladder);
     let under = under(chat, message, pane, cx, theme, ladder);

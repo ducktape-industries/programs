@@ -542,6 +542,11 @@
               3,
               "Register",
               "Op__Register"
+            ],
+            [
+              4,
+              "AskAside",
+              "Op__AskAside"
             ]
           ]
         }
@@ -549,6 +554,29 @@
     ],
     [
       "Op__Ask",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskAside",
       {
         "struct": {
           "fields": {
@@ -963,6 +991,11 @@
               6,
               "Hearing",
               "Query__Hearing"
+            ],
+            [
+              7,
+              "Listed",
+              "Query__Listed"
             ]
           ]
         }
@@ -1019,6 +1052,25 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "quickchats",
+                "Vec<u64>"
               ]
             ]
           }
@@ -1208,6 +1260,11 @@
               6,
               "Hearing",
               "Reply__Hearing"
+            ],
+            [
+              7,
+              "Listed",
+              "Reply__Listed"
             ]
           ]
         }
@@ -1244,6 +1301,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Listed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<QuickchatRow>"
             ]
           }
         }
@@ -1309,6 +1378,10 @@
               ],
               [
                 "Ask",
+                "u64"
+              ],
+              [
+                "AskAside",
                 "u64"
               ]
             ]

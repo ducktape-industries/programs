@@ -16,12 +16,18 @@ doctest = false
 view = { path = "../../sdk/view" }
 quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
-conversations-contract = { path = "../conversations/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
 harness-contract = { path = "../harness/contract" }
 # the agent the reader picked, one for all of the account's devices
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # the conversation's duck:// link, which the embedded frame opens
 ducklink = { workspace = true }
+# the talks by the circle: what the reader is asked for in them, and what their agents are at
+store = { path = "../../sdk/store" }
+working-view = { path = "../../sdk/working-view" }
+# the words a search asks for, and the line they were found in
+words = { path = "../../lib/words" }
+borsh.workspace = true
 serde.workspace = true
 
 [build-dependencies]
@@ -34,10 +40,6 @@ identity = { path = "../../system/identity" }
 harness = { path = "../harness" }
 # the number an open returns, as the fake host answers it
 abi = { workspace = true }
-# the keys a block writes, as the fake host's changes carry them
-store = { path = "../../sdk/store" }
-# where a box stands in a pane of some width
-view = { path = "../../sdk/view", features = ["laid"] }
 
 [package.metadata.ducktape]
 ships = true

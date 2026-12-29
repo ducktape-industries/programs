@@ -228,6 +228,7 @@ impl Render for Conversation {
         // other window the desktop's (STRUCTURE v2)
         let (screen, back) = match (self.reports.opened, window.touch()) {
             _ if self.is_a_card_on_its_way() => (ui::placeholders::card().into_any_element(), None),
+            _ if self.is_yet_to_float() => (div().into_any_element(), None),
             (true, touch) => ui::reports::render(self, touch, cx),
             (false, true) => ui::phone::render(self, cx),
             (false, false) => (ui::render(self, cx).into_any_element(), None),

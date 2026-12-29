@@ -26,6 +26,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Ask in a new quickchat".to_owned(),
             vec![field("agent", Value::count(*agent))],
         ),
+        Op::AskAside { agent, .. } => (
+            "Ask in a quickchat kept off the list".to_owned(),
+            vec![field("agent", Value::count(*agent))],
+        ),
         Op::Register => ("Register quickchat's hooks".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }

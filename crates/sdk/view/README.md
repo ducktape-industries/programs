@@ -2416,7 +2416,9 @@ followed by a comma, or empty for none (`manifest::shared_lanes`, since level 12
 `/` each, or the build fails); then what the texts above and below say in each language the view's pack brings, one JSON object or
 empty for a view with no pack (`manifest::says`, since level 123: "What the manifest shows is a sentence too" above;
 `src/says.rs`); then `MENUS` and `HELP`, each one JSON list or empty for none (`manifest::menus`, `manifest::help`,
-since level 126: "The app's menus and help" above); the line list is `manifest::LINES`, part of `schema.txt`).
+since level 126: "The app's menus and help" above); then `OVER_ALL`, the view that stays over every screen of that
+network, as `@owner/name`, or empty for none (`manifest::over_all`, since level 128, read of the `sidebar` role's view as
+`NOTICES` is; a host before it has nothing stand there); the line list is `manifest::LINES`, part of `schema.txt`).
 
 What the view says rides in its code too. Each crate that has a pack writes its sentences, by name with their
 English, as a line of JSON into the section `ducktape.words`, and what its view's manifest shows as a line of

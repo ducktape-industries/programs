@@ -186,7 +186,7 @@ fn composed(
         .flex()
         .flex_col()
         .when(!chat.hangs(pane), |column| {
-            let column = column.bg(theme.background);
+            let column = column.when(!chat.floats, |column| column.bg(theme.background));
             column.when(!chat.full_width, |column| {
                 column.border_t_1().border_color(theme.border)
             })
@@ -200,7 +200,9 @@ fn composed(
             crate::ui::dropped::takes_files(chat, corner, pane, cx)
         });
         let edge = super::full::edge(chat, pane);
-        (edge, chat.layout.narrow(), corners)
+        let stacks = chat.layout.narrow() && !chat.floats;
+        let afloat = chat.floats.then(|| design::Afloat::over(theme));
+        (edge, stacks, corners, afloat)
     });
     let held = div()
         .id(ElementId::Name(format!("{key}/band").into()))
@@ -446,6 +448,10 @@ fn edit_bar(
         ))
 }
 
+/// The field's edges, whether its parts stack, the corners that take files, and what it stands on
+/// where it is over a screen that is not its own.
+type FullWidth = (Rems, bool, [Stateful<Div>; 2], Option<design::Afloat>);
+
 #[allow(clippy::too_many_arguments)]
 fn field_row(
     draft: &Draft,
@@ -458,7 +464,7 @@ fn field_row(
     attach: Option<AnyElement>,
     last: Last,
     editing: bool,
-    full_width: Option<(Rems, bool, [Stateful<Div>; 2])>,
+    full_width: Option<FullWidth>,
     share: Share,
     theme: &Theme,
     ladder: &Ladder,
@@ -497,7 +503,7 @@ fn field_row(
     let send = design::icon_button("send", glyph, name, ladder, theme, click)
         .filled(woken)
         .enabled(live);
-    if let Some((edge, stacked, corners)) = full_width {
+    if let Some((edge, stacked, corners, afloat)) = full_width {
         let parts = Parts {
             field,
             strip,
@@ -508,6 +514,7 @@ fn field_row(
             share,
             stacked,
             corners,
+            afloat,
         };
         return field::soft(draft, key, label, parts, edge, theme, ladder);
     }

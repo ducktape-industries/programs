@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
+use borsh::BorshSerialize;
 
 use store::{KeyCodec, LISTED, starting};
 use words::{Budget, Lists, fold, pieces, starts_before};
@@ -18,6 +19,36 @@ use crate::waiting;
 use crate::{Block, MsgRow, Op, plain_text, tags};
 
 const STEPS_OF_A_ROOM: u64 = 5;
+
+/// The conversations a search reads: every one, one alone, or those whose key starts as given.
+/// A page's cursor names it, one of the first two as the optional key it was before.
+#[derive(BorshSerialize)]
+pub(crate) enum Within {
+    Everywhere,
+    One(String),
+    Under(String),
+}
+
+impl Within {
+    pub(crate) fn of(root_key: Option<String>) -> Within {
+        root_key.map_or(Within::Everywhere, Within::One)
+    }
+
+    fn one(&self) -> Option<&str> {
+        match self {
+            Within::One(root_key) => Some(root_key),
+            Within::Everywhere | Within::Under(_) => None,
+        }
+    }
+
+    fn holds(&self, root_key: &str) -> bool {
+        match self {
+            Within::Everywhere => true,
+            Within::One(only) => only == root_key,
+            Within::Under(start) => root_key.starts_with(start),
+        }
+    }
+}
 
 pub(crate) fn place(time: u64, seq: u64, root_key: &str) -> Place {
     (newest_first(time), newest_first(seq), root_key.to_owned())
@@ -122,7 +153,7 @@ pub(crate) fn joined(
     ctx: &QueryCtx,
     reader: &Reader,
     lists: Lists,
-    root_key: Option<&str>,
+    within: &Within,
     at: SearchAt,
     most: usize,
     keep: impl Fn(&Stored, &str, &mut Budget) -> bool,
@@ -130,7 +161,7 @@ pub(crate) fn joined(
     let SearchAt { mut place, word } = at;
     let mut from = just_past(place.key_bytes());
     let mut budget = Budget::of_a_page();
-    let scope = Scope::of(ctx, root_key, &lists, &mut budget)?;
+    let scope = Scope::of(ctx, within.one(), &lists, &mut budget)?;
     let (words, next) = lists.joined(|start| {
         let found = starting(|range| scope.rows(ctx, range), &scope.table(), start, &word)?;
         Ok::<_, Error>((found.words, found.next))
@@ -174,7 +205,7 @@ pub(crate) fn joined(
             false => furthest.to_vec(),
         };
         let (_, seq, channel) = &here;
-        let is_asked = holds_all && root_key.is_none_or(|id| id == channel);
+        let is_asked = holds_all && within.holds(channel);
         let row = match is_asked && may_read(channel, &mut budget)? {
             true => stored(ctx, &(channel.clone(), newest_first(*seq)))?,
             false => None,

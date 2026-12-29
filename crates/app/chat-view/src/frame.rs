@@ -218,6 +218,7 @@ impl Chat {
             full_width: self.words_take_the_whole_width(id, root, cx),
             story: false,
             visit: self.visit.shown(),
+            floats: None,
             said_alone: false,
             write: room.and_then(|room| room.to_write.clone()),
             root_row: (room.filter(|room| root.is_some() && room.thread == root))

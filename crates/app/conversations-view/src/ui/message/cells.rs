@@ -49,6 +49,7 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
     let lock = crate::ui::proof::lock(chat, message);
     let mut controls = Vec::new();
     match message.show_author {
+        _ if chat.floats => {}
         true => {
             let has_a_name = !crate::ui::full::is_own(chat, message);
             let name = message.from.account().filter(|_| has_a_name);
@@ -91,7 +92,8 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
     let replies = ThreadButton::stands(chat, message, pane);
     controls.extend(replies.then(|| Control::Replies(message.in_thread())));
     let standing = !message.pending && !message.deleted;
-    if standing && chat.strip_shows(pane, message.seq) == StripShows::Always {
+    let has_a_strip = standing && !chat.floats;
+    if has_a_strip && chat.strip_shows(pane, message.seq) == StripShows::Always {
         controls.extend((offered.thread).then(|| Control::Thread(message.in_thread())));
         controls.extend(offered.react.then_some(Control::ThumbsUp));
         let picks = offered.react && chat.opens_over();

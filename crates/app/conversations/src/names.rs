@@ -251,7 +251,8 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::AccountPool { program, .. }
         | Query::LastResort { program, .. }
         | Query::PoolUploads { program, .. }
-        | Query::LeafKeys { program, .. } => names.program(program),
+        | Query::LeafKeys { program, .. }
+        | Query::TextSearchAmong { program, .. } => names.program(program),
         Query::MessageById { .. }
         | Query::Refused { .. }
         | Query::Listening { .. }

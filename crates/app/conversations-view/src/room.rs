@@ -49,6 +49,7 @@ impl Conversation {
             None => self.named(&room.id),
         };
         match named {
+            Some(name) if self.floats => say!(ask_name, name),
             Some(name) => say!(message_name, name),
             None if is_named_by_its_embedder || self.reads_title(&room.id) => String::new(),
             None => say!(message).to_owned(),
@@ -395,6 +396,19 @@ impl Conversation {
         };
         landing.told = true;
         let kind = conversations_contract::frame::LANDED.to_owned();
+        let tell = view::methods::FrameAsking { kind, body };
+        cx.host().notify::<view::methods::FrameTell>(tell);
+    }
+
+    pub(crate) fn tell_the_field(&mut self, height: u16, cx: &mut Context<Self>) {
+        if self.field_told.replace(height) == Some(height) {
+            return;
+        }
+        let stands = conversations_contract::frame::FieldStands { height };
+        let Ok(body) = borsh::to_vec(&stands) else {
+            return;
+        };
+        let kind = conversations_contract::frame::FIELD.to_owned();
         let tell = view::methods::FrameAsking { kind, body };
         cx.host().notify::<view::methods::FrameTell>(tell);
     }

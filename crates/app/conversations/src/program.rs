@@ -3,6 +3,7 @@
 use ::program::requires::Requires;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
+use crate::index::Within;
 use crate::listen::{
     choose_for_many, chosen, chosen_by, followed, following, listen, listened, notices_cut,
     set_notices, watch, watched,
@@ -589,7 +590,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 reader.room(ctx, root_key)?;
             }
             (
-                Reply::TagHits(tagged(ctx, reader, &tag, root_key, &page)?),
+                Reply::TagHits(tagged(ctx, reader, &tag, Within::of(root_key), &page)?),
                 viewer,
             )
         }
@@ -603,8 +604,18 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             if let Some(root_key) = &root_key {
                 reader.room(ctx, root_key)?;
             }
-            let hits = text_search(ctx, reader, &text, root_key, &page)?;
+            let hits = text_search(ctx, reader, &text, Within::of(root_key), &page)?;
             (Reply::TextHits(hits), viewer)
+        }
+        Query::TextSearchAmong {
+            text,
+            program,
+            kind,
+            page,
+        } => {
+            let among = Within::Under(Resource::new(&program, &kind, "").key());
+            let hits = text_search(ctx, reader, &text, among, &page)?;
+            (Reply::TextHits(hits), vec![])
         }
         Query::Reactors { resource, seqs } => {
             let root_key = key(&resource)?;

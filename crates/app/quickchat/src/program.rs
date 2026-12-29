@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{discussable, hearing, label, may_post, register};
-use crate::rules::{ask, mine, open, quickchat, retitle, titles};
+use crate::rules::{ask, ask_aside, listed, mine, open, quickchat, retitle, titles};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Quickchat;
@@ -57,6 +57,11 @@ impl Program for Quickchat {
                 message_id,
                 blocks,
             } => ask(ctx, agent, message_id, blocks).map(|_| ()),
+            Op::AskAside {
+                agent,
+                message_id,
+                blocks,
+            } => ask_aside(ctx, agent, message_id, blocks).map(|_| ()),
             Op::Register => {
                 register(ctx);
                 Ok(())
@@ -68,6 +73,10 @@ impl Program for Quickchat {
         Ok(match query {
             Query::Quickchat { quickchat: id } => Reply::Quickchat(quickchat(ctx, id)?),
             Query::Mine { account, page } => Reply::Quickchats(mine(ctx, account, &page)?),
+            Query::Listed {
+                account,
+                quickchats,
+            } => Reply::Listed(listed(ctx, account, &quickchats)?),
             Query::Titles { quickchats } => Reply::Titles(titles(ctx, &quickchats)?),
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
             Query::MayPost { kind, id, sender } => {

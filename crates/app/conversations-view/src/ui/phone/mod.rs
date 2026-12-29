@@ -58,7 +58,7 @@ pub(crate) fn render(
         .map(|root| chat.frame_box(root))
         .flex()
         .flex_col()
-        .bg(theme.background)
+        .when(!chat.floats, |root| root.bg(theme.background))
         .text_color(theme.foreground)
         .text_type(ladder.body)
         .role(Role::Group)

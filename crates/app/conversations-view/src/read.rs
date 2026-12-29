@@ -219,6 +219,8 @@ impl Conversation {
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
         self.asked_full_width = given.full_width;
+        self.floats = given.floats.is_some();
+        self.room_left = given.floats.unwrap_or_default();
         self.lays(self.layout.ladder);
         self.tag = given.tag;
         self.offered.given = given.accessories;
@@ -244,7 +246,7 @@ impl Conversation {
 
     pub(crate) fn lays(&mut self, ladder: design::Ladder) {
         self.layout.ladder = ladder;
-        self.full_width = self.asked_full_width || self.layout.narrow();
+        self.full_width = self.asked_full_width || self.floats || self.layout.narrow();
     }
 
     pub(crate) fn appearance(

@@ -1,6 +1,7 @@
 //! Opening numbers a quickchat, lists it for both its peers and binds its agent; asking also
 //! titles it with its first message's first line and posts that message as the opener, tagging its
-//! agent for an opener that is no person; naming it is its two peers', the opener's final.
+//! agent for an opener that is no person; one asked aside is on its agent's list alone; naming it is
+//! its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 use crate::discussed::{bind, follow, post_as, shown};
@@ -26,14 +27,12 @@ fn stored(ctx: &QueryCtx, id: QuickchatId) -> Result<QuickchatRow, Error> {
 }
 
 pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, Error> {
-    open_titled(ctx, agent, None)
+    let id = opened(ctx, agent, None)?;
+    list_for(ctx, ctx.sender_account()?, id);
+    Ok(id)
 }
 
-fn open_titled(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    title: Option<Title>,
-) -> Result<QuickchatId, Error> {
+fn opened(ctx: &ExecCtx, agent: AccountNumber, title: Option<Title>) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
@@ -49,12 +48,15 @@ fn open_titled(
         title,
     };
     QUICKCHATS.put(ctx, &id, &row);
-    MINE.insert(ctx, &(opener, newest_first(id)));
-    MINE.insert(ctx, &(agent, newest_first(id)));
+    list_for(ctx, agent, id);
     follow(ctx, id, opener);
     bind(ctx, id, agent);
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
+}
+
+fn list_for(ctx: &ExecCtx, account: AccountNumber, id: QuickchatId) {
+    MINE.insert(ctx, &(account, newest_first(id)));
 }
 
 pub(crate) fn ask(
@@ -63,8 +65,19 @@ pub(crate) fn ask(
     message_id: String,
     blocks: Vec<Block>,
 ) -> Result<QuickchatId, Error> {
+    let id = ask_aside(ctx, agent, message_id, blocks)?;
+    list_for(ctx, ctx.sender_account()?, id);
+    Ok(id)
+}
+
+pub(crate) fn ask_aside(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    message_id: String,
+    blocks: Vec<Block>,
+) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
-    let id = open_titled(ctx, agent, Title::of_a_question(&blocks))?;
+    let id = opened(ctx, agent, Title::of_a_question(&blocks))?;
     let wakes_it =
         attributed::mentioned(&blocks).any(|account| account == agent) || is_person(ctx, opener)?;
     let blocks = match wakes_it {
@@ -163,6 +176,20 @@ pub(crate) fn mine(
     }
     MINE.range_of(ctx, &account, page)?
         .try_map(|(_, inverted)| stored(ctx, newest_first(inverted)))
+}
+
+pub(crate) fn listed(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    quickchats: &[QuickchatId],
+) -> Result<Vec<QuickchatRow>, Error> {
+    if !ctx.reading()?.sees(Some(account)) {
+        return Ok(Vec::new());
+    }
+    (quickchats.iter())
+        .filter(|id| MINE.has(ctx, &(account, newest_first(**id))))
+        .map(|id| stored(ctx, *id))
+        .collect()
 }
 
 pub(crate) fn titles(

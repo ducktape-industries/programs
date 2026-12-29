@@ -25,7 +25,7 @@ fn a_title_that_moved_shows_in_the_pane_and_the_window() {
     assert_eq!(titled.last().map(String::as_str), Some("Renamed page"));
 }
 
-fn hints(node: &view::wire::Node) -> Vec<String> {
+pub(super) fn hints(node: &view::wire::Node) -> Vec<String> {
     let own = match node {
         view::wire::Node::Field { placeholder, .. } => Some(placeholder.clone()),
         _ => None,

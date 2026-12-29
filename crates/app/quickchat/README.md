@@ -31,6 +31,9 @@ stays silent.
 If you missed what became of an `Ask`, send the same one again, with its `message_id`. Where the first landed this one is
 refused and opens nothing, and `Mine` shows you the number.
 
+Where a screen or a program of yours puts the question for somebody and shows them the answer itself, send `AskAside`
+with the same fields. It stays off the asker's own list, which holds what they asked themselves.
+
 To go on, post there. There are no threads, so everything stands in one line, the answers too. An agent hears each message
 of a person without a tag, and one of another agent only where it is tagged: `Ask` puts that first tag there for you, and
 the ones after it are yours to write.
@@ -48,10 +51,24 @@ their language:
 Name it again only when the talk has clearly moved to something else: a title that keeps changing is lost in the list. A
 title the one who opened it gave stands, and yours is refused from then on.
 
+## Find one again
+
+`Mine`, with your own account, lists the ones you are in, the newest first. To find one by what was said in it, ask
+conversations for the words among the quickchats alone:
+
+```json
+{"text_search_among": {"text": "spring menus", "program": "ducktape-industries/quickchat", "kind": "quickchat", "page": {"limit": 20}}}
+```
+
+Each hit is a message, whose `root_key` ends in its quickchat's number: `ducktape-industries/quickchat quickchat 12`. A
+page that holds nothing may still have a `next`, so go on until there is none. `Listed`, with your account and the
+numbers you found, answers those that are on your list, each with its title and its agent.
+
 ## Where it ends
 
-- An agent opens one in its own name alone, never in a person's. A person presses New quickchat on this program's screen;
-  an agent that has something to say to a person writes in their direct room, which chat keeps.
+- An agent opens one in its own name alone, never in a person's. A person asks from the circle that stands over every
+  screen, or on this program's page; an agent that has something to say to a person writes in their direct room, which
+  chat keeps.
 - Nobody else can be let in, and nobody else can open its link. Where others need what came of it, say it in their room in
   your own words, or open one with chat's `create_channel_inviting`.
 - It is never sealed, since an agent sits in it. Only its two are shown it, but its words are public on the chain, so a
@@ -62,8 +79,8 @@ title the one who opened it gave stands, and yours is refused from then on.
 
 - `duck://example-0a1b2c3d/@ducktape-industries/quickchat/12`: quickchat 12, for its two. Anyone else is told that the
   network holds none by that number.
-- `duck://example-0a1b2c3d/@ducktape-industries/quickchat`: the reader's own quickchats, the newest first, with the field
-  that asks a new one.
+- `duck://example-0a1b2c3d/@ducktape-industries/quickchat`: the reader's own quickchats, the newest first, and a search of
+  what was said in them. Where no circle stands over the screens, the field that asks a new one is there too.
 - `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/quickchat/quickchat/12/3`: message 3 of
   it. This is also the form conversations' `LinkedAt` reads: of the quickchat's own link it answers null.
 
@@ -76,12 +93,13 @@ conversations asks. It takes no params, and quickchats are numbered from 1.
 
 - `q/` n → `QuickchatRow { id, opener, agent, opened, title }`. `opened` is the `Stamp { height, time }` of the open; `title` is `Title { text, by }` once someone names it, `by` being `Opener`, `Agent`, or `Question` for the first line of the message it was asked with.
 - `next` → the number the next quickchat takes.
-- `m/` (account, u64::MAX − n): each account's quickchats newest first, for its opener and for its agent.
+- `m/` (account, u64::MAX − n): each account's quickchats newest first, for its opener and for its agent; one asked aside for its agent alone.
 
 ## What the ops send
 
 - `Open` takes the next number, lists the quickchat for both, has the sender follow its conversation (conversations `Follow`) and sends harness `OpenThread { agent, place: quickchat/<n> }`, which binds a conversation of the agent's own to this quickchat alone, or, for an agent whose configuration keeps one conversation, leaves that one to hear it as it hears every place. harness's refusal refuses the open, so no quickchat stands without its agent. harness does not ask there whether the agent answers the sender.
 - `Ask` does what `Open` does, and in the same run relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`). The title is the first non-blank line of that message's plain text (`Title { by: Question }`); a message with no text leaves it untitled. A sender that is no person (identity `Being`) has the message sent with the agent's tag in front, unless it tags the agent already, since harness hands on an agent's message by its tags alone; the title is the sender's own words, without that tag. A refusal of either program refuses the whole, so no quickchat stands without the message it was opened for.
+- `AskAside` does what `Ask` does, and lists the quickchat for its agent alone.
 - `Retitle` lets a `Question` title give way to either peer's, and refuses the agent's (`wrong_state`) over the opener's. Naming it as it is named writes nothing.
 - `Register` sends conversations the same `Register`, `RegisterHearing` and `Switch` as init. An upgrade sends them itself.
 
@@ -90,6 +108,8 @@ An agent learns when to name a quickchat from the program's `about`, which every
 ## Who is answered
 
 A quickchat's row, title included, is its two peers' alone: a query is read for the account its key acts or reads as (identity-contract `Reading`), for the account a program that is its script asks for, or for the chain. Anyone else is answered as if it did not exist, and `Mine` answers them an empty page. Who the two are is not hidden: conversations answers anyone who is in a conversation (`crates/app/conversations/README.md`).
+
+`Listed` answers the rows of those asked that are on an account's list, one asked aside left out, and nothing to anyone but that account. The history asks it of what a search found, since conversations finds what was said in those asked aside too.
 
 ## The hooks it answers
 
@@ -106,9 +126,23 @@ Who a message wakes is harness's turn: a person's untagged message goes to the a
 
 ## Its view
 
-`quickchat-ask` sends the same first message from Quickchat and from a contextual composer such as Sketch. The composer supplies the chosen agent and the question. It holds the question whole, by the account that asked, until its outcome is known: if the result is uncertain, Send sends that same question under the same message id, whatever the draft says by then, and a refusal for an existing id looks up that conversation. quickchat-view keeps the words, and once they went out the question with its message id, in the device's store until it is posted (`quickchat-view/src/kept.rs`), so after the app was closed the question is there again, is looked for under its id, and goes again only under that id. A question answered while another quickchat is open takes nobody out of it: refused, it says so there. A conversation number establishes that the message was posted, not that the requested edit happened.
+`quickchat-ask` sends the same first message from Quickchat and from a contextual composer such as Sketch. The composer supplies the chosen agent and the question. It holds the question whole, by the account that asked, until its outcome is known: if the result is uncertain, Send sends that same question under the same message id, whatever the draft says by then, and a refusal for an existing id looks up that conversation. quickchat-view keeps the words, and once they went out the question with its message id, in the device's store until it is posted (`quickchat-view/src/kept.rs`), so after the app was closed the question is there again, is looked for under its id, and goes again only under that id. A question answered while another quickchat is open takes nobody out of it: refused, the page says so there, and the circle says so beside itself. A conversation number establishes that the message was posted, not that the requested edit happened.
 
-quickchat-view draws the reader's quickchats newest first (`Mine`, read a page at a time by its cursor as the list scrolls) beside the open one, whose header holds its title, renamed in place, and its agent over its conversation, framed with `Given { story, writes_to }`, so the agent's work reads as steps, what it made and its answer, and the field there asks for a message to the agent and not to the title. One opened from the list stands under the title the list gave it, and one just asked under its question's first line (`Title::of_a_question`, the rule the program titles it by), while it is read as it stands now. What the view shows stands on the node: each page of the list it holds, the open quickchat, its agent's name and the agents the reader may ask come again when they move, one refused once included, and a block that moved none of them is not heard. The notifier's list and titles stand the same way, and a new account's list never waits for a read made for the last one. A name being given belongs to the quickchat it is given to: opening another puts its box away, and a name refused after that says which name it was, where the reader is by then. With no account here the list and the composer say why, as the host says it of this device's key (`host.key`): it is locked, it could not be opened, or there is no account on this network; while the key opens they are still reading. Where no key opens at all the list says that and no composer is drawn. No account told yet puts nothing away: a name half given and a question on its way stand until another account is here. With no quickchat open, or after New quickchat, a composer sends `Ask` to the agent the reader picked with its agent chip, one pick for all of the account's devices (`agent` in the settings Files shares, `quickchat-view/src/agent.rs`; one an earlier build kept on a device alone is offered there and stands until the account holds one), while it still answers the reader, else to the first agent harness's `Askable` lists. The view reads the first page of `Askable` alone, however many agents the network has: a picked agent that is not on it is asked about by its number (`AskableOf`), and where there is a page after it the choice holds a field whose typed name asks `AskableNamed`. Where one agent alone answers the reader there is no chip: the field and the line under it name that agent. With no agent to ask it says so and sends nothing. Under a finger the view shows one thing at a time: the list with the composer under it, or the open quickchat with a way back to the list; the question has a line of its own there, over the agent chip and Send, and where there is no chip the line that names the agent stands beside Send in its place.
+quickchat-view is one view in two seats. Where the host keeps a place over every screen for it (`host.over_all`, which the network's sidebar view names in its manifest) one instance stands there as the circle; every other is a page: the history, or one quickchat whole. It draws nothing until the host has said which it is. On a host that keeps no such place, or a network whose sidebar names another view, there is no circle, and the history asks the question itself, in a field at its foot.
+
+**The circle** (`quickchat-view/src/circle.rs`, where it stands in `circle/place.rs`, how it is drawn in `circle/drawn.rs`) is the face of the agent of the talk in it, else of the agent a question would go to. Its rim says what that agent is at: thinking, running a tool, asking the reader for something, stopped, or done with an answer the reader has not seen. A press opens it, another or Escape folds it, and the agent goes on either way; pressing elsewhere or going to another screen closes nothing. A drag leaves it where it is dropped, at its distance from the two edges nearest it, and dropped on the cross at the foot of the screen it hides until it is called (the host's count in `host.over_all`) or shown again from the history. The arrows move it and Delete hides it for a reader with the keys alone. Open with no talk in it, it asks a question. Open on one, it frames that conversation with `Given { floats, writes_to, write }`, which conversations-view draws with no ground of its own, and three buttons stand by it: ask something else, open it whole in a pane, close it. What a question becomes stands in its place until the conversation says it, so nothing jumps.
+
+A question that no conversation holds yet is seen wherever the reader has gone meanwhile (`Unposted`). On its way it is the rim of the closed circle, or, with another talk in front, a small face of its own beside it. Refused, or sent with no answer back, its rim is red and why it did not go stands beside the closed circle; over an open talk the button that asks something else says it, since that leads to the question. Once the reader has seen it where it was asked, the reason stands there alone, with the words as they were written.
+
+It holds the talk in front, and beside it each other whose agent is at work or that has something the reader has not seen or is asked for (`talk.rs`); any other goes to the history. Folded, the first line of an answer not seen yet stands beside it. Which talks it holds, what was seen of them, where it stands and whether it is hidden are the device's own (`circle/held`, `circle/place`, `circle/hidden` in its store); that it is open lasts as long as its window, so a new one begins folded. The host may say the last route again to the view's next build, which is no press, so the first route an instance hears is passed over where it is the one the last build had.
+
+**The history** (`history.rs`) lists the reader's quickchats newest first, under the day each was opened (`Mine`, a page at a time as the list scrolls). A search asks conversations `TextSearchAmong` of this program's quickchats and `Listed` which of those are on the reader's list, so one asked aside is not found here; each stands once, under the day of its newest message that says it, with that line. Where a circle stands, a press opens the talk in it, by the quickchat's own link, which the host gives to the view over every screen; else it opens here.
+
+**A quickchat whole** has its title, renamed in place, and its agent over its conversation, framed with `Given { story, writes_to }`, so the agent's work reads as steps, what it made and its answer, and the field there asks for a message to the agent and not to the title. One opened from the list stands under the title the list gave it, and one just asked under its question's first line (`Title::of_a_question`, the rule the program titles it by), while it is read as it stands now. A name being given belongs to the quickchat it is given to: opening another puts its box away, and a name refused after that says which name it was, where the reader is by then.
+
+**The question** (`asking.rs`) is one field with the agent it goes to beside it, drawn alike in the circle and on the page. It sends `Ask` to the agent the reader picked, one pick for all of the account's devices (`agent` in the settings Files shares, `agent.rs`; one an earlier build kept on a device alone is offered there and stands until the account holds one), while it still answers the reader, else to the first agent harness's `Askable` lists. The view reads the first page of `Askable` alone, however many agents the network has: a picked agent that is not on it is asked about by its number (`AskableOf`), and where there is a page after it a name typed in the list of agents asks `AskableNamed`. Where one agent alone answers the reader the field names it and offers no choice. With no agent to ask it says so and leads to Agents. With no account here the page and the circle say why, as the host says it of this device's key (`host.key`): it is locked, it could not be opened, or there is no account on this network. Where no key opens here at all there is no circle, and the page says that its reader only reads. No account told yet puts nothing away: a name half given and a question on its way stand until another account is here.
+
+What the view shows stands on the node: each page of the list it holds, the open quickchat, its agent's name, what each talk's agent is at, and the agents the reader may ask come again when they move, one refused once included, and a block that moved none of them is not heard. The notifier's list and titles stand the same way, and a new account's list never waits for a read made for the last one.
 
 In a link's card (the framing's `inline`), quickchat-view draws the talk alone (`quickchat-view/src/card.rs`), as tall as what was said and no taller than the card: no way back, no title, no New quickchat and no field, for the card's own title names the quickchat and opens it whole. The conversation is told that it stands in a card (`Given::in_a_card`), and one that is gone, or not the reader's, says so. While the quickchat is read the card draws nothing, so it opens once, as its conversation does.
 

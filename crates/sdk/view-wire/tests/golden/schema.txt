@@ -65,6 +65,7 @@ host.navigate None Navigation -> ()
 host.network_mark None Option<[u8; 32]> -> ()
 host.network_words None NetworkWords -> ()
 host.notice_counts None String -> NoticeCounts
+host.over_all None () -> OverAll
 host.pages None () -> HostPages
 host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
@@ -515,6 +516,10 @@ Option<u64> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "u6
 Outcome = Enum { tag_width: 1, variants: [(0, "Applied", "Outcome__Applied"), (1, "Rejected", "Outcome__Rejected")] }
 Outcome__Applied = Struct { fields: NamedFields([("output", "Vec<u8>")]) }
 Outcome__Rejected = Struct { fields: UnnamedFields(["Error"]) }
+OverAll = Enum { tag_width: 1, variants: [(0, "Nowhere", "OverAll__Nowhere"), (1, "Elsewhere", "OverAll__Elsewhere"), (2, "Here", "OverAll__Here")] }
+OverAll__Elsewhere = Struct { fields: Empty }
+OverAll__Here = Struct { fields: NamedFields([("calls", "u32")]) }
+OverAll__Nowhere = Struct { fields: Empty }
 PackPage = Struct { fields: NamedFields([("packed", "Vec<Packed>"), ("next", "Option<String>")]) }
 Packed = Struct { fields: NamedFields([("name", "String"), ("kind", "String"), ("blob", "String"), ("len", "u64")]) }
 Page = Struct { fields: NamedFields([("node_key", "Vec<u8>"), ("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("halo", "HaloPage"), ("peers", "PeerPage"), ("blobs", "BlobTransfers"), ("http", "HttpCounts"), ("egress", "EgressPage")]) }
@@ -2676,6 +2681,7 @@ shared_lanes
 says
 menus
 help
+over_all
 
 # refusals: every code a host refuses a method with
 unknown_request

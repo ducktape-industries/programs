@@ -97,6 +97,12 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Nobody has to send this: quickchat tells conversations of its hooks itself, as it first runs and at each new code. It tells them once more, which changes nothing that stands. Any account.", example = crate::examples::register)]
     Register,
+    #[tool_op(ends = at_once, description = "Ask as ask does, where a screen or a program puts the question for somebody and shows them the answer itself, as Tidy up in the sidebar does: the quickchat stands on the agent's list and stays off the asker's own (mine), which holds what they asked themselves. Everything else is as ask has it, the number returned at once and what is refused included. Any account, in its own name alone.", returns = u64, example = crate::examples::ask_aside)]
+    AskAside {
+        agent: AccountNumber,
+        message_id: String,
+        blocks: Vec<conversations_contract::Block>,
+    },
 }
 
 #[derive(
@@ -116,7 +122,7 @@ pub enum Query {
     #[tool_query(description = "One quickchat by its number: who opened it and when, its agent, and its title once it has one. Answered to those two; null to anyone else, as for a number no quickchat has. What was said in it is a conversation: conversations Roots, at kind quickchat with the number as id.", example = crate::examples::quickchat)]
     Quickchat { quickchat: QuickchatId },
     #[ask(Reply::Quickchats(PageResponse<QuickchatRow>))]
-    #[tool_query(description = "The quickchats an account opened or is the agent of, newest first, each with its title: how to find one again. Answered to that account; an empty page to anyone else.", example = crate::examples::mine)]
+    #[tool_query(description = "The quickchats an account opened or is the agent of, newest first, each with its title: how to find one again. One asked aside (ask_aside) is on its agent's list alone. Answered to that account; an empty page to anyone else.", example = crate::examples::mine)]
     Mine {
         account: AccountNumber,
         page: PageRequest,
@@ -140,6 +146,12 @@ pub enum Query {
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
     #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so what the person who opened it writes there gives the agent the turn without a tag. Null where there is no such quickchat, and to an asker that is neither of its two.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
+    #[ask(Reply::Listed(Vec<QuickchatRow>))]
+    #[tool_query(description = "Which of several quickchats are on an account's list (mine), each as its row, in the order asked: what turns the hits of a search of the words into quickchats with a title and an agent. One the account asked aside is left out. Answered to that account; nothing to anyone else.", example = crate::examples::listed)]
+    Listed {
+        account: AccountNumber,
+        quickchats: Vec<QuickchatId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -151,13 +163,14 @@ pub enum Reply {
     MayPost(bool),
     Label(Option<conversations_contract::Label>),
     Hearing(Option<conversations_contract::Hearing>),
+    Listed(Vec<QuickchatRow>),
 }
 
 #[test]
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Open", "Retitle", "Ask", "Register"]
+        ["Open", "Retitle", "Ask", "Register", "AskAside"]
     );
 }
 
@@ -172,7 +185,8 @@ fn query_and_reply_variants_only_append() {
             "Discussable",
             "MayPost",
             "Label",
-            "Hearing"
+            "Hearing",
+            "Listed"
         ]
     );
     assert_eq!(
@@ -184,7 +198,8 @@ fn query_and_reply_variants_only_append() {
             "Discussable",
             "MayPost",
             "Label",
-            "Hearing"
+            "Hearing",
+            "Listed"
         ]
     );
     assert_eq!(

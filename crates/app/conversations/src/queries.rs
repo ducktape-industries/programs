@@ -8,7 +8,7 @@ use store::{PageRequest, PageResponse};
 
 use words::{Budget, Lists};
 
-use crate::index::{Hits, SearchAt, joined};
+use crate::index::{Hits, SearchAt, Within, joined};
 use crate::reader::Reader;
 use crate::searched::{search_terms, tag_label};
 use crate::state::{
@@ -167,18 +167,18 @@ pub(crate) fn text_search(
     ctx: &QueryCtx,
     reader: &Reader,
     text: &str,
-    root_key: Option<String>,
+    within: Within,
     page: &PageRequest,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let terms = terms(text)?;
     let wanted = words::wanted(&terms).map_err(invalid)?;
-    let scope = PageRequest::scope_of(&(&terms, &root_key));
+    let scope = PageRequest::scope_of(&(&terms, &within));
     let lists = wanted.lists();
     let keep = |_: &Stored, flat: &str, budget: &mut Budget| {
         let as_typed = terms.iter().all(|term| flat.contains(term.as_str()));
         as_typed && wanted.held_by(flat, budget)
     };
-    let hits = paged(ctx, reader, scope, root_key, page, lists, keep)?;
+    let hits = paged(ctx, reader, scope, &within, page, lists, keep)?;
     crate::blocked::shown_page(ctx, reader, hits)
 }
 
@@ -186,17 +186,17 @@ pub(crate) fn tagged(
     ctx: &QueryCtx,
     reader: &Reader,
     tag: &str,
-    root_key: Option<String>,
+    within: Within,
     page: &PageRequest,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let label = tag_label(tag);
-    let scope = PageRequest::scope_of(&(&label, &root_key));
+    let scope = PageRequest::scope_of(&(&label, &within));
     let lists = Lists::of(format!("#{label}"));
     let keep = |row: &Stored, flat: &str, budget: &mut Budget| {
         budget.cut(flat);
         tags(&row.blocks).contains(&label)
     };
-    let hits = paged(ctx, reader, scope, root_key, page, lists, keep)?;
+    let hits = paged(ctx, reader, scope, &within, page, lists, keep)?;
     crate::blocked::shown_page(ctx, reader, hits)
 }
 
@@ -212,7 +212,7 @@ fn paged(
     ctx: &QueryCtx,
     reader: &Reader,
     scope: Vec<u8>,
-    root_key: Option<String>,
+    within: &Within,
     page: &PageRequest,
     lists: Lists,
     keep: impl Fn(&Stored, &str, &mut Budget) -> bool,
@@ -220,8 +220,7 @@ fn paged(
     let listing = page.listing(ctx, scope.clone())?;
     let at = SearchAt::asked(page, &scope)?;
     let most = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
-    let room = root_key.as_deref();
-    let Hits { rows, next } = joined(ctx, reader, lists, room, at, most, keep)?;
+    let Hits { rows, next } = joined(ctx, reader, lists, within, at, most, keep)?;
     let rows = rows.into_iter().map(Stored::row).collect();
     Ok(listing.page(rows, next.map(|at| at.key_bytes())))
 }

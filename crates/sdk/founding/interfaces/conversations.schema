@@ -7187,6 +7187,11 @@
               117,
               "SealedOnly",
               "Query__SealedOnly"
+            ],
+            [
+              118,
+              "TextSearchAmong",
+              "Query__TextSearchAmong"
             ]
           ]
         }
@@ -9042,6 +9047,33 @@
               [
                 "resource",
                 "Option<Resource>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__TextSearchAmong",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
               ],
               [
                 "page",

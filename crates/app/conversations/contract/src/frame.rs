@@ -41,6 +41,8 @@ pub const ROOMS_OFFERED: &str = "conversations.rooms.offered";
 
 pub const LANDED: &str = "conversations.landed";
 
+pub const FIELD: &str = "conversations.field";
+
 pub const ACCESSORIES: &str = "conversations.accessories";
 
 pub const ACCESSORY_ACT: &str = "conversations.accessory.act";
@@ -77,7 +79,32 @@ pub struct Given {
     /// asks for a message to them. Empty while their name is being read.
     pub writes_to: Option<String>,
     pub files: FilesHere,
+    /// Drawn over a screen that is not its own: each message, what is under way and the field stand
+    /// on a ground of their own and nothing is drawn around them, `CLEAR_OF_THE_EDGES` from the
+    /// frame's sides and foot. Its embedder gives it a frame as tall as its words, which has no
+    /// height until its first messages are read.
+    pub floats: Option<RoomLeft>,
 }
+
+/// How many pixels a conversation that floats leaves at each side of its field and over it, for what
+/// its embedder draws there itself.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoomLeft {
+    pub left: u16,
+    pub right: u16,
+    pub over: u16,
+}
+
+/// How many pixels tall the field of a conversation that floats stands, told as that moves where its
+/// embedder has it leave room over the field.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldStands {
+    pub height: u16,
+}
+
+/// What floats stands this many pixels clear of its frame's left, right and foot, for its shadow and
+/// the bar its rows scroll by.
+pub const CLEAR_OF_THE_EDGES: f32 = 16.;
 
 /// Whether the embedder sends the files a post in a sealed place attaches (`PostAsk::files`): `Untold`
 /// by one that seals words alone, and `Refused` with why none go from this place, in its words.
@@ -152,6 +179,7 @@ impl BorshDeserialize for Given {
         let topics = Option::<Topics>::deserialize(&mut rest).ok().flatten();
         let writes_to = Option::<String>::deserialize(&mut rest).unwrap_or_default();
         let files = FilesHere::deserialize(&mut rest).unwrap_or_default();
+        let floats = Option::<RoomLeft>::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -180,6 +208,7 @@ impl BorshDeserialize for Given {
             topics,
             writes_to,
             files,
+            floats,
         })
     }
 }
@@ -592,6 +621,7 @@ mod tests {
             topics: None,
             writes_to: None,
             files: FilesHere::Untold,
+            floats: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -600,11 +630,18 @@ mod tests {
             topics: Some(Topics { open: Some(9) }),
             writes_to: Some("ada".into()),
             files: FilesHere::Refused("not there yet".into()),
+            floats: Some(RoomLeft {
+                left: 0,
+                right: 62,
+                over: 54,
+            }),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
-        for _files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in 0..5 {
+        for _floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
+            0..6
+        {
             previous.pop();
             assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         }
@@ -704,6 +741,7 @@ mod tests {
             topics: Some(Topics { open: None }),
             writes_to: Some("ada".into()),
             files: FilesHere::Sent,
+            floats: Some(RoomLeft::default()),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

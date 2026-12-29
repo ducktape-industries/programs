@@ -58,6 +58,8 @@ pub struct Pieces<'a> {
     pub tools: Vec<AnyElement>,
     pub tokens: Vec<(String, Div)>,
     pub(crate) seen: Option<PicturePlace<'a>>,
+    /// The ground it stands on by itself, over a screen that is not its own.
+    pub(crate) afloat: Option<design::Afloat>,
 }
 
 pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
@@ -549,8 +551,13 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         let shown = refusal(key, &draft.note, dismiss, cx.global::<Theme>());
         design::goes_once_read(draft.note.clone(), shown, note_goes(&handle, cx))
     });
-    let theme = *cx.global::<Theme>();
-    let column = field_box(draft, key, label, theme.faint, &theme)
+    let theme = (pieces.afloat).map_or_else(|| *cx.global::<Theme>(), |afloat| afloat.theme);
+    let edge = match pieces.afloat {
+        Some(_) => theme.border_strong,
+        None => theme.faint,
+    };
+    let column = field_box(draft, key, label, edge, &theme)
+        .when_some(pieces.afloat, |field, afloat| field.shadow(afloat.lift()))
         .relative()
         .gap(design::space::XXS)
         .p(design::space::SM)

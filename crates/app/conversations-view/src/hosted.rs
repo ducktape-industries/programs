@@ -338,6 +338,16 @@ impl Conversation {
         waits_for_rows || (has_no_message && self.looks_for_words())
     }
 
+    /// Over a screen that is not its own it draws nothing before its first messages, so its embedder
+    /// knows by the frame's height that they are there.
+    pub(crate) fn is_yet_to_float(&self) -> bool {
+        let messages = self.room.as_ref().map(|room| &room.messages);
+        let reads = matches!(messages, None | Some(Loadable::Idle | Loadable::Loading(_)));
+        let shows_none =
+            reads || self.has_yet_to_show_a_row(Pane::Timeline) || self.opens_first(Pane::Timeline);
+        self.floats && shows_none
+    }
+
     fn rows_wanted(&self, screenful: usize) -> Wants {
         let Some(room) = self.room.as_ref().filter(|_| self.thread_alone().is_none()) else {
             return Wants::Nothing;

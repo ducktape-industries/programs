@@ -271,7 +271,7 @@ impl Conversation {
         let here = crate::place::in_thread(&room.id, self.alone());
         let press = self.to_write.untaken(&here);
         let is_owed = press.is_some() || self.composer_keyboard == Keyboard::Owed;
-        let waits = self.write_gate() == Some(Gate::Opening);
+        let waits = self.write_gate() == Some(Gate::Opening) || self.is_yet_to_float();
         if !is_owed || waits {
             return;
         }

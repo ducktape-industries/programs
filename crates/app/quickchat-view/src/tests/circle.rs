@@ -1,0 +1,564 @@
+//! The circle that stands over every screen: called, pressed, dragged and hidden, asked in, and holding
+//! the talks whose agents go on, with what it keeps for the next window.
+use conversations_contract::frame::{FIELD, FieldStands, Given, RoomLeft, decode, encode};
+use view::methods::{StoreChanges, StoreGet};
+use view::wire::ElementIdWire;
+
+use super::*;
+use crate::circle::{HIDDEN, Place as Stood};
+
+const CIRCLE: &str = "quickchat-circle";
+const SEVEN: &str = "duck://example-0a1b2c3d/@ducktape-industries/quickchat/7";
+
+const NEW: &str = "quickchat-circle-new";
+const NOT_SENT: &str = "quickchat-circle-not-sent";
+const ASKED: &str = "quickchat-circle-other-question";
+const QUESTION: &str = "why is it slow?";
+const WHY: &str = "tech takes no questions";
+
+/// Quickchats 7 and 8, whose agents are at work where they are named here, and what was said in them.
+#[derive(Default)]
+struct Talks {
+    held: Held,
+    at_work: RefCell<Vec<u64>>,
+    said: RefCell<Vec<(u64, u64, &'static str)>>,
+}
+
+impl Talks {
+    fn two() -> Rc<Self> {
+        Rc::new(Talks {
+            held: two_named(),
+            ..Talks::default()
+        })
+    }
+
+    fn answers(&self, quickchat: u64, seq: u64, text: &'static str) {
+        self.at_work
+            .borrow_mut()
+            .retain(|at_work| *at_work != quickchat);
+        self.said.borrow_mut().insert(0, (quickchat, seq, text));
+    }
+
+    fn marks(&self, at: conversations::Address) -> Vec<harness::Mark> {
+        let at_work = self.at_work.borrow();
+        let quickchat = at_work.iter().find(|id| id.to_string() == at.resource.id);
+        let mark = quickchat.map(|quickchat| harness::Mark {
+            conversation: 100 + quickchat,
+            agent: TECH,
+            place: harness::Place::of(at, None),
+            state: harness::ActivityState::Preparing,
+        });
+        mark.into_iter().collect()
+    }
+
+    fn newest(&self, at: &conversations::Address) -> Vec<conversations::MsgRow> {
+        let said = self.said.borrow();
+        let said = said
+            .iter()
+            .find(|(id, ..)| id.to_string() == at.resource.id);
+        let row = said.map(|(quickchat, seq, text)| hit(*quickchat, *seq, text));
+        row.into_iter().collect()
+    }
+}
+
+fn knows(cx: &TestAppContext, talks: &Rc<Talks>) {
+    let read = talks.clone();
+    cx.host().handle::<Asked<harness::Harness>>(move |query| {
+        Ok(match query {
+            harness::Query::Askable { .. } => {
+                harness::Reply::Askable(askable(&[(TECH, "tech"), (17, "chief")]))
+            }
+            harness::Query::Marks { at, .. } => harness::Reply::Marks(harness::PageResponse {
+                height: 1,
+                items: read.marks(at),
+                next: None,
+            }),
+            harness::Query::TurnsNow { .. } => harness::Reply::TurnsNow(Vec::new()),
+            harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
+            other => panic!("unexpected harness query: {other:?}"),
+        })
+    });
+    let read = talks.clone();
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(move |query| {
+            Ok(match query {
+                conversations::Query::MessageById { .. } => conversations::Reply::Message(None),
+                conversations::Query::Roots { at, .. } => {
+                    conversations::Reply::Roots(conversations::PageResponse {
+                        height: 1,
+                        items: read.newest(&at),
+                        next: None,
+                    })
+                }
+                other => panic!("unexpected conversations query: {other:?}"),
+            })
+        });
+}
+
+fn stands(talks: &Rc<Talks>, cx: TestAppContext, route: &str) -> TestAppContext {
+    let here = OverAll::Here { calls: 0 };
+    routed_where(here, cx, &talks.held, route, &[], |cx| {
+        knows(cx, talks);
+        cx.open::<Quickchats>();
+    })
+}
+
+fn stands_anew(talks: &Rc<Talks>, before: &TestAppContext) -> TestAppContext {
+    let cx = TestAppContext::new();
+    cx.host().share_store(&before.host());
+    stands(talks, cx, "")
+}
+
+fn calls(cx: &mut TestAppContext, calls: u32) {
+    let here = OverAll::Here { calls };
+    cx.host().stream::<WatchOverAll>().send(here);
+    cx.run_until_parked();
+}
+
+fn presses(cx: &mut TestAppContext) {
+    cx.simulate_release(CIRCLE);
+    cx.run_until_parked();
+}
+
+fn moves(cx: &mut TestAppContext) {
+    cx.host().stand::<harness::Harness>().moved();
+    cx.host().stand::<conversations::Conversations>().moved();
+    cx.run_until_parked();
+}
+
+fn asks_here(cx: &TestAppContext) -> bool {
+    cx.find("quickchat-draft").is_some()
+}
+
+fn talks_with(cx: &TestAppContext, quickchat: u64) -> Option<Given> {
+    let talk = cx.find(&format!("quickchat-circle-talk-{quickchat}"))?;
+    let view::wire::Node::Embed { given, .. } = talk else {
+        panic!("the conversation is no embed: {talk:?}");
+    };
+    decode(given)
+}
+
+fn draws(cx: &TestAppContext, part: &str, rim: &str) -> bool {
+    fn within(node: &view::wire::Node, rim: &str) -> bool {
+        let is_it = match node.identity() {
+            Some(ElementIdWire::Name(name) | ElementIdWire::NamedInteger(name, _)) => name == rim,
+            _ => false,
+        };
+        is_it | node.children().iter().any(|child| within(child, rim))
+    }
+    within(cx.node(part), rim)
+}
+
+fn is_finished(cx: &TestAppContext, part: &str) -> bool {
+    draws(cx, part, "finished-mark")
+}
+
+fn said_of(cx: &TestAppContext, part: &str) -> Option<String> {
+    let says = cx.find(part)?.interactivity()?.aria.label.as_ref()?;
+    Some(says.to_string())
+}
+
+/// Asks in the circle a question no answer comes to yet.
+fn asks_and_waits(cx: &mut TestAppContext) {
+    calls(cx, 1);
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.simulate_input("quickchat-draft", QUESTION);
+    cx.simulate_field_key("quickchat-draft", "enter");
+    cx.run_until_parked();
+}
+
+fn is_refused(cx: &mut TestAppContext) {
+    cx.host()
+        .refuse::<Submit<quickchat::Quickchat>>("unauthorized", WHY);
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn it_stands_folded_over_a_screen_and_lists_nothing() {
+    let cx = stands(&Talks::two(), TestAppContext::new(), "");
+    assert!(cx.find(CIRCLE).is_some());
+    assert!(!asks_here(&cx));
+    let listed = asked(&cx).into_iter();
+    assert_eq!(
+        listed
+            .filter(|query| matches!(query, Query::Mine { .. }))
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn a_call_opens_it_with_the_keys_and_another_never_folds_it() {
+    let talks = Talks::two();
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    calls(&mut cx, 1);
+    assert!(has_keys(&cx, "quickchat-draft"));
+    asks_whom(&cx, "tech");
+    calls(&mut cx, 2);
+    assert!(asks_here(&cx));
+    cx.simulate_key_down("quickchat-circle-asks", "escape");
+    cx.run_until_parked();
+    assert!(!asks_here(&cx));
+    let kept = cx.snapshot().expect("the view is saved");
+    let mut next = TestAppContext::new();
+    next.host().share_store(&cx.host());
+    let here = OverAll::Here { calls: 2 };
+    next = routed_where(here, next, &talks.held, "", &[], |cx| {
+        knows(cx, &talks);
+        cx.restore::<Quickchats>(&kept).expect("the view is back");
+    });
+    assert!(!asks_here(&next), "a count heard first is no call");
+    calls(&mut next, 3);
+    assert!(asks_here(&next));
+}
+
+#[test]
+fn a_press_opens_and_folds_it_and_a_hand_that_shakes_is_a_press() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    presses(&mut cx);
+    assert!(asks_here(&cx));
+    presses(&mut cx);
+    assert!(!asks_here(&cx));
+    cx.simulate_drag(CIRCLE, 2., 1.);
+    presses(&mut cx);
+    assert!(asks_here(&cx));
+}
+
+#[test]
+fn enter_on_it_is_a_press_and_the_click_of_a_hand_is_told_by_its_release_alone() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    cx.simulate_enter(CIRCLE);
+    cx.run_until_parked();
+    assert!(asks_here(&cx));
+    cx.simulate_click(CIRCLE);
+    cx.run_until_parked();
+    assert!(asks_here(&cx), "one press would open and fold it at once");
+    cx.simulate_enter(CIRCLE);
+    cx.run_until_parked();
+    assert!(!asks_here(&cx));
+}
+
+#[test]
+fn a_question_goes_on_in_it_as_its_talk() {
+    let talks = Talks::two();
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    calls(&mut cx, 1);
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    let question = "why is it slow?";
+    talks.held.borrow_mut().push(quickchat(9, Some(question)));
+    cx.simulate_input("quickchat-draft", question);
+    cx.simulate_field_key("quickchat-draft", "enter");
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), [ask_op(1, question)]);
+    let given = talks_with(&cx, 9).expect("its talk is open");
+    assert_eq!(given.floats, Some(RoomLeft::default()));
+    assert_eq!(given.writes_to.as_deref(), Some("tech"));
+    assert!(given.write.is_some(), "it is written on at once");
+    assert!(cx.has_text(question), "{:?}", cx.texts());
+    cx.simulate_bounds("quickchat-circle-room", (900., 500.), (412., 160.));
+    cx.run_until_parked();
+    assert!(!cx.has_text(question), "its talk says it now");
+    let showing = cx.host().requests::<HostShowing>();
+    assert_eq!(showing.last().map(String::as_str), Some("9"));
+}
+
+#[test]
+fn a_question_refused_once_it_was_folded_says_so_beside_it_until_that_is_seen() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    asks_and_waits(&mut cx);
+    presses(&mut cx);
+    assert!(draws(&cx, CIRCLE, "thinks"));
+    is_refused(&mut cx);
+    assert!(draws(&cx, CIRCLE, "stopped"));
+    assert!(cx.has_text(&words::not_sent(WHY)), "{:?}", cx.texts());
+    cx.simulate_click(NOT_SENT);
+    cx.run_until_parked();
+    assert!(cx.has_text(WHY), "{:?}", cx.texts());
+    let draft = cx.field_text("quickchat-draft");
+    assert_eq!(draft.as_deref(), Some(QUESTION));
+    presses(&mut cx);
+    assert!(cx.find(NOT_SENT).is_none(), "{:?}", cx.texts());
+    assert!(!draws(&cx, CIRCLE, "stopped"));
+}
+
+#[test]
+fn opened_while_its_question_is_on_its_way_it_shows_that_and_no_field() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    asks_and_waits(&mut cx);
+    presses(&mut cx);
+    presses(&mut cx);
+    assert!(cx.has_text(QUESTION), "{:?}", cx.texts());
+    assert!(!asks_here(&cx));
+}
+
+#[test]
+fn a_question_with_no_answer_back_says_so_beside_the_folded_circle() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    asks_and_waits(&mut cx);
+    presses(&mut cx);
+    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [0; 32],
+            until: 1,
+        })
+    });
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    assert!(draws(&cx, CIRCLE, "stopped"));
+    assert!(
+        cx.has_text(say!(sent_but_no_answer_came)),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_question_refused_with_another_talk_in_front_is_told_there_and_led_back_to() {
+    let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    asks_and_waits(&mut cx);
+    cx.host().stream::<HostRoute>().send("8".into());
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 8).is_some());
+    presses(&mut cx);
+    assert!(draws(&cx, ASKED, "thinks"));
+    assert!(cx.has_text(QUESTION), "{:?}", cx.texts());
+    presses(&mut cx);
+    is_refused(&mut cx);
+    assert_eq!(said_of(&cx, NEW), Some(words::not_sent(WHY)));
+    presses(&mut cx);
+    assert!(draws(&cx, ASKED, "stopped"));
+    assert!(cx.has_text(&words::not_sent(WHY)), "{:?}", cx.texts());
+    cx.simulate_click(ASKED);
+    cx.run_until_parked();
+    assert!(asks_here(&cx));
+    assert!(cx.has_text(WHY), "{:?}", cx.texts());
+    cx.host().stream::<HostRoute>().send("8".into());
+    cx.run_until_parked();
+    let new = say!(ask_something_else).to_owned();
+    assert_eq!(said_of(&cx, NEW), Some(new));
+}
+
+#[test]
+fn an_answer_that_came_while_it_was_folded_shows_its_first_line_until_it_is_seen() {
+    let talks = Talks::two();
+    talks.at_work.borrow_mut().push(7);
+    let mut cx = stands(&talks, TestAppContext::new(), "7");
+    assert!(talks_with(&cx, 7).is_some());
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_none());
+    assert!(cx.find("quickchat-circle-answer").is_none());
+    talks.answers(7, 3, "The cache was cold.\n\nIt fills again each night.");
+    moves(&mut cx);
+    assert!(cx.has_text("The cache was cold."), "{:?}", cx.texts());
+    assert!(is_finished(&cx, CIRCLE));
+    cx.simulate_click("quickchat-circle-answer");
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 7).is_some());
+    presses(&mut cx);
+    assert!(
+        cx.find("quickchat-circle-answer").is_none(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!is_finished(&cx, CIRCLE));
+}
+
+#[test]
+fn a_talk_whose_agent_is_at_work_stays_beside_the_one_in_front() {
+    let talks = Talks::two();
+    talks.at_work.borrow_mut().push(7);
+    let mut cx = stands(&talks, TestAppContext::new(), "7");
+    cx.simulate_click(NEW);
+    cx.run_until_parked();
+    assert!(asks_here(&cx));
+    presses(&mut cx);
+    assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
+    cx.host().stream::<HostRoute>().send("8".into());
+    cx.run_until_parked();
+    presses(&mut cx);
+    talks.answers(7, 3, "The cache was cold.");
+    moves(&mut cx);
+    assert!(is_finished(&cx, "quickchat-circle-other-7"));
+    let mut cx = stands_anew(&talks, &cx);
+    assert!(is_finished(&cx, "quickchat-circle-other-7"));
+    cx.simulate_click("quickchat-circle-other-7");
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 7).is_some());
+    presses(&mut cx);
+    assert!(
+        cx.find("quickchat-circle-other-8").is_none(),
+        "it is done with"
+    );
+}
+
+#[test]
+fn a_talk_opened_whole_or_closed_leaves_it_and_no_later_build_brings_it_back() {
+    let talks = Talks::two();
+    for (part, visited) in [
+        ("quickchat-circle-whole", vec![SEVEN]),
+        ("quickchat-circle-close", Vec::new()),
+    ] {
+        let mut cx = stands(&talks, TestAppContext::new(), "7");
+        cx.simulate_click(part);
+        cx.run_until_parked();
+        assert_eq!(cx.host().visited(LinkPlace::Beside), visited);
+        assert!(talks_with(&cx, 7).is_none());
+        let kept = cx.snapshot().expect("the view is saved");
+        let mut next = TestAppContext::new();
+        next.host().share_store(&cx.host());
+        let here = OverAll::Here { calls: 0 };
+        next = routed_where(here, next, &talks.held, "7", &[], |cx| {
+            knows(cx, &talks);
+            cx.restore::<Quickchats>(&kept).expect("the view is back");
+        });
+        assert!(
+            talks_with(&next, 7).is_none(),
+            "the route it had is no press"
+        );
+        next.host().stream::<HostRoute>().send("7".into());
+        next.run_until_parked();
+        assert!(talks_with(&next, 7).is_some(), "a press on its link is");
+    }
+}
+
+#[test]
+fn it_stays_where_it_is_dropped_and_keeps_its_talk_for_the_next_window() {
+    let talks = Talks::two();
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(&talks, cx, "7");
+    presses(&mut cx);
+    cx.simulate_drag(CIRCLE, -1000., -500.);
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-circle-drop").is_some());
+    cx.simulate_release(CIRCLE);
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-circle-drop").is_none());
+    assert!(talks_with(&cx, 7).is_none(), "a drag is no press");
+    let stood = Stood {
+        at_left: true,
+        at_top: true,
+        across: 388.,
+        down: 292.,
+    };
+    let kept = cx.host().kept::<Stood>("circle/place");
+    let kept = kept.map(|kept| Stood {
+        across: kept.across.round(),
+        down: kept.down.round(),
+        ..kept
+    });
+    assert_eq!(kept, Some(stood));
+    let mut cx = stands_anew(&talks, &cx);
+    assert!(talks_with(&cx, 7).is_none(), "a new window is folded");
+    presses(&mut cx);
+    assert!(talks_with(&cx, 7).is_some());
+}
+
+fn hidden(talks: &Rc<Talks>) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1440., 900.);
+    let mut cx = stands(talks, cx, "");
+    cx.simulate_drag(CIRCLE, -668., 24.);
+    cx.run_until_parked();
+    cx.simulate_release(CIRCLE);
+    cx.run_until_parked();
+    assert!(cx.find(CIRCLE).is_none());
+    assert_eq!(cx.host().kept::<bool>(HIDDEN), Some(true));
+    cx
+}
+
+#[test]
+fn dropped_on_the_cross_it_hides_until_it_is_called() {
+    let talks = Talks::two();
+    let cx = hidden(&talks);
+    let mut cx = stands_anew(&talks, &cx);
+    assert!(cx.find(CIRCLE).is_none(), "hidden in the next window too");
+    calls(&mut cx, 1);
+    assert!(cx.find(CIRCLE).is_some());
+    assert!(asks_here(&cx));
+    assert_eq!(cx.host().kept::<bool>(HIDDEN), None);
+}
+
+#[test]
+fn a_link_that_opens_it_before_it_knows_it_is_hidden_brings_it_back_for_good() {
+    let cx = TestAppContext::new();
+    cx.host().keep(HIDDEN, &true);
+    cx.host().never::<StoreGet>();
+    let mut cx = stands(&Talks::two(), cx, "7");
+    assert!(
+        cx.find(CIRCLE).is_none(),
+        "where it stands is not known yet"
+    );
+    let hidden = |key: String| (key == HIDDEN).then(|| view::methods::encode(&true));
+    cx.host().handle::<StoreGet>(move |key| Ok(hidden(key)));
+    cx.host().answer_held::<StoreGet>();
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 7).is_some());
+    assert_eq!(cx.host().kept::<bool>(HIDDEN), None);
+}
+
+#[test]
+fn a_hidden_circle_is_brought_back_from_the_history() {
+    let talks = Talks::two();
+    let mut circle = hidden(&talks);
+    let page = TestAppContext::new();
+    page.host().share_store(&circle.host());
+    let mut page = elsewhere(page, &talks.held, "");
+    page.simulate_click("quickchat-circle-show");
+    page.run_until_parked();
+    assert!(page.find("quickchat-circle-is-hidden").is_none());
+    assert_eq!(page.host().kept::<bool>(HIDDEN), None);
+    circle.host().stream::<StoreChanges>().send(HIDDEN.into());
+    circle.run_until_parked();
+    assert!(circle.find(CIRCLE).is_some());
+}
+
+#[test]
+fn under_a_finger_the_tools_go_up_as_the_field_grows() {
+    let talks = Talks::two();
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 780.);
+    let mut cx = stands(&talks, cx, "7");
+    let given = talks_with(&cx, 7).expect("its talk is open");
+    let left = RoomLeft {
+        left: 0,
+        right: 62,
+        over: 54,
+    };
+    assert_eq!(given.floats, Some(left));
+    assert!(given.write.is_none(), "no keyboard comes up by itself");
+    let foot = |cx: &TestAppContext| cx.style("quickchat-circle-tools").inset.bottom;
+    let before = foot(&cx);
+    let grown = encode(&FieldStands { height: 96 });
+    cx.simulate_frame_ask("quickchat-circle-talk-7", None, FIELD, grown);
+    cx.run_until_parked();
+    assert_ne!(foot(&cx), before);
+}
+
+#[test]
+fn with_no_account_it_says_what_an_agent_needs_and_leads_there() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Quickchats>();
+    cx.run_until_parked();
+    let here = OverAll::Here { calls: 0 };
+    cx.host().stream::<WatchOverAll>().send(here);
+    cx.host().stream::<WatchKey>().send(KeyState::Locked);
+    cx.host().stream::<HostSession>().send(seated(None));
+    cx.run_until_parked();
+    calls(&mut cx, 1);
+    assert!(!asks_here(&cx));
+    let says = "Unlock this device's key to ask an agent";
+    assert!(cx.has_text(says), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-account");
+    assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(cx.find(CIRCLE).is_none(), "no key opens here at all");
+}

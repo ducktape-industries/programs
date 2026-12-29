@@ -32,6 +32,7 @@ mod emoji;
 mod faces;
 mod far_links;
 mod fences;
+mod floating;
 mod follows;
 mod forming;
 mod frame;

@@ -68,6 +68,10 @@ fn what_is_said_heads_the_ask_and_one_press_says_it_again() {
 
     say(&mut cx, "  Releases  only ");
     assert!(asked(&cx).contains("Tidy my Desk: Releases only"));
+    assert!(
+        asked(&cx).contains("AskAside"),
+        "it stays off the list of the reader's own quickchats"
+    );
     assert!(cx.find(LINE).is_none(), "the ask closes as it is sent");
     assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
     assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());

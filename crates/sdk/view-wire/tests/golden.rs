@@ -2115,6 +2115,9 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostNavigate>(Navigation::Back, ()),
         exchange::<HostReturn>((), b"general/9".to_vec()),
         exchange::<HostBefore>((), true),
+        exchange::<methods::WatchOverAll>((), methods::OverAll::Nowhere),
+        exchange::<methods::WatchOverAll>((), methods::OverAll::Elsewhere),
+        exchange::<methods::WatchOverAll>((), methods::OverAll::Here { calls: 2 }),
         exchange::<methods::WatchSpotlightFound>(
             (),
             methods::SpotlightFound {

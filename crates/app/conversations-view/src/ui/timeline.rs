@@ -14,7 +14,7 @@ use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::room::selection_bar;
-use crate::ui::{full, message, quiet};
+use crate::ui::{floating, full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
@@ -134,9 +134,8 @@ pub(super) fn edited(
         true => design::unfolded("edited", editing),
         false => div().id("edited").w_full().children(editing),
     };
-    (edited.flex_none().relative())
-        .bottom(inset)
-        .bg(theme.background)
+    let edited = edited.flex_none().relative().bottom(inset);
+    edited.when(!chat.floats, |edited| edited.bg(theme.background))
 }
 
 /// What stands under the rows of `pane`, in the column their words run down.
@@ -183,7 +182,7 @@ fn nothing_yet(
         });
         let why = design::sentence(refusal);
         let refused = design::refused("chat-messages", why, ladder, theme, retry);
-        return Some(refused.into_any_element());
+        return Some(floating::on_its_ground(chat, pane, refused, theme));
     }
     match pane {
         Pane::Thread(_) => Some(no_replies(chat, pane, theme).into_any_element()),
@@ -476,6 +475,9 @@ fn rows(
             if bare && after == 0 {
                 return no_replies(chat, pane, &theme).into_any_element();
             }
+            if chat.floats {
+                return div().into_any_element();
+            }
             let activity_at = activity.then_some(answering.len());
             return match answering.get(after - usize::from(bare)) {
                 Some(draft) => {
@@ -527,7 +529,10 @@ fn rows(
             true => super::below::day(chat, &message, pane, day, &theme, &ladder),
             false => day_marker(&message.id, day, edge, &theme).into_any_element(),
         });
-        let marks = marks(&message, day, unread, edge, &theme);
+        let marks = match chat.floats {
+            true => Vec::new(),
+            false => marks(&message, day, unread, edge, &theme),
+        };
         let over = match marks.is_empty() {
             true => full::parting(chat, &message, pane, &theme)
                 .into_iter()

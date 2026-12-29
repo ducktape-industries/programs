@@ -10,7 +10,7 @@ use crate::listing::{Listing, Stands, day_opened};
 use crate::message::ChatMessage;
 use crate::ui::columns::Head;
 use crate::ui::dropped::keeps_the_pointer;
-use crate::ui::{dust, full};
+use crate::ui::{dust, floating, full};
 use crate::words;
 use crate::{Conversation, Pane};
 use view::design::Ladder;
@@ -96,6 +96,7 @@ fn drawn(
             theme,
             retry,
         );
+        let refused = floating::on_its_ground(chat, pane, refused, theme);
         return frame.child(refused).into_any_element();
     }
     let is_gone = is_a_card
@@ -254,6 +255,9 @@ fn rows(
                     return quiet("chat-thread-no-replies", words::NO_REPLIES, &theme, &ladder)
                         .into_any_element();
                 }
+                if chat.floats {
+                    return div().into_any_element();
+                }
                 let activity_at = activity.then_some(answering.len());
                 return match answering.get(after - usize::from(bare)) {
                     Some(draft) => {
@@ -294,6 +298,7 @@ fn rows(
                 };
             };
             let marks = match pane {
+                _ if chat.floats => Vec::new(),
                 Pane::Timeline => {
                     let day = day_opened(&places, &messages, row, chat.today);
                     marks(message, day, unread, &theme, &ladder)
