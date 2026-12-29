@@ -16,13 +16,13 @@ pub(super) fn notice(seq: u64) -> MsgRow {
     }
 }
 
-fn holding(rows: Vec<MsgRow>) -> Talk {
+pub(super) fn holding(rows: Vec<MsgRow>) -> Talk {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = rows;
     talk
 }
 
-fn framed(cx: &mut TestAppContext, said_alone: bool) {
+pub(super) fn framed(cx: &mut TestAppContext, said_alone: bool) {
     let given = encode(&Given {
         said_alone,
         ..Given::default()
@@ -147,7 +147,7 @@ fn with_agents(cx: &mut TestAppContext) {
     roster(cx, vec![person(7, "eddy"), tech, reviewer]);
 }
 
-fn said_to(seq: u64, author: u64, named: u64, text: &str) -> MsgRow {
+pub(super) fn said_to(seq: u64, author: u64, named: u64, text: &str) -> MsgRow {
     let mention = Span {
         text: format!("@{named}"),
         marks: vec![Mark::Mention(Principal::Account(named))],
@@ -177,7 +177,7 @@ fn an_agents_work() -> Vec<MsgRow> {
     ]
 }
 
-fn stands(view: &Entity<Conversation>) -> Vec<u64> {
+pub(super) fn stands(view: &Entity<Conversation>) -> Vec<u64> {
     view.read(|chat| {
         let messages = chat.burst_projection(Pane::Timeline).messages;
         messages.iter().map(|message| message.seq).collect()

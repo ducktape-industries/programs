@@ -2,6 +2,7 @@
 //! the text held, and its posted message in the same row once it lands. Then one heard where harness
 //! says it is, which the chain is asked nothing of while it is written.
 use super::heard::line as named;
+use super::said_alone::{agent, framed, holding, said_to, stands};
 use super::standstill::{LINE, still};
 use super::working::at_end;
 use super::*;
@@ -262,6 +263,58 @@ fn the_posted_message_takes_the_answers_row_and_the_room_lists_it_once() {
         messages.iter().map(|message| message.id.clone()).collect()
     };
     view.read(|chat| assert_eq!(ids(chat), ["m1", "m2", "m3", ANSWER]));
+}
+
+#[test]
+fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_reader_left() {
+    const REVIEWER: u64 = 56;
+    for touch in [false, true] {
+        let writer = Writer::at(None, "Two words");
+        let rows = vec![
+            said_to(1, 8, REVIEWER, "read this"),
+            row(2, REVIEWER, "approved"),
+        ];
+        let (mut cx, view, talk) = open_on(holding(rows), |cx| {
+            let agents = [agent(8, "tech"), agent(REVIEWER, "reviewer")];
+            roster(cx, agents.into_iter().chain([person(7, "eddy")]).collect());
+            writer.answers()(cx);
+        });
+        cx.simulate_touch(touch);
+        framed(&mut cx, true);
+        assert_eq!(stands(&view), [1, 0], "it is written under the line");
+        let posted = MsgRow {
+            message_id: ANSWER.into(),
+            ..row(3, 8, "Two words")
+        };
+        talk.rows.borrow_mut().push(posted);
+        writer.writes(&mut cx, None);
+        moved(&mut cx);
+        assert_eq!(stands(&view), [1, 3], "it stands as it was read");
+        assert!(says(&cx, "Two words"), "{:?}", cx.texts());
+        assert!(cx.has_text("tech and reviewer, 2 messages"));
+        talk.rows
+            .borrow_mut()
+            .push(row(4, REVIEWER, "posted unread"));
+        moved(&mut cx);
+        assert_eq!(stands(&view), [1, 3, 4]);
+        assert!(!says(&cx, "posted unread"), "{:?}", cx.texts());
+        let state = cx.snapshot().expect("the view hands its state over");
+        let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+        framed(&mut cx, true);
+        assert_eq!(stands(&view), [1, 3, 4], "as new code takes over");
+        for to in [Address::of(a_page()), at()] {
+            let route = conversations::link::path(&to, None).join("/");
+            cx.host().stream::<HostRoute>().send(route);
+            cx.run_until_parked();
+        }
+        assert_eq!(stands(&view), [1]);
+        assert!(!says(&cx, "Two words"), "{:?}", cx.texts());
+        assert!(
+            cx.has_text("tech and reviewer, 4 messages"),
+            "{:?}",
+            cx.texts()
+        );
+    }
 }
 
 #[test]

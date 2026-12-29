@@ -83,13 +83,16 @@ fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds
         ),
         false => Vec::new(),
     };
+    let room = chat.room_id();
     let folds = |at: usize| {
         let message = messages.get(at)?;
         let holds_a_thread = tells_words_alone && message.reply_count > 0;
         let available = !message.deleted && !message.pending && !holds_a_thread;
         let is_a_programs =
             available && !message.is_heard && names.program(&message.from).is_some();
-        let is_among_agents = available && among_agents.get(at) == Some(&true);
+        let is_among_agents = available
+            && among_agents.get(at) == Some(&true)
+            && !chat.folds.was_read_as_written(&room, &message.id);
         match (is_a_programs, is_among_agents) {
             (true, _) => Some(Folds::ProgramsOwn),
             (false, true) => Some(Folds::AmongAgents),

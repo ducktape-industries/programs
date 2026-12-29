@@ -414,8 +414,9 @@ impl Conversation {
                 (pane, one.row.message_id.clone())
             })
             .collect();
+        let room = self.room_id();
         for (pane, id) in written {
-            self.folds.stays_open(pane, &id);
+            self.folds.stays_as_written(&room, pane, &id);
         }
     }
 

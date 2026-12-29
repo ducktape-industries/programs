@@ -31,6 +31,8 @@ pub(crate) struct Folds {
     open: BTreeSet<String>,
     opened: BTreeSet<String>,
     runs: Vec<RunFold>,
+    /// The messages of each room that were read as they were written, until it is left.
+    read_as_written: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -72,8 +74,16 @@ pub(crate) struct Fold {
 }
 
 impl Folds {
-    pub(crate) fn stays_open(&mut self, pane: Pane, id: &str) {
+    /// Keeps a message whole that is being written, and out of a folded run once it is posted.
+    pub(crate) fn stays_as_written(&mut self, room: &str, pane: Pane, id: &str) {
         self.open.insert(key(pane, id));
+        let read = self.read_as_written.entry(room.to_owned()).or_default();
+        read.insert(id.to_owned());
+    }
+
+    pub(crate) fn was_read_as_written(&self, room: &str, id: &str) -> bool {
+        let read = self.read_as_written.get(room);
+        read.is_some_and(|read| read.contains(id))
     }
 
     pub(crate) fn run_opens(
@@ -124,6 +134,7 @@ impl Folds {
 
     pub(crate) fn left(&mut self, room: &str) {
         (self.runs).retain(|fold| !(fold.until_left && fold.room == room));
+        self.read_as_written.remove(room);
     }
 
     fn run_fold(&self, room: &str, pane: Pane, run: &RangeInclusive<u64>) -> Option<&RunFold> {
@@ -490,5 +501,17 @@ mod tests {
         folds.reveal(ROOM.to_owned(), Pane::Timeline, 30);
         press(&mut folds, 1..=100, false);
         assert_eq!(opens(&folds, 1..=100), Some(false), "it was pressed shut");
+    }
+
+    #[test]
+    fn a_message_read_as_it_was_written_is_known_so_until_its_room_is_left() {
+        let mut folds = Folds::default();
+        folds.stays_as_written(ROOM, Pane::Timeline, "m3");
+        assert!(folds.was_read_as_written(ROOM, "m3"));
+        assert!(!folds.was_read_as_written(ROOM, "m4"));
+        folds.left("another room");
+        assert!(folds.was_read_as_written(ROOM, "m3"));
+        folds.left(ROOM);
+        assert!(!folds.was_read_as_written(ROOM, "m3"));
     }
 }

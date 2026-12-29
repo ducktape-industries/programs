@@ -316,7 +316,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   since. Words of a person that name nobody are not for an agent whose turn another agent gave it since. Where
   older messages are not read yet, `Speakers` tells whether a person wrote among them; if one did, or that is
   not known, no message that names nobody folds. A message with replies stands whole over its thread, as a
-  notice does. A run ends at a row the embedder supplies, at the unread mark and at a new day. Unfolded in
+  notice does. So does one that was read as it was written: it goes into no run until its reader leaves the
+  room, since words do not go from under the eyes that read them. A run ends at it, at a row the embedder
+  supplies, at the unread mark and at a new day. Unfolded in
   place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
   files, quotes and Details stand behind its Show more (`folds.rs`). A shut message ends under a line of
   its words, never through one: between its paragraphs there is a way that is no line, so the first pieces of
