@@ -182,7 +182,7 @@ fn a_case_that_is_only_timed_or_only_proposed_is_nobodys_work_whoever_asks() {
         begins: words(&["paid"]),
         seconds: 60 * 60,
     };
-    let to_be_done = world.proposes(world.terms(answered), None);
+    let to_be_done = world.proposes(world.terms(answered.clone()), None);
     world.order("1", "paid");
     for promise in [timed, proposed, to_be_done] {
         let case = ducklink::path(SHOP, &["order", "1"]);
@@ -192,7 +192,10 @@ fn a_case_that_is_only_timed_or_only_proposed_is_nobodys_work_whoever_asks() {
         assert!(waiting.iter().all(|case| case.task.is_none()), "{promise}");
     }
     assert_eq!(world.waiting(timed).len(), 1);
-    assert!(world.waiting(to_be_done).is_empty());
+    for (measure, promise) in [(sent_within(20), proposed), (answered, to_be_done)] {
+        let is_counted = !world.waiting(promise).is_empty();
+        assert_eq!(is_counted, measure.counts_while_proposed(), "{promise}");
+    }
     world.passes(21);
     assert_eq!(world.kept(timed), [false], "it was never sent");
 }

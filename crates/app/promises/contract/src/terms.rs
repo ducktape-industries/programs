@@ -98,6 +98,13 @@ impl Measure {
         }
     }
 
+    pub fn counts_while_proposed(&self) -> bool {
+        match self {
+            Measure::AsTold { .. } | Measure::InTime { .. } | Measure::Reported { .. } => true,
+            Measure::Done { .. } => false,
+        }
+    }
+
     fn needed_words(&self) -> Vec<(&'static str, &[String])> {
         match self {
             Measure::AsTold { kept, broken, .. } => vec![("kept", kept), ("broken", broken)],

@@ -63,6 +63,10 @@
     "What was counted did not read: {why}.",
     "센 것을 읽을 수 없습니다: {why}."
   ],
+  "counted_once_agreed": [
+    "Counted once an owner agrees",
+    "소유자가 동의하면 세기 시작"
+  ],
   "counted_since": [
     "Counted since {since}",
     "{since}부터 셈"
@@ -136,8 +140,8 @@
     "작업을 여는 중"
   ],
   "joins_the_list": [
-    "It joins the list as a proposal, and is counted from then on.",
-    "목록에 제안으로 올라가고, 그때부터 셉니다."
+    "It joins the list as a proposal until an owner agrees.",
+    "목록에 제안으로 올라가 소유자가 동의하기를 기다립니다."
   ],
   "kept": [
     "Kept",

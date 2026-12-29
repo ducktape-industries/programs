@@ -389,6 +389,19 @@ fn an_owner_agrees_and_ending_is_asked_twice() {
 }
 
 #[test]
+fn a_proposal_whose_cases_are_work_says_that_nothing_is_counted_before_it_is_agreed_to() {
+    let mut answered = proposed(8, "A question is answered within a day");
+    answered.promise.terms.measure = Measure::Done {
+        at: "@acme/shop/question/*".into(),
+        begins: vec!["asked".into()],
+        seconds: 24 * 60 * 60,
+    };
+    let cx = opened(a_world(vec![answered]), "8");
+    says(&cx, say!(counted_once_agreed));
+    assert!(!cx.has_text("Counted since 7:00 AM"));
+}
+
+#[test]
 fn whoever_may_not_agree_reads_whose_it_is() {
     let promises = vec![proposed(8, "A question is answered within a day")];
     let world = World {

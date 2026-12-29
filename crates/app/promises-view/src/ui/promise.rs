@@ -24,10 +24,13 @@ pub(super) fn page(
     let page = match is_proposed {
         true => {
             let since = promise.proposed.time;
-            let since = cx.timed(move |now| words::counted_since(since, now));
+            let counted = match promise.terms.measure.counts_while_proposed() {
+                true => cx.timed(move |now| words::counted_since(since, now)),
+                false => Some(say!(counted_once_agreed).to_owned()),
+            };
             page.children(why.clone().map(|why| div().child(why)))
                 .children(in_place_of(view, promise, look, cx))
-                .child(head("promise-since", since.unwrap_or_default(), look))
+                .child(head("promise-since", counted.unwrap_or_default(), look))
         }
         false => page,
     };
