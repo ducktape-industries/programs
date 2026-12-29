@@ -23,6 +23,7 @@ mod file_limit;
 mod fixtures;
 mod folder;
 mod held;
+mod large_commit;
 mod let_checks_go;
 mod let_go;
 mod lines;

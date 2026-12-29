@@ -87,7 +87,7 @@ description = 'where it lands in the repository, like src/main.rs; for a source 
 type = "string"
 
 [input.files.schema.items.properties.source]
-description = "instead of content: an absolute files path, a file or a directory, read at snapshot"
+description = "instead of content: an absolute files path, a file or a directory, read at snapshot. One commit takes in only so much on a network that limits its runs: more is refused before anything is written, saying how much goes in"
 type = "string"
 
 [input.from]

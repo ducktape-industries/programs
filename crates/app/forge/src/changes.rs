@@ -796,20 +796,18 @@ fn write_made(
     let body = commit.serialize();
     let id = gitcore::oid_of(hash, Kind::Commit, &body).map_err(refusal_of)?;
     let is_new = !stored(ctx, &id)?;
-    let made = merge
-        .objects
-        .into_iter()
-        .chain([(id, Object::new(Kind::Commit, body))]);
-    for (oid, object) in made {
-        if object.body.len() as u64 > bounds.max_object_size {
-            return Err(capacity(format!(
-                "the squash makes an object of {} bytes; forge takes at most {} (Bounds.max_object_size)",
-                object.body.len(),
-                bounds.max_object_size
-            )));
-        }
-        objects.make(oid, object).map_err(refusal_of)?;
+    let mut made = merge.objects;
+    made.insert(id, Object::new(Kind::Commit, body));
+    if let Some(object) =
+        (made.values()).find(|made| made.body.len() as u64 > bounds.max_object_size)
+    {
+        return Err(capacity(format!(
+            "the squash makes an object of {} bytes; forge takes at most {} (Bounds.max_object_size)",
+            object.body.len(),
+            bounds.max_object_size
+        )));
     }
+    objects.make(made).map_err(refusal_of)?;
     let made = id.as_bytes().to_vec();
     let is_made_here = is_new && !made_from.commits.contains(&made);
     if let Some(rebased) = made_from.rebased.as_deref().and_then(oid_from) {

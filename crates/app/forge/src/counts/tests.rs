@@ -42,11 +42,23 @@ fn tag(object: &Object, name: usize) -> Object {
     Object::new(Kind::Tag, tag.serialize())
 }
 
+fn folder_of(files: &[Object]) -> Object {
+    let entries = (files.iter().enumerate()).map(|(n, file)| TreeEntry {
+        mode: Mode::Regular,
+        name: format!("f{n:05}").into_bytes(),
+        id: oid_of(file),
+    });
+    let entries = entries.collect();
+    Object::new(Kind::Tree, Tree { entries }.serialize())
+}
+
+fn identified(objects: &[&Object]) -> impl Iterator<Item = (Oid, Object)> {
+    (objects.iter()).map(|object| (oid_of(object), (*object).clone()))
+}
+
 fn stores(ctx: &ExecCtx, objects: &[&Object]) {
     let mut writer = ObjectWriter::new(ctx, Hash::Sha1);
-    for object in objects {
-        writer.make(oid_of(object), (*object).clone()).unwrap();
-    }
+    writer.make(identified(objects)).unwrap();
     writer.flush(None, false).unwrap();
 }
 
@@ -226,9 +238,7 @@ fn worked(host: &MockHost, act: impl FnOnce()) -> Work {
 
 fn uploads(ctx: &ExecCtx, objects: &[&Object]) {
     let mut writer = ObjectWriter::new(ctx, Hash::Sha1);
-    for object in objects {
-        writer.make(oid_of(object), (*object).clone()).unwrap();
-    }
+    writer.make(identified(objects)).unwrap();
     let upload = Upload {
         by: &Principal::Account(2),
         repo: "kept",
@@ -246,6 +256,20 @@ fn goes_on_run_by_run(host: &MockHost, from: u64) -> usize {
     runs
 }
 
+// Each such question costs a call to the blobs program, for an object nobody holds yet.
+#[test]
+fn an_object_is_asked_after_once_whichever_comes_first_it_or_the_folder_that_names_it() {
+    let files: Vec<Object> = (0..10_u32).map(|n| file(&n.to_le_bytes())).collect();
+    let folder = &folder_of(&files);
+    let folder_first: Vec<&Object> = [folder].into_iter().chain(&files).collect();
+    let folder_last: Vec<&Object> = files.iter().chain([folder]).collect();
+    for made in [folder_first, folder_last] {
+        let host = host();
+        let work = worked(&host, || stores(&at(&host, 1), &made));
+        assert_eq!(work.blob_stats, made.len() as u64, "{work:?}");
+    }
+}
+
 // A folder may name more than any one run could write.
 #[test]
 fn a_folder_of_thousands_is_counted_and_goes_a_run_at_a_time() {
@@ -253,13 +277,7 @@ fn a_folder_of_thousands_is_counted_and_goes_a_run_at_a_time() {
     let host = host();
     let ctx = at(&host, 1);
     let files: Vec<Object> = (0..FILES).map(|n| file(&n.to_le_bytes())).collect();
-    let entries = (files.iter().enumerate()).map(|(n, file)| TreeEntry {
-        mode: Mode::Regular,
-        name: format!("f{n:05}").into_bytes(),
-        id: oid_of(file),
-    });
-    let entries = entries.collect();
-    let folder = Object::new(Kind::Tree, Tree { entries }.serialize());
+    let folder = folder_of(&files);
     uploads(&ctx, &files.iter().collect::<Vec<_>>());
     let work = worked(&host, || uploads(&ctx, &[&folder]));
     assert!(

@@ -687,12 +687,21 @@ impl<'a> ObjectWriter<'a> {
         }
     }
 
-    /// Keeps an object forge made itself, whose names no pack's reader looked up.
-    pub(crate) fn make(&mut self, id: Oid, object: Object) -> gitcore::Result<()> {
-        for named in names_of(&object, self.hash)? {
-            self.has(&named)?;
+    /// Keeps the objects forge made itself, whose names no pack's reader looked up. Asked once all are
+    /// kept, so none is asked for as another's name and then again as it is kept.
+    pub(crate) fn make(
+        &mut self,
+        made: impl IntoIterator<Item = (Oid, Object)>,
+    ) -> gitcore::Result<()> {
+        let mut names = BTreeSet::new();
+        for (id, object) in made {
+            names.extend(names_of(&object, self.hash)?);
+            self.keep(id, object)?;
         }
-        self.keep(id, object)
+        for named in &names {
+            self.has(named)?;
+        }
+        Ok(())
     }
 
     fn holds(&self, id: &Oid) -> gitcore::Result<bool> {

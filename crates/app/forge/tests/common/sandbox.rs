@@ -11,6 +11,42 @@ use program::within::Sealed;
 use program::{Env, Error, MockChain, Origin, Principal, Program, ProgramId, Reply, Roles};
 use program::{ExecCtx, MockHost, QueryCtx};
 use subscriptions_trait::{Announced, Hears, Op as Subscribing};
+use valset_contract::{Limits, QueryPolicy};
+
+pub const VALIDATORS: &str = "valset";
+
+const LIMITS: store::Item<Option<Limits>> = store::Item::new("limits");
+
+/// What fills the validators' role: it says what a run may spend, the default until a test
+/// [sets it](MemorySandbox::limit_runs_to).
+pub struct Validators;
+
+impl Program for Validators {
+    const NAME: &'static str = VALIDATORS;
+    type Op = ();
+    type Query = valset_contract::Query;
+    type Reply = valset_contract::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
+        match asked {
+            valset_contract::Query::Limits => Ok(valset_contract::Reply::Limits {
+                now: LIMITS.get(ctx)?.unwrap_or(Some(Limits::default())),
+                next: None,
+            }),
+            valset_contract::Query::QueryPolicy => {
+                Ok(valset_contract::Reply::QueryPolicy(QueryPolicy::Signed))
+            }
+            _ => Err(Error::new(
+                program::code::UNSUPPORTED,
+                "only what a run may spend and who may ask is asked here",
+            )),
+        }
+    }
+}
 
 pub struct MemorySandbox {
     pub chain: MockChain,
@@ -188,6 +224,7 @@ impl MemorySandbox {
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);
         chain.seat::<Checks>(CHECKS);
+        chain.seat::<Validators>(VALIDATORS);
         chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         for (key, account) in super::HOLDERS {
@@ -231,6 +268,11 @@ impl MemorySandbox {
             .chain
             .seat::<ownership::Ownership>(ownership::PROGRAM);
         sandbox
+    }
+
+    pub fn limit_runs_to(&self, limits: Option<Limits>) {
+        let ctx = self.chain.host(VALIDATORS).exec(MockHost::env(VALIDATORS));
+        LIMITS.put(&ctx, &limits);
     }
 
     pub fn checks_refuse_change(&self, n: u64) {

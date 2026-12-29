@@ -3,6 +3,7 @@ pub mod candidates;
 mod followed;
 mod passed;
 pub mod protocol;
+pub mod spending;
 pub mod tools;
 pub mod voters;
 pub mod web;

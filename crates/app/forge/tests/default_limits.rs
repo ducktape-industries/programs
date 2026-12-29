@@ -1,12 +1,14 @@
 //! What a run is charged for forge's largest questions and pushes on a network with the default
 //! limits: a repository of thousands of commits and hundreds of refs is pushed for the first time,
-//! listed, cloned and compared, held loose and as an earlier build left it; and large files are diffed.
+//! listed, cloned and compared, held loose and as an earlier build left it; large files are diffed; and
+//! one commit brings as many files as it may.
 use crate::common;
 
 use abi::kernel::validators::Limits;
 use common::deltas::{delta_pack, placed};
 use common::*;
 use forge::tables::{COUNTED, LINKS, SPINES};
+use forge::tool::{CommitArgs, FileArg, ToolOp};
 use forge::{Compared, Revision, StoredEntry, Tally};
 use program::Work;
 use runtime::price;
@@ -663,4 +665,38 @@ fn a_repository_held_as_deltas_is_cloned_and_compared_once_an_upgrade_linked_it(
     compared(&sandbox);
     every_commit_gets_its_place(&sandbox, &grown);
     compared(&sandbox);
+}
+
+// What `one_run` admits is judged by what a file and a folder cost: where forge comes to do more for
+// each, the last files it admits no longer fit.
+#[test]
+fn as_many_files_as_one_commit_takes_in_are_stored_within_a_default_run() {
+    const FOLDERS: usize = 800;
+    let sandbox = seated();
+    let files = (0..FOLDERS).map(|n| FileArg {
+        path: format!("d{n:04}/file"),
+        content: Some(n.to_string()),
+        source: None,
+        executable: None,
+        edits: None,
+        copy: None,
+        blob: None,
+    });
+    let commit = Op::Tool(ToolOp::Commit(CommitArgs {
+        repo: REPO.into(),
+        branch: None,
+        from: None,
+        merge: None,
+        files: files.collect(),
+        remove: None,
+        message: "folders".into(),
+        base: None,
+        snapshot: None,
+    }));
+    within_a_default_run(&sandbox, Pieces::Full, || {
+        without_the_chain(&sandbox, commit)
+    });
+    let main = &refs_of(&sandbox, REPO)["refs/heads/main"];
+    let main = Oid::from_hex(Hash::Sha1, main).unwrap();
+    opens_on_its_files(&sandbox, Pieces::ByBytes, (None, main), FOLDERS);
 }

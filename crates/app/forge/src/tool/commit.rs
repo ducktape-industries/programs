@@ -5,18 +5,22 @@ use forge_contract::tool::{CommitArgs, CopyArg, FileArg};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::made_from::ThroughSquashes;
-use crate::objects::ObjectStore;
-use crate::{Bounds, EntryKind, Query, Reply, Repo};
+use crate::objects::{ObjectStore, ObjectWriter};
+use crate::one_run::{self, Brings, File};
+use crate::ops::refusal_of;
+use crate::stages::Upload;
+use crate::state::load_bounds;
+use crate::{Bounds, EntryKind, Principal, Query, Reply, Repo};
 use ::program::{
-    Ctx, Error, ExecCtx, HashKind, all, capacity, code, invalid, not_found, stale, unauthorized,
-    wrong_state,
+    Ctx, Error, ExecCtx, HashKind, QueryCtx, all, capacity, code, invalid, not_found, stale,
+    unauthorized, wrong_state,
 };
-use files_trait::{EntryInfo, Node, Snapshot, Which, listed, read_all, resolved, stat};
+use files_trait::{EntryInfo, Found, Node, Snapshot, Which, listed, read_found, resolved, stat};
 use forge_ci_contract::WORKFLOWS;
 use gitcore::merge::{Base, Clash, Conflict};
 use gitcore::walk::merge_bases;
 use gitcore::wire::pktline::{self, Pkt};
-use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
+use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry};
 use identity_contract::{AccountNumber, CallsAccount as _};
 use serde_json::{Value, json};
 
@@ -357,38 +361,27 @@ fn under(dir: &str, inside: &str) -> String {
     }
 }
 
-async fn put_of(
-    ctx: &Ctx,
+/// A file of files, whose bytes are still to be read.
+struct Unread {
     path: String,
-    entry: EntryInfo,
-    at: Option<Snapshot>,
-) -> Result<Option<Put>, Error> {
-    let (mode, bytes) = match entry.node {
-        Node::File { exec, .. } => {
-            let (_, bytes) = read_all(ctx, &entry.path, at).await?;
-            (file_mode(exec), bytes)
-        }
-        Node::Symlink { target } => (Mode::Symlink, target.into_bytes()),
-        Node::Dir { .. } => return Ok(None),
-    };
-    Ok(Some(Put {
-        path,
-        mode,
-        body: Body::Bytes(bytes),
-    }))
+    mode: Mode,
+    source: String,
+    found: Found,
+    bytes: u64,
 }
 
-async fn sourced(
-    ctx: &Ctx,
-    path: &str,
+fn sourced(
+    ctx: &QueryCtx,
+    path: String,
     source: &str,
     at: Option<Snapshot>,
-) -> Result<Vec<Put>, Error> {
+    gathered: &mut Gathered,
+) -> Result<(), Error> {
     let source = match source.trim_end_matches('/') {
         "" => "/",
         trimmed => trimmed,
     };
-    let Some(entry) = stat(ctx, source, at)? else {
+    let Some((snapshot, entry)) = at.zip(stat(ctx, source, at)?) else {
         let read = at.map_or("files holds nothing yet".to_owned(), |id| {
             format!("at snapshot {}", abi::hex(id.id().digest()))
         });
@@ -397,23 +390,20 @@ async fn sourced(
         )));
     };
     if !matches!(entry.node, Node::Dir { .. }) {
-        let put = put_of(ctx, path.to_owned(), entry, at).await?;
-        return Ok(put.into_iter().collect());
+        gathered.add(path, entry, snapshot);
+        return Ok(());
     }
     let prefix = match source {
         "/" => "/".to_owned(),
         dir => format!("{dir}/"),
     };
-    let mut puts = Vec::new();
     for entry in listed(ctx, Which::Beneath(prefix.clone()), at)? {
         let Some(inside) = entry.path.strip_prefix(&prefix) else {
             return Err(unexpected_reply(files_trait::NAME, "List", &entry.path));
         };
-        let path = under(path, inside);
-        puts.push(put_of(ctx, path, entry, at));
+        gathered.add(under(&path, inside), entry, snapshot);
     }
-    let puts: Result<Vec<_>, Error> = all(puts).await.into_iter().collect();
-    Ok(puts?.into_iter().flatten().collect())
+    Ok(())
 }
 
 struct Edited {
@@ -433,12 +423,85 @@ enum Named {
 
 struct Gathered {
     puts: Vec<Put>,
+    unread: Vec<Unread>,
     edited: Vec<Edited>,
     copied: Vec<Copied>,
 }
 
-async fn gathered(
-    ctx: &Ctx,
+impl Gathered {
+    fn add(&mut self, path: String, entry: EntryInfo, snapshot: Snapshot) {
+        match entry.node {
+            Node::File { file, size, exec } => self.unread.push(Unread {
+                path,
+                mode: file_mode(exec),
+                source: entry.path,
+                found: Found { snapshot, file },
+                bytes: size,
+            }),
+            Node::Symlink { target } => self.puts.push(Put {
+                path,
+                mode: Mode::Symlink,
+                body: Body::Bytes(target.into_bytes()),
+            }),
+            Node::Dir { .. } => {}
+        }
+    }
+
+    fn holds_nothing(&self) -> bool {
+        self.puts.is_empty()
+            && self.unread.is_empty()
+            && self.edited.is_empty()
+            && self.copied.is_empty()
+    }
+
+    // Asked before a byte is read: a run past its fuel only ends, and by then whoever signed the op has their
+    // answer.
+    fn admitted(&self, ctx: &ExecCtx, removed: &[String]) -> Result<(), Error> {
+        let mut files = Vec::new();
+        let mut besides: Vec<&str> = removed.iter().map(String::as_str).collect();
+        for Put { path, body, .. } in &self.puts {
+            match body {
+                Body::Bytes(bytes) => files.push(File {
+                    path,
+                    bytes: bytes.len() as u64,
+                }),
+                Body::Held(_) => besides.push(path),
+            }
+        }
+        files.extend(self.unread.iter().map(|file| File {
+            path: &file.path,
+            bytes: file.bytes,
+        }));
+        besides.extend(self.edited.iter().map(|edited| edited.path.as_str()));
+        besides.extend(self.copied.iter().map(|copied| copied.path.as_str()));
+        let most = load_bounds(ctx)?.max_object_size;
+        if let Some(File { path, bytes }) = files.iter().find(|file| file.bytes > most) {
+            return Err(capacity(format!(
+                "{path} is {bytes} bytes; forge takes files of at most {most} bytes"
+            )));
+        }
+        one_run::admit(ctx, &Brings { files, besides })
+    }
+
+    async fn read(&mut self, ctx: &Ctx) -> Result<(), Error> {
+        let reads = std::mem::take(&mut self.unread)
+            .into_iter()
+            .map(|file| async move {
+                let bytes = read_found(ctx, &file.source, file.found).await?;
+                Ok(Put {
+                    path: file.path,
+                    mode: file.mode,
+                    body: Body::Bytes(bytes),
+                })
+            });
+        let read: Result<Vec<Put>, Error> = all(reads).await.into_iter().collect();
+        self.puts.extend(read?);
+        Ok(())
+    }
+}
+
+fn gathered(
+    ctx: &QueryCtx,
     files: Vec<FileArg>,
     snapshot_arg: &Option<String>,
 ) -> Result<Gathered, Error> {
@@ -449,6 +512,7 @@ async fn gathered(
     };
     let mut gathered = Gathered {
         puts: Vec::new(),
+        unread: Vec::new(),
         edited: Vec::new(),
         copied: Vec::new(),
     };
@@ -489,9 +553,7 @@ async fn gathered(
                 body: Body::Bytes(content.into_bytes()),
             }),
             (None, Some(source), None, None) => {
-                gathered
-                    .puts
-                    .extend(sourced(ctx, &path, &source, at).await?);
+                sourced(ctx, path, &source, at, &mut gathered)?;
             }
             (None, None, Some(copy), None) => gathered.copied.push(Copied {
                 path,
@@ -514,22 +576,6 @@ async fn gathered(
         }
     }
     Ok(gathered)
-}
-
-fn sized(bounds: &Bounds, puts: &[Put]) -> Result<(), Error> {
-    let over = puts.iter().find_map(|put| match &put.body {
-        Body::Bytes(bytes) if bytes.len() as u64 > bounds.max_object_size => {
-            Some((&put.path, bytes.len()))
-        }
-        Body::Bytes(_) | Body::Held(_) => None,
-    });
-    match over {
-        Some((path, len)) => Err(capacity(format!(
-            "{path} is {len} bytes; forge takes files of at most {} bytes",
-            bounds.max_object_size
-        ))),
-        None => Ok(()),
-    }
 }
 
 fn held_blob(ctx: &ExecCtx, hash: Hash, hex: &str) -> Result<Oid, Error> {
@@ -892,14 +938,24 @@ fn reached_from(
     Ok(reached)
 }
 
-fn counted(bounds: &Bounds, objects: usize) -> Result<(), Error> {
-    if objects as u64 > bounds.max_objects {
+fn bounded(bounds: &Bounds, objects: &Objects) -> Result<(), Error> {
+    if objects.len() as u64 > bounds.max_objects {
         return Err(capacity(format!(
-            "the commit makes {objects} git objects (a file or a changed directory is one each); forge takes at most {} in one push: commit fewer files at a time",
+            "the commit makes {} git objects (a file or a changed directory is one each); forge takes at most {} in one push: commit fewer files at a time",
+            objects.len(),
             bounds.max_objects
         )));
     }
-    Ok(())
+    let most = bounds.max_object_size;
+    let too_large = objects.values().find(|made| made.body.len() as u64 > most);
+    match too_large {
+        Some(Object { kind, body }) => Err(capacity(format!(
+            "the commit makes a git {} of {} bytes; forge takes at most {most}",
+            kind.as_str(),
+            body.len()
+        ))),
+        None => Ok(()),
+    }
 }
 
 pub(crate) struct Commit;
@@ -913,21 +969,22 @@ impl Commit {
                 "a commit writes or removes at least one file, or merges another commit",
             ));
         }
-        let Gathered {
-            mut puts,
-            edited,
-            copied,
-        } = gathered(ctx, args.files, &args.snapshot).await?;
-        let sources_change_nothing = args.merge.is_none()
-            && puts.is_empty()
-            && edited.is_empty()
-            && copied.is_empty()
-            && remove.is_empty();
+        let mut gathered = gathered(ctx, args.files, &args.snapshot)?;
+        let sources_change_nothing =
+            args.merge.is_none() && gathered.holds_nothing() && remove.is_empty();
         if sources_change_nothing {
             return Err(invalid(
                 "the sources hold no files and nothing is removed, so the commit changes nothing",
             ));
         }
+        gathered.admitted(ctx, &remove)?;
+        gathered.read(ctx).await?;
+        let Gathered {
+            mut puts,
+            edited,
+            copied,
+            ..
+        } = gathered;
         let there = found(ctx, &args.repo)?;
         let is_new = there.is_none();
         let (repo, bounds) = match there {
@@ -1027,7 +1084,6 @@ impl Commit {
             settled(merged, &puts, &remove)?;
             unmarked(ctx, merged, &puts)?;
         }
-        sized(&bounds, &puts)?;
         let brings_a_workflow = puts.iter().any(|put| {
             let inside = put.path.trim_start_matches('/').strip_prefix(WORKFLOWS);
             inside.is_some_and(|name| name.starts_with('/'))
@@ -1092,19 +1148,24 @@ impl Commit {
             message,
         };
         let commit = kept(&mut objects, hash, Kind::Commit, commit.serialize())?;
-        counted(&bounds, objects.len())?;
+        bounded(&bounds, &objects)?;
 
-        let pack = pack::write(objects.into_values(), hash).map_err(|e| invalid(e.to_string()))?;
-        let pack = ctx.blob_put(HashKind::Sha256, crate::PACK_KIND, pack)?;
+        let mut written = ObjectWriter::new(ctx, hash);
+        written.make(objects).map_err(refusal_of)?;
+        let by = &Principal::Account(ctx.sender_account()?);
+        let upload = Upload {
+            by,
+            repo: &args.repo,
+        };
+        written.flush(Some(&upload), false)?;
         let old = head.unwrap_or_else(|| hash.zero());
         let repo_name = args.repo.clone();
         let push = crate::Op::Push {
             repo: args.repo,
             request: request(old, commit, &branch),
-            pack: Some(pack),
+            pack: None,
         };
         let output = crate::program::ran(ctx, push)?.unwrap_or_default();
-        ctx.blob_release(pack);
         let (commit, parent) = (commit.to_hex(), parent.map(|parent| parent.to_hex()));
         let second = second.map(|second| second.to_hex());
         let mut said = reported(&output, &commit, parent.as_deref(), second.as_deref())?;

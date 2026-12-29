@@ -535,10 +535,14 @@ pub async fn read_all(
     let Some(found) = file_at(ctx, path, Some(at))? else {
         return read_here(ctx, path, Some(at));
     };
-    match read_outside(ctx, path, found).await {
-        Ok(bytes) => Ok((found.snapshot, bytes)),
-        Err(error) => Err(moved(ctx, path, found.file, error)),
-    }
+    let bytes = read_found(ctx, path, found).await?;
+    Ok((found.snapshot, bytes))
+}
+
+/// What a file holds whose place is known already, as a list says it.
+pub async fn read_found(ctx: &Ctx, path: &str, found: Found) -> Result<Vec<u8>, Error> {
+    let read = read_outside(ctx, path, found).await;
+    read.map_err(|error| moved(ctx, path, found.file, error))
 }
 
 // why a file of a snapshot did not read: its bytes may go once its path changes

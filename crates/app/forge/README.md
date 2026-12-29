@@ -47,6 +47,7 @@ What goes wrong most often:
 - `stale` says that somebody moved the branch since you read it. Read what is new, then send the same call with the head it names.
 - Both sides changed the same place. See `## Settle a merge that conflicts`.
 - It was approved and does not merge. See `## See why a change does not merge`.
+- `capacity` says that a commit brings more than this network takes in at once, and the most it does. forge writes a commit whole or not at all, in one run: on a network founded with the default limits it takes one file of 14 MB, or about 1,000 small ones. Commit many files in several commits, a part of them in each. Keep one file past that size in files and write its path there into the repository, or split it. Nothing of a commit refused so was written.
 
 ## Review a change
 
@@ -176,6 +177,8 @@ A person works on a repository with ordinary git over its link, `duck://<network
 2. Only where the person's Ducktape app isn't on this computer, as on a server: `git config --global duck.<network>.node <node-url>`, with the address of a node of this network. Where it is, git reaches every network the app is on through it, while the app is open.
 
 Then `git clone <link>` works, and `git push` sends commits back. Clone and fetch need no key while the network answers anyone. The first `git push`, or the first clone on a network that answers its own accounts alone, makes this computer a key of its own, shows a code and waits: the person types it in the app on a device already on their account, under Add a device…, and approves the key there, and git goes on by itself. The code is for them to type there and nowhere else. Pushes are then that account's.
+
+A push may bring any number of files, since it goes in as many runs as it takes. Each file has to fit one: on a network founded with the default limits one of 15 MB does, and one of 30 MB is refused with the reason `trap`. Keep one that large in files.
 
 Someone who may not push makes a repository of their own with `git duck create <name>`, pushes there, and opens a change in the first one from that commit's id. In the repository, `git duck status` names its network, the node git reaches it through, and the account this computer's key is on.
 
@@ -1233,7 +1236,8 @@ wherever forge runs, and each sends one of:
   reads so, refused where the file reads so nowhere or at several lines;
   `ChangeClose`) and are judged by that op's needs; commit builds its commit in forge (sources read
   from files, span edits, copies, a 3-way merge), creates a missing repository and pushes, needing
-  a write of the repository. A copy whose path and own path are both `""` puts the whole branch back
+  a write of the repository. One that brings more than one run takes in is refused before any of it is
+  read ("Bounds and refusals"). A copy whose path and own path are both `""` puts the whole branch back
   as it was at the commit it names, files made since gone. A branch named as a tag is refused with
   the `Receive` that makes the tag, and so is a commit that changes no file and merges nothing.
   Someone who may not push is refused before anything is built, and told that its owner may sign
@@ -1304,6 +1308,16 @@ past the budget as full ones. Three rules keep forge inside it:
   old head counts as a question's reads do. The numbers are forge's wasm as it was measured. A
   network that votes itself a larger run gets no larger ones from forge: a run of thousands of
   objects holds a block for seconds.
+- A commit made by `Op::Tool` is one run, all of it or nothing, so what it brings is weighed before a
+  byte is read (`src/one_run.rs`): the files' sizes, as files lists them, how many they are
+  (`FILE_COMMITTED`) and the folders it writes anew (`FOLDER_COMMITTED`), at what forge's wasm was
+  measured to spend. After that it is too late: a run that reads files waits past its block, whose
+  receipt says that it began, and a run past its fuel ends with no word of its size. What a run may
+  spend is asked of the program in the validators' role (valset's `Limits`), not taken from `BUDGET`: a
+  constant would refuse on a network of larger limits, or of none, what goes in there. A commit gets
+  three quarters of the fuel, and the memory a run may hold over `TIMES_HELD`. The objects go straight to
+  `ObjectWriter`, so their bytes are hashed and put once, and the ref then moves as a `Push` with no
+  pack moves it.
 
 `Upload`'s `ls-refs` alone is not counted: git takes every ref in one answer, which costs a row a
 ref and two more a tag.
