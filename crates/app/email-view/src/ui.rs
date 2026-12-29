@@ -73,6 +73,7 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         | proof.is_some()
         | view.asking.is_some()
         | (sees_list && view.has_over_the_list());
+    let is_covered = view.menu.is_some() || proof.is_some();
     let screen = div()
         .size_full()
         .flex()
@@ -91,9 +92,9 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         .when(pops, |root| root.on_back(back))
         .child(inboxes::under_the_menu(view, screen, look, cx))
         .children(proof);
-    match view.menu {
-        Some(_) => root,
-        None => shortcuts::hears(root, sees_list, cx),
+    match is_covered {
+        true => root,
+        false => shortcuts::hears(root, sees_list, cx),
     }
 }
 

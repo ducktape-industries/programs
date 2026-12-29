@@ -764,6 +764,14 @@ fn keys_go_through_the_mail_and_put_away_the_one_that_is_open() {
     };
     press(&mut desk, "j");
     assert!(!desk.thread().unread(), "the older one is open");
+    let hears = |desk: &Desk| {
+        let root = desk.cx.node("email").interactivity().unwrap();
+        !root.consumes_keys_at_rest.is_empty()
+    };
+    assert!(hears(&desk));
+    desk.clicks("proof-1");
+    assert!(!hears(&desk), "a card is over the mail");
+    desk.goes_back();
     press(&mut desk, "e");
     assert!(desk.thread().archived);
     assert!(!desk.cx.has_text("Invoice for December"));

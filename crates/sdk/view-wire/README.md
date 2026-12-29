@@ -1162,6 +1162,10 @@ makes the node no place for the keyboard to stop at and needs no `focus_handle`.
 What opens under the pointer by `on_hover` closes by this for whoever has no pointer. A host below
 104 never tells it.
 
+What floats in a node (a deferred draw, an overlay's modal, a sheet) is inside it for both of these
+and for every key: a host draws it over the view, and the keyboard in it is still in the node, whose
+listeners hear the keys it lets go up.
+
 `KeyDown.inside` and `Interactivity.consumes_own_keys` (wire level 49) say
 where the keyboard is. A key goes up the focus path, the focused node first:
 `inside` is false for the focused node's own listeners and true for every
