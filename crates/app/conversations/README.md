@@ -1269,8 +1269,9 @@ reaches a device only from one that has it.
   its founder holds, so where another device of the account is awake, letting that one add the new one
   opens the old messages at once, and a press opens them as the others come by.
 - The rooms it holds the state of it goes on in at once, moving the account's seat (below). In a room
-  it does not hold, any member's next commit seats the account's new key, and its own person's first
-  message starts the room again.
+  it does not hold it does so once a device that was in the earlier generation shared its archive key
+  (below), which opens the key the seat stands on. Until then any member's next commit seats the
+  account's new key, and its own person's first message starts the room again.
 - A client that lost or replaced its keys is such a device under a signing key the account already has:
   its entry names keys it no longer holds, so it publishes the ones it does. A client that runs on by
   itself does that once in a run with nobody pressing, so two clients on one signing key never take
@@ -1325,9 +1326,10 @@ An account leaf in a room stands on one account key, and no post lands in a room
 on another key than the current one. So a device that sets a key also moves every seat.
 
 - A device of the group sets a new key when identity holds none, when a departure retired the last
-  one, and when the one there cannot be opened from this device's chain. Before it replaces a key it
-  can open, it shares that key's secret with the account's devices (`ShareSecret` under
-  `share_name(key)`), so any of them can finish the moves.
+  one, and when the one there cannot be opened from this device's chain. Before it sets one it
+  shares that key's secret with the account's devices (`ShareSecret` under `share_name(key)`), so any
+  of them can finish the moves, a device that started the group again without having read the key that
+  stood among them. A key an earlier build set, the first pass of a device that can open it shares.
 - conversations keeps which rooms each account sits in by its account leaf, and the key each leaf
   stands on (`crates/app/conversations/src/seats.rs`), in the op that changes the leaf. `OldSeats { program,
   after, limit }` answers the asking account's seats that stand on another key than its current one,

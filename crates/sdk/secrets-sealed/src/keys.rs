@@ -20,8 +20,8 @@ pub(crate) fn signed_words(here: &Here, account: AccountNumber, public: &[u8]) -
     [&length, KEY_NAMESPACE, &statement].concat()
 }
 
-/// An MLS key of the account that copies were sealed under, its live one or an earlier one: `keep` shared
-/// each among the account's devices before anybody could seal to it.
+/// An MLS key of the account that copies were sealed under, its live one or an earlier one. Each stands
+/// shared among the account's devices before `keep` says that copies are sealed to it.
 pub(crate) async fn account_key<H: Holder>(
     host: &H::Host,
     held: &Held<H>,
@@ -35,13 +35,11 @@ pub(crate) async fn account_key<H: Holder>(
 }
 
 /// Says which key the account's copies are sealed to from now on, where secrets has another or none.
-/// Its private half is shared by name first. identity keeps the newest key's alone, and a device that
-/// starts the group anew makes one without what opens the key before: by its name that one still opens,
-/// and so do the copies under it.
+/// `devices_sealed::account_key`, which answered it, shared its private half by name: the copies under
+/// it open by that once a device that could not read it set the next.
 pub(crate) async fn keep<H: Holder>(
     host: &H::Host,
     held: &Held<H>,
-    group: (&str, u64),
     account_key: [u8; 32],
 ) -> Result<(), Error> {
     let accounts = vec![held.account];
@@ -56,7 +54,6 @@ pub(crate) async fn keep<H: Holder>(
     let here = here::<H>(host, held).await?;
     let secret = live_secret::<H>(host, held, &here.kept_as, &account_key).await?;
     let key = AccountKey::read(&secret).map_err(refused)?;
-    devices_sealed::share_secret::<Secrets<H>>(host, held, group, &account_key, &secret).await?;
     let public = Opening::of_account_key(key.seed()).sealing_key();
     let signature = key.sign(&signed_words(&here, held.account, &public));
     let op = Op::SetKey {

@@ -685,29 +685,25 @@ pub async fn account_key<P: Groups>(
 ) -> Result<Option<[u8; KEY]>, Error> {
     let kept = P::named(host, held).await?;
     let keys = held.keys(host);
+    let at = (devices, generation);
     let now = device_group(host, &kept, held.account).await?;
     let row = now.and_then(|group| group.account_key);
-    let live = (row.as_ref()).filter(|row| !row.retired);
-    if let Some(row) = live
-        && keys.holds_key(row.mls_signature_key).await?
-    {
-        return Ok(Some(row.mls_signature_key));
+    if let Some(row) = &row {
+        share_key::<P>(host, held, &kept, at, row).await?;
     }
-    let secret = match &row {
-        Some(row) => key_secret::<P>(host, held, &kept, row).await?,
-        None => None,
-    };
-    if let (Some(_), Some(secret)) = (live, &secret) {
-        return hold_account_key(&keys, secret.clone()).await.map(Some);
+    if let Some(row) = row.filter(|row| !row.retired) {
+        if keys.holds_key(row.mls_signature_key).await? {
+            return Ok(Some(row.mls_signature_key));
+        }
+        if let Some(secret) = key_secret::<P>(host, held, &kept, &row).await? {
+            return hold_account_key(&keys, secret).await.map(Some);
+        }
     }
     if !keys.all_vc(devices.to_owned()).await? || !P::shared(&held.local).may_write() {
         return Ok(None);
     }
-    let at = (devices, generation);
-    if let Some((replaced, secret)) = row.as_ref().zip(secret) {
-        share_secret::<P>(host, held, at, &replaced.mls_signature_key, &secret).await?;
-    }
     let (public, secret) = keys.account_key().await?;
+    share_secret::<P>(host, held, at, &public, &secret).await?;
     let (epoch, archive) = sealing_at::<P>(host, held, devices).await?;
     let label = account_key_label(devices, epoch);
     let sealed = seal(&archive, &label, &form::write(&secret))?;
@@ -721,6 +717,29 @@ pub async fn account_key<P: Groups>(
     };
     host.submit(op).await?;
     Ok(Some(public))
+}
+
+/// Leaves the secret of the account's key where the next key does not take its place: a device that
+/// starts the group anew sets one without having read the one that stood, and every seat of the
+/// account stands on that one until a device holding it moves the seat. A key is shared before it is
+/// set, so this finds only those an earlier build set.
+async fn share_key<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    kept: &str,
+    at: (&str, u64),
+    row: &identity_contract::AccountMlsKey,
+) -> Result<(), Error> {
+    let key = &row.mls_signature_key;
+    if share_row::<P>(host, held, kept, key).await?.is_some() {
+        return Ok(());
+    }
+    match key_secret::<P>(host, held, kept, row).await? {
+        Some(secret) if P::shared(&held.local).may_write() => {
+            share_secret::<P>(host, held, at, key, &secret).await
+        }
+        _ => Ok(()),
+    }
 }
 
 pub async fn key_secret<P: Groups>(

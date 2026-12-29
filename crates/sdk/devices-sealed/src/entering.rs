@@ -5,6 +5,7 @@ use mls_keys::{Keys as _, Store as _};
 
 use crate::{
     Groups, Held, KEY, Targets, device_group, device_packages, devices_place, found, keep, offer,
+    share_row,
 };
 
 const PASS: &str = "account/pass";
@@ -67,7 +68,7 @@ pub async fn devices<P: Groups>(
 }
 
 /// What [`devices`] keeps an account's device group by: while it stays as it was read, there is
-/// nothing new to keep.
+/// nothing new to keep, nor anything of the account's this device could open since.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeptBy {
     key: [u8; KEY],
@@ -75,6 +76,8 @@ pub struct KeptBy {
     group: Option<identity_contract::DeviceGroup>,
     before_identity: Option<(u64, u64)>,
     offered: Vec<Vec<u8>>,
+    /// Which of the group's earlier generations another device shared the archive key of.
+    shared: Vec<bool>,
 }
 
 impl KeptBy {
@@ -101,9 +104,17 @@ pub async fn kept_by<P: Groups>(host: &P::Host, held: &Held<P>) -> Result<KeptBy
     let devices = (targets.values().flatten())
         .map(|target| target.device.clone())
         .collect();
+    let earlier = 0..group.as_ref().map_or(0, |group| group.generation);
+    let shared = earlier.map(|generation| {
+        let place = devices_place(&kept, held.account, generation);
+        let kept = &kept;
+        async move { share_row::<P>(host, held, kept, place.as_bytes()).await }
+    });
+    let shared = futures::future::try_join_all(shared).await?;
     Ok(KeptBy {
         key,
         offered: device_packages(host, &kept, devices).await?,
+        shared: shared.iter().map(Option::is_some).collect(),
         targets,
         group,
         before_identity,

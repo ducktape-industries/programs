@@ -203,16 +203,17 @@ Two clients are here, and neither needs the other: `crates/app/secrets-view` and
    SHA-256 of the key, sealed for the account's devices as conversations' guide gives it. Read the blob from any node and
    open it (The bytes, A copy).
 
-**As it runs**, whenever it opens, so that a person has nothing to do for it. The app does step 1 with Secrets closed too,
+**As it runs**, whenever it opens, so that a person has nothing to do for it. The app does 1 and 2 with Secrets closed too,
 where another device of the account is in Secrets already, and shares the keys it holds with that one:
 
 1. Enter the device group, and commit in the account's devices that wait there.
-2. Where `Keys` answers null for its account, or an `account_key` that is not the live one, first share the MLS key's private
-   half with the account's devices: identity's `ShareSecret`, under the SHA-256 of the key. identity's `DeviceGroup` answers
-   the newest key's alone, so without this every copy under a key is lost once a new device, which cannot open that key, sets
-   the next. Then make the sealing key and send `SetKey`. This comes again whenever a device that could open the MLS key left
-   the account.
-3. `{"owed":{"account":15,"page":{"after":null,"limit":50}}}` lists the copies that this account's devices can seal and nobody
+2. Hold the account's live MLS key: open the one identity's `DeviceGroup` answers, or set one where there is none that
+   stands. Before a key is set, share its private half with the account's devices: identity's `ShareSecret`, under the
+   SHA-256 of the key. `DeviceGroup` answers the newest key's alone, so without this every copy under a key is lost once a new
+   device, which cannot open that key, sets the next.
+3. Where `Keys` answers null for its account, or an `account_key` that is not the live one, make the sealing key of the live
+   one and send `SetKey`. This comes again whenever a device that could open the MLS key left the account.
+4. `{"owed":{"account":15,"page":{"after":null,"limit":50}}}` lists the copies that this account's devices can seal and nobody
    has: its own under the key it has now, and those of readers of its secrets who came to keep one. Open the value, seal
    each, and send them: `{"hand":{"owner":15,"name":"github","value":4,"copies":[...]}}`, with `Taken` as above. A client
    that stays open reads `{"owed_at":{"account":15}}`, and reads `owed` again when it moves.

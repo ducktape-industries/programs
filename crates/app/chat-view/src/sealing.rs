@@ -172,12 +172,14 @@ impl Chat {
         }
     }
 
-    fn read_unjoined_seals(&mut self, cx: &mut Context<Self>) {
-        let unjoined: Vec<String> = (self.seals.rooms.iter())
-            .filter(|(_, seal)| seal.borrow().waiting())
+    /// Reads the rooms again that may open now that this account's devices moved on: those this
+    /// device is not in, and the one in view, whose older posts may have been closed to it.
+    fn read_closed_seals(&mut self, cx: &mut Context<Self>) {
+        let closed: Vec<String> = (self.seals.rooms.iter())
+            .filter(|(id, seal)| seal.borrow().waiting() || self.seal_followed(id))
             .map(|(id, _)| id.clone())
             .collect();
-        for id in unjoined {
+        for id in closed {
             self.read_seal(id, cx);
         }
     }
@@ -253,7 +255,7 @@ impl Chat {
             self.take_up_waiting(cx);
         }
         self.enter_opened(cx);
-        self.read_unjoined_seals(cx);
+        self.read_closed_seals(cx);
         cx.notify();
     }
 

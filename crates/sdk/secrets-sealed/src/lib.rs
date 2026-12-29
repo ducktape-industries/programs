@@ -177,34 +177,21 @@ async fn pass<H: Holder>(
     if !devices_sealed::enroll::<Secrets<H>>(host, held, signer, pressed).await? {
         return Ok(false);
     }
-    let Some(account) = account::<H>(host, held, pressed).await? else {
+    let Some(account_key) = account::<H>(host, held, pressed).await? else {
         return Ok(false);
     };
-    keys::keep::<H>(
-        host,
-        held,
-        (&account.devices, account.generation),
-        account.key,
-    )
-    .await?;
+    keys::keep::<H>(host, held, account_key).await?;
     sealing::pay::<H>(host, held).await?;
     Ok(true)
 }
 
-/// The account's group as this device stands in it, and the account's key it holds.
-struct Account {
-    devices: String,
-    generation: u64,
-    key: [u8; devices_sealed::KEY],
-}
-
 /// Brings this device into its account's group and hands the account's others the keys it holds.
-/// None where it holds the account's key not yet.
+/// Answers the account's key, or None where it holds that not yet.
 async fn account<H: Holder>(
     host: &H::Host,
     held: &Held<H>,
     pressed: bool,
-) -> Result<Option<Account>, Error> {
+) -> Result<Option<[u8; devices_sealed::KEY]>, Error> {
     let within = devices_sealed::devices::<Secrets<H>>(host, held, pressed).await;
     devices_sealed::keep_recovery::<Secrets<H>>(host, held).await;
     let stands_in = held.local.shared.standing().filter(|_| within == Ok(true));
@@ -213,11 +200,7 @@ async fn account<H: Holder>(
     };
     let key = devices_sealed::account_key::<Secrets<H>>(host, held, &devices, generation).await?;
     devices_sealed::share_archives::<Secrets<H>>(host, held, &devices, generation).await?;
-    Ok(key.map(|key| Account {
-        devices,
-        generation,
-        key,
-    }))
+    Ok(key)
 }
 
 impl<H: Holder> devices_sealed::Groups for Secrets<H> {

@@ -448,6 +448,10 @@ impl<N: Named> Hand<N> {
         block_on(Sealed::<RoomsOf<N>>::keep_devices(host, &held, host.key)).unwrap()
     }
 
+    fn kept_by(&self) -> devices_sealed::KeptBy {
+        block_on(kept_by::<RoomsOf<N>>(&self.machine, &self.held())).unwrap()
+    }
+
     async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Option<Group>, Standing), Error> {
         let (host, room) = (&self.machine, &self.room);
         let readers = RoomsOf::<N>::readers(host, room).await?;
@@ -1061,6 +1065,36 @@ fn a_device_that_started_the_group_alone_reads_what_came_before_with_chat_closed
     let all = ["hello", "hi", "new phone?"];
     assert_eq!(phone.reads(), all);
     assert_eq!(laptop.reads(), all, "it forgot nothing of its own");
+}
+
+#[test]
+fn a_device_that_started_the_group_alone_goes_on_in_a_room_nobody_writes_in_with_chat_closed_on_the_older_one()
+ {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(phone.press());
+    assert_eq!(phone.reads(), ["later", "later"], "it is not in the room");
+
+    laptop.keep_unseen();
+    phone.open_chat();
+    let kept_by = phone.kept_by();
+    assert!(laptop.keep_unseen());
+    assert_ne!(
+        phone.kept_by(),
+        kept_by,
+        "the phone hears of what is shared"
+    );
+    assert!(phone.open_chat());
+    assert_eq!(phone.reads(), ["hello", "hi"]);
+
+    phone.say("from the phone").unwrap();
+    desk.say("got it").unwrap();
+    assert!(laptop.open_chat());
+    let all = ["hello", "hi", "from the phone", "got it"];
+    for reader in [&phone, &laptop, &desk] {
+        assert_eq!(reader.reads(), all);
+    }
 }
 
 #[test]
