@@ -27,6 +27,7 @@ identity, a program's code goes with its name in programs, and a computer has it
    | a folder or a file | files' `guard_key` with its path. `null` means that nothing guards it and anyone writes it: `guard` it first |
    | a repository and its settings | forge's `access` |
    | a room | chat's guide, `## Who reads a room, and who posts` |
+   | an address of email | email's guide, `## Say who decides about an address` |
    | what you were just refused | the refusal |
    | anything else | its owner's `policies`, then `linked` for each: it lists all that follows that policy, by program and key |
 

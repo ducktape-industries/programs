@@ -43,5 +43,6 @@ conversations = { path = "../../app/conversations" }
 forge = { path = "../../app/forge" }
 harness = { path = "../../app/harness" }
 egress = { path = "../../app/egress" }
+email = { path = "../../app/email" }
 files = { path = "../../app/files" }
 profile = { path = "../../app/profile" }

@@ -21,6 +21,10 @@ pub fn describe(op: &Op) -> Description {
             format!("Say who reads mailbox {mailbox}"),
             vec![field("read by", accounts(readers))],
         ),
+        Op::Close { mailbox } => (
+            format!("Close mailbox {mailbox} and delete its mail for good"),
+            vec![],
+        ),
         Op::SetKey { mailbox, .. } => (format!("Set mailbox {mailbox}'s key"), vec![]),
         Op::Said { .. } => ("Bring what a mail server says".to_owned(), vec![]),
         Op::Send { mailbox, .. } => (format!("Send a letter from mailbox {mailbox}"), vec![]),

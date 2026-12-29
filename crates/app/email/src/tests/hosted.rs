@@ -1,6 +1,6 @@
-//! The chain email runs on here: attribution, scheduler and awaits as they are; conversations, halo,
-//! ownership and egress as far as email asks them; and who each account is and how many of its
-//! devices went.
+//! The chain email runs on here: attribution, scheduler, awaits and ownership as they are;
+//! conversations, halo and egress as far as email asks them; and who each account is and how many of
+//! its devices went.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -15,6 +15,7 @@ use conversations_contract as conversations;
 use conversations_contract::{Group, Leaf};
 use identity_contract::Being;
 use notifications_contract::{Change, Words};
+use ownership::Party;
 use store::Item;
 
 use crate::*;
@@ -26,7 +27,6 @@ pub(super) const TECH: u64 = 21;
 pub(super) const SUPPORT: &str = "support@example.org";
 pub(super) const ENDING: &str = "+orders@example.org";
 pub(super) const CARRIER: [u8; 32] = [9; 32];
-const OWNERS: u64 = 1;
 
 pub(super) const GROUP: Item<Group> = Item::new("group");
 pub(super) const ROWS: Item<Vec<conversations::MlsRow>> = Item::new("rows");
@@ -68,31 +68,6 @@ impl Program for Conversations {
                 Ok(conversations::Reply::MlsSealed(
                     page.take(limit as usize).collect(),
                 ))
-            }
-            other => Err(invalid(format!("email asks no {other:?}"))),
-        }
-    }
-}
-
-struct Ownership;
-
-impl Program for Ownership {
-    const NAME: &'static str = ownership_contract::PROGRAM;
-    type Op = ();
-    type Query = ownership_contract::Query;
-    type Reply = ownership_contract::Reply;
-
-    fn query(
-        _: &QueryCtx,
-        query: ownership_contract::Query,
-    ) -> Result<ownership_contract::Reply, Error> {
-        match query {
-            ownership_contract::Query::Owners => {
-                Ok(ownership_contract::Reply::Owners(Some(OWNERS)))
-            }
-            ownership_contract::Query::InGroup { group, account } => {
-                let owns = group == OWNERS && [ORTHORY, EDDY].contains(&account);
-                Ok(ownership_contract::Reply::InGroup(owns))
             }
             other => Err(invalid(format!("email asks no {other:?}"))),
         }
@@ -243,7 +218,7 @@ impl World {
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         chain.seat::<attribution::Attribution>(attribution::PROGRAM);
         chain.seat::<Conversations>(Conversations::NAME);
-        chain.seat::<Ownership>(Ownership::NAME);
+        chain.seat::<ownership::Ownership>(ownership::PROGRAM);
         chain.seat::<Halo>(Halo::NAME);
         chain.seat::<Egress>(Egress::NAME);
         let email = chain.seat_awaiting::<Email>(PROGRAM);
@@ -271,11 +246,40 @@ impl World {
         let people = Rc::new(People::default());
         chain.answer_identity_with(people.clone());
         chain.init(PROGRAM, &()).unwrap();
-        World {
+        let world = World {
             chain,
             people,
             height: 1,
-        }
+        };
+        world.is_owned_by(&[ORTHORY, EDDY]);
+        world
+    }
+
+    /// The validators' vote names who owns the network.
+    fn is_owned_by(&self, members: &[u64]) {
+        let owners = ownership::Op::CreateGroup {
+            name: "Owners".into(),
+            manager: Party::Account(ORTHORY),
+            members: members.to_vec(),
+        };
+        let group = abi::decode(&self.asks_ownership(ORTHORY, owners).unwrap()).unwrap();
+        let named = ownership::Op::NameOwners { group };
+        let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+        self.chain.submit(vote, ownership::PROGRAM, &named).unwrap();
+    }
+
+    pub(super) fn asks_ownership(&self, by: u64, op: ownership::Op) -> Result<Vec<u8>, Error> {
+        self.chain
+            .submit(Origin::Signed(key(by)), ownership::PROGRAM, &op)
+    }
+
+    /// An address opened before ownership had a record of any.
+    pub(super) fn has_no_record_of(&self, address: &str) {
+        let host = self.chain.host(ownership::PROGRAM);
+        let ctx = host.exec(MockHost::env(ownership::PROGRAM));
+        let its = (PROGRAM.to_owned(), address_key(address));
+        assert!(ownership::RECORDS.get(&ctx, &its).unwrap().is_some());
+        ownership::RECORDS.remove(&ctx, &its);
     }
 
     /// A network whose owners connected example.org and opened support@ for orthory and eddy.
@@ -377,8 +381,22 @@ impl World {
     }
 
     pub(super) fn keys(&self, account: u64, public: u8) -> Result<Vec<u8>, Error> {
+        self.keys_of(1, account, public)
+    }
+
+    pub(super) fn keys_of(
+        &self,
+        mailbox: MailboxId,
+        account: u64,
+        public: u8,
+    ) -> Result<Vec<u8>, Error> {
         let post = self.posts(account);
-        self.send(account, set_key(public, post))
+        let key = Op::SetKey {
+            mailbox,
+            public: vec![public; 1216],
+            post,
+        };
+        self.send(account, key)
     }
 
     pub(super) fn a_device_goes(&self, account: u64) {

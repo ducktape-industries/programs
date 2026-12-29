@@ -28,6 +28,47 @@ Hana wants `support@example.org` read by her and Minjun.
 When people change, `set_readers` names everyone who reads it from now on. Whoever joins reads all that came before.
 After somebody leaves, no mail comes in until one of those who stay has done the same once more, so say so right then.
 
+## Say who decides about an address
+
+Whoever decides about an address says who reads it, and closes it. Once it is open that is every member of the owners
+group. Hana wants `hana@example.org` to be hers alone, so that no other owner lets somebody read along. It is an item of
+ownership's like a guarded folder, and one of those who decide hands it to her there:
+
+```json
+{"transfer": {
+  "program": "ducktape-industries/email",
+  "key": {"utf8": "a/hana@example.org\u0000\u0000"},
+  "to": {"account": 12}
+}}
+```
+
+In the app one of them does it from the address's details: "Hand over…" offers those who read it.
+
+From then on it is hers, whether or not she owns the network, and the owners can't take it back. The address goes by
+the policy she keeps for what is hers (ownership's `defaults`): as everybody's starts out, nobody else can say who
+reads it or close it. If she lets somebody in there, they can too, and the address's details name them.
+Handing it over changes nobody who reads it: `set_readers` first, where the others are to go. Each address is handed
+over by itself, and one that appeared under an ending belongs to whoever decides about the ending.
+
+What this can't promise: the validators' vote can still give any address to somebody else, and whoever holds the domain
+at the mail service can send later mail elsewhere.
+
+## Close an address
+
+`close` takes an address and every mail in it away for everyone who read it, and nothing brings them back. So before you
+ask somebody to sign it, tell them how many threads there are and who else reads them.
+
+```json
+{"close": {"mailbox": 3}}
+```
+
+Mail to it is then refused at the door. Closing an ending closes every address that appeared under it. Closing one that
+appeared empties that inbox alone, and the next mail to it makes it appear again. Opened anew, an address starts with
+nothing, and every owner decides about it.
+
+What carriers signed stays on the chain, and anybody can send it once more. So email keeps for good which mails an
+address had, by ids that say nothing of them, and none comes back, not even once the address is open again.
+
 ## Take mail to many addresses at once
 
 Minjun gives each shop an address of its own, `paper+orders@example.org` to one and `ink+orders@example.org` to the
@@ -48,8 +89,8 @@ mail first, and answer from it as from any other. `Names` answers the same list.
   addresses is refused for the time being and waits at its sender.
 - The mail service has to hand every one of them to the carrier. A rule at Cloudflare takes one address, so there it is
   the domain's catch-all that points at the Worker, which still refuses an address that nobody takes mail to.
-- Whoever knows the ending makes an inbox appear by writing to a new address that has it, and nothing takes it out of
-  the list again. Where that matters, choose an ending that is hard to guess.
+- Whoever knows the ending makes an inbox appear by writing to a new address that has it. `close` takes one out of the
+  list again. Where that is too much work, choose an ending that is hard to guess.
 
 ## Help with a mail
 
@@ -162,7 +203,8 @@ deal of mail fills the network's disks with it.
 
 - `duck://example-0a1b2c3d/@ducktape-industries/email` opens the inbox of the reader's first address. It is what a new
   reader presses once so that mail can come.
-- `…/email/add` is the form an owner opens an address with, `…/email/1/people` who reads address 1.
+- `…/email/add` is the form an owner opens an address with. `…/email/1/people` is the details of address 1: who
+  decides about it and who reads it, and for whoever decides the way to change that, hand it over or close it.
 - `…/email/1/3` is thread 3 of address 1, for a reader who should answer it; `…/email/1/new` a new letter from it;
   `…/email/1/archive` what was put away. An address that appeared under an ending has a number of its own and the same
   links.
@@ -235,9 +277,14 @@ chain. Anything else begins a thread.
 A letter answers whoever wrote the mail, or whoever its `Reply-To` names. A client shows who else a mail went to,
 and leaves them out of the answer until its reader says that they get it too.
 
-`Delete` takes a thread out at once, and `SetReaders` whoever leaves. The mails of a long thread, and the notices
-that stood for somebody who left an address with much unread mail, are cleared a page a run by `CarryOn`, which the
-program books in the network's line of work nobody waits for.
+`Delete` takes a thread out at once, `SetReaders` whoever leaves, and `Close` an address with all it held. What is left
+to clear goes a page a run by `CarryOn`, which the program books in the network's line of work nobody waits for: the
+mails of a long thread, the notices that stood for somebody who left an address with much unread mail, and a closed
+address's threads, tags and the addresses that appeared under it. Two kinds of row stay after a close: `KEPT`, the ids
+of the mails the address had, and `FIRST`, which mailbox they are filed under. A closed address gets another number
+when it is opened or appears again, so its mails are filed under the first it ever had (`closing::known_by`), which holds from the close on,
+however much is still to clear.
+`CarryOn` also goes on with what an upgrade does to older rows (`src/upgrade.rs`).
 
 ## A letter that goes
 

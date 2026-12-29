@@ -4,16 +4,17 @@
 use ::program::{Error, ExecCtx, QueryCtx, not_found, wrong_state};
 use abi::open::Open;
 
-use crate::mailboxes::{next_number, now};
+use crate::closing::{is_closed, nothing};
+use crate::mailboxes::{keep_address, mailbox_at, next_number, now};
 use crate::mails::newest_first;
-use crate::state::{ADDRESSES, NAMED, NAMES, NameRow};
+use crate::state::{NAMED, NAMES, NameRow};
 use crate::{Mail, MailboxId, Name, PageRequest, PageResponse, ending};
 
 /// The mailbox that takes mail to an address: its own, or that of the ending it has.
 pub(crate) fn taker(ctx: &QueryCtx, address: &str) -> Result<Option<MailboxId>, Error> {
-    let own = ADDRESSES.get(ctx, &address.to_owned())?;
+    let own = mailbox_at(ctx, address)?;
     match (own, ending(address)) {
-        (None, Some(ending)) => ADDRESSES.get(ctx, &ending.to_owned()),
+        (None, Some(ending)) => mailbox_at(ctx, ending),
         (own, _) => Ok(own),
     }
 }
@@ -39,14 +40,13 @@ pub(crate) fn has_its_own_readers(ctx: &QueryCtx, mailbox: MailboxId) -> Result<
 
 /// The mailbox of an address whose mail `taker` takes: its own, or a new one under the ending's.
 pub(crate) fn of(ctx: &ExecCtx, address: &str, taker: MailboxId) -> Result<MailboxId, Error> {
-    let address = address.to_owned();
-    if ADDRESSES.has(ctx, &address) {
+    if mailbox_at(ctx, address)?.is_some() {
         return Ok(taker);
     }
     let mailbox = next_number(ctx)?;
-    ADDRESSES.put(ctx, &address, &mailbox);
+    keep_address(ctx, address, mailbox)?;
     let row = NameRow {
-        address,
+        address: address.to_owned(),
         within: taker,
         opened: now(ctx),
         newest: None,
@@ -74,6 +74,9 @@ pub(crate) fn listed(
     ending: MailboxId,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Name>>, Error> {
+    if is_closed(ctx, ending)? {
+        return Ok(nothing(ctx));
+    }
     let named = NAMED.range_of(ctx, &ending, page)?;
     named.try_map(|(_, mailbox)| {
         let row = NAMES.get(ctx, &mailbox)?;

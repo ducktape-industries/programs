@@ -5,6 +5,7 @@
 #[macro_use(say)]
 extern crate view as _;
 
+mod address;
 mod body;
 mod draft;
 mod inbox;
@@ -39,6 +40,7 @@ use view::methods::{
 use view::nobody::Nobody;
 use view::prelude::*;
 
+use address::{Asking, Deciding};
 use draft::Draft;
 use inbox::Inbox;
 use keys::Keeper;
@@ -108,8 +110,11 @@ pub struct Email {
     people: Found,
     #[serde(skip)]
     picking: Option<Picking>,
+    /// What ownership keeps of the address whose details are open.
     #[serde(skip)]
-    taking_off: Option<u64>,
+    deciding: Option<Entity<Deciding>>,
+    #[serde(skip)]
+    asking: Option<Asking>,
     #[serde(skip)]
     copied: design::Answers,
     /// The mail whose "Encryption details" are open.
@@ -372,13 +377,10 @@ impl Email {
         came_from.or_else(|| mine.next())
     }
 
-    /// The address whose people page is open: for one that appeared under an ending the ending's, whose
-    /// readers are its own.
-    fn managed(&self) -> Option<&Mailbox> {
+    /// The address whose details are open.
+    fn detailed(&self) -> Option<&Mailbox> {
         match self.route {
-            Route::People(mailbox) | Route::ManageOne(mailbox) => {
-                self.mailbox(self.mailbox(mailbox)?.home())
-            }
+            Route::People(mailbox) | Route::ManageOne(mailbox) => self.mailbox(mailbox),
             _ => None,
         }
     }
@@ -556,8 +558,9 @@ impl Email {
         self.open_places(cx);
     }
 
-    /// Opens the list and the thread the route is at, and leaves those it is not.
+    /// Opens the details, the list and the thread the route is at, and leaves those it is not.
     fn open_places(&mut self, cx: &mut Context<Self>) {
+        self.open_details(cx);
         let at = self.at().filter(|mailbox| self.reads(mailbox)).cloned();
         let (Some(me), Some(at)) = (self.account(), at) else {
             (self.inbox, self.talk) = (None, None);
@@ -601,7 +604,7 @@ impl Email {
         self.refused = None;
         self.lists_archive &= route.mailbox() == self.route.mailbox();
         if route != self.route {
-            (self.picking, self.taking_off) = (None, None);
+            (self.picking, self.asking) = (None, None);
             self.proof = None;
             self.beside = self.at().map(Mailbox::home);
             let named = self.named.ready().into_iter().flatten().next();
@@ -668,6 +671,9 @@ impl Email {
         if self.proven().is_some() {
             return self.close_proof(cx);
         }
+        if self.asking.is_some() {
+            return self.asks(None, cx);
+        }
         match self.visits.pops(self.depth()) {
             true => self.go(self.under(), cx),
             false => self.visits.back(cx),
@@ -701,6 +707,15 @@ impl Email {
         match self.account() == Some(account) {
             true => say!(you).to_owned(),
             false => self.named(account),
+        }
+    }
+
+    /// An account's name in a list of people, the reader's own said to be theirs.
+    fn named_here(&self, account: u64) -> String {
+        let named = self.named(account);
+        match self.account() == Some(account) {
+            true => words::your_own(&named),
+            false => named,
         }
     }
 
@@ -751,7 +766,7 @@ impl Email {
     fn set_readers(&mut self, mailbox: MailboxId, readers: Vec<u64>, cx: &mut Context<Self>) {
         let op = Op::SetReaders { mailbox, readers };
         let sent = send::pressed(cx.host(), op);
-        self.act(sent, |view, _, _| view.taking_off = None, cx);
+        self.act(sent, |view, _, _| view.asking = None, cx);
     }
 
     fn add_address(&mut self, cx: &mut Context<Self>) {

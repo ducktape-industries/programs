@@ -121,6 +121,10 @@ pub(crate) fn carry_on() -> Op {
     Op::CarryOn
 }
 
+pub(crate) fn close() -> Op {
+    Op::Close { mailbox: 1 }
+}
+
 pub(crate) fn carriers() -> Query {
     Query::Carriers { page: page() }
 }

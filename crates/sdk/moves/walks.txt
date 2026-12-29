@@ -52,6 +52,7 @@ egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go
 egress: services by their endpoint's code let go
+email: addresses told to ownership
 files: files by extension
 files: the head on its lines
 files: names by word

@@ -63,6 +63,10 @@
     "Egress services",
     "Egress 서비스"
   ],
+  "email_addresses": [
+    "Email addresses",
+    "이메일 주소"
+  ],
   "every_language": [
     "Every language",
     "모든 언어"

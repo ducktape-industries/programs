@@ -4,6 +4,7 @@ use ::program::{BlobId, Error, ExecCtx, QueryCtx, Scheme, invalid, not_found};
 use ::program::{unauthorized, wrong_state};
 use abi::open::Open;
 
+use crate::closing::{is_closed, known_by, nothing};
 use crate::later::{self, PAGE};
 use crate::mailboxes::{carrier_of, now, read_by_the_sender, row, takes_mail_under};
 use crate::state::{
@@ -11,7 +12,7 @@ use crate::state::{
     THREADS, ThreadRow,
 };
 use crate::{
-    AccountNumber, BODY, ENVELOPE, LARGEST, Mail, MailId, MailboxId, PART, PageRequest,
+    AccountNumber, BODY, ENVELOPE, ID, LARGEST, Mail, MailId, MailboxId, PART, PageRequest,
     PageResponse, Place, REFERS, SAID, Said, Sealed, Signed, Statement, Tag, Thread, ThreadId, Way,
 };
 use crate::{address, ending, letters, names, notices};
@@ -28,12 +29,23 @@ pub(crate) fn newest_first(mail: MailId) -> u64 {
     u64::MAX - mail
 }
 
-/// A mail by its number: none once its thread was deleted, whose mails are cleared over later runs.
+/// A thread by its number: none once it was deleted or its address closed, whose mails are cleared over
+/// later runs.
+pub(crate) fn standing(ctx: &QueryCtx, thread: ThreadId) -> Result<Option<ThreadRow>, Error> {
+    let Some(row) = THREADS.get(ctx, &thread)? else {
+        return Ok(None);
+    };
+    Ok((!is_closed(ctx, row.mailbox)?).then_some(row))
+}
+
+/// A mail by its number, while its thread stands.
 pub(crate) fn mail(ctx: &QueryCtx, mail: MailId) -> Result<Option<Mail>, Error> {
-    let thread = THREAD_OF.get(ctx, &mail)?;
-    match thread.filter(|thread| THREADS.has(ctx, thread)) {
-        Some(thread) => MAILS.get(ctx, &(thread, mail)),
-        None => Ok(None),
+    let Some(thread) = THREAD_OF.get(ctx, &mail)? else {
+        return Ok(None);
+    };
+    match standing(ctx, thread)?.is_some() {
+        true => MAILS.get(ctx, &(thread, mail)),
+        false => Ok(None),
     }
 }
 
@@ -42,7 +54,7 @@ pub(crate) fn kept(ctx: &QueryCtx, id: MailId) -> Result<Mail, Error> {
 }
 
 pub(crate) fn thread(ctx: &QueryCtx, thread: ThreadId) -> Result<ThreadRow, Error> {
-    (THREADS.get(ctx, &thread)?).ok_or_else(|| not_found(format!("there is no thread {thread}")))
+    standing(ctx, thread)?.ok_or_else(|| not_found(format!("there is no thread {thread}")))
 }
 
 fn listed_at(row: &ThreadRow) -> (MailboxId, u8, u64) {
@@ -112,6 +124,7 @@ fn well_sealed(ctx: &QueryCtx, sealed: &Sealed) -> Result<(), Error> {
 /// Keeps a mail whose id was not kept before.
 pub(crate) fn keep(
     ctx: &ExecCtx,
+    address: &str,
     mailbox: MailboxId,
     thread: Option<ThreadId>,
     way: Way,
@@ -120,7 +133,7 @@ pub(crate) fn keep(
     well_sealed(ctx, &sealed)?;
     let id = NEXT_MAIL.get(ctx)?.unwrap_or(1);
     NEXT_MAIL.put(ctx, &(id + 1));
-    KEPT.put(ctx, &(mailbox, sealed.id), &id);
+    KEPT.put(ctx, &(known_by(ctx, address, mailbox)?, sealed.id), &id);
     let thread = thread.unwrap_or(id);
     for (at, part) in sealed.body.iter().enumerate() {
         let mut line = line(thread, id);
@@ -202,9 +215,19 @@ pub(crate) fn tag(
     Ok(())
 }
 
+/// The mail that a sealed id was kept as at an address, as long ago as any was.
+pub(crate) fn kept_as(
+    ctx: &QueryCtx,
+    address: &str,
+    mailbox: MailboxId,
+    id: [u8; ID],
+) -> Result<Option<MailId>, Error> {
+    KEPT.get(ctx, &(known_by(ctx, address, mailbox)?, id))
+}
+
 /// Whether a mail that came was not kept yet, and is sealed to the key of the mailbox that takes it.
-fn is_new(ctx: &QueryCtx, taker: MailboxId, sealed: &Sealed) -> Result<bool, Error> {
-    if KEPT.has(ctx, &(taker, sealed.id)) {
+fn is_new(ctx: &QueryCtx, address: &str, taker: MailboxId, sealed: &Sealed) -> Result<bool, Error> {
+    if kept_as(ctx, address, taker, sealed.id)?.is_some() {
         return Ok(false);
     }
     takes_mail_under(ctx, &row(ctx, taker)?, sealed.key)?;
@@ -220,21 +243,27 @@ fn taker_of(ctx: &QueryCtx, written: &str) -> Result<MailboxId, Error> {
     names::taker(ctx, written)?.ok_or_else(|| not_found(format!("nobody takes mail to {written}")))
 }
 
-/// The mailbox a `Came` names. One that takes mail to every address with its ending refuses it: the mail is
+/// The address of the mailbox a `Came` names. One that takes mail to every address with its ending refuses it: the mail is
 /// sealed to one of those, `Came` does not say which, and nobody could open it.
-fn named(ctx: &QueryCtx, mailbox: MailboxId) -> Result<MailboxId, Error> {
+fn named(ctx: &QueryCtx, mailbox: MailboxId) -> Result<String, Error> {
     let address = row(ctx, mailbox)?.address;
     match ending(&address) == Some(address.as_str()) {
         true => Err(wrong_state(format!(
             "the carrier of {address} is from before endings and does not say which address a mail came to: put it up again"
         ))),
-        false => Ok(mailbox),
+        false => Ok(address),
     }
 }
 
-fn came(ctx: &ExecCtx, mailbox: MailboxId, sealed: Sealed, place: &Place) -> Result<(), Error> {
+fn came(
+    ctx: &ExecCtx,
+    address: &str,
+    mailbox: MailboxId,
+    sealed: Sealed,
+    place: &Place,
+) -> Result<(), Error> {
     let thread = placed(ctx, mailbox, place)?;
-    let mail = keep(ctx, mailbox, thread, Way::In, sealed)?;
+    let mail = keep(ctx, address, mailbox, thread, Way::In, sealed)?;
     tag(ctx, mailbox, place.own, mail.thread)?;
     notices::told(ctx, mail.thread, notices::Moved::NewMail)
 }
@@ -278,10 +307,10 @@ pub(crate) fn wanted(ctx: &QueryCtx, signed: &Signed) -> Result<bool, Error> {
     match said_by_its_carrier(ctx, signed)? {
         Said::Came {
             mailbox, sealed, ..
-        } => is_new(ctx, named(ctx, mailbox)?, &sealed),
+        } => is_new(ctx, &named(ctx, mailbox)?, mailbox, &sealed),
         Said::CameTo {
             address, sealed, ..
-        } => is_new(ctx, taker_of(ctx, &address)?, &sealed),
+        } => is_new(ctx, &address, taker_of(ctx, &address)?, &sealed),
         Said::Took { mail, attempt } => letters::taken_next(ctx, mail, attempt).map(|_| true),
         Said::Went { mail, attempt, .. } => letters::ends_next(ctx, mail, attempt).map(|_| true),
     }
@@ -293,18 +322,24 @@ pub(crate) fn said(ctx: &ExecCtx, signed: &Signed) -> Result<(), Error> {
             mailbox,
             sealed,
             place,
-        } => match is_new(ctx, named(ctx, mailbox)?, &sealed)? {
-            true => came(ctx, mailbox, sealed, &place),
-            false => Ok(()),
-        },
+        } => {
+            let address = named(ctx, mailbox)?;
+            match is_new(ctx, &address, mailbox, &sealed)? {
+                true => came(ctx, &address, mailbox, sealed, &place),
+                false => Ok(()),
+            }
+        }
         Said::CameTo {
             address,
             sealed,
             place,
         } => {
             let taker = taker_of(ctx, &address)?;
-            match is_new(ctx, taker, &sealed)? {
-                true => came(ctx, names::of(ctx, &address, taker)?, sealed, &place),
+            match is_new(ctx, &address, taker, &sealed)? {
+                true => {
+                    let mailbox = names::of(ctx, &address, taker)?;
+                    came(ctx, &address, mailbox, sealed, &place)
+                }
                 false => Ok(()),
             }
         }
@@ -327,12 +362,17 @@ pub(crate) fn archive(ctx: &ExecCtx, id: ThreadId, archived: bool) -> Result<(),
 pub(crate) fn delete(ctx: &ExecCtx, id: ThreadId) -> Result<(), Error> {
     let row = thread(ctx, id)?;
     read_by_the_sender(ctx, row.mailbox)?;
-    notices::withdrawn(ctx, id, &row)?;
-    LISTED.remove(ctx, &listed_at(&row));
+    take_out(ctx, id, &row)?;
+    later::go_on(ctx)
+}
+
+/// Takes a thread out of its mailbox with the first page of its mails; the others go in later runs.
+pub(crate) fn take_out(ctx: &ExecCtx, id: ThreadId, row: &ThreadRow) -> Result<(), Error> {
+    notices::withdrawn(ctx, id, row)?;
+    LISTED.remove(ctx, &listed_at(row));
     THREADS.remove(ctx, &id);
     DELETED.insert(ctx, &id);
-    clear(ctx, id)?;
-    later::go_on(ctx)
+    clear(ctx, id)
 }
 
 /// Clears a page of a deleted thread's mails, whose sealed bodies go with them.
@@ -387,6 +427,9 @@ pub(crate) fn threads(
     reader: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Thread>>, Error> {
+    if is_closed(ctx, mailbox)? {
+        return Ok(nothing(ctx));
+    }
     let listed = LISTED.range_of(ctx, &(mailbox, shelf(archived)), page)?;
     listed.try_map(|(_, id)| read_by(ctx, id, thread(ctx, id)?, reader))
 }
@@ -396,7 +439,7 @@ pub(crate) fn shown(
     id: ThreadId,
     reader: AccountNumber,
 ) -> Result<Option<Open<Thread>>, Error> {
-    let row = THREADS.get(ctx, &id)?;
+    let row = standing(ctx, id)?;
     row.map(|row| read_by(ctx, id, row, reader)).transpose()
 }
 

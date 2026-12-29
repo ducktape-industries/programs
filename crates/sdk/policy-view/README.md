@@ -9,14 +9,15 @@ caller's one `op.bulk`.
 
 - `KINDS`: every kind of owned item (`chat.channel`, `chat.message`,
   `forge.repo`, `forge.settings`, `forge.change`, `forge.review`,
-  `harness.agent-conversation`, `egress.service`, `files.path`), the program that
+  `harness.agent-conversation`, `egress.service`, `email.address`, `files.path`,
+  `profile.say`), the program that
   keeps it, what a person calls it, and the table and shape of its key there;
   `PROGRAMS`, the programs that keep them, each once; `kind(name)`. A test holds
   `KINDS` to the kinds the programs' owned tables claim (each
   `Map<_, Owned<T>>`'s `kind()`), and another reads a key each program makes for
   every one of them.
 - `called` (inside the crate): what an item under a policy is called. A path, a
-  repository, a change and a service say it in their key ("/shared/rota",
+  repository, a change, a service and an address say it in their key ("/shared/rota",
   "core #12"); a room's name is asked of chat (`Names`), a message's author and
   first line of conversations (`MessageById`), an agent's name of identity, each
   once for a page of items. A room chat has no name for is "A room that is gone"
@@ -102,7 +103,7 @@ caller's one `op.bulk`.
   id where no kind names it), one from a switched policy marked with it. An item is a link to
   where its program shows it (`Called::way`: a path in Files, a repository or a change in Forge, a
   room, a message where it was said, an agent), and does not press where nothing shows it: a
-  service, a room or a message that is gone, a message kept from the reader. A press runs `opened`
+  service, an address, a room or a message that is gone, a message kept from the reader. A press runs `opened`
   first, with which a sheet closes, since the item may open in the view under it; a
   switched policy's page says its items follow the one it was switched to.
   `PolicyPage::is_whole` says when all it opens with is read or refused, and `title()` is the

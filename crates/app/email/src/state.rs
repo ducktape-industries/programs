@@ -1,11 +1,12 @@
-//! Every table email keeps, and the rows only it reads: carriers by domain, mailboxes and who reads
-//! them, the addresses that appeared under an ending, mails under their threads, each mailbox's threads newest first, how far each reader has
+//! Every table email keeps beside the addresses (the contract's `ADDRESSES`), and the rows only it reads: carriers by domain,
+//! mailboxes and who reads them, the addresses that appeared under an ending, mails under their threads, each mailbox's threads newest first, how far each reader has
 //! seen, what was kept once already, the letters on their way, and what later runs still owe.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
 use crate::{
-    AccountNumber, Carrier, ID, Mail, MailId, MailboxId, MailboxKey, Stamp, Tag, ThreadId,
+    ADDRESSES, AccountNumber, Carrier, ID, Mail, MailId, MailboxId, MailboxKey, Stamp, Tag,
+    ThreadId,
 };
 
 /// A mailbox, and with its key the accounts whose devices were given it, each with how many devices
@@ -44,7 +45,6 @@ pub struct ThreadRow {
 pub const CARRIERS: Map<String, Carrier> = Map::new("c/");
 pub const MAILBOXES: Map<MailboxId, MailboxRow> = Map::new("b/");
 pub const NEXT_MAILBOX: Item<MailboxId> = Item::new("next-mailbox");
-pub const ADDRESSES: Map<String, MailboxId> = Map::new("a/");
 /// The addresses that appeared under an ending, numbered with the mailboxes.
 pub const NAMES: Map<MailboxId, NameRow> = Map::new("e/");
 /// An ending's addresses, the one with the newest mail first.
@@ -59,8 +59,11 @@ pub const THREADS: Map<ThreadId, ThreadRow> = Map::new("t/");
 /// A mailbox's threads by `mails::shelf`, the one with the newest mail first.
 pub const LISTED: Map<(MailboxId, u8, u64), ThreadId> = Map::new("l/");
 pub const SEEN: Map<(ThreadId, AccountNumber), MailId> = Map::new("s/");
-/// The mail each sealed id was kept as, a deleted one's too, so none is kept twice.
+/// The mail each sealed id was kept as, by the mailbox its address's mails are known by
+/// (`closing::known_by`): a deleted one's and a closed address's too, so none is kept twice.
 pub const KEPT: Map<(MailboxId, [u8; ID]), MailId> = Map::new("k/");
+/// The first mailbox of each address that was closed once.
+pub const FIRST: Map<String, MailboxId> = Map::new("h/");
 pub const TAGGED: Map<(MailboxId, Tag), ThreadId> = Map::new("g/");
 /// The threads whose notice stands, by the mailbox whose readers are told.
 pub const NOTED: Set<(MailboxId, ThreadId)> = Set::new("n/");
@@ -70,6 +73,8 @@ pub const DELETED: Set<ThreadId> = Set::new("d/");
 /// The mailboxes somebody left whose standing notices are being told over, each with the thread told
 /// last.
 pub const LEFT: Map<MailboxId, ThreadId> = Map::new("f/");
+/// The mailboxes of closed addresses that still hold something to clear.
+pub const CLOSED: Set<MailboxId> = Set::new("x/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CARRIERS.table(),
@@ -86,9 +91,16 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LISTED.table(),
     SEEN.table(),
     KEPT.table(),
+    FIRST.table(),
     TAGGED.table(),
     NOTED.table(),
     ON_THEIR_WAY.table(),
     DELETED.table(),
     LEFT.table(),
+    CLOSED.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
+    moves::TABLES[4],
 ];

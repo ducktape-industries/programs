@@ -1,17 +1,18 @@
 //! What an op leaves to runs of their own, a page a run, in the network's one line of work nobody
-//! waits for: the mails of a long thread somebody deleted, and the notices that stood on an address
+//! waits for: the mails of a long thread somebody deleted, what a closed address held, and the notices that stood on an address
 //! as somebody left it.
 use ::program::{Error, ExecCtx, QueryCtx};
 
-use crate::state::{DELETED, LEFT};
+use crate::state::{CLOSED, DELETED, LEFT};
 use crate::{MailboxId, Op, PageRequest, ThreadId};
-use crate::{mails, notices};
+use crate::{closing, mails, notices};
 
 /// How many mails, or threads, one run goes through.
 pub(crate) const PAGE: u64 = 25;
 
 enum Owed {
     Mails(ThreadId),
+    Closed(MailboxId),
     Notices(MailboxId, ThreadId),
 }
 
@@ -19,6 +20,9 @@ fn owed(ctx: &QueryCtx) -> Result<Option<Owed>, Error> {
     let first = PageRequest::first(1);
     if let Some(thread) = DELETED.range(ctx, &first)?.items.pop() {
         return Ok(Some(Owed::Mails(thread)));
+    }
+    if let Some(mailbox) = CLOSED.range(ctx, &first)?.items.pop() {
+        return Ok(Some(Owed::Closed(mailbox)));
     }
     let left = LEFT.range(ctx, &first)?.items.pop();
     Ok(left.map(|(mailbox, told_to)| Owed::Notices(mailbox, told_to)))
@@ -35,6 +39,7 @@ pub(crate) fn go_on(ctx: &ExecCtx) -> Result<(), Error> {
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     match owed(ctx)? {
         Some(Owed::Mails(thread)) => mails::clear(ctx, thread)?,
+        Some(Owed::Closed(mailbox)) => closing::clear(ctx, mailbox)?,
         Some(Owed::Notices(mailbox, told_to)) => notices::tell_over(ctx, mailbox, told_to)?,
         None => {}
     }

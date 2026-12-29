@@ -5,9 +5,9 @@ use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, invalid, stale, unauthoriz
 use egress_contract::{Delivery, Op as Egress, Request, http};
 
 use crate::mailboxes::{carrier_of, now, read_by_the_sender, row, takes_mail_under};
-use crate::mails::{is_wrapped, keep, kept, mail, tag, thread};
+use crate::mails::{is_wrapped, keep, kept, kept_as, mail, tag, thread};
 use crate::notices;
-use crate::state::{KEPT, MAILS, ON_THEIR_WAY};
+use crate::state::{MAILS, ON_THEIR_WAY};
 use crate::{Mail, MailId, MailboxId, Op, Outcome, Sealed, Standing, ThreadId, Way, letter_path};
 
 struct Out {
@@ -72,7 +72,7 @@ pub(crate) fn send(
     to_carrier: Vec<u8>,
 ) -> Result<(), Error> {
     let (by, mailbox_row) = read_by_the_sender(ctx, mailbox)?;
-    if let Some(sent) = KEPT.get(ctx, &(mailbox, sealed.id))? {
+    if let Some(sent) = kept_as(ctx, &mailbox_row.address, mailbox, sealed.id)? {
         ctx.set_return_data(abi::encode(&sent));
         return Ok(());
     }
@@ -94,7 +94,7 @@ pub(crate) fn send(
         standing: Standing::Waiting,
         to_carrier,
     };
-    let letter = keep(ctx, mailbox, answered, way, sealed)?;
+    let letter = keep(ctx, &mailbox_row.address, mailbox, answered, way, sealed)?;
     ON_THEIR_WAY.insert(ctx, &letter.id);
     ctx.set_return_data(abi::encode(&letter.id));
     wake_next(ctx, letter.id, attempt)?;

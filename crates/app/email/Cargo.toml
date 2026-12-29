@@ -19,6 +19,7 @@ halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 # which group and epoch a sealed message was posted to
 mls-check = { path = "../../lib/mls-check" }
+moves = { path = "../../sdk/moves" }
 notifications-contract = { path = "../attribution/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
@@ -30,4 +31,6 @@ attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
 awaits-contract = { path = "../../system/awaits/contract" }
 ducklink = { workspace = true }
+# who decides about an address, judged as it is on a network
+ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }

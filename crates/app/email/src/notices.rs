@@ -10,7 +10,7 @@ use notifications_contract::{
 
 use crate::later::PAGE;
 use crate::mailboxes::row;
-use crate::mails::seen_by;
+use crate::mails::{seen_by, standing};
 use crate::names::home;
 use crate::state::{LEFT, NOTED, THREADS, ThreadRow};
 use crate::{Mail, MailboxId, Noted, Query, Reply, THREAD, ThreadId};
@@ -104,7 +104,9 @@ pub(crate) fn tell_over(ctx: &ExecCtx, mailbox: MailboxId, told_to: ThreadId) ->
     let page = NOTED.prefix_of(&mailbox).after(after).limit(PAGE);
     let page = NOTED.scan(ctx, page)?;
     for (_, id) in &page {
-        told(ctx, *id, Moved::Same)?;
+        if standing(ctx, *id)?.is_some() {
+            told(ctx, *id, Moved::Same)?;
+        }
     }
     match page.get(PAGE as usize - 1) {
         Some((_, last)) => LEFT.put(ctx, &mailbox, last),
@@ -120,7 +122,7 @@ fn thread_of(ctx: &QueryCtx, change: &Change) -> Result<Option<(ThreadId, Thread
     let Some(id) = named.filter(|_| object.kind() == THREAD) else {
         return Ok(None);
     };
-    Ok(THREADS.get(ctx, &id)?.map(|thread| (id, thread)))
+    Ok(standing(ctx, id)?.map(|thread| (id, thread)))
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {

@@ -11,7 +11,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::route::Route;
-use crate::{Email, people};
+use crate::{Email, address, people};
 
 pub(crate) use list::row_id;
 pub(crate) use parts::{
@@ -60,7 +60,7 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
     let body = body(view, look, cx);
     let back = cx.listener(|view: &mut Email, _: &BackEvent, _, cx| view.step_back(cx));
     let proof = proof::sheet(view, look, cx);
-    let pops = view.visits.pops(view.depth()) | proof.is_some();
+    let pops = view.visits.pops(view.depth()) | proof.is_some() | view.asking.is_some();
     div()
         .id("email")
         .role(Role::Group)
@@ -125,7 +125,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         Route::AddAddress => Some(people::add_pane(view, look, cx)),
         Route::Manage | Route::ManageOne(_) => Some(people::manage_pane(view, look, cx)),
         _ if view.at().is_none() => Some(no_address(view, look, cx)),
-        Route::People(_) => Some(people::pane(view, look, cx)),
+        Route::People(_) => Some(address::pane(view, look, cx)),
         Route::Write(..) => Some(write::pane(view, look, cx)),
         Route::Thread(..) => Some(thread::pane(view, look, cx)),
         Route::First | Route::Inbox(_) | Route::Archive(_) => None,
@@ -179,10 +179,7 @@ fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let reads_one = view.mine().next().is_some();
     let owns = view.owns();
     let (title, hint) = match (reads_one, owns) {
-        (true, _) => (
-            say!(you_cant_open_this_address),
-            say!(people_who_own_this_network_say),
-        ),
+        (true, _) => (say!(you_cant_open_this_address), say!(it_was_closed_or_you)),
         (false, true) => (
             say!(you_have_no_address_yet),
             say!(add_one_like_support_example),
@@ -223,13 +220,10 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
         }
         Route::AddAddress => say!(add_address).to_owned(),
         Route::Manage => say!(manage_addresses).to_owned(),
-        Route::ManageOne(_) if view.managed().is_none() => say!(manage_addresses).to_owned(),
+        Route::ManageOne(_) if view.detailed().is_none() => say!(manage_addresses).to_owned(),
         Route::Archive(_) => say!(archive).to_owned(),
         Route::Write(..) => say!(new_mail).to_owned(),
-        Route::People(_) | Route::ManageOne(_) => {
-            let managed = view.managed();
-            managed.map_or_else(|| say!(email).to_owned(), |it| it.address.clone())
-        }
+        Route::People(_) | Route::ManageOne(_) => say!(address_details).to_owned(),
         Route::Thread(..) => thread::title(view),
     };
     let depth = view.depth();

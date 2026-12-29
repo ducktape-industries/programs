@@ -5,6 +5,7 @@ mod discussed;
 pub mod examples;
 mod letter;
 mod sealed;
+mod state;
 
 pub use ::program::{AccountNumber, BlobId, Principal};
 use abi::open::{Later, Open};
@@ -13,6 +14,7 @@ pub use carrier::*;
 pub use discussed::{MAILBOX, resource};
 pub use letter::{File, Goes, Letter, file_fits, file_weighs, letter_weighs, words_weigh};
 pub use sealed::*;
+pub use state::{ADDRESSES, Address, address_key};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/email";
@@ -163,7 +165,7 @@ impl Thread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Email inside the network: addresses such as support@example.org that several people read and answer together, in the app's Email or at a terminal. Use it to open an address and say who reads it, to connect a domain, and to find out why a mail did not come or whether an answer went out. Every mail is sealed to its readers' devices, so an agent can't read or send one: to help, have a reader copy what matters into your conversation and draft the answer there (## Help with a mail). Only people read an address, never an agent, and it takes the network's owners to open one."
+    "Email inside the network: addresses such as support@example.org that several people read and answer together, in the app's Email or at a terminal. Use it to open an address, say who reads it, hand it to somebody or close it, to connect a domain, and to find out why a mail did not come or whether an answer went out. Every mail is sealed to its readers' devices, so an agent can't read or send one: to help, have a reader copy what matters into your conversation and draft the answer there (## Help with a mail). Only people read an address, never an agent, and it takes the network's owners to open one."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: `service` is the egress service that reaches it, registered first, `signs` and `opens` the two public keys the carrier shows once it is up. From a member of the network's owners group. Again changes the carrier in place, and letters still waiting come back as not sent, for their writer to send again. The guide's ## Connect a domain has the steps before and after.", example = examples::connect)]
@@ -173,7 +175,7 @@ pub enum Op {
         address: String,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, the same way as the first. An address that appeared under an ending goes by the readers of that one, so name its `within`. From a member of the network's owners group.", example = examples::set_readers)]
+    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, the same way as the first. An address that appeared under an ending goes by the readers of that one, so name its `within`. From whoever decides about the address: a member of the network's owners group, until one of them handed it on (## Say who decides about an address).", example = examples::set_readers)]
     SetReaders {
         mailbox: MailboxId,
         readers: Vec<AccountNumber>,
@@ -205,8 +207,10 @@ pub enum Op {
     Wake { mail: MailId, attempt: u32 },
     #[tool_op(ends = at_once, description = "From the program itself as it starts: open the door carriers come to, where halo doesn't list it yet. Anyone may send it.", example = examples::open_lanes)]
     OpenLanes,
-    #[tool_op(ends = at_once, description = "From the program's own runs: clear the next page of what a deleted thread or a reader who left leaves behind. Anyone may send it; nobody has to.", example = examples::carry_on)]
+    #[tool_op(ends = at_once, description = "From the program's own runs: clear the next page of what a deleted thread, a closed address or a reader who left leaves behind. Anyone may send it; nobody has to.", example = examples::carry_on)]
     CarryOn,
+    #[tool_op(ends = at_once, description = "Close an address for good. Its mail and letters are deleted for every reader, and whoever writes to it from then on is told that there is no such address. Nothing brings a mail back, so say that to whoever asks for it before you send this. The address itself can be opened again, empty and with a key of its own. One that appeared under an ending closes alone and appears again with the next mail to it; closing the ending closes all of them. From whoever decides about the address, as with SetReaders.", example = examples::close)]
+    Close { mailbox: MailboxId },
 }
 
 #[derive(
@@ -338,6 +342,7 @@ fn op_query_and_reply_variants_only_append() {
             "Wake",
             "OpenLanes",
             "CarryOn",
+            "Close",
         ]
     );
     assert_eq!(

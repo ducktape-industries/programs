@@ -1,14 +1,15 @@
 //! The program: init registers its hooks with conversations and opens the door's lane, an upgrade
-//! sends the letters it cut off on their way again and books what later runs owe, then one match
-//! over every op and every query.
+//! begins its walks over older rows, sends the letters it cut off on their way again and books what
+//! later runs owe, then one match over every op and every query.
 use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::role::halo::Capability;
 use halo_contract::Class;
 
+use crate::upgrade::MOVES;
 use crate::{BODY, LANE, Op, PROGRAM, Query, Reply};
-use crate::{discussed, later, letters, mailboxes, mails, names, notices};
+use crate::{closing, discussed, later, letters, mailboxes, mails, names, notices};
 
 pub struct Email;
 
@@ -43,6 +44,7 @@ impl Program for Email {
         has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const WALKS: &'static [&'static str] = &moves::names::<{ MOVES.len() }>(MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -53,6 +55,7 @@ impl Program for Email {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, MOVES);
         ctx.blob_unread(BODY);
         discussed::register(ctx);
         open_lanes(ctx)
@@ -60,6 +63,8 @@ impl Program for Email {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
+        moves::upgraded(ctx, MOVES, upgrade.from);
+        moves::carry_on(ctx, MOVES, &Op::CarryOn)?;
         ctx.blob_unread(BODY);
         discussed::register(ctx);
         letters::cut_off(ctx)?;
@@ -128,7 +133,11 @@ impl Awaiting for Email {
             Op::Seen { thread, mail } => mails::seen(&ctx, thread, mail),
             Op::Wake { mail, attempt } => letters::wake(ctx, mail, attempt).await,
             Op::OpenLanes => open_lanes(&ctx),
-            Op::CarryOn => later::carry_on(&ctx),
+            Op::CarryOn => {
+                moves::carry_on(&ctx, MOVES, &Op::CarryOn)?;
+                later::carry_on(&ctx)
+            }
+            Op::Close { mailbox } => closing::close(&ctx, mailbox),
         }
     }
 }

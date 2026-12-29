@@ -311,6 +311,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Name",
       {
         "struct": {
@@ -1142,6 +1182,11 @@
               12,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              13,
+              "Close",
+              "Op__Close"
             ]
           ]
         }
@@ -1171,6 +1216,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Close",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2949,6 +3009,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/email>"
               ]
             ]
           }
@@ -3031,6 +3095,10 @@
                 "u64"
               ],
               [
+                "h/",
+                "u64"
+              ],
+              [
                 "g/",
                 "u64"
               ],
@@ -3048,6 +3116,30 @@
               ],
               [
                 "f/",
+                "u64"
+              ],
+              [
+                "x/",
+                "()"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -3309,6 +3401,21 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/email>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses told to ownership",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

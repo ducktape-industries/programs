@@ -86,6 +86,22 @@ pub(crate) fn take_off_ask(who: &str) -> String {
     say!(take_who_off_this_address, who)
 }
 
+pub(crate) fn your_own(name: &str) -> String {
+    say!(who_you, who = name)
+}
+
+pub(crate) fn hand_over_to(who: &str) -> String {
+    say!(hand_over_to_who, who)
+}
+
+pub(crate) fn will_decide(who: &str) -> String {
+    say!(from_then_on_who_says, who)
+}
+
+pub(crate) fn close_ask(address: &str) -> String {
+    say!(close_address_ask, address)
+}
+
 pub(crate) fn save_named(file: &str) -> String {
     say!(save_file, file)
 }

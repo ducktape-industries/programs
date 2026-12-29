@@ -9,8 +9,8 @@ use view::methods::Session;
 /// What stands in an item's key after its table's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keyed {
-    /// A service's name, which opens nothing
-    Service,
+    /// A name that opens nothing: a service's, an address
+    Name,
     /// A path from files' root
     Path,
     /// A repository's name
@@ -41,7 +41,7 @@ impl Keyed {
     fn said(self, rest: &mut &[u8]) -> Option<Said> {
         let the_change = |repo: &str, change: u64| Some(forge_contract::change_path(repo, change));
         let (words, way) = match self {
-            Keyed::Service => (String::decode_key(rest)?, None),
+            Keyed::Name => (String::decode_key(rest)?, None),
             Keyed::Path => {
                 let path = String::decode_key(rest)?;
                 let way = path.split('/').filter(|part| !part.is_empty());
@@ -103,10 +103,11 @@ const CONVERSATIONS: &str = "ducktape-industries/conversations";
 const FORGE: &str = "ducktape-industries/forge";
 const HARNESS: &str = "ducktape-industries/harness";
 const EGRESS: &str = "ducktape-industries/egress";
+const EMAIL: &str = "ducktape-industries/email";
 const FILES: &str = "ducktape-industries/files";
 const PROFILE: &str = "ducktape-industries/profile";
 
-pub static KINDS: [Kind; 10] = [
+pub static KINDS: [Kind; 11] = [
     of(
         "chat.channel",
         CHAT,
@@ -153,7 +154,13 @@ pub static KINDS: [Kind; 10] = [
         "egress.service",
         EGRESS,
         crate::sentences::egress_services,
-        ("service/", Keyed::Service),
+        ("service/", Keyed::Name),
+    ),
+    of(
+        "email.address",
+        EMAIL,
+        crate::sentences::email_addresses,
+        ("a/", Keyed::Name),
     ),
     of(
         "files.path",
@@ -170,7 +177,16 @@ pub static KINDS: [Kind; 10] = [
 ];
 
 // The programs that keep owned items, each once, in the order `KINDS` names them.
-pub static PROGRAMS: [&str; 7] = [CHAT, CONVERSATIONS, FORGE, HARNESS, EGRESS, FILES, PROFILE];
+pub static PROGRAMS: [&str; 8] = [
+    CHAT,
+    CONVERSATIONS,
+    FORGE,
+    HARNESS,
+    EGRESS,
+    EMAIL,
+    FILES,
+    PROFILE,
+];
 
 pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)

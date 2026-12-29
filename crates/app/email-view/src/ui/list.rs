@@ -26,8 +26,8 @@ pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
     let Some(at) = view.at() else {
         return Vec::new();
     };
-    let people = goes(Route::People(at.home()), cx);
-    let people = icon_button("email-people", "users", say!(people), look, people);
+    let people = goes(Route::People(at.id), cx);
+    let people = icon_button("email-people", "users", say!(address_details), look, people);
     let people = people.into_any_element();
     let write = view.reads(at).then(|| {
         let write = goes(Route::Write(at.id, None), cx);
@@ -179,15 +179,20 @@ fn not_yours(at: &Mailbox, look: &Look, cx: Cx) -> AnyElement {
     let people = goes(Route::People(at.id), cx);
     let people = design::button(
         "email-not-yours",
-        say!(people),
+        say!(address_details),
         &look.ladder,
         &look.theme,
         people,
     );
     let title = words::not_yours(&at.address);
-    super::empty("email-unread", title, say!(you_can_say_who_reads), look)
-        .child(people.kind(design::Kind::Outline))
-        .into_any_element()
+    super::empty(
+        "email-unread",
+        title,
+        say!(its_details_say_who_decides),
+        look,
+    )
+    .child(people.kind(design::Kind::Outline))
+    .into_any_element()
 }
 
 pub(super) fn not_yours_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {

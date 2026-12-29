@@ -6,17 +6,22 @@ use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, st
 use ::program::{unauthorized, unexpected_reply, wrong_state};
 use abi::open::{Later, Open};
 use identity_contract::{Query as Identity, Reply as Known};
-use ownership_contract::{Party, acts_for, network_owners};
+use ownership_contract::{
+    Adopted, GroupId, Party, Rule, acts_for, adopt, network_owners, recorded_owner,
+};
+use store::Kind as _;
 
+use crate::closing::{is_closed, known_by, stays_known};
 use crate::discussed::{carried, follow};
+use crate::later::{self, PAGE};
 use crate::state::{
-    ADDRESSES, CARRIERS, LEFT, MAILBOXES, MailboxRow, NAMES, NEXT_MAIL, NEXT_MAILBOX, READING,
+    CARRIERS, CLOSED, LEFT, MAILBOXES, MailboxRow, NAMES, NEXT_MAIL, NEXT_MAILBOX, READING,
 };
 use crate::{
-    AccountNumber, Carrier, Mailbox, MailboxId, MailboxKey, PageRequest, PageResponse, Stamp,
-    Taking, address, domain,
+    ADDRESSES, AccountNumber, Address, Carrier, Mailbox, MailboxId, MailboxKey, PageRequest,
+    PageResponse, Stamp, Taking, address, address_key, domain,
 };
-use crate::{later, names, notices};
+use crate::{names, notices};
 
 pub(crate) const X_WING_KEY: usize = 1216;
 
@@ -28,18 +33,94 @@ pub(crate) fn now(ctx: &QueryCtx) -> Stamp {
     }
 }
 
-fn by_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
+/// The network's owners group, once the sender is one of it.
+fn by_an_owner(ctx: &ExecCtx) -> Result<GroupId, Error> {
     let account = ctx.sender_account()?;
-    let owns = match network_owners(ctx)? {
-        Some(owners) => acts_for(ctx, &Party::Group(owners), account)?,
-        None => false,
-    };
-    match owns {
-        true => Ok(()),
-        false => Err(unauthorized(
-            "a member of the network's owners group connects a domain, opens an address and says who reads it: ask one of them (ownership's Owners) to sign this, through approvals",
-        )),
+    if let Some(owners) = network_owners(ctx)?
+        && acts_for(ctx, &Party::Group(owners), account)?
+    {
+        return Ok(owners);
     }
+    Err(unauthorized(
+        "a member of the network's owners group connects a domain, opens an address and says who reads it: ask one of them (ownership's Owners) to sign this, through approvals",
+    ))
+}
+
+/// Writes an address's row with no claim, which would make it the account's whose frame this is. The
+/// mailbox it had before, closed and not cleared yet, is what its earlier mails are known by.
+pub(crate) fn keep_address(ctx: &ExecCtx, address: &str, mailbox: MailboxId) -> Result<(), Error> {
+    if known_by(ctx, address, mailbox)? != mailbox {
+        stays_known(ctx, address, mailbox)?;
+    }
+    ctx.set(address_key(address), abi::encode(&mailbox));
+    Ok(())
+}
+
+/// What ownership is told of an address as it opens: it is every owner's of the network, till one hands
+/// it on.
+fn theirs(address: &str, owners: GroupId) -> Adopted {
+    Adopted {
+        key: address_key(address),
+        owner: Party::Group(owners),
+        kind: Some(Address::KIND.to_owned()),
+        rule: Rule::OwnerOnly,
+    }
+}
+
+/// Tells ownership of a page of the addresses opened before it was told of any: a walk over older rows.
+pub(crate) fn tell_ownership_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(owners) = network_owners(ctx)? else {
+        return Ok(None);
+    };
+    let page = PageRequest {
+        after,
+        limit: Some(PAGE),
+    };
+    let page = MAILBOXES.range(ctx, &page)?;
+    let opened = page.items.iter();
+    let opened = opened.map(|(_, row)| theirs(&row.address, owners));
+    adopt(ctx, opened.collect())?;
+    Ok(page.next)
+}
+
+/// Refused while ownership has no record of an address: it judges no write of such a row, so anybody's
+/// would do.
+fn is_judged(ctx: &QueryCtx, address: &str) -> Result<(), Error> {
+    match recorded_owner(ctx, address_key(address))? {
+        Some(_) => Ok(()),
+        None => Err(wrong_state(format!(
+            "ownership has not been told of {address} yet, so nobody decides about it: that is done within a few blocks of an upgrade, and where it isn't, CarryOn goes on with it or says what refuses it"
+        ))),
+    }
+}
+
+/// Refused unless the sender decides about an address: its row is written again, and ownership judges
+/// that write.
+pub(crate) fn decided_by_the_sender(
+    ctx: &ExecCtx,
+    address: &str,
+    mailbox: MailboxId,
+) -> Result<(), Error> {
+    is_judged(ctx, address)?;
+    keep_address(ctx, address, mailbox)
+}
+
+/// Takes an address's row out, which ownership judges too.
+pub(crate) fn given_up(ctx: &ExecCtx, address: String) -> Result<(), Error> {
+    is_judged(ctx, &address)?;
+    ADDRESSES.remove(ctx, &address);
+    Ok(())
+}
+
+/// The mailbox an address has, unless it was closed and only waits to be cleared.
+pub(crate) fn mailbox_at(ctx: &QueryCtx, address: &str) -> Result<Option<MailboxId>, Error> {
+    let Some(mailbox) = ADDRESSES.get(ctx, &address.to_owned())? else {
+        return Ok(None);
+    };
+    Ok((!is_closed(ctx, mailbox)?).then_some(mailbox))
 }
 
 /// A mailbox by its number: one that appeared under an ending has the readers and the key of that one.
@@ -47,6 +128,9 @@ fn found(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Option<MailboxRow>, Error
     let Some(name) = NAMES.get(ctx, &mailbox)? else {
         return MAILBOXES.get(ctx, &mailbox);
     };
+    if CLOSED.has(ctx, &mailbox) {
+        return Ok(None);
+    }
     let within = MAILBOXES.get(ctx, &name.within)?;
     Ok(within.map(|within| MailboxRow {
         address: name.address,
@@ -134,14 +218,14 @@ fn begins_to_read(ctx: &ExecCtx, mailbox: MailboxId, reader: AccountNumber) -> R
 }
 
 pub(crate) fn open(ctx: &ExecCtx, written: &str, readers: Vec<AccountNumber>) -> Result<(), Error> {
-    by_an_owner(ctx)?;
+    let owners = by_an_owner(ctx)?;
     let address = address(written).ok_or_else(|| {
         invalid(format!(
             "{written:?} is no address: write it as in support@example.org"
         ))
     })?;
     carrier_of(ctx, &address)?;
-    if let Some(there) = ADDRESSES.get(ctx, &address)? {
+    if let Some(there) = mailbox_at(ctx, &address)? {
         return Err(already_exists(match names::within(ctx, there)? {
             Some(ending) => format!(
                 "{address} appeared under mailbox {ending} with its first mail: whoever reads that one reads it"
@@ -151,7 +235,8 @@ pub(crate) fn open(ctx: &ExecCtx, written: &str, readers: Vec<AccountNumber>) ->
     }
     let readers = people(ctx, readers)?;
     let mailbox = next_number(ctx)?;
-    ADDRESSES.put(ctx, &address, &mailbox);
+    keep_address(ctx, &address, mailbox)?;
+    adopt(ctx, vec![theirs(&address, owners)])?;
     let row = MailboxRow {
         address,
         readers,
@@ -172,9 +257,9 @@ pub(crate) fn set_readers(
     mailbox: MailboxId,
     readers: Vec<AccountNumber>,
 ) -> Result<(), Error> {
-    by_an_owner(ctx)?;
-    names::has_its_own_readers(ctx, mailbox)?;
     let mut row = row(ctx, mailbox)?;
+    names::has_its_own_readers(ctx, mailbox)?;
+    decided_by_the_sender(ctx, &row.address, mailbox)?;
     let readers = people(ctx, readers)?;
     let (stay, left): (Vec<_>, Vec<_>) =
         (row.readers.iter().copied()).partition(|reader| readers.contains(reader));
@@ -307,7 +392,7 @@ pub(crate) fn at(ctx: &QueryCtx, written: &str) -> Result<Option<Open<Mailbox>>,
     let Some(address) = address(written) else {
         return Ok(None);
     };
-    match ADDRESSES.get(ctx, &address)? {
+    match mailbox_at(ctx, &address)? {
         Some(mailbox) => shown(ctx, mailbox),
         None => Ok(None),
     }

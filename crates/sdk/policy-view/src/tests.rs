@@ -28,12 +28,13 @@ fn a_policy_is_kept_under_one_name_whichever_language_its_maker_reads() {
 
 #[test]
 fn the_kinds_are_the_ones_the_programs_claim() {
-    let claimed: [(&str, &[&str]); 7] = [
+    let claimed: [(&str, &[&str]); 8] = [
         (chat::PROGRAM, &chat::OWNED),
         (conversations::PROGRAM, &conversations::OWNED),
         (forge::PROGRAM, &forge::OWNED),
         (harness::PROGRAM, &harness::OWNED),
         (egress::PROGRAM, &egress::OWNED),
+        (email::PROGRAM, &email::OWNED),
         (files::PROGRAM, &files::OWNED),
         (profile::PROGRAM, &profile::OWNED),
     ];
@@ -304,6 +305,7 @@ fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
     let change = forge::owned_change_key("core", 12);
     let review = forge::tables::REVIEWS.key(&("core".to_owned(), 12_u64, 3_u64));
     let service = egress::state::SERVICES.key(&"mail".to_owned());
+    let address = email::address_key("ops@example.org");
     let folder = files::guard_key("/shared/rota");
     let words = profile::SAY_KEY.as_bytes().to_vec();
     let kept = [
@@ -318,6 +320,7 @@ fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
         ((forge::PROGRAM, review), "core #12, review 3"),
         ((harness::PROGRAM, harness::owned_key(7)), "Maya"),
         ((egress::PROGRAM, service), "mail"),
+        ((email::PROGRAM, address), "ops@example.org"),
         ((files::PROGRAM, folder), "/shared/rota"),
         ((profile::PROGRAM, words), "Every language"),
     ];

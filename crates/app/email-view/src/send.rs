@@ -1,22 +1,27 @@
 //! What the view sends: an op and the words of its refusal, and a letter sealed on this device
 //! (email-sealed) and the words of why it was not.
-use email_contract::{Letter, Mail, MailId, Mailbox, Op, PROGRAM, ThreadId};
+use email_contract::{Contract, Letter, Mail, MailId, Mailbox, Op, ThreadId};
 use email_sealed::{Opens, Unsealed};
 use view::Ended;
-use view::methods::{Submit, refusal};
+use view::methods::{Interface, Submit, refusal};
 use view::prelude::*;
 
 use crate::member::InApp;
 use crate::words;
 
-async fn ended(host: &Host, op: Op) -> Ended {
-    let answer = host.ask::<Submit<email_contract::Contract>>(op).await;
-    host.ended(PROGRAM, answer).await
+async fn ended<P: Interface>(host: &Host, op: P::Op) -> Ended {
+    let answer = host.ask::<Submit<P>>(op).await;
+    host.ended(P::NAME, answer).await
 }
 
 /// An op the reader pressed for: what it returned, or the words of why it did not go.
 pub(crate) async fn pressed(host: Host, op: Op) -> Result<Vec<u8>, String> {
-    let ended = ended(&host, op).await;
+    pressed_to::<Contract>(host, op).await
+}
+
+/// One of another program's.
+pub(crate) async fn pressed_to<P: Interface>(host: Host, op: P::Op) -> Result<Vec<u8>, String> {
+    let ended = ended::<P>(&host, op).await;
     let said = design::ended(&ended);
     match ended {
         Ended::Applied(output) => Ok(output),
@@ -26,7 +31,7 @@ pub(crate) async fn pressed(host: Host, op: Op) -> Result<Vec<u8>, String> {
 
 /// An op the view sends by itself, felt by nobody.
 pub(crate) async fn unasked(host: &Host, op: Op) -> Result<(), Error> {
-    match ended(&host.unfelt(), op).await {
+    match ended::<Contract>(&host.unfelt(), op).await {
         Ended::Applied(_) => Ok(()),
         Ended::Refused(refused) | Ended::Unsent(refused) => Err(refused),
         Ended::Lost => Err(Error::new("wrong_state", say!(network_did_not_take_it))),
@@ -81,7 +86,7 @@ pub(crate) async fn letter(host: Host, leaving: Leaving, in_doubt: Option<Op>) -
             }
         }
     };
-    let ended = ended(&host, op.clone()).await;
+    let ended = ended::<Contract>(&host, op.clone()).await;
     let said = design::ended(&ended).unwrap_or_default();
     match ended {
         Ended::Applied(output) => match abi::decode::<MailId>(&output) {

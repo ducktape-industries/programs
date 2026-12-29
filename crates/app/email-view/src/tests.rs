@@ -426,6 +426,124 @@ fn a_link_to_an_address_somebody_else_reads_says_so_and_leads_to_ones_own() {
     desk.sees(ADDRESS);
 }
 
+/// Picks an account in the list a control opens: the list comes up where the control was drawn.
+fn picks(desk: &mut Desk, control: &str, account: u64) {
+    desk.clicks(control);
+    desk.cx
+        .simulate_bounds("email-picker-anchor", (0., 0.), (400., 32.));
+    desk.cx.run_until_parked();
+    desk.clicks(&format!("{control}-{account}"));
+}
+
+fn owner_of(desk: &Desk, address: &str) -> Option<ownership::Party> {
+    let asked = ownership::Query::Record {
+        program: PROGRAM.to_owned(),
+        key: email_contract::address_key(address),
+    };
+    match desk.net.query(ownership::PROGRAM, &asked).unwrap() {
+        ownership::Reply::Record(record) => record.map(|record| record.owner),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn whoever_decides_hands_an_address_to_one_who_reads_it_and_changes_it_no_more() {
+    let mut desk = Desk::with_an_address();
+    let (me, ida) = (desk.net.me(), desk.net.person("Ida"));
+    let (mailbox, readers) = (1, vec![me, ida]);
+    let op = Op::SetReaders { mailbox, readers };
+    desk.net.submit(me, PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    desk.goes("1/people");
+    desk.sees("Owners (group)");
+    desk.clicks("email-hand-over");
+    picks(&mut desk, "email-new-owner", me);
+    desk.sees(
+        "From then on you say who reads this address, and can hand it on or close it. Nobody else \
+         who decides now can take it back, but a vote of the network's validators can.",
+    );
+    desk.goes_back();
+    assert!(
+        desk.cx.find("email-hand-over-yes").is_none(),
+        "back leaves the ask, not the page"
+    );
+    desk.clicks("email-hand-over");
+    picks(&mut desk, "email-new-owner", ida);
+    desk.clicks("email-hand-over-yes");
+    let idas = Some(ownership::Party::Account(ida));
+    assert_eq!(owner_of(&desk, ADDRESS), idas);
+    let hers = ["email-hand-over", "email-add-someone", "email-close"];
+    for control in hers.map(str::to_owned).into_iter().chain([
+        format!("email-reader-{me}-off"),
+        format!("email-reader-{ida}-off"),
+    ]) {
+        assert!(desk.cx.find(&control).is_none(), "{control} is hers alone");
+    }
+}
+
+#[test]
+fn one_alone_who_decides_reads_on_and_is_told_how_to_hand_the_address_over() {
+    let mut desk = Desk::with_an_address();
+    desk.goes("1/people");
+    desk.clicks("email-hand-over");
+    let me = desk.net.me();
+    picks(&mut desk, "email-new-owner", me);
+    desk.clicks("email-hand-over-yes");
+    assert!(desk.cx.find("email-hand-over").is_none());
+    desk.sees("To hand it over, add its new owner as a reader first.");
+    let ida = desk.net.person("Ida");
+    let (mailbox, readers) = (1, vec![me, ida]);
+    let op = Op::SetReaders { mailbox, readers };
+    desk.net.submit(me, PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    let off = |account| format!("email-reader-{account}-off");
+    assert!(desk.cx.find(&off(me)).is_none(), "who decides reads on");
+    desk.clicks(&off(ida));
+    desk.clicks("email-take-off");
+    assert_eq!(desk.mailbox().readers, [me]);
+}
+
+#[test]
+fn whoever_its_policy_lets_decide_too_is_named_beside_the_one_who_does() {
+    let mut desk = Desk::with_an_address();
+    let ida = desk.net.person("Ida");
+    let too = "Can say who reads this mail and close the address too.";
+    desk.goes("1/people");
+    assert!(!desk.cx.has_text(too));
+    let me = desk.net.me();
+    desk.clicks("email-hand-over");
+    picks(&mut desk, "email-new-owner", me);
+    desk.clicks("email-hand-over-yes");
+    let op = ownership::Op::AmendItem {
+        program: PROGRAM.to_owned(),
+        key: email_contract::address_key(ADDRESS),
+        add: vec![ownership::Party::Account(ida)],
+        remove: Vec::new(),
+        name: "Ida too".to_owned(),
+        like: None,
+    };
+    desk.net.submit(me, ownership::PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    desk.sees("Ida");
+    desk.sees(too);
+}
+
+#[test]
+fn an_address_is_closed_once_whoever_decides_said_so_twice() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.goes("1/people");
+    desk.clicks("email-close");
+    desk.sees("Close support@example.org?");
+    desk.goes_back();
+    assert!(desk.cx.find("email-close-yes").is_none());
+    assert_eq!(desk.mailbox().readers, [desk.net.me()]);
+    desk.clicks("email-close");
+    desk.clicks("email-close-yes");
+    let gone = desk.ask(Query::Mailbox { mailbox: 1 });
+    assert!(matches!(gone, Reply::Mailbox(None)), "{gone:?}");
+    desk.sees("You have no address yet");
+}
+
 #[test]
 fn an_owner_who_reads_no_address_is_told_so_and_led_to_the_ones_there_are() {
     let mut desk = Desk::open();
@@ -528,6 +646,15 @@ fn a_link_leads_to_an_address_under_an_ending_and_the_people_who_read_it_are_the
     desk.sees(MINAS);
     desk.goes("2/people");
     desk.sees(ENDING);
+    assert!(
+        desk.cx.find("email-add-someone").is_none(),
+        "its readers are the ending's"
+    );
+    desk.clicks("email-close");
+    desk.clicks("email-close-yes");
+    let gone = desk.ask(Query::Mailbox { mailbox: 2 });
+    assert!(matches!(gone, Reply::Mailbox(None)), "{gone:?}");
+    assert_eq!(desk.mailbox().address, ENDING);
     desk.goes("9");
     desk.sees("You can't open this address");
 }

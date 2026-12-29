@@ -32,8 +32,10 @@ mail = { path = "../../lib/mail" }
 # a mail's words, drawn with the web addresses in them as links
 markdown = { path = "../../sdk/markdown" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
-# whether the reader is one of the network's owners, who open mailboxes and say who reads them
+# whether the reader is one of the network's owners, who open mailboxes, and who decides about one
 ownership-contract = { path = "../../system/ownership/contract" }
+# who decides about an address, in the words of the policies
+policy-view = { path = "../../sdk/policy-view" }
 # the document a mail and a letter are
 prose = { path = "../../lib/prose" }
 # what "Encryption details" shows of a mail

@@ -19,9 +19,13 @@
     "Add a picture",
     "사진 넣기"
   ],
-  "add_someone": [
-    "Add someone",
-    "사람 추가"
+  "add_reader": [
+    "Add a reader",
+    "읽을 사람 추가"
+  ],
+  "add_whoever_should_have_it": [
+    "To hand it over, add its new owner as a reader first.",
+    "넘기려면 새 관리자를 먼저 읽는 사람으로 추가하세요."
   ],
   "adding": [
     "Adding",
@@ -30,6 +34,10 @@
   "address": [
     "Address",
     "주소"
+  ],
+  "address_details": [
+    "Address details",
+    "주소 정보"
   ],
   "address_isnt_yours_to_read": [
     "{address} isn't yours to read",
@@ -47,6 +55,10 @@
     "Answer {who}",
     "{who}에게 답장"
   ],
+  "anyone_on_this_network": [
+    "Anyone on this network",
+    "이 네트워크의 누구나"
+  ],
   "archive": [
     "Archive",
     "보관함"
@@ -59,6 +71,10 @@
     "Attach files",
     "파일 첨부"
   ],
+  "can_say_who_reads_too": [
+    "Can say who reads this mail and close the address too.",
+    "이 메일을 읽을 사람을 정하고 주소를 닫는 일을 함께 할 수 있습니다."
+  ],
   "cancel": [
     "Cancel",
     "취소"
@@ -70,6 +86,22 @@
   "changing_lock": [
     "Changing the lock",
     "잠금을 바꾸는 중"
+  ],
+  "close_address": [
+    "Close address…",
+    "주소 닫기…"
+  ],
+  "close_address_ask": [
+    "Close {address}?",
+    "{address} 주소를 닫을까요?"
+  ],
+  "close_and_delete_all_mail": [
+    "Close and delete all mail",
+    "주소 닫고 메일 모두 삭제"
+  ],
+  "closing_deletes_its_mail_for": [
+    "Closing it deletes its mail for everyone.",
+    "주소를 닫으면 메일이 모두에게서 지워집니다."
   ],
   "computer_that_carried_it_stopped": [
     "The computer that carried it stopped before it answered. Sent again, {who} may get it twice.",
@@ -108,16 +140,48 @@
     "{ending} 같은 주소는 그것으로 끝나는 모든 주소의 메일을 받고, 주소마다 받은편지함을 따로 만듭니다."
   ],
   "every_address_of_this_network": [
-    "Every address on this network. Open one to say who reads it.",
-    "이 네트워크의 모든 주소입니다. 하나를 열면 누가 읽을지 정할 수 있습니다."
+    "Every address on this network. Open one to see who decides and who reads.",
+    "이 네트워크의 모든 주소입니다. 열면 관리자와 읽는 사람이 보입니다."
+  ],
+  "everyone_loses_all_mail_and_it": [
+    "Everyone loses all the mail at this address, and no more comes in. This can't be undone.",
+    "이 주소의 메일이 모두에게서 영구히 지워지고, 새 메일도 들어오지 않습니다. 되돌릴 수 없습니다."
+  ],
+  "everyone_loses_all_mail_at_every": [
+    "Everyone loses all the mail at every address that ends in it, and no more comes in. This can't be undone.",
+    "이것으로 끝나는 모든 주소의 메일이 모두에게서 영구히 지워지고, 새 메일도 들어오지 않습니다. 되돌릴 수 없습니다."
+  ],
+  "everyone_loses_all_mail_until": [
+    "Everyone loses all the mail at this address, and this can't be undone. New mail to it opens it again, empty.",
+    "이 주소의 메일이 모두에게서 영구히 지워지며, 되돌릴 수 없습니다. 새 메일이 오면 주소는 빈 채로 다시 열립니다."
   ],
   "format": [
     "Format",
     "서식"
   ],
+  "from_then_on_who_says": [
+    "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but a vote of the network's validators can.",
+    "이 주소는 {who}에게 넘어갑니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 새 소유자가 합니다. 넘긴 뒤에 직접 되돌릴 수는 없고, 네트워크의 검증인 투표로만 되돌릴 수 있습니다."
+  ],
+  "from_then_on_you_say": [
+    "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but a vote of the network's validators can.",
+    "이 주소는 내 것이 됩니다. 읽을 사람을 정하고 주소를 넘기거나 닫는 일은 그때부터 내가 합니다. 지금 함께 정하는 사람들은 되돌릴 수 없고, 네트워크의 검증인 투표로만 되돌릴 수 있습니다."
+  ],
   "goes_out_from_address": [
     "Goes out from {address}",
     "{address}에서 보냅니다"
+  ],
+  "hand_over": [
+    "Hand over",
+    "관리 넘기기"
+  ],
+  "hand_over_opens": [
+    "Hand over…",
+    "관리 넘기기…"
+  ],
+  "hand_over_to_who": [
+    "Hand over to {who}",
+    "{who}에게 넘기기"
   ],
   "has_files": [
     "has files",
@@ -131,6 +195,10 @@
     "Inbox",
     "받은 메일"
   ],
+  "it_came_with_its_first": [
+    "It opened with its first mail. Its owner and its readers are those of this ending:",
+    "첫 메일이 오면서 열린 주소입니다. 관리자와 읽는 사람은 다음 주소와 같습니다."
+  ],
   "it_could_not_be_sealed": [
     "It could not be sealed, so nothing left this device.",
     "봉인하지 못해서 이 기기에서 아무것도 나가지 않았습니다."
@@ -138,6 +206,14 @@
   "it_opens_here_with_everything": [
     "It opens here, with everything that was answered.",
     "주고받은 답장과 함께 여기에 열립니다."
+  ],
+  "it_was_closed_or_you": [
+    "It was closed, or you aren't one of its readers.",
+    "닫힌 주소이거나 내가 읽는 주소가 아닙니다."
+  ],
+  "its_details_say_who_decides": [
+    "Its details say who decides about it and who reads it.",
+    "누가 관리하고 누가 읽는지는 주소 정보에 있습니다."
   ],
   "its_reader": [
     "its reader",
@@ -207,6 +283,10 @@
     "New mail is waiting outside",
     "새 메일이 바깥에서 기다리고 있습니다"
   ],
+  "new_owner": [
+    "New owner",
+    "새 관리자"
+  ],
   "no_answer_came_back": [
     "no answer came back",
     "답이 돌아오지 않았습니다"
@@ -255,21 +335,17 @@
     "Outside this network it travels as ordinary mail, which the mail servers on its way can read.",
     "이 네트워크 밖에서는 보통 메일로 오가므로, 거쳐 가는 메일 서버는 읽을 수 있습니다."
   ],
-  "people": [
-    "People",
-    "사람"
-  ],
   "people_who_own_this_network": [
     "The people who own this network add an address and say who reads it.",
     "주소를 추가하고 누가 읽을지 정하는 것은 이 네트워크의 소유자들입니다."
   ],
-  "people_who_own_this_network_say": [
-    "The people who own this network say who reads it.",
-    "누가 읽을지는 이 네트워크의 소유자들이 정합니다."
-  ],
   "pick_mail": [
     "Pick a mail",
     "메일을 고르세요"
+  ],
+  "pick_one_who_reads_it": [
+    "Pick one of its readers",
+    "읽는 사람 중에서 고르기"
   ],
   "pictures_would_tell_sender_you": [
     "{count, plural, one {1 picture was left out. Opening it would tell the sender you read this.} other {# pictures were left out. Opening them would tell the sender you read this.}}",
@@ -302,6 +378,10 @@
   "say_whom_it_goes_to": [
     "Say whom it goes to.",
     "받는 사람을 적으세요."
+  ],
+  "says_who_reads_this_mail": [
+    "Says who reads this mail, and can hand the address over or close it.",
+    "메일을 읽을 사람을 정하고, 주소를 넘기거나 닫을 수 있습니다."
   ],
   "sealed_mail": [
     "Sealed mail",
@@ -483,13 +563,25 @@
     "{who} as {address}",
     "{who}({address})"
   ],
-  "who_reads_and_answers": [
-    "Who reads and answers",
-    "읽고 답하는 사람"
+  "who_decides": [
+    "Who decides",
+    "관리자"
+  ],
+  "who_decides_did_not_read": [
+    "Who decides did not read",
+    "관리자를 읽을 수 없습니다"
+  ],
+  "who_reads_mail": [
+    "Who reads mail",
+    "메일을 읽는 사람"
   ],
   "who_wrote": [
     "{who} wrote",
     "{who, particle, 이/가} 씀"
+  ],
+  "who_you": [
+    "{who} (you)",
+    "{who} (나)"
   ],
   "whole_thread_goes_for_everyone": [
     "The whole thread goes, for everyone who reads this address, and can't be brought back.",
@@ -506,10 +598,6 @@
   "you": [
     "You",
     "나"
-  ],
-  "you_can_say_who_reads": [
-    "You can say who reads it, and add yourself, on its people page.",
-    "누가 읽을지는 이 주소의 사람 화면에서 정하고, 거기서 나도 추가할 수 있습니다."
   ],
   "you_cant_open_this_address": [
     "You can't open this address",
