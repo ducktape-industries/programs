@@ -5,6 +5,8 @@
 # so it is no merge-line status, one run goes at a time and the newest push that waited goes next (`supersede`), and it
 # has no `awaited`: every check somebody waits for takes a free place first, and a run answers for all that landed since
 # the one before it. A program that no longer builds for wasm is told before that by its own deploy, which builds it.
+# It asks for a label of its own, `whole-build`, since it takes over four hours of processor time: a network rules the
+# label on a machine that ends that within the hour beside other builds.
 name = "reproducible"
 
 [on]
@@ -13,7 +15,7 @@ supersede = "waiting"
 
 [[jobs]]
 id = "reproducible"
-runs-on = ["after-landing"]
+runs-on = ["whole-build"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'

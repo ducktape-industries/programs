@@ -282,9 +282,11 @@ A new check goes in one of them. One that takes seconds is a script `tools/check
 for a tool's own test: `lint` runs each the tree holds beside clippy, and names none, since forge reads the workflow as the
 change and main merge and a branch opened earlier lacks a new script. It is no job of its own: a job asks for a place, and a check of seconds that asks for one waits behind builds of
 twenty minutes. One that builds what another job builds already is a step of that job. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
-build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`,
-`reproducible` and `guide`, asks for `["after-landing"]` in its place: no merge waits for it, while every change in line
-waits for the `merge` machines below, so it goes to the others. Its file says `awaited` only where somebody waits on what
+build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`
+and `guide`, asks for `["after-landing"]` in its place: no merge waits for it, while every change in line
+waits for the `merge` machines below, so it goes to the others. `reproducible` alone asks for `["whole-build"]`: it builds
+everything twice, over four hours of processor time, which not every one of those machines ends within the hour beside other
+builds. Its file says `awaited` only where somebody waits on what
 it makes, as a release: without that it takes a place no such run wants, by night on a full day. `lint` keeps `["check"]` on a push too: it is
 the job a change's heads run, and the build that run keeps is the one the next heads start from. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
@@ -294,7 +296,8 @@ build is such a job only where landings do break what it alone would show. Every
 where one run answers for all that landed since the last, and its red is told in the landed change's
 conversation. A network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that
-carry no `merge`; a job whose label no slot carries waits in compute's queue. The two stay apart because a machine
+carry no `merge`, and `whole-build` on those of them whose machine has the processors to end over four hours of
+processor time within the hour beside its other runs; a job whose label no slot carries waits in compute's queue. The two stay apart because a machine
 gives each run on it an equal share of its processor: long builds beside a merge test leave it a fraction of the
 machine, however fast that is, and every change tested behind it waits with it. The merge line runs a job only while the repository requires
 that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge-ci), so whoever merges
