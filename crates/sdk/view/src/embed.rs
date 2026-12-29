@@ -107,6 +107,9 @@ impl Embed {
         self
     }
 
+    /// The frame is as tall as what it shows, up to the `max_h` its style says: without one the host
+    /// lets it be as tall as the window, whatever room there is where it stands, and what is past that
+    /// room, such as the field at a conversation's foot, is out of sight. One that says none panics.
     pub fn fits(mut self) -> Self {
         self.fits = true;
         self
@@ -131,6 +134,11 @@ impl Element for Embed {
     }
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        let says_its_most = self.style.max_size.height.is_some();
+        assert!(
+            says_its_most | self.flows | !self.fits,
+            "an embed that fits says how tall it may be at most, with max_h"
+        );
         let style = lowering.style(&self.style);
         let on_ask = self
             .on_ask
@@ -366,6 +374,12 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div().child(crate::embed("frame", LINK).fits().w_full().max_h(px(440.)))
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "says how tall it may be at most")]
+    fn a_fitting_embed_that_says_no_most_is_refused() {
+        crate::testing::lower(|_: &mut Context<Fitting>| crate::embed("frame", LINK).fits());
     }
 
     #[test]

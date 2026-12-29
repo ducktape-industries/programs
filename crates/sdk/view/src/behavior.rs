@@ -237,7 +237,9 @@ pub struct ModalOverlay {
 /// technology announces it. An open modal has a name: an empty `label`
 /// panics, where the host would draw the modal as no dialog at all.
 ///
-/// `base` sits under `id` in one [`wire::Node::Overlay`] whether or not a modal is open. The host
+/// `base` sits under `id` whether or not a modal is open: in one [`wire::Node::Overlay`] with it, or,
+/// where it is fitted ([`ModalOverlay::fit_base`]), in one box, over which the modal comes in an
+/// overlay named `<id>-modal`. The host
 /// keeps a list's scroll and a field's state by the ids above it, so a modal opening must not move
 /// the base to a new path; and a node that changes its kind is sent again with all it holds, so a
 /// modal coming and going costs what the modal holds and never what the base does. With no modal
@@ -267,11 +269,50 @@ pub fn modal_overlay(
 }
 
 impl ModalOverlay {
-    /// With no modal, `base` is as tall as what it holds. The host lays out every overlay at its
-    /// parent's height, so it is a container until a modal opens, and is sent again as one does.
+    /// `base` is as tall as what it holds, up to the most its parent has room for, whether or not a
+    /// modal is open.
     pub fn fit_base(mut self, fit: bool) -> Self {
         self.fit_base = fit;
         self
+    }
+
+    /// The base in a box no modal changes, and out of its flow the modal in an overlay of its own, with
+    /// nothing under it there. The host lays an overlay out at its parent's height, and a parent that is
+    /// as tall as what it holds has none: a base in that overlay would take all the height it could.
+    fn over_a_fitted_base(self) -> crate::Stateful<crate::Div> {
+        let Self {
+            id,
+            base,
+            modal,
+            label,
+            style,
+            backdrop,
+            on_dismiss,
+            ..
+        } = self;
+        let over = modal.map(|modal| {
+            let over = ModalOverlay {
+                id: ElementId::Name(format!("{id}-modal").into()),
+                base: div().into_any_element(),
+                fit_base: false,
+                modal: Some(modal),
+                label,
+                style,
+                backdrop,
+                on_dismiss,
+            };
+            div().absolute().inset_0().child(over)
+        });
+        div()
+            .id(id)
+            .relative()
+            .w_full()
+            .flex_initial()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(base)
+            .children(over)
     }
 
     pub fn backdrop(mut self, color: impl Into<Hsla>) -> Self {
@@ -297,12 +338,10 @@ impl Element for ModalOverlay {
     }
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
-        let is_open = self.modal.is_some();
-        if self.fit_base & !is_open {
-            let base = div().id(self.id).w_full().flex_initial().min_h_0();
-            let base = base.flex().flex_col().child(self.base);
-            return Element::lower(Box::new(base), lowering);
+        if self.fit_base {
+            return Element::lower(Box::new(self.over_a_fitted_base()), lowering);
         }
+        let is_open = self.modal.is_some();
         let style = match is_open {
             true => self.style.bg(self.backdrop),
             false => StyleRefinement::default().size_full(),

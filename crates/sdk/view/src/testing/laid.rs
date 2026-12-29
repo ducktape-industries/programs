@@ -107,6 +107,43 @@ impl Laid {
         pictures.map(|picture| self.place_of(*picture)).collect()
     }
 
+    /// An overlay as the host lays it out: its base in the flow of a box as tall as its parent, and what
+    /// is over that out of it.
+    fn put_overlay(&mut self, node: &Node, styles: &Styles, wraps: bool) -> NodeId {
+        let mut holds: Vec<NodeId> = (node.children().iter())
+            .map(|child| self.put(child, styles, wraps))
+            .collect();
+        let over = holds.split_off(holds.len().min(1));
+        if !over.is_empty() {
+            let edge = LengthPercentageAuto::length(0.);
+            let layer = Style {
+                display: taffy::Display::Flex,
+                position: taffy::Position::Absolute,
+                inset: Rect {
+                    left: edge,
+                    right: edge,
+                    top: edge,
+                    bottom: edge,
+                },
+                ..node
+                    .style()
+                    .map(|id| boxed(&styles[id]))
+                    .unwrap_or_default()
+            };
+            holds.push(self.boxes.new_with_children(layer, &over).unwrap());
+        }
+        let whole = Dimension::percent(1.);
+        let overlay = Style {
+            display: taffy::Display::Block,
+            size: Size {
+                width: whole,
+                height: whole,
+            },
+            ..Default::default()
+        };
+        self.boxes.new_with_children(overlay, &holds).unwrap()
+    }
+
     fn put(&mut self, node: &Node, styles: &Styles, wraps: bool) -> NodeId {
         let said = node.style().map(|id| &styles[id]);
         let wraps = match said.and_then(|style| style.text.white_space) {
@@ -122,6 +159,7 @@ impl Laid {
                 self.said.push((text, says.to_owned()));
                 text
             }
+            None if matches!(node, Node::Overlay { .. }) => self.put_overlay(node, styles, wraps),
             None => {
                 let within: &[Node] = match node {
                     Node::Image { .. } => &[],

@@ -6,7 +6,7 @@ use super::linked::{Works, says};
 use super::titles::hints;
 use super::*;
 use conversations::frame::{Given, Ground};
-use view::methods::LinkPlace;
+use view::methods::{FrameLayout, LinkPlace};
 use view::testing::laid::{Place, laid};
 use view::wire::gpui::AlignItems;
 
@@ -123,6 +123,40 @@ fn the_words_stand_over_the_field_on_any_ground() {
             let [row, words] = places(&cx, touch, [FIELDS_ROW, IN_THE_ROOM]);
             assert!(words.bottom <= row.top, "{touch}");
         }
+    }
+}
+
+/// More is said here than its frame has room for, so the words give way to the field under them.
+#[test]
+fn a_menu_that_opens_over_it_leaves_its_words_and_its_field_where_they_stood() {
+    for touch in [true, false] {
+        let mut cx = floating(touch, STANDS, &at_work());
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given: conversations::frame::encode(&over_a_screen(STANDS)),
+            layout: FrameLayout::Fit,
+            ..Framing::default()
+        });
+        cx.simulate_resize(436., 780.);
+        cx.run_until_parked();
+        let stand = |cx: &TestAppContext| {
+            let laid = laid(cx.root(), cx.styles(), 436.);
+            [IN_THE_ROOM, FIELDS_ROW].map(|key| laid.place(key).expect("it is drawn"))
+        };
+        let [_, field] = stand(&cx);
+        let room = field.bottom - 8.;
+        cx.simulate_resize(436., room);
+        cx.run_until_parked();
+        let before = stand(&cx);
+        assert!(before[1].bottom <= room, "{touch} {before:?}");
+        let (row, over) = ("chat-message-m2-row", ["lifted", "menu"]);
+        let over = format!("chat-{}-overlay-modal", over[usize::from(!touch)]);
+        match touch {
+            true => cx.simulate_aux_click(row),
+            false => super::again::opens_the_menu(&mut cx, row, touch),
+        }
+        cx.run_until_parked();
+        assert!(cx.find(&over).is_some(), "{touch}");
+        assert_eq!(stand(&cx), before, "{touch}");
     }
 }
 

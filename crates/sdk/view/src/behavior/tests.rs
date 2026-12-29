@@ -206,18 +206,19 @@ fn a_modal_opening_leaves_its_base_where_it_was() {
         }
         node.children().iter().find_map(list_path)
     }
-    let lower = |open: bool| {
+    let lower = |fits: bool, open: bool| {
         let mut app = crate::App::for_driver();
         let mut window = app.window();
         let base = div()
             .id("base")
             .child(crate::uniform_list("rows", 1, |_, _, _| vec![div()]));
         let overlay = modal_overlay("overlay", "Dialog", base, open.then(div))
+            .fit_base(fits)
             .p(px(24.))
             .backdrop(gpui::hsla(0., 0., 0., 0.5));
         crate::Lowering::new(&mut window, &mut app).lower(overlay)
     };
-    let (closed, open) = (lower(false), lower(true));
+    let closed = lower(false, false);
     let wire::Node::Overlay {
         label: None,
         on_dismiss: None,
@@ -229,12 +230,42 @@ fn a_modal_opening_leaves_its_base_where_it_was() {
     };
     assert_eq!(children.len(), 1, "closed: no modal");
     let path = list_path(&closed).expect("the base's list");
-    assert_eq!(list_path(&open), Some(path));
+    for (fits, open) in [(false, true), (true, false), (true, true)] {
+        let laid = lower(fits, open);
+        assert_eq!(list_path(&laid).as_ref(), Some(&path), "{fits} {open}");
+    }
+}
+
+/// What fits its frame shrinks its rows to keep what stands under them in it, and a menu that opens
+/// over it changes nothing of that.
+#[test]
+fn a_fitted_base_stands_as_it_did_whatever_opens_over_it() {
+    let stands = |open: bool| {
+        let (tree, styles, _) = crate::testing::lower(|_: &mut Context<Asks>| {
+            let rows = div()
+                .id("rows")
+                .flex_initial()
+                .min_h_0()
+                .child(div().h(px(600.)));
+            let field = div().id("field").flex_none().h(px(40.));
+            let base = div().id("holds").w_full().flex_initial().min_h_0();
+            let base = base.flex().flex_col().child(rows).child(field);
+            let over = modal_overlay("menu", "Menu", base, open.then(div)).fit_base(true);
+            let frame = div().w_full().flex().flex_col();
+            frame.max_h(px(200.)).child(over)
+        });
+        let laid = crate::testing::laid::laid(&tree, &styles, 300.);
+        ["rows", "field"].map(|part| laid.place(part).expect("it is drawn"))
+    };
+    let [rows, field] = stands(false);
+    assert_eq!((rows.height(), field.bottom), (160., 200.));
+    assert_eq!(stands(true), [rows, field]);
 }
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct Asks {
     lines: usize,
+    fits: bool,
     open: bool,
 }
 
@@ -246,31 +277,33 @@ impl Render for Asks {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let lines = (0..self.lines).map(|line| format!("line {line}"));
         let modal = self.open.then(|| div().child("Sure?"));
-        modal_overlay("asks", "Sure?", div().children(lines), modal)
+        modal_overlay("asks", "Sure?", div().children(lines), modal).fit_base(self.fits)
     }
 }
 
 #[test]
 fn a_modal_that_opens_and_closes_sends_itself_and_none_of_its_base() {
-    let [short, long] = [10, 1_000].map(|lines| {
-        let mut cx = TestAppContext::new();
-        let view = cx.open::<Asks>();
-        let mut draws = |open| -> Vec<(usize, usize)> {
-            cx.update(&view, |view, _, cx| {
-                (view.lines, view.open) = (lines, open);
-                cx.notify();
-            });
-            cx.run_until_parked();
-            let ticks = cx.reports().iter();
-            ticks.map(|tick| (tick.patches, tick.bytes)).collect()
-        };
-        draws(false);
-        [true, false].map(draws)
-    });
-    assert_eq!(
-        short, long,
-        "patches and bytes, as it opens and as it closes"
-    );
+    for fits in [false, true] {
+        let [short, long] = [10, 1_000].map(|lines| {
+            let mut cx = TestAppContext::new();
+            let view = cx.open::<Asks>();
+            let mut draws = |open| -> Vec<(usize, usize)> {
+                cx.update(&view, |view, _, cx| {
+                    (view.lines, view.fits, view.open) = (lines, fits, open);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let ticks = cx.reports().iter();
+                ticks.map(|tick| (tick.patches, tick.bytes)).collect()
+            };
+            draws(false);
+            [true, false].map(draws)
+        });
+        assert_eq!(
+            short, long,
+            "patches and bytes, as it opens and as it closes, fitted {fits}"
+        );
+    }
 }
 
 #[test]

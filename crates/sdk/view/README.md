@@ -332,7 +332,7 @@ field that holds the keyboard over what its tree draws in place (app
 under that field. A `deferred`, an `anchored`, a `modal_overlay`'s modal or a
 sheet anywhere in the tree keeps that field in its place, under them.
 
-A `modal_overlay` is one node whether its modal is open or not (but for `fit_base(true)`, below), so
+What stands under a `modal_overlay` keeps its node and its place whether the modal is open or not, so
 a modal that opens or closes costs what the modal holds, however much stands under it. A view that
 shows a layer some other way keeps to the same: a node that changes its kind, or moves a level up or
 down, is sent again with all it holds, and the app takes every part of it in anew.
@@ -402,7 +402,9 @@ viewport of its own) and the page alone scrolls it. Only an embedder that knows 
 frames lays itself out whole says `.flows()`. A host before level 63 reads neither and draws
 it as any other frame, by the piece's style; an embedder keeps that style only while a
 published app is below level 63. `.fits()` says the frame stands at its content's height up to
-the most its style names, and the framed view shrinks what it holds to fit inside it: a host
+the most its style names, which it has to name (`max_h`, which `fitted` reads off the pane and a
+sensor off the room there is): a host lets one that names none be as tall as the window, whatever
+stands over it. The framed view shrinks what it holds to fit inside it: a host
 from level 74 hands the framed view the layout `Fit` and draws the frame by its style and its
 view's root as any other. `.flows()` wins where both are said. A host before level 74 hands
 `Fill`, and the framed view fills its frame as before. `.shares_layer()` says the frame is
@@ -412,9 +414,9 @@ overlay's modal) in the embedder's layer, over the embedder's pane, so a dialog 
 thread column covers the whole room. A frame that does not say it keeps what floats in it
 inside its own box, so content embedded in a document never draws over the document around
 it; a host before level 80 keeps every frame so. In a fitted column,
-`modal_overlay(..).fit_base(true)` keeps the closed wrapper in that column as a shrinkable
-item instead of giving it a height of 100%, and sends what it holds again as a modal opens and
-as it closes. Pointer and scroll go to the view under the
+`modal_overlay(..).fit_base(true)` keeps what stands under the modal in that column as a
+shrinkable item instead of giving it a height of 100%, and the modal opens over it out of the
+column, so nothing under it moves. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
 nothing for it: `Hosted::draws(NodeKind::Embed)` says which. The embedder may hand the framed view bytes

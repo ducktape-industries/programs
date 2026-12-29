@@ -1216,7 +1216,7 @@ fn a_message_held_in_a_pane_laid_out_whole_reads_one_page_down_until_it_is_put_b
         last,
         "the row that was heard, not one more"
     );
-    whole.cx.simulate_dismiss("chat-lifted-overlay");
+    whole.cx.simulate_dismiss("chat-lifted-overlay-modal");
     let laid = whole.last_row();
     assert!(
         laid.is_some() & (laid != last),

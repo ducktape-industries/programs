@@ -904,6 +904,19 @@ fn the_conversation_asks_for_a_message_to_the_agent_and_names_nobody_before_the_
     assert_eq!(talk_given(&cx).writes_to.as_deref(), Some("tech"));
 }
 
+/// The app lets a frame that says no most be as tall as the window, whatever stands over it there.
+#[test]
+fn at_a_desk_a_talk_is_as_tall_at_most_as_the_room_under_its_title() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed(&held, "7");
+    for room in [512., 300.] {
+        cx.simulate_bounds("quickchat-talk-room", (0., 44.), (760., room));
+        cx.run_until_parked();
+        let at_most = cx.style("quickchat-talk").max_size.height;
+        assert_eq!(view::testing::drawn_px(at_most), Some(room));
+    }
+}
+
 fn stands_under(cx: &TestAppContext, title: &str) {
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
     assert!(cx.find("quickchat-reading").is_none(), "{:?}", cx.reading());

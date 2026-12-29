@@ -536,6 +536,32 @@ fn a_question_goes_on_in_it_as_its_talk() {
 }
 
 #[test]
+fn the_hint_of_its_field_stands_before_its_talk_does_but_under_a_finger() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_touch(touch);
+        let mut cx = stands(&Talks::two(), cx, "7");
+        assert_eq!(cx.has_text("Ask tech…"), !touch, "{:?}", cx.texts());
+        cx.simulate_bounds("quickchat-circle-room", (900., 500.), (412., 160.));
+        cx.run_until_parked();
+        assert!(!cx.has_text("Ask tech…"), "its talk says it now");
+    }
+}
+
+#[test]
+fn a_talk_a_link_opened_has_a_face_before_it_is_read_whose_it_is() {
+    let talks = Talks::two();
+    let here = OverAll::Here { calls: 0 };
+    let cx = routed_where(here, TestAppContext::new(), &talks.held, "7", &[], |cx| {
+        knows(cx, &talks);
+        cx.host().never::<Asked<quickchat::Quickchat>>();
+        cx.open::<Quickchats>();
+    });
+    assert!(talks_with(&cx, 7).is_some(), "its talk is open");
+    assert!(draws(&cx, CIRCLE, "quickchat-face-21"));
+}
+
+#[test]
 fn its_agent_is_at_work_from_the_question_on_until_the_network_says_what_it_is_at() {
     let talks = Talks::two();
     let mut cx = stands(&talks, TestAppContext::new(), "");

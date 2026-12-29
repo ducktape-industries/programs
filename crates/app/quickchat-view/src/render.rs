@@ -4,7 +4,7 @@
 use view::design::{Ladder, Nav};
 use view::methods::OverAll;
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Rems, Stateful, fitted, sensor};
 
 use crate::{Naming, Quickchats, Rename};
 
@@ -93,22 +93,30 @@ impl Quickchats {
             .children(self.refused_line(ladder, theme, cx))
             .children(
                 self.talk(ladder)
-                    .map(|talk| self.in_its_column(talk, ladder)),
+                    .map(|talk| self.in_its_column(talk, ladder, cx)),
             )
             .into_any_element()
     }
 
-    /// A desk's talk begins at the top and its field stands after its last words; a phone's field
-    /// stays at the thumb.
-    fn in_its_column(&self, talk: view::Embed, ladder: &Ladder) -> Div {
-        let talk = match ladder.touch {
-            true => talk.flex_1().min_h_0(),
-            false => talk.fits().min_h_0(),
-        };
+    /// A desk's talk begins at the top and its field stands after its last words, or at the foot of the
+    /// room there is; a phone's field stays at the thumb.
+    fn in_its_column(&self, talk: view::Embed, ladder: &Ladder, cx: &mut Context<Self>) -> Div {
         let column = div().w_full().flex_1().min_h_0().flex().flex_col();
         let column = match ladder.touch {
-            true => column,
-            false => column.max_w(WIDE),
+            true => column.child(talk.flex_1().min_h_0()),
+            false => {
+                let room = self.room_for_the_talk;
+                let talk = fitted(talk.fits().min_h_0(), move |pane, style| {
+                    style.max_h(room.unwrap_or(pane.height))
+                });
+                let laid = cx.listener(|view: &mut Quickchats, room: &Bounds<Pixels>, _, cx| {
+                    view.room_for_the_talk = Some(room.size.height);
+                    cx.notify();
+                });
+                let room = sensor("quickchat-talk-room", div().size_full());
+                let room = room.absolute().inset_0().on_bounds(laid);
+                column.relative().max_w(WIDE).child(room).child(talk)
+            }
         };
         div()
             .size_full()
@@ -116,7 +124,7 @@ impl Quickchats {
             .flex()
             .flex_col()
             .items_center()
-            .child(column.child(talk))
+            .child(column)
     }
 
     pub(crate) fn talk(&self, ladder: &Ladder) -> Option<view::Embed> {

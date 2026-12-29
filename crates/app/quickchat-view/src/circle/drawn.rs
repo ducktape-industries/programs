@@ -112,9 +112,11 @@ impl Quickchats {
     }
 
     /// The agent's picture, which a press opens the circle by and a hand drags it by, with a ground of its
-    /// own where it `stands_alone`.
+    /// own where it `stands_alone`. Until it is read whom a talk that a link opened is with, it is the
+    /// picture of whom a question goes to, who mostly is the same.
     fn picture(&self, stands_alone: bool, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let agent = self.agent_in_front();
+        let worn = agent.or_else(|| self.asks_whom());
         let rim = match self.circle.front {
             Some(_) => (self.circle.front_talk()).and_then(|talk| talk.tells(Talk::rim)),
             None => self.unposted().map(|asked| asked.rim),
@@ -126,7 +128,7 @@ impl Quickchats {
             .items_center()
             .justify_center()
             .rounded_full()
-            .child(self.face(agent, rim, FACE, look));
+            .child(self.face(worn, rim, FACE, look));
         let zone = match stands_alone {
             true => look.afloat.slab(zone),
             false => zone,
@@ -437,7 +439,8 @@ impl Quickchats {
         coming.into_iter().chain(frame).collect()
     }
 
-    /// What stands in the shape until the conversation does: what was asked, and where the field will stand.
+    /// What stands in the shape until the conversation does: what was asked, and the hint of the field that
+    /// will stand there, but under a finger, where that begins further in.
     fn coming(&self, asked: Option<String>, look: &Look) -> [AnyElement; 2] {
         let asked = asked.map(|asked| {
             div()
@@ -462,11 +465,18 @@ impl Quickchats {
             .flex_col()
             .items_end()
             .children(asked);
+        let whom = self.agent_in_front().map(|agent| self.agent_named(agent));
+        let whom = whom.filter(|name| !look.ladder.touch & !name.is_empty());
+        let hint = whom.map(|name| div().min_w_0().truncate().child(words::ask(&name)));
         let field = div()
             .flex_none()
-            .h(px_of(FIELD))
+            .flex()
+            .items_center()
             .border_t_1()
-            .border_color(look.afloat.theme.border);
+            .border_color(look.afloat.theme.border)
+            .text_color(look.afloat.theme.muted)
+            .children(hint);
+        let field = look.stands.at_the_foot(field, (space::BLOCK, space::BLOCK));
         [words.into_any_element(), field.into_any_element()]
     }
 
