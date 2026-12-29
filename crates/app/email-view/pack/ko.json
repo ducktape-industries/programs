@@ -384,8 +384,8 @@
     "제목 없음"
   ],
   "nobody_said_it_went": [
-    "This letter was sent, and nobody said whether it went. Look for it among your mail before you send it again.",
-    "보낸 편지인데 갔는지 아직 모릅니다. 다시 보내기 전에 메일에서 찾아보세요."
+    "No answer came on whether this letter went. Send it again as it is, and it goes out once.",
+    "이 편지가 갔는지 아직 답을 받지 못했습니다. 이대로 다시 보내도 한 통만 갑니다."
   ],
   "not_sent": [
     "Not sent",

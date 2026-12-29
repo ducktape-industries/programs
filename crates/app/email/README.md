@@ -209,7 +209,8 @@ People ask this before they give an address to customers, so answer it as it is.
   a longer one, one to a dozen, from the network, and says the address where that does not answer in time.
 - A letter that is not sent yet lies on the device it is written on, sealed, and is there when Email opens again. Its
   files are kept by name alone, so after that the letter says which to put in again, and goes out once each is in it
-  or left out.
+  or left out. One that was on its way as Email was closed is gone from there once the network has it, but for what was
+  written in it since.
 - The app shows a mail with its headings, lists, tables and links and the pictures it carries, and none of its other
   looks. It fetches nothing the mail names, says after a link's words which site it opens, opens `https` addresses alone,
   and says where the domain of the sender it shows does not vouch for the mail.
@@ -418,8 +419,9 @@ and of no other, and opens the envelope a notice carries with that of its `mailb
 2. Seal it to the mailbox's `key` as it stands, and its content key to `opens` of the address's domain too (`Carriers`).
 3. Put each part of the body on the network as a blob of kind `mail` (the blobs program's `Put`), then send `Send` with
    the thread it belongs to, or none for a new one. It answers the letter's number.
-4. Where no answer came, the letter may have been kept: look for its `sealed.id` among the newest mails before you tell
-   anyone that it did not go. The same `Send` again is safe too, since a letter is kept once under its id.
+4. Where no answer came, the letter may have been kept: ask `KeptAs` with its `sealed.id` before you tell anyone that it
+   did not go. Hold that id from before you send, on disk too, so that you can ask once your client was closed and opened
+   again. The same letter goes again under the same id, and is kept once; one with other words takes an id of its own.
 5. A letter that is `Refused`, `NotTaken` or `Unknown` goes once more only where its reader asks: `SendAgain`, with the
    content key wrapped to `opens` as it is now. One that is `Waiting` or `Taken` is still going, and would arrive twice.
 

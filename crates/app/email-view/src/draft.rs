@@ -2,9 +2,12 @@
 //! or a new letter with whom it goes to.
 use std::collections::BTreeMap;
 
-use email_contract::{File, LARGEST, Letter, MailboxId, Op, Person, ThreadId, file_fits};
+use borsh::BorshSerialize;
+use email_contract::{File, ID, LARGEST, Letter, MailboxId, Person, ThreadId, file_fits};
 use email_sealed::{Says, people, written};
 use mail::reading::Read;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use view::file_preview::content_type;
 use view::methods::{FileRead, Picked, ReadFile};
 use view::prelude::*;
@@ -36,14 +39,31 @@ pub(crate) struct Draft {
     /// Files on their way into it, by the first of them, which it waits for.
     pub(crate) coming: BTreeMap<u64, Coming>,
     pub(crate) out: Option<Task<()>>,
-    /// The letter sent last and its op, while nobody knows whether a block took it.
-    pub(crate) in_doubt: Option<(Letter, Op)>,
-    /// Whether it was sent before this view opened, and nobody said whether it went.
-    pub(crate) is_unanswered: bool,
+    /// Its last sending, until it is known how that ended.
+    pub(crate) sent: Option<Sent>,
+    /// What asks whether the network keeps it, from a sending that nobody answered for on.
+    pub(crate) asking: Option<Task<()>>,
     /// Whether the controls of its formats are out, where they wait behind one.
     pub(crate) shows_formats: bool,
     /// What its box was last drawn as.
     drawn: Option<Shown>,
+}
+
+/// A letter sent, and the id it went under.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Sent {
+    pub(crate) mailbox: MailboxId,
+    pub(crate) id: [u8; ID],
+    /// The hash of all of it: the very same letter goes again under its id, so the network keeps it once.
+    letter: [u8; 32],
+    /// The hash of what its writer had put in it ([`Draft::says`]): what differs was written since.
+    says: [u8; 32],
+}
+
+fn hashed(said: &impl BorshSerialize) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    borsh::to_writer(&mut hash, said).expect("a hash takes every byte");
+    hash.finalize().into()
 }
 
 /// Files being read, and what they will weigh in the letter.
@@ -160,7 +180,6 @@ impl Draft {
     pub(crate) fn written(&self) -> Written {
         let files = self.text.pictures().chain(&self.files);
         let files = files.map(|file| &file.name).chain(&self.missing);
-        let is_in_doubt = self.out.is_some() || self.in_doubt.is_some();
         Written {
             from: self.from,
             to: self.to.text(),
@@ -170,8 +189,41 @@ impl Draft {
             refers: self.refers.clone(),
             also: self.also.clone(),
             files: files.cloned().collect(),
-            is_unanswered: is_in_doubt || self.is_unanswered,
+            sent: self.sent.clone(),
         }
+    }
+
+    /// What its writer put in it, by the names of its files, since a record holds no more of them.
+    fn says(&self) -> [u8; 32] {
+        let mut written = self.written();
+        written.files.sort();
+        let Written {
+            to,
+            subject,
+            text,
+            also,
+            files,
+            ..
+        } = written;
+        hashed(&(to, subject, text, also, files))
+    }
+
+    pub(crate) fn goes(&mut self, mailbox: MailboxId, id: [u8; ID], letter: &Letter) {
+        self.sent = Some(Sent {
+            mailbox,
+            id,
+            letter: hashed(letter),
+            says: self.says(),
+        });
+    }
+
+    /// Ends its sending, once the network keeps the letter: where from, and whether nothing was put in it
+    /// since.
+    pub(crate) fn ends(&mut self) -> Option<(MailboxId, bool)> {
+        let sent = self.sent.take()?;
+        (self.asking, self.refused) = (None, None);
+        let is_as_sent = sent.says == self.says() && !self.takes_files_in();
+        Some((sent.mailbox, is_as_sent))
     }
 
     /// The letter a record holds, with the files of this one that are still in it and those on their way
@@ -184,7 +236,6 @@ impl Draft {
             let at = missing.iter().position(|name| *name == file.name);
             at.map(|at| missing.remove(at)).is_some()
         });
-        let refused = written.is_unanswered.then(|| say!(nobody_said_it_went));
         Draft {
             from: written.from,
             to: TextField::new(written.to),
@@ -195,11 +246,9 @@ impl Draft {
             also: written.also,
             files,
             missing,
-            refused: refused.map(str::to_owned),
             picking: self.picking,
             coming: self.coming,
-            in_doubt: self.in_doubt.filter(|_| written.is_unanswered),
-            is_unanswered: written.is_unanswered,
+            sent: written.sent,
             shows_formats: self.shows_formats,
             ..Draft::default()
         }
@@ -267,10 +316,11 @@ impl Draft {
         };
     }
 
-    /// The op that sent this very letter before, where nobody knows what became of it.
-    pub(crate) fn in_doubt(&self, letter: &Letter) -> Option<Op> {
-        let (sent, op) = self.in_doubt.as_ref()?;
-        (sent == letter).then(|| op.clone())
+    /// The id this very letter went under before, where nobody knows what became of it.
+    pub(crate) fn went_under(&self, mailbox: MailboxId, letter: &Letter) -> Option<[u8; ID]> {
+        let sent = self.sent.as_ref()?;
+        let is_the_same = sent.mailbox == mailbox && sent.letter == hashed(letter);
+        is_the_same.then_some(sent.id)
     }
 }
 
@@ -342,18 +392,26 @@ mod tests {
     }
 
     #[test]
-    fn a_letter_nobody_answered_for_says_so_until_it_is_sent_again() {
+    fn a_letter_goes_again_under_its_id_and_another_under_one_of_its_own() {
         let mut draft = Draft {
             text: Body::saying("Here it is."),
             to: TextField::new("mina@example.org"),
+            files: vec![pdf()],
             ..Draft::default()
         };
-        assert!(!draft.written().is_unanswered);
-        let letter = draft.letter("support@example.com").unwrap();
-        draft.in_doubt = Some((letter, Op::Close { mailbox: 1 }));
-        let opened = Draft::default().taken_up(draft.written());
-        assert!(opened.refused.is_some());
-        assert!(opened.written().is_unanswered, "and once more after that");
+        let letter = |draft: &Draft| draft.letter("support@example.com").unwrap();
+        assert_eq!(draft.went_under(1, &letter(&draft)), None);
+        let sent = letter(&draft);
+        draft.goes(1, [7; ID], &sent);
+
+        let mut opened = Draft::default().taken_up(draft.written());
+        assert_eq!(opened.went_under(1, &letter(&opened)), None, "no file yet");
+        opened.holds(&[pdf()]);
+        opened.files.push(pdf());
+        assert_eq!(opened.went_under(1, &letter(&opened)), Some([7; ID]));
+        assert_eq!(opened.went_under(2, &letter(&opened)), None);
+        opened.files[0].bytes.push(0);
+        assert_eq!(opened.went_under(1, &letter(&opened)), None);
     }
 
     #[test]

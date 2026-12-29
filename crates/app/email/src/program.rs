@@ -125,6 +125,7 @@ impl Program for Email {
                 Reply::Unread(notices::unread(ctx, reader, &mailboxes)?)
             }
             Query::Takes { address } => Reply::Mailbox(mailboxes::takes(ctx, &address)?),
+            Query::KeptAs { mailbox, id } => Reply::KeptAs(mails::kept_under(ctx, mailbox, id)?),
         })
     }
 }

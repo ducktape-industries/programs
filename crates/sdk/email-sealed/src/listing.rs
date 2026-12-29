@@ -1,6 +1,8 @@
 //! What email lists, read whole: the addresses, those that appeared under an ending, who carries their
 //! mail, and a thread with its mails.
-use email_contract::{Carrier, Mail, Mailbox, MailboxId, Name, Thread, ThreadId, Way, ask};
+use email_contract::{
+    Carrier, ID, Mail, MailId, Mailbox, MailboxId, Name, Thread, ThreadId, Way, ask,
+};
 use error::Error;
 use mls_view::Device;
 use program::Ask;
@@ -31,6 +33,15 @@ pub async fn names<H: Device>(host: &H, mailbox: MailboxId) -> Result<Vec<Name>,
 pub async fn carriers<H: Device>(host: &H) -> Result<Vec<Carrier>, Error> {
     let rows = every(host, |page| ask::Carriers { page }).await?;
     Ok(rows.into_iter().filter_map(|row| row.read()).collect())
+}
+
+/// The number the network keeps a letter under, by the id it was sealed with: none where it has none.
+pub async fn kept_as<H: Device>(
+    host: &H,
+    mailbox: MailboxId,
+    id: [u8; ID],
+) -> Result<Option<MailId>, Error> {
+    host.query(ask::KeptAs { mailbox, id }).await
 }
 
 /// A thread and its mails, oldest first.

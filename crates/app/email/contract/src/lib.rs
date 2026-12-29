@@ -330,6 +330,9 @@ pub enum Query {
         reader: AccountNumber,
         mailboxes: Vec<MailboxId>,
     },
+    #[ask(Reply::KeptAs(Option<MailId>))]
+    #[tool_query(description = "For a client whose Send nobody answered: the number a letter was kept under, by its mailbox and the `id` it was sealed with, one deleted since too; null where none was kept. The same letter sent again under its id is kept once.", example = examples::kept_as)]
+    KeptAs { mailbox: MailboxId, id: [u8; ID] },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -350,6 +353,7 @@ pub enum Reply {
     Names(PageResponse<Open<Name>>),
     Drawn(Option<Open<notifier_trait::Drawn>>),
     Unread(Vec<u64>),
+    KeptAs(Option<MailId>),
 }
 
 #[test]
@@ -395,6 +399,7 @@ fn op_query_and_reply_variants_only_append() {
             "Drawn",
             "AllThreads",
             "Unread",
+            "KeptAs",
         ]
     );
     assert_eq!(
@@ -416,6 +421,7 @@ fn op_query_and_reply_variants_only_append() {
             "Names",
             "Drawn",
             "Unread",
+            "KeptAs",
         ]
     );
 }

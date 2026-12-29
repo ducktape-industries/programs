@@ -72,7 +72,7 @@
     "no_mail_matches": "No mail matches",
     "no_mail_yet": "No mail yet",
     "no_subject": "No subject",
-    "nobody_said_it_went": "This letter was sent, and nobody said whether it went. Look for it among your mail before you send it again.",
+    "nobody_said_it_went": "No answer came on whether this letter went. Send it again as it is, and it goes out once.",
     "not_sent": "Not sent",
     "nothing_carries_mail_for_domain": "Nothing carries mail for {domain}, so it can't go out.",
     "nothing_in_archive": "Nothing in the archive",

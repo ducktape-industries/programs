@@ -21,9 +21,9 @@ mod sealing;
 pub use answers::{Answered, also_sent_to, people, says_nothing, written};
 pub use formatted::{Part, Says, formatted, parts};
 pub use keys::{Act, Secrets, Stands, kept, lend, pay, read, settled};
-pub use listing::{Held, carriers, mailboxes, names, thread};
+pub use listing::{Held, carriers, kept_as, mailboxes, names, thread};
 pub use opening::{Opens, Unread};
-pub use sealing::{Unsealed, letter, once_more};
+pub use sealing::{Unsealed, letter, letter_id, once_more};
 
 /// How a client tells email something and reaches the sealed parts of its mails.
 pub trait Mailer: Holder {

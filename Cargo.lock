@@ -3779,6 +3779,7 @@ name = "email-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "borsh",
  "conversations",
  "conversations-contract",
  "conversations-sealed",

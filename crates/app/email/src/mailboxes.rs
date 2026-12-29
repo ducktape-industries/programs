@@ -124,7 +124,7 @@ pub(crate) fn mailbox_at(ctx: &QueryCtx, address: &str) -> Result<Option<Mailbox
 }
 
 /// A mailbox by its number: one that appeared under an ending has the readers and the key of that one.
-fn found(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Option<MailboxRow>, Error> {
+pub(crate) fn found(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Option<MailboxRow>, Error> {
     let Some(name) = NAMES.get(ctx, &mailbox)? else {
         return MAILBOXES.get(ctx, &mailbox);
     };

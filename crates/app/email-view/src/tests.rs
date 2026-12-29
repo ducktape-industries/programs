@@ -1280,6 +1280,86 @@ fn a_letter_not_sent_is_there_when_email_opens_again_and_names_the_files_to_put_
 }
 
 #[test]
+fn a_letter_on_its_way_as_email_closed_is_asked_after_until_the_network_keeps_it() {
+    let mut desk = Desk::with_an_address();
+    let host = desk.cx.host();
+    let last_sent = || {
+        let sent = host.requests::<Submit<Contract>>().pop();
+        sent.expect("a letter was sent")
+    };
+    let id_of = |op: &Op| match op {
+        Op::Send { sealed, .. } => sealed.id,
+        _ => panic!("a letter was sent"),
+    };
+    let text = |desk: &Desk| desk.cx.field_text("email-text");
+    desk.goes("1/new");
+    desk.cx.simulate_input("email-to", "mina@example.com");
+    desk.cx.simulate_input("email-text", "Here it is.");
+    host.never::<Submit<Contract>>();
+    desk.clicks("email-send");
+    let sent = last_sent();
+
+    desk.opens_email();
+    desk.goes("1/new");
+    desk.sees(crate::sentences::nobody_said_it_went.english());
+    assert_eq!(text(&desk).as_deref(), Some("Here it is."));
+    host.handle::<Submit<Contract>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [1; 32],
+            until: 9,
+            refusal: Error::new("unavailable", "nobody takes it"),
+        })
+    });
+    desk.clicks("email-send");
+    assert_eq!(id_of(&last_sent()), id_of(&sent), "the same letter");
+    assert_eq!(text(&desk).as_deref(), Some("Here it is."));
+
+    desk.net.submit(desk.net.me(), PROGRAM, &sent).unwrap();
+    desk.cx.run_until_parked();
+    desk.sees("Sending");
+    assert_eq!(text(&desk).as_deref(), Some(""), "its thread is open");
+    assert_eq!(desk.mail(1).sealed.id, id_of(&sent));
+    assert_eq!(records_asked(&desk).last(), Some(&None));
+}
+
+#[test]
+fn words_written_since_a_letter_was_sent_stay_once_the_network_keeps_it() {
+    for opens_again in [false, true] {
+        let mut desk = Desk::with_an_address();
+        let host = desk.cx.host();
+        host.handle::<Submit<Contract>>(|_| {
+            Ok(Submitted::InDoubt {
+                frame: [1; 32],
+                until: 0,
+            })
+        });
+        desk.goes("1/new");
+        desk.cx.simulate_input("email-to", "mina@example.com");
+        desk.cx.simulate_input("email-text", "Here it is.");
+        desk.clicks("email-send");
+        let unanswered = crate::sentences::nobody_said_it_went.english();
+        desk.sees(unanswered);
+        let since = "Here is the other one.";
+        desk.cx.simulate_input("email-text", since);
+        desk.cx.run_until_parked();
+        if opens_again {
+            desk.opens_email();
+            desk.goes("1/new");
+            desk.sees(unanswered);
+        }
+
+        let sent = host.requests::<Submit<Contract>>().pop();
+        let sent = sent.expect("a letter was sent");
+        desk.net.submit(desk.net.me(), PROGRAM, &sent).unwrap();
+        desk.cx.run_until_parked();
+        assert_eq!(desk.standing(1), (1, Standing::Waiting));
+        assert_eq!(desk.cx.field_text("email-text").as_deref(), Some(since));
+        assert!(!desk.cx.has_text(unanswered));
+        assert!(records_asked(&desk).last().is_some_and(Option::is_some));
+    }
+}
+
+#[test]
 fn words_of_another_pane_are_not_written_over_by_one_that_waits_for_a_file_or_a_block() {
     let mut desk = Desk::with_a_mail_open();
     let host = desk.cx.host();

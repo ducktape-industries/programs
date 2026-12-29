@@ -9,6 +9,7 @@ use view::prelude::*;
 use view::unsent::{Records, Writes};
 
 use crate::Email;
+use crate::draft::Sent;
 
 /// A letter as its record holds it.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,8 +23,8 @@ pub(crate) struct Written {
     pub(crate) refers: Vec<String>,
     pub(crate) also: Vec<String>,
     pub(crate) files: Vec<String>,
-    /// It was sent, and nobody said whether it went.
-    pub(crate) is_unanswered: bool,
+    /// It was sent, and nothing said here yet how that ended.
+    pub(crate) sent: Option<Sent>,
 }
 
 impl Writes for Email {
@@ -46,7 +47,7 @@ impl Writes for Email {
         written.collect()
     }
 
-    fn take_up(&mut self, name: &str, words: Option<&[u8]>, _: &mut Context<Self>) {
+    fn take_up(&mut self, name: &str, words: Option<&[u8]>, cx: &mut Context<Self>) {
         let written = match words.map(serde_json::from_slice::<Written>) {
             None => Written::default(),
             Some(Ok(written)) => written,
@@ -60,6 +61,7 @@ impl Writes for Email {
         }
         if is_open || !draft.is_untouched() {
             self.drafts.insert(name.to_owned(), draft);
+            self.ask_after(name, cx);
         }
     }
 

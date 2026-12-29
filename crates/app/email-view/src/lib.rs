@@ -34,7 +34,7 @@ mod writing;
 use std::collections::BTreeMap;
 
 use conversations_sealed::Entering;
-use email_contract::{Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
+use email_contract::{ID, Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
 use email_sealed::{Opens, Secrets};
 use files_sealed::settings::Shared;
 use mls_view::ready;
@@ -48,7 +48,7 @@ use view::prelude::*;
 use view::unsent::Records;
 
 use address::{Asking, Deciding};
-use draft::Draft;
+use draft::{Draft, Sent};
 use inbox::{Inbox, Looks};
 use inboxes::{Menu, Pane};
 use keys::Keeper;
@@ -968,61 +968,121 @@ impl Email {
             return;
         }
         let written = self.written(draft, &mailbox.address);
-        let written = written.map(|(thread, letter)| {
-            let in_doubt = draft.in_doubt(&letter);
-            (thread, letter, in_doubt)
-        });
         let Some(draft) = self.drafts.get_mut(&name) else {
             return;
         };
         draft.refused = None;
         match written {
             Err(said) => draft.refused = Some(said),
-            Ok((thread, letter, in_doubt)) => {
-                draft.is_unanswered = false;
-                let at = (mailbox.id, thread);
+            Ok((thread, letter)) => {
+                let went_under = draft.went_under(mailbox.id, &letter);
+                if went_under.is_none() {
+                    draft.asking = None;
+                }
                 let leaving = Leaving {
                     mailbox,
                     opens,
                     thread,
-                    letter: letter.clone(),
+                    letter,
                 };
-                let sent = send::letter(cx.host(), leaving, in_doubt);
-                draft.out = Some(cx.hear(sent, move |view, went, cx| {
-                    view.went(&name, at, letter, went, cx);
-                    cx.notify();
-                }));
+                let host = cx.host();
+                let id = async move {
+                    match went_under {
+                        Some(id) => Ok(id),
+                        None => email_sealed::letter_id(&host).await,
+                    }
+                };
+                draft.out =
+                    Some(cx.land(id, move |view, id, cx| view.leaves(&name, leaving, id, cx)));
             }
         }
         cx.notify();
     }
 
-    fn went(
+    /// Sends a letter under its id, which its record holds from before anything of it leaves.
+    fn leaves(
         &mut self,
         name: &str,
-        (mailbox, thread): (MailboxId, Option<ThreadId>),
-        letter: Letter,
-        went: Went,
+        leaving: Leaving,
+        id: Result<[u8; ID], Error>,
         cx: &mut Context<Self>,
     ) {
         let Some(draft) = self.drafts.get_mut(name) else {
             return;
         };
+        match id {
+            Err(refusal) => {
+                draft.out = None;
+                draft.refused = Some(design::sentence(&refusal));
+            }
+            Ok(id) => {
+                draft.goes(leaving.mailbox.id, id, &leaving.letter);
+                let (name, sent) = (name.to_owned(), send::letter(cx.host(), leaving, id));
+                draft.out = Some(cx.hear(sent, move |view, went, cx| view.went(&name, went, cx)));
+            }
+        }
+        cx.notify();
+    }
+
+    fn went(&mut self, name: &str, went: Went, cx: &mut Context<Self>) {
+        let Some(draft) = self.drafts.get_mut(name) else {
+            return;
+        };
         draft.out = None;
         match went {
-            Went::Refused(said) => draft.refused = Some(said),
-            Went::InDoubt(op, said) => {
-                draft.in_doubt = Some((letter, op));
+            Went::Refused(said) => {
                 draft.refused = Some(said);
-            }
-            Went::Kept(mail) => {
-                *draft = Draft::default();
-                let is_open = self.route.letter() == name;
-                if is_open && matches!(self.route, Route::Write(..)) {
-                    self.visits.replaces();
-                    self.go(Route::Thread(mailbox, thread.unwrap_or(mail)), cx);
+                if draft.asking.is_none() {
+                    draft.sent = None;
                 }
             }
+            Went::Unknown => self.ask_after(name, cx),
+            Went::Kept(mail) => self.is_kept(name, mail, cx),
+        }
+        cx.notify();
+    }
+
+    /// Asks whether the network keeps a letter nobody answered for, until it does.
+    fn ask_after(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(draft) = self.drafts.get_mut(name) else {
+            return;
+        };
+        let Some(Sent { mailbox, id, .. }) = draft.sent else {
+            return;
+        };
+        let name = name.to_owned();
+        draft.asking = Some(cx.keep(
+            move |_, reading| {
+                let host = reading.host();
+                async move { email_sealed::kept_as(&host, mailbox, id).await }
+            },
+            move |view, kept, cx| {
+                if let Err(refusal) = &kept {
+                    cx.log_refused("whether a letter went", refusal);
+                }
+                if let Ok(Some(mail)) = kept {
+                    view.is_kept(&name, mail, cx);
+                } else if let Some(draft) = view.drafts.get_mut(&name) {
+                    draft.refused = Some(say!(nobody_said_it_went).to_owned());
+                }
+                cx.notify();
+            },
+        ));
+    }
+
+    /// Lets go of a letter the network keeps, and leads from the page it was written on to its thread.
+    /// What was written in it since is its writer's still, and stays.
+    fn is_kept(&mut self, name: &str, mail: MailId, cx: &mut Context<Self>) {
+        let Some(draft) = self.drafts.get_mut(name) else {
+            return;
+        };
+        let Some((mailbox, true)) = draft.ends() else {
+            return;
+        };
+        let thread = std::mem::take(draft).thread.unwrap_or(mail);
+        if self.route.letter() == name && matches!(self.route, Route::Write(..)) {
+            self.visits.replaces();
+            self.go(Route::Thread(mailbox, thread), cx);
         }
     }
 

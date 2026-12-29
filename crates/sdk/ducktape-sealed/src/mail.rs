@@ -16,8 +16,6 @@ use crate::person::Person;
 use crate::rooms::named_by;
 use crate::stop::Stop;
 
-const NEWEST: u64 = 20;
-
 /// Which threads of an address, under an ending those of every address that has it: the newest `limit`
 /// of its inbox or of its archive.
 pub struct Asked {
@@ -325,32 +323,21 @@ impl<N: Net> Person<N> {
         letter: &Letter,
     ) -> Result<MailId, Stop> {
         let place = (&at.mailbox, thread);
-        let op = email_sealed::letter::<ByHand<N, InMail>>(&self.mail, &at.opens, place, letter);
+        let id = email_sealed::letter_id(&self.mail).await?;
+        let op =
+            email_sealed::letter::<ByHand<N, InMail>>(&self.mail, &at.opens, place, id, letter);
         let op = op.await.map_err(Stop::Unsealed)?;
         let kept = match (self.mail.net).send(PROGRAM, abi::encode(&op)).await {
             Landed::Applied(sent) => abi::decode(&sent).map_err(program::kernel::error_from)?,
             Landed::Refused(refusal) => return Err(Stop::Failed(refusal)),
             Landed::Unknown(_) => {
-                let kept = self.was_kept(&op).await;
+                let kept = email_sealed::kept_as(&self.mail, at.mailbox.id, id).await;
+                let kept = kept.ok().flatten();
                 kept.ok_or_else(|| Stop::LetterMayHaveGone(at.mailbox.address.clone()))?
             }
         };
         self.mail.leaves_what_it_put().await;
         Ok(kept)
-    }
-
-    async fn was_kept(&self, sent: &Op) -> Option<MailId> {
-        let Op::Send {
-            mailbox, sealed, ..
-        } = sent
-        else {
-            return None;
-        };
-        let page = self.page(*mailbox, false, PageRequest::first(NEWEST));
-        let (threads, _) = page.await.ok()?;
-        let mut newest = threads.into_iter().map(|thread| thread.newest);
-        let kept = newest.find(|mail| mail.sealed.id == sealed.id);
-        kept.map(|mail| mail.id)
     }
 
     pub async fn sends_again(&self, mail: MailId) -> Result<ThreadId, Stop> {

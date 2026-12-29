@@ -2194,6 +2194,11 @@
               18,
               "Unread",
               "Query__Unread"
+            ],
+            [
+              19,
+              "KeptAs",
+              "Query__KeptAs"
             ]
           ]
         }
@@ -2280,6 +2285,25 @@
               [
                 "change",
                 "NoticeChange"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KeptAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "id",
+                "[u8; 32]"
               ]
             ]
           }
@@ -2673,6 +2697,11 @@
               15,
               "Unread",
               "Reply__Unread"
+            ],
+            [
+              16,
+              "KeptAs",
+              "Reply__KeptAs"
             ]
           ]
         }
@@ -2709,6 +2738,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<NoticeDrawn>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeptAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

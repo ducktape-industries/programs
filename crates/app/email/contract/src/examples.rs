@@ -201,6 +201,13 @@ pub(crate) fn mail() -> Query {
     Query::Mail { mail: 4 }
 }
 
+pub(crate) fn kept_as() -> Query {
+    Query::KeptAs {
+        mailbox: 1,
+        id: sealed().id,
+    }
+}
+
 pub(crate) fn wanted() -> Query {
     Query::Wanted { signed: signed() }
 }

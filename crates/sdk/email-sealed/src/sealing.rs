@@ -1,8 +1,8 @@
 //! A letter sealed on this device to its mailbox and to the carrier before anything of it leaves, and
 //! one kept already sealed to its carrier once more.
 use email_contract::{
-    Carrier, Envelope, FIRST_WORDS, LARGEST, Letter, Mail, Mailbox, Op, Sender, Standing, ThreadId,
-    Way, What,
+    Carrier, Envelope, FIRST_WORDS, ID, LARGEST, Letter, Mail, Mailbox, Op, Sender, Standing,
+    ThreadId, Way, What,
 };
 use error::Error;
 use mls_view::Device;
@@ -61,10 +61,17 @@ fn envelope(letter: &Letter) -> Envelope {
     }
 }
 
+/// An id for a letter, drawn before it is sealed: who sends it holds the id from then on, and asks by it
+/// ([`kept_as`](crate::kept_as)) what became of the letter where no answer came.
+pub async fn letter_id<H: Device>(host: &H) -> Result<[u8; ID], Error> {
+    drawn(host).await
+}
+
 pub async fn letter<S: Mailer>(
     host: &S::Host,
     opens: &Opens,
     (mailbox, thread): (&Mailbox, Option<ThreadId>),
+    id: [u8; ID],
     letter: &Letter,
 ) -> Result<Op, Unsealed> {
     let key = mailbox.key.as_ref().ok_or(Unsealed::NoKey)?;
@@ -72,7 +79,7 @@ pub async fn letter<S: Mailer>(
         return Err(Unsealed::TooLarge);
     }
     let carrier = carrier(host, &opens.address).await?;
-    let kept = opens.kept(drawn(host).await?);
+    let kept = opens.kept(id);
     let to = mail::sealing::Mailbox {
         key: key.n,
         public: &key.public,

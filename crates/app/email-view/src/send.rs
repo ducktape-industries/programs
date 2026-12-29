@@ -1,6 +1,6 @@
 //! What the view sends: an op and the words of its refusal, and a letter sealed on this device
 //! (email-sealed) and the words of why it was not.
-use email_contract::{Contract, Letter, Mail, MailId, Mailbox, Op, ThreadId};
+use email_contract::{Contract, ID, Letter, Mail, MailId, Mailbox, Op, ThreadId};
 use email_sealed::{Opens, Unsealed};
 use view::Ended;
 use view::methods::{Interface, Submit, refusal};
@@ -47,8 +47,8 @@ pub(crate) enum Went {
     /// The network keeps it under this number and sends it on its way.
     Kept(MailId),
     Refused(String),
-    /// Nobody knows whether a block took this op: sent again, the network keeps one letter.
-    InDoubt(Op, String),
+    /// Nobody knows whether a block took it.
+    Unknown,
 }
 
 /// A letter, the mailbox it goes out from and the thread it goes in.
@@ -71,29 +71,22 @@ fn unsealed(why: &Unsealed) -> String {
     }
 }
 
-/// Sends a letter; `in_doubt` is the op that sent the same one before, where nobody knows whether a
-/// block took it.
-pub(crate) async fn letter(host: Host, leaving: Leaving, in_doubt: Option<Op>) -> Went {
-    let op = match in_doubt {
-        Some(op) => op,
-        None => {
-            let place = (&leaving.mailbox, leaving.thread);
-            let sealed =
-                email_sealed::letter::<InApp>(&host, &leaving.opens, place, &leaving.letter);
-            match sealed.await {
-                Ok(op) => op,
-                Err(why) => return Went::Refused(unsealed(&why)),
-            }
-        }
+/// Sends a letter under `id`, by which the network keeps it once however often it is sent.
+pub(crate) async fn letter(host: Host, leaving: Leaving, id: [u8; ID]) -> Went {
+    let place = (&leaving.mailbox, leaving.thread);
+    let sealed = email_sealed::letter::<InApp>(&host, &leaving.opens, place, id, &leaving.letter);
+    let op = match sealed.await {
+        Ok(op) => op,
+        Err(why) => return Went::Refused(unsealed(&why)),
     };
-    let ended = ended::<Contract>(&host, op.clone()).await;
+    let ended = ended::<Contract>(&host, op).await;
     let said = design::ended(&ended).unwrap_or_default();
     match ended {
         Ended::Applied(output) => match abi::decode::<MailId>(&output) {
             Ok(mail) => Went::Kept(mail),
             Err(_) => Went::Refused(say!(network_took_it_and_named).to_owned()),
         },
-        Ended::Unknown => Went::InDoubt(op, said),
+        Ended::Unknown => Went::Unknown,
         Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost => Went::Refused(said),
     }
 }

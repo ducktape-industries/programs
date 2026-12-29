@@ -149,7 +149,15 @@ fn a_letter_is_a_readers_to_the_mailboxs_newest_key_and_once() {
     assert_eq!(older.code, code::STALE, "{older:?}");
     let nowhere = world.send(EDDY, letter(1, Some(9))).unwrap_err();
     assert_eq!(nowhere.code, code::NOT_FOUND, "{nowhere:?}");
+    let kept_as = |mailbox: MailboxId| {
+        let id = world.sealed(1, 1).id;
+        world.ask(Query::KeptAs { mailbox, id })
+    };
+    assert_eq!(kept_as(1), Reply::KeptAs(None));
     let sent = world.send(EDDY, letter(1, None)).unwrap();
+    let number = abi::decode::<MailId>(&sent).unwrap();
+    assert_eq!(kept_as(1), Reply::KeptAs(Some(number)));
+    assert_eq!(kept_as(2), Reply::KeptAs(None), "there is no such mailbox");
     let twice = world.send(EDDY, letter(1, None)).unwrap();
     assert_eq!(twice, sent, "the letter kept already, by its number");
     assert_eq!(world.threads(EDDY, false).len(), 1);

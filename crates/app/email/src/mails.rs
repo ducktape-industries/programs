@@ -8,7 +8,7 @@ use abi::open::{Later, Open};
 
 use crate::closing::{is_closed, known_by, nothing};
 use crate::later::{self, PAGE};
-use crate::mailboxes::{carrier_of, now, read_by_the_sender, row, takes_mail_under};
+use crate::mailboxes::{carrier_of, found, now, read_by_the_sender, row, takes_mail_under};
 use crate::state::{
     DELETED, KEPT, LISTED, MAILS, NEXT_MAIL, ON_THEIR_WAY, READING, SEEN, TAGGED, THREAD_OF,
     THREADS, ThreadRow,
@@ -250,6 +250,18 @@ pub(crate) fn kept_as(
     id: [u8; ID],
 ) -> Result<Option<MailId>, Error> {
     KEPT.get(ctx, &(known_by(ctx, address, mailbox)?, id))
+}
+
+/// The same of a mailbox by its number, which a closed one has no mail under.
+pub(crate) fn kept_under(
+    ctx: &QueryCtx,
+    mailbox: MailboxId,
+    id: [u8; ID],
+) -> Result<Option<MailId>, Error> {
+    match found(ctx, mailbox)? {
+        Some(row) => kept_as(ctx, &row.address, mailbox, id),
+        None => Ok(None),
+    }
 }
 
 /// Whether a mail that came was not kept yet, and is sealed to the key of the mailbox that takes it.
