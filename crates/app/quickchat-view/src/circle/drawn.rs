@@ -8,6 +8,7 @@ use conversations_contract::{Block, document};
 use quickchat_contract::QuickchatId;
 use view::accounts::Names;
 use view::design::{Afloat, Face, Ladder, Rim, space};
+use view::motion::Timing;
 use view::nobody::Nobody;
 use view::prelude::*;
 use view::{CursorStyle, Div, FontWeight, FrameStopped, Rems, Stateful, relative};
@@ -24,6 +25,8 @@ use crate::{Quickchats, words};
 const CIRCLE: &str = "quickchat-circle";
 const NOT_SENT: &str = "quickchat-circle-not-sent";
 const OPEN: &str = "quickchat-circle-open";
+const GROUND: &str = "quickchat-circle-ground";
+const HOLDS: &str = "quickchat-circle-holds";
 const TALK: &str = "quickchat-circle-talk";
 /// The layer over the closed picture that the cross which hides it shows by, as a pointer comes there.
 /// It lies over the picture's grip: the app tells nothing beneath a grip of the pointer on it, what
@@ -31,6 +34,11 @@ const TALK: &str = "quickchat-circle-talk";
 const POINTED_AT: &str = "quickchat-circle-pointed-at";
 const OWN_AT_MOST: f32 = 0.84;
 const COMES_FROM: f32 = 6.;
+/// What stands on the ground comes once most of that is there.
+const COMES_AFTER: Timing = Timing {
+    delay_ms: 90,
+    ..design::ARRIVE
+};
 const WORDS_FOOT: f32 = 20.;
 const LIST_WIDE: f32 = 240.;
 const HIDES: f32 = 20.;
@@ -294,7 +302,9 @@ impl Quickchats {
         design::focus_shown(other, look.theme, |style| style).into_any_element()
     }
 
-    /// All that is open, in the shape the picture stands in the corner of.
+    /// All that is open, in the shape the picture stands in the corner of. Its ground grows out of the
+    /// closed circle, and what stands on it fades in as one: `HOLDS` stays while a question becomes its
+    /// talk, so nothing comes in twice.
     fn opened(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let head = self.head(look, cx);
         let holds = match (self.circle.front, self.asking().sending()) {
@@ -307,20 +317,31 @@ impl Quickchats {
                 view.fold(cx);
             }
         });
+        let ground = look.afloat.slab(div().id(GROUND));
+        let tall = self.circle.stood.unwrap_or(FIELD);
+        let holds = div()
+            .id(HOLDS)
+            .relative()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .motion(design::fades_from(0., COMES_AFTER))
+            .child(head)
+            .children(holds);
         let shape = div()
             .id(OPEN)
             .occlude()
             .flex()
             .flex_col()
+            .p(px_of(LINE))
+            .text_color(look.afloat.theme.foreground)
             .role(Role::Group)
             .aria_label(say!(quickchat))
             .consumes_keys(["escape"])
             .on_key_down(folds)
-            .child(head)
-            .children(holds);
-        look.stands
-            .opened(look.afloat.slab(shape))
-            .into_any_element()
+            .child(look.stands.grown(ground, tall))
+            .child(holds);
+        look.stands.opened(shape).into_any_element()
     }
 
     /// Whom it is with, whose press opens the list, and what puts it away.

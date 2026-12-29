@@ -4,7 +4,7 @@ use conversations_contract::frame::{Given, Ground, decode};
 use view::methods::{StoreChanges, StoreGet};
 use view::testing::drawn_px;
 use view::wire::ElementIdWire;
-use view::wire::gpui::StyleRefinement;
+use view::wire::gpui::{DefiniteLength, Length, StyleRefinement};
 
 use super::*;
 use crate::circle::{HIDDEN, Place as Stood};
@@ -13,6 +13,7 @@ const CIRCLE: &str = "quickchat-circle";
 const SEVEN: &str = "duck://example-0a1b2c3d/@ducktape-industries/quickchat/7";
 
 const OPEN: &str = "quickchat-circle-open";
+const GROUND: &str = "quickchat-circle-ground";
 const NEW: &str = "quickchat-circle-new";
 const WHOLE: &str = "quickchat-circle-whole";
 const CLOSE: &str = "quickchat-circle-close";
@@ -414,11 +415,52 @@ fn the_outline_of_what_is_open_goes_round_the_picture_and_is_square_elsewhere() 
     cx.simulate_resize(1440., 900.);
     let mut cx = stands(&talks, cx, "");
     presses(&mut cx);
-    let at_the_picture = [None, None, Some(28.), None];
-    assert_eq!(corners(cx.style(OPEN)), at_the_picture);
+    let at_the_picture = [0., 0., 28., 0.].map(Some);
+    assert_eq!(corners(cx.style(GROUND)), at_the_picture);
     cx.host().stream::<HostRoute>().send("7".into());
     cx.run_until_parked();
-    assert_eq!(corners(cx.style(OPEN)), at_the_picture);
+    assert_eq!(corners(cx.style(GROUND)), at_the_picture);
+}
+
+#[test]
+fn what_opens_grows_out_of_the_closed_circle_wherever_that_stands() {
+    for (at_left, at_top) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_resize(1440., 900.);
+        let place = Stood {
+            at_left,
+            at_top,
+            across: 44.,
+            down: 120.,
+        };
+        cx.host().keep("circle/place", &place);
+        let mut cx = stands(&Talks::two(), cx, "");
+        presses(&mut cx);
+        let ground = cx.interactivity(GROUND).motion.as_ref();
+        let enter = ground.and_then(|motion| motion.enter.as_ref());
+        let closed = enter.and_then(|enter| enter.pose.style);
+        let closed = &cx.styles()[closed.expect("it comes as the closed circle")];
+        assert_eq!(corners(closed), [Some(28.); 4]);
+        let tall = 2. + if at_top { 54. } else { 44. } + 55.;
+        let side = |near: Option<Length>, far: Option<Length>, whole: f32| {
+            assert_eq!(near, None, "the picture stands still");
+            let Some(Length::Definite(DefiniteLength::Fraction(clear))) = far else {
+                panic!("{far:?} is no share of what is open");
+            };
+            (whole * (1. - clear)).round()
+        };
+        let inset = &closed.inset;
+        let (left, right) = (inset.left, inset.right);
+        let (top, bottom) = (inset.top, inset.bottom);
+        let across = if at_left {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        let down = if at_top { (top, bottom) } else { (bottom, top) };
+        assert_eq!(side(across.0, across.1, 400.), 56.);
+        assert_eq!(side(down.0, down.1, tall), 56.);
+    }
 }
 
 #[test]
@@ -813,7 +855,7 @@ fn what_is_open_goes_with_the_hand_and_turns_as_the_picture_passes_the_middle() 
     let style = cx.style(OPEN);
     let stands = [style.inset.left, style.inset.top].map(drawn_px);
     assert_eq!(stands, [Some(360.), Some(264.)]);
-    assert_eq!(corners(style), [Some(28.), None, None, None]);
+    assert_eq!(corners(cx.style(GROUND)), [28., 0., 0., 0.].map(Some));
     cx.simulate_release(CIRCLE);
     cx.run_until_parked();
     assert!(
