@@ -127,8 +127,6 @@ pub mod type_scale {
     }
 }
 
-pub mod duck;
-
 mod face;
 pub mod names;
 pub mod wanted;

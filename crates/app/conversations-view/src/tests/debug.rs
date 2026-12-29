@@ -16,6 +16,10 @@ fn controls_of_the_newest(cx: &mut TestAppContext, view: &Entity<Conversation>) 
 }
 
 pub(super) fn with_agent(cx: &mut TestAppContext) {
+    roster(cx, vec![person(7, "eddy"), agent()]);
+}
+
+pub(super) fn agent() -> identity::Account {
     let mut agent = person(8, "ada");
     agent.control = identity::Control::Program {
         manager: 7,
@@ -23,7 +27,7 @@ pub(super) fn with_agent(cx: &mut TestAppContext) {
         life: identity::Life::Active { keys: Vec::new() },
         script: None,
     };
-    roster(cx, vec![person(7, "eddy"), agent]);
+    agent
 }
 
 #[test]

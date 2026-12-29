@@ -92,8 +92,10 @@ pub async fn set_up(port: &impl Port, founder: u64, model: &Model) -> Result<Tea
         return Ok(team);
     }
     let chunks = put(port, &plan.files).await?;
+    let pictures = starting_team::pictures().into_iter().map(Blob::Bytes);
+    let pictures = call::put(port, starting_team::PICTURE, pictures.collect()).await?;
     let mut batch = Batch::default();
-    batch.extend(plan.steps(chunks).map_err(unmade)?);
+    batch.extend(plan.steps(chunks, pictures).map_err(unmade)?);
     seat_newcomers(port, &mut batch).await?;
     batch.send(port).await?;
     let made = standing(port, founder).await?;

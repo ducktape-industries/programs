@@ -921,13 +921,18 @@ fn seated_in(
     open: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Shared) {
     let net = Rc::new(RefCell::new(net));
-    // every config goes up as one chunk, held as its bytes' stand-in id
+    // every config goes up as one chunk and the first team's pictures beside theirs, each held as
+    // its bytes' stand-in id
     cx.host().ends::<OpPut>(|ask| {
         Ok(Putting::Held(
             ask.blobs
                 .iter()
                 .map(|blob| match &blob.body {
-                    BlobBody::Bytes(bytes) if blob.kind == files::CHUNK => held_as(bytes),
+                    BlobBody::Bytes(bytes)
+                        if [files::CHUNK, starting_team::PICTURE].contains(&blob.kind.as_str()) =>
+                    {
+                        held_as(bytes)
+                    }
                     _ => panic!("a config goes up as chunk bytes: {blob:?}"),
                 })
                 .collect(),

@@ -1,11 +1,13 @@
 //! The first team, the desktop's and the phone's: what Agents offers while harness runs no agent,
 //! and the page that sets the team up, its members, what they answer with and its one verb.
+use std::sync::{Arc, LazyLock};
+
 use identity_contract::{Being, Standing};
 use starting_team::ONBOARDING;
 use view::design::{Ladder, space};
 use view::faces::{Picture, Wearer};
 use view::prelude::*;
-use view::{Div, FontWeight};
+use view::{Div, FontWeight, Image, ImageFormat};
 
 use super::model_pick::{Asked, Ids, Named, Picked, parts};
 use super::{back, opens_models};
@@ -18,6 +20,12 @@ const TO_BE_MADE: Being = Being::Agent {
 };
 
 const NO_MODEL: Words = crate::sentences::agent_thinks_with_model_account;
+
+static FACES: LazyLock<Vec<Arc<Image>>> = LazyLock::new(|| {
+    let faces = ONBOARDING.members.iter().map(|member| member.face.avatar);
+    let held = |face: &[u8]| Arc::new(Image::from_bytes(ImageFormat::Webp, face.to_vec()));
+    faces.map(held).collect()
+});
 
 fn members() -> Vec<&'static str> {
     let members = ONBOARDING.members.iter();
@@ -137,6 +145,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
         view.pick_for_team(picked, cx);
     };
     let answers = parts(view, &asked, set, cx, theme, ladder);
+    let faces = FACES.iter().map(Arc::clone);
     let sending = view.team.sending.is_some();
     let set_up = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
         view.set_up_team(cx);
@@ -147,13 +156,13 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
         .flex_col()
         .gap(space::LG)
         .child(words(intro, theme, ladder))
-        .children(ONBOARDING.members.iter().map(|member| {
+        .children(ONBOARDING.members.iter().zip(faces).map(|(member, face)| {
             div()
                 .flex()
                 .items_center()
                 .gap(space::LG)
                 .child(design::face(
-                    Wearer::new(TO_BE_MADE, member.name, Picture::Unset),
+                    Wearer::new(TO_BE_MADE, member.name, Picture::Drawn(face)),
                     ladder.avatar,
                     theme,
                 ))

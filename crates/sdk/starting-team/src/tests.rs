@@ -6,6 +6,7 @@ use crate::sentences::PACK;
 
 const CHIEF: u64 = 20;
 const TEAM: u64 = 7;
+const PICTURES: u8 = 100;
 
 fn planned() -> Plan {
     let model = Model {
@@ -20,8 +21,13 @@ fn planned() -> Plan {
 }
 
 fn steps(plan: &Plan) -> Vec<Step> {
-    let ids = (0..chunks(&plan.files).len()).map(|nth| BlobId::Sha256([nth as u8; 32]));
-    plan.steps(ids.collect()).unwrap()
+    let ids = |many: usize, from: u8| {
+        let ids = (0..many).map(|nth| BlobId::Sha256([from + nth as u8; 32]));
+        ids.collect()
+    };
+    let pictures = ids(pictures().len(), PICTURES);
+    plan.steps(ids(chunks(&plan.files).len(), 0), pictures)
+        .unwrap()
 }
 
 fn run(steps: &[Step]) -> Vec<(String, Vec<u8>)> {
@@ -71,6 +77,39 @@ fn chief_manages_every_member_and_itself_with_the_numbers_the_bulk_answers() {
         handed,
         [(CHIEF + 2, CHIEF), (CHIEF + 1, CHIEF), (CHIEF, CHIEF)]
     );
+}
+
+#[test]
+fn every_member_starts_in_a_face_of_its_own_with_a_picture_for_each_look() {
+    use identity::Look::{Asking, Asleep, Glad, Stuck, Working, WorkingOn};
+    let mut put = pictures();
+    let mut worn = Vec::new();
+    for op in ops(&run(&steps(&planned())), identity::PROGRAM) {
+        match op {
+            identity::Op::SetAvatar { account, avatar } => worn.push((account, None, avatar)),
+            identity::Op::SetLook {
+                account,
+                look,
+                picture,
+            } => worn.push((account, Some(look), picture)),
+            _ => {}
+        }
+    }
+    let looks = [None]
+        .into_iter()
+        .chain([Asleep, Working, WorkingOn, Asking, Glad, Stuck].map(Some));
+    let of_each = [CHIEF, CHIEF + 1, CHIEF + 2]
+        .into_iter()
+        .flat_map(|account| looks.clone().map(move |look| (account, look)));
+    let wanted = (PICTURES..).zip(of_each).map(|(nth, (account, look))| {
+        let picture = BlobId::Sha256([nth; 32]);
+        (account, look, Some(picture))
+    });
+    assert_eq!(worn, wanted.collect::<Vec<_>>());
+    assert_eq!(put.len(), worn.len());
+    put.sort();
+    put.dedup();
+    assert_eq!(put.len(), worn.len(), "no two pictures are alike");
 }
 
 #[test]

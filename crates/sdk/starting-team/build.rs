@@ -1,11 +1,19 @@
-//! Writes the team the pack seeds, read from it: `ONBOARDING` from onboarding.toml with its prompts
-//! and tools.
+//! Writes the team the pack seeds, read from it: `ONBOARDING` from onboarding.toml with its prompts,
+//! faces and tools.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 const PACK: &str = "../founding";
 const ONBOARDING: &str = "../founding/onboarding.toml";
+const LOOKS: [(&str, &str); 6] = [
+    ("Asleep", "asleep"),
+    ("Working", "working"),
+    ("WorkingOn", "working-on"),
+    ("Asking", "asking"),
+    ("Glad", "glad"),
+    ("Stuck", "stuck"),
+];
 
 fn rows<'a>(table: &'a toml::Table, key: &str) -> Vec<&'a toml::Table> {
     table
@@ -44,6 +52,25 @@ fn table(path: &str) -> toml::Table {
         .unwrap_or_else(|error| panic!("{path} reads as toml: {error}"))
 }
 
+/// The face in `folder` as Rust: its avatar and its picture for each look, each copied to `OUT_DIR`.
+fn face(folder: &str) -> String {
+    let kept = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
+    let picture = |named: &str| {
+        let path = format!("{PACK}/{folder}/{named}.webp");
+        println!("cargo::rerun-if-changed={path}");
+        let copy = format!("/{}-{named}.webp", folder.replace('/', "-"));
+        std::fs::copy(&path, format!("{kept}{copy}"))
+            .unwrap_or_else(|error| panic!("the pack's {path}: {error}"));
+        format!("include_bytes!(concat!(env!(\"OUT_DIR\"), {copy:?}))")
+    };
+    let looks = LOOKS.map(|(look, named)| format!("(identity::Look::{look}, {})", picture(named)));
+    format!(
+        "Face {{ avatar: {}, looks: &[{}] }}",
+        picture("avatar"),
+        looks.join(", ")
+    )
+}
+
 fn onboarding(out: &mut String) {
     let manifest = table(ONBOARDING);
     let max_tokens = manifest
@@ -68,9 +95,10 @@ fn onboarding(out: &mut String) {
         let prompt = read(&format!("{PACK}/{}", word(member, "prompt")));
         writeln!(
             out,
-            "    Seeded {{ name: {:?}, about: {:?}, prompt: {prompt:?}, listen: &{:?}, single_conversation: {} }},",
+            "    Seeded {{ name: {:?}, about: {:?}, prompt: {prompt:?}, face: {}, listen: &{:?}, single_conversation: {} }},",
             word(member, "name"),
             word(member, "about"),
+            face(word(member, "face")),
             words(member, "listen"),
             single.unwrap_or_default(),
         )

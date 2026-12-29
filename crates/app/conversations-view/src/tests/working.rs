@@ -173,6 +173,35 @@ fn pictured(cx: &TestAppContext, face: &str) -> Vec<u64> {
     pictures(cx.node(face))
 }
 
+/// eddy and an agent, ada, in a face with a picture for each look, as the network lends one.
+fn with_a_lent_face(cx: &mut TestAppContext) {
+    use identity::Look::{Asking, Asleep, Glad, Stuck, Working, WorkingOn};
+    let picture = |byte| program::abi::BlobId::Sha256([byte; 32]);
+    let looks = [Asleep, Working, WorkingOn, Asking, Glad, Stuck];
+    let looks = (2..).zip(looks).map(|(byte, look)| {
+        Open::of(&identity::Shown {
+            look,
+            picture: picture(byte),
+        })
+    });
+    let people = [person(7, "eddy"), super::debug::agent()];
+    let ada = identity::Face {
+        avatar: Some(picture(1)),
+        looks: abi::open::Later(looks.collect()),
+        ..people[1].face()
+    };
+    let faces = [people[0].face(), ada];
+    cx.host()
+        .handle::<Ask<Identity>>(move |query| match identity::mock::found(&faces, &query) {
+            Some(reply) => Ok(reply),
+            None => in_the_roster(&people, query),
+        });
+    cx.host().handle::<view::methods::BlobGet>(|id| {
+        let named = [b"\x89PNG\r\n\x1a\n".as_slice(), id.as_bytes()];
+        Ok(Some(named.concat()))
+    });
+}
+
 #[test]
 fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_over() {
     for touch in [false, true] {
@@ -186,7 +215,7 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
         let works = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let marks = works.clone();
         let (mut cx, _view, _) = open_on(talk, move |cx| {
-            super::debug::with_agent(cx);
+            with_a_lent_face(cx);
             cx.host()
                 .handle::<Ask<harness::Harness>>(move |asked| match asked {
                     harness::Query::Marks { .. } => {
@@ -210,31 +239,23 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
         cx.run_until_parked();
         let node = cx.host().stand::<harness::Harness>();
         let moves = |cx: &TestAppContext| {
-            ["startled", "blinks", "glad", "nods"].map(|part| cx.find(part).is_some())
+            ["swells", "works-on", "glad"].map(|part| cx.find(part).is_some())
         };
         let awake = worn(&cx, "m1");
         assert_eq!(awake.len(), 1, "touch {touch}");
         assert_ne!(worn(&cx, "m3"), awake, "asleep, touch {touch}");
-        assert_eq!(moves(&cx), [false; 4], "it slept already, touch {touch}");
+        assert_eq!(moves(&cx), [false; 3], "it slept already, touch {touch}");
 
         *works.borrow_mut() = vec![work(41, Some(4), ActivityState::Preparing)];
         node.moved();
         cx.run_until_parked();
-        assert_eq!(
-            moves(&cx),
-            [true, true, false, false],
-            "called, touch {touch}"
-        );
+        assert_eq!(moves(&cx), [true, true, false], "called, touch {touch}");
         assert_eq!(worn(&cx, "m1"), awake, "touch {touch}");
 
         works.borrow_mut().clear();
         node.moved();
         cx.run_until_parked();
-        assert_eq!(
-            moves(&cx),
-            [false, false, true, true],
-            "done, touch {touch}"
-        );
+        assert_eq!(moves(&cx), [false, false, true], "done, touch {touch}");
     }
 }
 
@@ -249,7 +270,7 @@ fn an_agents_card_wears_what_its_newest_face_does_whichever_face_is_pressed() {
                 row(3, 8, "the answer"),
             ];
             let (mut cx, _view, _) = open_on(talk, |cx| {
-                super::debug::with_agent(cx);
+                with_a_lent_face(cx);
                 answering(works)(cx);
             });
             cx.simulate_touch(touch);

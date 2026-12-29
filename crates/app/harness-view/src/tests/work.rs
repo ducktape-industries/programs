@@ -552,6 +552,22 @@ fn what_one_look_kept_another_opens() {
     }
 }
 
+/// Every account of `net` in a face with a picture for each look, as its network lends one.
+pub(super) fn in_lent_faces(mut net: Net) -> Net {
+    use identity::Look::{Asking, Asleep, Glad, Stuck, Working, WorkingOn};
+    let picture = |byte| BlobId::Sha256([byte; 32]);
+    for account in &mut net.accounts {
+        account.card.avatar = Some(picture(1));
+        let looks = [Asleep, Working, WorkingOn, Asking, Glad, Stuck];
+        let shown = (2..).zip(looks).map(|(byte, look)| identity::Shown {
+            look,
+            picture: picture(byte),
+        });
+        net.looks.extend(shown.map(|shown| (account.number, shown)));
+    }
+    net
+}
+
 fn payments_answered(net: &mut Net) {
     let row = net.threads.iter_mut().find(|row| row.id == 7);
     let row = row.expect("the payments conversation");
@@ -583,26 +599,26 @@ pub(super) fn wears(cx: &TestAppContext, key: &str) -> (usize, bool) {
 }
 
 #[test]
-fn an_agent_sleeps_while_it_has_no_work_and_starts_awake_as_it_is_called() {
-    const BLINKS: (usize, bool) = (2, true);
-    const GLAD_AND_NODS_OFF: (usize, bool) = (4, false);
-    const STARTS: (usize, bool) = (3, true);
+fn an_agent_sleeps_while_it_has_no_work_and_swells_as_it_is_called() {
+    const AT_WORK: (usize, bool) = (2, true);
+    const GLAD_THEN_ASLEEP: (usize, bool) = (2, false);
     const ASKS: (usize, bool) = (1, false);
     for touch in [false, true] {
-        let mut net = working();
+        let mut net = in_lent_faces(working());
         net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
         net.owed = |program, _| (program == forge::PROGRAM).then_some(EDDY);
         let (mut cx, shared) = seated_wearing(net, EDDY, by_asks);
         let node = cx.host().stand::<harness::Harness>();
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        assert_eq!(stirs(&cx, SCOUT), BLINKS, "touch {touch}");
+        assert_eq!(stirs(&cx, SCOUT), AT_WORK, "touch {touch}");
         assert_eq!(stirs(&cx, ATLAS), ASKS, "touch {touch}");
+        assert!(cx.find("swells").is_none(), "it was at work already");
 
         payments_answered(&mut shared.borrow_mut());
         node.moved();
         cx.run_until_parked();
-        assert_eq!(stirs(&cx, SCOUT), GLAD_AND_NODS_OFF, "touch {touch}");
+        assert_eq!(stirs(&cx, SCOUT), GLAD_THEN_ASLEEP, "touch {touch}");
 
         let payments = |row: &&mut harness::ThreadRow| row.id == 7;
         let mut net = shared.borrow_mut();
@@ -611,7 +627,8 @@ fn an_agent_sleeps_while_it_has_no_work_and_starts_awake_as_it_is_called() {
         drop(net);
         node.moved();
         cx.run_until_parked();
-        assert_eq!(stirs(&cx, SCOUT), STARTS, "touch {touch}");
+        assert_eq!(stirs(&cx, SCOUT), AT_WORK, "touch {touch}");
+        assert!(cx.find("swells").is_some(), "called, touch {touch}");
     }
 }
 
@@ -629,10 +646,10 @@ fn only_the_first_few_of_a_long_list_doze_as_it_opens_and_the_rest_are_drawn_asl
         net.threads.push(row);
         net.topics.push((1000 + agent, name));
     }
-    let (cx, _) = seated(net, EDDY);
+    let (cx, _) = seated(in_lent_faces(net), EDDY);
     let looks: Vec<usize> = (101..=112).map(|agent| stirs(&cx, agent).0).collect();
     let (dozes, sleeps) = looks.split_at(10);
-    assert_eq!((dozes, sleeps), ([3; 10].as_slice(), [2; 2].as_slice()));
+    assert_eq!((dozes, sleeps), ([2; 10].as_slice(), [1; 2].as_slice()));
 }
 
 #[test]
@@ -651,7 +668,7 @@ fn a_conversation_that_moves_is_drawn_with_its_new_answer_and_asks_nothing_more(
 #[test]
 fn whose_move_an_agents_wait_is_draws_its_row_and_not_the_view() {
     const ASKS: (usize, bool) = (1, false);
-    let mut net = working();
+    let mut net = in_lent_faces(working());
     net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
     net.owed = |program, _| (program == forge::PROGRAM).then_some(EDDY);
     let (mut cx, shared) = seated_wearing(net, EDDY, by_asks);
@@ -659,10 +676,12 @@ fn whose_move_an_agents_wait_is_draws_its_row_and_not_the_view() {
     cx.memo_checks(false);
     cx.drawn_until_parked();
     assert_eq!(stirs(&cx, ATLAS), ASKS);
+    let face = |cx: &TestAppContext| cx.node(&format!("agent-{ATLAS}-face")).clone();
+    let asks = face(&cx);
     shared.borrow_mut().owed = |_, _| None;
     forge.moved();
     let drawn = cx.drawn_until_parked();
-    assert_ne!(stirs(&cx, ATLAS), ASKS);
+    assert_ne!(face(&cx), asks);
     assert!(!drawn.contains(TestAppContext::THE_VIEW), "{drawn:?}");
 }
 

@@ -1037,7 +1037,7 @@ that posted nothing leaves. Where the host follows no lane, or the chain has mor
 they write and for no other, so a mark's own question stays free of text.
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
-`design::stirring`): asleep while the marks hold none of its own, startled awake where its row
+`design::stirring`): asleep while the marks hold none of its own, up and swelling once where its row
 stands as it is called, glad and then asleep again once its work is over. The older faces only say who
 wrote, and so do those of an agent whose marks are not all read, whose turn stopped here, or whom
 another network runs. The face on its card says what the newest one does, whichever face was pressed.

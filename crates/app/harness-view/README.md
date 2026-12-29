@@ -304,10 +304,10 @@ An edit of the people an agent answers sends identity one `AnswerParty` for each
 ## A network with no agents
 
 While harness runs no agent, the list, and on a phone the Work page too, offers "Set up the team":
-chief, tech and reviewer with the founding's own files and rooms, each room it opens filed in the
-Workspace, sent as one bulk (`crates/sdk/starting-team`), then the notice that calls chief to greet,
-in the language of whoever pressed. It is offered where a model account is ready; else the page
-leads to Models. A network that runs no bulk yet (`view::bulk`) makes no part of the team, and the
+chief, tech and reviewer with the founding's own faces, files and rooms, each room it opens filed in
+the Workspace, sent as one bulk (`crates/sdk/starting-team`), then the notice that calls chief to
+greet, in the language of whoever pressed. It is offered where a model account is ready; else the
+page leads to Models. A network that runs no bulk yet (`view::bulk`) makes no part of the team, and the
 page says so. If agents appeared meanwhile, the press goes back to the list. "Create an agent…"
 stays beside it.
 

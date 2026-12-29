@@ -3,11 +3,12 @@
 //! approved drawing's (task 1947).
 use std::sync::{Arc, LazyLock};
 
-use view::design::duck::{Look, Nod, picture};
 use view::design::{self, along, comes_from, fades_from, space};
 use view::motion::{Exit, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, Image, ImageFormat, Stateful, StyleRefinement};
+
+use crate::nod::Nod;
 
 const EVENLY: [f32; 4] = [0., 0., 1., 1.];
 
@@ -34,11 +35,11 @@ const LOWERED: Nod = Nod {
 const EYES_SHUT: Timing = along(1, 986, EVENLY);
 const EYES_OPEN: Timing = along(1, 1_472, EVENLY);
 
-static AWAKE: LazyLock<Arc<Image>> = LazyLock::new(|| look(Look::Awake));
-static SHUT: LazyLock<Arc<Image>> = LazyLock::new(|| look(Look::Shut));
+static AWAKE: LazyLock<Arc<Image>> = LazyLock::new(|| held(include_bytes!("../assets/awake.webp")));
+static SHUT: LazyLock<Arc<Image>> = LazyLock::new(|| held(include_bytes!("../assets/shut.webp")));
 
-fn look(look: Look) -> Arc<Image> {
-    Arc::new(Image::from_bytes(ImageFormat::Webp, picture(look).to_vec()))
+fn held(picture: &[u8]) -> Arc<Image> {
+    Arc::new(Image::from_bytes(ImageFormat::Webp, picture.to_vec()))
 }
 
 fn unseen(translate: [f32; 2]) -> Pose {

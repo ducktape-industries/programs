@@ -1,8 +1,8 @@
 //! An agent's last day on its page: what it says of the whole of it, of the hour under a hand and of
 //! the one that is kept, what each piece of work is called there, and what a hand and a call draw.
 use super::work::{
-    ASKED_OF_PAYMENTS, INVOICES, REMINDERS, at_a_task, by_asks, by_work, in_order, spent_in, wears,
-    working,
+    ASKED_OF_PAYMENTS, INVOICES, REMINDERS, at_a_task, by_asks, by_work, in_lent_faces, in_order,
+    spent_in, wears, working,
 };
 use super::*;
 use crate::tokens::HOUR;
@@ -45,7 +45,11 @@ fn opened(net: Net, touch: bool, dress: fn(&mut Agents)) -> (TestAppContext, Sha
 
 /// Its page, whose hours stand ten to a hundred pixels.
 fn day_on(touch: bool) -> (TestAppContext, Shared) {
-    let (mut cx, net) = opened(a_day_of_three(), touch, by_work);
+    day_of(a_day_of_three(), touch)
+}
+
+fn day_of(net: Net, touch: bool) -> (TestAppContext, Shared) {
+    let (mut cx, net) = opened(net, touch, by_work);
     cx.simulate_bounds("day-hours-places", (0., 0.), (240., 26.));
     cx.run_until_parked();
     (cx, net)
@@ -385,7 +389,7 @@ fn a_press_on_a_tab_changes_nothing_above_the_tabs() {
 #[test]
 fn an_agents_face_says_the_same_over_each_tab_and_in_its_sheet() {
     for touch in [false, true] {
-        let (mut cx, _) = day_on(touch);
+        let (mut cx, _) = day_of(in_lent_faces(a_day_of_three()), touch);
         let worn = wears(&cx, "day-face");
         assert_eq!(worn, (2, true), "Scout is at work");
         cx.simulate_click("agent-tab-setup");

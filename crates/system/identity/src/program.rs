@@ -58,7 +58,9 @@ impl Program for Identity {
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::rules::init(ctx, params)
+        crate::rules::init(ctx, params)?;
+        crate::stand_ins::lend_those_brought(ctx, None)?;
+        Ok(())
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {

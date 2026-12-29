@@ -55,15 +55,22 @@ fn said(refusal: Error) -> String {
 
 async fn bundle(host: &Host, model: &Model) -> Result<Vec<BulkStep>, String> {
     let plan = starting_team::plan(&Network(host), model).await?;
-    let blobs = starting_team::chunks(&plan.files)
-        .into_iter()
-        .map(|bytes| NewBlob {
-            kind: files_contract::CHUNK.to_owned(),
+    let of_kind = |kind: &'static str| {
+        move |bytes| NewBlob {
+            kind: kind.to_owned(),
             body: BlobBody::Bytes(bytes),
-        })
-        .collect();
+        }
+    };
+    let chunks = starting_team::chunks(&plan.files).into_iter();
+    let chunks = chunks.map(of_kind(files_contract::CHUNK));
+    let pictures = starting_team::pictures().into_iter();
+    let pictures = pictures.map(of_kind(starting_team::PICTURE));
+    let written = chunks.len();
+    let blobs = chunks.chain(pictures).collect();
     let held = host.put(PutBlobs { blobs }).await.map_err(said)?;
-    let steps = plan.steps(held.into_iter().map(abi::BlobId::Sha256).collect())?;
+    let mut held = held.into_iter().map(abi::BlobId::Sha256);
+    let chunks = held.by_ref().take(written).collect();
+    let steps = plan.steps(chunks, held.collect())?;
     Ok(steps.into_iter().map(sent).collect())
 }
 

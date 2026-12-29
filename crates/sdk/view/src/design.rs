@@ -61,7 +61,6 @@ mod gallery_tests;
 mod grows;
 mod heard;
 mod lines;
-mod looks;
 mod morphs;
 mod motion;
 #[cfg(test)]

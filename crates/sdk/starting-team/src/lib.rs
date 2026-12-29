@@ -28,6 +28,7 @@ include!(concat!(env!("OUT_DIR"), "/pack.rs"));
 
 pub const POLICY: &str = "Team";
 pub const CATALOG_SERVICE: &str = "app-catalog";
+pub const PICTURE: &str = "avatar";
 const CATALOG: &str = "/shared/tools/app_catalog.toml";
 const CATALOG_TOOL: &[u8] = include_bytes!("app_catalog.toml");
 const STEP: &str = "[[step]]\n";
@@ -45,8 +46,16 @@ pub struct Seeded {
     pub name: &'static str,
     pub about: &'static str,
     pub prompt: &'static str,
+    pub face: Face,
     pub listen: &'static [&'static str],
     pub single_conversation: bool,
+}
+
+/// The pictures a member is shown with from its first moment: one for everywhere, and one for each
+/// look.
+pub struct Face {
+    pub avatar: &'static [u8],
+    pub looks: &'static [(identity::Look, &'static [u8])],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -196,6 +205,16 @@ pub fn chunks(files: &[(String, Vec<u8>)]) -> Vec<Vec<u8>> {
     every.map(<[u8]>::to_vec).collect()
 }
 
+/// The pictures of every member's face, to be put as blobs of kind [`PICTURE`].
+pub fn pictures() -> Vec<Vec<u8>> {
+    let faces = ONBOARDING.members.iter().map(|member| &member.face);
+    let each = faces.flat_map(|face| {
+        let looks = face.looks.iter().map(|(_, picture)| *picture);
+        std::iter::once(face.avatar).chain(looks)
+    });
+    each.map(<[u8]>::to_vec).collect()
+}
+
 fn commit(
     files: &[(String, Vec<u8>)],
     chunks: Vec<BlobId>,
@@ -207,7 +226,7 @@ fn commit(
         let wanted = pieces(bytes).count();
         let held: Vec<BlobId> = chunks.by_ref().take(wanted).collect();
         if held.len() != wanted {
-            return Err("fewer blobs were put than were given".to_owned());
+            return Err(fewer_blobs());
         }
         changes.push(files_contract::Change::Put {
             path: path.clone(),
@@ -224,6 +243,10 @@ fn commit(
         message: "Set up the team".to_owned(),
         changes,
     })
+}
+
+fn fewer_blobs() -> String {
+    "fewer blobs were put than were given".to_owned()
 }
 
 pub fn rewriting(
@@ -260,7 +283,8 @@ fn relinked(path: &str, policy: u64) -> ownership::Op {
 }
 
 impl Plan {
-    pub fn steps(&self, chunks: Vec<BlobId>) -> Result<Vec<Step>, String> {
+    /// The bulk's steps, over what was put of [`chunks`] and of [`pictures`].
+    pub fn steps(&self, chunks: Vec<BlobId>, pictures: Vec<BlobId>) -> Result<Vec<Step>, String> {
         let mut steps = Steps::default();
         let mut accounts = Vec::new();
         for member in ONBOARDING.members {
@@ -293,6 +317,10 @@ impl Plan {
                 }
             })?;
         }
+        let mut pictures = pictures.into_iter();
+        for (member, account) in ONBOARDING.members.iter().zip(&accounts) {
+            wears(&mut steps, &member.face, *account, &mut pictures)?;
+        }
         steps.add(halo::PROGRAM, &[chief], lent_to_a_team_that_manages_itself)?;
         for account in accounts.iter().rev() {
             steps.add(identity::PROGRAM, &[*account, chief], |of| {
@@ -305,6 +333,30 @@ impl Plan {
         steps.0.extend(self.rooms.iter().cloned());
         Ok(steps.0)
     }
+}
+
+fn wears(
+    steps: &mut Steps,
+    face: &Face,
+    account: u32,
+    pictures: &mut impl Iterator<Item = BlobId>,
+) -> Result<(), String> {
+    let avatar = pictures.next().ok_or_else(fewer_blobs)?;
+    steps.add(identity::PROGRAM, &[account], |of| {
+        identity::Op::SetAvatar {
+            account: of[0],
+            avatar: Some(avatar),
+        }
+    })?;
+    for (look, _) in face.looks {
+        let picture = pictures.next().ok_or_else(fewer_blobs)?;
+        steps.add(identity::PROGRAM, &[account], |of| identity::Op::SetLook {
+            account: of[0],
+            look: *look,
+            picture: Some(picture),
+        })?;
+    }
+    Ok(())
 }
 
 fn lent_to_a_team_that_manages_itself(chief: &[u64]) -> halo::Op {

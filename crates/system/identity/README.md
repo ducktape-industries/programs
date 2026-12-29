@@ -309,6 +309,16 @@ as an account is made. Accounts numbered one after another wear different ones, 
 the end moves only those who come to wear it. While the list is empty an account with no picture has
 none in its `Face`, and the reader draws what it draws for that.
 
+The first list comes with the program: 64 water birds, each with a picture for every look, under
+`assets/faces`, a folder a face. The code carries them in the custom section `ducktape.faces`
+(`program/build.rs`), which no node loads into the program's memory as it runs, and
+`stand_ins::lend_those_brought` reads them out of the code's own blob and lends them, as a network is
+founded or by the upgrade that first brings them. It does so once, and only where no list was ever set:
+a list the network set stands, an empty one too. A build that brings other pictures therefore changes
+no network that lends these already; a move of its own would, for a network whose list is still the one
+brought here. Each picture is a lossless WebP of 512 by 512 pixels, more than the largest face
+a screen draws takes, and a network holds them twice, in the code and as the blobs it lends.
+
 ## A device that asks to join
 
 A new device and a device of the account need nothing but this network to find each other. The new

@@ -1,7 +1,7 @@
 # What a new network is seeded with: the rooms it opens and files at the top of its Workspace, in
 # this order, `room` being the one the team greets in and each person who comes later is seated in,
-# and once it has a model account the team, each member's prompt, rooms and whether it keeps a single
-# conversation, and the workspace tools each member gets once a node runs them.
+# and once it has a model account the team, each member's prompt, face, rooms and whether it keeps a
+# single conversation, and the workspace tools each member gets once a node runs them.
 room = "founders"
 rooms = ["qa"]
 max_tokens = 32000
@@ -10,18 +10,21 @@ max_tokens = 32000
 name = "chief"
 about = "Welcomes you, keeps the work in scope and closes it once it is done."
 prompt = "agents/chief.md"
+face = "agents/chief"
 single_conversation = true
 
 [[members]]
 name = "tech"
 about = "The one you talk to: answers your questions, does the work and opens each change."
 prompt = "agents/tech.md"
+face = "agents/tech"
 listen = ["founders", "qa"]
 
 [[members]]
 name = "reviewer"
 about = "Reads each change before it lands and sends it back when something is wrong."
 prompt = "agents/reviewer.md"
+face = "agents/reviewer"
 
 [workspace]
 tools = "tools"

@@ -43,6 +43,7 @@ fn takes(cx: &TestAppContext) {
 fn put(cx: &TestAppContext) -> String {
     let puts = cx.host().requests::<OpPut>().into_iter();
     let blobs = puts.flat_map(|put| put.blobs);
+    let blobs = blobs.filter(|blob| blob.kind == files::CHUNK);
     let texts = blobs.map(|blob| match blob.body {
         BlobBody::Bytes(bytes) => String::from_utf8(bytes).unwrap(),
         other => panic!("the team's files go up as bytes: {other:?}"),

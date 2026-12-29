@@ -7,6 +7,7 @@ use crate::Op;
 use crate::computers::settled_page;
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY, list_page, name_page};
 use crate::rules::pictures_held;
+use crate::stand_ins::lend_those_brought;
 
 const REMOVED: [&str; 2] = ["removed/", "removed-head"];
 
@@ -43,6 +44,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("computers told from agents", |ctx, after| {
         settled_page(ctx, after, 50)
     }),
+    Move::new("faces the code brings lent", lend_those_brought),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

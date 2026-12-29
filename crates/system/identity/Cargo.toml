@@ -36,3 +36,5 @@ design = { path = "../../sdk/design" }
 conformance = { path = "../../sdk/conformance" }
 # `mls_groups::testing`: openmls devices that found and commit a device group
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
+# a program's code with the faces it brings in a section, as `program/` builds it
+wasm-encoder = "0.251"

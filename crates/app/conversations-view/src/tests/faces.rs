@@ -77,12 +77,8 @@ fn a_linked_networks_account_wears_what_its_network_says_it_is() {
         standing: identity::Standing::Active,
     };
     let person = identity::Being::Person;
-    let pictured = |face: &Node| matches!(face, Node::Image { .. });
-    for (said, letter, duck) in [
-        (None, Some("C"), false),
-        (Some(agent), None, true),
-        (Some(person), None, false),
-    ] {
+    let patterned = |face: &Node| matches!(face, Node::Svg { .. });
+    for (said, letter) in [(None, Some("C")), (Some(agent), None), (Some(person), None)] {
         let talk = Talk::new();
         *talk.rows.borrow_mut() = vec![row(1, AFAR, "hello")];
         let (mut cx, _view, _) = open_on(talk, |cx| {
@@ -106,7 +102,7 @@ fn a_linked_networks_account_wears_what_its_network_says_it_is() {
         let face = cx.node("chat-message-m1-avatar").children();
         assert_eq!(face.len(), 1, "{said:?}");
         assert_eq!(face[0].text(), letter, "{said:?}");
-        assert_eq!(pictured(&face[0]), duck, "{said:?}");
+        assert_eq!(patterned(&face[0]), letter.is_none(), "{said:?}");
     }
 }
 

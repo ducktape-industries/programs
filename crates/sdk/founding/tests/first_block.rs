@@ -595,7 +595,10 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     let chunks = starting_team::chunks(&plan.files).into_iter();
     let chunks = chunks.map(|bytes| chain.put_blob(files::CHUNK, bytes).unwrap());
     let mut outputs = Vec::new();
-    for step in plan.steps(chunks.collect()).unwrap() {
+    let pictures = starting_team::pictures().into_iter();
+    let pictures = pictures.map(|bytes| chain.put_blob(starting_team::PICTURE, bytes).unwrap());
+    let pictures: Vec<abi::BlobId> = pictures.collect();
+    for step in plan.steps(chunks.collect(), pictures.clone()).unwrap() {
         let payload = abi::bulk::payload(&step, &outputs).unwrap();
         let output = chain
             .submit_raw(by_founder.clone(), step.target.as_str(), payload)
@@ -613,6 +616,15 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
             setup.configured
         );
     }
+    let accounts = made.iter().map(|(_, agent)| *agent).collect();
+    let faces = asked(&chain, identity::ask::Faces { accounts });
+    let worn = faces.iter().flat_map(|face| {
+        let face = face.as_ref().and_then(|face| face.read()).unwrap();
+        let looks = face.looks.0.into_iter();
+        let looks = looks.map(|shown| shown.read().unwrap().picture);
+        face.avatar.into_iter().chain(looks)
+    });
+    assert_eq!(worn.collect::<Vec<_>>(), pictures, "each in its own face");
     assert_eq!(
         at_the_top(&chain),
         starting_team::rooms().collect::<Vec<_>>()

@@ -11,3 +11,6 @@ test = false
 [dependencies]
 identity = { path = ".." }
 program = { path = "../../../sdk/program" }
+
+[build-dependencies]
+borsh = { workspace = true }

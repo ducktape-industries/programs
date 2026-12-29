@@ -8,7 +8,7 @@ use super::operators::seat_owners;
 use super::*;
 use crate::{Face, Look, Shown, StandIn};
 
-fn lent(store: &MockHost, named: &str) -> StandIn {
+pub(super) fn lent(store: &MockHost, named: &str) -> StandIn {
     StandIn {
         avatar: picture(store, named.as_bytes()),
         looks: vec![Shown {
@@ -24,12 +24,12 @@ fn set(faces: &[&StandIn]) -> Op {
     }
 }
 
-fn the_vote_sets(store: &MockHost, faces: &[&StandIn]) {
+pub(super) fn the_vote_sets(store: &MockHost, faces: &[&StandIn]) {
     let vote = from_program(store, &MockHost::role(abi::role::VALIDATORS));
     run(store, &vote, set(faces)).unwrap();
 }
 
-fn face(store: &MockHost, account: u64) -> Face {
+pub(super) fn face(store: &MockHost, account: u64) -> Face {
     let accounts = vec![account];
     let Reply::Faces(faces) = query(store, Query::Faces { accounts }) else {
         panic!("faces reply")
@@ -37,7 +37,7 @@ fn face(store: &MockHost, account: u64) -> Face {
     faces[0].as_ref().and_then(|face| face.read()).unwrap()
 }
 
-fn looks(face: &Face) -> Vec<Shown> {
+pub(super) fn looks(face: &Face) -> Vec<Shown> {
     let looks = face.looks.0.iter();
     looks.map(|shown| shown.read().unwrap()).collect()
 }
@@ -50,7 +50,7 @@ fn listed(store: &MockHost) -> Vec<StandIn> {
     }
 }
 
-fn held(store: &MockHost) -> Vec<BlobId> {
+pub(super) fn held(store: &MockHost) -> Vec<BlobId> {
     let state = store.borrow();
     let on_a_line = state.lines.iter();
     let mut held: Vec<BlobId> = on_a_line

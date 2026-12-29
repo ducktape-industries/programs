@@ -9,6 +9,7 @@ extern crate view as _;
 mod emptied;
 mod folds;
 mod held;
+mod nod;
 mod row;
 mod ui;
 mod words;

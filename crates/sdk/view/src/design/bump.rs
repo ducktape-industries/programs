@@ -26,13 +26,6 @@ fn from(id: &'static str, pose: Pose, timing: Timing, holds: impl IntoElement) -
     div().id(id).motion(comes_from(pose, timing)).child(holds)
 }
 
-pub(super) fn moved(by: [f32; 2]) -> Pose {
-    Pose {
-        translate: Some(by),
-        ..Default::default()
-    }
-}
-
 fn scaled(by: f32) -> Pose {
     Pose {
         scale: Some(by),
