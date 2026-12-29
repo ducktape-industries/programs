@@ -3,7 +3,7 @@
 mod folds;
 mod screens;
 
-use view::methods::{ChainHeads, Framing, FramingGiven, Head, HeldNotice, HostPage};
+use view::methods::{ChainHeads, Framing, FramingGiven, Head, HeldNotice, HostPage, HostVisible};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire;
 
@@ -63,11 +63,20 @@ fn under_the_bell(rows: &[HeldNotice]) -> (TestAppContext, Device) {
 
 impl Device {
     fn says(&self, cx: &mut TestAppContext, put: &[HeldNotice], gone: &[u64]) {
+        self.says_at(cx, NOON, put, gone);
+    }
+
+    fn says_at(&self, cx: &mut TestAppContext, now: u64, put: &[HeldNotice], gone: &[u64]) {
         self.held.send(HeldNotices {
-            now: NOON,
+            now,
             put: put.to_vec(),
             gone: gone.to_vec(),
         });
+        cx.run_until_parked();
+    }
+
+    fn is_before_a_person(&self, cx: &mut TestAppContext, is_there: bool) {
+        self.visible.send(is_there);
         cx.run_until_parked();
     }
 
@@ -196,16 +205,15 @@ fn a_press_with_the_key_held_or_without_asks_the_device_for_the_notice() {
 }
 
 #[test]
-fn it_follows_nothing_out_of_sight_and_begins_again_in_it() {
+fn it_follows_nothing_while_nothing_draws_it_and_begins_again_once_it_is_drawn() {
     let (mut cx, device) = under_the_bell(&[
         notice(1, "ada replied", NOON - 60),
         notice(2, "kevin replied", NOON - 120),
     ]);
-    device.visible.send(false);
+    cx.simulate_drawn(false);
     cx.run_until_parked();
     assert!(!device.held.subscribed() & !device.heads.subscribed());
-    device.visible.send(true);
-    cx.run_until_parked();
+    cx.simulate_drawn(true);
     assert!(device.held.subscribed() & device.heads.subscribed());
     assert!(cx.has_text("ada replied"), "what was held stands meanwhile");
     device.says(&mut cx, &[notice(2, "kevin replied", NOON - 120)], &[]);
@@ -215,18 +223,54 @@ fn it_follows_nothing_out_of_sight_and_begins_again_in_it() {
     );
 }
 
+/// The host says `HostVisible` false of a window behind another, and of every window where nothing gives
+/// one the focus, while the open list stands there in plain sight.
+#[test]
+fn an_open_list_goes_on_with_what_comes_whichever_window_is_in_front() {
+    let (mut cx, device) = under_the_bell(&[notice(1, "ada replied", NOON - 60)]);
+    device.is_before_a_person(&mut cx, false);
+    device.says(&mut cx, &[notice(2, "kevin replied", NOON)], &[]);
+    device.is_at(&mut cx, (NOON + 180) * 1_000);
+    assert!(cx.has_text("kevin replied") & cx.has_text("3m") & cx.has_text("4m"));
+}
+
+/// Offline nothing but the person comes, and the host tells nothing of a pane it hid with nothing to tell.
+#[test]
+fn whoever_comes_back_offline_reads_ages_by_the_clock_of_now() {
+    let ada = notice(1, "ada replied", NOON - 60);
+    let (mut cx, device) = under_the_bell(std::slice::from_ref(&ada));
+    device.is_before_a_person(&mut cx, true);
+    assert!(cx.has_text("1m"));
+    let asked = |cx: &TestAppContext| cx.host().requests::<WatchNotifyHeld>().len();
+    assert_eq!(asked(&cx), 1);
+    device.is_before_a_person(&mut cx, false);
+    device.is_before_a_person(&mut cx, true);
+    device.says_at(&mut cx, NOON + 240, std::slice::from_ref(&ada), &[]);
+    assert!(cx.has_text("5m"), "{:?}", cx.texts());
+
+    cx.simulate_drawn(false);
+    device.is_before_a_person(&mut cx, false);
+    assert!(!device.held.subscribed());
+    cx.simulate_drawn(true);
+    device.is_before_a_person(&mut cx, true);
+    device.says_at(&mut cx, NOON + 540, &[ada], &[]);
+    assert!(cx.has_text("10m"), "{:?}", cx.texts());
+    assert_eq!(asked(&cx), 3, "once each time");
+}
+
 #[test]
 fn a_list_seated_out_of_sight_has_what_is_held_as_it_is_first_seen() {
     let (mut cx, device) = opened();
-    device.visible.send(false);
+    cx.simulate_drawn(false);
     device.framing.send(Framing {
         layout: FrameLayout::Fit,
         ..Framing::default()
     });
     cx.run_until_parked();
     device.says(&mut cx, &[notice(1, "ada replied", NOON - 60)], &[]);
-    assert!(cx.has_text("ada replied"));
     assert!(!device.held.subscribed() & !device.heads.subscribed());
+    cx.simulate_drawn(true);
+    assert!(cx.has_text("ada replied"));
 }
 
 #[test]
@@ -242,10 +286,9 @@ fn an_age_is_told_by_the_chains_time_however_wrong_the_devices_clock_is() {
     device.is_at(&mut cx, (chain + 180) * 1_000);
     assert!(cx.has_text("3m") & cx.has_text("5m"), "{:?}", cx.texts());
 
-    device.visible.send(false);
+    cx.simulate_drawn(false);
     cx.run_until_parked();
-    device.visible.send(true);
-    cx.run_until_parked();
+    cx.simulate_drawn(true);
     device.says(&mut cx, &[ada], &[]);
     let said = cx.texts();
     assert!(
@@ -277,9 +320,9 @@ fn a_list_read_to_its_end_goes_row_by_row_and_the_duck_comes() {
     device.says(&mut cx, &[], &[1, 2]);
     assert!(cx.has_text("I’ll be here."));
     assert!(cx.find("notices-duck-nods").is_some());
-    device.visible.send(false);
-    device.visible.send(true);
+    cx.simulate_drawn(false);
     cx.run_until_parked();
+    cx.simulate_drawn(true);
     device.says(&mut cx, &[], &[]);
     assert!(cx.find("notices-duck-nods").is_none(), "it nods once");
 }

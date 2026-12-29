@@ -237,6 +237,8 @@ impl Reader {
 struct Attended {
     on_screen: bool,
     pointed_at: bool,
+    /// Nothing of the sidebar is painted. Off screen it may still be, in a window behind another.
+    is_undrawn: bool,
 }
 
 /// Something the sidebar lists, by the name it goes by there and the link that opens it.
@@ -399,6 +401,11 @@ impl View for Sidebar {
         cx.follow::<HostVisible>((), |view, on_screen, cx| match on_screen {
             Ok(on_screen) => view.told_on_screen(on_screen, cx),
             Err(refusal) => cx.log_refused("whether the sidebar is on screen", &refusal),
+        })
+        .detach();
+        cx.observe_drawn(|view, is_drawn, cx| {
+            view.attended.is_undrawn = !is_drawn;
+            view.settle_waits(cx);
         })
         .detach();
         cx.follow::<StoreChanges>((), |view, key, cx| {

@@ -1,9 +1,9 @@
 //! What an entity tells the entities that hear it: `cx.notify()` its observers, `cx.emit(event)` its
-//! subscribers, and what a global's observers hear as it is set. Raised during an update and
-//! delivered once the outermost update is done, when no entity is borrowed, so a parent that hears
-//! its child may update the child back. However often an entity notified by then, its observers hear
-//! it once. An entity no handle holds any more is heard by no one, and what was kept for it goes. Who
-//! hears runs under the press that raised it.
+//! subscribers, and what a global's observers hear as it is set and a pane's as the host draws it or
+//! stops. Raised during an update and delivered once the outermost update is done, when no entity is
+//! borrowed, so a parent that hears its child may update the child back. However often an entity
+//! notified by then, its observers hear it once. An entity no handle holds any more is heard by no one,
+//! and what was kept for it goes. Who hears runs under the press that raised it.
 use super::App;
 use crate::host::Press;
 use std::any::{Any, TypeId};
@@ -16,13 +16,14 @@ pub(crate) enum About {
     Notified(u64),
     Emitted(u64, TypeId),
     Global(TypeId),
+    Drawn,
 }
 
 impl About {
     fn is_of(self, gone: &[u64]) -> bool {
         match self {
             Self::Notified(entity) | Self::Emitted(entity, _) => gone.contains(&entity),
-            Self::Global(_) => false,
+            Self::Global(_) | Self::Drawn => false,
         }
     }
 }

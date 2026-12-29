@@ -304,8 +304,9 @@ on a question is out, no other is taken. An answer its asker changed while it wa
 the reader: the button asks to show what changed first.
 
 They come, go and change place only while the sidebar is left alone, as Now's room does. What the reader
-answered stays until then as one line that says so. While they are unfolded and on screen the view hears the
-chain's time (`ChainHeads`) for their ages, and at no other time.
+answered stays until then as one line that says so. While they are unfolded and the sidebar is drawn
+(`cx.observe_drawn`), in a window behind another too, the view hears the chain's time (`ChainHeads`) for
+their ages, and at no other time.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`) other than the sidebar's own looks, a notice the person was told
@@ -860,7 +861,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
   it is drawn, so it asks for no draw.
 - `tidy.rs` (with `tidy/line.rs`), `now.rs`, `acts.rs`, `phone.rs` (with `phone/apps.rs`)
   and `shape.rs`: each its own section
-  here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line.
+  here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line,
+  and whether it is drawn, for the ages of what waits.
 
 When another account is seated, or this one on another network, the sidebar begins again from
 nothing: `begin_again` names what stays, so what one reader read, asked or was refused never reaches

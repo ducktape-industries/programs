@@ -163,6 +163,28 @@ impl Waits {
     }
 }
 
+/// The host says `HostVisible` false of a window behind another, where what waits is still read.
+#[test]
+fn ages_go_on_in_a_window_behind_and_rest_while_nothing_draws_the_sidebar() {
+    let mut waits = Waits::of(vec![a_task(1)]);
+    waits.press("waits-head");
+    waits.cx.host().stream::<HostVisible>().send(false);
+    waits.cx.run_until_parked();
+    let heads = waits.cx.host().stream::<ChainHeads>();
+    heads.send(Head {
+        height: 1,
+        time: ASKED_AT + 7 * 60_000,
+        ..Head::default()
+    });
+    waits.cx.run_until_parked();
+    assert!(waits.cx.has_text("7 minutes ago"), "{:?}", waits.cx.texts());
+    waits.cx.simulate_drawn(false);
+    waits.cx.run_until_parked();
+    assert!(!heads.subscribed());
+    waits.cx.simulate_drawn(true);
+    assert!(heads.subscribed());
+}
+
 #[test]
 fn one_line_says_how_much_waits_and_unfolds_where_it_stands_to_the_first_told_whole() {
     let mut waits = Waits::of(vec![a_task(1), a_task(2), asks(APPROVALS, 3, None)]);

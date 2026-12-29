@@ -244,7 +244,7 @@ impl Sidebar {
             cx.notify();
         }
         let shows_ages =
-            self.waits_unfolded & self.attended.on_screen & !self.waits.drawn.is_empty();
+            self.waits_unfolded & !self.attended.is_undrawn & !self.waits.drawn.is_empty();
         match (shows_ages, self.waits.heads.is_some()) {
             (true, false) => {
                 let heads = cx.follow::<ChainHeads>((), |_, head, cx| match head {

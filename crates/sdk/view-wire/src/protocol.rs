@@ -326,7 +326,7 @@ pub enum Event {
         level: f32,
         at_ms: u64,
     },
-    /// Whether the host draws the view's pane: a host fact like `Offset`, told ahead of the tick's other events, on change and ahead of the first tick of a view that opens undrawn. While it is `false` the view lowers no tree and all else it does goes on; a view never told is drawn.
+    /// Whether the host draws the view's pane: a host fact like `Offset`, told ahead of the tick's other events, the first tick's too for a view that opens undrawn. `true` has a tick of its own; `false` waits for the next there is, and is never told where the pane is drawn again before it. While it is `false` the view lowers no tree and all else it does goes on; a view never told is drawn.
     Drawn {
         drawn: bool,
     },

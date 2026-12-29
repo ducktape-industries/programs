@@ -118,6 +118,7 @@ fn a_copied_code_block_seen_again_shows_its_copy_button() {
     clicked(&mut cx, COPIES);
     cx.simulate_drawn(false);
     cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
     cx.simulate_drawn(true);
     assert!(cx.find(COPIES).is_some());
     assert!(cx.answers().is_empty());

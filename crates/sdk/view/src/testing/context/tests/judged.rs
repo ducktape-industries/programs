@@ -25,7 +25,7 @@ fn a_tree_no_frame_moved_is_judged_by_a_width_it_was_not() {
     let mut cx = TestAppContext::new();
     cx.open::<Shelf>();
     cx.fits = Some((200., crate::design::TOUCH));
-    cx.simulate_drawn(true);
+    cx.run_until_parked();
 }
 
 #[test]

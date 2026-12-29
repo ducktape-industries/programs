@@ -404,6 +404,7 @@ impl<V: View> Driver<V> {
                     (true, Pane::Drawn) => Pane::Drawn,
                     (true, Pane::Rests | Pane::Returns) => Pane::Returns,
                 };
+                self.app.pane_is_drawn(drawn);
                 None
             }
             wire::Event::Media { handler, state } => self.route(handler, &state),

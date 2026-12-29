@@ -639,9 +639,10 @@ and how the list looks is the network's to say.
 At wire level 119 the list under the app's bell and in a phone's Notifications tab is a view's. The app
 seats the one the network's `sidebar` view names (`notices`, "What a view declares"), and the copy it
 carries, built from `crates/app/notices-view`, where a network names none or lists none by that name. It
-keeps the view running behind a closed bell, so a view follows nothing while `host.visible` says it is
-not on screen. Under the bell the view stands at its own height up to the room there is
-(`FrameLayout::Fit`); in a phone's tab it fills its place, its own head row included.
+keeps the view running behind a closed bell, so a view follows nothing while the host does not draw it
+(`Event::Drawn`); `host.visible` would stop an open one as well, once its window is behind another.
+Under the bell the view stands at its own height up to the room there is (`FrameLayout::Fit`); in a
+phone's tab it fills its place, its own head row included.
 
 These words are of every program, so the seated view and the notifier of the program in the `sidebar`
 role are the only two answered: `unknown_request` to any other view, that program's own among them, and
@@ -1364,16 +1365,18 @@ node serves to a browser pick by too: the same tag first, else the same language
 order. A view a host never told, a host before this level, or a reader's languages the
 view does not offer: the view reads as it was written. A view before this level is never sent it.
 
-At wire level 100 the host tells a view whether it draws the view's pane, `Event::Drawn`: on every
-change, ahead of the tick's other events, and with the first tick of a view that opens in a pane the
-host does not draw. The host owns the fact. It says `false` only where nothing of the pane is painted,
-and it goes on ticking the view, sending it every answer and doing what it asks. An undrawn view sends
-its first tree, and its tree whole on `Resync`; its other frames carry no tree and no patch, and the
-first frame after `drawn: true` carries what moved meanwhile. A command to a part of the tree (a
-scroll, a selection) goes out with that frame; one that gives the keys to something the last tree has
-goes out at once, since the host judges it by who holds them now, and one that gives them to something
-only that frame brings goes with it, unless the keys were asked for again before it. The fact is not `host.visible`, which says whether a person has
-the view before them and is `false` for a pane painted in a window behind. A view never told is
+At wire level 100 the host tells a view whether it draws the view's pane, `Event::Drawn`: ahead of
+the tick's other events, and with the first tick of a view that opens in a pane the host does not
+draw. A pane drawn again is ticked for it. One drawn no more is not: `false` waits for the next tick
+there is, and a pane drawn again before any came is told neither. The host owns the fact. It says
+`false` only where nothing of the pane is painted, and it goes on ticking the view, sending it every
+answer and doing what it asks. An undrawn view sends its first tree, and its tree whole on `Resync`;
+its other frames carry no tree and no patch, and the first frame after `drawn: true` carries what
+moved meanwhile. A command to a part of the tree (a scroll, a selection) goes out with that frame;
+one that gives the keys to something the last tree has goes out at once, since the host judges it by
+who holds them now, and one that gives them to something only that frame brings goes with it, unless
+the keys were asked for again before it. The fact is not `host.visible`, which says whether a person
+has the view before them and is `false` for a pane painted in a window behind. A view never told is
 drawn, and a view before this level is never sent it and draws always.
 
 At wire level 27 the host tells a view how it reads the keyboard, `Event::Keys`, ahead of the first

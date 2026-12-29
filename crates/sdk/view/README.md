@@ -1323,11 +1323,18 @@ draw that leaves the view's serialized state otherwise than it found it (`src/dr
   which tell the app only what differs from what it was last told.
 - While the host draws the view's pane no more (another pane fills the window, a phone shows another
   page) the view is not drawn, and everything else goes on: it hears its answers, keeps its state,
-  runs `cx.observe_self` and says its title and place. The host tells the SDK (`Event::Drawn`) and
-  the view is told nothing, since there is nothing for it to do: a `cx.notify()` made meanwhile is
-  kept, and the view draws once, from the state it holds, as the pane is drawn again. That draw
-  plays nothing: what came or moved while nobody watched stands. So what must go on in a pane nobody
-  sees never sits in a draw. `TestAppContext::simulate_drawn` says it in a test.
+  runs `cx.observe_self` and says its title and place. The host tells the SDK (`Event::Drawn`), and
+  the view has nothing to do for it: a `cx.notify()` made meanwhile is kept, and the view draws once,
+  from the state it holds, as the pane is drawn again. That draw plays nothing: what came or moved
+  while nobody watched stands. So what must go on in a pane nobody sees never sits in a draw.
+  `TestAppContext::simulate_drawn` says it in a test.
+- What a view follows for its draw alone, as the chain's heads for the ages in a list that stands behind
+  a closed menu all day, it lets go of while nothing draws it: `cx.observe_drawn(|view, is_drawn, cx| ..)`
+  tells it. `HostVisible` is another fact, whether a person has the view before them: what counts as read
+  goes by it, a game's clock, and what a person coming back must find read anew. It is `false` for a pane
+  in plain sight in a window behind another, so what follows by it stands still there before the person's
+  eyes. That a pane is hidden is told ahead of whatever the view is told next, never by itself, so
+  one hidden and drawn again with nothing between is told neither.
 - One thing cannot go on without a draw: a microphone, a camera, a voice or a followed picture opens
   as the tree first holds it. A view that may place one with nobody there (a call it is in, a door it
   waits at) says `cx.set_draws_unseen(true)` in `cx.observe_self` for as long as that lasts, and is

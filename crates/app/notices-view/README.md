@@ -30,9 +30,10 @@ the app did not seat it as the list, in a pane, an embed or an app from before `
 nothing and says where the notifications are on the device it is read on.
 
 Two layouts, told by how the app frames it: under the bell it stands as tall as what it holds, up to
-the room there is (`FrameLayout::Fit`), and in a phone's tab it fills its place (`FrameLayout::Fill`). Out
-of sight it follows nothing, for a console keeps it seated behind its closed bell; shown again, it hears
-everything anew (`Notices::shown`). An age is told by the chain's time, as in every view, since the
-network dates its notices (`HeldNotice::at`); until a head is heard, by the device's clock
-(`HeldNotices::now`). One that no network dated, the app's own among them, has the device's time, and its
-age is off by as much as that clock is.
+the room there is (`FrameLayout::Fit`), and in a phone's tab it fills its place (`FrameLayout::Fill`). While
+nothing draws it, it follows nothing, for a console keeps it seated behind its closed bell; drawn again, it
+hears everything anew (`Notices::shown`). Open in a window behind another it is drawn, and read, so there
+it goes on. An age is told by the chain's time, as in every view, since the network dates its notices
+(`HeldNotice::at`); until a head is heard, by the device's clock (`HeldNotices::now`), which is read again
+as the person comes back to the list (`Notices::person_is_there`). One that no network dated, the app's own
+among them, has the device's time, and its age is off by as much as that clock is.

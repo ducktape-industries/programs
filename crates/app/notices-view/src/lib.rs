@@ -34,14 +34,17 @@ const SETTINGS: &str = "notifications";
 pub struct Notices {
     #[serde(skip)]
     held: Held,
-    /// The chain said its time since the list came on screen; until then an age is told by the device's.
+    /// The chain said its time since the list was drawn; until then an age is told by the device's.
     #[serde(skip)]
     hears_the_chain: bool,
-    /// What is followed while the view is on screen, or has heard nothing to draw as it comes there.
+    /// What is followed while the view is drawn, or has heard nothing to draw once it is.
     #[serde(skip)]
     following: Option<[Task<()>; 2]>,
     #[serde(skip)]
-    is_on_screen: bool,
+    is_drawn: bool,
+    /// The person left since what is held was last asked for.
+    #[serde(skip)]
+    was_left: bool,
     #[serde(skip)]
     layout: Option<FrameLayout>,
     #[serde(skip)]
@@ -92,9 +95,10 @@ impl View for Notices {
             cx.notify();
         })
         .detach();
-        cx.follow::<HostVisible>((), |view, visible, cx| match visible {
-            Ok(visible) => view.shown(visible, cx),
-            Err(refused) => cx.log_refused("whether it is on screen", &refused),
+        cx.observe_drawn(Self::shown).detach();
+        cx.follow::<HostVisible>((), |view, is_there, cx| match is_there {
+            Ok(is_there) => view.person_is_there(is_there, cx),
+            Err(refused) => cx.log_refused("whether a person is there", &refused),
         })
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -127,18 +131,32 @@ impl View for Notices {
 }
 
 impl Notices {
-    /// On screen it follows what is held from the first again, so that what was held before stands
-    /// drawn until the whole of it is said anew.
-    fn shown(&mut self, is_on_screen: bool, cx: &mut Context<Self>) {
-        self.is_on_screen = is_on_screen;
-        if !is_on_screen {
+    fn shown(&mut self, is_drawn: bool, cx: &mut Context<Self>) {
+        self.is_drawn = is_drawn;
+        if !is_drawn {
             self.emptying = Emptying::Still;
             self.rests();
             return;
         }
-        if self.following.is_some() {
-            return;
+        if self.following.is_none() {
+            self.asks_anew(cx);
         }
+    }
+
+    /// Whoever comes back reads ages by the device's clock of now, though no head comes and the host said
+    /// nothing of having hidden the list (`Context::observe_drawn`).
+    fn person_is_there(&mut self, is_there: bool, cx: &mut Context<Self>) {
+        match is_there {
+            true if self.was_left => self.asks_anew(cx),
+            true => {}
+            false => self.was_left = true,
+        }
+    }
+
+    /// Follows what is held from the first again, so that what was held before stands there until the
+    /// whole of it is said anew.
+    fn asks_anew(&mut self, cx: &mut Context<Self>) {
+        self.was_left = false;
         self.held.begins_again();
         self.hears_the_chain = false;
         let held = cx.follow::<WatchNotifyHeld>((), |view, item, cx| match item {
@@ -161,7 +179,7 @@ impl Notices {
 
     fn rests(&mut self) {
         let has_what_it_draws = self.held.is_heard() | self.is_elsewhere;
-        if has_what_it_draws & !self.is_on_screen {
+        if has_what_it_draws & !self.is_drawn {
             self.following = None;
         }
     }

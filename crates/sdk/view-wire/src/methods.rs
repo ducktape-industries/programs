@@ -2537,7 +2537,9 @@ methods! {
     LinkRead, "link.read", 23, LinkAsk, LinkContent;
     /// `host.session`: a subscription to [`Session`], an item per change.
     HostSession, "host.session", 1, (), Session;
-    /// `host.visible`: whether the view is on screen, an item per change.
+    /// `host.visible`: whether a person has the view before them, an item per change: in sight, and in
+    /// the window in front. One in plain sight in a window behind hears `false`, so what a view shows
+    /// goes on whatever this says (`Event::Drawn` says when nothing of it is painted).
     HostVisible, "host.visible", 1, (), bool;
     /// `host.float`: this view's pane in a window of its own, laid out at
     /// the request's size and never under its minimum, kept above other

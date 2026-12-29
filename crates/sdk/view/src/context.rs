@@ -379,6 +379,9 @@ impl App {
         let press = self.inner.host.press();
         self.inner.events.raise(About::Notified(entity), press);
     }
+    pub(crate) fn pane_is_drawn(&mut self, is_drawn: bool) {
+        self.update(|app| app.inner.events.emit(About::Drawn, is_drawn, None));
+    }
     pub(crate) fn renders(&self) -> u64 {
         self.inner.renders.get()
     }
@@ -984,6 +987,25 @@ impl<V: 'static> Context<'_, V> {
         let press = self.app.inner.host.press();
         self.app.inner.events.raise(about, press);
         heard
+    }
+    /// Runs `on_moved` on this entity once the host draws the view's pane no more (`false`: under a
+    /// closed menu, behind another tab) and as it draws it again (`true`); a view starts drawn. What is
+    /// followed only to be drawn is followed by this, never by
+    /// [`HostVisible`](crate::methods::HostVisible), which is `false` too for a pane in plain sight
+    /// whose window is behind another. `false` comes ahead of whatever else the view is told next, so a
+    /// pane hidden and drawn again with nothing told between hears neither: what a person coming back
+    /// must find read anew goes by `HostVisible`.
+    pub fn observe_drawn(
+        &mut self,
+        mut on_moved: impl FnMut(&mut V, bool, &mut Context<V>) + 'static,
+    ) -> Subscription {
+        let this = self.weak_entity();
+        self.listen(About::Drawn, move |is_drawn, app| {
+            let is_drawn = *is_drawn.downcast_ref::<bool>().expect("raised as a bool");
+            if let Some(this) = this.upgrade() {
+                this.update(app, |this, cx| on_moved(this, is_drawn, cx));
+            }
+        })
     }
     /// Runs `on_set` on this entity each time a `G` is set.
     pub fn observe_global<G: gpui::Global>(

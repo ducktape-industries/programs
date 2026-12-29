@@ -256,6 +256,43 @@ fn keys_asked_for_later_end_an_ask_that_waits_for_the_draw() {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+struct Ages {
+    #[serde(skip)]
+    told: Vec<bool>,
+}
+
+impl View for Ages {
+    const NAME: &'static str = "Ages";
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_drawn(|ages, is_drawn, _| ages.told.push(is_drawn))
+            .detach();
+    }
+}
+
+impl Render for Ages {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().child("3 minutes ago")
+    }
+}
+
+#[test]
+fn a_view_is_told_as_the_host_draws_it_no_more_and_as_it_draws_it_again() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_drawn(false);
+    let ages = cx.open::<Ages>();
+    let told = |cx: &mut TestAppContext| cx.update(&ages, |ages, _, _| ages.told.clone());
+    assert_eq!(told(&mut cx), [false], "a view starts drawn");
+    cx.simulate_drawn(true);
+    assert_eq!(told(&mut cx), [false, true]);
+    cx.simulate_drawn(false);
+    cx.simulate_drawn(true);
+    assert_eq!(told(&mut cx), [false, true], "nothing came between");
+    cx.simulate_drawn(false);
+    cx.run_until_parked();
+    assert_eq!(told(&mut cx), [false, true, false]);
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Door {
     waits: bool,
     inside: bool,

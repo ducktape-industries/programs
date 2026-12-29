@@ -108,6 +108,7 @@ pub struct TestAppContext {
     by_key: bool,
     focused_within: Vec<Vec<wire::ElementIdWire>>,
     undrawn: bool,
+    told_undrawn: bool,
     command_keys: bool,
     host_opened: Vec<String>,
     shortcuts: Vec<wire::shortcuts::Keyed>,
@@ -318,6 +319,7 @@ impl TestAppContext {
         self.eased = super::EasedLengths::new();
         self.played = super::Played::default();
         self.ticks = 0;
+        self.told_undrawn = false;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
         let rem = f32::from(self.rem_size());
         let mut facts = vec![
@@ -328,9 +330,6 @@ impl TestAppContext {
         if !self.languages.is_empty() {
             let tags = self.languages.clone();
             facts.push(Event::Locale { tags });
-        }
-        if self.undrawn {
-            facts.push(Event::Drawn { drawn: false });
         }
         if !self.keys_unsaid {
             facts.push(self.keys_in_force());
@@ -506,6 +505,11 @@ impl TestAppContext {
         );
         let mut owed = self.host.take_events();
         owed.extend(events);
+        if self.undrawn != self.told_undrawn {
+            self.told_undrawn = self.undrawn;
+            let drawn = !self.undrawn;
+            owed.insert(0, Event::Drawn { drawn });
+        }
         let driver = self.driver.as_mut().expect("open a view first");
         let by_a_head = self.host.only_heads(&owed);
         let (renders, spent) = (driver.renders(), driver.spent());
@@ -1643,11 +1647,13 @@ impl TestAppContext {
         }
     }
     /// The host draws the pane no more, or draws it again; said before a view is opened, the pane it
-    /// opens in is one the host does not draw.
+    /// opens in is one the host does not draw. The view is told as the app tells it: hidden, ahead of
+    /// whatever ticks it next (`run_until_parked` is such a tick); shown again, at once. So one hidden
+    /// and shown again with no tick between is told neither.
     pub fn simulate_drawn(&mut self, drawn: bool) {
         self.undrawn = !drawn;
-        if self.driver.is_some() {
-            self.run(vec![Event::Drawn { drawn }]);
+        if drawn & self.told_undrawn & self.driver.is_some() {
+            self.run(Vec::new());
         }
     }
     /// `seconds` pass on the clock the view follows, for as long as it follows one.
