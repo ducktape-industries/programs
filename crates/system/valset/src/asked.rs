@@ -104,7 +104,8 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     Unhindered(ctx).ending(Ending::later(&id, None))
 }
 
-/// Takes back what was asked for once the thing it changes is gone.
+/// Takes back what was asked for once nobody has to decide it: the thing it changes is gone, or a part
+/// of another vote did the same, which may itself have had it asked for.
 pub(crate) fn over(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
     let id = named(ctx, motion);
     entrusted::over(ctx, &id)?;

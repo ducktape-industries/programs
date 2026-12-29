@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid, wrong_state};
-use awaits_contract::{Ends as _, Unhindered};
+use awaits_contract::{Ends as _, Unhindered, WorkEnd};
 use programs_contract::{Change, Op as Programs};
 
 use crate::rules::{self, SENT, named};
@@ -144,8 +144,13 @@ pub(crate) async fn carry(ctx: &Ctx, parts: Vec<Part>) -> Result<(), Error> {
             Ok(_) => (Outcome::Applied, not_taken),
             Err(refusal) => (rules::left_out(refusal), Vec::new()),
         };
+        let is_done = outcome == Outcome::Applied && left_out.is_empty();
         outcomes[at] = outcome;
         rules::became(ctx, &motion, Outcome::Each(outcomes.clone()), left_out)?;
+        if is_done {
+            let end = WorkEnd::done("another vote that passed did the same");
+            crate::asked::over(ctx, &part.motion(), end)?;
+        }
     }
     over(ctx, &motion)
 }

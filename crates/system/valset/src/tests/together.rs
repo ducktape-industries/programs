@@ -55,7 +55,10 @@ impl Program for Shelf {
     }
 }
 
-/// Fills the halo role: takes every op.
+const ASKS_FOR: &str = "asks for ";
+
+/// Fills the halo role: takes every op, and has the voters asked for the one an op names behind
+/// `ASKS_FOR`.
 pub(super) struct Slots;
 
 impl Program for Slots {
@@ -64,7 +67,11 @@ impl Program for Slots {
     type Query = ();
     type Reply = ();
 
-    fn execute(_: &ExecCtx, _: String) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, op: String) -> Result<(), Error> {
+        if let Some(what) = op.strip_prefix(ASKS_FOR) {
+            let ask = asks_for(&grant(what, &[]).motion());
+            ctx.emit(crate::PROGRAM, &ask, ::program::Reply::None);
+        }
         Ok(())
     }
 
@@ -80,6 +87,7 @@ pub(super) fn beside_programs() -> MockChain {
 pub(super) fn seats_programs(mut chain: MockChain) -> MockChain {
     chain.seat::<Shelf>("programs");
     chain.seat::<Slots>("halo");
+    chain.register("halo", 910);
     chain
 }
 
@@ -283,6 +291,25 @@ fn a_newer_ask_takes_back_the_ones_it_covers_and_holds_the_code_it_brings() {
     let [now] = super::asked::asked(&chain).try_into().unwrap();
     assert_eq!(now.motion, Open::of(&all));
     assert_eq!(valset_holds(&chain).len(), 3);
+}
+
+#[test]
+fn what_one_part_has_asked_for_is_asked_of_nobody_once_another_part_did_it() {
+    let asks_for_two = || grant(&[ASKS_FOR, "two"].concat(), &[]);
+    let passes_with = |parts: Vec<Part>| {
+        let chain = beside_programs();
+        asks(&chain, &Motion::Together(parts));
+        both_approve(&chain);
+        chain
+    };
+    let chain = passes_with(vec![asks_for_two()]);
+    let [still] = super::asked::asked(&chain).try_into().unwrap();
+    assert_eq!(still.motion, Open::of(&grant("two", &[]).motion()));
+    let chain = passes_with(vec![asks_for_two(), grant("two", &[])]);
+    assert_eq!(super::asked::asked(&chain), []);
+    for user in [ADA, BOB] {
+        assert_eq!(super::asked::requests(&chain, user), []);
+    }
 }
 
 #[test]

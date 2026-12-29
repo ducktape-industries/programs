@@ -428,6 +428,8 @@ its vote.
   vote standing, and a vote by a validator's node key sends approvals nothing, so no program that fills that
   role can hold votes back. Every request the motion no longer needs is taken back in a run of its own, as
   the motion passes, as another vote for the same validator lands, and as the motion can pass no more.
+  A part of a motion may have the voters asked, as it is carried out, for what a part after it does: that
+  request goes as the later part applies, so one vote stays one press.
 - Who declined, or took their vote back, is asked again only by a new `Ask`, which takes back what still
   waits for the motion and asks everyone left under its own words. A validator seated meanwhile is asked with
   the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`), which reads
