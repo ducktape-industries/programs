@@ -146,10 +146,12 @@ pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error
     let asked = asked(ctx, of.account, awaited)?.into_iter();
     let mut rows = Vec::new();
     for (task, wait) in asked.take(of.rows.into()) {
-        rows.push(PanelRow {
-            link: answered_at(&wait),
-            ..asking(ctx, &task, (&wait, of.account))?
-        });
+        let row = asking(ctx, &task, (&wait, of.account))?;
+        let link = match crate::heard::is_its_own_talk(ctx, task.id, &wait.link)? {
+            true => asked_at(&wait),
+            false => row.link.clone(),
+        };
+        rows.push(PanelRow { link, ..row });
     }
     Ok(rows)
 }
@@ -196,8 +198,7 @@ fn asking(
     })
 }
 
-/// Where a question is answered: in the task's own conversation, or wherever else it was asked.
-fn answered_at(wait: &WaitRow) -> Option<String> {
+fn asked_at(wait: &WaitRow) -> Option<String> {
     let link = ducklink::Link::parse(&wait.link).ok()?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     ducklink::path(&link.program, &tail)

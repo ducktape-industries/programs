@@ -63,7 +63,7 @@ fn a_task(n: u64) -> (String, PanelRow) {
 }
 
 fn row(program: &str, n: u64) -> String {
-    format!("wait-{program}/@{program}/{n}/{ASKED_AT}")
+    format!("wait-{program}/@{program}/{n}/{ASKED_AT}/00{n:02x}")
 }
 
 fn head(program: &str, n: u64) -> String {
@@ -332,6 +332,27 @@ fn one_press_lets_one_go_unanswered_and_tells_no_other_where_it_stood() {
 }
 
 #[test]
+fn of_two_things_one_task_asked_at_once_letting_one_go_leaves_the_other() {
+    let (program, first) = asks(TASK, 1, None);
+    let clears = asks(TASK, 2, None).1.clears;
+    let second = PanelRow {
+        clears,
+        ..first.clone()
+    };
+    let mut waits = Waits::of(vec![(program.clone(), first)]);
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press("waits-head");
+    waits.press("wait-clear");
+    waits.becomes(vec![(program, second)]);
+    assert!(waits.cx.has_text("1 thing waits on you"));
+    waits.press("wait-clear");
+    assert_eq!(waits.sent(), [cleared(TASK, 1), cleared(TASK, 2)]);
+}
+
+#[test]
 fn the_last_one_let_go_takes_the_line_with_it() {
     let mut waits = Waits::of(vec![a_task(1)]);
     waits.press("waits-head");
@@ -358,7 +379,7 @@ fn what_is_refused_unanswered_says_so_and_what_goes_only_by_its_answer_has_no_su
     assert!(waits.cx.has_text("Decline"));
     waits.press("wait-clear");
     assert_eq!(waits.sent(), [cleared(APPROVALS, 3)]);
-    waits.press(&head(APPROVALS, 4));
+    waits.press(&format!("wait-{APPROVALS}/@{APPROVALS}/4/{ASKED_AT}/-head"));
     assert_eq!(waits.told(), [4]);
     assert!(!waits.stands("wait-clear"));
 }

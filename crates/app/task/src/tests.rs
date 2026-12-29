@@ -2132,6 +2132,33 @@ fn a_question_asked_inside_a_task_is_answered_by_a_post_anywhere_in_its_conversa
 }
 
 #[test]
+fn a_question_a_message_elsewhere_asks_is_answered_in_the_task_too_and_no_other_wait_is() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, CHANGE);
+    await_on(&host, id, CHANGE, Some(ORTHORY)).unwrap();
+    await_also(&host, id, BLOCK_TALK, Some(ORTHORY));
+    await_also(&host, id, MESSAGE, Some(ORTHORY));
+    let hold = Op::Hold {
+        task: id,
+        link: NEXT_MESSAGE.into(),
+        until: ORTHORY,
+    };
+    send(&host, TECH, hold).unwrap();
+    let standing = |link: &str| (link.to_owned(), WaitState::Waiting);
+    let to_be_done_there = [CHANGE, BLOCK_TALK].map(standing);
+    host.take_emitted();
+    announce(&host, posted(resource(id), None, 18)).unwrap();
+    assert!(quiet(&host), "someone else's word answers nothing");
+    assert_eq!(waited_on(&host, id).len(), 4);
+    announce(&host, posted(resource(id), None, ORTHORY)).unwrap();
+    let told = told_in_words(&host);
+    let which = format!("(the question at {MESSAGE}); it still waits on {CHANGE}");
+    assert!(told.contains(&which), "{told}");
+    let left = [&to_be_done_there[..], &[standing(NEXT_MESSAGE)]].concat();
+    assert_eq!(waited_on(&host, id), left);
+}
+
+#[test]
 fn a_wait_on_a_block_ends_on_a_post_at_that_block_and_on_none_at_another_of_its_page() {
     for link in [BLOCK_TALK, BLOCK] {
         let host = host_numbered_from(1104);

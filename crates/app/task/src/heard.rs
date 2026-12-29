@@ -29,7 +29,7 @@ pub(crate) struct Reached {
     at: Option<String>,
     direct: Vec<Direct>,
     related: Vec<String>,
-    in_its_own_talk: bool,
+    pub(crate) in_its_own_talk: bool,
 }
 
 /// How a wait on a link stands as something settles at the link or below it.

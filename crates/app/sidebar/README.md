@@ -259,9 +259,9 @@ from when it is told (`Waits::were_told`), so the list opens by its height and p
 (`design::unfolded_within`). Its words are never cut, since the
 button under them answers for the reader: where the row carries `press`, that button says the very words it
 answers with and sends the op the program put there to that program (`NamedSubmit`), and the next one is told.
-Where the row carries none, only Open stands there, as it does beside every answer; it opens where the question
-is answered, and so does a press on the words themselves. What was refused is said under the button, which can
-be pressed again. Beside Open stands the press that lets the question go unanswered, where its row has one
+Where the row carries none, only Open stands there, as it does beside every answer; it opens the row's `link`,
+the thing whose words the row says, and so does a press on the words themselves. What was refused is said under
+the button, which can be pressed again. Beside Open stands the press that lets the question go unanswered, where its row has one
 (`clears`), under the word for how that leaves it, `Clear` or `Decline`. It is gone as that lands, even under a
 hand, and stays gone though a reading from before it still holds it (`Waits::cleared`); no other is told in its
 place until the reader presses one, so a second press there can't answer a question nobody read. While one press

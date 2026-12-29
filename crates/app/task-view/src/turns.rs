@@ -428,8 +428,8 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
         let again = div().flex().child(again);
         return Some(div().flex().flex_col().child(again).children(refused));
     }
-    let yours = task.waits.iter().find(|wait| view.is_mine(wait));
-    let elsewhere = yours.filter(|wait| !is_over && !view.is_in_the_flow(task.id, wait))?;
+    let is_elsewhere = |wait: &&Wait| view.is_mine(wait) && !view.is_in_the_flow(task.id, wait);
+    let elsewhere = task.waits.iter().find(is_elsewhere).filter(|_| !is_over)?;
     let link = elsewhere.link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));

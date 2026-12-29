@@ -1,8 +1,6 @@
-//! What a waiting task waits on: links, each over by an activity that settles it whole or by its account's
-//! act there, or messages of its own conversation, over by their account's next post anywhere in it. One
-//! asks its account something, or only holds the task until they speak; a question is over too once it is
-//! cleared off their list, and is not asked there again. An agent owner is told of each by a notice
-//! there, and the last one over makes the task active.
+//! What a waiting task waits on and what ends each: an end at its link, its account's act there, their next post in the
+//! task's own conversation where a message asks them something, or the question cleared off their list, never to be asked
+//! there again. An agent owner is told of each by a notice, and the last one over makes the task active.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, stale, wrong_state};
 use abi::open::Open;
 use identity_contract::Standing;
@@ -11,7 +9,7 @@ use subscriber_trait::Announcement;
 use crate::discussed::{agent, is_agent};
 use crate::heard::{Reached, Settled};
 use crate::rules::{address, kept, set_status_at, stamp, step, stored};
-use crate::state::{AWAITED, CLEARED, MORE_WAITS, TASKS, WAITS, WaitRow};
+use crate::state::{AWAITED, CLEARED, MESSAGES_LINKED, MORE_WAITS, TASKS, WAITS, WaitRow};
 use crate::{
     Dealt, Happened, Held, PageRequest, PageResponse, Stamp, Status, TaskId, TaskRow, Wait,
     WaitState, What,
@@ -26,7 +24,8 @@ pub(crate) enum Joins {
     Holding,
 }
 
-/// Whom an activity wakes, the links of the waits it ends, and what the wholes among them came to.
+/// Whom an activity wakes, the links of the waits it ends, and what is said of those: what a whole came
+/// to, and where a question answered in the task was asked.
 pub(crate) enum Woken {
     Nothing,
     Ends(Vec<String>),
@@ -34,7 +33,7 @@ pub(crate) enum Woken {
         agent: AccountNumber,
         standing: Standing,
         ended: Vec<String>,
-        wholes: Vec<String>,
+        said_of_them: Vec<String>,
     },
 }
 
@@ -68,6 +67,17 @@ fn keep(ctx: &ExecCtx, id: TaskId, mut waits: Vec<WaitRow>) -> Result<(), Error>
     Ok(())
 }
 
+fn is_answered_in_the_task(
+    ctx: &QueryCtx,
+    id: TaskId,
+    wait: &WaitRow,
+    (activity, reached): (&Announcement, &Reached),
+) -> bool {
+    let is_said_here_by_whom_it_asks =
+        reached.in_its_own_talk && wait.asks().is_some() && wait.asks() == activity.by;
+    is_said_here_by_whom_it_asks && MESSAGES_LINKED.has(ctx, &(id, wait.link.clone()))
+}
+
 pub(crate) fn woken(
     ctx: &QueryCtx,
     task: &TaskRow,
@@ -75,8 +85,13 @@ pub(crate) fn woken(
     reached: &Reached,
 ) -> Result<Woken, Error> {
     let mut ended = Vec::new();
-    let mut wholes = Vec::new();
+    let mut said_of_them = Vec::new();
     for wait in all(ctx, task.id)? {
+        if is_answered_in_the_task(ctx, task.id, &wait, (activity, reached)) {
+            said_of_them.push(format!("the question at {}", wait.link));
+            ended.push(wait.link);
+            continue;
+        }
         let answered = wait.awaited.is_some() && wait.awaited == activity.by;
         let may_end = wait.state == WaitState::Waiting && (activity.settles || answered);
         let reaches = may_end && reached.is_at(ctx, task.id, &wait.link)?;
@@ -89,7 +104,7 @@ pub(crate) fn woken(
         };
         match settled {
             Settled::InPart => continue,
-            Settled::InWhole(whole) => wholes.push(whole),
+            Settled::InWhole(whole) => said_of_them.push(whole),
             Settled::ThereItself => {}
         }
         ended.push(wait.link);
@@ -106,7 +121,7 @@ pub(crate) fn woken(
             agent,
             standing,
             ended,
-            wholes,
+            said_of_them,
         },
         None if ended.is_empty() => Woken::Nothing,
         None => Woken::Ends(ended),
@@ -121,13 +136,13 @@ pub(crate) fn told(
     address: &str,
     woken: &Woken,
 ) -> Result<Option<(AccountNumber, String)>, Error> {
-    let (agent, ended, wholes) = match woken {
+    let (agent, ended, said_of_them) = match woken {
         Woken::Tells {
             agent,
             standing: Standing::Active,
             ended,
-            wholes,
-        } => (*agent, ended, wholes),
+            said_of_them,
+        } => (*agent, ended, said_of_them),
         Woken::Tells { .. } | Woken::Nothing | Woken::Ends(_) => return Ok(None),
     };
     let goes_on = |wait: &WaitRow| wait.state == WaitState::Waiting && !ended.contains(&wait.link);
@@ -135,15 +150,17 @@ pub(crate) fn told(
         .filter(goes_on)
         .map(|wait| wait.link)
         .collect();
-    let whole: String = (wholes.iter()).map(|whole| format!(" ({whole})")).collect();
+    let which: String = (said_of_them.iter())
+        .map(|said| format!(" ({said})"))
+        .collect();
     let and = match (ended.is_empty(), left.is_empty()) {
         (true, _) => String::new(),
         (false, true) => {
             let answers_to = answers_to(task, agent);
-            format!(", which ended its wait{whole}{answers_to}")
+            format!(", which ended its wait{which}{answers_to}")
         }
         (false, false) => format!(
-            ", which ended its wait there{whole}; it still waits on {}",
+            ", which ended its wait there{which}; it still waits on {}",
             left.join(", ")
         ),
     };
@@ -315,7 +332,7 @@ pub(crate) fn clear(
         agent,
         standing,
         ended,
-        wholes: Vec::new(),
+        said_of_them: Vec::new(),
     };
     over(ctx, &task, woken, at)
 }

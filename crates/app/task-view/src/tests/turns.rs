@@ -316,4 +316,13 @@ fn a_question_asked_in_the_task_is_answered_in_the_field_under_its_flow() {
         };
         assert_eq!(cx.interactivity("turn-21").role, Some(role));
     }
+    let of_the_task = stands(OF_THE_TASK).waits;
+    let both = Stands {
+        waits: [of_the_task, stands(OTHER_TASK).waits].concat(),
+        ..stands(OF_THE_TASK)
+    };
+    let mut cx = opened(both, true);
+    seat_as(&mut cx, 18);
+    press(&mut cx, "task-answer");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [OTHER_TASK]);
 }

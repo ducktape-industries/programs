@@ -36,11 +36,19 @@ pub(crate) struct Waiting {
 }
 
 impl Waiting {
-    /// What was asked where and when: asked again, it is another.
     fn id(&self) -> String {
-        let PanelRow { link, text, at, .. } = &self.row;
-        let place = link.as_ref().unwrap_or(text);
-        format!("{}/{place}/{}", self.program, at.0.unwrap_or_default())
+        let PanelRow {
+            link,
+            text,
+            at,
+            clears,
+            ..
+        } = &self.row;
+        let thing = link.as_ref().unwrap_or(text);
+        let since = at.0.unwrap_or_default();
+        let lets_it_go = clears.0.iter().flat_map(|clears| &clears.op);
+        let lets_it_go: String = lets_it_go.map(|byte| format!("{byte:02x}")).collect();
+        format!("{}/{thing}/{since}/{lets_it_go}", self.program)
     }
 
     fn press(&self) -> Option<&PanelPress> {

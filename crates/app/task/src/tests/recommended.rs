@@ -328,6 +328,11 @@ fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() 
 
     let (host, _) = asking(MESSAGE);
     let elsewhere = waiting_on(&host, ORTHORY).remove(0);
-    assert_eq!(elsewhere.link.as_deref(), Some(MESSAGE_PATH));
+    let itself = "@ducktape-industries/task/1104";
+    assert_eq!(
+        elsewhere.link.as_deref(),
+        Some(itself),
+        "what its words say"
+    );
     assert_eq!(elsewhere.press.0, None);
 }
