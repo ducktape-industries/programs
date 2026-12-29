@@ -703,7 +703,7 @@ impl State {
         let end = div().flex_none().ml_auto().flex().items_center();
         let end = match ladder.narrow {
             true => end,
-            false => end.h(sizes.section.line_h()),
+            false => end.self_center().h(sizes.section.line_h()),
         };
         Some(end.child(button))
     }
