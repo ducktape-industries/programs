@@ -109,9 +109,12 @@ fn content(said: Vec<Said>) -> Value {
     Value::String(texts.collect::<Vec<_>>().join("\n\n"))
 }
 
-fn user_messages(blocks: &[UserBlock]) -> Vec<Value> {
+fn user_message(said: Vec<Said>) -> Option<Value> {
+    (!said.is_empty()).then(|| json!({ "role": "user", "content": content(said) }))
+}
+
+fn user_messages(mut said: Vec<Said>, blocks: &[UserBlock]) -> Vec<Value> {
     let mut messages = Vec::new();
-    let mut said = Vec::new();
     for block in blocks {
         match block {
             UserBlock::Text { text } if !text.is_empty() => said.push(Said::Text(text.clone())),
@@ -148,10 +151,17 @@ fn user_messages(blocks: &[UserBlock]) -> Vec<Value> {
             | UserBlock::Tools { .. } => {}
         }
     }
-    if !said.is_empty() {
-        messages.push(json!({ "role": "user", "content": content(said) }));
-    }
+    messages.extend(user_message(said));
     messages
+}
+
+/// A summary goes as words told to the model, not as its own: many a model's chat template refuses a
+/// conversation in which nobody asks anything, as what comes after a summary can be results alone.
+fn summaries(blocks: &[Block]) -> impl Iterator<Item = Said> {
+    blocks.iter().filter_map(|block| match block {
+        Block::Summary { text, .. } if !text.is_empty() => Some(Said::Text(text.clone())),
+        _ => None,
+    })
 }
 
 fn assistant_message(blocks: &[Block]) -> Option<Value> {
@@ -160,9 +170,7 @@ fn assistant_message(blocks: &[Block]) -> Option<Value> {
     let mut calls = Vec::new();
     for block in blocks {
         match block {
-            Block::Text { text, .. } | Block::Summary { text, .. } if !text.is_empty() => {
-                said.push(text.as_str());
-            }
+            Block::Text { text, .. } if !text.is_empty() => said.push(text.as_str()),
             Block::Reasoning { text, .. } if !text.is_empty() => reasoning.push(text.as_str()),
             Block::ToolUse { id, name, input } => {
                 let arguments = match input.trim().is_empty() {
@@ -200,12 +208,22 @@ pub fn body(request: &Request) -> Value {
     if !system.is_empty() {
         messages.push(json!({ "role": "system", "content": system.join("\n\n") }));
     }
+    let mut told = Vec::new();
     for message in &request.messages {
         match message {
-            Message::User { blocks } => messages.extend(user_messages(blocks)),
-            Message::Assistant { blocks, .. } => messages.extend(assistant_message(blocks)),
+            Message::User { blocks } => {
+                messages.extend(user_messages(std::mem::take(&mut told), blocks));
+            }
+            Message::Assistant { blocks, .. } => {
+                told.extend(summaries(blocks));
+                if let Some(said) = assistant_message(blocks) {
+                    messages.extend(user_message(std::mem::take(&mut told)));
+                    messages.push(said);
+                }
+            }
         }
     }
+    messages.extend(user_message(told));
     let mut body = json!({
         "model": request.model,
         "messages": messages,

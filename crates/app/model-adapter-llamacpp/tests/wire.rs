@@ -272,6 +272,65 @@ fn a_conversation_goes_out_as_chat_messages() {
 }
 
 #[test]
+fn a_summary_is_told_to_the_model_so_that_somebody_always_asks() {
+    let summary = Message::Assistant {
+        lane: Lane::of("llamacpp", MODEL),
+        blocks: vec![Block::Summary {
+            text: "They want the boat painted.".into(),
+            sealed: None,
+        }],
+    };
+    let sent = |after: &[Message]| {
+        let messages = [std::slice::from_ref(&summary), after].concat();
+        let asked = Request {
+            model: MODEL.into(),
+            messages,
+            ..Request::default()
+        };
+        let messages = wire::body(&asked)["messages"].clone();
+        let messages = messages.as_array().unwrap().iter();
+        let messages = messages.map(|message| {
+            let role = message["role"].as_str().unwrap().to_owned();
+            (
+                role,
+                message["content"].as_str().unwrap_or_default().to_owned(),
+            )
+        });
+        messages.collect::<Vec<(String, String)>>()
+    };
+    let told = |words: &str| ("user".to_owned(), words.to_owned());
+    let alone = told("They want the boat painted.");
+    assert_eq!(sent(&[]), std::slice::from_ref(&alone));
+    assert_eq!(
+        sent(&[says("In blue.")]),
+        [told("They want the boat painted.\n\nIn blue.")]
+    );
+    let called = Message::Assistant {
+        lane: Lane::of("llamacpp", MODEL),
+        blocks: vec![Block::ToolUse {
+            id: "call-a".into(),
+            name: "files_read".into(),
+            input: String::new(),
+        }],
+    };
+    let result = Message::User {
+        blocks: vec![UserBlock::Result {
+            call: "call-a".into(),
+            failed: false,
+            content: vec![Shown::Text {
+                text: "Blue paint is out.".into(),
+            }],
+        }],
+    };
+    let roles = [
+        alone,
+        ("assistant".to_owned(), String::new()),
+        ("tool".to_owned(), "Blue paint is out.".to_owned()),
+    ];
+    assert_eq!(sent(&[called, result]), roles);
+}
+
+#[test]
 fn a_model_with_tools_is_never_kept_from_thinking() {
     let mut asked = Request {
         model: MODEL.into(),

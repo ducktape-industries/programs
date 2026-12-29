@@ -30,4 +30,6 @@ the computer the account is on, so model has to run there and be let reach serve
 - A picture goes as an `image_url`. A model without eyes refuses it as one (`pictures`), and harness asks
   again with words in its place. A PDF always goes as words that say it can't be read.
 - The server says why it stopped, then what it used, then `[DONE]`: the reply is made at the last.
-- A summary is one more turn that asks for it, with no tools (model-adapter `summary`).
+- A summary is one more turn that asks for it, with no tools (model-adapter `summary`). It goes back as words
+  told to the model, ahead of what was said since: a chat template such as Qwen's refuses a conversation in
+  which nobody asks anything, and what follows a summary can be the results of tools alone.
