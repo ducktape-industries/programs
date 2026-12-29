@@ -12,6 +12,7 @@ use view::accounts::Found;
 use view::block_clock::BlockClock;
 use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice, refusal};
 use view::prelude::*;
+use vote_view::Undone;
 
 use crate::whom::Picking;
 use crate::{Nodes, Pick};
@@ -133,7 +134,7 @@ enum Sending {
         _goes_out: Task<()>,
     },
     /// Done, and what stands there now is being read.
-    Landing,
+    Landing { _shows: Task<()> },
 }
 
 /// A switch as it was pressed: it reads so from when the reader has nothing left to approve until what
@@ -159,7 +160,7 @@ impl Refused {
     }
 }
 
-type Done = Result<(), String>;
+type Done = Result<(), Undone>;
 
 impl Line {
     pub(crate) fn is_full(&self) -> bool {
@@ -207,16 +208,6 @@ impl Owned {
         let stands = self.stands_among_the_let(app);
         self.stood.retain(|(stood, _)| *stood != app.program);
         self.stood.push((app.program.clone(), stands));
-    }
-
-    fn a_read_landed(&mut self) {
-        let is_read = !self.read.is_behind();
-        if is_read & matches!(self.sending, Sending::Landing) {
-            self.sending = Sending::None;
-        }
-        if !self.is_busy() {
-            self.pressed = None;
-        }
     }
 }
 
@@ -473,9 +464,8 @@ impl Nodes {
     }
 
     fn computers_landed(&mut self, cx: &mut Context<Self>) {
-        self.owned.a_read_landed();
         let Some(read) = self.owned.read.ready() else {
-            return cx.notify();
+            return;
         };
         let keys = read.keys();
         if let Line::Made { before, asks, .. } = &mut self.owned.line {
@@ -558,6 +548,12 @@ impl Nodes {
         cx.notify();
     }
 
+    fn lets_go(&mut self, cx: &mut Context<Self>) {
+        self.owned.sending = Sending::None;
+        self.owned.pressed = None;
+        cx.notify();
+    }
+
     pub(crate) fn sends<W>(
         &mut self,
         key: Vec<u8>,
@@ -599,19 +595,19 @@ impl Nodes {
         let ends = cx.hear(work(host), move |view, done, cx| {
             match done {
                 Ok(()) => {
-                    view.owned.sending = Sending::Landing;
+                    let shows = cx.once_read_anew(Self::lets_go);
+                    view.owned.sending = Sending::Landing { _shows: shows };
                     view.owned.pressed = pressed;
                     view.owned.asked = None;
                     view.owned.picking = None;
                     then(view, &key, cx);
                     cx.haptic(Haptic::Done);
-                    view.owned.read.ask_anew();
-                    view.read_computers(cx);
                 }
-                Err(why) => {
-                    view.owned.sending = Sending::None;
-                    view.owned.pressed = None;
-                    view.owned.refused = Some(Refused { key, switch, why });
+                Err(undone) => {
+                    view.lets_go(cx);
+                    let why = undone.why;
+                    let refused = Refused { key, switch, why };
+                    view.owned.refused = (!undone.is_declined).then_some(refused);
                 }
             }
             cx.notify();

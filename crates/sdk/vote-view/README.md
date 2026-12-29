@@ -20,7 +20,10 @@ valset that has no such query, is "not confirmed", never success. The reader nev
 network refused from one it may still carry out, for a view that would take back what it set for it.
 
 `Undone` is why what a view sent was not kept. Its `needs_press` says that the host refused the op only
-because the press it came of was spent: the view asks for another press and shows no failure.
+because the press it came of was spent: the view asks for another press and shows no failure. Its
+`is_declined` says that the person themselves declined it on the app's card: the view says nothing and
+leaves what they were doing as it stood. `Undone::of` reads what the host answered, `Undone::at_the_end`
+how the op ended once its last block passed.
 
 `Waits` is the list of motions that waited as the person was shown it, and `Waits::vote` makes the vote
 for one motion beside it. A motion that waited there is joined with the block the list was read at, so

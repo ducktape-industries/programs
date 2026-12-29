@@ -145,6 +145,7 @@ html, body { margin: 0; }
 [data-ladder="touch"] .kit-button[data-kind="quiet"] { border-color: transparent; color: var(--muted); font-weight: normal; }
 [data-ladder="touch"] .kit-button[aria-pressed="true"]:not([data-kind="primary"]) { border-color: var(--foreground); color: var(--foreground); background: none; font-weight: 500; }
 [data-ladder="touch"] .kit-button:disabled:not([data-kind="primary"]) { border-color: var(--border); color: var(--faint); opacity: 1; }
+[data-ladder="touch"] .kit-button[data-kind="quiet"]:disabled:not([aria-pressed="true"]) { border-color: transparent; }
 [data-ladder="touch"] .kit-button.is-small { height: var(--touch-small); min-width: var(--hit); padding: 0 var(--space-lg); font-size: var(--type-secondary-size); line-height: var(--type-secondary-line); }
 
 .kit-icon-button { min-width: var(--hit); min-height: var(--hit); padding: 0 var(--unit); display: inline-flex; align-items: center; justify-content: center; color: var(--muted); cursor: pointer; }

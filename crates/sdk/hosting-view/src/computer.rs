@@ -11,6 +11,7 @@ use valset_contract::{Contract as Valset, Op as ValsetOp};
 use view::Ended;
 use view::methods::{BulkStep, Submit};
 use view::prelude::*;
+use vote_view::Undone;
 
 use crate::statement;
 
@@ -531,9 +532,8 @@ pub(crate) fn able(lacks: &[(Capability, Option<String>)], can: &[Capability]) -
     }
 }
 
-async fn sent(host: &Host, op: Op) -> Result<(), String> {
-    let answer = host.ask::<Submit<Halo>>(op).await;
-    design::failure(&answer).map_or(Ok(()), Err)
+async fn sent(host: &Host, op: Op) -> Result<(), Undone> {
+    crate::kept(&host.ask::<Submit<Halo>>(op).await)
 }
 
 pub async fn switch_on(
@@ -542,7 +542,7 @@ pub async fn switch_on(
     key: Vec<u8>,
     does: Does,
     named: Vec<u64>,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
     let callers = match does.for_owners {
         true => Answers::ItsOwners { beside: Vec::new() },
         false => Answers::Named(named),
@@ -570,7 +570,7 @@ pub async fn lets(
     node: Vec<u8>,
     program: String,
     asks: Vec<Capability>,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
     allowed(&host, &reader, (&node, &program), &asks, None).await
 }
 
@@ -582,20 +582,19 @@ async fn allowed(
     (node, program): (&[u8], &str),
     asks: &[Capability],
     runs: Option<BulkStep>,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
     let vote = vote_with_yes(host, reader, (node, program), asks).await;
     let vote = vote.map_err(|error| design::sentence(&error))?;
     let cast = vote.as_ref().map(crate::step::<Valset>);
     let then = runs.into_iter().chain(cast).collect();
     let answer = crate::with_yes(host, node, program, asks, then).await;
-    let why = match vote {
+    match vote {
         Some(vote) => {
             let voted = vote_view::submitted(host, vote, answer).await;
-            crate::stopped(voted).map(|undone| undone.why)
+            crate::stopped(voted).map_or(Ok(()), Err)
         }
-        None => design::failure(&answer),
-    };
-    why.map_or(Ok(()), Err)
+        None => crate::kept(&answer),
+    }
 }
 
 /// The vote that lets `program` ask computers for what of `asks` the network does not let it yet, where the
@@ -644,7 +643,7 @@ pub async fn takes_back(
     node: Vec<u8>,
     program: String,
     may: Vec<Capability>,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
     sent(&host, letting(&node, &program, &[], &may)).await
 }
 
@@ -660,7 +659,7 @@ fn place_for(owner: u64, key: &[u8], program: &str, answers: Answers) -> Op {
     }
 }
 
-pub async fn let_network_place(host: Host, node: Vec<u8>, attached: bool) -> Result<(), String> {
+pub async fn let_network_place(host: Host, node: Vec<u8>, attached: bool) -> Result<(), Undone> {
     sent(&host, Op::Attach { node, attached }).await
 }
 
@@ -678,7 +677,7 @@ pub async fn answer(
     slot: PlacementId,
     now: Whom,
     then: Whom,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
     let (add, remove) = (beyond(&then.lent, &now.lent), beyond(&now.lent, &then.lent));
     let lends_as_before = add.is_empty() && remove.is_empty();
     if !lends_as_before {
@@ -705,7 +704,7 @@ fn beyond(these: &[u64], those: &[u64]) -> Vec<u64> {
     each.filter(|account| !those.contains(account)).collect()
 }
 
-async fn names(host: &Host, slot: PlacementId, now: &[u64], then: &[u64]) -> Result<(), String> {
+async fn names(host: &Host, slot: PlacementId, now: &[u64], then: &[u64]) -> Result<(), Undone> {
     let (add_callers, remove_callers) = (beyond(then, now), beyond(now, then));
     let names_the_same = add_callers.is_empty() && remove_callers.is_empty();
     if names_the_same {
@@ -722,25 +721,25 @@ async fn names(host: &Host, slot: PlacementId, now: &[u64], then: &[u64]) -> Res
     sent(host, change).await
 }
 
-pub async fn switch_off(host: Host, slot: PlacementId) -> Result<(), String> {
+pub async fn switch_off(host: Host, slot: PlacementId) -> Result<(), Undone> {
     sent(&host, Op::Unplace { id: slot }).await
 }
 
-pub async fn take(host: Host, node: Vec<u8>) -> Result<(), String> {
+pub async fn take(host: Host, node: Vec<u8>) -> Result<(), Undone> {
     sent(&host, Op::Claim { node }).await
 }
 
-pub async fn take_out(host: Host, node: Vec<u8>) -> Result<(), String> {
+pub async fn take_out(host: Host, node: Vec<u8>) -> Result<(), Undone> {
     sent(&host, Op::TakeOut { node }).await
 }
 
-pub async fn turn_away(host: Host, node: Vec<u8>) -> Result<(), String> {
+pub async fn turn_away(host: Host, node: Vec<u8>) -> Result<(), Undone> {
     loop {
         let unlist = Op::Unlist { node: node.clone() };
         let answer = host.ask::<Submit<Halo>>(unlist).await;
         let ended = host.ended(halo_contract::PROGRAM, answer).await;
         let Ended::Applied(output) = &ended else {
-            return Err(design::ended(&ended).unwrap_or_default());
+            return Err(Undone::at_the_end(&ended).unwrap_or_default());
         };
         let left = abi::decode::<Removed>(output);
         if !left.is_ok_and(|removed| removed.more) {

@@ -72,9 +72,11 @@ Where the computer told halo why it cannot do something a program needs, its wor
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
 in between, as the one of a computer that has just arrived is, says that it has not said why.
 
-A press takes every press of the page out of reach until what it changed is read (`Sending`), so none is
-offered on what no longer stands. The switch pressed moves only once its reader has nothing left to
-approve (`Host::under_way`): while the app asks them, and where they decline, it stands as it stood.
+A press takes every press of the page out of reach until what it changed is read (`cx.once_read_anew`), so
+none is offered on what no longer stands. A vote waits so too. The switch pressed moves only once its
+reader has nothing left to approve (`Host::under_way`): while the app asks them, and where they decline, it
+stands as it stood. Nothing here says that they declined, whether it was a switch, a vote or a storage
+(`Undone::is_declined`).
 
 Under those switches stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
 validators, and whoever they let place a program, place it there too (`Attach`), and then one switch for each
@@ -244,7 +246,8 @@ move with every block, so what is drawn of them is never live. A field that keep
 sent takes the keys, and why is said under it.
 
 Add storage asks any program that offers itself to `blobs` (`Offers`) for its form
-(`storage_words`), so a kind someone publishes later shows here with no change to this view. One
+(`storage_words`), so a kind someone publishes later shows here with no change to this view. It opens on
+the first of the reader's nodes that can run it, and on the first of all where none can, with why. One
 press brings the reader's yes to what the program asks for on the picked node of theirs, which the form
 says over it, runs it there where it does not run yet, sets its
 place, waits until the node wrote, read and deleted a file there, and only then votes `List`, and

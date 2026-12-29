@@ -42,7 +42,8 @@ owner's agents and whom they lend their computers to where the vote lets the pro
 may run programs there too, which `let_network_place` switches (`Attach`). `answer` changes whom a slot answers, and
 whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a slot
 away, `take` claims a computer that asks and `turn_away` takes it off the list instead. `take_out` takes one
-of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). A
+of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). Each
+answers what was not kept as `Undone`, as `send` does below. A
 computer that has just come runs nothing until its owner switched something on.
 
 `seen` (`src/seen.rs`) answers any one computer as anybody may read it, by its halo's key or its node's: the keys halo

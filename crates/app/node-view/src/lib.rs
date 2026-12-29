@@ -417,9 +417,8 @@ impl Nodes {
     }
 
     pub(crate) fn open(&self) -> Option<Vec<u8>> {
-        match (&self.pick, self.opened) {
-            (Pick::Member(key), true) => Some(key.clone()),
-            (Pick::Computer(key), true) => self.node_of(key),
+        match &self.pick {
+            Pick::Member(key) | Pick::Computer(key) if self.opened => Some(key.clone()),
             _ => None,
         }
     }

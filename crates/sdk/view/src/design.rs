@@ -2357,6 +2357,7 @@ where
         let clear = Hsla::transparent_black();
         let (ground, edge, tone) = match (kind, enabled, chosen) {
             (Kind::Primary, false, _) => (Some(theme.surface_raised), None, theme.faint),
+            (Kind::Quiet, false, false) => (None, None, theme.faint),
             (_, false, _) => (None, Some(theme.border), theme.faint),
             (Kind::Primary, true, _) => (Some(theme.primary), None, theme.primary_foreground),
             (_, true, true) => (None, Some(theme.foreground), theme.foreground),
@@ -5381,6 +5382,25 @@ mod tests {
         let (edge, ring) = drawn(&POINTER, Kind::Quiet, false, true);
         let focus = focus_ring(theme.accent);
         assert_eq!((edge, ring), (focus.border_color, focus.box_shadow));
+    }
+
+    #[test]
+    fn a_quiet_button_gains_no_box_as_it_goes_off() {
+        let theme = Theme::light();
+        for (ladder, small) in [(&POINTER, false), (&TOUCH, false), (&TOUCH, true)] {
+            let is_boxed = |kind, enabled| {
+                let made = button("who", "Change", ladder, &theme, |_, _, _| {});
+                let made = made.kind(kind).enabled(enabled);
+                let made = match small {
+                    true => made.small(),
+                    false => made,
+                };
+                let drawn = format!("{:?}", lower_styled(made).0);
+                drawn.contains("plate")
+            };
+            assert!(is_boxed(Kind::Outline, false));
+            assert!(!is_boxed(Kind::Quiet, true) && !is_boxed(Kind::Quiet, false));
+        }
     }
 
     #[test]

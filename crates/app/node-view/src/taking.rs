@@ -8,6 +8,7 @@ use valset_contract::Contract as Valset;
 use view::Ended;
 use view::accounts::Holder;
 use view::prelude::*;
+use vote_view::Undone;
 
 use crate::queries::Node;
 use crate::{Nodes, words};
@@ -106,7 +107,7 @@ fn consent(pasted: &str, computer: &[u8], account: u64) -> Result<Consent, Strin
 
 /// Puts the key on its account, then has valset ask the reader for the votes that are open: one from
 /// before it took that from a voter asks from the next vote on.
-async fn taken(host: Host, consent: Consent) -> Result<String, String> {
+async fn taken(host: Host, consent: Consent) -> Result<String, Undone> {
     let add = Op::AddKey {
         scheme: abi::Scheme::Ed25519,
         label: Some(LABEL.to_owned()),
@@ -114,8 +115,8 @@ async fn taken(host: Host, consent: Consent) -> Result<String, String> {
     };
     let answer = host.ask::<Submit<Identity>>(add).await;
     let ended = host.ended(identity_contract::PROGRAM, answer).await;
-    if let Some(why) = design::ended(&ended) {
-        return Err(why);
+    if let Some(undone) = Undone::at_the_end(&ended) {
+        return Err(undone);
     }
     let tells = valset_contract::Op::TellAsked { after: None };
     let answer = host.ask::<Submit<Valset>>(tells).await;
@@ -177,6 +178,7 @@ impl Nodes {
     }
 
     pub(crate) fn finish_taking(&mut self, cx: &mut Context<Self>) {
+        let pressed_on = self.open();
         let Some(taking) = &mut self.taking else {
             return;
         };
@@ -197,14 +199,15 @@ impl Nodes {
         taking.sending = Some(cx.hear(taken, |view, taken, cx| {
             match taken {
                 Ok(said) => {
-                    view.voting.pressed_on = view.taking.take().map(|taking| taking.computer);
+                    view.taking = None;
+                    view.voting.pressed_on = pressed_on;
                     view.voting.outcome = Some(Ok(said));
                     cx.haptic(Haptic::Done);
                 }
-                Err(why) => {
+                Err(undone) => {
                     if let Some(taking) = &mut view.taking {
                         taking.sending = None;
-                        taking.refused = Some(why);
+                        taking.refused = (!undone.is_declined).then_some(undone.why);
                     }
                 }
             }

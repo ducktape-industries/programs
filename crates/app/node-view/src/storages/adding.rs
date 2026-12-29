@@ -12,7 +12,7 @@ use storage_words::{Form, Op, Place, Query as Asks, Reply, Setting, State};
 use valset_contract::Contract as Valset;
 use view::methods::{Call, HostRandom, NamedChanges, NamedQuery, NamedSubmit, Query, Submit};
 use view::prelude::*;
-use vote_view::{RoleVote, Waits};
+use vote_view::{RoleVote, Undone, Waits};
 
 use super::{Page, copies, unexpected, voted};
 use crate::{Nodes, voting, words};
@@ -101,7 +101,7 @@ struct Lists {
 /// What became of the vote on a place that works.
 enum Listing {
     /// Nothing was listed, and nothing will be.
-    Refused(String),
+    Refused(Undone),
     /// It is listed, or may be once the votes gather, with what the last vote did.
     Cast(Result<String, String>),
 }
@@ -178,13 +178,13 @@ async fn offered(host: Host, reader: Reader) -> Result<Vec<Offered>, Error> {
     Ok(kinds)
 }
 
-async fn submitted(host: &Host, program: &str, op: &Op) -> Result<(), String> {
+async fn submitted(host: &Host, program: &str, op: &Op) -> Result<(), Undone> {
     let call = Call {
         target: program.to_owned(),
         body: abi::encode(op),
     };
     let sent = host.ask::<NamedSubmit>(call).await;
-    design::failure(&sent).map_or(Ok(()), Err)
+    Undone::of(&sent).map_or(Ok(()), Err)
 }
 
 async fn slot(host: &Host, program: &str, node: &[u8]) -> Result<Option<u64>, Error> {
@@ -195,7 +195,7 @@ async fn slot(host: &Host, program: &str, node: &[u8]) -> Result<Option<u64>, Er
     Ok(host.query(asked).await?.map(|slot| slot.id))
 }
 
-async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result<(), String> {
+async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result<(), Undone> {
     let program = &making.program;
     let placed = slot(host, program, &node.key).await.map_err(said)?;
     if placed.is_some() {
@@ -204,16 +204,16 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     let unvoted = hosting_view::unvoted(host, program, code).await;
     if let Some(row) = unvoted.map_err(said)? {
         let allowed = hosting_view::allow(host, &row.lacks, &making.waits).await;
-        let counted = allowed.map_err(|undone| undone.why)?.pop();
-        counted.map_or(Ok(()), |counted| Err(counted.message()))?;
+        if let Some(counted) = allowed?.pop() {
+            return Err(counted.into());
+        }
     }
     let run = Press::Run(node.clone());
-    let ran = hosting_view::send(host.clone(), program.clone(), run).await;
-    ran.map_err(|undone| undone.why)
+    hosting_view::send(host.clone(), program.clone(), run).await
 }
 
 /// The owner's yes to what the program that stands there already asks them for since.
-async fn lets_go_on(host: &Host, making: &Making, node: &Mine) -> Result<(), String> {
+async fn lets_go_on(host: &Host, making: &Making, node: &Mine) -> Result<(), Undone> {
     if node.refuses.is_empty() {
         return Ok(());
     }
@@ -259,7 +259,7 @@ async fn found(host: &Host, making: &Making, before: Option<u64>) -> Result<Labe
     }
 }
 
-async fn made(host: &Host, making: &Making) -> Result<Label, String> {
+async fn made(host: &Host, making: &Making) -> Result<Label, Undone> {
     if let Some((node, code)) = &making.runs {
         placed(host, making, node, code).await?;
     }
@@ -275,7 +275,7 @@ async fn made(host: &Host, making: &Making) -> Result<Label, String> {
     }
     let node = making.node.clone();
     submitted(host, &making.program, &Op::Set { node, settings }).await?;
-    found(host, making, before).await
+    Ok(found(host, making, before).await?)
 }
 
 async fn listed(host: &Host, storage: Storage, rule: Option<u32>, waits: &Waits) -> Listing {
@@ -283,16 +283,16 @@ async fn listed(host: &Host, storage: Storage, rule: Option<u32>, waits: &Waits)
     let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
     let vote = match vote_view::taken(host, vote, answer).await {
         Ok(vote) => vote,
-        Err(why) => return Listing::Refused(why),
+        Err(undone) => return Listing::Refused(undone),
     };
     let told = vote.message();
     match (vote, rule) {
-        (RoleVote::VoteRefused(_) | RoleVote::ChangeRefused(_), _) => Listing::Refused(told),
+        (RoleVote::VoteRefused(_) | RoleVote::ChangeRefused(_), _) => Listing::Refused(told.into()),
         (RoleVote::Unknown, _) => Listing::Cast(Err(told)),
         (RoleVote::Counted { .. } | RoleVote::Applied, None) => Listing::Cast(Ok(told)),
         (RoleVote::Counted { .. } | RoleVote::Applied, Some(rule)) => {
             let ruled = voting::cast(host, waits.vote(copies(rule).motion)).await;
-            Listing::Cast(ruled.map_err(|why| words::only_listed(&why)))
+            Listing::Cast(ruled.map_err(|undone| words::only_listed(&undone.why)))
         }
     }
 }
@@ -303,7 +303,7 @@ async fn undone(host: Host, undo: Undo) -> Result<Option<String>, Error> {
     let Undo { program, node, ran } = undo;
     let dropped = submitted(&host, &program, &Op::Drop { node: node.clone() }).await;
     if place(&host, &program, &node).await?.is_some() {
-        return Ok(dropped.err());
+        return Ok(dropped.err().map(|undone| undone.why));
     }
     let slot = match ran {
         true => slot(&host, &program, &node).await?,
@@ -323,12 +323,12 @@ impl Draft {
         self.sending.is_some()
     }
 
-    fn fails(&mut self, problem: String) {
+    fn fails(&mut self, undone: Undone) {
         self.sending = None;
         self.voting = false;
-        self.problem = Some(Wrong {
+        self.problem = (!undone.is_declined).then_some(Wrong {
             field: None,
-            why: problem,
+            why: undone.why,
         });
     }
 
@@ -479,7 +479,11 @@ impl Nodes {
         let nodes = self.free_nodes();
         let picked = self.storages.draft.node.as_ref();
         let own = nodes.iter().find(|own| Some(&own.node.key) == picked);
-        own.or(nodes.first()).copied()
+        let able = || {
+            let mut nodes = nodes.iter();
+            nodes.find(|own| hosting_view::barred(&own.node).is_none())
+        };
+        own.or_else(able).or(nodes.first()).copied()
     }
 
     pub(crate) fn draft_target(&self) -> Option<Target<'_>> {
@@ -610,8 +614,8 @@ impl Nodes {
             Ok(found.map(|label| (making, label)))
         };
         let trying = cx.land(trying, |view, answer, cx| {
-            match answer.unwrap_or_else(|error| Err(said(error))) {
-                Err(problem) => view.storages.draft.fails(problem),
+            match answer.unwrap_or_else(|error| Err(said(error).into())) {
+                Err(undone) => view.storages.draft.fails(undone),
                 Ok((making, label)) => view.list_draft(making, label, cx),
             }
             cx.notify();
@@ -645,8 +649,8 @@ impl Nodes {
         let host = cx.host();
         let listing = async move { Ok(listed(&host, storage, lists.copies, &waits).await) };
         let listing = cx.land(listing, move |view, answer, cx| {
-            match answer.unwrap_or_else(|error| Listing::Refused(said(error))) {
-                Listing::Refused(problem) => view.storages.draft.fails(problem),
+            match answer.unwrap_or_else(|error| Listing::Refused(said(error).into())) {
+                Listing::Refused(undone) => view.storages.draft.fails(undone),
                 Listing::Cast(outcome) => {
                     view.voting.pressed_on = view.open();
                     view.voting.outcome = Some(outcome);

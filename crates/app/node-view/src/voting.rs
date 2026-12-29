@@ -11,7 +11,7 @@ use abi::hex;
 use valset_contract::{Candidates, Contract as Valset, Motion, Op, Seating, Voted};
 use view::Ended;
 use view::prelude::*;
-use vote_view::Waits;
+use vote_view::{Undone, Waits};
 
 use crate::Nodes;
 use crate::computers::Owned;
@@ -340,16 +340,27 @@ impl Nodes {
             Ok(last)
         };
         let casting = cx.land(outcome, |view, answer, cx| {
-            view.voting.casting = None;
-            let said = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
-            if said.is_ok() {
-                cx.haptic(Haptic::Done);
+            let said = answer.unwrap_or_else(|error| Err(design::sentence(&error).into()));
+            if said.is_err() {
+                return view.tells(said, cx);
             }
-            let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open();
-            view.voting.outcome = (said.is_err() || !closed).then_some(said);
-            cx.notify();
+            cx.haptic(Haptic::Done);
+            let shown = cx.once_read_anew(|view, cx| view.tells(said, cx));
+            view.voting.casting = Some(shown);
         });
         self.voting.casting = Some(casting);
+    }
+
+    /// What the votes came to, once the page shows what they did or nothing came of them.
+    fn tells(&mut self, said: Result<String, Undone>, cx: &mut Context<Self>) {
+        self.voting.casting = None;
+        let closed = self.voting.pressed_on.is_some() && self.voting.pressed_on != self.open();
+        let is_told = match &said {
+            Ok(_) => !closed,
+            Err(undone) => !undone.is_declined,
+        };
+        self.voting.outcome = is_told.then_some(said.map_err(|undone| undone.why));
+        cx.notify();
     }
 
     pub(crate) fn dismiss_outcome(&mut self, cx: &mut Context<Self>) {
@@ -358,21 +369,21 @@ impl Nodes {
     }
 }
 
-pub(crate) async fn cast(host: &Host, vote: Op) -> Result<String, String> {
+pub(crate) async fn cast(host: &Host, vote: Op) -> Result<String, Undone> {
     let is_for_a_role = vote_view::is_role_vote(valset_contract::PROGRAM, &abi::encode(&vote));
     let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
     match is_for_a_role {
         true => {
             let vote = vote_view::submitted(host, vote, answer).await;
-            vote.map(|vote| vote.message()).map_err(|undone| undone.why)
+            vote.map(|vote| vote.message())
         }
         false => said(&vote, host.ended(valset_contract::PROGRAM, answer).await),
     }
 }
 
-pub(crate) fn said(vote: &Op, ended: Ended) -> Result<String, String> {
-    if let Some(why) = design::ended(&ended) {
-        return Err(why);
+pub(crate) fn said(vote: &Op, ended: Ended) -> Result<String, Undone> {
+    if let Some(undone) = Undone::at_the_end(&ended) {
+        return Err(undone);
     }
     let voted = match ended {
         Ended::Applied(output) => abi::decode::<Voted>(&output).ok(),

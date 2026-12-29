@@ -1506,6 +1506,7 @@ fn a_switch_its_reader_declines_takes_a_press_again_where_it_stood() {
     click(&mut cx, "nodes-allow-network");
     assert!(is_on(&cx, "nodes-allow-network"));
     assert!(!is_disabled(&cx, "nodes-allow-network"));
+    assert!(!shows(&cx, "Nothing was done"), "{:?}", cx.texts());
 }
 
 #[test]

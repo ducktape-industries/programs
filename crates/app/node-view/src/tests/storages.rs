@@ -18,7 +18,7 @@ use storage_words::{
 use valset::{Motion, Op, Voted};
 use view::methods::{
     BlobSection, Call, ChainDoor, ClipboardWrite, HostRandom, LinkVisit, NamedChanges, NamedQuery,
-    NamedSubmit, ProgramDescribe, Submit, Submitted,
+    NamedSubmit, ProgramDescribe, Submit, Submitted, refusal,
 };
 
 use super::computers::agent;
@@ -48,8 +48,8 @@ struct World {
     asks: Vec<Grant>,
     /// What of that the reader has said yes to on their nodes.
     may: Vec<Grant>,
-    /// What of that their nodes cannot do.
-    lacks: Vec<Grant>,
+    /// What of that a node of theirs cannot do, by the seed of its key.
+    lacks: Vec<([u8; 32], Grant)>,
 }
 
 type Shared = Rc<RefCell<World>>;
@@ -285,11 +285,12 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 allowed: vec![Grant::Submit],
                 takes: vec![Grant::Submit],
             })),
-            Query::Machine { .. } => {
-                let can = world
-                    .asks
-                    .iter()
-                    .filter(|power| !world.lacks.contains(power));
+            Query::Machine { key } => {
+                let lacks = |power: &Grant| {
+                    let mut lacks = world.lacks.iter();
+                    lacks.any(|(seed, lacks)| (key_of(seed), lacks) == (key.clone(), power))
+                };
+                let can = world.asks.iter().filter(|power| !lacks(power));
                 Reply::Machine(Some([Grant::Submit].iter().chain(can).copied().collect()))
             }
             Query::May { .. } => Reply::May {
@@ -559,15 +560,52 @@ fn the_press_that_adds_a_storage_brings_its_owners_yes_too() {
 }
 
 #[test]
+fn what_its_reader_declines_leaves_the_form_as_it_stood() {
+    type Declines = fn(&TestAppContext);
+    let runs: Declines = |cx| {
+        cx.host()
+            .refuse::<Submit<halo::Contract>>(refusal::CONSENT_REFUSED, "no")
+    };
+    let votes: Declines = |cx| {
+        cx.host()
+            .refuse::<Submit<Valset>>(refusal::CONSENT_REFUSED, "no")
+    };
+    for declines in [runs, votes] {
+        let (mut cx, _) = shown(empty());
+        fill(&mut cx);
+        declines(&cx);
+        click(&mut cx, "nodes-storage-send");
+        assert!(!shows(&cx, "Nothing was done"), "{:?}", cx.texts());
+        assert!(cx.find("nodes-storage-problem").is_none());
+        assert!(!is_disabled(&cx, "nodes-storage-send"));
+    }
+}
+
+#[test]
 fn a_node_whose_computer_cannot_keep_a_storage_is_not_run_on() {
     let (mut cx, _) = shown(World {
         asks: vec![Grant::Workdir],
-        lacks: vec![Grant::Workdir],
+        lacks: vec![(SEED, Grant::Workdir)],
         ..empty()
     });
     fill(&mut cx);
     assert!(!shows(&cx, "asks you first"), "{:?}", cx.texts());
     assert!(is_disabled(&cx, "nodes-storage-send"));
+}
+
+#[test]
+fn the_form_opens_on_a_node_that_can_keep_a_storage() {
+    let (mut cx, _) = shown(World {
+        nodes: vec![SEED, SECOND],
+        asks: vec![Grant::Workdir],
+        lacks: vec![(SEED, Grant::Workdir)],
+        ..empty()
+    });
+    are_called(&mut cx, &[key_of(&SECOND)], "attic");
+    fill(&mut cx);
+    let shown = texts_of(&cx, "nodes-storage-node");
+    assert!(shown.contains(&"attic".into()), "{shown:?}");
+    assert!(!is_disabled(&cx, "nodes-storage-send"));
 }
 
 #[test]

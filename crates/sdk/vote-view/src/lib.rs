@@ -7,7 +7,7 @@ extern crate view as _;
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::Upgrade;
 use valset_contract::{Motion, Op, Reply, Voted};
-use view::host::{is_declined, needs_press};
+use view::host::{Ended, is_declined, needs_press};
 use view::methods::{
     Call, ChainTx, Located, NamedQuery, Outcome, ProgramDescribe, Receipt, Submitted, TxAsk, TxRef,
 };
@@ -42,14 +42,31 @@ impl Undone {
             is_declined: answer.as_ref().is_err_and(is_declined),
         })
     }
+
+    /// The same of an op whose end was waited for ([`Host::ended`]).
+    pub fn at_the_end(ended: &Ended) -> Option<Undone> {
+        let why = design::ended(ended)?;
+        let needs_press = matches!(ended, Ended::Unsent(error) if needs_press(error));
+        Some(Undone {
+            why,
+            needs_press,
+            is_declined: ended.is_declined(),
+        })
+    }
+}
+
+impl From<String> for Undone {
+    fn from(why: String) -> Undone {
+        Undone {
+            why,
+            ..Undone::default()
+        }
+    }
 }
 
 impl From<RoleVote> for Undone {
     fn from(vote: RoleVote) -> Undone {
-        Undone {
-            why: vote.message(),
-            ..Undone::default()
-        }
+        vote.message().into()
     }
 }
 
@@ -175,13 +192,13 @@ pub async fn taken(
     host: &Host,
     vote: Op,
     answer: Result<Submitted, Error>,
-) -> Result<RoleVote, String> {
+) -> Result<RoleVote, Undone> {
     match answer {
         Ok(Submitted::Applied { frame, until, .. }) => {
             Ok(cast(host, valset_contract::PROGRAM, vote, frame, until).await)
         }
         Ok(Submitted::InDoubt { .. }) => Ok(RoleVote::Unknown),
-        answer => Err(design::failure(&answer).unwrap_or_else(|| RoleVote::Unknown.message())),
+        answer => Err(Undone::of(&answer).unwrap_or_else(|| RoleVote::Unknown.into())),
     }
 }
 
