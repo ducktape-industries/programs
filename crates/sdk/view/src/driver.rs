@@ -558,7 +558,7 @@ impl<V: View> Driver<V> {
         }
         self.busy |=
             (draws && inner.dirty.get()) || executor::ready(&self.app.inner.tasks.borrow());
-        self.busy |= self.app.tells_of_every_answer();
+        self.busy |= self.app.tells_that_nothing_is_to_come();
         let started = Clock::now();
         for part in &mut parts {
             match self.patches_of(part, &lists) {

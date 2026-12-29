@@ -767,6 +767,23 @@ fn an_op_the_app_asks_about_itself_there_goes_at_the_next_press_with_no_bulk_bef
 }
 
 #[test]
+fn a_no_on_the_apps_own_question_leaves_the_request_as_it_stood() {
+    let book = builds();
+    let mut cx = opened(&book, 3);
+    let stood = cx.texts();
+    cx.host()
+        .refuse::<OpBulk>(refusal::CONSENT_REFUSED, "the person did not confirm");
+    press(&mut cx, "approval-verb-0");
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+    assert_eq!(cx.texts(), stood);
+    assert!(cx.host().requests::<HostHaptic>().is_empty());
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| Ok(sent.run(steps)));
+    press(&mut cx, "approval-verb-0");
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_op_refused_when_sent_alone_leaves_no_record() {
     let book = builds();
     book.refuse(3, 0, error::code::UNSUPPORTED, "step 0 waits");

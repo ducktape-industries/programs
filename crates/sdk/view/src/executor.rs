@@ -50,6 +50,12 @@ pub(crate) struct Running {
     woke_itself: bool,
     done: bool,
 }
+#[cfg(test)]
+impl Running {
+    pub(crate) fn size(&self) -> usize {
+        size_of_val(&*self.future)
+    }
+}
 struct Woken(AtomicBool);
 impl Wake for Woken {
     fn wake(self: Arc<Self>) {

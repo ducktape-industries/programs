@@ -111,9 +111,6 @@ pub struct Operations {
     busy: Option<Busy>,
     #[serde(skip)]
     acting: Option<Task<()>>,
-    /// What a press that was taken did, said once the page has read what came of it.
-    #[serde(skip)]
-    taken: Option<String>,
     #[serde(skip)]
     said: Option<Said>,
     #[serde(skip)]
@@ -229,22 +226,20 @@ impl Operations {
     }
 
     fn read_network(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
+        cx.reread(
             self,
             |view| &mut view.network,
             |view, reading| network::read(reading.host(), view.reader.clone(), view.vote.clone()),
             Self::read_network,
-            Self::shows_what_came,
         );
     }
 
     fn read_following(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
+        cx.reread(
             self,
             |view| &mut view.following,
             |view, reading| following::read(reading.host(), view.reader.clone()),
             Self::read_following,
-            Self::shows_what_came,
         );
     }
 
@@ -620,28 +615,20 @@ impl Operations {
 
     fn ends(&mut self, problems: Vec<String>, cx: &mut Context<Self>) {
         let taken = self.busy.as_ref().filter(|_| problems.is_empty());
-        self.taken = taken.map(|act| self.done(act));
+        let done = taken.map(|act| self.done(act));
         self.said = Some(Said {
             place: self.place(),
             problems,
         });
-        if self.taken.is_none() {
+        if done.is_none() {
             self.busy = None;
         }
-        self.network = self.network.set_aside();
-        self.following = self.following.set_aside();
         cx.notify();
-        self.read_again(cx);
+        self.acting = Some(cx.once_read_anew(|view, cx| view.shows_what_came(done, cx)));
     }
 
-    /// A press that was taken goes on turning until what came of it is read, or what it asked for
-    /// would stand there to be asked for once more.
-    fn shows_what_came(&mut self, cx: &mut Context<Self>) {
-        let is_behind = self.network.is_behind() | self.following.is_behind();
-        if is_behind {
-            return;
-        }
-        let Some(done) = self.taken.take() else {
+    fn shows_what_came(&mut self, done: Option<String>, cx: &mut Context<Self>) {
+        let Some(done) = done else {
             return;
         };
         self.busy = None;

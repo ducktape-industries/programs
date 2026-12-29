@@ -110,10 +110,16 @@ impl Town {
         };
         door.refusal = None;
         door.opening = Some(cx.hear(open, |town, refusal, cx| {
-            let door = &mut town.runtime.stay.door;
-            door.opening = None;
-            door.refusal = refusal;
-            cx.notify();
+            let lets_go = |town: &mut Self, cx: &mut Context<Self>| {
+                town.runtime.stay.door.opening = None;
+                cx.notify();
+            };
+            if refusal.is_none() {
+                town.runtime.stay.door.opening = Some(cx.once_read_anew(lets_go));
+                return;
+            }
+            town.runtime.stay.door.refusal = refusal;
+            lets_go(town, cx);
         }));
         cx.notify();
     }

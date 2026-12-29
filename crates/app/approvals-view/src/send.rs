@@ -6,7 +6,7 @@ use approvals_contract::{Answered, Approval, Called, LinkAction, LinkOp, Op, Pag
 use program::{Ending, Unsigned};
 use view::accounts::Names;
 use view::bulk;
-use view::host::{Ended, did_not_go};
+use view::host::{Ended, did_not_go, is_declined};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
 use view::prelude::*;
 
@@ -55,6 +55,8 @@ pub(crate) struct Stop {
     pub(crate) why: String,
     pub(crate) in_turn: bool,
     pub(crate) did_not_go: bool,
+    /// The reader said no to it on the app's own question, which is no news to them.
+    pub(crate) is_declined: bool,
     /// Whose signature the op needs in place of the reader's, of those who may be asked for it.
     pub(crate) needs: Vec<u64>,
     called_in_the_refusal: Option<String>,
@@ -87,6 +89,7 @@ impl Stop {
             why: why.into(),
             in_turn: false,
             did_not_go: stands != Stands::Unknown,
+            is_declined: false,
             needs: Vec::new(),
             called_in_the_refusal: None,
             ran_as: Vec::new(),
@@ -96,6 +99,13 @@ impl Stop {
     pub(crate) fn refused(refused: &Error) -> Stop {
         if refused.code == refusal::NEEDS_GESTURE {
             return Stop::at(Stands::NeedsPress, say!(app_asks_you_about_this));
+        }
+        if is_declined(refused) {
+            return Stop {
+                did_not_go: false,
+                is_declined: true,
+                ..Stop::at(Stands::NeedsPress, design::sentence(refused))
+            };
         }
         let asks = Ending::of(&refused.message);
         let stands = match asks {

@@ -164,7 +164,12 @@ impl Settings {
             view.acting.out.remove(&to);
             match design::ended(&ended) {
                 None => {
-                    view.results.say(say!(saved));
+                    let shown = cx.once_read_anew(move |view, cx| {
+                        view.acting.out.remove(&to);
+                        view.results.say(say!(saved));
+                        cx.notify();
+                    });
+                    view.acting.out.insert(to, shown);
                 }
                 Some(_) if ended.is_declined() => {}
                 Some(problem) => {

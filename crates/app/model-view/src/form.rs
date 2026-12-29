@@ -272,10 +272,18 @@ impl Models {
 
     fn written(&mut self, asked_by: AskedBy, problem: Option<String>, cx: &mut Context<Self>) {
         match asked_by {
-            AskedBy::Row(account) => self.written_from_a_row(account, problem),
-            AskedBy::Form(form) => self.written_from_a_form(form.upgrade(), problem, cx),
+            AskedBy::Row(account) => {
+                let shown = cx.once_read_anew(move |view, cx| {
+                    view.written_from_a_row(account, problem);
+                    cx.notify();
+                });
+                shown.detach();
+            }
+            AskedBy::Form(form) => {
+                self.written_from_a_form(form.upgrade(), problem, cx);
+                self.read_held(cx);
+            }
         }
-        self.read_held(cx);
         cx.notify();
     }
 

@@ -511,6 +511,22 @@ fn an_owner_agrees_and_ending_is_asked_twice() {
 }
 
 #[test]
+fn agree_stays_pressed_until_the_promise_stands_agreed() {
+    let words = "A question is answered within a day";
+    let (mut cx, world) = opened_by(Some(ME), a_world(vec![proposed(8, words)]), "8");
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "promise-agree");
+    assert_eq!(sent(&cx), [Op::Agree { promise: 8 }]);
+    assert!(cx.interactivity("promise-agree").aria.busy);
+    *world.borrow_mut() = a_world(vec![agreed(8, words)]);
+    cx.host()
+        .handle::<Asked<Contract>>(move |asked| Ok(answer(&world.borrow(), asked)));
+    cx.host().answer_held::<Asked<Contract>>();
+    cx.run_until_parked();
+    assert!(cx.find("promise-agree").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_proposal_whose_cases_are_work_says_that_nothing_is_counted_before_it_is_agreed_to() {
     let mut answered = proposed(8, "A question is answered within a day");
     answered.promise.terms.measure = Measure::Done {

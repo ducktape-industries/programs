@@ -66,6 +66,12 @@ impl Part {
     pub fn stands(&self) -> bool {
         self.mine().iter().any(|node| node.slot.is_some())
     }
+
+    /// Whether what connects from here follows from where the reader's halos answer, now or as soon
+    /// as the vote allows it.
+    pub fn needs_the_doors(&self) -> bool {
+        matches!(self, Part::Unallowed(_)) | !self.mine().is_empty()
+    }
 }
 
 /// Why nothing connects from here.

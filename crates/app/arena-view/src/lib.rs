@@ -288,11 +288,16 @@ impl Pulse {
             design::ended(&host.ended(arena_contract::PROGRAM, answer).await)
         };
         self.ui.opening = Some(cx.hear(open, |v, problem, cx| {
-            v.ui.opening = None;
-            if problem.is_some() {
-                v.ui.warning = problem;
+            let lets_go = |v: &mut Self, cx: &mut Context<Self>| {
+                v.ui.opening = None;
+                cx.notify();
+            };
+            if problem.is_none() {
+                v.ui.opening = Some(cx.once_read_anew(lets_go));
+                return;
             }
-            cx.notify();
+            v.ui.warning = problem;
+            lets_go(v, cx);
         }));
     }
 

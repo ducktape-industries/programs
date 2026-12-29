@@ -14,7 +14,11 @@ and no program.
   block the author. `Asking::Block` sends identity's `Block`, `Asking::Suspend` identity's
   `Suspend`. `unblock` and `resume` send at once, since each gives back what was taken.
 - `is_busy(account)` and `problem(account)`: whether an act about that account is under way, and
-  why its last one did not go through where no open dialog says it.
+  why its last one did not go through where no open dialog says it. What the person declined on the
+  app's own card is no problem: the dialog stands as it did.
+- `Landed` is emitted as an act about an account lands, when nothing is under way any more. A view
+  whose button would stand there again until it has read what the act did holds that button itself
+  (settings-view's Unblock).
 - `close` lets go of the dialog but not while its act is under way. `leave` lets go of it as what
   it is about leaves the screen; the act goes on, and its refusal is that account's `problem`.
 - `over(trust, screen, (chain, fit_base), ..)` draws the dialog over the view's whole screen,

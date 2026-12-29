@@ -448,17 +448,23 @@ impl Promises {
         let from = self.route.promise();
         let of = self.open.promise().map(|open| open.terms.words.clone());
         self.out = Some(cx.hear(work, move |view, ended, cx| {
-            view.out = None;
-            view.open.is_ending = false;
-            if let Err(said) = ended {
-                let is_seen_there = view.route.promise() == from;
-                view.refused = Some(match of.filter(|_| !is_seen_there) {
-                    Some(of) => words::refused_of(&of, &said),
-                    None => said,
-                });
-            }
-            cx.notify();
+            let Err(said) = ended else {
+                view.out = Some(cx.once_read_anew(Self::lets_go));
+                return;
+            };
+            view.lets_go(cx);
+            let is_seen_there = view.route.promise() == from;
+            view.refused = Some(match of.filter(|_| !is_seen_there) {
+                Some(of) => words::refused_of(&of, &said),
+                None => said,
+            });
         }));
+        cx.notify();
+    }
+
+    fn lets_go(&mut self, cx: &mut Context<Self>) {
+        self.out = None;
+        self.open.is_ending = false;
         cx.notify();
     }
 

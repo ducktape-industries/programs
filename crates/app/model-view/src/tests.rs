@@ -671,6 +671,23 @@ fn a_move_is_on_its_way_on_its_row_and_says_there_why_it_was_refused() {
     assert!(cx.find(on_the_row).is_none(), "the next act puts it away");
 }
 
+#[test]
+fn a_move_is_on_its_way_until_the_new_order_shows() {
+    let on_the_row = "account-said-anthropic-claude-18-2";
+    let mut cx = moving_up();
+    cx.host().never::<Query<model::Model>>();
+    cx.host()
+        .handle::<Submit<model::Model>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<model::Model>>();
+    cx.run_until_parked();
+    assert!(cx.find(on_the_row).is_some(), "{:?}", cx.texts());
+    let moved = ["claude-18-2", "claude-18-1"].map(|name| held(name, None, State::Ready));
+    holding(&cx, moved.to_vec());
+    cx.host().answer_held::<Query<model::Model>>();
+    cx.run_until_parked();
+    assert!(cx.find(on_the_row).is_none(), "{:?}", cx.texts());
+}
+
 fn refuses_what_is_held(cx: &mut TestAppContext) {
     cx.host().handle::<Submit<model::Model>>(|_| {
         Ok(Submitted::Refused {

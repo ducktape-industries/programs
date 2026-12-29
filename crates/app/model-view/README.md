@@ -70,9 +70,9 @@ button under the row. In large letters, where they have no room beside each othe
   whether its node answers or not, and the rest of the page is free. A write already sent is not taken
   back by closing its form. How it ended is said on the form that sent it, or on the page once that
   form is closed, and never on another form. A write a row sent with no form (a move, **Read again**)
-  shows on that row while it is on its way, and why it was refused after (`OnRow`). Each is counted
-  until it ends, so another press puts away only what was said already, never what is still to come;
-  where the row is gone by then, the page says it.
+  shows on that row until the page has read what came of it, and why it was refused after (`OnRow`).
+  Each is counted until then, so another press puts away only what was said already, never what is
+  still to come; where the row is gone by then, the page says it.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
   (`Ahead`, naming the account it passes, so it says the same whatever moved since the row was
   drawn) and, on a row they added, **Remove…** (`Remove`, which model takes from that account alone),

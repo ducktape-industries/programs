@@ -2,7 +2,7 @@
 //! wherever the program keeps it now, on a node that stands questions and on one that does not.
 use crate::host::Error;
 use crate::methods::{
-    Capability, Change, Changes, HostSession, Query, Session, StoreGet, Watch, refusal,
+    Capability, Change, Changes, HostRandom, HostSession, Query, Session, StoreGet, Watch, refusal,
 };
 use crate::testing::TestAppContext;
 use crate::{
@@ -1458,4 +1458,106 @@ fn all_is_answered_once_nothing_the_view_asked_is_out() {
         assert_eq!(told.get(), 1, "nothing is out, let go of: {is_let_go}");
         view.read(|view| assert_eq!(view.count.ready(), (!is_let_go).then_some(&5)));
     }
+}
+
+/// A press goes on until what the view shows is what the node says since, and no longer: neither for an
+/// ask that reads nothing, nor where the read is refused or was let go of.
+#[test]
+fn a_press_is_let_go_of_once_what_it_did_is_shown() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Read {
+        Answered,
+        Refused,
+        LetGo,
+    }
+    for read in [Read::Answered, Read::Refused, Read::LetGo] {
+        let counts = counts(&[("tea", 3)]);
+        let mut cx = counted(&counts);
+        cx.host().never::<HostRandom>();
+        let view = cx.open::<Counted>();
+        cx.run_until_parked();
+        assert!(cx.has_text("3"), "{:?}", cx.texts());
+
+        counts.set("tea", 4);
+        cx.host().never::<Query<Tally>>();
+        let let_go = Rc::new(RefCell::new(None));
+        let lets_go = let_go.clone();
+        cx.update(&view, |_, _, cx| {
+            let beside = cx.host().ask::<HostRandom>(8);
+            cx.land(beside, |_, _, _| {}).detach();
+            cx.once_read_anew(move |view, _| {
+                *lets_go.borrow_mut() = Some(view.count.ready().copied());
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        assert_eq!(*let_go.borrow(), None, "the node is asked still: {read:?}");
+        assert!(cx.has_text("3"), "{:?}", cx.texts());
+
+        match read {
+            Read::Answered => answers(&cx, &counts),
+            Read::Refused => {
+                counts.refuse(Some("tea"));
+                answers(&cx, &counts);
+            }
+            Read::LetGo => cx.update(&view, |view, _, cx| {
+                view.count = Reread::default();
+                cx.notify();
+            }),
+        }
+        if read != Read::LetGo {
+            cx.host().answer_held::<Query<Tally>>();
+        }
+        cx.run_until_parked();
+        let shown = match read {
+            Read::Answered => Some(4),
+            Read::Refused => Some(3),
+            Read::LetGo => None,
+        };
+        assert_eq!(*let_go.borrow(), Some(shown), "{read:?}");
+    }
+}
+
+#[test]
+fn a_press_goes_on_for_what_an_answer_makes_the_view_read() {
+    let counts = counts(&[("tea", 3), ("rice", 5)]);
+    let mut cx = counted(&counts);
+    let view = cx.open::<Counted>();
+    let let_go = Rc::new(RefCell::new(None));
+    let lets_go = let_go.clone();
+    cx.update(&view, |view, _, cx| {
+        let tea = ask::Count { of: "tea".into() };
+        view.watching = Some(cx.watch(tea, |view, count, cx| {
+            if let Ok(4) = count {
+                view.ask_of("rice", cx);
+            }
+        }));
+    });
+    cx.run_until_parked();
+
+    counts.set("tea", 4);
+    let answering = counts.clone();
+    cx.host()
+        .handle_or_hold::<Query<Tally>>(move |asked| match asked {
+            Asked::Count { of } if of == "rice" => None,
+            asked => Some(answering.answer(asked)),
+        });
+    cx.update(&view, |_, _, cx| {
+        cx.once_read_anew(move |view, _| {
+            *lets_go.borrow_mut() = view.count.ready().copied();
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.of, "rice"));
+    assert_eq!(
+        *let_go.borrow(),
+        None,
+        "what the answer made it read is out"
+    );
+
+    answers(&cx, &counts);
+    cx.host().answer_held::<Query<Tally>>();
+    cx.run_until_parked();
+    assert_eq!(*let_go.borrow(), Some(5));
 }

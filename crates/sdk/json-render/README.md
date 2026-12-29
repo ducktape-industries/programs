@@ -180,6 +180,9 @@ knows the op again and holds no word of either. Someone who holds the disk can s
 both against it. A view that draws with `render` and `Hooks::default()` sends nothing, and its card
 says so.
 
+What the reader approves on the screen the app may still ask them about on a card of its own. Of one
+they decline there the screen says nothing, and offers it again.
+
 ## Standing in a view
 
 A `Stance` says how a screen stands in what draws it. `Boxed`, the one `Surfaces::draw` takes, puts

@@ -487,6 +487,34 @@ fn ops_the_app_asks_about_itself_wait_for_a_press_each() {
 }
 
 #[test]
+fn one_turned_down_on_the_apps_own_question_waits_and_is_no_refusal() {
+    let book = three();
+    let mut cx = wide(&book);
+    let sent = book.clone();
+    cx.host()
+        .handle::<OpBulk>(move |steps| match steps.last() == Some(&ran(4)) {
+            true => Err(Error::new(refusal::CONSENT_REFUSED, "no")),
+            false => Ok(sent.run(steps)),
+        });
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-approve-all");
+    let texts = cx.texts();
+    assert!(
+        cx.has_text("2 approved, 1 waiting for your press"),
+        "{texts:?}"
+    );
+    assert!(!shows(&cx, "approval-refused"), "{texts:?}");
+    assert!(!shows(&cx, "approval-refusal-4"), "{texts:?}");
+    assert!(shows(&cx, "approval-waiting-4"), "{texts:?}");
+    assert!(!shows(&cx, "approval-waiting-refused-4"), "{texts:?}");
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Done]);
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| Ok(sent.run(steps)));
+    press(&mut cx, "approval-approve-4");
+    assert!(cx.has_text("3 approved"), "{:?}", cx.texts());
+}
+
+#[test]
 fn one_that_ran_without_its_record_is_told_apart_and_never_run_again() {
     let book = three();
     book.refuse(4, 0, error::code::UNSUPPORTED, "step 0 waits");

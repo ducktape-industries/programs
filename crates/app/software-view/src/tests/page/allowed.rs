@@ -225,6 +225,26 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
 }
 
 #[test]
+fn the_press_that_starts_a_vote_stays_pressed_until_the_vote_stands_there() {
+    let (mut cx, chain) = on_chain(running_files_waits());
+    press(&mut cx, "app-files");
+    cx.host().never::<Submit<Valset>>();
+    press(&mut cx, "apps-allow");
+    assert!(is_busy(&cx, "apps-allow"), "{:?}", cx.texts());
+    takes_submits(&cx, &chain);
+    cx.host().never::<Asked<Valset>>();
+    cx.host().answer_held::<Submit<Valset>>();
+    cx.run_until_parked();
+    assert_eq!(chain.borrow().asked.len(), 1);
+    assert!(is_busy(&cx, "apps-allow"), "{:?}", cx.texts());
+    valset_answers(&cx, chain);
+    cx.host().answer_held::<Asked<Valset>>();
+    cx.run_until_parked();
+    reads(&cx, &["In a vote", "0 of 1 agreed"]);
+    has_none(&cx, &["apps-allow"]);
+}
+
+#[test]
 fn what_a_running_app_asks_for_on_a_node_is_said_once() {
     for is_allowed in [false, true] {
         let mut rows = vec![("identity", row(AFTER)), (CROSSPOND, row(AFTER))];

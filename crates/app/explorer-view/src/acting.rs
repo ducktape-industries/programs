@@ -526,7 +526,17 @@ impl Explorer {
         };
         let sent = cx.land(send, move |view, answer, cx| {
             let outcome = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
-            view.changed(outcome, cx);
+            match outcome {
+                Ok(done) => {
+                    let shown = cx.once_read_anew(move |view, cx| view.changed(Ok(done), cx));
+                    let changing = view.changing.take();
+                    view.changing = changing.map(|changing| Changing {
+                        _sent: shown,
+                        ..changing
+                    });
+                }
+                refused => view.changed(refused, cx),
+            }
         });
         self.changing = Some(Changing { by, _sent: sent });
         cx.notify();

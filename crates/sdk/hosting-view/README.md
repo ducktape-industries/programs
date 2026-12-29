@@ -64,7 +64,8 @@ asks it in a slot of its own; the second is answered at once.
 (valset `Voices`, `Waiting`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
 so any account may call it. Otherwise it goes as the owner's own `PlaceOn`, and halo's rule for an owner's
 placement holds: only the owner may call it there, until the vote opens it. `Press::Stop` is the
-owner's `Unplace`.
+owner's `Unplace`. What was not kept it answers as `vote` does (`vote_view::Undone`), so its caller tells
+what the reader declined on the app's card from what was refused.
 
 An app whose grants hold the shell (workspace) is never started from here, whatever the reader's
 node takes: a slot placed by the vote answers every caller, and one that runs any command would hand

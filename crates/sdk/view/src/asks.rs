@@ -224,9 +224,7 @@ impl Memory {
     pub(crate) fn answers(&self) -> Answers {
         let still_read = self.still_read.borrow().upgrade();
         let mut answers = still_read.as_deref().cloned().unwrap_or_default();
-        let standing = self.standing.borrow();
-        let slots: Vec<_> = standing.values().filter_map(Weak::upgrade).collect();
-        drop(standing);
+        let slots = self.readers();
         for slot in &slots {
             answers.extend(slot.borrow().newest().map(owned));
         }
@@ -244,6 +242,26 @@ impl Memory {
 
     fn answered_by_a_node(&self) {
         self.until_a_node_answers.take();
+    }
+
+    fn readers(&self) -> Vec<Rc<RefCell<Held>>> {
+        let standing = self.standing.borrow();
+        standing.values().filter_map(Weak::upgrade).collect()
+    }
+
+    /// Has every reader read again, and the node itself say each answer of it.
+    pub(crate) fn asks_anew(&self) {
+        for reader in self.readers() {
+            let mut held = reader.borrow_mut();
+            held.forget();
+            held.moves += 1;
+            held.wake_its_reader();
+        }
+    }
+
+    pub(crate) fn is_being_read(&self) -> bool {
+        let readers = self.readers();
+        (readers.iter()).any(|held| held.borrow().under_way.strong_count() > 0)
     }
 }
 
@@ -263,6 +281,8 @@ struct Held {
     waiting: Option<Waker>,
     got_to_no_node: bool,
     goes_on: Option<Task<()>>,
+    /// Held by each read of it until that is over or let go of ([`Asks::starting`]).
+    under_way: Weak<()>,
 }
 
 impl Held {
@@ -276,6 +296,14 @@ impl Held {
         match latest.any(|latest| matches!(latest, Latest::Remembered(_))) {
             true => Whence::Memory,
             false => Whence::Node,
+        }
+    }
+
+    fn forget(&mut self) {
+        for question in self.asked.values_mut() {
+            if let Latest::Answered(_) | Latest::Remembered(_) = question.latest {
+                question.latest = Latest::Unread;
+            }
         }
     }
 
@@ -306,6 +334,7 @@ pub(crate) struct Asks {
     held: Rc<RefCell<Held>>,
     given: Option<Given>,
     last_heard: Option<Rc<Answers>>,
+    _under_way: Option<Rc<()>>,
 }
 
 impl Asks {
@@ -327,12 +356,14 @@ impl Asks {
             waiting: None,
             got_to_no_node: false,
             goes_on: None,
+            under_way: Weak::new(),
         }));
         memory.holds(&held);
         Asks {
             held,
             given: None,
             last_heard: None,
+            _under_way: None,
         }
     }
 
@@ -403,10 +434,15 @@ impl Asks {
     /// What a read that starts now asks through, dropped as it is over: until a node has answered,
     /// it hears what the view last heard.
     pub(crate) fn starting(&self) -> Asks {
-        let app = self.held.borrow().app.upgrade();
+        let mut held = self.held.borrow_mut();
+        let app = held.app.upgrade();
         let last_heard = app.and_then(|app| app.memory.until_a_node_answers.borrow().clone());
+        let under_way = held.under_way.upgrade().unwrap_or_default();
+        held.under_way = Rc::downgrade(&under_way);
+        drop(held);
         Asks {
             last_heard,
+            _under_way: Some(under_way),
             ..self.clone()
         }
     }
@@ -571,11 +607,7 @@ impl Asks {
     }
 
     pub(crate) fn forget(&self) {
-        for question in self.held.borrow_mut().asked.values_mut() {
-            if let Latest::Answered(_) | Latest::Remembered(_) = question.latest {
-                question.latest = Latest::Unread;
-            }
-        }
+        self.held.borrow_mut().forget();
     }
 
     fn stand(&self, host: &Host, asked: &Asked, alike: Alike) {

@@ -285,10 +285,16 @@ impl Feeds {
         self.refused = None;
         let (from, of) = (self.route, self.called());
         self.out = Some(cx.hear(work, move |view, ended, cx| {
-            view.out = None;
             match ended {
-                Ok(came) => done(view, came, cx),
+                Ok(came) => {
+                    done(view, came, cx);
+                    view.out = Some(cx.once_read_anew(|view, cx| {
+                        view.out = None;
+                        cx.notify();
+                    }));
+                }
                 Err(said) => {
+                    view.out = None;
                     let is_seen_there = view.route.feed() == from.feed();
                     view.refused = Some(match is_seen_there {
                         true => said,

@@ -438,12 +438,12 @@ pub async fn allow(
     Ok(counted)
 }
 
-pub async fn send(host: Host, program: String, press: Press) -> Result<Option<String>, Error> {
+pub async fn send(host: Host, program: String, press: Press) -> Result<(), Undone> {
     let node = match press {
         Press::Run(node) => node,
         Press::Stop(id) => {
             let stop = halo_contract::Op::Unplace { id };
-            return Ok(design::failure(&host.ask::<Submit<Halo>>(stop).await));
+            return kept(&host.ask::<Submit<Halo>>(stop).await);
         }
     };
     let place = halo_contract::Op::PlaceOn {
@@ -457,12 +457,14 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
         None => step::<Halo>(&place),
     };
     let sent = with_yes(&host, &node.key, &program, &node.refuses, vec![runs]).await;
-    Ok(match vote {
-        Some(vote) => {
-            stopped(vote_view::submitted(&host, vote, sent).await).map(|undone| undone.why)
-        }
-        None => design::failure(&sent),
-    })
+    match vote {
+        Some(vote) => stopped(vote_view::submitted(&host, vote, sent).await).map_or(Ok(()), Err),
+        None => kept(&sent),
+    }
+}
+
+fn kept(sent: &Result<Submitted, Error>) -> Result<(), Undone> {
+    Undone::of(sent).map_or(Ok(()), Err)
 }
 
 fn step<P: Interface>(op: &P::Op) -> BulkStep {

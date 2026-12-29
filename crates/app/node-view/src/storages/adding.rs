@@ -209,7 +209,7 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     }
     let run = Press::Run(node.clone());
     let ran = hosting_view::send(host.clone(), program.clone(), run).await;
-    ran.map_err(said)?.map_or(Ok(()), Err)
+    ran.map_err(|undone| undone.why)
 }
 
 /// The owner's yes to what the program that stands there already asks them for since.
@@ -310,7 +310,10 @@ async fn undone(host: Host, undo: Undo) -> Result<Option<String>, Error> {
         false => None,
     };
     match slot {
-        Some(id) => hosting_view::send(host, program, Press::Stop(id)).await,
+        Some(id) => {
+            let stopped = hosting_view::send(host, program, Press::Stop(id)).await;
+            Ok(stopped.err().map(|undone| undone.why))
+        }
         None => Ok(None),
     }
 }

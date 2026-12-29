@@ -175,7 +175,7 @@ fn blocked(
                 design::button(id, trust_view::words::UNBLOCK, ladder, theme, unblock)
                     .named(words::acts_on(&trust_view::words::UNBLOCK, &name))
                     .kind(Kind::Outline)
-                    .enabled(!trust.is_busy(account)),
+                    .enabled(!view.is_unblocking(account)),
             )
             .into_any_element();
         std::iter::once(row).chain(refused)

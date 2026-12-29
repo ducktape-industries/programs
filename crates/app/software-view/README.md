@@ -513,9 +513,10 @@ the list, so the next Tab is the pane's own act. Where the page covers the list 
 Enter opens: the keys go to the page's Back, and Back gives them to the list, at the row it left. A row is
 named by its app and describes itself by its state and its words, and a search says how many rows it leaves.
 
-A press says what was sent as it is taken (`Software::sent`), since the pane that then changes may be out of
-sight, and what it was refused for is an alert. What a check found is the pane's own line, said as it
-comes. A code is drawn whole, and a press on it copies it (`design::value_to_copy`).
+A press turns until the page has read what came of it, so the vote it started stands in its place, and what
+was sent is said then (`Software::sent`), since the pane that changed may be out of sight. What it was
+refused for is an alert, and what a check found is the pane's own line, said as it comes. A code is drawn
+whole, and a press on it copies it (`design::value_to_copy`).
 
 ## What the pane says
 

@@ -1,7 +1,7 @@
 //! Each dialog from the press that opens it to the op it sends and how that ended, on a view that
 //! shows one account at a time.
 use identity_contract::Op as Moderate;
-use view::methods::{ChainHeads, ChainTx, Head, NamedChanges, Submit, Submitted};
+use view::methods::{ChainHeads, ChainTx, Head, NamedChanges, Submit, Submitted, refusal};
 use view::testing::TestAppContext;
 use view::wire::Node;
 
@@ -218,6 +218,27 @@ fn a_refused_op_says_why_and_keeps_what_was_typed() {
     press(&mut cx, CONFIRM);
     let sent = cx.host().requests::<Submit<Identity>>();
     assert_eq!(sent, [Moderate::Suspend { account: MINA }]);
+}
+
+#[test]
+fn what_a_person_turns_down_on_the_apps_card_leaves_the_dialog_as_it_stood() {
+    for asks in PRESSES {
+        let mut cx = opened(false);
+        let no = "the person did not confirm";
+        cx.host()
+            .refuse::<Submit<Identity>>(refusal::CONSENT_REFUSED, no);
+        cx.host()
+            .refuse::<Submit<Conversations>>(refusal::CONSENT_REFUSED, no);
+        press(&mut cx, asks);
+        let stood = cx.texts();
+        press(&mut cx, CONFIRM);
+        assert_eq!(cx.texts(), stood);
+        assert!(cx.find("trust-dialog").is_some());
+        assert!(cx.find("trust-refused").is_none());
+        assert_ne!(cx.interactivity(CONFIRM).aria.disabled, Some(true));
+        press(&mut cx, CANCEL);
+        assert!(cx.find("problem").is_none());
+    }
 }
 
 #[test]

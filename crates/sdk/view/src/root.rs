@@ -590,7 +590,7 @@ impl<V: 'static> Context<'_, V> {
         slot.starts();
         let failed = matches!(slot.shown, Loadable::Failed(_));
         let asks = slot.asks.get_or_insert_with(|| Asks::new(self)).clone();
-        let work = work(view, &asks.begin().reading());
+        let work = Box::pin(work(view, &asks.begin().reading()));
         let (at, shows) = (Rc::new(at), Rc::new(shows));
         let (land, showing) = (at.clone(), shows.clone());
         let task = self.spawn(async move |this, cx| {
@@ -739,6 +739,7 @@ impl<V: 'static> Context<'_, V> {
         // the slot as it is now; `at` then moves into the task, which finds
         // the slot again when the answer lands
         let slot = at(view);
+        let work = Box::pin(work);
         let task = self.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |view, cx| {
@@ -845,6 +846,7 @@ impl<V: 'static> Context<'_, V> {
         work: impl Future<Output = T> + 'static,
         each: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
     ) -> Task<()> {
+        let work = Box::pin(work);
         self.spawn(async move |this, cx| {
             let answer = work.await;
             let _ = this.update(cx, |view, cx| each(view, answer, cx));

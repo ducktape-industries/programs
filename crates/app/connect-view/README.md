@@ -25,7 +25,9 @@ The door at an address says who may use it nowhere on this page: that a product 
 
 ## Words
 
-The page is drawn in its reader's language (`crates/sdk/view/README.md`, The language a view speaks), and `pack/` holds every sentence. What a write was refused with goes to the host's log, and the page says what to press again. It says so where it was pressed, under Allow or under the account that was to be disconnected, whatever the person has opened since. One press is sent at a time, and a Disconnect counts as sent until a block says how it ended.
+The page is drawn in its reader's language (`crates/sdk/view/README.md`, The language a view speaks), and `pack/` holds every sentence. What a write was refused with goes to the host's log, and the page says what to press again. It says so where it was pressed, under Allow or under the account that was to be disconnected, whatever the person has opened since. What the person turns down on the app's own card is no refusal: nothing is said of it, and the page stays as it stood.
+
+One press is sent at a time, and it stays pressed until the page has read what came of it: Allow until the products or the line stand in its place, Disconnect until its row is gone. The page asks where the reader's halos answer while the vote has yet to allow connect, so the products follow Allow at once.
 
 Only another account or another network begins the page anew. While no account is told, what is open, typed and on its way waits for the one it is of. The same reader reached through another node keeps all of it too, and only the doors and the reader's computers are read again.
 

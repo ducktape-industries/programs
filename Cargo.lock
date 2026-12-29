@@ -2360,6 +2360,7 @@ dependencies = [
  "serde",
  "valset-contract",
  "view",
+ "vote-view",
 ]
 
 [[package]]

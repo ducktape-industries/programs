@@ -98,6 +98,13 @@ struct Act {
     stands: Stands,
 }
 
+/// An act about `account` landed. What it did shows once the view that holds its button has read it.
+pub struct Landed {
+    pub account: u64,
+}
+
+impl EventEmitter<Landed> for Trust {}
+
 #[derive(Default)]
 pub struct Trust {
     asking: Option<Asking>,
@@ -258,11 +265,18 @@ impl Trust {
         let sent = async move { host.ended(C::NAME, answer.await).await };
         cx.hear(sent, move |trust, ended, cx| {
             trust.forget(&whom);
+            cx.notify();
+            if ended.is_declined() {
+                return;
+            }
             match (design::ended(&ended), ended) {
                 (None, _) => {
                     trust.landed.say(done);
                     if trust.asking == from {
                         trust.asking = next;
+                    }
+                    if let Whom::Account(account) = whom {
+                        cx.emit(Landed { account });
                     }
                 }
                 (Some(said), Ended::Unknown) => trust.acts.push(Act {
@@ -274,7 +288,6 @@ impl Trust {
                     stands: Stands::Refused(said),
                 }),
             }
-            cx.notify();
         })
         .detach();
     }

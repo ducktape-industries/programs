@@ -147,7 +147,8 @@ whether the request or the card that asks for their key, and so is an answer tha
 
 The app asks the person itself about an identity removal, and one press opens one such question.
 Of several removals the first is asked; the host refuses the others with `needs_gesture`, unsent,
-and each then stands under its own Approve.
+and each then stands under its own Approve. One the reader turns down on that question stands there
+too, and is no refusal: nothing of it is felt, and its card and its row stay as they stood.
 
 ## The card
 

@@ -54,14 +54,13 @@ pub(crate) enum Read {
 
 /// The reader's own answer to a proposal, from the press until a read of its thread holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-enum Mine {
+pub(crate) enum Mine {
     /// nothing pressed
     #[default]
     Unpressed,
     /// the host is signing and sending the op
     Sending,
-    /// the op never ran and may be sent again: the reader cancelled its confirm, the host refused
-    /// it, or no block took it
+    /// the op never ran and may be sent again: the host refused it, or no block took it
     Unsent(String),
     /// the outcome's reply is being posted
     Posting(String),
@@ -415,8 +414,8 @@ impl Conversation {
                     }
                     chat.post_outcome(place, approved.said, cx);
                 }
-                Err(why) => {
-                    chat.set_mine(&place, Mine::Unsent(why));
+                Err(mine) => {
+                    chat.set_mine(&place, mine);
                     cx.notify();
                 }
             });
@@ -489,13 +488,14 @@ pub(crate) struct Approved {
     pub went_through: bool,
 }
 
-/// How the op a reader approved ended, or why it never ran and may be approved again.
+/// How the op a reader approved ended, or, where it never ran and may be approved again, how that
+/// leaves their answer: a no of their own on the app's question as it stood.
 pub(crate) async fn approval_reply(
     host: &Host,
     target: &str,
     vote: Option<Vec<u8>>,
     answer: Result<Submitted, Error>,
-) -> Result<Approved, String> {
+) -> Result<Approved, Mine> {
     let taken = match &answer {
         Ok(
             Submitted::Applied { frame, until, .. }
@@ -521,8 +521,9 @@ pub(crate) async fn approval_reply(
         Ended::Applied(_) => words::approved_applied(frame.as_deref()),
         Ended::Refused(refusal) => words::approved_refused(refusal),
         Ended::Unknown => words::approved_in_doubt(frame.as_deref()),
-        Ended::Unsent(refusal) => return Err(design::sentence(refusal)),
-        Ended::Lost => return Err(design::ended(&ended).unwrap_or_default()),
+        _ if ended.is_declined() => return Err(Mine::Unpressed),
+        Ended::Unsent(refusal) => return Err(Mine::Unsent(design::sentence(refusal))),
+        Ended::Lost => return Err(Mine::Unsent(design::ended(&ended).unwrap_or_default())),
     };
     Ok(Approved {
         said,

@@ -24,7 +24,9 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use super::computers::{self, Computers, READER, RUNNING};
-use super::{approvals_answers, asked, has_none, press, reads, request, says, started, steps};
+use super::{
+    approvals_answers, asked, has_none, is_busy, press, reads, request, says, started, steps,
+};
 use crate::Software;
 use crate::adding::{op, to_add, with_needs};
 use crate::pack::{Landing, Pack, Runs};
@@ -606,6 +608,23 @@ fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() 
         assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![place]);
         assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     }
+}
+
+#[test]
+fn an_app_its_reader_turns_down_on_the_apps_card_leaves_the_page_as_it_stood() {
+    let on = Hosting {
+        chat: Some(CALLS_OUT.to_vec()),
+        takes: CALLS_OUT.to_vec(),
+        ..Hosting::default()
+    };
+    let mut cx = chat_on_a_node(false, on, false);
+    let stood = cx.texts();
+    cx.host()
+        .refuse::<Submit<Halo>>(refusal::CONSENT_REFUSED, "the person did not confirm");
+    press(&mut cx, &press_id());
+    assert_eq!(cx.host().requests::<Submit<Halo>>().len(), 1);
+    assert_eq!(cx.texts(), stood);
+    assert!(!is_busy(&cx, &press_id()));
 }
 
 #[test]

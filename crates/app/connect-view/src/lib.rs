@@ -12,6 +12,7 @@ use schedule_view::{Reader, Waits};
 use serde::{Deserialize, Serialize};
 use view::methods::{HaloAt, HostSession, Session};
 use view::prelude::*;
+use vote_view::Undone;
 
 #[cfg(test)]
 mod tests;
@@ -131,9 +132,7 @@ impl Outside {
     }
 
     fn read_doors(&mut self, cx: &mut Context<Self>) {
-        let part = self.part.ready();
-        let owns = part.is_some_and(|part| !part.mine().is_empty());
-        if owns {
+        if self.part.ready().is_some_and(Part::needs_the_doors) {
             self.read_node(cx);
             self.read_computer(cx);
         }
@@ -253,7 +252,14 @@ impl Outside {
         let op = connect_contract::Op::Disconnect { account };
         let sent = async move {
             let answer = host.ask::<Submit<Connect>>(op).await;
-            Ok(design::ended(&host.ended(PROGRAM, answer).await))
+            let ended = host.ended(PROGRAM, answer).await;
+            design::ended(&ended).map_or(Ok(()), |why| {
+                Err(Undone {
+                    why,
+                    is_declined: ended.is_declined(),
+                    ..Undone::default()
+                })
+            })
         };
         self.send(Act::Disconnect(account), done, sent, cx);
     }
@@ -262,27 +268,34 @@ impl Outside {
         &mut self,
         act: Act,
         done: String,
-        sent: impl Future<Output = Result<Option<String>, Error>> + 'static,
+        sent: impl Future<Output = Result<(), Undone>> + 'static,
         cx: &mut Context<Self>,
     ) {
         if self.sending.is_some() {
             return;
         }
         self.failed = None;
-        self.sending = Some(cx.land(sent, move |view, answer, cx| {
-            view.sending = None;
-            let problem = answer.unwrap_or_else(|refusal| Some(design::sentence(&refusal)));
-            match problem {
-                None => view.landed(act, done),
-                Some(problem) => {
+        self.sending = Some(cx.hear(sent, move |view, sent, cx| match sent {
+            Ok(()) => {
+                let shown = cx.once_read_anew(move |view, cx| {
+                    view.sending = None;
+                    view.landed(act, done);
+                    cx.notify();
+                });
+                view.sending = Some(shown);
+            }
+            Err(undone) => {
+                view.sending = None;
+                if !undone.is_declined {
                     cx.host().log(format!(
-                        "{}: what was pressed did not land: {problem}",
-                        Self::NAME
+                        "{}: what was pressed did not land: {}",
+                        Self::NAME,
+                        undone.why
                     ));
                     view.failed = Some(act);
                 }
+                cx.notify();
             }
-            cx.notify();
         }));
         cx.notify();
     }
@@ -325,17 +338,11 @@ async fn waits(host: &Host, reader: &Reader, row: Row) -> Result<Why, Error> {
     })
 }
 
-async fn voted(
-    host: Host,
-    lacks: Vec<halo_contract::Op>,
-    waits: Waits,
-) -> Result<Option<String>, Error> {
+async fn voted(host: Host, lacks: Vec<halo_contract::Op>, waits: Waits) -> Result<(), Undone> {
     for row in &lacks {
-        if let Err(undone) = hosting_view::vote(&host, row, &waits).await {
-            return Ok(Some(undone.why));
-        }
+        hosting_view::vote(&host, row, &waits).await?;
     }
-    Ok(None)
+    Ok(())
 }
 
 async fn connected(host: Host, account: Option<AccountNumber>) -> Result<Vec<Connection>, Error> {

@@ -2,7 +2,8 @@
 //! runs the network, and ending the account with the agents it manages.
 use conversations_contract::ask::NewReports;
 use identity_contract::{AccountNumber, Card, Op, PageRequest, Standing, ask};
-use trust_view::Trust;
+use std::collections::BTreeMap;
+use trust_view::{Landed, Trust};
 use view::prelude::*;
 use view::{Paged, Task};
 
@@ -15,6 +16,8 @@ const BLOCKED: u64 = 20;
 #[derive(Default)]
 pub(crate) struct Governed {
     pub(crate) trust: Option<Entity<Trust>>,
+    /// Whom an act about landed, until the page has read what it did.
+    landed: BTreeMap<AccountNumber, Task<()>>,
     operators: Reread<Vec<AccountNumber>>,
     new_reports: Reread<u64>,
     blocked: Option<Paged<(AccountNumber, Card), Settings>>,
@@ -78,7 +81,11 @@ impl Settings {
         let Some(by) = self.session.account else {
             return;
         };
-        (self.governed.trust).get_or_insert_with(|| cx.new(|_| Trust::default()));
+        (self.governed.trust).get_or_insert_with(|| {
+            let trust = cx.new(|_| Trust::default());
+            cx.subscribe(&trust, Self::shows_what_landed).detach();
+            trust
+        });
         self.governed.blocked = Some(Paged::new(
             move |reading, after| {
                 let page = PageRequest {
@@ -139,6 +146,25 @@ impl Settings {
         if let Some(link) = self.reports_link() {
             cx.host().open_link(&link);
         }
+    }
+
+    fn shows_what_landed(
+        &mut self,
+        _: Entity<Trust>,
+        &Landed { account }: &Landed,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = cx.once_read_anew(move |view, cx| {
+            view.governed.landed.remove(&account);
+            cx.notify();
+        });
+        self.governed.landed.insert(account, shown);
+    }
+
+    pub(crate) fn is_unblocking(&self, account: AccountNumber) -> bool {
+        let trust = self.governed.trust.as_ref();
+        let is_sent = trust.is_some_and(|trust| trust.get().is_busy(account));
+        is_sent | self.governed.landed.contains_key(&account)
     }
 
     pub(crate) fn unblock(&mut self, account: AccountNumber, cx: &mut Context<Self>) {

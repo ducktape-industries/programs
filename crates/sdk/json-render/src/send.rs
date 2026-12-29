@@ -30,7 +30,9 @@ fn deliver(request: OpRequest, surface: Entity<Surface>, app: &mut App) {
             match sent {
                 Ok(ended) => {
                     surface.ended(&request, &ended);
-                    surface.tell(design::ended(&ended).unwrap_or_else(sent_to));
+                    if !ended.is_declined() {
+                        surface.tell(design::ended(&ended).unwrap_or_else(sent_to));
+                    }
                 }
                 Err(unwritten) => {
                     surface.offer_again(&request);

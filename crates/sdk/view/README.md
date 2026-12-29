@@ -1460,6 +1460,11 @@ with no test sending it one.
   as well: a name or a face that is not read is asked for by what draws it. It waits for no stream but a
   question that stands, since any other may have nothing to say. Ask it after the first read is out, or
   nothing is.
+- `cx.once_read_anew(|view, cx| ..)` has all that the view keeps read again, each answer from the node
+  itself, and runs once those answers, and what they made it read, are in the state and drawn. A press whose
+  op landed is let go of there. It names no read, so one added later is waited for too, and it waits for
+  nothing but reads: an op whose card is still open holds no other button. A read that is refused, or whose
+  slot was let go of, ends the wait as an answer does.
 - `CardOpens` is that rule for a view in a link's card, whose every new height moves what stands under it, an
   Approve button among it. The view holds one, builds its card in every draw and hands it to `card.shows(id,
   built)`, which leaves it out until it opens, and calls `card.settle(linked, |view| Some(&mut view.card),
@@ -1597,6 +1602,12 @@ asks for each row in turn is later with every row. `host.query` sends as it is c
 `host.query_all` once it is first polled, so what is independent is made first and then awaited
 together: `futures::try_join!`, or `try_join_all` for a question a row. After a screen opened in a
 test, `cx.reports().len()` counts how often it waited, and is the same for one row as for many.
+
+A read that asks much is one large value, tens of kilobytes for a whole page, and each `async` block that
+awaits it holds it twice. So what takes a read (`cx.reread`, `cx.load`, `cx.land`, `cx.hear`) boxes it first,
+and the task holds a pointer. In a `cx.spawn` of your own, `Box::pin` such a read before the block takes it:
+unboxed, its task is twelve times as large, and making one for a whole page takes more stack than a test's
+thread has.
 
 A question that stands costs the node a run at each block that writes what it was read from, and the
 view a tick when its answer moves, so ask what is drawn and no more: a listing that carries a field
@@ -2260,7 +2271,10 @@ What is said of an op keeps to the same line. The app asks the person before it 
 it knows whether it asks and what they answered, so nothing says that an op is being done while they
 still decide. A view that says so in words ("Suspending Scout") asks the op on the host that
 `cx.host().under_way()` gives and says it from the `true` beside it; a button's `busy` says only that it
-was pressed, and stands from the press on. And what a person declined on the app's card is no news to
+was pressed, and stands from the press until what it did shows (`cx.once_read_anew`), or until it is known
+that nothing came of it: a button that stands again before that asks to be pressed twice. A view that keeps
+a change's whole diff or a room's messages lets go as the op lands, since to read all that again costs more
+than the moment it would save. And what a person declined on the app's card is no news to
 them: `Ended::is_declined` tells it apart, and a view that says how an op ended in a notice of its own
 says nothing then and leaves what they were doing as it stood. `design::ended` and `design::failure`
 have words for it, for a line that stands by the button and has to say why nothing came

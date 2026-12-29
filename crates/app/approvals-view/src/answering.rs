@@ -264,6 +264,7 @@ impl Requests {
             _ => {}
         }
         match sent {
+            Err(stop) if stop.is_declined => {}
             Err(stop) => {
                 self.answering.stopped.insert(n, stop);
             }
@@ -373,7 +374,7 @@ impl Requests {
             Ok(Came::TooLate(over)) => (Stood::Over(over), None),
             Err(stop) => (Stood::Stopped, Some(stop)),
         };
-        let stop = each.stop.clone();
+        let stop = each.stop.clone().filter(|stop| !stop.is_declined);
         self.answering.stopped.extend(stop.map(|stop| (n, stop)));
         cx.notify();
     }

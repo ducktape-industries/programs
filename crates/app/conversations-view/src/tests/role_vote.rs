@@ -1,4 +1,5 @@
 use super::*;
+use crate::proposals::Mine;
 use std::cell::Cell;
 use view::methods::{
     Call, ChainHeads, ChainTx, Change, Located, NamedChanges, NamedQuery, Outcome, Receipt, Tx,
@@ -82,7 +83,7 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
     assert!(!said.contains("applied"));
 }
 
-type Reply = Rc<RefCell<Option<Result<crate::proposals::Approved, String>>>>;
+type Reply = Rc<RefCell<Option<Result<crate::proposals::Approved, Mine>>>>;
 
 fn approved(
     cx: &mut TestAppContext,
@@ -142,9 +143,12 @@ fn an_approved_op_in_doubt_is_told_as_the_last_block_leaves_it() {
                 assert!(carried & approved.went_through);
                 assert!(approved.said.contains(outcome), "{}", approved.said);
             }
-            Err(why) => {
+            Err(mine) => {
                 assert!(!carried, "one that ran is not offered again");
-                assert!(why.contains(outcome), "{why}");
+                assert!(
+                    matches!(&mine, Mine::Unsent(why) if why.contains(outcome)),
+                    "{mine:?}"
+                );
             }
         }
     }
@@ -159,6 +163,19 @@ fn an_approved_op_whose_answer_was_lost_is_not_offered_again() {
     let approved = approved.expect("it may have run");
     assert!(!approved.went_through);
     assert!(crate::words::is_outcome(&approved.said));
+}
+
+#[test]
+fn a_no_on_the_apps_own_question_leaves_the_proposal_as_it_stood() {
+    let (mut cx, chat, _) = opened();
+    for vote in [None, Some(vec![7])] {
+        let declined = Error::new(
+            view::methods::refusal::CONSENT_REFUSED,
+            "the person did not confirm",
+        );
+        let answer = approved(&mut cx, &chat, "chat", vote, Err(declined));
+        assert_eq!(answer.take(), Some(Err(Mine::Unpressed)));
+    }
 }
 
 #[test]

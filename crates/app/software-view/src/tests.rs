@@ -30,6 +30,10 @@ fn says(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
 
+fn is_busy(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.busy
+}
+
 fn has_none(cx: &TestAppContext, ids: &[&str]) {
     for id in ids {
         assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());

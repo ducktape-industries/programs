@@ -120,6 +120,21 @@ fn a_blocked_account_is_unblocked_from_its_row() {
 }
 
 #[test]
+fn unblock_is_offered_no_second_time_before_the_row_is_read_again() {
+    let is_off = |cx: &TestAppContext| {
+        let unblock = cx.interactivity("settings/blocked/8/unblock");
+        unblock.aria.disabled == Some(true)
+    };
+    let mut cx = governed(vec![9], vec![(8, "Mallory")], false);
+    assert!(!is_off(&cx));
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_click("settings/blocked/8/unblock");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
+    assert!(is_off(&cx), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_account_is_deleted_with_its_agents_once_its_name_is_typed() {
     for touch in [false, true] {
         let mut cx = governed(vec![9], Vec::new(), touch);

@@ -58,15 +58,6 @@ impl From<Error> for Went {
     }
 }
 
-impl From<Vec<String>> for Went {
-    fn from(problems: Vec<String>) -> Went {
-        match problems.is_empty() {
-            true => Went::Through,
-            false => Went::Refused(problems),
-        }
-    }
-}
-
 impl From<Vec<Undone>> for Went {
     fn from(undone: Vec<Undone>) -> Went {
         let is_declined = undone.iter().any(|undone| undone.is_declined);
@@ -380,7 +371,7 @@ impl Software {
             self.pressed = Some((app.clone(), press.clone()));
         }
         let sent = hosting_view::send(cx.host(), app, press);
-        let work = async move { Ok(sent.await?.into_iter().collect::<Vec<String>>()) };
+        let work = async move { Ok(sent.await.err().into_iter().collect::<Vec<Undone>>()) };
         self.act(Busy::Hosting, work, cx);
     }
 
@@ -425,18 +416,23 @@ impl Software {
         is_a_vote: bool,
         cx: &mut Context<Self>,
     ) {
-        self.busy = None;
         self.bringing = None;
+        cx.notify();
         if matches!(went, Went::Through) {
-            let sent = self.sent(act, &place, is_a_vote);
-            self.results.say(sent);
             cx.haptic(Haptic::Done);
+            self.acting = Some(cx.once_read_anew(move |view, cx| {
+                let sent = view.sent(act, &place, is_a_vote);
+                view.results.say(sent);
+                view.busy = None;
+                cx.notify();
+            }));
+            return;
         }
+        self.busy = None;
         self.said = match went {
             Went::Declined => None,
             went => Some(Said { act, place, went }),
         };
-        cx.notify();
         self.read_again(cx);
     }
 

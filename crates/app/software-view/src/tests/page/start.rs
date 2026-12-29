@@ -422,7 +422,10 @@ fn what_was_refused_is_said_where_another_op_only_waits_for_a_press() {
     assert!(matches!(refused, Went::Refused(why) if why == ["not yours"]));
     let waits = Went::from(vec![undone("", true)]);
     assert!(matches!(waits, Went::NeedsPress(None)));
-    assert!(matches!(Went::from(Vec::<String>::new()), Went::Through));
+    assert!(matches!(
+        Went::from(Vec::<vote_view::Undone>::new()),
+        Went::Through
+    ));
 }
 
 #[test]

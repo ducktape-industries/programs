@@ -30,7 +30,9 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use super::computers::{self, Computers, READER, RUNNING, blob, code};
-use super::{approvals_answers, asked, has_none, press, reads, request, says, started, steps};
+use super::{
+    approvals_answers, asked, has_none, is_busy, press, reads, request, says, started, steps,
+};
 use crate::{Software, Went};
 
 mod allowed;

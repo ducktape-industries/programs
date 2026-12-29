@@ -1,5 +1,8 @@
+use crate::host::Error;
 use crate::testing::TestAppContext;
-use crate::{Context, InteractiveElement, ParentElement, Render, Task, View, Window};
+use crate::{
+    Context, InteractiveElement, Loadable, ParentElement, Render, Reread, Task, View, Window,
+};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
@@ -196,4 +199,55 @@ fn what_follows_from_several_answers_is_worked_out_once_a_tick() {
     feed.send(None);
     cx.run_until_parked();
     counts.read(|counts| assert_eq!(counts.counted, [3, 4]));
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Reads {
+    #[serde(skip)]
+    standing: Reread<u8>,
+    #[serde(skip)]
+    once: Loadable<u8>,
+    #[serde(skip)]
+    landing: Vec<Task<()>>,
+}
+
+impl View for Reads {
+    const NAME: &'static str = "Reads";
+    const CAPABILITIES: &'static [crate::methods::Capability] = &[];
+}
+
+impl Render for Reads {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl crate::IntoElement {
+        crate::div()
+    }
+}
+
+const LARGE: usize = 1 << 15;
+
+async fn a_large_read() -> Result<u8, Error> {
+    let own = [1; LARGE];
+    futures::future::pending::<()>().await;
+    Ok(own[0])
+}
+
+#[test]
+fn a_read_that_asks_much_is_held_apart_from_the_task_it_is_read_in() {
+    let mut cx = TestAppContext::new();
+    let reads = cx.open::<Reads>();
+    let before = cx.app_mut().inner.tasks.borrow().len();
+    cx.update(&reads, |view, _, cx| {
+        let work = |_: &mut Reads, _: &crate::Reading| a_large_read();
+        cx.reread(view, |view| &mut view.standing, work, |_, _| {});
+        cx.load(view, a_large_read(), |view| &mut view.once);
+        view.landing = vec![
+            cx.land(a_large_read(), |_, _, _| {}),
+            cx.land_after_events(a_large_read(), |_, _, _| {}),
+        ];
+    });
+    let sizes: Vec<usize> = {
+        let tasks = cx.app_mut().inner.tasks.borrow();
+        tasks[before..].iter().map(|task| task.size()).collect()
+    };
+    assert_eq!(sizes.len(), 4);
+    assert!(sizes.iter().all(|size| *size < LARGE), "{sizes:?}");
 }

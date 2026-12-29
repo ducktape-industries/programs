@@ -55,11 +55,8 @@ pub struct Meeting {
     refused: Option<String>,
 }
 
-/// A press that was taken goes on turning until what came of it is read, or the same would stand
-/// there to be asked for once more.
 struct Asking {
     motion: Motion,
-    is_taken: bool,
     _sending: Task<()>,
 }
 
@@ -103,9 +100,7 @@ fn reads_what_it_could_name<V: Meets>(view: &mut V, cx: &mut Context<V>) {
     match view.meeting().names_no_server() {
         true => read_choices(view, cx),
         false => {
-            let meeting = view.meeting();
-            meeting.choices = Reread::default();
-            meeting.asking = meeting.asking.take().filter(|asking| !asking.is_taken);
+            view.meeting().choices = Reread::default();
         }
     }
     if view.meeting().way.ready().is_some() {
@@ -114,12 +109,11 @@ fn reads_what_it_could_name<V: Meets>(view: &mut V, cx: &mut Context<V>) {
 }
 
 fn read_choices<V: Meets>(view: &mut V, cx: &mut Context<V>) {
-    cx.reread_then(
+    cx.reread(
         view,
         |view| &mut view.meeting().choices,
         |view, reading| choices(reading.host(), view.reader()),
         read_choices,
-        shows_what_came,
     );
 }
 
@@ -135,12 +129,11 @@ fn reads_choices_anew<V: Meets>(view: &mut V, cx: &mut Context<V>) {
 
 fn shows_what_came<V: Meets>(view: &mut V, cx: &mut Context<V>) {
     let meeting = view.meeting();
-    let is_taken = meeting.asking.as_ref().is_some_and(|it| it.is_taken);
-    if is_taken {
-        meeting.asking = None;
+    meeting.asking = None;
+    if meeting.names_no_server() {
         view.results().say(say!(validators_are_asked_for_server));
-        cx.notify();
     }
+    cx.notify();
 }
 
 fn ask<V: Meets>(view: &mut V, (motion, note): (Motion, String), cx: &mut Context<V>) {
@@ -157,21 +150,21 @@ fn ask<V: Meets>(view: &mut V, (motion, note): (Motion, String), cx: &mut Contex
         host.ended(valset_contract::PROGRAM, sent).await
     };
     let sending = cx.hear(asked, |view: &mut V, ended, cx| {
-        let refused = design::ended(&ended);
-        let is_taken = refused.is_none();
+        let shown = cx.once_read_anew(shows_what_came);
         let meeting = view.meeting();
-        let asking = meeting.asking.take().filter(|_| is_taken);
-        meeting.asking = asking.map(|asking| Asking { is_taken, ..asking });
+        let refused = design::ended(&ended);
+        let taken = meeting.asking.take().filter(|_| refused.is_none());
+        meeting.asking = taken.map(|asking| Asking {
+            _sending: shown,
+            ..asking
+        });
         meeting.refused = refused.filter(|_| !ended.is_declined());
-        meeting.choices = meeting.choices.set_aside();
         cx.notify();
-        reads_what_it_could_name(view, cx);
     });
     let meeting = view.meeting();
     meeting.refused = None;
     meeting.asking = Some(Asking {
         motion,
-        is_taken: false,
         _sending: sending,
     });
     cx.notify();

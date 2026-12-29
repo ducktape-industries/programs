@@ -332,6 +332,10 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
     (cx, networks)
 }
 
+fn is_busy(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.busy
+}
+
 fn copied(cx: &mut TestAppContext) {
     cx.simulate_click("connect-copy");
     cx.run_until_parked();
@@ -703,6 +707,59 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
         assert!(!cx.has_text(gone), "{gone}");
     }
     assert!(cx.find("connect-allow").is_none());
+}
+
+#[test]
+fn allow_stays_pressed_until_what_it_allows_shows_with_no_address_asked_for_first() {
+    let scene = || Scene {
+        placed: false,
+        row: Vec::new(),
+        votes: true,
+        ..Scene::at(NEAR)
+    };
+    let mut cx = opened(scene(), false, "ko-KR");
+    cx.host().never::<Asked<Halo>>();
+    cx.host().never::<ChainDoor>();
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    let voted = cx.host().requests::<Submit<valset_contract::Contract>>();
+    assert_eq!(voted.len(), 1);
+    assert!(is_busy(&cx, "connect-allow"), "{:?}", cx.texts());
+    let allowed = Rc::new(RefCell::new(NEEDS.to_vec()));
+    halo_answers(&cx, &scene(), Rc::default(), allowed);
+    cx.host().answer_held::<Asked<Halo>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Codex"), "{:?}", cx.texts());
+    assert!(cx.find("connect-allow").is_none());
+}
+
+#[test]
+fn what_a_person_turns_down_on_the_apps_card_leaves_the_page_as_it_stood() {
+    let by_vote = Scene {
+        placed: false,
+        row: Vec::new(),
+        votes: true,
+        ..Scene::at(NEAR)
+    };
+    let on_the_computer = Scene {
+        placed: false,
+        unsaid: vec![Grant::Http, Grant::Secrets],
+        ..Scene::at(NEAR)
+    };
+    for (scene, opens) in [(by_vote, None), (on_the_computer, Some("connect-codex"))] {
+        let mut cx = opened(scene, false, "ko-KR");
+        opens.into_iter().for_each(|id| cx.simulate_click(id));
+        let stood = cx.texts();
+        let no = "the person did not confirm";
+        cx.host().refuse::<OpBulk>(refusal::CONSENT_REFUSED, no);
+        cx.host()
+            .refuse::<Submit<valset_contract::Contract>>(refusal::CONSENT_REFUSED, no);
+        cx.simulate_click("connect-allow");
+        cx.run_until_parked();
+        assert!(!is_busy(&cx, "connect-allow"), "{:?}", cx.texts());
+        assert_eq!(cx.texts(), stood);
+        assert!(cx.answers().is_empty());
+    }
 }
 
 #[test]

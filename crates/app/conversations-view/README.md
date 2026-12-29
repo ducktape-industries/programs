@@ -1547,7 +1547,8 @@ ownership programs: a seeded room read off the chain, a composer post landing, a
 picture every app draws from the one files address.
 
 For a proposal attachment, Approve sends the op once and answers in the thread with how it ended,
-an op in doubt once a block says or none can. It is offered again only when it never ran.
+an op in doubt once a block says or none can. It is offered again only when it never ran, with why,
+or as it stood where the reader declined it on the app's card.
 For a role proposal it sends one vote and answers with its frame.
 The answer distinguishes votes still needed, a change applied, a refused change with its reason,
 and an unconfirmed result. Posting that answer again never submits the vote again.
