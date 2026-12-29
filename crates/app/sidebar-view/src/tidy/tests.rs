@@ -3,8 +3,8 @@
 use conversations::{Block, MsgRow, Principal};
 
 use super::{
-    Answer, End, Group, Heard, Tidied, Tidying, Undo, first_sentence, heard, item_of, request,
-    said_first, sentence,
+    Answer, End, Group, Heard, Sent, Tidied, Tidying, Undo, first_sentence, heard, item_of,
+    request, said_first, sentence,
 };
 use crate::model::{OpenItem, Rows, Writes, open_key};
 
@@ -162,9 +162,16 @@ fn only_the_asked_agents_standing_messages_are_heard() {
 
 #[test]
 fn the_request_numbers_each_link_from_one_with_its_group() {
+    let row = |link: &str, called: Option<&str>, group: Option<&str>| Sent {
+        link: link.into(),
+        called: called.map(str::to_owned),
+        group: group.map(str::to_owned),
+    };
     let rows = [
-        ("duck://n/chat/qa".into(), None),
-        ("duck://n/task/9".into(), Some("Release".into())),
+        row("duck://n/chat/qa", None, None),
+        row("duck://n/quickchat/5", Some("The [signup]\n form"), None),
+        row("duck://n/quickchat/1", Some(" "), Some("Later")),
+        row("duck://n/task/9", None, Some("Release")),
     ];
     let text = request(None, &rows);
     assert!(text.starts_with("Tidy my Desk. These are its unstarred rows"));
@@ -173,7 +180,9 @@ fn the_request_numbers_each_link_from_one_with_its_group() {
         "with nothing said nothing is folded"
     );
     assert!(text.contains("\n1. duck://n/chat/qa\n"));
-    assert!(text.contains("\n2. duck://n/task/9 (group: Release)"));
+    assert!(text.contains("\n2. [The (signup) form](duck://n/quickchat/5)\n"));
+    assert!(text.contains("\n3. duck://n/quickchat/1 (group: Later)\n"));
+    assert!(text.contains("\n4. duck://n/task/9 (group: Release)"));
     assert!(text.contains("```desk-tidy"));
     assert!(!text.contains("\"order\""), "Tidy asks for no order");
     assert!(
@@ -187,7 +196,7 @@ fn the_request_numbers_each_link_from_one_with_its_group() {
         "the quickchat is named by what was said"
     );
     assert!(said.contains("```desk-tidy") & said.contains("\"folded\": true"));
-    assert!(said.ends_with("\n2. duck://n/task/9 (group: Release)"));
+    assert!(said.ends_with("\n4. duck://n/task/9 (group: Release)"));
 }
 
 #[test]

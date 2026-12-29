@@ -11,6 +11,7 @@ use view::{Div, Stateful};
 
 use crate::menu::Target;
 use crate::model::{OpenItem, names_an_app};
+use crate::phone::rows_rest;
 use crate::picks::{spot_of, target_of};
 use crate::render::Drawn;
 use crate::resources::{self, Raise, Raised, Shown, Stands, Wears};
@@ -19,8 +20,8 @@ use crate::{Sidebar, Spot, words};
 
 /// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
 /// in, and under a finger what its program is called or what an app says of itself now, with what
-/// those words are to the reader (`mark`); `described` is what a screen reader adds. A row the hand is
-/// at listens to it no more.
+/// those words are to the reader (`mark`); `described` is what a screen reader adds. It `rides` with
+/// the page while a finger pulls that. A row the hand is at listens to it no more.
 #[derive(Clone, PartialEq)]
 pub(crate) struct DeskRow {
     pub(crate) key: String,
@@ -33,16 +34,13 @@ pub(crate) struct DeskRow {
     pub(crate) wears: Wears,
     pub(crate) stands: Stands,
     pub(crate) came: Option<usize>,
+    pub(crate) rides: bool,
     pub(crate) hand_is_at: bool,
 }
 
 impl DeskRow {
     pub(crate) fn id(&self) -> String {
         format!("row-{}", self.key)
-    }
-
-    pub(crate) fn enters(&self) -> view::motion::Motion {
-        design::appears_in_turn(self.came, design::slides())
     }
 }
 
@@ -178,7 +176,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let row = design::sidebar_gap(row, shown.stands.gap)
-            .motion(shown.enters())
+            .motion(design::appears_in_turn(shown.came, rows_rest(shown.rides)))
             .aria_label(resources::said(
                 &shown.item.shown_title(),
                 shown.wears.unread,

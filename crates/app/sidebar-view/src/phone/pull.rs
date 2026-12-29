@@ -4,12 +4,12 @@
 use view::design::{self, Ladder, space};
 use view::motion::{Exit, Motion, Moves, Pose};
 use view::prelude::*;
-use view::wire::Pans;
+use view::wire::{Pans, Timing};
 use view::{Div, Rems, Stateful, StyleRefinement, TouchPhase};
 
 use super::find::blank;
 use super::{column, page};
-use crate::Sidebar;
+use crate::{NAMING, Sidebar};
 
 /// How the page goes after the finger, as a list pulled past its end does on iOS: this much of the
 /// finger's way at first, and never further than a phone is tall.
@@ -51,7 +51,41 @@ impl Pull {
     }
 }
 
+/// How a row of Desk moves: as the others come and go, but at once where it rides with the page.
+pub(crate) fn rows_rest(rides: bool) -> Motion {
+    match rides {
+        true => design::slides_in(Timing::default()),
+        false => design::slides(),
+    }
+}
+
 impl Sidebar {
+    /// The rows of Desk go with the page while a finger has that, and on the way back too, whose end
+    /// no one tells: until Desk stands as anything else.
+    pub(crate) fn settle_pull(&mut self) {
+        let was = self.phone.pulled_with.take();
+        self.phone.pulled_with = match self.phone.pull {
+            Pull::Rests => None,
+            Pull::Held(_) | Pull::Opened => Some(self.stands_as()),
+            Pull::Returns => was.filter(|was| *was == self.stands_as()),
+        };
+    }
+
+    /// The rows over Desk's own and Desk's, by the ids they are drawn under, and the field a name is
+    /// written in.
+    fn stands_as(&self) -> Vec<String> {
+        let lines = self.desk.rows.lines(&self.phone_rows());
+        let lines = lines.iter().flat_map(|line| {
+            let named = self.named_by(line).map(|_| NAMING.to_owned());
+            named.into_iter().chain([line.id()])
+        });
+        self.waits_drawn().into_iter().chain(lines).collect()
+    }
+
+    pub(crate) fn rows_ride(&self) -> bool {
+        self.phone.pulled_with.is_some()
+    }
+
     fn pulled(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ladder = window.ladder();
         let moved = f32::from(event.delta.pixel_delta(px(1.)).y);

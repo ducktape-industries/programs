@@ -2,7 +2,7 @@
 //! of the agent they picked; its first message there ends the ask, and what it said (its desk-tidy
 //! block applied as Desk's own edits with Undo, or why not) is kept for every device.
 mod line;
-pub(crate) use line::Chat;
+pub(crate) use line::{Chat, Says};
 #[cfg(test)]
 mod tests;
 
@@ -230,7 +230,8 @@ const HOW: Words = Words::as_is(
      whole new grouping: a listed row in no group and not removed leaves its group. Desk \
      keeps each row where it sits, and starred rows are not listed and stay as they are. \
      A link that names an app and nothing in it is that app itself, kept there to open it: it is \
-     never finished, so only group it. \
+     never finished, so only group it. A quickchat's link says its title, which is all you are \
+     shown of one that is not yours. \
      Your first message here is the answer: without that block, Desk stays as it is.",
 );
 
@@ -250,7 +251,33 @@ const EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}], "remo
 
 const FOLDING_EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}, {"name": "Later", "rows": [2], "folded": true}], "remove": [3]}"#;
 
-pub(crate) fn request(said: Option<&str>, rows: &[(String, Option<String>)]) -> String {
+/// A row as the request lists it: its item's link and the group it is in. What Desk calls it is
+/// sealed and the request is not, so none says that but a quickchat (`called`): its title is no more
+/// sealed than the request, and quickchat tells it to nobody but the quickchat's two.
+pub(crate) struct Sent {
+    link: String,
+    called: Option<String>,
+    group: Option<String>,
+}
+
+impl Sent {
+    fn listed(&self) -> String {
+        let called = self.called.as_deref().and_then(sentence);
+        let link = match called {
+            Some(called) => {
+                let called = called.replace('[', "(").replace(']', ")");
+                format!("[{called}]({})", self.link)
+            }
+            None => self.link.clone(),
+        };
+        match &self.group {
+            Some(group) => format!("{link} ({IN_GROUP}{group})"),
+            None => link,
+        }
+    }
+}
+
+pub(crate) fn request(said: Option<&str>, rows: &[Sent]) -> String {
     let (asks, example) = match said {
         None => (format!("{ASKS}. {HOW}"), EXAMPLE),
         Some(said) => (
@@ -259,11 +286,8 @@ pub(crate) fn request(said: Option<&str>, rows: &[(String, Option<String>)]) -> 
         ),
     };
     let mut text = format!("{asks}\n\n{OPENS}{example}\n```\n");
-    for (at, (link, group)) in rows.iter().enumerate() {
-        text.push_str(&format!("\n{}. {link}", at + 1));
-        if let Some(group) = group {
-            text.push_str(&format!(" ({IN_GROUP}{group})"));
-        }
+    for (at, row) in rows.iter().enumerate() {
+        text.push_str(&format!("\n{}. {}", at + 1, row.listed()));
     }
     text
 }
@@ -651,13 +675,9 @@ impl Sidebar {
     }
 
     fn ask_tidy(&mut self, tidying: Tidying, cx: &mut Context<Self>) {
-        let rows: Vec<(String, Option<String>)> = (tidying.sent.iter())
+        let rows: Vec<Sent> = (tidying.sent.iter())
             .zip(tidying.groups)
-            .map(|(key, group)| {
-                let link =
-                    item_of(key).and_then(|(program, item)| self.listed_link(&program, &item));
-                (link.unwrap_or_default(), group)
-            })
+            .map(|(key, group)| self.row_sent(key, group))
             .collect();
         let question = Question {
             message_id: tidying.ask,
@@ -673,6 +693,19 @@ impl Sidebar {
                 },
                 move |view, asked, cx| view.tidy_asked(&ask, asked, cx),
             ));
+    }
+
+    fn row_sent(&self, key: &str, group: Option<String>) -> Sent {
+        let (rows, quickchat) = (&self.desk.rows, &self.reader.quickchat_runs_as);
+        let named = item_of(key);
+        let link = (named.as_ref()).and_then(|(program, item)| self.listed_link(program, item));
+        let is_a_quickchat = named.is_some_and(|(_, item)| rows.key(quickchat, &item) == key);
+        let row = rows.open.get(key).filter(|_| is_a_quickchat);
+        Sent {
+            link: link.unwrap_or_default(),
+            called: row.map(|row| row.title.clone()),
+            group,
+        }
     }
 
     fn tidy_asked(&mut self, ask: &str, asked: Result<Asked, Error>, cx: &mut Context<Self>) {
@@ -768,6 +801,17 @@ impl Sidebar {
     fn refuse_tidy(&mut self, agent: u64, why: String, cx: &mut Context<Self>) {
         self.keep_tidying(None, cx);
         self.tidy.refused = Some((agent, why));
+    }
+
+    /// What Clear writes beside the rows it takes: an open tidy is about those alone, so it stops with
+    /// them, and whoever pressed Clear needs no line that says so.
+    pub(crate) fn tidy_of_what_is_cleared(&self) -> Vec<(String, Value)> {
+        let Some(tidying) = self.tidying() else {
+            return Vec::new();
+        };
+        let heard = (HEARD.to_owned(), Some(settings::encode(&tidying.ask)));
+        let ended = record_ended(&tidying, End::Stopped);
+        ended.into_iter().chain([heard]).collect()
     }
 
     fn end_tidy(&mut self, tidying: &Tidying, end: End, cx: &mut Context<Self>) {

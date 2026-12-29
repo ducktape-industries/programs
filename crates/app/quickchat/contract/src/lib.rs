@@ -152,6 +152,9 @@ pub enum Query {
         account: AccountNumber,
         quickchats: Vec<QuickchatId>,
     },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[tool_query(description = "What each quickchat a link names (its path, [n]) is called, a page at a time: its title, New quickchat until it has one; null for a path that names no quickchat, and to an asker that is neither of its two. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -164,6 +167,7 @@ pub enum Reply {
     Label(Option<conversations_contract::Label>),
     Hearing(Option<conversations_contract::Hearing>),
     Listed(Vec<QuickchatRow>),
+    LinkPreviews(::store::labels::Labels),
 }
 
 #[test]
@@ -186,7 +190,8 @@ fn query_and_reply_variants_only_append() {
             "MayPost",
             "Label",
             "Hearing",
-            "Listed"
+            "Listed",
+            "LinkPreviews"
         ]
     );
     assert_eq!(
@@ -199,7 +204,8 @@ fn query_and_reply_variants_only_append() {
             "MayPost",
             "Label",
             "Hearing",
-            "Listed"
+            "Listed",
+            "LinkPreviews"
         ]
     );
     assert_eq!(

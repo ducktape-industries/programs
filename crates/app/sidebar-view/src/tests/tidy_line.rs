@@ -243,6 +243,42 @@ fn an_ask_the_person_stopped_says_so_beside_its_chat_and_what_the_agent_answers_
 }
 
 #[test]
+fn clearing_desk_stops_a_tidy_of_it_and_leaves_no_line() {
+    for phone in [false, true] {
+        let mut desk = Desk::of_two(phone);
+        tidy_with_chief(&mut desk.cx);
+        assert!(desk.cx.find(LINE).is_some(), "{:?}", desk.texts());
+        desk.press("desk-clear");
+        assert!(!desk.holds("a") & !desk.holds("b"));
+        assert!(desk.cx.find(LINE).is_none(), "{:?}", desk.texts());
+        assert!(!desk.cx.has_text("Stop"), "{:?}", desk.texts());
+
+        desk.answered(&ENDS[0]);
+        assert!(desk.cx.find(LINE).is_none(), "{:?}", desk.texts());
+        let raised = desk.told_in(quickchat::PROGRAM, "quickchat", "7");
+        assert!(!raised, "{:?}", desk.texts());
+        let another = desk.another_device(phone);
+        assert!(another.cx.find(LINE).is_none(), "{:?}", another.texts());
+    }
+}
+
+#[test]
+fn what_tidy_says_comes_and_goes_in_a_height_the_rows_go_along_with() {
+    for phone in [false, true] {
+        let mut desk = Desk::of_two(phone);
+        let holds_a_line = |desk: &Desk| {
+            let held = desk.cx.interactivity("desk-tidy-held");
+            let motion = held.motion.as_ref().expect("its height moves");
+            assert!(motion.height.is_some());
+            !desk.cx.node("desk-tidy-held").children().is_empty()
+        };
+        assert!(!holds_a_line(&desk));
+        tidy_with_chief(&mut desk.cx);
+        assert!(holds_a_line(&desk));
+    }
+}
+
+#[test]
 fn an_ask_stopped_while_it_is_on_its_way_takes_in_its_chat_once_it_landed() {
     for phone in [false, true] {
         let mut desk = Desk::of_two(phone);

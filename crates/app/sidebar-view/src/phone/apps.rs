@@ -18,7 +18,7 @@ impl Sidebar {
         let title = title(words::RESOURCES, None, Some(acts), theme, ladder);
         let column = self
             .pulled_column(title, theme, ladder)
-            .children(self.phone_refused(theme, ladder, cx));
+            .child(self.phone_refused(theme, ladder, cx));
         let drawing = Drawing::of(theme, ladder, cx);
         let column = match sections.is_empty() {
             true => column.child(names_to_come(&drawing)),

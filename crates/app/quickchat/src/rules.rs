@@ -7,6 +7,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wron
 use crate::discussed::{bind, follow, post_as, shown};
 use conversations_contract::{Block, Mark, Span, attributed};
 use identity_contract::ReadingAccount as _;
+use store::labels::{self, Labels, LinkPreviews};
 
 use crate::state::{MINE, NEXT, QUICKCHATS};
 use crate::{
@@ -190,6 +191,19 @@ pub(crate) fn listed(
         .filter(|id| MINE.has(ctx, &(account, newest_first(**id))))
         .map(|id| stored(ctx, *id))
         .collect()
+}
+
+pub(crate) fn link_previews(ctx: &QueryCtx, ask: LinkPreviews) -> Result<Labels, Error> {
+    labels::answer(ctx, ask, |path| {
+        let [id] = path else {
+            return Ok(None);
+        };
+        let Ok(id) = id.parse::<QuickchatId>() else {
+            return Ok(None);
+        };
+        let row = quickchat(ctx, id)?;
+        Ok(row.map(|row| row.shown_title().to_owned()))
+    })
 }
 
 pub(crate) fn titles(

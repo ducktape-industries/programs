@@ -215,6 +215,10 @@
     "1 thing waits on you",
     "내 답을 기다리는 일 1개"
   ],
+  "name": [
+    "Name",
+    "이름"
+  ],
   "name_options": [
     "{name} options",
     "{name} 메뉴"
@@ -534,6 +538,10 @@
   "unstarred_title": [
     "Unstarred {title}",
     "{title}에서 별표를 뗐습니다"
+  ],
+  "what_goes_here": [
+    "What goes here",
+    "이곳의 용도"
   ],
   "what_goes_in_this_folder": [
     "What goes in this folder",

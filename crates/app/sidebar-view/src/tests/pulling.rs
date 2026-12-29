@@ -1,6 +1,7 @@
 //! A place pulled down by a finger: it opens what its magnifier does, once the field that comes down
 //! over it stands whole, and goes back short of that.
-use super::phone::{phone, tap, turned_to};
+use super::groups::tidied_into;
+use super::phone::{hold, on_desk, phone, row, tap, turned_to};
 use super::*;
 use view::methods::{Haptic, HostHaptic, HostMethods, Hosted, Method as _, WatchSlotRail};
 use view::wire::gpui::{AbsoluteLength, DefiniteLength, Length, Overflow};
@@ -133,6 +134,52 @@ fn a_place_let_go_short_of_it_or_taken_from_the_finger_goes_back() {
     pull(&mut cx, TouchPhase::Started, -30.);
     pull(&mut cx, TouchPhase::Moved, 30.);
     assert!(cx.find(OVER).is_none(), "the finger is back where it began");
+}
+
+/// Whether what stands on Desk under `key` slides where it is laid elsewhere, or is there at once.
+fn slides(cx: &TestAppContext, key: &str) -> bool {
+    let motion = cx.interactivity(key).motion.as_ref();
+    let moves = motion.and_then(|motion| motion.moves.as_ref());
+    let moves = moves.unwrap_or_else(|| panic!("{key} is followed from place to place"));
+    moves.timing.duration_ms > 0
+}
+
+#[test]
+fn desks_rows_go_with_a_page_that_is_pulled_and_slide_again_once_others_stand_there() {
+    let mut held = phone();
+    on_desk(&mut held, &["notes", "general", "plans", "later"]);
+    tidied_into(&mut held.cx, &held.view, "Release", &["plans"]);
+    let mut cx = held.cx;
+    hold(&mut cx, &row("notes"));
+    tap(&mut cx, "sidebar-menu/star");
+    let all_slide = |cx: &TestAppContext, slide: bool, when: &str| {
+        let rows = ["notes", "general", "plans", "later"].map(row);
+        let others = ["desk-stars-end", "desk-group-Release"].map(str::to_owned);
+        for key in rows
+            .iter()
+            .chain(&others)
+            .filter(|key| cx.find(key).is_some())
+        {
+            assert_eq!(slides(cx, key), slide, "{key} {when}");
+        }
+    };
+    all_slide(&cx, true, "before any finger");
+    for others_come in [false, true] {
+        pull(&mut cx, TouchPhase::Started, 40.);
+        all_slide(&cx, false, "under the finger");
+        pull(&mut cx, TouchPhase::Moved, 10.);
+        all_slide(&cx, false, "as it goes on");
+        pull(&mut cx, TouchPhase::Ended, 0.);
+        assert!(glides(&cx));
+        all_slide(&cx, false, "on the way back");
+        if others_come {
+            tap(&mut cx, &format!("remove-{}", open_key("chat", "general")));
+            assert!(cx.find(&row("general")).is_none());
+            all_slide(&cx, true, "as one leaves the page that is back");
+            tap(&mut cx, &format!("remove-{}", open_key("chat", "later")));
+            all_slide(&cx, true, "from then on");
+        }
+    }
 }
 
 #[test]

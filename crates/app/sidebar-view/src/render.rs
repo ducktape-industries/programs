@@ -232,7 +232,8 @@ impl Sidebar {
         if self.desk_folded {
             return vec![desk.into_any_element()];
         }
-        let desk = desk.children(self.tidy_status(ladder, theme, cx));
+        let status = self.tidy_status(ladder, theme, cx);
+        let desk = desk.child(design::unfolded("desk-tidy-held", status).flex_none());
         if shows_nothing {
             return vec![desk.into_any_element()];
         }
@@ -300,6 +301,7 @@ impl Sidebar {
                             ..stands
                         },
                         came: came.get(*key).copied(),
+                        rides: false,
                         hand_is_at: self.hand_at.as_ref() == Some(*key),
                     };
                     let (row, shown) = (shown.id(), (shown, *ladder));
@@ -551,13 +553,15 @@ impl Sidebar {
             Naming::Rename(folder) | Naming::Describe(folder) => self.kept_folder(folder),
             Naming::NewFolder(_) | Naming::Group(_) | Naming::NewGroup(_) => false,
         };
-        let label = match writing.naming {
-            Naming::NewFolder(_) | Naming::NewKept | Naming::Rename(_) => match is_kept {
-                true => say!(personal_workspace_name),
-                false => say!(folder_name),
-            },
-            Naming::Describe(_) => say!(what_goes_in_this_folder),
-            Naming::Group(_) | Naming::NewGroup(_) => say!(group_name),
+        let (label, hint) = match (&writing.naming, is_kept) {
+            (Naming::Describe(_), true) => (say!(what_goes_in_this_folder), say!(what_goes_here)),
+            (Naming::Describe(_), false) => (
+                say!(what_goes_in_this_folder),
+                say!(what_goes_in_this_folder),
+            ),
+            (Naming::Group(_) | Naming::NewGroup(_), _) => (say!(group_name), say!(group_name)),
+            (_, true) => (say!(personal_workspace_name), say!(name)),
+            (_, false) => (say!(folder_name), say!(folder_name)),
         };
         let escape = KeyClaim {
             key: Key::Named(Named::Escape),
@@ -565,7 +569,7 @@ impl Sidebar {
             command: false,
         };
         let field = view::Input::new(NAMING, &writing.field, label)
-            .placeholder(label)
+            .placeholder(hint)
             .on_submit(named)
             .claims([escape])
             .on_key(dropped)

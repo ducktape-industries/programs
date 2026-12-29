@@ -17,7 +17,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::apps::glyph;
-use crate::phone::{ROW_TILE, tile};
+use crate::phone::{ROW_TILE, rows_rest, tile};
 use crate::render::pressable;
 use crate::{Sidebar, shape, words};
 
@@ -85,6 +85,9 @@ pub(crate) struct Waits {
     has_moved: bool,
     told: Option<String>,
     tells_none: bool,
+    /// Those told since the list was unfolded.
+    #[serde(skip)]
+    were_told: BTreeSet<String>,
     #[serde(skip)]
     given: BTreeMap<String, Given>,
     /// Those let go unanswered that what was read still held.
@@ -193,6 +196,10 @@ impl Waits {
             (self.told, self.tells_none) = (None, false);
         } else if tells_one {
             self.tell_from(stood.unwrap_or_default());
+        }
+        match is_unfolded {
+            true => self.were_told.extend(self.told.clone()),
+            false => self.were_told.clear(),
         }
         draws_others | (before != (self.told.clone(), self.tells_none))
     }
@@ -351,6 +358,14 @@ impl Sidebar {
         self.shape_is_read & !self.waits.drawn.is_empty()
     }
 
+    /// What waits as rows of its own, by the ids they are drawn under.
+    pub(crate) fn waits_drawn(&self) -> Vec<String> {
+        match self.waits_show() & self.waits_unfolded {
+            true => self.waits.drawn.iter().map(Waiting::id).collect(),
+            false => Vec::new(),
+        }
+    }
+
     /// The rows of the column that Desk leaves to the list under it.
     pub(crate) fn rows_under_desk(&self) -> f32 {
         match self.waits_show() & self.waits_unfolded {
@@ -386,8 +401,8 @@ impl Sidebar {
         });
         let rows = design::unfolded("waits-unfolded", rows);
         if ladder.touch {
-            let line = head.map(|head| div().id("waits-line").child(head).child(rows));
-            return design::unfolded("waits", line).flex_none();
+            let line = design::unfolded("waits-line", head);
+            return div().id("waits").flex_none().child(line).child(rows);
         }
         div()
             .id("waits")
@@ -447,15 +462,17 @@ impl Sidebar {
         let id = waiting.id();
         let is_told = self.waits.told.as_ref() == Some(&id);
         let told = is_told.then(|| self.wait_told(waiting, &id, ladder, theme, cx));
+        let was_told = self.waits.were_told.contains(&id);
+        let told = design::unfolded_within(format!("wait-{id}-told"), told, was_told);
         div()
             .id(format!("wait-{id}"))
             .role(Role::ListItem)
             .flex_none()
             .flex()
             .flex_col()
-            .motion(design::slides())
+            .motion(rows_rest(self.rows_ride()))
             .child(self.wait_head(waiting, &id, is_told, ladder, theme, cx))
-            .child(design::unfolded(format!("wait-{id}-told"), told))
+            .children(told)
     }
 
     fn wait_head(

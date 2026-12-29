@@ -3227,31 +3227,36 @@ fn a_folders_field_says_what_is_named_and_a_personal_workspace_keeps_its_lock_be
     cx.host().never::<Asked<Programs>>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    let is_named = |cx: &mut TestAppContext, offer: &str, says: &str, is_kept: bool| {
+    let is_named = |cx: &mut TestAppContext, offer: &str, says: &str, hint: &str| {
+        let is_kept = says != hint;
         cx.simulate_click(&format!("sidebar-menu/{offer}"));
         cx.run_until_parked();
         let row = format!("{:?}", cx.node("folder-naming-row"));
         assert!(row.contains(says), "{offer}: {row}");
+        let hinted = format!("placeholder: {hint:?}");
+        assert!(row.contains(&hinted), "it stands whole there: {row}");
         assert_eq!(row.contains("icons/lock.svg"), is_kept, "{offer}: {row}");
         cx.simulate_field_key(crate::NAMING, "escape");
         cx.run_until_parked();
     };
-    let (a_folder, a_workspace) = ("Folder name", "Personal Workspace name");
-    for (offer, says, is_kept) in [("folder", a_folder, false), ("personal", a_workspace, true)] {
+    let a_folder = ["Folder name", "Folder name"];
+    let a_workspace = ["Personal Workspace name", "Name"];
+    for (offer, [says, hint]) in [("folder", a_folder), ("personal", a_workspace)] {
         cx.simulate_click("sidebar-new");
         cx.run_until_parked();
         cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
         cx.run_until_parked();
-        is_named(&mut cx, offer, says, is_kept);
+        is_named(&mut cx, offer, says, hint);
     }
-    for (row, says, is_kept) in [
-        ("folder-1", a_workspace, true),
-        ("folder-2", a_folder, false),
+    let what_goes = "What goes in this folder";
+    for (row, [says, hint], what) in [
+        ("folder-1", a_workspace, "What goes here"),
+        ("folder-2", a_folder, what_goes),
     ] {
         right_press(&mut cx, row);
-        is_named(&mut cx, "rename", says, is_kept);
+        is_named(&mut cx, "rename", says, hint);
         right_press(&mut cx, row);
-        is_named(&mut cx, "describe", "What goes in this folder", is_kept);
+        is_named(&mut cx, "describe", what_goes, what);
     }
 }
 

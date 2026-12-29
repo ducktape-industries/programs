@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Option<String>)",
       {
         "tuple": {
@@ -358,6 +369,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -840,6 +870,29 @@
       }
     ],
     [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<QuickchatRow>",
       {
         "struct": {
@@ -996,6 +1049,11 @@
               7,
               "Listed",
               "Query__Listed"
+            ],
+            [
+              8,
+              "LinkPreviews",
+              "Query__LinkPreviews"
             ]
           ]
         }
@@ -1053,6 +1111,18 @@
                 "id",
                 "String"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
             ]
           }
         }
@@ -1265,6 +1335,11 @@
               7,
               "Listed",
               "Reply__Listed"
+            ],
+            [
+              8,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
             ]
           ]
         }
@@ -1301,6 +1376,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
             ]
           }
         }
@@ -1691,6 +1778,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Option<String>)>",
       {
         "sequence": {
@@ -1773,6 +1873,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
           "length_range": {
             "end": 4294967295,
             "start": 0

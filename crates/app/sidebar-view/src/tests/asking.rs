@@ -297,6 +297,23 @@ fn enter_picks_nobody_until_the_name_typed_last_is_answered() {
 }
 
 #[test]
+fn a_quickchat_is_asked_about_by_its_title_and_nothing_else_is() {
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &Quickchat::default());
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    let (chat, title) = (quickchat::PROGRAM, "The signup form for mobile");
+    openings.send(opened(0, chat, "5", title));
+    cx.run_until_parked();
+    tidy_with_chief(&mut cx);
+    let asked = asked(&cx);
+    let link = "duck://testnet-0a1b2c3d/@ducktape-industries/quickchat/5";
+    let titled = format!("text: {title:?}, marks: [Link({link:?})]");
+    assert!(asked.contains(&titled), "{asked}");
+    assert!(!asked.contains("Roster"), "Desk's own titles are sealed");
+}
+
+#[test]
 fn a_desk_with_nothing_left_to_tidy_closes_the_ask() {
     let mut cx = desk_of_two(&Quickchat::default());
     press(&mut cx, "desk-tidy");

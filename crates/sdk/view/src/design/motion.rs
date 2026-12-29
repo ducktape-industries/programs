@@ -552,6 +552,22 @@ pub fn unfolded(id: impl Into<ElementId>, held: Option<impl IntoElement>) -> Sta
     div().id(id).w_full().motion(folds()).children(held)
 }
 
+/// [`unfolded`] in a place that itself unfolds, drawn from when it first holds something there
+/// (`has_held` says that it did): an app may take one that never held anything for a height on its way,
+/// and the place round it then stands open at once, over what slides out from under it.
+pub fn unfolded_within(
+    id: impl Into<ElementId>,
+    held: Option<impl IntoElement>,
+    has_held: bool,
+) -> Option<Stateful<Div>> {
+    let opens = joins(Motion {
+        enter: Some(Enter::default()),
+        ..folds()
+    });
+    let stands = held.is_some() || has_held;
+    stands.then(|| unfolded(id, held).motion(opens))
+}
+
 pub fn comes_once_open() -> Motion {
     joins(fades_from(0., MET_WHOLE))
 }

@@ -289,7 +289,9 @@ Desk, which gives way first, down to its head and one row, and leaves the list u
 column too short for all three shortens what waits as well. It starts folded,
 and the device keeps how it was left.
 
-One of them is told whole, the first as it unfolds or whichever is pressed. Its words are never cut, since the
+One of them is told whole, the first as it unfolds or whichever is pressed. A row has a place for that only
+from when it is told (`Waits::were_told`), so the list opens by its height and pushes down what stands under it
+(`design::unfolded_within`). Its words are never cut, since the
 button under them answers for the reader: where the row carries `press`, that button says the very words it
 answers with and sends the op the program put there to that program (`NamedSubmit`), and the next one is told.
 Where the row carries none, only Open stands there, as it does beside every answer; it opens where the question
@@ -476,8 +478,11 @@ reader's language, as every sentence is.
 Tidy there sends quickchat's `AskAside` from the person's account through `quickchat-ask`'s `send_aside`,
 once, and opens nothing: the person stays where they are, and their quickchats do not list it, for Tidy
 reads its answer itself. The request numbers each unstarred
-row by its item's duck link and the group it is in now, with no titles since a quickchat is not
-sealed, and asks for one message holding one code block whose language is `desk-tidy`, holding
+row by its item's duck link and the group it is in now, with none of the titles Desk keeps, since those
+are sealed and a quickchat is not. A row that is a quickchat is the one that says its title, as the words
+of its link: quickchat keeps that no more sealed than the request, and tells it only to the quickchat's two,
+so an agent that is neither would have a number to go by. The request asks for one message holding one
+code block whose language is `desk-tidy`, holding
 JSON `{"groups": [{"name": …, "rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks
 for no order: Desk keeps its own. What the person said heads the request (`Tidy my Desk: …`), so it
 names the quickchat and is as readable there as the rest; it comes before what the request says
@@ -551,6 +556,8 @@ trimmed, and a group whose name is blank or holds a line break is ignored whole.
 not say stays as it was. An answer
 without `groups`, such as one in the shape before groups (`order` and `remove`), leaves groups as
 they are and its `order` is not read.
+Clear takes every row an open tidy was asked about, so it stops that tidy in the same edit and marks
+its end heard: no line stands over an empty Desk to say that somebody tidies it.
 Undo, on any device, writes back the rows and folds it changed and clears `desk/tidied`; it is offered
 only while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
 it away, and a group folded or unfolded to look inside does not. It stands beside the line and, once the
@@ -904,7 +911,9 @@ app's dock.
   opened out of it does too, once that covers the sidebar (`find_is_covered`): two screens never move at
   once.
 - A place pulled down from its start by a finger opens that same page (`phone/pull.rs`). The page goes after
-  the finger and the field comes out over the place's name; once it stands whole the phone taps, the field is
+  the finger, Desk's rows with it: they slide by themselves only once the page is let go and Desk holds other
+  rows (`settle_pull`), or they would trail behind their own tabs. The field comes out over the place's name;
+  once it stands whole the phone taps, the field is
   lit, and letting go opens it as the field of that page. Short of that the place goes back. A program's list
   one level in, which has no magnifier, takes no pull, and neither does any place in an app that does not tell
   of one (`Hosted::pulls_down`, from wire level 117).

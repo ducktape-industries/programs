@@ -111,6 +111,8 @@ A quickchat's row, title included, is its two peers' alone: a query is read for 
 
 `Listed` answers the rows of those asked that are on an account's list, one asked aside left out, and nothing to anyone but that account. The history asks it of what a search found, since conversations finds what was said in those asked aside too.
 
+`LinkPreviews` answers what each quickchat a link names (path `[n]`) is called, its title or `New quickchat` until it has one, so that one of its two peers reads the title wherever they are shown a link to it. To anyone else that quickchat is not there, and the link says its number alone.
+
 ## The hooks it answers
 
 They answer conversations and the two peers; anyone else gets nothing from them. conversations in turn shows a label only to who reads the conversation.

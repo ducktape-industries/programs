@@ -203,7 +203,8 @@ impl Sidebar {
         let closed: Vec<OpenItem> = (writes.dropped.iter())
             .filter_map(|key| self.desk.rows.open.get(key).cloned())
             .collect();
-        if !self.write(writes, cx) {
+        let tidy = self.tidy_of_what_is_cleared();
+        if !self.write_with(writes, tidy, cx) {
             return;
         }
         for item in closed {

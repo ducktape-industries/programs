@@ -22,10 +22,12 @@ use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
 use crate::rows::{self, DeskRow};
-use crate::tidy::Chat;
+use crate::tidy::{Chat, Says};
+use crate::workspace::Refused;
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 pub(crate) use find::Find;
 use pull::Pull;
+pub(crate) use pull::rows_rest;
 
 pub(crate) const ROW_TILE: Rems = design::rem(36.);
 const HAIRLINE: Pixels = view::px(1.);
@@ -99,6 +101,10 @@ pub(crate) struct Phone {
     pub(crate) hears_pulls: bool,
     #[serde(skip)]
     pull: Pull,
+    /// What Desk stood as when its rows last went with the page: they do until it stands as anything
+    /// else.
+    #[serde(skip)]
+    pulled_with: Option<Vec<String>>,
 }
 
 impl Phone {
@@ -265,18 +271,23 @@ impl Sidebar {
         Some(sheet.into_any_element())
     }
 
-    fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
-        let kept = self.desk.rows.shown();
-        let rows: Vec<(&String, &OpenItem)> = (kept.iter().copied())
+    fn phone_rows(&self) -> Vec<(&String, &OpenItem)> {
+        (self.desk.rows.shown().into_iter())
             .filter(|(_, item)| {
                 !self.phone.unread_alone | self.desk.rows.is_unread(&item.program, &item.item)
             })
-            .collect();
+            .collect()
+    }
+
+    fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
+        let kept = self.desk.rows.shown();
+        let rows = self.phone_rows();
         let shows = self.desk_shows(cx);
         let mut lines = self.desk.rows.lines(&rows);
         let more = lines.len() > shows as usize;
         lines.truncate(shows as usize);
         let came = self.came_on_desk(&lines, &kept, cx);
+        let rides = self.rows_ride();
         let notes = self.notes_drawn(|note| self.phone_note(note, theme, ladder, cx));
         let now = self.happening(ladder, theme, cx);
         let waits = self.waits_line(ladder, theme, cx);
@@ -284,12 +295,12 @@ impl Sidebar {
         let title = title(words::DESK, None, Some(acts), theme, ladder);
         let column = self
             .pulled_column(title, theme, ladder)
-            .children(self.phone_refused(theme, ladder, cx))
+            .child(self.phone_refused(theme, ladder, cx))
             .child(notes)
             .child(now.px(space::SM))
             .child(waits.px(space::SM))
             .child(self.phone_desk_strip(theme, ladder, cx))
-            .children(self.phone_tidy_status(theme, ladder, cx));
+            .child(self.phone_tidy_status(theme, ladder, cx));
         if rows.is_empty() {
             let none_kept = kept.is_empty();
             let is_yet_to_come = self.waits_for_its_desk() | self.may_yet_begin();
@@ -333,7 +344,7 @@ impl Sidebar {
         for (index, line) in lines.iter().enumerate() {
             let starred = matches!(line, DeskLine::Row { row, .. } if row.favourite);
             if follows_a_star & !starred {
-                let line = rule(theme).id("desk-stars-end").motion(design::slides());
+                let line = rule(theme).id("desk-stars-end").motion(rows_rest(rides));
                 children.push(line.into_any_element());
             }
             follows_a_star = starred;
@@ -356,13 +367,13 @@ impl Sidebar {
                 DeskLine::Head(head) => {
                     let head = Rc::new(head_shown(head, stands));
                     let id = ElementId::Name(line.id().into());
-                    let shows = (head.clone(), moves.clone(), ladder);
+                    let shows = (head.clone(), moves.clone(), rides, ladder);
                     cx.memo(id, shows, move |view, _, cx| {
                         let row = view.line_row(&head, &ladder, &theme, cx);
                         let row = row
                             .pl(stepped_in(0))
                             .pr(space::XXS)
-                            .motion(design::slides());
+                            .motion(rows_rest(rides));
                         moves_by_action(&moves, row, cx)
                     })
                 }
@@ -388,6 +399,7 @@ impl Sidebar {
                             ..stands
                         },
                         came: came.get(*key).copied(),
+                        rides,
                         hand_is_at: false,
                     });
                     let id = ElementId::Name(shown.id().into());
@@ -463,8 +475,19 @@ impl Sidebar {
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        let says = self.tidy_says()?;
+    ) -> Stateful<Div> {
+        let says = self.tidy_says();
+        let line = says.map(|says| self.phone_tidy_line(says, theme, ladder, cx));
+        over_the_rows("desk-tidy-held", line)
+    }
+
+    fn phone_tidy_line(
+        &self,
+        says: Says,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let act = |id, label| bare_word(id, label, theme, ladder).text_type(ladder.secondary);
         let agent = says.agent;
         let chat = says.quickchat.map(|chat| {
@@ -511,16 +534,14 @@ impl Sidebar {
             .min_h(ladder.hit)
             .child(self.once_named(words, agent))
             .child(acts.children(chat).children(undo));
-        let line = div()
+        div()
             .id("desk-tidy-status")
-            .stays()
             .flex_none()
             .flex()
             .items_start()
             .pr(space::XXS)
             .child(words)
-            .children(away);
-        Some(line)
+            .children(away)
     }
 
     fn phone_row(
@@ -620,8 +641,19 @@ impl Sidebar {
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let refused = self.workspace.refused.first()?.clone();
+    ) -> Stateful<Div> {
+        let refused = self.workspace.refused.first();
+        let row = refused.map(|refused| self.phone_refusal(refused, theme, ladder, cx));
+        over_the_rows("phone-refused-held", row)
+    }
+
+    fn phone_refusal(
+        &self,
+        refused: &Refused,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let clears = cx.listener(|view, _: &ClickEvent, _, cx| {
             view.workspace.refusal_heard();
             cx.notify();
@@ -631,16 +663,15 @@ impl Sidebar {
             .text_type(ladder.caption)
             .text_color(theme.muted);
         let row = design::row("phone-refused", ladder, theme)
-            .stays()
             .flex_none()
             .w_auto()
             .role(Role::Button)
             .aria_label(format!("{}: {}", design::DISMISS, refused.says))
             .focusable()
             .on_click(clears)
-            .child(resources::goes_once_read(&refused, words, &raise))
+            .child(resources::goes_once_read(refused, words, &raise))
             .child(design::icon("x", ladder.icon_row).text_color(theme.muted));
-        Some(design::pressed(row, ladder).into_any_element())
+        design::pressed(row, ladder)
     }
 
     fn phone_acts(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -798,6 +829,15 @@ fn moves_by_action(
         Some(row) => design::moves_by_action(row.clone(), drawn, cx),
         None => drawn,
     }
+}
+
+/// A line that comes over the rows and goes, in a height they go along with. It stays in sight while
+/// there is one.
+fn over_the_rows(id: &'static str, line: Option<Stateful<Div>>) -> Stateful<Div> {
+    let has_a_line = line.is_some();
+    design::unfolded(id, line)
+        .flex_none()
+        .when(has_a_line, |held| held.stays())
 }
 
 fn rule(theme: &Theme) -> Div {

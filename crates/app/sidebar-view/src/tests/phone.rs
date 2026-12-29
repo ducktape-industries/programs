@@ -62,7 +62,7 @@ fn told_places(cx: &TestAppContext) -> Vec<String> {
     cx.host().requests::<HostShowing>()
 }
 
-fn on_desk(phone: &mut Workspace, items: &[&str]) {
+pub(super) fn on_desk(phone: &mut Workspace, items: &[&str]) {
     for item in items {
         phone
             .openings
@@ -71,7 +71,7 @@ fn on_desk(phone: &mut Workspace, items: &[&str]) {
     phone.cx.run_until_parked();
 }
 
-fn row(item: &str) -> String {
+pub(super) fn row(item: &str) -> String {
     format!("row-{}", open_key("chat", item))
 }
 
@@ -280,7 +280,7 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
         "an emptied Desk can still be put back: {:?}",
         cx.texts()
     );
-    let stay = ["desk-strip", "desk-tidy-status"];
+    let stay = ["desk-strip", "desk-tidy-held"];
     assert_eq!(stays_under_the_title(&cx, false), stay);
     tap(&mut cx, "desk-tidy-undo");
     assert!(super::on_desk(&cx, "a") & super::on_desk(&cx, "b"));
@@ -652,10 +652,10 @@ fn every_places_title_leads_what_scrolls_and_what_acts_on_the_rows_stays_under_i
     assert!(cx.find("workspace-refused").is_some(), "{:?}", cx.texts());
     assert_eq!(stays_under_the_title(&cx, false), none);
     turned_to(&mut cx, "resources");
-    let stay = ["phone-refused"];
+    let stay = ["phone-refused-held"];
     assert_eq!(stays_under_the_title(&cx, false), stay);
     turned_to(&mut cx, "desk");
-    let stay = ["phone-refused", "desk-strip"];
+    let stay = ["phone-refused-held", "desk-strip"];
     assert_eq!(stays_under_the_title(&cx, false), stay);
     cx.simulate_seconds(15);
     assert_eq!(stays_under_the_title(&cx, false), ["desk-strip"]);

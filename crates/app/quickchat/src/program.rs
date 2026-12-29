@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{discussable, hearing, label, may_post, register};
-use crate::rules::{ask, ask_aside, listed, mine, open, quickchat, retitle, titles};
+use crate::rules::{ask, ask_aside, link_previews, listed, mine, open, quickchat, retitle, titles};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Quickchat;
@@ -84,6 +84,7 @@ impl Program for Quickchat {
             }
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
+            Query::LinkPreviews(ask) => Reply::LinkPreviews(link_previews(ctx, ask)?),
         })
     }
 }

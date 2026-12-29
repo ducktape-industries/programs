@@ -446,6 +446,7 @@ impl Sidebar {
         self.settle_desk(cx);
         self.settle_apps();
         self.settle_tidys_line(cx);
+        self.settle_pull();
         self.once_moved(Step::Lists, Self::follow_lists, cx);
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);
         self.once_moved(Step::Trails, Self::follow_trails, cx);

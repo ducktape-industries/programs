@@ -459,6 +459,23 @@ fn what_is_met_whole_is_not_seen_while_its_place_still_cuts_it() {
     assert!(starts + enter.timing.duration_ms <= FOLD.duration_ms);
 }
 
+#[test]
+fn what_unfolds_in_a_place_that_unfolds_has_no_place_before_it_holds_something() {
+    let stands = |holds: bool, has_held: bool| {
+        let held = holds.then(|| div().child("words"));
+        unfolded_within("told", held, has_held)
+    };
+    assert!(stands(false, false).is_none());
+    for (holds, has_held) in [(true, false), (true, true), (false, true)] {
+        let place = stands(holds, has_held).expect("it has a place");
+        let (place, _) = drawn(|| place);
+        let moves = motion(&place).expect("it opens by its height");
+        let comes = moves.enter.as_ref().expect("and from nothing");
+        assert!(comes.joining && moves.height == Some(FOLD));
+        assert_eq!(place.children().len(), usize::from(holds));
+    }
+}
+
 const SETTLED_DECAY: f32 = 7.;
 const LEAST_CONTRAST_OF_A_MARK: f32 = 3.;
 

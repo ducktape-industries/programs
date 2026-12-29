@@ -198,6 +198,36 @@ fn one_line_says_how_much_waits_and_unfolds_where_it_stands_to_the_first_told_wh
 }
 
 #[test]
+fn a_question_has_a_place_to_open_in_only_from_when_it_is_told() {
+    let asked = || vec![a_task(1), a_task(2), a_task(3)];
+    let mut under_a_finger = Waits::under_a_finger(asked());
+    turned_to(&mut under_a_finger.cx, "desk");
+    let place = |n| format!("{}-told", row(TASK, n));
+    for mut waits in [Waits::of(asked()), under_a_finger] {
+        waits.press("waits-head");
+        assert!(waits.stands(&place(1)));
+        assert!(
+            !waits.stands(&place(2)) & !waits.stands(&place(3)),
+            "an empty one would have an app show the whole list at once, over the rows under it"
+        );
+        waits.press(&head(TASK, 2));
+        assert!(waits.stands(&place(1)), "it closes from the height it had");
+        assert!(!waits.stands(&place(3)));
+        let motion = waits.cx.interactivity(&place(2)).motion.clone();
+        let motion = motion.expect("the place opens");
+        assert!(motion.height.is_some());
+        assert!(
+            motion.enter.is_some_and(|enter| enter.joining),
+            "from nothing, and whole where the list opens round it"
+        );
+
+        waits.press("waits-head");
+        waits.press("waits-head");
+        assert!(waits.stands(&place(1)) & !waits.stands(&place(2)));
+    }
+}
+
+#[test]
 fn new_code_tells_the_question_that_was_told_before_it_is_told_anything() {
     let mut waits = Waits::of(vec![a_task(1), a_task(2), asks(APPROVALS, 3, None)]);
     waits.press("waits-head");

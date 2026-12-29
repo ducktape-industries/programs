@@ -98,3 +98,13 @@ pub fn hearing() -> Query {
         id: "12".into(),
     }
 }
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![vec!["12".into()], vec!["13".into()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(2),
+        },
+    })
+}

@@ -628,6 +628,39 @@ fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
 }
 
 #[test]
+fn a_link_to_a_quickchat_reads_as_its_title() {
+    let host = MockHost::default();
+    let named = open(&host, ORTHORY, TECH);
+    let untitled = open(&host, ORTHORY, TECH);
+    retitle(&host, TECH, named, "Spec review").unwrap();
+    let path = |parts: &[&str]| {
+        parts
+            .iter()
+            .map(|part| (*part).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let paths = [
+        (path(&[&named.to_string()]), Some("Spec review")),
+        (path(&[&untitled.to_string()]), Some("New quickchat")),
+        (path(&[]), None),
+        (path(&["9"]), None),
+        (path(&["history"]), None),
+        (path(&[&named.to_string(), "3"]), None),
+    ];
+    let asked = Query::LinkPreviews(store::labels::LinkPreviews {
+        paths: paths.iter().map(|(path, _)| path.clone()).collect(),
+        page: first(10),
+    });
+    let Reply::LinkPreviews(said) = ask(&host, asked) else {
+        panic!("quickchat says what its links are called");
+    };
+    assert_eq!(said.items.len(), paths.len());
+    for (path, title) in paths {
+        assert!(said.items.contains(&(path, title.map(str::to_owned))));
+    }
+}
+
+#[test]
 fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
     let host = MockHost::default();
     let key = |account: u64| format!("key-{account}").into_bytes();
@@ -665,6 +698,7 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         Reply::Hearing(hearing) => hearing.is_some(),
         Reply::Discussable(access) => access.is_some(),
         Reply::MayPost(may) => may,
+        Reply::LinkPreviews(page) => page.items.iter().any(|(_, title)| title.is_some()),
     };
     let queries = || {
         let mut queries = vec![
@@ -680,6 +714,10 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
                 account: ORTHORY,
                 quickchats: vec![quickchat],
             },
+            Query::LinkPreviews(store::labels::LinkPreviews {
+                paths: vec![vec![quickchat.to_string()]],
+                page: first(10),
+            }),
         ];
         queries.extend(hooks());
         queries
