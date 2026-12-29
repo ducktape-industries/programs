@@ -770,25 +770,59 @@ fn fenced(chars: &[char], at: usize, marker: &str) -> Option<(String, usize)> {
     if word_bound && at > run_start && chars[at - run_start - 1].is_alphanumeric() {
         return None;
     }
+    // where the other of bold and italic, written with the same sign, was opened within
+    let mut other: Option<usize> = None;
     let mut cursor = body_start;
-    while cursor + marks.len() <= chars.len() {
-        if chars[cursor..].starts_with(marks.as_slice()) {
-            if cursor == body_start {
+    while cursor < chars.len() {
+        let run = (chars[cursor..].iter())
+            .take_while(|&&next| next == marks[0])
+            .count();
+        if run == 0 {
+            cursor += 1;
+            continue;
+        }
+        let after = cursor + run;
+        let space_before = chars[cursor - 1].is_whitespace();
+        let space_after = (chars.get(after)).is_none_or(|next| next.is_whitespace());
+        if run < marks.len() {
+            other = match other {
+                Some(_) if !space_before => None,
+                None if !space_after => Some(cursor),
+                other => other,
+            };
+            cursor = after;
+            continue;
+        }
+        if cursor == body_start {
+            let opens_bold = marks.len() == 1 && run == 2 && !space_after;
+            if !opens_bold {
                 return None;
             }
-            let end = cursor + marks.len();
-            let space_before = chars[cursor - 1].is_whitespace();
-            let word_after = word_bound
-                && chars[end..]
-                    .iter()
-                    .find(|&&next| next != marks[0])
-                    .is_some_and(|next| next.is_alphanumeric());
-            if !space_before && !word_after {
-                let inner: String = chars[body_start..cursor].iter().collect();
-                return Some((inner, end - at));
-            }
+            other = Some(cursor);
+            cursor = after;
+            continue;
         }
-        cursor += 1;
+        if marks.len() == 1 && run > 1 && other.is_some() != space_before {
+            (other, cursor) = match other {
+                Some(_) => (None, cursor + 2),
+                None => (Some(cursor), after),
+            };
+            continue;
+        }
+        let word_after =
+            word_bound && (chars.get(after)).is_some_and(|next| next.is_alphanumeric());
+        if space_before || word_after {
+            cursor = after;
+            continue;
+        }
+        // of two opened at one place the inner one closes first, so these signs are its own
+        if other == Some(body_start) && run == marks.len() {
+            return None;
+        }
+        let closes_it_first = other.is_some() && run > marks.len();
+        let close = cursor + usize::from(closes_it_first);
+        let inner: String = chars[body_start..close].iter().collect();
+        return Some((inner, close + marks.len() - at));
     }
     None
 }

@@ -15,8 +15,10 @@ A view keeps a `Writing` for each field it draws:
   host that edit with `Writing::asks`.
 - **It draws a frame when `Writing::drawn()` moved** since the last one. The host shows what is typed by itself.
 - **A format is a press**: `Writing::press(editor, Format::Bold)` answers the edits that put it round the selection, or
-  take it away where the selection stands in it. `FormatButton` is its control. The view names the formats it offers
-  among its `SHORTCUTS` (`Format::shortcut`), claims their keys with `claims` and finds the one pressed with `pressed`.
+  take it away where the selection stands in it. At the edge of a format's words the press moves the caret past their
+  signs instead (`signs.rs`), so the press that began bold ends it. `FormatButton` is its control, pressed in while what
+  is typed takes the format. The view names the formats it offers among its `SHORTCUTS` (`Format::shortcut`), claims
+  their keys with `claims` and finds the one pressed with `pressed`.
 - **Enter is the view's**, since in one field it sends and in another it does not. `Writing::enters_code` answers what
   it does in code, and `Writing::next_item` what it goes on with in a list.
 - **What stands between words is the view's**, since a field holds words alone: `Writing::parts_at` says where they part

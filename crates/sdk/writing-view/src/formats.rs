@@ -4,7 +4,7 @@ use std::ops::Range;
 use conversations_contract::message::{Markup, MarkupKind};
 use view::{ElementId, Shortcut, TextField, wire};
 
-use crate::{code, items, preview};
+use crate::{code, items, preview, signs};
 
 const LINK: Shortcut =
     Shortcut::new("write/link", crate::sentences::link, &["secondary-shift-k"]).while_typing();
@@ -90,6 +90,10 @@ pub(crate) fn press(
         Format::Code if picks_lines => Format::CodeBlock,
         format => format,
     };
+    let beside = (selection.is_empty()).then(|| signs::press(&text, selection.start, format));
+    if let Some(made) = beside.flatten() {
+        return vec![field.replace(editor.clone(), made.range, made.text, None, made.cursor)];
+    }
     if let Some(run) = preview::pressed_run(&text, selection.clone(), format) {
         return unwrapped(field, editor, &run, selection);
     }

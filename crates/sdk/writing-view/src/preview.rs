@@ -4,7 +4,7 @@ use conversations_contract::message::{Markup, MarkupKind, markup};
 use std::ops::Range;
 use view::wire::{Mark, TextConceal, TextHidden, TextMark, TextToken};
 
-use crate::Format;
+use crate::{Format, signs};
 
 const QUOTE_BAR: &str = "┃ ";
 const DIVIDER: &str = "────────────";
@@ -127,7 +127,12 @@ pub(crate) fn parts_at(text: &str, selection: Range<usize>) -> Range<usize> {
 }
 
 pub(crate) fn formats_at(text: &str, selection: Range<usize>) -> Vec<Format> {
-    (runs_at(text, selection))
+    let mut runs: Vec<Markup> = runs_at(text, selection.clone()).collect();
+    if selection.is_empty() {
+        runs.retain(|run| signs::of(run).is_none());
+        runs.extend(signs::around(text, selection.start));
+    }
+    (runs.iter())
         .filter_map(|run| format_of(&run.kind))
         .collect()
 }
@@ -147,7 +152,7 @@ fn runs_at(text: &str, selection: Range<usize>) -> impl Iterator<Item = Markup> 
     })
 }
 
-fn format_of(kind: &MarkupKind) -> Option<Format> {
+pub(crate) fn format_of(kind: &MarkupKind) -> Option<Format> {
     match kind {
         MarkupKind::Bold => Some(Format::Bold),
         MarkupKind::Italic => Some(Format::Italic),

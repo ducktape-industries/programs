@@ -66,6 +66,101 @@ fn a_press_makes_the_lines_of_the_selection_a_list_and_the_same_press_words_agai
     assert_eq!(begun, ("- ".to_owned(), 2));
 }
 
+// `|` is the caret.
+fn stood(text: &str) -> (String, Range<usize>) {
+    let caret = text.find('|').expect("a caret");
+    (text.replacen('|', "", 1), caret..caret)
+}
+
+#[test]
+fn the_press_that_began_a_format_ends_it_and_its_words_keep_it() {
+    use Format::{Bold, Code, Italic};
+    for (text, format, pressed) in [
+        ("so |", Bold, "so **|**"),
+        ("so **|**", Bold, "so |"),
+        ("so **bold|**", Bold, "so **bold**|"),
+        ("so **bold |** it", Bold, "so **bold** | it"),
+        ("so **bold**|", Bold, "so **bold|**"),
+        ("so |**bold**", Bold, "so **|bold**"),
+        ("so **bo|ld**", Bold, "so bo|ld"),
+        ("**|** and **more**", Bold, "| and **more**"),
+        ("an *aside|*", Italic, "an *aside*|"),
+        ("an *|*", Italic, "an |"),
+        ("run `ls|`", Code, "run `ls`|"),
+        ("run `|`", Code, "run |"),
+        ("**a**|**b**", Bold, "**a|****b**"),
+        ("**|**", Italic, "***|***"),
+        ("*|*", Bold, "***|***"),
+        ("***|***", Italic, "**|**"),
+        ("***|***", Bold, "*|*"),
+        ("***both|***", Italic, "***both*|**"),
+        ("***both*|**", Bold, "***both***|"),
+        ("***both|***", Bold, "***both***|"),
+        ("**bold**|", Italic, "**bold***|*"),
+        ("**bold***|*", Italic, "**bold**|"),
+        ("_by hand|_", Italic, "_by hand_|"),
+        ("**굵은 *|***", Italic, "**굵은 |**"),
+        ("**굵은*|***", Italic, "**굵은|**"),
+        ("**굵은 *|***", Bold, "**굵은** |"),
+        ("*a **|***", Bold, "*a |*"),
+        ("*a **b |***", Bold, "*a **b** |*"),
+        ("*a **b |***", Italic, "*a **b*** |"),
+    ] {
+        let (before, caret) = stood(text);
+        let writing = written(&before, caret);
+        let (mut after, caret) = made(&before, &writing.press(EDITOR, format));
+        after.insert(caret, '|');
+        assert_eq!(after, pressed, "{format:?} pressed at {text:?}");
+    }
+}
+
+#[test]
+fn words_picked_within_bold_ones_take_italic_with_a_particle_right_behind_them() {
+    let writing = written("**오소리는 간다**", 2..11);
+    let (text, _) = made(&writing.text(), &writing.press(EDITOR, Format::Italic));
+    assert_eq!(text, "***오소리*는 간다**");
+    let within = written(&text, 3..12);
+    assert_eq!(within.formats(), [Format::Bold, Format::Italic]);
+    let (back, _) = made(&text, &within.press(EDITOR, Format::Italic));
+    assert_eq!(back, writing.text());
+}
+
+#[test]
+fn the_first_word_picked_of_italic_ones_takes_bold() {
+    let writing = written("*중요 단어*", 1..7);
+    let (text, _) = made(&writing.text(), &writing.press(EDITOR, Format::Bold));
+    assert_eq!(text, "***중요** 단어*");
+    let within = written(&text, 3..9);
+    assert_eq!(within.formats(), [Format::Italic, Format::Bold]);
+    let (back, _) = made(&text, &within.press(EDITOR, Format::Bold));
+    assert_eq!(back, writing.text());
+}
+
+#[test]
+fn a_format_stands_pressed_while_what_is_typed_takes_it() {
+    use Format::{Bold, Code, Italic};
+    let places: [(&str, &[Format]); 14] = [
+        ("**|**", &[Bold]),
+        ("**bold|**", &[Bold]),
+        ("**bold |**", &[Bold]),
+        ("**|bold**", &[Bold]),
+        ("***both|***", &[Bold, Italic]),
+        ("***|***", &[Bold, Italic]),
+        ("**bold *|***", &[Bold, Italic]),
+        ("*a **|***", &[Italic, Bold]),
+        ("*|*", &[Italic]),
+        ("run `|`", &[Code]),
+        ("**bold**|", &[]),
+        ("|**bold**", &[]),
+        ("**bold** |", &[]),
+        ("2 * 2 | * 2", &[]),
+    ];
+    for (text, pressed) in places {
+        let (before, caret) = stood(text);
+        assert_eq!(written(&before, caret).formats(), pressed, "{text:?}");
+    }
+}
+
 #[test]
 fn a_press_names_the_words_a_link_and_leaves_the_caret_where_its_address_goes() {
     let writing = written("see the plan", 4..12);

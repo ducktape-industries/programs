@@ -179,6 +179,7 @@ fn inline(text: &str, base: usize, found: &mut Vec<Markup>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::{Mark, inline_spans};
 
     fn run(span: Range<usize>, markers: &[Range<usize>], kind: MarkupKind) -> Markup {
         Markup {
@@ -186,6 +187,54 @@ mod tests {
             markers: markers.to_vec(),
             kind,
         }
+    }
+
+    // Each span of `source` behind the letters of its marks.
+    fn read(source: &str) -> String {
+        let letter = |mark: &Mark| match mark {
+            Mark::Bold => 'b',
+            Mark::Italic => 'i',
+            other => panic!("{other:?}"),
+        };
+        let spans = inline_spans(source).into_iter().map(|span| {
+            let marks: String = span.marks.iter().map(letter).collect();
+            format!("{marks}:{}", span.text)
+        });
+        spans.collect::<Vec<_>>().join("|")
+    }
+
+    #[test]
+    fn bold_and_italic_stand_within_each_other_and_beside() {
+        for (source, is) in [
+            ("***both***", "ib:both"),
+            ("***중요***은", "ib:중요|:은"),
+            ("***오소리*는 간다**", "ib:오소리|b:는 간다"),
+            ("**a *b***", "b:a |ib:b"),
+            ("**a *b* c**", "b:a |ib:b|b: c"),
+            ("**굵게***기울임*은", "b:굵게|i:기울임|:은"),
+            ("*a **b** c*", "i:a |bi:b|i: c"),
+            ("*a **b***", "i:a |bi:b"),
+            ("*a***b**", "i:a|b:b"),
+            ("*a **b*", "i:a **b"),
+            ("***a** b*", "bi:a|i: b"),
+            ("***중요**은 단어*", "bi:중요|i:은 단어"),
+            ("***a* b**", "ib:a|b: b"),
+            ("***bold**", ":*|b:bold"),
+            ("***a*", ":**|i:a"),
+            ("**bold ***", ":**bold ***"),
+            ("2 ** 3 ** 4 * 5", ":2 ** 3 ** 4 * 5"),
+            ("__a _b_ c__", "b:a |ib:b|b: c"),
+            ("snake_case and __init__", ":snake_case and |b:init"),
+        ] {
+            assert_eq!(read(source), is, "{source}");
+        }
+        assert_eq!(
+            markup("***both***"),
+            [
+                run(0..10, &[0..2, 8..10], MarkupKind::Bold),
+                run(2..8, &[2..3, 7..8], MarkupKind::Italic),
+            ]
+        );
     }
 
     fn block(lang: Range<usize>, code: Range<usize>) -> MarkupKind {

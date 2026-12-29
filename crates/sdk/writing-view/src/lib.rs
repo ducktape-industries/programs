@@ -1,9 +1,9 @@
 //! A field words are written in with their formatting, the one a message's composer and a letter share. The words are
 //! markdown as a message has it (conversations-contract), so what is drawn while they are written is what is sent:
 //! `preview` marks each formatted run and hides its markup while the caret is elsewhere, `formats` is what a press puts
-//! round the selection, `items` and `code` what Enter goes on with, and `cells` a sheet's cells as a table. The view
-//! keeps a [`Writing`] for each field, hands it the host's word ([`Writing::changed`]) and sends the host the edits it
-//! answers; [`area`] is the field itself.
+//! round the selection, `signs` how the same press ends what it began, `items` and `code` what Enter goes on with, and
+//! `cells` a sheet's cells as a table. The view keeps a [`Writing`] for each field, hands it the host's word
+//! ([`Writing::changed`]) and sends the host the edits it answers; [`area`] is the field itself.
 
 mod cells;
 mod code;
@@ -11,6 +11,7 @@ mod drawn;
 mod formats;
 mod items;
 mod preview;
+mod signs;
 #[cfg(test)]
 mod tests;
 
@@ -235,7 +236,8 @@ impl Writing {
         Some(format!("{breaks}{table}\n"))
     }
 
-    /// The edits that put `format` round the selection, or take it away where the selection stands in it.
+    /// The edits that put `format` round the selection, or take it away where the selection stands in it. At the edge
+    /// of its words a caret goes past their signs, so that the press that began them ends them.
     pub fn press(&self, editor: impl Into<ElementId>, format: Format) -> Vec<wire::WidgetCommand> {
         formats::press(&self.field, &editor.into(), format)
     }
