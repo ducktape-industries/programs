@@ -129,7 +129,7 @@ fn a_gather_is_the_calls_it_holds_and_the_parts_of_it_that_failed_are_named() {
     let from = frames(chain, thread).len() as u64 + 1;
     let at = json!({ "resource": { "program": "chat", "kind": "room", "id": "general" } });
     let calls = json!({ "calls": [
-        { "tool": "post", "input": { "at": at, "text": "One." } },
+        { "tool": "functions.post", "input": { "at": at, "text": "One." } },
         { "tool": "files_write", "input": { "path": "/a" } },
     ] });
     let link = "duck://t-00000000/files/a";

@@ -2,12 +2,11 @@
 //! wrote and thought, and each call it made with what it took, a gather's by themselves. A frame that
 //! says how a call ended draws nothing: that stands in the call.
 use abi::open::Open;
+use harness_contract::gathered::{GATHER, calls_of};
 use harness_contract::{Body, Frame, GistPart, GistTold, Moment, Place, Principal, Said, ToolKind};
 use serde_json::Value;
 
 use crate::spoken::Words;
-
-const GATHER: &str = "gather";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Call {
@@ -121,20 +120,19 @@ fn calls(id: &str, tool: &str, took: &str, told: &[GistTold]) -> Vec<Entry> {
         call: id.to_owned(),
         nth: nth as u32,
     };
-    let held = (tool == GATHER).then(|| serde_json::from_str::<Value>(took).ok());
-    let held = held.flatten().unwrap_or_default();
-    let held = held["calls"].as_array().filter(|held| !held.is_empty());
-    let Some(held) = held else {
-        return vec![Entry::Called(call(tool, part(0), took.to_owned(), told))];
-    };
-    let each = held.iter().enumerate().map(|(nth, held)| {
-        let tool = held["tool"].as_str().unwrap_or_default();
+    let gathered = (tool == GATHER).then(|| serde_json::from_str::<Value>(took).ok());
+    let gathered = gathered.flatten().unwrap_or_default();
+    let each = calls_of(&gathered).enumerate().map(|(nth, (tool, input))| {
         Entry::Called(Call {
             is_gathered: true,
-            ..call(tool, part(nth), held["input"].to_string(), told)
+            ..call(tool, part(nth), input.to_string(), told)
         })
     });
-    each.collect()
+    let each: Vec<Entry> = each.collect();
+    match each.is_empty() {
+        true => vec![Entry::Called(call(tool, part(0), took.to_owned(), told))],
+        false => each,
+    }
 }
 
 fn sources(citations: &[String]) -> Vec<String> {

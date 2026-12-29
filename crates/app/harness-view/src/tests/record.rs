@@ -199,7 +199,7 @@ fn each_call_of_a_gather_has_a_row_of_its_own_and_its_own_part_of_the_answer() {
         name: "gather".into(),
         input: r#"{"calls":[
             {"tool":"files_read","input":{"path":"/shared/ledger.md"}},
-            {"tool":"forge_log","input":{"repo":"payments"}}
+            {"tool":"functions.forge_log","input":{"repo":"payments"}}
         ]}"#
         .into(),
     };

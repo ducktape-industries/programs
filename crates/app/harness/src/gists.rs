@@ -9,6 +9,7 @@ use conversations_contract::Address;
 use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
+use crate::gathered::{GATHER, calls_of};
 use crate::post_input;
 use crate::public_activity::Does;
 use crate::sight::{Seen, Sight};
@@ -20,7 +21,6 @@ use crate::{
 };
 
 const LINK: &str = "duck://";
-pub(crate) const GATHER: &str = "gather";
 
 pub(crate) fn from(
     ctx: &QueryCtx,
@@ -601,10 +601,4 @@ fn results_of(text: &str) -> Option<Vec<Value>> {
         Value::Array(results) => Some(results),
         _ => None,
     }
-}
-
-/// The calls a gather holds, in order: each one's tool and what it takes.
-pub(crate) fn calls_of(input: &Value) -> impl Iterator<Item = (&str, &Value)> {
-    let calls = input["calls"].as_array().into_iter().flatten();
-    calls.map(|call| (call["tool"].as_str().unwrap_or(GATHER), &call["input"]))
 }

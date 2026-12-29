@@ -390,6 +390,7 @@ fn frame(seq: u64, body: Body) -> Frame {
 }
 
 fn made(id: &str, tool: &str, input: &str) -> Vec<harness::GistTold> {
+    use harness::gathered::{GATHER, calls_of};
     use harness::{GistPart, GistTold};
     let part = |nth: usize| GistPart {
         call: id.to_owned(),
@@ -401,16 +402,16 @@ fn made(id: &str, tool: &str, input: &str) -> Vec<harness::GistTold> {
         kind: None,
     };
     let input: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
-    match (tool, input["calls"].as_array(), input["text"].as_str()) {
-        ("post", _, Some(text)) => vec![GistTold::Posted {
+    match (tool, input["text"].as_str()) {
+        ("post", Some(text)) => vec![GistTold::Posted {
             part: part(0),
             message: format!("harness-{id}"),
             at: (input["room"].as_str()).and_then(|room| harness::Place::at(room, None).ok()),
             linked: Vec::new(),
             text: text.to_owned(),
         }],
-        ("gather", Some(calls), _) => (calls.iter().enumerate())
-            .map(|(nth, call)| called(nth, call["tool"].as_str().unwrap_or_default()))
+        (GATHER, _) => (calls_of(&input).enumerate())
+            .map(|(nth, (tool, _))| called(nth, tool))
             .collect(),
         _ => vec![called(0, tool)],
     }

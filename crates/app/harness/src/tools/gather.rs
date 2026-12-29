@@ -1,12 +1,15 @@
 //! Explicitly gather independent calls into one ordered result.
 use ::program::{Error, ExecCtx, invalid};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
+
+use crate::gathered::{GATHER, without_its_namespace};
 
 use super::{Run, Seat, Tool};
 
 #[derive(Deserialize)]
 pub(crate) struct Call {
+    #[serde(deserialize_with = "tool_named")]
     pub tool: String,
     pub input: Value,
 }
@@ -14,6 +17,11 @@ pub(crate) struct Call {
 #[derive(Deserialize)]
 pub(crate) struct Args {
     pub calls: Vec<Call>,
+}
+
+fn tool_named<'de, D: Deserializer<'de>>(written: D) -> Result<String, D::Error> {
+    let written = String::deserialize(written)?;
+    Ok(without_its_namespace(&written).to_owned())
 }
 
 pub(crate) struct Gather;
@@ -26,7 +34,7 @@ pub(crate) fn named(input: &str) -> Vec<String> {
 }
 
 impl Tool for Gather {
-    const NAME: &'static str = "gather";
+    const NAME: &'static str = GATHER;
     const DOING: &'static str = "running tools together";
     const ICON: &'static str = "layers";
     const DESCRIPTION: &'static str = "Run independent tool calls concurrently and receive all their success or failure outcomes together, in input order. Choose gather when every call's result should land in one model input rather than trigger intermediate replies. Each call uses the normal tool authorization and execution; writes are not atomic and successful effects remain if another call fails. Streaming tools return here only that they started; what comes of them wakes this conversation later as a message of its own, and a gather of nothing else does not ask you again until then, unless one of them has detach: true.";

@@ -831,7 +831,7 @@ fn private_words_handed_on_or_posted_from_public_work_are_seen_by_their_own_peop
     let posts = |at: &str, text: &str| json!({ "at": room_at(at), "text": text });
     let calls = json!({ "calls": [
         { "tool": "post", "input": posts("general", "The build is green.") },
-        { "tool": "post", "input": posts(&room, ANSWER) },
+        { "tool": "functions.post", "input": posts(&room, ANSWER) },
     ] });
     let bodies = vec![
         handed(13, "Build it."),
@@ -900,12 +900,14 @@ fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
     assert_eq!(forms("{\"at\":{\"resource\""), (true, true));
     assert_eq!(forms("{\"text\":\"Ask for"), (false, false));
 
-    let holds = |at: &str| {
+    let holds = |tool: &str, at: &str| {
         let post = json!({ "at": room_at(at), "text": "Ask for" });
-        json!({ "calls": [{ "tool": "post", "input": post }] }).to_string()
+        json!({ "calls": [{ "tool": tool, "input": post }] }).to_string()
     };
-    assert_eq!(written("gather", &holds("general")), (true, true));
-    assert_eq!(written("gather", &holds(&room)), (true, false));
+    for tool in ["post", "functions.post"] {
+        assert_eq!(written("gather", &holds(tool, "general")), (true, true));
+        assert_eq!(written("gather", &holds(tool, &room)), (true, false));
+    }
     assert_eq!(written("gather", "{\"calls\":["), (false, false));
     crate::replies::clear(&exec, thread).unwrap();
     assert_eq!([number(ADA), number(BO)], [None; 2], "none is written");

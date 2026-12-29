@@ -218,6 +218,50 @@ fn a_refused_batch_completes_once() {
 }
 
 #[test]
+fn a_tool_written_in_its_models_namespace_runs_and_answers_as_the_tool_it_is() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    served(chain);
+    let thread = world.opened("m1", "gather", Some(WINDOW));
+    chain.at(3, 0);
+    let topic = json!({ "topic": "reading the pods" });
+    model_says(
+        chain,
+        json!([gather(json!([
+            {"tool":"functions.thread_topic", "input":topic},
+            {"tool":"functions.gather", "input":{"calls":[
+                {"tool":"functions.thread_topic", "input":topic}
+            ]}},
+            {"tool":"functions.missing_tool", "input":{}}
+        ]))]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "g");
+    chain.at(5, 0);
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
+    chain.at(6, 0);
+    let_call_run(chain, "g-gather-1-gather-0");
+    let result = results(chain, thread);
+    let each = result["results"].as_array().unwrap().iter();
+    let each: Vec<Value> = each
+        .map(|one| json!([one["tool"], one["failed"]]))
+        .collect();
+    let expected = [
+        json!(["thread_topic", false]),
+        json!(["gather", false]),
+        json!(["missing_tool", true]),
+    ];
+    assert_eq!(each, expected, "{result}");
+    let refused = result["results"][2]["text"].as_str().unwrap();
+    assert!(
+        refused.starts_with("there is no tool named missing_tool:"),
+        "{refused}"
+    );
+}
+
+#[test]
 fn a_gather_of_no_calls_is_refused_with_how_an_agent_waits() {
     let world = super::schedule::schemed();
     let chain = &world.chain;

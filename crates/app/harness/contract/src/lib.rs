@@ -7,6 +7,7 @@ mod context_shares;
 pub mod conversation_link;
 pub mod envelope;
 mod examples;
+pub mod gathered;
 mod gist;
 mod let_go;
 mod live_reply;

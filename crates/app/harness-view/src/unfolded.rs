@@ -1,5 +1,6 @@
 //! What one call took and what came back, read as it is unfolded: how it ended is often said long after
 //! the frame that made it.
+use harness_contract::gathered::calls_of;
 use harness_contract::{BlobId, Body, CallRow, CallState, Frame, WhenNoted};
 use serde_json::Value;
 use view::prelude::*;
@@ -71,8 +72,8 @@ impl Unfolded {
             return Some(made.input.clone());
         }
         let input: Value = serde_json::from_str(&made.input).ok()?;
-        let held = input["calls"].get(call.part.nth as usize)?;
-        Some(held["input"].to_string())
+        let (_, held) = calls_of(&input).nth(call.part.nth as usize)?;
+        Some(held.to_string())
     }
 
     fn is_gathered(&self, call: &Call) -> bool {

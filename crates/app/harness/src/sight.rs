@@ -10,7 +10,7 @@ use conversations_contract::{Query, Readers, Reply, Resource};
 use identity_contract::{Reading, ReadingAccount as _};
 use serde_json::{Value, json};
 
-use crate::gists::{GATHER, calls_of};
+use crate::gathered::{GATHER, calls_of};
 use crate::post_input::{self, Destination, PostInput};
 use crate::private_work::{self, HANDOFF_FROM, Places};
 use crate::state::{BOOKINGS, THREADS, TOPICS};
@@ -470,11 +470,11 @@ impl Seen<'_> {
             };
             return (!self.sees(&at.address().resource)).then(told);
         }
-        let calls = input["calls"].as_array().filter(|_| tool == GATHER);
-        let told = match calls {
-            Some(calls) => self.instead_of_each(calls, is_seen)?,
-            None if is_seen => return None,
-            None => json!(SAID_PRIVATELY),
+        let holds_calls = tool == GATHER && input["calls"].is_array();
+        let told = match holds_calls {
+            true => self.instead_of_each(input, is_seen)?,
+            false if is_seen => return None,
+            false => json!(SAID_PRIVATELY),
         };
         Some(match (tools::detached(input), told) {
             (true, Value::Object(mut fields)) => {
@@ -486,14 +486,13 @@ impl Seen<'_> {
         })
     }
 
-    fn instead_of_each(&self, calls: &[Value], is_seen: bool) -> Option<Value> {
+    fn instead_of_each(&self, gathered: &Value, is_seen: bool) -> Option<Value> {
         let mut is_whole = true;
         let mut told = Vec::new();
-        for call in calls {
-            let tool = call["tool"].as_str().unwrap_or(GATHER);
-            let instead = self.instead_of(tool, &call["input"], is_seen);
+        for (tool, input) in calls_of(gathered) {
+            let instead = self.instead_of(tool, input, is_seen);
             is_whole &= instead.is_none();
-            let input = instead.unwrap_or_else(|| call["input"].clone());
+            let input = instead.unwrap_or_else(|| input.clone());
             told.push(json!({ "tool": tool, "input": input }));
         }
         (!is_whole).then(|| json!({ "calls": told }))
