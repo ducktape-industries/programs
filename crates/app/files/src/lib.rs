@@ -70,6 +70,7 @@ pub fn describe(op: &Op) -> describe::Description {
         },
         Op::Guard { path } => (format!("Guard {path}"), Vec::new()),
         Op::Unguard { path } => (format!("Unguard {path}"), Vec::new()),
+        Op::AdoptOwners { kind, .. } => (format!("Record owners · {kind}"), Vec::new()),
         Op::Vacate { paths } => (
             "Drop moved guards".to_owned(),
             vec![field(

@@ -221,6 +221,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::ReviewSubmit { .. }
         | Op::DropWatch
         | Op::Status { .. }
+        | Op::AdoptOwners { .. }
         | Op::Transferred { .. }
         | Op::Unstage { .. }
         | Op::CarryOn
@@ -293,6 +294,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::ReviewSubmit { .. }
         | Op::DropWatch
         | Op::Status { .. }
+        | Op::AdoptOwners { .. }
         | Op::MergeStage { .. }
         | Op::MergeStageRefused { .. }
         | Op::TellApproval { .. }

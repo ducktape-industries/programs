@@ -5,6 +5,7 @@ use ::program::{Error, Need, Ownership, Party, Principal, QueryCtx, Resource};
 use crate::Op;
 use crate::state::room;
 
+#[allow(deprecated)]
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
         Op::RenameChannel { channel_id, .. }
@@ -26,6 +27,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
         | Op::CreateForeignDm { .. }
+        | Op::AdoptOwners { .. }
         | Op::Join { .. }
         | Op::CreateChannelInviting { .. }
         | Op::Delivered { .. }

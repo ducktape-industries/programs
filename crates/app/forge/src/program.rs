@@ -27,6 +27,8 @@ use crate::reads::{
 use crate::state::{load_bounds, load_repo};
 use crate::*;
 
+const RECORDED_AS_MADE: &str = "this recorded the owners of repositories, changes and reviews from before ownership kept any, and nothing is sent in its place: each has its owner on record as it is made";
+
 pub struct Forge;
 
 impl Program for Forge {
@@ -614,6 +616,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             };
             status(ctx, actor, &repo, report).map(|()| None)
         }
+        Op::AdoptOwners { .. } => Err(::program::invalid(RECORDED_AS_MADE)),
         Op::Archive { repo, archived } => crate::ops::archive(ctx, &repo, archived).map(|()| None),
         Op::Dispatch {
             repo,

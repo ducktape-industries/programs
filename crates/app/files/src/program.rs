@@ -9,6 +9,8 @@ use crate::commit::{ReadBy, commit};
 use crate::queries;
 use crate::{GuardKey, Op, Query, Reply, guard_key};
 
+const RECORDED_AS_MADE: &str = "this recorded the owners of guarded paths from before ownership kept any, and nothing is sent in its place: a guarded path has its owner on record as it is made";
+
 pub struct Files;
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
@@ -93,6 +95,7 @@ impl Program for Files {
                 crate::sealed::unguarded(ctx, &path)?;
                 crate::guards::unguard(ctx, path)
             }
+            Op::AdoptOwners { .. } => Err(::program::invalid(RECORDED_AS_MADE)),
             Op::Vacate { paths } => crate::guards::vacate(ctx, paths),
             Op::OpenLanes => Ok(()),
             Op::SweepRemoved => Ok(()),

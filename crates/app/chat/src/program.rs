@@ -17,6 +17,8 @@ use crate::reader::Reader;
 use crate::state::MEMBERS;
 use crate::{Op, Query, Reply};
 
+const RECORDED_AS_MADE: &str = "this recorded the owners of rooms from before ownership kept any, and nothing is sent in its place: a room has its owner on record as it is made";
+
 pub struct Chat;
 
 impl Program for Chat {
@@ -61,6 +63,7 @@ impl Program for Chat {
         crate::upgrade::upgraded(ctx)
     }
 
+    #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;
         crate::linked::admitted(ctx, &sender, &op)?;
@@ -102,6 +105,7 @@ impl Program for Chat {
                 value,
                 over,
             } => crate::ops::set_meta_over(ctx, &channel_id, key, value, over),
+            Op::AdoptOwners { .. } => Err(invalid(RECORDED_AS_MADE)),
             Op::SetPostPolicy {
                 channel_id,
                 post_policy,

@@ -1443,6 +1443,11 @@
               "Op__Unguard"
             ],
             [
+              7,
+              "AdoptOwners",
+              "Op__AdoptOwners"
+            ],
+            [
               8,
               "Vacate",
               "Op__Vacate"
@@ -1548,6 +1553,29 @@
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AdoptOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5589,6 +5617,10 @@
               [
                 "Commit",
                 "BlobId"
+              ],
+              [
+                "AdoptOwners",
+                "Option<Vec<u8>>"
               ],
               [
                 "SealedCommit",

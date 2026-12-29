@@ -195,6 +195,11 @@ fn the_committed_interfaces_are_the_built_ones() {
              to go, its Set passes the schema check if no network runs it, or once a ruling in the tools \
              repo's rulings/ covers it: write it with INTERFACES_WRITE={BREAKING}"
         );
+        for waived in &otherwise {
+            eprintln!(
+                "INTERFACES_WRITE={BREAKING} lets this by, and its Set needs a ruling: {waived}"
+            );
+        }
     }
     for program in &every {
         let built = protocol::baseline(&founding::schema(program).unwrap()).unwrap();

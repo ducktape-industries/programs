@@ -3587,6 +3587,11 @@
               "Op__Status"
             ],
             [
+              23,
+              "AdoptOwners",
+              "Op__AdoptOwners"
+            ],
+            [
               24,
               "Archive",
               "Op__Archive"
@@ -3909,6 +3914,29 @@
               ],
               [
                 "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AdoptOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -10019,6 +10047,10 @@
               [
                 "ChangeRepoint",
                 "OpReply"
+              ],
+              [
+                "AdoptOwners",
+                "Option<Vec<u8>>"
               ],
               [
                 "RequireStatus",

@@ -26,6 +26,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         Op::DropWatch
         | Op::Guard { .. }
         | Op::Unguard { .. }
+        | Op::AdoptOwners { .. }
         | Op::Vacate { .. }
         | Op::SealFolder { .. }
         | Op::RequestFolderKey { .. }

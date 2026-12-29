@@ -379,3 +379,17 @@ fn a_rooms_owner_deletes_anothers_message_through_chat_and_no_one_else_does() {
 fn ownership_knows_a_room_by_the_key_it_always_had() {
     assert_eq!(crate::owned_key("general"), b"channel/general\0\0");
 }
+
+#[test]
+#[allow(deprecated)]
+fn recording_owners_by_hand_is_refused_as_a_room_has_its_own_from_the_start() {
+    let adopt = Op::AdoptOwners {
+        kind: "chat.channel".into(),
+        after: None,
+        limit: 10,
+    };
+    let refused = beside_ownership().submit(signed(ADA), crate::PROGRAM, &adopt);
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(refused.message.contains("on record as it is made"));
+}

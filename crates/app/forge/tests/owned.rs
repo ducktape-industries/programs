@@ -402,3 +402,16 @@ fn a_repositorys_settings_have_a_policy_of_their_own_and_an_older_one_follows_it
     };
     act(&sandbox, STRANGER, &close).unwrap();
 }
+
+#[test]
+#[allow(deprecated)]
+fn recording_owners_by_hand_is_refused_as_what_forge_keeps_has_its_own_from_the_start() {
+    let adopt = Op::AdoptOwners {
+        kind: "forge.repo".into(),
+        after: None,
+        limit: 10,
+    };
+    let refused = refused(&founded(), STRANGER, &adopt);
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(refused.message.contains("on record as it is made"));
+}

@@ -615,3 +615,16 @@ fn a_failed_frame_restores_content_lines_and_the_readable_head() {
 fn ownership_knows_a_guarded_path_by_the_key_it_always_had() {
     assert_eq!(guard_key("/docs"), b"guarded//docs\0\0");
 }
+
+#[test]
+#[allow(deprecated)]
+fn recording_owners_by_hand_is_refused_as_a_guard_has_its_own_from_the_start() {
+    let adopt = Op::AdoptOwners {
+        kind: "files.path".into(),
+        after: None,
+        limit: 10,
+    };
+    let refused = chain().submit(signed(BO), PROGRAM, &adopt).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(refused.message.contains("on record as it is made"));
+}

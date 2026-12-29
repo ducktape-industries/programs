@@ -163,6 +163,15 @@ pub enum Op {
         state: CheckState,
         url: Option<String>,
     } = 19,
+    #[deprecated(
+        note = "each of them has its owner on record at ownership as it is made, so nothing is sent in this one's place"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: it gave repositories, changes and reviews from before ownership kept owners a record there, and each of them has one as it is made.", returns = Option<Vec<u8>>)]
+    AdoptOwners {
+        kind: String,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    } = 23,
     // An archived repository leaves `Repos`, refuses every op but this one and still answers
     // every read and clone; `archived: false` restores it.
     #[tool_op(ends = at_once, description = "Make a repository read only, as for a project that is over: it leaves Repos and refuses every op but this one, while every read and clone still answers. archived false brings it back; one that stands so already changes nothing. Whoever may change the repository's settings.", example = crate::examples::archive)]
@@ -338,6 +347,7 @@ impl Op {
             | Op::Prune { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
             Op::DropWatch
+            | Op::AdoptOwners { .. }
             | Op::SetFileLimit { .. }
             | Op::Transferred { .. }
             | Op::Unstage { .. }

@@ -363,6 +363,12 @@ pub fn describe(op: &Op) -> Description {
             };
             (verb, repo, Vec::new())
         }
+        Op::AdoptOwners { kind, .. } => {
+            return Description {
+                title: format!("Record the owners of {kind} items"),
+                fields: vec![field("kind", Value::text(kind))],
+            };
+        }
         Op::LetChecksGo { .. } => {
             return Description {
                 title: "Let go of the checks forge ran itself".into(),
