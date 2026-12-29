@@ -15,7 +15,8 @@ pub struct Made {
     pub address: String,
     /// The accounts it is for alone; none where it is everyone's.
     pub members: Vec<AccountNumber>,
-    /// What it was made under, of any program.
+    /// What it was made under, of any program. A part of a thing, as a message is of its room, stands
+    /// for the thing.
     pub under: Option<String>,
     /// Who makes it in this very run. What they make under a thing kept for them alone is kept for
     /// them from its first moment, and where they may put nothing the making is refused with it.

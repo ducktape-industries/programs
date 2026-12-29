@@ -14,6 +14,7 @@ use crate::levels;
 use crate::names::shown;
 use crate::order::between;
 use crate::over::is_over;
+use crate::part_of::under_the_thing;
 use crate::registered::{moved_rest, settle_ungrouped, unplaceable};
 use crate::state::{
     ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_BY, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER,
@@ -163,7 +164,7 @@ fn spot_stands(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<(), Error
     }
 }
 
-fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Error> {
+pub(crate) fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Error> {
     let held_by = holder(parent)?;
     let siblings = ORDER.prefix_of(&held_by);
     match spot {
@@ -517,6 +518,7 @@ fn refusal_there(
 }
 
 fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
+    let filing = &under_the_thing(ctx, filing)?;
     if let Some(refused) = refusal(ctx, by, filing)? {
         return Err(refused);
     }
@@ -529,6 +531,7 @@ pub(crate) fn file_as_it_is_made(
     filing: &Filing,
     register: impl FnOnce() -> Result<(), Error>,
 ) -> Result<(), Error> {
+    let filing = &under_the_thing(ctx, filing)?;
     if let Some(refused) = refusal_there(ctx, by, filing)? {
         return Err(refused);
     }
@@ -543,6 +546,7 @@ pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Er
     let Ok(by) = writer(ctx) else {
         return Ok(());
     };
+    let filing = &under_the_thing(ctx, filing)?;
     match refusal(ctx, by, filing)? {
         Some(_) => Ok(()),
         None => put_in_place(ctx, by, filing),
@@ -601,6 +605,7 @@ pub(crate) fn file_kept(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> 
     let by = writer(ctx)?;
     let mut read_by_everyone = Vec::new();
     for filing in filings {
+        let filing = &under_the_thing(ctx, filing)?;
         if let Some(refused) = refusal(ctx, by, filing)? {
             return Err(refused);
         }

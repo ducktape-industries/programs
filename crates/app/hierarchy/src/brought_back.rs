@@ -184,7 +184,11 @@ fn stands(ctx: &QueryCtx, address: &str, parent: &Parent) -> Result<bool, Error>
     }
 }
 
-fn goes_back_under(ctx: &QueryCtx, address: &str, parent: &Parent) -> Result<bool, Error> {
+pub(crate) fn goes_back_under(
+    ctx: &QueryCtx,
+    address: &str,
+    parent: &Parent,
+) -> Result<bool, Error> {
     let is_not_filed_at_all = unplaceable(ctx, address)?.is_some();
     if is_not_filed_at_all {
         return Ok(false);

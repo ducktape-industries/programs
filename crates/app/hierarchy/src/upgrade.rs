@@ -7,6 +7,7 @@ use crate::Op;
 use crate::finding::{self, NOTED};
 use crate::levels::into_one_order_page;
 use crate::over;
+use crate::part_of::put_under_the_thing_page;
 use crate::rules::note_kept_by_page;
 use crate::state::{BY_NAME, ENDED, KEPT_BY, LEVELS, OVER, PUT_AWAY, TAKEN, TAKEN_FROM};
 
@@ -43,6 +44,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("what is over put away with all under it", |ctx, after| {
         over::put_away_page(ctx, moves::row(after), 100)
     }),
+    Move::new(
+        "what sat under a part of a thing put under the thing",
+        |ctx, after| put_under_the_thing_page(ctx, moves::row(after), 100),
+    ),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

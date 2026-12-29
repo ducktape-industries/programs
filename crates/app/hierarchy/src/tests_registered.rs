@@ -400,3 +400,111 @@ fn a_move_carries_what_was_filed_at_and_below_the_old_path_and_ends_what_it_repl
     assert_eq!(level(&host, Parent::Entry(done.into())), [done_draft]);
     assert_eq!(filed(&host, ROOM), Some(Parent::Entry(done_draft.into())));
 }
+
+const ROOM_TASK: &str = "@ducktape-industries/task/2954";
+const ITS_MESSAGE: &str = "@ducktape-industries/task/2954/1";
+const ASKED_THERE: &str = "@ducktape-industries/task/2961";
+const IN_A_QUICKCHAT: &str = "@ducktape-industries/quickchat/21/8";
+
+#[test]
+fn what_is_made_or_filed_under_a_message_goes_under_what_the_message_was_said_in() {
+    let host = host();
+    register(&host, TASK, ROOM_TASK, &[]).unwrap();
+    let its_message = || Parent::Entry(ITS_MESSAGE.into());
+    register_under(&host, TASK, ASKED_THERE, its_message()).unwrap();
+    file(&host, PAGE, its_message()).unwrap();
+    let there = Parent::Entry(ROOM_TASK.into());
+    assert_eq!(level(&host, there.clone()), [ASKED_THERE, PAGE]);
+    assert_eq!(filed(&host, ASKED_THERE), Some(there));
+    assert!(file(&host, ROOM_TASK, its_message()).is_err());
+
+    register(&host, CHAT, DM, &[15, 18]).unwrap();
+    let in_a_dm = "@ducktape-industries/task/2962";
+    let its_message = Parent::Entry(format!("{DM}/7"));
+    register_under(&host, TASK, in_a_dm, its_message).unwrap();
+    assert_eq!(filed(&host, in_a_dm), None);
+    assert_eq!(ungrouped(&host, TASK), [ROOM_TASK, in_a_dm]);
+}
+
+#[test]
+fn what_is_made_under_what_nothing_lists_is_ungrouped_and_waits_for_a_page_told_later() {
+    let host = host();
+    let in_a_quickchat = Parent::Entry(IN_A_QUICKCHAT.into());
+    register_under(&host, TASK, ROOM_TASK, in_a_quickchat).unwrap();
+    assert_eq!(filed(&host, ROOM_TASK), None);
+    assert_eq!(ungrouped(&host, TASK), [ROOM_TASK]);
+
+    register_under(&host, PAGES, OTHER_PAGE, Parent::Top).unwrap();
+    let told_later = Parent::Entry(PAGE.into());
+    register_under(&host, PAGES, CHILD_PAGE, told_later.clone()).unwrap();
+    register(&host, PAGES, PAGE, &[]).unwrap();
+    assert_eq!(filed(&host, CHILD_PAGE), Some(told_later.clone()));
+    assert_eq!(level(&host, told_later), [CHILD_PAGE]);
+}
+
+fn as_an_earlier_build_filed(host: &MockHost, address: &str, parent: &str) {
+    file(host, address, Parent::Top).unwrap();
+    let ctx = host.exec(env());
+    let key = crate::address::read(address).unwrap().key();
+    let row = crate::state::ENTRIES.get(&ctx, &key).unwrap().unwrap();
+    let parent = Parent::Entry(parent.into());
+    let child = Child::Entry(address.into());
+    let order = |parent: &Parent| {
+        let held_by = crate::rules::holder(parent).unwrap();
+        (held_by, row.position.clone(), child.clone())
+    };
+    crate::state::ORDER.remove(&ctx, &order(&row.parent));
+    crate::state::ORDER.insert(&ctx, &order(&parent));
+    let row = Entry {
+        parent,
+        ..row.clone()
+    };
+    crate::state::ENTRIES.put(&ctx, &key, &row);
+}
+
+#[test]
+fn an_upgrade_puts_what_sat_under_a_message_or_a_former_id_under_the_thing_itself() {
+    let host = host();
+    const CHAT_NOW: &str = "ducktape-industries/chat";
+    const ROOM_NOW: &str = "@ducktape-industries/chat/design";
+    const DM_NOW: &str = "@ducktape-industries/chat/dm-15-18";
+    renamed(&host, &[(CHAT, CHAT_NOW)]);
+    register(&host, CHAT_NOW, ROOM_NOW, &[]).unwrap();
+    register(&host, CHAT_NOW, DM_NOW, &[15, 18]).unwrap();
+    let [asked_there, under_the_room, private, above_it] =
+        [2, 3, 4, 5].map(|task| format!("@ducktape-industries/task/{task}"));
+    for task in [
+        ROOM_TASK,
+        &asked_there,
+        &under_the_room,
+        &private,
+        &above_it,
+    ] {
+        register(&host, TASK, task, &[]).unwrap();
+    }
+    file(&host, ROOM_TASK, Parent::Entry(above_it.clone())).unwrap();
+    as_an_earlier_build_filed(&host, &asked_there, ITS_MESSAGE);
+    as_an_earlier_build_filed(&host, &under_the_room, ROOM);
+    as_an_earlier_build_filed(&host, &private, &format!("{DM_NOW}/7"));
+    as_an_earlier_build_filed(&host, &above_it, ITS_MESSAGE);
+    as_an_earlier_build_filed(&host, PAGE, IN_A_QUICKCHAT);
+    assert!(level(&host, Parent::Entry(ROOM_TASK.into())).is_empty());
+
+    let ctx = host.exec(env());
+    let mut after = None;
+    loop {
+        after = crate::part_of::put_under_the_thing_page(&ctx, after, 1).unwrap();
+        if after.is_none() {
+            break;
+        }
+    }
+    let under = |address: &str| level(&host, Parent::Entry(address.into()));
+    assert_eq!(under(ROOM_TASK), [asked_there.as_str()]);
+    assert_eq!(under(ROOM_NOW), [under_the_room.as_str()]);
+    assert!(under(ITS_MESSAGE).is_empty());
+    assert_eq!(filed(&host, &private), None);
+    assert_eq!(filed(&host, &above_it), None, "never under what it holds");
+    assert_eq!(ungrouped(&host, TASK), [&*private, &*above_it]);
+    assert_eq!(under(&above_it), [ROOM_TASK]);
+    assert_eq!(under(IN_A_QUICKCHAT), [PAGE], "where somebody put it");
+}

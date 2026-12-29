@@ -12,6 +12,7 @@ use crate::keep::{begins_again, kept};
 use crate::levels;
 use crate::names::{NAMES, shown};
 use crate::over;
+use crate::part_of::{is_never_listed, upward};
 use crate::rules::{
     file_as_it_is_made, file_where_it_may, filed_under, holder, move_entries, take_out,
 };
@@ -81,7 +82,10 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
         }
         let is_everyones = registration.members.is_empty();
         let may_be_filed = is_everyones && filed_under(ctx, address)?.is_none();
-        if let (true, Some(parent)) = (may_be_filed, &registration.under) {
+        let under = (registration.under.as_ref()).filter(|_| may_be_filed);
+        if let Some(parent) = under
+            && !is_never_listed(ctx, parent)?
+        {
             let filing = Filing {
                 address: address.clone(),
                 parent: parent.clone(),
@@ -262,17 +266,13 @@ pub(crate) fn registers_all(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn registration_over(ctx: &QueryCtx, at: &Address) -> Result<Option<Registered>, Error> {
-    let mut rest = at.rest.as_str();
-    loop {
+    for rest in upward(&at.rest) {
         let key = (at.program.clone(), rest.to_owned());
         if let Some(row) = REGISTERED.get(ctx, &key)? {
             return Ok(Some(row));
         }
-        match rest.rsplit_once('/') {
-            Some((above, _)) => rest = above,
-            None => return Ok(None),
-        }
     }
+    Ok(None)
 }
 
 pub(crate) fn unplaceable(ctx: &QueryCtx, address: &str) -> Result<Option<Error>, Error> {

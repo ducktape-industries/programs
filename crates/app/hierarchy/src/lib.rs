@@ -10,6 +10,7 @@ mod levels;
 mod names;
 mod order;
 mod over;
+mod part_of;
 mod program;
 mod registered;
 mod rules;

@@ -111,6 +111,14 @@ own vote opens.
 `register` with `under` never fails the program's own op on where the workspace places it: what `file` would
 refuse stays Ungrouped.
 
+**What goes under a part of a thing goes under the thing** (`src/part_of.rs`). A task is asked for in a message,
+and its program names the message. No level lists a message, so the workspace takes the nearest path above it
+that is registered or filed: the room, the task or the page it was said on. Whoever files by hand and names a
+message or a block is read the same way. A parent it knows nothing of stands as it is named, since its program
+may register it later, as pages does in its walk, and since files registers nothing while people do put a page
+under a file. Only `register` leaves a resource Ungrouped there, where the parent's program registers nothing at
+all, as quickchat doesn't: it would be met nowhere.
+
 A person who moves a private page under another means it to stay private, and another device of theirs may have
 taken that other page out a moment before. `file` can't tell that from showing it to everyone on purpose, so
 the sender says which: a drop nobody was asked about sends `file_kept` or `unfile_kept` for anything that may be
@@ -324,6 +332,13 @@ go on until it next tells of them. The build that brought `w/` left there what i
 that goes on, so a second walk ("what is over put away with all under it") settles each row of `v/` once more. A network that goes back to a build that knows only `o/` shows no row
 kept apart in `w/`, and may file and end what is over without knowing it. So the walk empties `w/` and
 `v/` as it begins, and puts every registered resource where it belongs by what stands then.
+
+## What sat under a part before
+
+A build before `src/part_of.rs` filed under a message as if it were a thing, and a row from before a program's
+rename may name its parent by the former id. No level showed either. An upgrade's walk ("what sat under a part of a
+thing put under the thing") reads every entry's parent once more, 100 a run, and puts the entry last under the
+thing. Where it may not go there, as under a room for two alone or under what it holds itself, it is Ungrouped.
 
 ## Tables
 
