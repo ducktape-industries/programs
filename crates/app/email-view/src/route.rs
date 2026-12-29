@@ -51,10 +51,11 @@ pub(crate) enum Route {
 }
 
 impl Route {
-    pub(crate) fn of(path: &str) -> Route {
+    pub(crate) fn of(path: &str) -> Option<Route> {
         let number = |written: &str| written.parse::<u64>().ok();
         let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
-        let read = match parts.as_slice() {
+        match parts.as_slice() {
+            [""] => Some(Route::All),
             ["archive"] => Some(Route::AllArchive),
             ["add"] => Some(Route::AddAddress),
             ["manage"] => Some(Route::Manage),
@@ -70,8 +71,7 @@ impl Route {
                 .zip(number(thread))
                 .map(|(mailbox, thread)| Route::Thread(mailbox, thread)),
             _ => None,
-        };
-        read.unwrap_or_default()
+        }
     }
 
     pub(crate) fn path(&self) -> String {
@@ -138,7 +138,7 @@ impl Route {
 }
 
 #[test]
-fn a_route_is_read_back_from_its_path_and_anything_else_is_every_inbox() {
+fn a_route_is_read_back_from_its_path_and_anything_else_is_none() {
     let routes = [
         Route::All,
         Route::AllArchive,
@@ -153,12 +153,15 @@ fn a_route_is_read_back_from_its_path_and_anything_else_is_every_inbox() {
         Route::People(3),
     ];
     for route in routes {
-        assert_eq!(Route::of(&route.path()), route);
-        assert_eq!(Route::of(&format!("/{}", route.path())), route);
+        assert_eq!(Route::of(&route.path()), Some(route.clone()));
+        assert_eq!(
+            Route::of(&format!("/{}", route.path())),
+            Some(route.clone())
+        );
         let listed = route.listed();
         assert!(listed.is_none_or(|listed| listed.route() == route));
     }
     for wrong in ["mail", "3/what", "3/41/2", "3/new/x", "manage/x"] {
-        assert_eq!(Route::of(wrong), Route::All, "{wrong}");
+        assert_eq!(Route::of(wrong), None, "{wrong}");
     }
 }

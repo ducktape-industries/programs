@@ -230,3 +230,17 @@ fn the_app_hears_which_request_is_shown_and_that_none_is_an_item() {
     };
     assert_eq!(cx.host().requests::<AnswerItem>(), [no_item]);
 }
+
+#[test]
+fn a_link_that_names_no_request_says_so_over_the_lists_until_one_is_opened() {
+    for width in [WIDE, NARROW] {
+        let mut cx = hosting(&book());
+        cx.open::<Requests>();
+        cx.simulate_resize(width, 700.);
+        sign_in(&cx, ORTHORY);
+        cx.run_until_parked();
+        cx.simulate_link_to_nothing("nowhere");
+        press(&mut cx, "approval-alike-3");
+        assert!(!shows(&cx, view::design::OPENS_NOTHING), "{width}");
+    }
+}

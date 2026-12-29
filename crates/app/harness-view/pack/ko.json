@@ -2427,10 +2427,6 @@
     "This result's blob holds no read result",
     "이 결과의 블롭에 읽을 결과가 없습니다"
   ],
-  "this_view_opens_no_link": [
-    "This link names nothing Agents shows: {route}",
-    "에이전트 화면에서 열 수 없는 링크입니다: {route}"
-  ],
   "thu": [
     "Thu",
     "목"

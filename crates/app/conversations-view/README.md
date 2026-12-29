@@ -4,7 +4,7 @@ One conversation of any program's place, drawn whole: its messages, the threads 
 composer. A place is what the conversations program keeps a conversation at (a page, a block of
 it, a forge change, a chat room), and the view opens it by its conversations link
 (`conversations_contract::link`): the route names the address and, when it points at a message, that
-message's seq. The view reads the conversation and writes to it through the conversations
+message's seq. One that names no conversation is said where one would stand. The view reads the conversation and writes to it through the conversations
 program alone; what the place is, its title and who may write it, the place's own program says
 through the conversations program (`Label`, `Access`).
 

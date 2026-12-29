@@ -196,10 +196,7 @@ impl View for Software {
                 view.visits.returned();
                 match Place::at(std::str::from_utf8(&address).unwrap_or_default()) {
                     Some(place) => view.select(place, cx),
-                    None => {
-                        view.selected = None;
-                        view.back(cx);
-                    }
+                    None => view.go_to_the_shelf(cx),
                 }
             },
         );
@@ -608,6 +605,15 @@ impl Software {
         self.opened && self.selected.as_ref() == Some(&self.place())
     }
 
+    /// The app a link named that this network neither runs nor offers, once all that would list it is
+    /// read: a part that could not be read may offer it, and a shelf kept from before lacks what came since.
+    fn unlisted(&self) -> Option<&str> {
+        self.shelf.as_ref().filter(|shelf| shelf.lists_all())?;
+        self.plan.ready().filter(|_| !self.senders.is_loading())?;
+        let app = self.selected.as_ref().filter(|_| self.opened)?.app()?;
+        (self.place().app() != Some(app)).then_some(app)
+    }
+
     fn app(&self) -> Option<String> {
         self.shelf.as_ref()?;
         self.place().app().map(str::to_owned)
@@ -697,6 +703,11 @@ impl Software {
         self.opened = false;
         self.name_the_page(cx);
         cx.notify();
+    }
+
+    fn go_to_the_shelf(&mut self, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.back(cx);
     }
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {

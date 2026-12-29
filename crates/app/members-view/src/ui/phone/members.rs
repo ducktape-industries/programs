@@ -14,7 +14,7 @@ use view::{Div, Rems, Stateful};
 
 use super::parts::{face_key, name_key, you};
 use crate::roster::{Instead, Line};
-use crate::ui::{found_more, list_more, roster};
+use crate::ui::{found_more, led_nowhere, list_more, roster};
 use crate::{Group, Members, Told, name_or_number, standing_badge, words};
 
 const FILTER_OPEN: &str = "members-filter-open";
@@ -41,6 +41,7 @@ pub(super) fn page(
         .when(count > Some(0), |body| {
             body.child(chips(view, cx, ladder, theme))
         })
+        .children(led_nowhere(view, ladder, theme, cx))
         .child(listed);
     if view.filtering {
         return div()

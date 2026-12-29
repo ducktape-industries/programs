@@ -331,7 +331,7 @@ fn a_link_opens_the_page_it_names() {
     cx.simulate_seconds(15);
     assert!(cx.has_text(unfound), "nothing else says it");
     open(&mut cx, "nowhere/1");
-    let unlinked = "This link names nothing the Explorer shows: nowhere/1";
+    let unlinked = "This link opens nothing here: nowhere/1";
     assert!(cx.has_text(unlinked), "{:?}", cx.texts());
     cx.simulate_seconds(15);
     assert!(cx.has_text(unlinked), "nothing else says it");

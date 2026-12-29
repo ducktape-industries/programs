@@ -261,7 +261,8 @@ promise does:
 - `duck://example-0a1b2c3d/@ducktape-industries/task/12/4` opens it at message 4 of its conversation, such
   as a question you asked there. In a message it shows that message.
 
-A number no task has says `No task 12.`; anything else after the program's name opens the list.
+A number no task has says `No task 12.`; anything else after the program's name opens the
+list, which says that the link opens nothing.
 
 # Inside task
 

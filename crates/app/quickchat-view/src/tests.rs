@@ -254,6 +254,19 @@ fn the_reader_s_quickchats_list_newest_first_and_a_press_opens_one() {
 }
 
 #[test]
+fn a_link_that_names_no_quickchat_says_so_over_the_list_until_one_is_opened() {
+    for touch in [false, true] {
+        let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
+        let mut cx = routed(&held, "");
+        cx.simulate_touch(touch);
+        cx.simulate_link_to_nothing("nowhere");
+        cx.simulate_click("quickchat-row-7");
+        cx.run_until_parked();
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
+}
+
+#[test]
 fn a_block_that_moved_the_list_shows_it_and_one_that_did_not_asks_nothing() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "");

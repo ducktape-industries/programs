@@ -53,27 +53,47 @@ pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings
         .child(nav(view, section, is_on_top, cx, &theme))
         .child(
             div()
-                .id("settings/scroll")
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
-                .overflow_y_scroll()
-                .px(design::space::BLOCK)
-                .py(design::space::BLOCK)
+                .flex()
+                .flex_col()
+                .children(led_nowhere(view, ladder, &theme, cx))
                 .child(
-                    column("settings/pane")
-                        .gap_0()
+                    div()
+                        .id("settings/scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .px(design::space::BLOCK)
+                        .py(design::space::BLOCK)
                         .child(
-                            design::heading("settings/title", section.label(), 1, &theme)
-                                .pb(design::space::LG),
-                        )
-                        .child(body),
+                            column("settings/pane")
+                                .gap_0()
+                                .child(
+                                    design::heading("settings/title", section.label(), 1, &theme)
+                                        .pb(design::space::LG),
+                                )
+                                .child(body),
+                        ),
                 ),
         )
         .children(sheet)
         .child(view.results.told(cx))
         .children(told_of_the_blocked(view, cx));
     trust::over(view, screen, cx, ladder, &theme)
+}
+
+pub(crate) fn led_nowhere(
+    view: &Settings,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Settings>,
+) -> Option<Div> {
+    let route = view.nowhere.as_deref()?;
+    let dismiss =
+        cx.listener(|view: &mut Settings, _: &ClickEvent, _, cx| view.puts_nowhere_away(cx));
+    Some(design::opens_nothing(route, ladder, theme, dismiss))
 }
 
 pub(crate) fn told_of_the_blocked(view: &Settings, cx: &App) -> Option<Stateful<Div>> {

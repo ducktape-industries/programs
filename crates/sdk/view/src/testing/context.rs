@@ -1656,6 +1656,27 @@ impl TestAppContext {
             self.run(Vec::new());
         }
     }
+    /// The app opens a link the view shows nothing for, and the view says so over its content until
+    /// the × is pressed. The link is then opened once more, so what it says stands as this returns.
+    pub fn simulate_link_to_nothing(&mut self, route: &str) {
+        use crate::design::{OPENS_NOTHING, nothing_opened};
+        let link = self.host().stream::<crate::methods::HostRoute>();
+        let said = nothing_opened(route);
+        link.send(route.to_owned());
+        self.run_until_parked();
+        self.simulate_seconds(15);
+        assert!(self.has_text(&said), "{:?}", self.texts());
+        assert!(
+            self.lies_over_content(OPENS_NOTHING),
+            "it pushes the content"
+        );
+        self.simulate_click(&format!("{OPENS_NOTHING}-dismiss"));
+        self.run_until_parked();
+        assert!(!self.has_text(&said), "the × puts it away");
+        link.send(route.to_owned());
+        self.run_until_parked();
+        assert!(self.has_text(&said), "the same link again says it again");
+    }
     /// `seconds` pass on the clock the view follows, for as long as it follows one.
     pub fn simulate_seconds(&mut self, seconds: usize) {
         let clock = self.host().stream::<crate::methods::ClockTicks>();

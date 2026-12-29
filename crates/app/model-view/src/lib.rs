@@ -112,6 +112,9 @@ pub struct Models {
     owners: Accounts,
     #[serde(skip)]
     linked: Option<linked::Linked>,
+    /// The route of a link that names nothing here, until the reader goes on.
+    #[serde(skip)]
+    nowhere: Option<String>,
 }
 
 pub(crate) fn registered(told: &Told) -> model_contract::Registered {

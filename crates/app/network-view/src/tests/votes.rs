@@ -601,3 +601,18 @@ fn the_route_of_an_older_app_to_its_own_computer_offers_nodes() {
     assert_eq!(opened(&cx), ["duck://wasabi-725bcad1/halo/here"]);
     has_none(&cx, &["network-to-nodes"]);
 }
+
+#[test]
+fn a_link_that_names_nothing_here_says_so_until_another_screen_is_opened() {
+    for touch in [false, true] {
+        let mut cx = open(Net {
+            touch,
+            ..Net::default()
+        });
+        for route in ["nowhere", "vote/"] {
+            cx.simulate_link_to_nothing(route);
+        }
+        press(&mut cx, "network-to-settings");
+        has_none(&cx, &[view::design::OPENS_NOTHING]);
+    }
+}

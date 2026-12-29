@@ -557,6 +557,14 @@ impl Page {
         self.trailing.push(control.into_any_element());
         self
     }
+    /// A line that lies over the page's content (`design/over.rs`), right under its title row
+    /// whatever the page holds already.
+    pub fn over_content(mut self, line: Option<Div>) -> Self {
+        if let Some(line) = line {
+            self.body.insert(0, line.into_any_element());
+        }
+        self
+    }
 }
 
 impl gpui::prelude::FluentBuilder for Page {}

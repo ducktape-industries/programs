@@ -64,6 +64,9 @@ pub struct Settings {
     pub(crate) governed: crate::trust::Governed,
     #[serde(skip)]
     pub(crate) rings: crate::rings::Rings,
+    /// The route of a link that names no section, until the reader goes on.
+    #[serde(skip)]
+    pub(crate) nowhere: Option<String>,
 }
 
 impl meeting_view::Meets for Settings {

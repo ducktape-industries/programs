@@ -20,7 +20,7 @@ use quickchat_ask::Asking;
 use serde::{Deserialize, Serialize};
 use task_contract::TaskRow;
 use view::accounts::Accounts;
-use view::methods::{ChainHeads, HostRoute};
+use view::methods::ChainHeads;
 use view::prelude::*;
 use view::{Paged, Running};
 
@@ -83,19 +83,19 @@ impl Route {
     }
 }
 
-/// The page a path opens. A time a promise broke stands on the promise's own.
-pub(crate) fn route_of(route: &str) -> Route {
+/// The page a path opens, none where it names none. A time a promise broke stands on the promise's own.
+pub(crate) fn route_of(route: &str) -> Option<Route> {
     let steps: Vec<&str> = route.split('/').filter(|step| !step.is_empty()).collect();
     let numbered = |step: &str| ducklink::number(step);
-    let opened = match steps.as_slice() {
+    match steps.as_slice() {
+        [] => Some(Route::List),
         ["new"] => Some(Route::New),
         [promise] => numbered(promise).map(Route::Promise),
         [promise, "change"] => numbered(promise).map(Route::Change),
         [promise, "talk"] => numbered(promise).map(Route::Talk),
         [promise, step, _] if *step == BREAK => numbered(promise).map(Route::Promise),
         _ => None,
-    };
-    opened.unwrap_or_default()
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -171,14 +171,7 @@ impl View for Promises {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                view.go(route_of(&route), cx)
-            }
-            Err(refused) => cx.log_refused("the route", &refused),
-        })
-        .detach();
+        view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -342,8 +335,8 @@ impl Promises {
 
     fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
         self.visits.returned();
-        let route = std::str::from_utf8(place).map_or(Route::List, route_of);
-        self.go(route, cx);
+        let route = std::str::from_utf8(place).ok().and_then(route_of);
+        self.go(route.unwrap_or_default(), cx);
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {

@@ -245,6 +245,13 @@ impl Shelf {
         each.filter(|id| listed.insert(*id)).collect()
     }
 
+    /// Whether an app without a row is one nobody runs or offers here: nothing the rows are made of
+    /// was refused.
+    pub fn lists_all(&self) -> bool {
+        let is_offering_read = !matches!(self.offering, Offering::Unread(_));
+        is_offering_read && self.sent_unread.is_none() && self.pack.unread.is_none()
+    }
+
     pub fn updates(&self) -> usize {
         let rows = self.rows().into_iter();
         rows.filter(|id| self.is_update(id)).count()

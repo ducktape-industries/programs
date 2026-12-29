@@ -144,7 +144,7 @@ over.
   `duck://example-0a1b2c3d/@ducktape-industries/promises/new` open a page where a person writes a sentence and an
   agent they pick finds its measure and proposes it.
 
-Anything else after the program's name opens the list.
+Anything else after the program's name opens the list, which says that the link opens nothing.
 
 # Inside promises
 

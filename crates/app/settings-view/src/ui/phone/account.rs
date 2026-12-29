@@ -66,15 +66,17 @@ pub(super) fn screen(
         Some(network) => page.caption(network.to_owned()),
         None => page,
     };
-    page.child(strip(view, section, cx, ladder, theme)).child(
-        div()
-            .id("settings/scroll")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .pb(design::space::BLOCK)
-            .child(pane),
-    )
+    page.child(strip(view, section, cx, ladder, theme))
+        .children(crate::ui::led_nowhere(view, ladder, theme, cx))
+        .child(
+            div()
+                .id("settings/scroll")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .pb(design::space::BLOCK)
+                .child(pane),
+        )
 }
 
 fn strip(

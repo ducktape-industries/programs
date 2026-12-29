@@ -52,6 +52,7 @@
     "july_day": "{day} Jul",
     "june_day": "{day} Jun",
     "less_than_minute_ago": "less than a minute ago",
+    "link_opens_nothing_here": "This link opens nothing here: {route}",
     "march_day": "{day} Mar",
     "may_day": "{day} May",
     "minutes_ago": "{count, plural, one {# minute} other {# minutes}} ago",

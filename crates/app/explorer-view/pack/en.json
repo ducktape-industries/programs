@@ -178,7 +178,6 @@
     "target_block_place": "{target}, block {place}",
     "this_app_cannot_read_this": "This app cannot read this view's manifest.",
     "this_isnt_json_why": "This isn't JSON: {why}.",
-    "this_link_names_nothing_explorer": "This link names nothing the Explorer shows: {route}",
     "this_node_doesnt_hold_program": "This node doesn't hold {program}'s code, so the op can't be read as JSON; send it as hex or base64.",
     "this_node_keeps_no_finalized": "This node keeps no finalized block at this height.",
     "this_node_keeps_no_transaction": "This node keeps no transaction at position {position} of block {height, number}.",

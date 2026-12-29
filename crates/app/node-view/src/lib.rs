@@ -9,7 +9,6 @@ use std::cell::Ref;
 use identity_contract::{Kind, Standing};
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Holder, Principal};
-use view::methods;
 use view::prelude::*;
 use vote_view::ui::COMPUTER;
 
@@ -147,6 +146,10 @@ impl Pick {
     }
 }
 
+fn is_a_route(route: &str) -> bool {
+    Pick::at(route).is_some() || Led::at(route).is_some()
+}
+
 impl Led {
     fn at(route: &str) -> Option<Self> {
         match route {
@@ -234,11 +237,12 @@ impl View for Nodes {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        cx.follow::<methods::HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.route_to(&route, cx),
-            Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
+        view::Visits::follow_links(
+            cx,
+            |view| &mut view.visits,
+            |route| is_a_route(route).then(|| route.to_owned()),
+            |view, route: String, cx| view.go_to(&route, cx),
+        );
         self.connect(cx);
         self.visits = view::Visits::follow(
             cx,
@@ -246,10 +250,7 @@ impl View for Nodes {
             |view| &mut view.visits,
             |view, address, cx| {
                 view.visits.returned();
-                match std::str::from_utf8(&address).unwrap_or_default() {
-                    "" => view.go_to_the_list(cx),
-                    address => view.go_to(address, cx),
-                }
+                view.go_to(std::str::from_utf8(&address).unwrap_or_default(), cx);
             },
         );
     }
@@ -429,16 +430,14 @@ impl Nodes {
         cx.notify();
     }
 
-    pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
-        self.visits.routed();
-        self.go_to(route, cx);
-    }
-
     fn go_to(&mut self, address: &str, cx: &mut Context<Self>) {
         if let Some(pick) = Pick::at(address) {
             return self.choose(pick, cx);
         }
-        self.led = Led::at(address);
+        let Some(led) = Led::at(address) else {
+            return self.go_to_the_list(cx);
+        };
+        self.led = Some(led);
         self.opens_as_led(cx);
         self.name_the_page(cx);
         cx.notify();

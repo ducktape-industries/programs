@@ -12,7 +12,7 @@ use working_view::asks::{Asks, asks};
 use working_view::lists::{Look, Sizes, is_wide, section_head};
 
 use crate::laid::{Key, Line};
-use crate::list::{Began, List};
+use crate::list::{Began, List, PutAway};
 use crate::panes::{Details, Panes};
 use crate::sections::{Beside, CLOSED, Section};
 use crate::task_row::{self, Drawn};
@@ -350,7 +350,12 @@ fn listing(view: &List, window: &mut Window, look: &Look, cx: &mut Context<List>
         let glyph = design::icon("plus", ladder.icon);
         design::icon_button("tasks-new", glyph, making::NEW, ladder, theme, pressed)
     });
+    let nowhere = view.around.nowhere.as_deref().map(|route| {
+        let dismiss = cx.listener(|_: &mut List, _: &ClickEvent, _, cx| cx.emit(PutAway));
+        design::opens_nothing(route, ladder, theme, dismiss)
+    });
     let page = page
+        .over_content(nowhere)
         .when_some(search, |page, search| page.trailing(search))
         .when_some(new, |page, new| page.trailing(new));
     match (view.counts.failed(), view.is_listing()) {

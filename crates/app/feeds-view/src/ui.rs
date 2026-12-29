@@ -47,6 +47,7 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
         true => page_alone(view, look, cx),
         false => beside_the_list(view, look, cx),
     };
+    let nowhere = (!look.alone).then(|| led_nowhere(view, look, cx)).flatten();
     let depth = view.route.depth();
     let pops = view.visits.pops(depth);
     let back = cx.listener(|view: &mut Feeds, _: &BackEvent, _, cx| view.step_back(cx));
@@ -62,7 +63,14 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .when(look.alone & pops, |root| root.on_back(back))
+        .children(nowhere)
         .child(body)
+}
+
+fn led_nowhere(view: &Feeds, look: Look, cx: &Context<Feeds>) -> Option<Div> {
+    let (ladder, theme) = (look.ladder, look.theme);
+    view.visits
+        .led_nowhere(|view| &mut view.visits, ladder, theme, cx)
 }
 
 fn beside_the_list(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
@@ -114,6 +122,7 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         Route::New | Route::Settings(_) | Route::Thing(..) => None,
     };
     let page = design::page("feeds-page", title, nav, look.ladder, look.theme);
+    let page = page.over_content(led_nowhere(view, look, cx));
     let page = match trailing {
         Some(control) => page.trailing(control),
         None => page,

@@ -22,7 +22,7 @@ use std::future::Future;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
-use view::methods::{HostRoute, KeyState, WatchKey};
+use view::methods::{KeyState, WatchKey};
 use view::nobody::Nobody;
 use view::prelude::*;
 
@@ -67,12 +67,12 @@ fn secret_of(address: &str) -> Option<Route> {
     (!name.is_empty()).then_some(Route::Secret { owner, name })
 }
 
-pub(crate) fn route_of(route: &str) -> Route {
-    let opened = match route.trim_start_matches('/').split_once('/') {
+pub(crate) fn route_of(route: &str) -> Option<Route> {
+    let route = route.trim_start_matches('/');
+    match route.split_once('/') {
         Some(("secret", address)) => secret_of(address),
-        _ => None,
-    };
-    opened.unwrap_or_default()
+        _ => route.is_empty().then_some(Route::List),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -167,14 +167,7 @@ impl View for Secrets {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.people = Found::who_answer();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                view.go(route_of(&route), cx)
-            }
-            Err(refused) => cx.log_refused("the route", &refused),
-        })
-        .detach();
+        view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -346,8 +339,8 @@ impl Secrets {
 
     fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
         self.visits.returned();
-        let route = std::str::from_utf8(place).map_or(Route::List, route_of);
-        self.go(route, cx);
+        let route = std::str::from_utf8(place).ok().and_then(route_of);
+        self.go(route.unwrap_or_default(), cx);
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {

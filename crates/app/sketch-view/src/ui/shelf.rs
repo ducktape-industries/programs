@@ -14,7 +14,7 @@ impl Kit {
 }
 
 impl Sketches {
-    pub(super) fn shelf(&self, k: &Kit, cx: Cx) -> Stateful<Div> {
+    pub(super) fn shelf(&self, k: &Kit, cx: Cx) -> Div {
         let heading =
             (!k.l.touch).then(|| design::heading("boards-head", say!(my_boards), 1, &k.t));
         let words = div()
@@ -38,11 +38,11 @@ impl Sketches {
             .children((self.has_an_account()).then(|| k.creates(self, cx)));
         let mut pane = div()
             .id("boards")
-            .size_full()
+            .flex_1()
+            .min_h_0()
             .overflow_y_scroll()
             .flex()
-            .flex_col()
-            .child(head);
+            .flex_col();
         let around = || div().px(space::BLOCK).py(space::SM);
         if let Creating::Refused(why) = &self.creating {
             pane = pane.child(around().text_color(k.t.danger).child(why.clone()));
@@ -108,6 +108,13 @@ impl Sketches {
                 }
             },
         );
-        pane.children(more.map(|more| more.px(space::BLOCK)))
+        let nowhere = self.visits.led_nowhere(|v| &mut v.visits, &k.l, &k.t, cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(head)
+            .children(nowhere)
+            .child(pane.children(more.map(|more| more.px(space::BLOCK))))
     }
 }

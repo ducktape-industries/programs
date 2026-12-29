@@ -223,8 +223,8 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .h_full()
         .flex()
         .flex_col()
-        .children(note(view, cx, k))
         .child(search)
+        .children(note(view, cx, k))
         .child(design::carried_within(view, tree, cx).flex_1())
         .child(design::carried_said(view, cx))
 }
@@ -507,7 +507,8 @@ fn nobody(view: &Pages, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
     let Some(note) = view.said_last() else {
-        return removed::line(view, cx, k);
+        let nowhere = (view.visits).led_nowhere(|view| &mut view.visits, &k.ladder, &k.theme, cx);
+        return nowhere.or_else(|| removed::line(view, cx, k));
     };
     let dismiss = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.dismisses_what_was_said();

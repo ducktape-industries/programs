@@ -40,8 +40,7 @@ use mls_view::ready;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
 use view::methods::{
-    ChainHeads, FileSaveBytes, HostRoute, HostVisible, Hosted, KeyState, SaveBytes, WatchKey,
-    refusal,
+    ChainHeads, FileSaveBytes, HostVisible, Hosted, KeyState, SaveBytes, WatchKey, refusal,
 };
 use view::nobody::Nobody;
 use view::prelude::*;
@@ -186,14 +185,7 @@ impl View for Email {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.people = Found::who_answer();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                view.go(Route::of(&route), cx)
-            }
-            Err(refused) => cx.log_refused("the route", &refused),
-        })
-        .detach();
+        view::Visits::follow_links(cx, |view| &mut view.visits, Route::of, Self::go);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -723,8 +715,8 @@ impl Email {
 
     fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
         self.visits.returned();
-        let route = std::str::from_utf8(place).map_or_else(|_| Route::default(), Route::of);
-        self.go(route, cx);
+        let route = std::str::from_utf8(place).ok().and_then(Route::of);
+        self.go(route.unwrap_or_default(), cx);
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {

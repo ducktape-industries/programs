@@ -400,7 +400,11 @@ fn a_frame_lands_on_the_message_its_link_names_and_a_link_conversations_refuses_
         });
         match opens {
             Some(_) => assert!(cx.has_text("hi there"), "{route}"),
-            None => assert!(cx.has_text(&words::NO_CONVERSATION), "{route}"),
+            None => {
+                assert!(cx.has_text(&words::NO_CONVERSATION), "{route}");
+                let said = format!("This link opens nothing here: {route}");
+                assert!(cx.has_text(&said), "{:?}", cx.texts());
+            }
         }
     }
 }

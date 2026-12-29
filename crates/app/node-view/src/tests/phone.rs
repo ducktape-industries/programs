@@ -215,3 +215,21 @@ fn a_page_the_window_returns_to_is_shown_again_and_so_is_the_list() {
         assert_eq!(cx.back_handler(), None, "{place}: the window's to leave");
     }
 }
+
+#[test]
+fn a_link_that_names_no_computer_says_so_over_the_list_until_one_is_picked() {
+    for is_on_a_phone in [false, true] {
+        let (mut cx, _) = ready();
+        if is_on_a_phone {
+            phone(&mut cx);
+        }
+        cx.simulate_link_to_nothing("nowhere");
+        assert!(cx.find("nodes-list").is_some(), "{:?}", cx.texts());
+        click(&mut cx, "nodes-row-3");
+        assert!(
+            cx.find(design::OPENS_NOTHING).is_none(),
+            "{is_on_a_phone}: {:?}",
+            cx.texts()
+        );
+    }
+}

@@ -311,14 +311,31 @@ fn with_no_account_the_boards_are_opened_and_none_is_made() {
 
 #[test]
 fn new_board_stands_beside_the_words_and_a_press_on_a_board_opens_it() {
+    fn row_with<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
+        let holds = node.children().iter().any(|it| it.key() == Some(key));
+        let within = || node.children().iter().find_map(|it| row_with(it, key));
+        holds.then_some(node).or_else(within)
+    }
     let mut cx = on_my_boards();
-    let shelf = cx.node("boards");
-    let fills_the_width = shelf.children().iter().any(|it| it.key() == Some("create"));
-    assert!(!fills_the_width, "a row of its own reads as one more board");
+    let row = row_with(cx.root(), "create").expect("New board");
+    let stands_first = row.children()[0].key() == Some("create");
+    assert!(!stands_first, "a row of its own reads as one more board");
     cx.simulate_click("board-9");
     cx.run_until_parked();
     assert!(cx.find("boards-list").is_none());
     assert!(cx.has_text("Board 9"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_that_names_no_board_says_so_over_my_boards_until_one_is_opened() {
+    for touch in [false, true] {
+        let mut cx = on_my_boards();
+        cx.simulate_touch(touch);
+        cx.simulate_link_to_nothing("nowhere");
+        cx.simulate_click("board-9");
+        cx.run_until_parked();
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
 }
 
 #[test]

@@ -50,7 +50,7 @@ impl Canvas {
         let held = canvases.iter().map(|entry| {
             let path = entry.path.clone();
             let open = cx.listener(move |view: &mut Self, event: &ClickEvent, window, cx| {
-                view.routed(&path, cx);
+                view.go_to(crate::canvas_at(&path), cx);
                 let opened = !view.room.is_empty();
                 if opened & matches!(event, ClickEvent::Keyboard(_)) {
                     window.focus(DRAWN);

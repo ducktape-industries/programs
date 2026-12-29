@@ -51,8 +51,16 @@ pub(crate) fn render(
         design::goes_line(id, words, said, line, ladder, &theme, dismiss)
     });
     let is_over = page_of.is_some();
+    let nowhere = view
+        .visits
+        .led_nowhere(|view| &mut view.visits, ladder, &theme, cx);
+    let (over_the_page, over_both) = match alone {
+        true => (nowhere, None),
+        false => (None, nowhere),
+    };
     let body = match alone {
         true => page_alone(view, page_of, ladder, &theme, cx)
+            .over_content(over_the_page)
             .children(said.take())
             .child(
                 div()
@@ -82,6 +90,7 @@ pub(crate) fn render(
         .text_size(design::text::BODY)
         .when(pops, |root| root.on_back(back))
         .children(said)
+        .children(over_both)
         .child(body)
         .children(view.tells(cx))
 }

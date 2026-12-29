@@ -164,8 +164,8 @@ pub use newer::{Newer, show_new};
 pub use once::Once;
 pub use opening::Opening;
 pub use over::{
-    DISMISS, PutAway, goes_line, goes_once_read, goes_over_content, passes_over_content,
-    standing_line, stays_line, stays_over_content,
+    DISMISS, OPENS_NOTHING, PutAway, goes_line, goes_once_read, goes_over_content, nothing_opened,
+    opens_nothing, passes_over_content, standing_line, stays_line, stays_over_content,
 };
 pub use owed::KeysOwed;
 pub(crate) use pages::FLOATED_CONTROLS;

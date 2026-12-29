@@ -1079,8 +1079,7 @@ impl Agents {
         }
         let Some((agent, place)) = links::route_target(route) else {
             self.arrive(route);
-            let why = say!(this_view_opens_no_link, route);
-            return self.leads_nowhere(why, cx);
+            return self.leads_nowhere(design::nothing_opened(route), cx);
         };
         let Some(place) = place else {
             return self.go(Screen::Agent(agent), cx);

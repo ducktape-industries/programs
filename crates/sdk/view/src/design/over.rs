@@ -159,6 +159,34 @@ pub fn stays_line(
     lies_over(holds_presses(id).child(line), theme)
 }
 
+/// That the link the app opened here names nothing the view shows, by its `route`, there until the
+/// reader goes on or its × is pressed: nothing else here says it.
+pub fn opens_nothing(
+    route: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+    dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let line = div()
+        .px(space::BLOCK)
+        .py(space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .text_size(text::SECONDARY)
+        .text_color(theme.muted);
+    let said = super::announced(div().id("link-opens-nothing-words"));
+    let said = said.child(nothing_opened(route));
+    stays_line(OPENS_NOTHING, said, line, ladder, theme, dismiss)
+}
+
+pub const OPENS_NOTHING: &str = "link-opens-nothing";
+
+/// What a view says of a link that names nothing it shows.
+pub fn nothing_opened(route: &str) -> String {
+    say!(link_opens_nothing_here, route)
+}
+
 fn with_a_cross(
     id: &'static str,
     said: impl IntoElement,

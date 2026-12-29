@@ -35,8 +35,10 @@ impl Linked {
 
 impl Models {
     pub(crate) fn led_to(&mut self, route: &str, cx: &mut Context<Self>) {
+        self.nowhere = None;
         self.linked = Linked::of(route);
         self.open_linked(cx);
+        cx.notify();
     }
 
     /// Opens what the link names once that is read: an account's form takes whose it is and the ways its
@@ -49,28 +51,68 @@ impl Models {
         if is_open {
             return;
         }
-        let Some(name) = &linked.account else {
-            let chosen = Chosen {
-                provider: linked.provider,
-                ..Chosen::default()
-            };
-            let adding = Adding {
-                chosen,
-                ..Adding::default()
-            };
-            return self.open_form(Asks::Add(Box::new(adding)), cx);
+        match linked.account.is_some() {
+            true => self.open_account(linked, cx),
+            false => self.open_provider(linked, cx),
+        }
+    }
+
+    /// The form says itself why it can add nothing where no node offers a provider.
+    fn open_provider(&mut self, linked: Linked, cx: &mut Context<Self>) {
+        let is_being_read = matches!(
+            &*self.served.model_nodes,
+            Loadable::Idle | Loadable::Loading(_)
+        );
+        if is_being_read {
+            self.linked = Some(linked);
+            return;
+        }
+        let providers = self.served.providers();
+        let mut offered = providers.iter().map(|offered| &offered.provider);
+        let is_unknown = !providers.is_empty() && !offered.any(|one| *one == linked.provider);
+        if is_unknown {
+            return self.leads_nowhere(&linked, cx);
+        }
+        let chosen = Chosen {
+            provider: linked.provider,
+            ..Chosen::default()
         };
-        let accounts_are_read = self.me.is_some() && self.served.held.ready().is_some();
-        if !accounts_are_read || self.served.model_nodes.ready().is_none() {
+        let adding = Adding {
+            chosen,
+            ..Adding::default()
+        };
+        self.open_form(Asks::Add(Box::new(adding)), cx);
+    }
+
+    fn open_account(&mut self, linked: Linked, cx: &mut Context<Self>) {
+        let is_read =
+            self.served.held.ready().is_some() && self.served.model_nodes.ready().is_some();
+        if !is_read {
             self.linked = Some(linked);
             return;
         }
         let mut held = self.served.accounts().iter();
-        let named = held
-            .find(|told| (&told.account.provider, &told.account.name) == (&linked.provider, name));
-        let account = named.filter(|told| self.puts_back(told));
-        if let Some(account) = account.map(|told| told.account.clone()) {
+        let named = held.find(|told| {
+            let account = &told.account;
+            (&account.provider, Some(&account.name)) == (&linked.provider, linked.account.as_ref())
+        });
+        let Some(told) = named else {
+            return self.leads_nowhere(&linked, cx);
+        };
+        if self.me.is_none() {
+            self.linked = Some(linked);
+            return;
+        }
+        let account = self.puts_back(told).then(|| told.account.clone());
+        if let Some(account) = account {
             self.sign_in_again(account, cx);
         }
+    }
+
+    fn leads_nowhere(&mut self, linked: &Linked, cx: &mut Context<Self>) {
+        let route = std::iter::once(&linked.provider).chain(&linked.account);
+        let route: Vec<&str> = route.map(String::as_str).collect();
+        self.nowhere = Some(route.join("/"));
+        cx.notify();
     }
 }

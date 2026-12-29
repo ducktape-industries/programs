@@ -348,6 +348,20 @@ fn a_drawing_says_the_words_on_its_frame_and_the_arrows_step_to_the_next_which_i
 }
 
 #[test]
+fn a_link_that_names_no_canvas_says_so_over_the_list_until_one_is_opened() {
+    for touch in [false, true] {
+        let (mut cx, _asked, routes) = shelved(two_pages);
+        cx.simulate_touch(touch);
+        routes.send(PLAN.to_owned());
+        cx.simulate_link_to_nothing("nowhere");
+        assert!(cx.find(&row(PLAN)).is_some(), "not the canvas open before");
+        cx.simulate_click(&row(PLAN));
+        cx.run_until_parked();
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
+}
+
+#[test]
 fn no_canvases_and_a_refused_list_each_say_so() {
     let (cx, _asked, _routes) = shelved(|_| Ok(listing(&[], None)));
     assert!(cx.find("canvas/none").is_some());

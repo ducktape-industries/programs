@@ -49,6 +49,7 @@ pub(crate) fn render(
         true => page_alone(view, look, cx),
         false => beside_the_list(view, look, cx),
     };
+    let nowhere = (!look.alone).then(|| led_nowhere(view, look, cx)).flatten();
     let pops = view.visits.pops(view.route.depth());
     let back = cx.listener(|view: &mut Promises, _: &BackEvent, _, cx| view.step_back(cx));
     div()
@@ -63,7 +64,14 @@ pub(crate) fn render(
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .when(look.alone & pops, |root| root.on_back(back))
+        .children(nowhere)
         .child(body)
+}
+
+fn led_nowhere(view: &Promises, look: Look, cx: &Context<Promises>) -> Option<Div> {
+    let (ladder, theme) = (look.ladder, look.theme);
+    view.visits
+        .led_nowhere(|view| &mut view.visits, ladder, theme, cx)
 }
 
 fn beside_the_list(view: &Promises, look: Look, cx: &mut Context<Promises>) -> AnyElement {
@@ -118,6 +126,7 @@ fn page_alone(view: &Promises, look: Look, cx: &mut Context<Promises>) -> AnyEle
         _ => None,
     };
     let page = design::page("promises-page", title, nav, look.ladder, look.theme);
+    let page = page.over_content(led_nowhere(view, look, cx));
     let page = match trailing {
         Some(control) => page.trailing(control),
         None => page,

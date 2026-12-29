@@ -1671,3 +1671,17 @@ fn whoever_only_reads_is_told_so_and_led_to_no_account() {
     assert!(cx.has_text("You can only read here."), "{:?}", cx.texts());
     assert!(cx.find("email-nobody-account").is_none());
 }
+
+#[test]
+fn a_link_that_names_nothing_of_email_says_so_until_the_reader_goes_on() {
+    for touch in [false, true] {
+        let mut desk = Desk::open();
+        desk.cx.simulate_touch(touch);
+        desk.cx.simulate_link_to_nothing("nowhere");
+        desk.clicks("email-add");
+        assert!(
+            desk.cx.find(design::OPENS_NOTHING).is_none(),
+            "touch {touch}"
+        );
+    }
+}

@@ -1092,8 +1092,16 @@ impl Render for Voice {
                 };
             }
         }
+        let nowhere = self.nowhere.as_deref().map(|route| {
+            let dismiss = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| {
+                view.nowhere = None;
+                cx.notify();
+            });
+            design::opens_nothing(route, ladder, &theme, dismiss)
+        });
         let screen: AnyElement = match touch {
             true => design::page("voice-page", title, Nav::Child, ladder, &theme)
+                .over_content(nowhere)
                 .when(self.nobody().is_none(), |page| {
                     page.caption(stage_words(call).0)
                 })
@@ -1122,6 +1130,7 @@ impl Render for Voice {
                     .flex()
                     .flex_col()
                     .child(header)
+                    .children(nowhere)
                     .child(body)
                     .into_any_element()
             }

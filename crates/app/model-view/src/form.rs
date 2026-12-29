@@ -107,6 +107,7 @@ impl Models {
     pub(crate) fn open_form(&mut self, asks: Asks, cx: &mut Context<Self>) {
         self.put_refusals_away();
         self.news = None;
+        self.nowhere = None;
         self.form = Some(cx.new(|_| Form {
             asks,
             ..Form::default()

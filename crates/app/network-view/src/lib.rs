@@ -10,7 +10,7 @@ use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Contract as Valset, Motion, Op};
 use view::host::{Ended, is_declined};
-use view::methods::{ChainHeads, Head, HostRoute, HostSession, NamedSubmit, Session, Submit};
+use view::methods::{ChainHeads, Head, HostSession, NamedSubmit, Session, Submit};
 use view::prelude::*;
 
 mod following;
@@ -118,6 +118,11 @@ pub struct Operations {
     answers: design::Answers,
 }
 
+fn is_a_route(route: &str) -> bool {
+    let vote = route.strip_prefix(VOTE_ROUTE);
+    vote.is_some_and(|vote| !vote.is_empty()) || matches!(route, NODES_ROUTE | SETTINGS_ROUTE)
+}
+
 impl View for Operations {
     const NAME: &'static str = crate::sentences::operations.english();
     const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
@@ -158,11 +163,12 @@ impl View for Operations {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.route_to(&route, cx),
-            Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
+        view::Visits::follow_links(
+            cx,
+            |view| &mut view.visits,
+            |route| is_a_route(route).then(|| route.to_owned()),
+            Self::route_to,
+        );
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -278,18 +284,13 @@ impl Operations {
         }
     }
 
-    fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
-        let address = match route {
-            NODES_ROUTE => {
-                self.offers_nodes = true;
-                SETTINGS_ROUTE
-            }
-            SETTINGS_ROUTE => SETTINGS_ROUTE,
-            vote if vote.starts_with(VOTE_ROUTE) => vote,
-            _ => return,
-        };
-        self.visits.routed();
-        self.go_to(address, cx);
+    fn route_to(&mut self, route: String, cx: &mut Context<Self>) {
+        let is_to_the_nodes = route == NODES_ROUTE;
+        self.offers_nodes |= is_to_the_nodes;
+        match is_to_the_nodes {
+            true => self.go_to(SETTINGS_ROUTE, cx),
+            false => self.go_to(&route, cx),
+        }
     }
 
     /// Shows what [`Self::address`] named.

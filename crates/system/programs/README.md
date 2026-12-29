@@ -351,7 +351,7 @@ What a program may send and who may use it is not changed by that; it is only ab
 
 - `duck://example-0a1b2c3d/@yourteam/tally` opens an app's own screen. Send it whenever you say that an app is there.
 - `duck://example-0a1b2c3d/programs/<page>` opens a page of the reader's own Settings: `account`, `agents`, `invites` and
-  `notifications` stand in identity's `## Links`, `policies` in ownership's. Any other word leaves Settings where it was.
+  `notifications` stand in identity's `## Links`, `policies` in ownership's. Any other word leaves Settings where it was and says so.
 - Explorer shows what happened on the network, and `views` lists it as `explorer` where it runs.
   `duck://example-0a1b2c3d/explorer/program/ducktape-industries/chat` is an app's page there, with its commit, holder
   and changes: send it to somebody who asks what an app is or who changed it. `tx/<height>/<position>` in place of

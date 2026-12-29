@@ -196,7 +196,7 @@ Every link below opens in the app. Put one in a message instead of a number or a
 - `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/blob/main/pages/hours.html`: a file on a branch, a tag or a commit; `tree` in place of `blob` opens a folder. A branch that is gone, as one is once it merged, says so and offers the same path on the default branch.
 - `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/blob/26607f522099476177a45a8058a93108fba5a84d/pages/hours.html/L12-L20`: lines of a file, marked. Name the full commit, not a branch: a message then shows the lines themselves, and they stay the ones you meant.
 
-A link it can't read opens the list of repositories.
+A link it can't read opens the list of repositories, which says that the link opens nothing.
 
 # Inside forge
 

@@ -59,6 +59,10 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         let (id, words) = ("email-refused", said.clone());
         design::goes_line(id, words, said, line, &look.ladder, &theme, dismiss)
     });
+    let said = match look.alone {
+        true => said,
+        false => said.or_else(|| led_nowhere(view, look, cx)),
+    };
     let body = body(view, look, cx);
     let sees_list = !look.alone || view.depth() == 0;
     let back = cx.listener(move |view: &mut Email, _: &BackEvent, window, cx| {
@@ -240,6 +244,12 @@ fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .into_any_element()
 }
 
+fn led_nowhere(view: &Email, look: &Look, cx: &Context<Email>) -> Option<Div> {
+    let (ladder, theme) = (&look.ladder, &look.theme);
+    view.visits
+        .led_nowhere(|view| &mut view.visits, ladder, theme, cx)
+}
+
 /// The page a phone or a narrow pane shows, under its title; a wide pane draws its own heads.
 fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyElement {
     if !look.alone {
@@ -287,6 +297,7 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
     });
     let page = page.when(drops, |page| page.drops(said, false, opens));
     let page = controls.into_iter().fold(page, design::Page::trailing);
+    let page = page.over_content(led_nowhere(view, look, cx));
     page.child(
         div()
             .id("email-page-body")

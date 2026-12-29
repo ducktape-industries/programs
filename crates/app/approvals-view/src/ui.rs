@@ -34,11 +34,13 @@ pub(crate) fn screen(
     cx: &mut Context<Requests>,
 ) -> AnyElement {
     let docked = cx.measure(|size| design::docks(size.width.into(), LIST, PANE_KEEPS));
+    let nowhere = (view.visits).led_nowhere(|view| &mut view.visits, ladder, theme, cx);
     if !docked {
-        return match view.screen {
-            Screen::Lists => lists::page(view, false, ladder, theme, cx).into_any_element(),
-            _ => pane(view, false, ladder, theme, cx).into_any_element(),
+        let page = match view.screen {
+            Screen::Lists => lists::page(view, false, ladder, theme, cx),
+            _ => pane(view, false, ladder, theme, cx),
         };
+        return page.over_content(nowhere).into_any_element();
     }
     let list = div()
         .id("approval-list")
@@ -57,7 +59,7 @@ pub(crate) fn screen(
         .h_full()
         .flex()
         .flex_col()
-        .child(pane(view, true, ladder, theme, cx));
+        .child(pane(view, true, ladder, theme, cx).over_content(nowhere));
     div()
         .flex_1()
         .min_h_0()

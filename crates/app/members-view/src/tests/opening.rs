@@ -210,3 +210,15 @@ fn the_accounts_listed_stand_while_a_search_is_read() {
         assert_eq!(cx.heard(), ["1 account matches"], "touch {touch}");
     }
 }
+
+#[test]
+fn a_link_that_names_no_account_says_so_over_the_list_until_one_is_chosen() {
+    for touch in TREES {
+        let mut cx = opened(touch);
+        goes(&mut cx, "9");
+        cx.simulate_link_to_nothing("nowhere");
+        cx.simulate_click("members-row-9");
+        cx.run_until_parked();
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
+}

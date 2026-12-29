@@ -131,10 +131,7 @@ fn a_link_that_names_nothing_is_a_page_back_leaves() {
     let mut cx = opened("nowhere/at/all");
     assert!(cx.find("explorer-unlinked").is_some(), "{:?}", cx.texts());
     shows(&cx, "Nothing to show");
-    shows(
-        &cx,
-        "This link names nothing the Explorer shows: nowhere/at/all",
-    );
+    shows(&cx, "This link opens nothing here: nowhere/at/all");
     back(&mut cx);
     assert!(cx.find("explorer-unlinked").is_none() && cx.back_handler().is_none());
 }

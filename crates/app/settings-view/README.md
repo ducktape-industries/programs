@@ -1,7 +1,8 @@
 # settings-view
 
 What every view shares is in [Writing a view](../../sdk/view/README.md). Its routes are `account`,
-`notifications`, `agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`).
+`notifications`, `agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`);
+any other leaves the open section as it is and is said over it.
 Each is a row the view puts in the app's account menu (`state::MENUS`), so a section added here gets its
 row here too.
 

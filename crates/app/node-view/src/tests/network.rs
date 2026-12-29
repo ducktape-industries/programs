@@ -4,7 +4,7 @@ use super::*;
 
 fn unsupported(cx: &TestAppContext) {
     cx.host().refuse::<Tells<tells::Network>>(
-        methods::refusal::UNKNOWN_REQUEST,
+        view::methods::refusal::UNKNOWN_REQUEST,
         say!(this_node_doesnt_report_its),
     );
 }

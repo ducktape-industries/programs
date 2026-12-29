@@ -38,6 +38,9 @@ pub(crate) fn render(
     let outcome = outcome_here(view).then(|| motions::outcome(view, cx, &theme, ladder));
     let said = [motions::sending(view, &theme), outcome.flatten()];
     let said = said.into_iter().flatten();
+    let nowhere = view
+        .visits
+        .led_nowhere(|view| &mut view.visits, ladder, &theme, cx);
     let page = match (one_page, pages.top().clone()) {
         (true, Screen::Picked(pick) | Screen::Asked(pick)) => {
             let row = list::row_key(view, &pick);
@@ -83,10 +86,12 @@ pub(crate) fn render(
                 .into_any_element()
         }
         (true, Screen::Nodes) => root(view, ladder, &theme)
+            .over_content(nowhere)
             .children(said)
             .child(list::render(ladder, &theme, cx))
             .into_any_element(),
         (false, _) => root(view, ladder, &theme)
+            .over_content(nowhere)
             .children(said)
             .child(desktop(view, ladder, &theme, cx))
             .into_any_element(),

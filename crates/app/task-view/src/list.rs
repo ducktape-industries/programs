@@ -22,7 +22,7 @@ use crate::waits::{self, Yours};
 use crate::{PAGE, Row, Word, words};
 
 /// What the view around the list tells it: whose network and account it reads as, or that no account
-/// does, how the panes stand and the task opened beside it.
+/// does, how the panes stand, the task opened beside it and the link that led to no task.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Around {
     pub(crate) chain: Option<String>,
@@ -30,6 +30,7 @@ pub(crate) struct Around {
     pub(crate) has_no_reader: bool,
     pub(crate) panes: Panes,
     pub(crate) opened: Option<u32>,
+    pub(crate) nowhere: Option<String>,
 }
 
 /// The row of this task pressed: it opens beside the list.
@@ -41,6 +42,11 @@ impl EventEmitter<Picked> for List {}
 pub(crate) struct Began;
 
 impl EventEmitter<Began> for List {}
+
+/// What is said of a link that led to no task, put away.
+pub(crate) struct PutAway;
+
+impl EventEmitter<PutAway> for List {}
 
 /// What a row says that neither a block's time nor who is at its task moves: a row that would say the
 /// same is kept.

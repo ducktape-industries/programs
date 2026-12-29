@@ -56,7 +56,7 @@ use view::accounts::{Accounts, Found};
 use view::design::{Moves, Said as Tells};
 use view::faces::Faces;
 use view::methods::{
-    AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, Session, WatchCreateAsks,
+    AnswerItem, ChainHeads, Head as Tip, HostSession, ItemIs, Session, WatchCreateAsks,
     WatchItemAsks, refusal,
 };
 use view::prelude::*;
@@ -64,7 +64,7 @@ use view::{Cards, VisitNumber, Visits, Whose};
 use working_view::AtWork;
 
 use crate::hands::Hands;
-use crate::list::{Around, Began, List, Picked};
+use crate::list::{Around, Began, List, Picked, PutAway};
 use crate::making::Making;
 pub use crate::notifier::TaskTitles;
 use crate::opened::OpenTask;
@@ -252,14 +252,12 @@ impl View for Tasks {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.people = Found::who_answer();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                view.routed(&route, cx);
-            }
-            Err(refused) => cx.log_refused("the route", &refused),
-        })
-        .detach();
+        Visits::follow_links(
+            cx,
+            |view| &mut view.visits,
+            |route| words::landing_of(route).map(Some),
+            Self::routed,
+        );
         self.visits = Visits::follow(
             cx,
             self.where_it_stands(),
@@ -321,6 +319,10 @@ impl View for Tasks {
             view.begin_task(None, cx);
         })
         .detach();
+        cx.subscribe(&*list, |view: &mut Tasks, _, _: &PutAway, cx| {
+            view.visits.puts_nowhere_away(cx);
+        })
+        .detach();
         self.at_work = Some(at_work);
         self.hands = Some(hands);
         self.show(cx);
@@ -380,8 +382,7 @@ impl Tasks {
         self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
     }
 
-    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
-        let landing = words::landing_of(route);
+    fn routed(&mut self, landing: Option<(u32, Option<u64>)>, cx: &mut Context<Self>) {
         let seq = landing.and_then(|(_, seq)| seq);
         self.go(landing.map(|(task, _)| task), seq, cx);
         if let Some(seq) = seq {
@@ -522,6 +523,7 @@ impl Tasks {
             has_no_reader: self.has_no_reader(),
             panes: Panes::of(self),
             opened: self.shown(),
+            nowhere: self.visits.nowhere().map(str::to_owned),
         };
         let faces = self.accounts.faces();
         self.list()

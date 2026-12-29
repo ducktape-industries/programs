@@ -1,6 +1,7 @@
 //! A link that names an app, which opens that app's pane.
 use view::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Navigation};
 
+use super::releases::{on_release, two_came};
 use super::*;
 use crate::Place;
 
@@ -33,6 +34,104 @@ fn on_a_phone_a_link_to_an_app_the_network_no_longer_has_stands_at_the_list() {
         has_none(&cx, &["apps-detail", "apps-app-page"]);
         press(&mut cx, "app-identity");
         assert!(cx.find("apps-detail").is_some(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_link_to_an_app_the_network_does_not_have_says_so_until_the_reader_goes_on() {
+    for touch in [false, true] {
+        let mut cx = network(Network {
+            touch,
+            ..Network::default()
+        });
+        cx.simulate_link_to_nothing("example/gone");
+        press(&mut cx, "app-identity");
+        has_none(&cx, &[design::OPENS_NOTHING]);
+    }
+}
+
+#[test]
+fn a_link_is_said_to_open_nothing_only_once_the_apps_are_read() {
+    let (mut cx, chain) = on_chain(Network {
+        otherwise: |cx| cx.host().never::<Asked<Programs>>(),
+        ..Network::default()
+    });
+    let routes = cx.host().stream::<HostRoute>();
+    routes.send("example/gone".into());
+    cx.run_until_parked();
+    has_none(&cx, &[design::OPENS_NOTHING]);
+    programs_answer(&cx, chain);
+    cx.host().answer_held::<Asked<Programs>>();
+    cx.run_until_parked();
+    let is_said = cx.find(design::OPENS_NOTHING).is_some();
+    assert!(is_said, "{:?}", cx.texts());
+}
+
+#[test]
+fn a_list_kept_from_before_does_not_say_that_a_link_opens_nothing() {
+    let mut cx = network(Network::default());
+    let left = cx.snapshot().unwrap();
+    cx.host().never::<Tells<tells::Catalog>>();
+    cx.restore::<Software>(&left).unwrap();
+    cx.host().stream::<HostRoute>().send("example/gone".into());
+    cx.run_until_parked();
+    assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
+    has_none(&cx, &[design::OPENS_NOTHING]);
+    catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+    cx.host().answer_held::<Tells<tells::Catalog>>();
+    cx.run_until_parked();
+    let is_said = cx.find(design::OPENS_NOTHING).is_some();
+    assert!(is_said, "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_is_not_said_to_open_nothing_while_a_part_of_the_list_could_not_be_read() {
+    type Refuses = fn(&TestAppContext);
+    let parts: [(&str, Refuses); 3] = [
+        ("apps-offered-refused", |cx| {
+            cx.host()
+                .refuse::<Tells<tells::Catalog>>("internal", "the node is busy");
+        }),
+        ("apps-sent-refused", |cx| {
+            cx.host()
+                .refuse::<Asked<Release>>("internal", "release is behind");
+        }),
+        ("apps-planned-refused", |cx| {
+            cx.host()
+                .refuse::<Asked<Valset>>("internal", "valset is behind");
+        }),
+    ];
+    for (refused, otherwise) in parts {
+        let mut cx = network(Network {
+            otherwise,
+            ..on_release(two_came())
+        });
+        cx.host().stream::<HostRoute>().send("example/gone".into());
+        cx.run_until_parked();
+        assert!(cx.find(refused).is_some(), "{refused}: {:?}", cx.texts());
+        has_none(&cx, &[design::OPENS_NOTHING]);
+    }
+}
+
+#[test]
+fn a_link_opens_an_app_to_add_as_soon_as_what_the_node_offers_could_be_read() {
+    for touch in [false, true] {
+        let mut cx = network(Network {
+            touch,
+            otherwise: |cx| {
+                cx.host()
+                    .refuse::<Tells<tells::Catalog>>("internal", "the node is busy");
+            },
+            ..Network::default()
+        });
+        cx.host()
+            .stream::<HostRoute>()
+            .send("ducktape-industries/chat".into());
+        cx.run_until_parked();
+        has_none(&cx, &[design::OPENS_NOTHING, "apps-add"]);
+        catalog(&cx, NEEDS_NEWER, NEEDS_NEWER, Vec::new());
+        press(&mut cx, "apps-offered-retry");
+        assert!(cx.find("apps-add").is_some(), "{:?}", cx.texts());
     }
 }
 

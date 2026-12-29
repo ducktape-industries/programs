@@ -227,3 +227,20 @@ fn a_page_opened_from_its_own_link_again_is_no_visit() {
     assert!(named.iter().all(|step| *step == visit(1, 1)), "{named:?}");
     assert_eq!(stands_at(&pages), (9, 4.));
 }
+
+#[test]
+fn a_link_that_names_no_page_leaves_the_one_open_and_says_so_until_another_opens() {
+    let (mut cx, pages) = reading_page_one();
+    cx.simulate_link_to_nothing("nowhere");
+    assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+    press_a_link_to(&mut cx, &pages, &["2", "30"]);
+    assert!(cx.find(design::OPENS_NOTHING).is_none());
+}
+
+#[test]
+fn under_a_finger_a_link_that_names_no_page_says_so_over_the_one_open() {
+    let (mut cx, _) = reading_page_one();
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    cx.simulate_link_to_nothing("nowhere");
+}

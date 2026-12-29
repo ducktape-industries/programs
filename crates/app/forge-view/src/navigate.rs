@@ -180,7 +180,11 @@ impl Forge {
             return self.open_commit(Some(commit), cx);
         }
         let Some((name, rest)) = forge_contract::repo_in(&segments) else {
-            return self.open_repos(cx);
+            self.open_repos(cx);
+            if !route.is_empty() {
+                self.on_page.lost_link = design::nothing_opened(route);
+            }
+            return;
         };
         match rest {
             [] => self.open_repo(name, cx),

@@ -118,14 +118,12 @@ impl View for Canvas {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.look = *cx.global::<Theme>();
         cx.observe_global::<Theme>(Self::look).detach();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                view.routed(&route, cx)
-            }
-            Err(refusal) => cx.log_refused("the canvases opened here", &refusal),
-        })
-        .detach();
+        view::Visits::follow_links(
+            cx,
+            |view| &mut view.visits,
+            |route| canvas_at(route).map(Some),
+            Self::go_to,
+        );
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -255,6 +253,12 @@ pub fn file_and_frame(route: &str) -> (&str, Option<String>) {
     }
 }
 
+/// The room of the canvas a route names, and the frame of it.
+fn canvas_at(route: &str) -> Option<(String, Option<String>)> {
+    let (path, frame) = file_and_frame(route.trim());
+    Some((room_at(path)?, frame))
+}
+
 fn room_named(tail: &str) -> Option<String> {
     let room = tail.split(['?', '#']).next()?.trim_end_matches('/');
     unhex(room).map(|_| room.to_owned())
@@ -313,25 +317,22 @@ fn canvas_id(path: &str) -> ElementId {
 }
 
 impl Canvas {
-    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
-        let (path, frame) = file_and_frame(route.trim());
-        match room_at(path) {
-            Some(room) => {
-                let elsewhere = room != self.room || !self.viewing;
-                if elsewhere {
-                    self.forget_pieces(cx);
-                }
-                self.room = room;
-                if let Some(shelf) = &mut self.shelf {
-                    shelf.rest();
-                }
-                self.frame = frame;
-                self.viewing = true;
-                self.focus(cx);
-                cx.notify();
-            }
-            None => cx.host().log(format!("{route} is no canvas file")),
+    fn go_to(&mut self, canvas: Option<(String, Option<String>)>, cx: &mut Context<Self>) {
+        let Some((room, frame)) = canvas else {
+            return self.shelve(cx);
+        };
+        let elsewhere = room != self.room || !self.viewing;
+        if elsewhere {
+            self.forget_pieces(cx);
         }
+        self.room = room;
+        if let Some(shelf) = &mut self.shelf {
+            shelf.rest();
+        }
+        self.frame = frame;
+        self.viewing = true;
+        self.focus(cx);
+        cx.notify();
         self.name_place(cx);
     }
 
@@ -361,10 +362,7 @@ impl Canvas {
 
     fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
         self.visits.returned();
-        match std::str::from_utf8(place) {
-            Ok(route) if !route.is_empty() => self.routed(route, cx),
-            _ => self.shelve(cx),
-        }
+        self.go_to(std::str::from_utf8(place).ok().and_then(canvas_at), cx);
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {
@@ -458,9 +456,13 @@ impl Canvas {
             .min_h_0()
             .overflow_y_scroll()
             .child(body);
+        let nowhere = self
+            .visits
+            .led_nowhere(|view| &mut view.visits, &ladder, &theme, cx);
         if ladder.touch {
             let nav = design::Nav::Child;
             return design::page("canvas/page", say!(canvases), nav, &ladder, &theme)
+                .over_content(nowhere)
                 .child(rows)
                 .into_any_element();
         }
@@ -477,6 +479,7 @@ impl Canvas {
             .flex()
             .flex_col()
             .child(head)
+            .children(nowhere)
             .child(rows)
             .into_any_element()
     }

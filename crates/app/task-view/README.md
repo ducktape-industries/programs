@@ -1,6 +1,6 @@
 # task-view
 
-The Tasks screen: a list of the network's tasks and, beside it or in its place, the one that is open. What a task is, and who may change what of it, is the task program's (`crates/app/task/README.md`); this says how its view shows it. `route` names a task as task's own links do: `<n>`, or `<n>/<seq>` for a message of its conversation (`words::landing_of`). A route naming no task opens the list.
+The Tasks screen: a list of the network's tasks and, beside it or in its place, the one that is open. What a task is, and who may change what of it, is the task program's (`crates/app/task/README.md`); this says how its view shows it. `route` names a task as task's own links do: `<n>`, or `<n>/<seq>` for a message of its conversation (`words::landing_of`). A route that names no task opens the list and is said over it, and what is typed of a new task stays.
 
 ## Its notifier
 

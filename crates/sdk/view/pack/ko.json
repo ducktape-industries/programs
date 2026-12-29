@@ -211,6 +211,10 @@
     "less than a minute ago",
     "방금 전"
   ],
+  "link_opens_nothing_here": [
+    "This link opens nothing here: {route}",
+    "이 화면에서 열 수 없는 링크입니다: {route}"
+  ],
   "march_day": [
     "{day} Mar",
     "3월 {day}일"

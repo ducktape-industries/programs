@@ -28,6 +28,7 @@ impl Conversation {
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
                 let opens_the_pane = !chat.knows_its_place;
+                chat.nowhere = None;
                 chat.learns_its_place(cx);
                 if let Some(picked) = crate::reports::routed(&route) {
                     chat.open_reports(picked, cx);
@@ -39,6 +40,9 @@ impl Conversation {
                         return;
                     }
                     chat.routed_to(place, seq, thread, cx);
+                } else if !route.is_empty() {
+                    chat.nowhere = Some(route);
+                    cx.notify();
                 }
             }
             Err(refusal) => cx.log_refused("the route", &refusal),

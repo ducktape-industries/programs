@@ -341,7 +341,8 @@ It goes there once every name on the page is read, of who said each line and of 
 (`Forge::is_what_was_said_named`): a line that comes in above the message, or a link that takes two lines
 once it is named, would push the message out of view, and nobody would go after it. A
 message the change does not have is said on a line over the page that stays until the reader goes on
-(`OnPage::lost_link`), as is a file that a link names and the ref does not hold, in a window. Following the
+(`OnPage::lost_link`), as is a file that a link names and the ref does not hold, in a window, and, over the
+repositories, a route that names no repository at all. Following the
 link again goes there again; Back to the change does not.
 
 In a link's card (`view::Given::inline`) the card's own lines say which change it is and how it stands,

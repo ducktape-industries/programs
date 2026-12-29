@@ -29,9 +29,7 @@ use view::accounts::{Accounts, Names, Principal};
 use view::design::wanted::Wanted;
 use view::design::{Said, Stand};
 use view::labels::{Labels, Standings};
-use view::methods::{
-    AnswerItem, Framing, HostRoute, ItemIs, KeyState, WatchItemAsks, WatchKey, refusal,
-};
+use view::methods::{AnswerItem, Framing, ItemIs, KeyState, WatchItemAsks, WatchKey, refusal};
 use view::nobody::Nobody;
 use view::prelude::*;
 use view::{CardOpens, Given, Linked};
@@ -186,17 +184,8 @@ impl View for Requests {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                view.visits.routed();
-                let screen = words::route_of(&route).map_or(Screen::Lists, Screen::Linked);
-                view.go(screen, cx);
-                view.arrives = screen != Screen::Lists;
-                view.arrive_in_its_tab(cx)
-            }
-            Err(refused) => cx.log_refused("the route", &refused),
-        })
-        .detach();
+        let linked = |route: &str| words::route_of(route).map(Screen::Linked);
+        view::Visits::follow_links(cx, |view| &mut view.visits, linked, Self::arrive);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -358,6 +347,12 @@ impl Requests {
             (false, true) => Tab::Waiting,
             (false, false) => self.tab,
         })
+    }
+
+    fn arrive(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.go(screen, cx);
+        self.arrives = screen != Screen::Lists;
+        self.arrive_in_its_tab(cx);
     }
 
     fn arrive_in_its_tab(&mut self, cx: &mut Context<Self>) {

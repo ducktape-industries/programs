@@ -863,10 +863,6 @@
     "This isn't JSON: {why}.",
     "JSON이 아닙니다: {why}."
   ],
-  "this_link_names_nothing_explorer": [
-    "This link names nothing the Explorer shows: {route}",
-    "탐색기가 보여 줄 수 없는 링크입니다: {route}"
-  ],
   "this_node_doesnt_hold_program": [
     "This node doesn't hold {program}'s code, so the op can't be read as JSON; send it as hex or base64.",
     "이 노드에는 {program} 코드가 없어 작업을 JSON으로 읽을 수 없습니다. 16진수나 base64로 보내세요."

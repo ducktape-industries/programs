@@ -352,7 +352,7 @@ pub(crate) fn note(note: &Note) -> String {
                 None => say!(no_block_or_transaction_has).into(),
             }
         }
-        Note::Unlinked(route) => say!(this_link_names_nothing_explorer, route),
+        Note::Unlinked(route) => design::nothing_opened(route),
         Note::Sent(words) | Note::Refused(words) => words.clone(),
     }
 }

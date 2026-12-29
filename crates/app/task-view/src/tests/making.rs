@@ -91,6 +91,38 @@ fn made(cx: &TestAppContext) -> Vec<CreateAnswer> {
 }
 
 #[test]
+fn a_link_that_names_no_task_says_so_over_the_list_until_the_reader_goes_on() {
+    for width in [1600., 390.] {
+        for goes_on in ["task-1111", "tasks-new"] {
+            let mut cx = seated(false);
+            cx.simulate_resize(width, 900.);
+            route(&mut cx, "1188");
+            cx.simulate_link_to_nothing("nowhere");
+            assert!(!shows_task(&cx), "not the task open before");
+            press(&mut cx, goes_on);
+            let is_said = cx.find(design::OPENS_NOTHING).is_some();
+            assert!(!is_said, "{width} {goes_on}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_link_that_names_no_task_leaves_what_is_typed_of_a_new_one() {
+    for width in [1600., 390.] {
+        let mut cx = seated(false);
+        cx.simulate_resize(width, 900.);
+        takes_as(&cx, 1111);
+        press(&mut cx, "tasks-new");
+        type_in(&mut cx, "task-new-title", "Book the ferry");
+        cx.simulate_link_to_nothing("nowhere");
+        press(&mut cx, "task-new-create");
+        let sent = cx.host().requests::<Sends>();
+        let is_whole = |op: &Op| matches!(op, Op::Open { title, .. } if title == "Book the ferry");
+        assert!(sent.iter().any(is_whole), "{width}: {sent:?}");
+    }
+}
+
+#[test]
 fn a_person_writes_a_task_down_for_an_agent_found_by_name_and_it_opens() {
     for empty in [false, true] {
         let mut cx = seated(empty);

@@ -1,6 +1,7 @@
 //! Every view that follows the chain's heads hears one in its own tests, where the test host refuses
 //! a draw that shows nothing new (`crates/sdk/view/README.md`, "When a view renders"), and every view
-//! that draws faces or shares settings declares what those are read and asked again with.
+//! that draws faces or shares settings declares what those are read and asked again with, and every
+//! view that opens links says in its tests what one that opens nothing there shows.
 use std::path::Path;
 
 fn source(folder: &Path, text: &mut String) {
@@ -49,6 +50,39 @@ fn every_view_following_the_chains_heads_hears_one_in_its_tests() {
         }
     }
     assert!(following > 0, "the views moved: this test reads none");
+}
+
+/// The views whose links need no such line, each for its own reason.
+const SAID_WITHOUT_THE_LINE: [&str; 4] = [
+    // A room that is not there has a page of its own, which says that nothing is at the link.
+    "chat-view",
+    // The path a link names is shown as one where nothing is any more.
+    "files-view",
+    // One list and nothing in it a link could name: a link leads to its top.
+    "notices-view",
+    // Drawn beside every page: no link opens it.
+    "sidebar-view",
+];
+
+#[test]
+fn every_view_that_opens_links_says_in_its_tests_what_one_that_opens_nothing_shows() {
+    let mut opening = 0;
+    for (view, text) in views() {
+        let follows = ["HostRoute>((),", "Visits::follow_links("];
+        let opens_links = follows.iter().any(|follow| text.contains(follow));
+        let mut without = SAID_WITHOUT_THE_LINE.iter();
+        let is_said_without = without.any(|name| view.ends_with(&format!("/{name}")));
+        if opens_links && !is_said_without {
+            opening += 1;
+            let says = ["simulate_link_to_nothing(", "This link opens nothing here"];
+            assert!(
+                says.iter().any(|said| text.contains(said)),
+                "{view} opens links, and no test of it opens one that names nothing it shows \
+                 (crates/sdk/view/README.md, \"The window's history\")"
+            );
+        }
+    }
+    assert!(opening > 0, "the views moved: this test reads none");
 }
 
 #[test]

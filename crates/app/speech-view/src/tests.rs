@@ -445,6 +445,7 @@ fn a_route_names_the_room_and_the_ring_it_answers() {
         route_parts("dm-17-18/back-1"),
         (Some(ROOM.into()), Some("back-1".into()))
     );
+    assert_eq!(route_parts("general"), (None, None));
     assert_eq!(other_of(ROOM, ME), Some(AGENT));
     assert_eq!(other_of(ROOM, 21), None);
     assert_eq!(other_of("general", ME), None);
@@ -1231,6 +1232,20 @@ fn a_room_with_a_person_offers_no_talk() {
     assert!(!cx.has_text("Talk"), "{:?}", cx.texts());
     let note = "tech isn't an agent: Voice calls agents only.";
     assert!(cx.has_text(note), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_that_names_no_direct_room_says_so_over_the_one_open_until_another_opens() {
+    for touch in [false, true] {
+        let mut cx = rigged();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.simulate_link_to_nothing("general");
+        assert!(cx.find("talk").is_some(), "{:?}", cx.texts());
+        cx.host().stream::<HostRoute>().send("dm-18-21".into());
+        cx.run_until_parked();
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
 }
 
 #[test]

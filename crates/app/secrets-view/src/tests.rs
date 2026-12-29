@@ -293,15 +293,26 @@ fn answered(query: Query, net: &Network) -> Result<Reply, Error> {
 }
 
 #[test]
-fn a_link_opens_its_secret_and_what_an_earlier_version_linked_opens_the_list() {
-    assert_eq!(route_of(""), Route::List);
-    assert_eq!(route_of("ask/7"), Route::List);
-    assert_eq!(route_of("secret/x/github"), Route::List);
+fn a_link_that_names_no_secret_says_so_until_one_is_opened() {
+    for touch in [false, true] {
+        let mut screen = Screen::at_the_list();
+        screen.cx.simulate_touch(touch);
+        screen.cx.simulate_link_to_nothing("ask/7");
+        screen.presses("secret-github");
+        assert!(!screen.draws(design::OPENS_NOTHING), "touch {touch}");
+    }
+}
+
+#[test]
+fn a_link_opens_its_secret_and_what_an_earlier_version_linked_opens_nothing() {
+    assert_eq!(route_of(""), Some(Route::List));
+    assert_eq!(route_of("ask/7"), None);
+    assert_eq!(route_of("secret/x/github"), None);
     let slashed = Route::Secret {
         owner: 15,
         name: "ci/deploy key".into(),
     };
-    assert_eq!(route_of(&slashed.path()), slashed);
+    assert_eq!(route_of(&slashed.path()), Some(slashed));
 }
 
 #[test]

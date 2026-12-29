@@ -207,6 +207,9 @@ impl Quickchats {
                 .border_color(theme.border)
                 .child(asks)
         });
+        let nowhere = self
+            .visits
+            .led_nowhere(|view| &mut view.visits, ladder, theme, cx);
         let body = div()
             .flex_1()
             .min_h_0()
@@ -214,6 +217,7 @@ impl Quickchats {
             .flex()
             .flex_col()
             .child(clear_of_the_bar(head, ladder))
+            .children(nowhere)
             .child(self.entries(ladder, theme, cx))
             .children(asks);
         match ladder.touch {

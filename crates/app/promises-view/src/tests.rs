@@ -293,10 +293,10 @@ fn a_route_names_the_page_it_opens() {
         Route::Change(7),
         Route::Talk(7),
     ] {
-        assert_eq!(route_of(&route.path()), route);
+        assert_eq!(route_of(&route.path()), Some(route));
     }
-    assert_eq!(route_of("7/break/2"), Route::Promise(7));
-    assert_eq!(route_of("07"), Route::List);
+    assert_eq!(route_of("7/break/2"), Some(Route::Promise(7)));
+    assert_eq!(route_of("07"), None);
 }
 
 #[test]
@@ -316,6 +316,18 @@ fn the_list_says_how_each_stands_and_who_is_on_a_broken_one() {
     says(&cx, "Broken since 9:00 AM, ada is on it");
     says(&cx, say!(kept));
     says(&cx, say!(nothing_counted_yet));
+}
+
+#[test]
+fn a_link_that_names_no_promise_says_so_until_one_is_opened() {
+    for touch in [false, true] {
+        let promises = vec![agreed(6, "The shelves are full every morning")];
+        let (mut cx, _) = seated(Some(ME), a_world(promises));
+        cx.simulate_touch(touch);
+        cx.simulate_link_to_nothing("nowhere");
+        press(&mut cx, "6");
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
 }
 
 #[test]

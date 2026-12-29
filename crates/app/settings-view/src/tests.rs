@@ -354,19 +354,31 @@ fn the_tabs_stand_as_they_will_before_the_account_is_read() {
 }
 
 #[test]
-fn a_route_opens_the_section_it_names_and_any_other_changes_nothing() {
+fn a_route_opens_the_section_it_names_and_any_other_is_said_over_the_one_that_is_open() {
     let mut cx = fixture("ready", false);
     let routes = cx.host().stream::<view::methods::HostRoute>();
     routes.send("agents".into());
     cx.run_until_parked();
     assert!(cx.find("settings/agents/12/suspend").is_some());
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
-    routes.send("elsewhere".into());
-    cx.run_until_parked();
+    cx.simulate_link_to_nothing("elsewhere");
     assert!(cx.find("settings/agents/12/suspend").is_some());
     routes.send("invites".into());
     cx.run_until_parked();
     assert!(cx.find("settings/computer/add").is_some());
+    let is_said = |cx: &TestAppContext| cx.find(view::design::OPENS_NOTHING).is_some();
+    assert!(!is_said(&cx));
+    cx.simulate_link_to_nothing("elsewhere");
+    cx.simulate_click("settings/nav/agents");
+    cx.run_until_parked();
+    assert!(!is_said(&cx));
+    cx.simulate_link_to_nothing("elsewhere");
+    routes.send(String::new());
+    cx.run_until_parked();
+    assert!(!is_said(&cx), "settings' own link");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    cx.simulate_link_to_nothing("elsewhere");
 }
 
 #[test]

@@ -56,7 +56,7 @@ long as the version before can still read what the app has kept since, and says 
 
 - `duck://example-0a1b2c3d/@ducktape-industries/updates` opens Software at its list. Send it to somebody who asks what is new.
 - `duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/chat` opens it at one app, by the name it runs or is offered
-  under. Send it with whatever you ask to be pressed there. One that names an app that is neither running nor offered opens the list.
+  under. Send it with whatever you ask to be pressed there. One that names an app that is neither running nor offered opens the list and says so.
   The core, the halo and the web app have no link of their own: name the row.
 
 # Inside updates

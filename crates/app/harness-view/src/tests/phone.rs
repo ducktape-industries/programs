@@ -673,7 +673,7 @@ fn a_link_that_leads_nowhere_says_so_and_back_with_no_visit_before_leads_to_the_
 
 #[test]
 fn a_link_no_page_answers_says_so_until_the_reader_goes_on() {
-    let unknown = "This link names nothing Agents shows: thread/10320";
+    let unknown = "This link opens nothing here: thread/10320";
     for touch in [false, true] {
         let (mut cx, _) = seated(Net::default(), EDDY);
         cx.simulate_touch(touch);
@@ -703,7 +703,7 @@ fn a_link_no_page_answers_has_a_page_of_its_own_where_it_opened_the_view() {
         ..Net::default()
     };
     let (mut cx, _) = opened_unread(held, "thread/10320");
-    let unknown = "This link names nothing Agents shows: thread/10320";
+    let unknown = "This link opens nothing here: thread/10320";
     assert_eq!(drawn(&cx), ("agents-link-page", None));
     assert!(cx.has_text(unknown), "{:?}", cx.texts());
     assert!(cx.find("agents-notice").is_none(), "it is said once");

@@ -1,6 +1,6 @@
 # pages-view
 
-The Pages screen: the list of pages, the page that is open, and its sides, Discussion and History. What a page is, and who may change what of it, is the pages program's (`crates/app/pages/README.md`); this says how its view shows it and what it keeps meanwhile. A route names a page, or a place on it, as pages' own links do (`edit::target_of`), and a link of conversations' to a comment as conversations marks it (`page::target_of_route`). A route that names no page leaves what is open as it is, which is the list where nothing was.
+The Pages screen: the list of pages, the page that is open, and its sides, Discussion and History. What a page is, and who may change what of it, is the pages program's (`crates/app/pages/README.md`); this says how its view shows it and what it keeps meanwhile. A route names a page, or a place on it, as pages' own links do (`edit::target_of`), and a link of conversations' to a comment as conversations marks it (`page::target_of_route`). A route that names no page leaves what is open as it is, which is the list where nothing was, and is said over it.
 
 ## In the reader's language
 

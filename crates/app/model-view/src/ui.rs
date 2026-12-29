@@ -993,6 +993,13 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         let (id, words) = ("accounts-problem", problem.clone());
         design::goes_line(id, words, problem, line, ladder, &theme, dismiss)
     });
+    let nowhere = view.nowhere.as_deref().map(|route| {
+        let dismiss = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
+            view.nowhere = None;
+            cx.notify();
+        });
+        design::opens_nothing(route, ladder, &theme, dismiss)
+    });
     let about = caption(say!(model_accounts_agents_run_on), &theme, ladder);
     let list = list(view, cx, &theme, ladder);
     let page = match ladder.touch {
@@ -1016,6 +1023,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .child(intro)
                 .child(list);
             design::page("models-page", say!(models), Nav::Child, ladder, &theme)
+                .over_content(nowhere)
                 .children(problem)
                 .child(scroller)
                 .into_any_element()
@@ -1048,7 +1056,10 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .child(head)
                 .child(list);
             let page = div().size_full().flex().flex_col();
-            page.children(problem).child(scroller).into_any_element()
+            page.children(nowhere)
+                .children(problem)
+                .child(scroller)
+                .into_any_element()
         }
     };
     let sheet = sheet(view, cx, &theme, ladder);

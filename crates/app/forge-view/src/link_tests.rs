@@ -623,6 +623,20 @@ fn a_route_names_the_place_it_opens_and_a_place_returned_to_opens_again() {
 }
 
 #[test]
+fn a_link_that_names_no_repository_says_so_over_the_list_until_the_reader_goes_on() {
+    for (mut cx, _view) in [desktop(), phone()] {
+        let said = "This link opens nothing here: .hidden";
+        follow(&mut cx, "project");
+        follow(&mut cx, ".hidden");
+        cx.simulate_seconds(15);
+        assert!(cx.has_text(said), "{:?}", cx.texts());
+        assert!(cx.lies_over_content("forge-notice"));
+        follow(&mut cx, "");
+        assert!(!cx.has_text(said), "the list itself");
+    }
+}
+
+#[test]
 fn back_from_a_link_shows_the_tab_the_commit_or_the_file_it_was_pressed_in() {
     for (mut cx, view) in [desktop(), phone()] {
         follow(&mut cx, "project");

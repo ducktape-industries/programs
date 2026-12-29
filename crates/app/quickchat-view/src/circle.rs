@@ -289,8 +289,12 @@ impl Quickchats {
             None => self.unopened_route = Some(route),
             Some(OverAll::Here { .. }) => self.route_to_the_circle(route, cx),
             Some(OverAll::Nowhere | OverAll::Elsewhere) => {
+                let quickchat = words::route_of(&route);
                 self.visits.routed();
-                self.open(words::route_of(&route), cx);
+                self.open(quickchat, cx);
+                if quickchat.is_none() {
+                    self.visits.leads_nowhere(&route, cx);
+                }
             }
         }
     }

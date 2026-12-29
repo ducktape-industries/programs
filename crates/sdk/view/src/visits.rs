@@ -1,10 +1,13 @@
 //! A view's part in its window's history, which the host keeps: the place it names as it settles, and
 //! whether Back on a page is the view's own pop to that page's parent or the window's, which it is
-//! only while the window holds a visit before this one (`host.before`).
+//! only while the window holds a visit before this one (`host.before`). A link the app opens here that
+//! names no place of the view is said until the reader goes on.
 use serde::{Deserialize, Serialize};
 
-use crate::methods::{HostBefore, HostNavigate, HostReturn, Method, Navigation};
-use crate::{Context, View};
+use crate::design::{self, Ladder};
+use crate::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Method, Navigation};
+use crate::prelude::Theme;
+use crate::{ClickEvent, Context, Div, View, Window};
 
 /// What a view keeps of its window's history: nothing of the visits themselves, which are the host's.
 #[derive(Default)]
@@ -16,6 +19,7 @@ pub struct Visits {
     named: Vec<u8>,
     arriving: Option<Arriving>,
     unsent: Vec<Navigation>,
+    nowhere: Option<String>,
 }
 
 enum Arriving {
@@ -82,11 +86,74 @@ impl Visits {
         }
     }
 
+    /// The links the app opens here: `place_of` reads the place a route names and `go` shows it. A
+    /// route that names none shows the first page, as the view's own link does, and is said there.
+    pub fn follow_links<V: View, P: Default>(
+        cx: &mut Context<V>,
+        of: fn(&mut V) -> &mut Visits,
+        place_of: impl Fn(&str) -> Option<P> + 'static,
+        go: impl Fn(&mut V, P, &mut Context<V>) + 'static,
+    ) {
+        cx.follow::<HostRoute>((), move |view, route, cx| match route {
+            Ok(route) => {
+                of(view).routed();
+                match place_of(&route) {
+                    Some(place) => go(view, place, cx),
+                    None => {
+                        go(view, P::default(), cx);
+                        of(view).leads_nowhere(&route, cx);
+                    }
+                }
+            }
+            Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
+    }
+
     pub fn routed(&mut self) {
+        self.nowhere = None;
         self.arriving = Some(Arriving::Routed);
     }
 
+    /// The link the app opened here names no place of the view, told after any move it made. A route
+    /// of nothing is the view's own link, and names the view.
+    pub fn leads_nowhere<V: 'static>(&mut self, route: &str, cx: &mut Context<V>) {
+        let is_the_views_own = route.trim_matches('/').is_empty();
+        self.nowhere = (!is_the_views_own).then(|| route.to_owned());
+        cx.notify();
+    }
+
+    /// Says over the page's content that a link led nowhere, until the reader goes on or puts it away.
+    pub fn led_nowhere<V: View>(
+        &self,
+        of: fn(&mut V) -> &mut Visits,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &Context<V>,
+    ) -> Option<Div> {
+        let dismiss = cx.listener(move |view: &mut V, _: &ClickEvent, _: &mut Window, cx| {
+            of(view).puts_nowhere_away(cx);
+        });
+        Some(design::opens_nothing(
+            self.nowhere()?,
+            ladder,
+            theme,
+            dismiss,
+        ))
+    }
+
+    /// The route that led nowhere, for a part of the view that is drawn by an entity of its own.
+    pub fn nowhere(&self) -> Option<&str> {
+        self.nowhere.as_deref()
+    }
+
+    pub fn puts_nowhere_away<V: 'static>(&mut self, cx: &mut Context<V>) {
+        self.nowhere = None;
+        cx.notify();
+    }
+
     pub fn returned(&mut self) {
+        self.nowhere = None;
         self.arriving = Some(Arriving::Returned);
     }
 
@@ -102,6 +169,10 @@ impl Visits {
         let moved = std::mem::replace(&mut self.named, place.clone()) != place;
         let left = std::mem::replace(&mut self.depth, depth);
         let landed_there = left > 0 && self.landed >= left;
+        let is_the_links_own = matches!(self.arriving, Some(Arriving::Routed | Arriving::Returned));
+        if moved && !is_the_links_own {
+            self.nowhere = None;
+        }
         let step = match self.arriving.take() {
             Some(Arriving::Routed) => {
                 self.landed = depth;
@@ -209,13 +280,8 @@ mod tests {
                     shelf.show(place, cx);
                 },
             );
-            cx.follow::<HostRoute>((), |shelf, route, cx| {
-                if let Ok(route) = route {
-                    shelf.visits.routed();
-                    shelf.show(route.into_bytes(), cx);
-                }
-            })
-            .detach();
+            let place_of = |route: &str| (!route.starts_with("gone")).then(|| place(route));
+            Visits::follow_links(cx, |shelf| &mut shelf.visits, place_of, Self::show);
         }
     }
 
@@ -260,13 +326,16 @@ mod tests {
     }
 
     impl Render for Shelf {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let back = self.visits.pops(self.open.len()).then(|| {
                 cx.listener(|shelf: &mut Shelf, _: &BackEvent, _window, cx| shelf.pop(cx))
             });
+            let (ladder, theme) = (window.ladder(), *cx.global::<Theme>());
+            let nowhere = (self.visits).led_nowhere(|shelf| &mut shelf.visits, &ladder, &theme, cx);
             div()
                 .id("shelf")
                 .when_some(back, |root, back| root.on_back(back))
+                .children(nowhere)
                 .child(self.open.join("/"))
         }
     }
@@ -346,6 +415,51 @@ mod tests {
             Navigation::Visit(place("a/b")),
         ];
         assert_eq!(steps(&restored), taken);
+    }
+
+    #[test]
+    fn a_link_to_nothing_shows_the_first_page_and_is_said_until_the_reader_goes_on() {
+        let (mut cx, view) = opened();
+        enter(&mut cx, &view, "a");
+        cx.simulate_link_to_nothing("gone/7");
+        view.read(|shelf| assert!(shelf.open.is_empty(), "not what stood there before"));
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Visit(Vec::new())));
+        cx.update(&view, |shelf, _, cx| shelf.settle(cx));
+        cx.run_until_parked();
+        assert!(says_nothing_opened(&cx), "nobody went anywhere");
+        enter(&mut cx, &view, "b");
+        assert!(!says_nothing_opened(&cx));
+    }
+
+    #[test]
+    fn what_is_said_of_a_link_to_nothing_ends_with_a_page_shown_beside_the_list_and_with_a_return()
+    {
+        let (mut cx, view) = opened();
+        cx.simulate_link_to_nothing("gone/7");
+        cx.update(&view, |shelf, _, cx| shelf.landing_led_to("a", cx));
+        cx.run_until_parked();
+        assert!(
+            !says_nothing_opened(&cx),
+            "a page that is no visit of its own"
+        );
+        cx.simulate_link_to_nothing("gone/7");
+        cx.host().stream::<HostReturn>().send(place("a"));
+        cx.run_until_parked();
+        assert!(!says_nothing_opened(&cx));
+    }
+
+    #[test]
+    fn a_link_that_opens_something_and_the_views_own_link_say_nothing() {
+        for next in ["a", "", "/"] {
+            let (mut cx, _view) = opened();
+            cx.simulate_link_to_nothing("gone/7");
+            route(&mut cx, next);
+            assert!(!says_nothing_opened(&cx), "{next:?}");
+        }
+    }
+
+    fn says_nothing_opened(cx: &TestAppContext) -> bool {
+        cx.find(design::OPENS_NOTHING).is_some()
     }
 
     #[test]

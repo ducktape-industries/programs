@@ -211,7 +211,18 @@ fn list_pane(
                 )
                 .child(chips(view, cx, ladder, theme)),
         )
+        .children(led_nowhere(view, ladder, theme, cx))
         .child(listed)
+}
+
+pub(crate) fn led_nowhere(
+    view: &Members,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Members>,
+) -> Option<Div> {
+    view.visits
+        .led_nowhere(|view| &mut view.visits, ladder, theme, cx)
 }
 
 /// All, People, Agents, Programs, each with how many the network holds.

@@ -286,12 +286,14 @@ fn no_room(
     ladder: &Ladder,
 ) -> AnyElement {
     let is_at_no_place = chat.knows_its_place & !chat.is_out_of_sight();
+    let nowhere = chat.nowhere.as_deref().map(design::nothing_opened);
+    let says = nowhere.unwrap_or_else(|| words::OPEN_A_CONVERSATION.said().to_owned());
     let said = match is_at_no_place {
         true => empty_state(
             "chat-no-conversation",
             "messages-square",
             words::NO_CONVERSATION,
-            words::OPEN_A_CONVERSATION,
+            says,
             ladder,
             theme,
         )

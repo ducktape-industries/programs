@@ -81,15 +81,15 @@ fn facts(page: FactsAsk) -> FactsPage {
 
 fn unreported(cx: &TestAppContext) {
     cx.host().refuse::<Tells<tells::SlowBlocks>>(
-        methods::refusal::UNKNOWN_REQUEST,
+        view::methods::refusal::UNKNOWN_REQUEST,
         "This host does not report slow blocks",
     );
     cx.host().refuse::<Tells<tells::Traffic>>(
-        methods::refusal::UNKNOWN_REQUEST,
+        view::methods::refusal::UNKNOWN_REQUEST,
         "This host does not report traffic",
     );
     cx.host().refuse::<Tells<tells::Storage>>(
-        methods::refusal::UNKNOWN_REQUEST,
+        view::methods::refusal::UNKNOWN_REQUEST,
         "This host does not report storage",
     );
 }

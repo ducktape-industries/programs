@@ -123,9 +123,10 @@ impl Default for Members {
 }
 
 /// A page of the view's stack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Page {
     /// every account
+    #[default]
     Roster,
     /// one account, by its number
     Member(u64),
@@ -402,17 +403,7 @@ impl View for Members {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => {
-                if let Some(page) = routed(&route) {
-                    view.visits.routed();
-                    view.go(page, cx);
-                    view.name_place(cx);
-                }
-            }
-            Err(refusal) => cx.log_refused("the link", &refusal),
-        })
-        .detach();
+        view::Visits::follow_links(cx, |view| &mut view.visits, routed, Self::follow_link);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -596,6 +587,14 @@ impl Members {
         self.pages = Pages::root(Page::Roster);
         if let Some(page) = page {
             self.pages.push(page);
+        }
+        self.moved(cx);
+    }
+
+    fn follow_link(&mut self, page: Page, cx: &mut Context<Self>) {
+        match page {
+            Page::Roster => self.pages = Pages::root(Page::Roster),
+            page => self.go(page, cx),
         }
         self.moved(cx);
     }

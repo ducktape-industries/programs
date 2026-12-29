@@ -134,6 +134,9 @@ pub struct Voice {
     telling: heard::Telling,
     #[serde(skip)]
     copied: view::design::Answers,
+    /// The route of a link that names no room to call in, until the reader goes on.
+    #[serde(skip)]
+    nowhere: Option<String>,
 }
 
 impl View for Voice {
@@ -219,6 +222,7 @@ async fn spent(host: Host, account: Option<u64>) -> Result<Spent, Error> {
 pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
     let mut parts = route.split('/').filter(|part| !part.is_empty());
     let room = parts.next().map(str::to_owned);
+    let room = room.filter(|room| chat_contract::dm_peers(room).is_some());
     let ring = parts.next().map(str::to_owned);
     (room, ring)
 }
@@ -339,6 +343,7 @@ impl Voice {
     }
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
+        self.nowhere = None;
         if let Some(huddle) = Lent::read(route) {
             let is_another = self.huddle.as_ref() != Some(&huddle);
             self.room = Some(huddle.channel.clone());
@@ -361,6 +366,8 @@ impl Voice {
             self.room = room;
             self.answers = ring;
             self.list_rooms(cx);
+        } else if !route.is_empty() {
+            self.nowhere = Some(route.to_owned());
         }
         cx.notify();
     }
@@ -487,6 +494,7 @@ impl Voice {
     }
 
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
+        self.nowhere = None;
         if self.huddle.is_some() {
             self.with = self.account.and_then(|me| other_of(&room, me));
             self.huddles_room = self.huddles_room.set_aside();

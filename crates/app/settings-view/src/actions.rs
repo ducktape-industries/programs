@@ -73,6 +73,7 @@ impl Settings {
 
     pub(crate) fn select_section(&mut self, section: Section, cx: &mut Context<Self>) {
         let left = std::mem::replace(&mut self.section, section);
+        self.nowhere = None;
         self.close_sheet(cx);
         self.close_key_sheet(cx);
         if left == Section::Policies {
@@ -88,10 +89,16 @@ impl Settings {
     }
 
     pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
-        if let Some(section) = Section::of_slug(route) {
-            self.select_section(section, cx);
-            cx.notify();
+        match Section::of_slug(route) {
+            Some(section) => self.select_section(section, cx),
+            None => self.nowhere = Some(route.to_owned()).filter(|route| !route.is_empty()),
         }
+        cx.notify();
+    }
+
+    pub(crate) fn puts_nowhere_away(&mut self, cx: &mut Context<Self>) {
+        self.nowhere = None;
+        cx.notify();
     }
 
     pub(crate) fn open_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {

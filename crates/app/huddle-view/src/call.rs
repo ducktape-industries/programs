@@ -384,9 +384,10 @@ impl Huddle {
     /// link, or one shared) answers call `id` when you were asked in, else
     /// stands you at its door; `call/<id>/leave` (a ring's end link: the
     /// person ended the answered call from the system's call screen) leaves
-    /// it, and only it. Any other route opens nothing.
+    /// it, and only it. Any other route opens nothing, which is said where you stand.
     fn opened(&mut self, route: &str, cx: &mut Context<Self>) {
         match route.split('/').collect::<Vec<_>>().as_slice() {
+            [""] => {}
             ["call", id] => self.arrive((*id).to_owned(), cx),
             ["call", id, "leave"] => self.leave_call(id, cx),
             ["place", channel] => {
@@ -396,16 +397,14 @@ impl Huddle {
                 };
                 self.arrive_at(place, cx);
             }
-            ["place", channel, thread] => {
-                if let Ok(thread) = thread.parse() {
-                    let place = Place {
-                        channel: (*channel).to_owned(),
-                        thread: Some(thread),
-                    };
-                    self.arrive_at(place, cx);
-                }
+            ["place", channel, thread] if thread.parse::<u64>().is_ok() => {
+                let place = Place {
+                    channel: (*channel).to_owned(),
+                    thread: thread.parse().ok(),
+                };
+                self.arrive_at(place, cx);
             }
-            _ => {}
+            _ => self.tell(design::nothing_opened(route), About::Press, cx),
         }
     }
 

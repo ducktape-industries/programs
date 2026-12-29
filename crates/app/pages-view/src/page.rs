@@ -111,12 +111,13 @@ impl Pages {
     }
 
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        if let Some(target) = target_of_route(route) {
-            let returned = None;
-            self.routed = Some(target);
-            self.card = Default::default();
-            self.reach(Landing { target, returned }, cx);
-        }
+        let Some(target) = target_of_route(route) else {
+            return self.visits.leads_nowhere(route, cx);
+        };
+        let returned = None;
+        self.routed = Some(target);
+        self.card = Default::default();
+        self.reach(Landing { target, returned }, cx);
     }
 
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {

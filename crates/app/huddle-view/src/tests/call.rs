@@ -1640,6 +1640,9 @@ fn a_link_to_an_ended_or_unknown_call_says_so_where_calls_are_found() {
     line.route.send("call/nowhere".into());
     line.cx.run_until_parked();
     assert!(line.cx.has_text("There is no such call."));
+    line.route.send("nowhere".into());
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("This link opens nothing here: nowhere"));
     assert!(line.sent.borrow().is_empty(), "{:?}", line.sent.borrow());
 }
 
@@ -1662,6 +1665,10 @@ fn a_link_to_no_call_leaves_you_in_the_one_you_are_in() {
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-bar").is_some(), "still in Ada's call");
     assert!(line.cx.has_text("There is no such call."));
+    line.route.send("nowhere".into());
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-bar").is_some(), "still in Ada's call");
+    assert!(line.cx.has_text("This link opens nothing here: nowhere"));
     assert_eq!(line.sent.borrow().len(), sent, "{:?}", line.sent.borrow());
 }
 

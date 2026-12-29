@@ -228,15 +228,15 @@ impl View for Sketches {
         Capability::Clock,
     ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<HostRoute>((), |v, route, cx| match route {
-            Ok(route) => {
-                v.visits.routed();
-                v.open(Route::parse(&route), cx);
+        view::Visits::follow_links(
+            cx,
+            |v| &mut v.visits,
+            |route| Some(Route::parse(route)).filter(|route| route.board.is_some()),
+            |v, route, cx| {
+                v.open(route, cx);
                 cx.notify();
-            }
-            Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
+            },
+        );
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),

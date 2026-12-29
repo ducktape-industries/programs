@@ -127,7 +127,7 @@ Nothing is erased. When somebody deleted a page by mistake, `{"removed": {"accou
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/v/1`: the page with everything marked that changed since version 1. Send it to somebody who agreed to that version.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/run/5`: its History, open at one run of edits: what one person changed in a go, before and after. `unseen` and `run_heads` name the numbers.
 
-One comment has a link of conversations' (its guide, `## Links`), which opens the page at it. The page of a link that was removed says so, and opens by itself once it is brought back. A link that names no page just opens Pages.
+One comment has a link of conversations' (its guide, `## Links`), which opens the page at it. The page of a link that was removed says so, and opens by itself once it is brought back. A link that names no page leaves the reader where they are and says so.
 
 # Inside pages
 

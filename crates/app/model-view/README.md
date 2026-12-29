@@ -57,7 +57,8 @@ button under the row. In large letters, where they have no room beside each othe
   sign-in page is opened.
 - **A link** opens the form somebody needs next (`linked`): `<provider>`, the form that adds an account of
   it; `<provider>/<name>`, for whoever added that account, the sign-in or key that puts it back in use. An
-  account that needs neither of its reader opens no form, and its row says how it stands. model's notice of an
+  account that needs neither of its reader opens no form, and its row says how it stands. A provider no node
+  offers, or an account there is none of, opens no form either, and the page says so. model's notice of an
   account out of use and the line a conversation shows while no account answers open these.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet, and on one out of use **Sign in again**, or

@@ -262,8 +262,8 @@ be. Until then the list stands with their computers and Add a computer. `MENUS` 
 app's own Settings, beside the switch of this computer's halo, and `PLACES` names it for search and for older
 apps.
 
-A route waits for what it opens (`Led`) until something else is opened, and any other route leaves the pick
-as it is.
+A route waits for what it opens (`Led`) until something else is opened. One that names nothing here shows the
+list and is said over it (`Visits::follow_links`).
 
 The page opened is one visit of the window's history (`Nodes::name_the_page`), a route that waits
 included: on a phone Back from a page a link opened leaves for where the link was pressed, and the list is

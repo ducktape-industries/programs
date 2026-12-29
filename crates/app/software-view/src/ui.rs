@@ -160,7 +160,13 @@ fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
         let pane = pane(on, &place, Named::ByTheHead, cx);
         return page.child(pane).into_any_element();
     }
-    let page = page().caption(words::caption(on));
+    let nowhere = on.view.unlisted().map(|app| {
+        let dismiss = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| {
+            view.go_to_the_shelf(cx);
+        });
+        design::opens_nothing(app, on.ladder, on.theme, dismiss)
+    });
+    let page = page().caption(words::caption(on)).over_content(nowhere);
     if on.one_page {
         return page
             .child(list::side(on, None, cx).flex_1())

@@ -325,10 +325,10 @@ fn a_route_names_the_page_it_opens() {
         Route::Settings(3),
         Route::Thing(3, 7),
     ] {
-        assert_eq!(route_of(&route.path()), route);
+        assert_eq!(route_of(&route.path()), Some(route));
     }
-    assert_eq!(route_of("/3/7/"), Route::Thing(3, 7));
-    assert_eq!(route_of("3/x"), Route::List);
+    assert_eq!(route_of("/3/7/"), Some(Route::Thing(3, 7)));
+    assert_eq!(route_of("3/x"), None);
 }
 
 #[test]
@@ -741,4 +741,20 @@ fn on_a_phone_one_page_stands_at_a_time_and_back_goes_to_the_one_under_it() {
     says(&cx, "Meetup group, hackland-makerspace");
     press(&mut cx, "feeds-page-back");
     assert!(cx.find("feeds-rows").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_that_names_no_feed_says_so_until_one_is_opened() {
+    for touch in [false, true] {
+        let open_days = followed(3, "Hackland open days", State::Following { trouble: None });
+        let world = World {
+            feeds: vec![open_days],
+            ..World::default()
+        };
+        let (mut cx, _) = seated(Some(18), world);
+        cx.simulate_touch(touch);
+        cx.simulate_link_to_nothing("nowhere");
+        press(&mut cx, "3");
+        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
+    }
 }

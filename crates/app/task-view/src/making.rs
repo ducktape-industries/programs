@@ -78,6 +78,7 @@ impl Tasks {
 
     pub(crate) fn begin_task(&mut self, asked: Option<Asked>, cx: &mut Context<Self>) {
         self.list().update(cx, List::leave_pictures);
+        self.visits.puts_nowhere_away(cx);
         self.picking = None;
         let making = self.making.get_or_insert_default();
         match &mut making.stands {
@@ -259,7 +260,12 @@ pub(crate) fn page(
         .children(starts(view, owner, ladder, theme))
         .children(stops(view, ladder, theme))
         .child(buttons(view, making, ladder, theme, cx));
-    design::page("task-new-page", NEW, nav, ladder, theme).child(form)
+    let nowhere = view
+        .visits
+        .led_nowhere(|view| &mut view.visits, ladder, theme, cx);
+    design::page("task-new-page", NEW, nav, ladder, theme)
+        .over_content(nowhere.filter(|_| !beside))
+        .child(form)
 }
 
 fn starts(view: &Tasks, owner: Option<u64>, ladder: &Ladder, theme: &Theme) -> Option<Div> {

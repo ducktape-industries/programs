@@ -146,6 +146,9 @@ pub struct Conversation {
     pub(crate) a_cards_own: bool,
     #[serde(default)]
     pub(crate) routed: Option<(String, u64)>,
+    /// The route of a link that names no conversation, said where one would stand.
+    #[serde(skip)]
+    pub(crate) nowhere: Option<String>,
     #[serde(default)]
     pub(crate) routed_thread: Option<u64>,
     #[serde(skip)]

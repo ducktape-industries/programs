@@ -211,7 +211,11 @@ fn page(
         .small()
     });
     let other = other_screen(view, ladder, theme, cx);
+    let nowhere = view
+        .visits
+        .led_nowhere(|view| &mut view.visits, ladder, theme, cx);
     design::page(PAGE, title(view), Nav::Child, ladder, theme)
+        .over_content(nowhere)
         .when_some(to_nodes, |page, to_nodes| page.trailing(to_nodes))
         .trailing(other)
 }

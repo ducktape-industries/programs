@@ -18,7 +18,8 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 - **Where:** the view's route names the direct room (`dm-<a>-<b>`) and,
   optionally, the ring it answers (`<room>/<ring>`), sent only if it rings still as
   the call opens (speech `Ring`): speech refuses a call that answers one answered,
-  declined or run out. With no route, it lists
+  declined or run out. A route that names no direct room leaves the pick as it is and is
+  said over it. With no route, it lists
   the agents the reader has a direct room with (chat `Directs`) and may ask
   (harness `AskableOf`), a page of its rooms at a time with Show more, so it reads
   its own rooms and never the network's agents. A room with a person offers no Talk, and speech `Open` refuses a `with` that
