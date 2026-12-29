@@ -15,6 +15,7 @@ enum Does {
     Ask { n: u64, job: Vec<u8> },
     Stop { n: u64 },
     Hear { n: u64, event: Event },
+    StopUnawaited { n: u64 },
 }
 
 struct Asker;
@@ -38,6 +39,12 @@ impl Awaiting for Asker {
                 let mut said = SAID.get(&ctx)?.unwrap_or_default();
                 said.push((n, event));
                 SAID.put(&ctx, &said);
+                return Ok(());
+            }
+            Does::StopUnawaited { n } => {
+                let deliver = told_as(n);
+                let stop = withdrawal(Delivery::Events { deliver });
+                ctx.emit(PROGRAM, &stop, ::program::Reply::None);
                 return Ok(());
             }
             Does::Ask { n, job } => {
@@ -157,6 +164,18 @@ fn an_asker_stops_its_run_by_how_it_is_told_of_it_whether_a_node_has_it_or_not()
     let (_, answers) = said(&chain);
     let over = answers.last().unwrap().as_ref().unwrap_err();
     assert_eq!(over.code, code::NOT_FOUND);
+}
+
+#[test]
+fn an_asker_that_waits_for_no_answer_stops_its_run_whether_a_node_has_it_or_not() {
+    let chain = with_asker();
+    asks(&chain, 7, json!({ "command": ["make"] }));
+    asks(&chain, 8, json!({ "command": ["make"] }));
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    does(&chain, &Does::StopUnawaited { n: 8 });
+    assert_eq!(state(&chain, 2), None, "it waited for a place");
+    does(&chain, &Does::StopUnawaited { n: 7 });
+    assert_eq!(state(&chain, 1), None, "a node had it");
 }
 
 #[test]

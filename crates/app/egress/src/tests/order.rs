@@ -127,7 +127,7 @@ fn the_caller_of_a_streamed_request_waits_on_it_again_or_withdraws_it_by_its_del
         delivery: delivery.clone(),
     };
     let stranger = submit(&chain, OTHER, &withdraw).unwrap_err();
-    assert_eq!(stranger.code, code::WRONG_STATE);
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
     from_asker(&withdraw).unwrap();
     let [withdrawn] = answers(&chain).try_into().unwrap();
     assert_eq!(withdrawn.unwrap_err().code.as_str(), WITHDRAWN);

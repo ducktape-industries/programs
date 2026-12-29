@@ -180,6 +180,7 @@ enum Ask {
     Converting(Asked),
     BookingRefused(Asked),
     Withdraw(Delivery),
+    WithdrawUnawaited(Delivery),
 }
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
@@ -214,6 +215,11 @@ impl Awaiting for Asker {
                     .call_raw(WORKER, abi::encode(&withdrawn))
                     .await
                     .map(drop);
+            }
+            Ask::WithdrawUnawaited(delivery) => {
+                let withdrawn = Work::WithdrawDelivering(delivery);
+                ctx.emit(WORKER, &withdrawn, ::program::Reply::None);
+                return Ok(());
             }
             Ask::Heard(event) => vec![event],
             Ask::Batch(events) => events,
@@ -1062,6 +1068,30 @@ fn its_requester_withdraws_a_streamed_call_by_its_delivery_claimed_or_not() {
     assert!(pending_ids(&chain).is_empty());
     let gone = send(&Ask::Withdraw(queue(1).delivery)).unwrap_err();
     assert_eq!(gone.code, code::NOT_FOUND);
+}
+
+#[test]
+fn its_requester_withdraws_a_call_without_waiting_for_it_claimed_or_not() {
+    let chain = chain();
+    let queue = |name: &[u8]| Queue {
+        ask: b"work".to_vec(),
+        delivery: Delivery::Named {
+            name: name.to_vec(),
+        },
+        wait: None,
+        unclaimed: None,
+    };
+    let send = |ask: &Ask| chain.submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, ask);
+    send(&Ask::Queue(queue(b"claimed"))).unwrap();
+    send(&Ask::Queue(queue(b"queued"))).unwrap();
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    send(&Ask::WithdrawUnawaited(queue(b"claimed").delivery)).unwrap();
+    send(&Ask::WithdrawUnawaited(queue(b"queued").delivery)).unwrap();
+    let codes: Vec<String> = (asker(&chain).0.into_iter())
+        .map(|answer| answer.unwrap_err().code.as_str().to_owned())
+        .collect();
+    assert_eq!(codes, [WITHDRAWN, WITHDRAWN]);
+    assert!(pending_ids(&chain).is_empty());
 }
 
 #[test]

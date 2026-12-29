@@ -1,6 +1,7 @@
 //! The `pending` trait: an answer that takes more than a block, named by whoever waits for it, and
 //! taken up again or let go by that name. It is asked of whichever program the call went to, so a
-//! program that sends another's op on for an agent ends it without knowing what the op says.
+//! program that sends another's op on for an agent ends it without knowing what the op says. A program
+//! that takes a call up again awaits it; one that lets a call go may send the withdrawal and not wait.
 pub mod stream;
 
 use std::future::Future;

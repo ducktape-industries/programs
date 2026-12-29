@@ -1057,9 +1057,9 @@ pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
     Ok(id)
 }
 
-/// The open call the caller has under this delivery.
+/// The open call the program that sends this has under this delivery.
 pub fn open_call(ctx: &QueryCtx, delivery: &Delivery) -> Result<u64, Error> {
-    delivered_as(ctx, &called(ctx)?, delivery)
+    delivered_as(ctx, &ctx.env().sending_program()?, delivery)
 }
 
 /// Tells of an open call from now on as `delivery` says, for a program whose requester hears of its
@@ -1560,7 +1560,7 @@ pub async fn lose_left(ctx: &Ctx, node: &[u8], id: u64) -> Result<(), Error> {
 }
 
 pub async fn withdraw_delivering(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
-    let requester = called(ctx)?;
+    let requester = ctx.env().sending_program()?;
     let id = delivered_as(ctx, &requester, delivery)?;
     let reason = format!("{requester} withdrew request {id}");
     match waiting(ctx, id)? {
