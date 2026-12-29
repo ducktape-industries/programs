@@ -18,7 +18,8 @@ impl Pulse {
             return Prompt::Says(say!(offline), None);
         }
         if seat.account.is_none() {
-            return Prompt::Says(say!(sign_in_to_fly), None);
+            let nobody = Nobody::of(&seat.chain_id, None, ui.key.as_ref());
+            return nobody.map_or(Prompt::Waits(say!(checking_court), None), Prompt::Nobody);
         }
         if self.lobby_refused().is_some() {
             return Prompt::Says(say!(court_unavailable), Some(say!(check_court)));
@@ -151,6 +152,7 @@ enum Prompt {
     Says(&'static str, Option<&'static str>),
     Waits(&'static str, Option<&'static str>),
     Fails(String),
+    Nobody(Nobody),
 }
 
 impl Render for Pulse {
@@ -329,7 +331,12 @@ impl Pulse {
             }
             stage = stage.child(self.surface(t, cx));
         } else {
-            let (title, action) = match self.prompt() {
+            let prompt = self.prompt();
+            let to_account = match &prompt {
+                Prompt::Nobody(nobody) => nobody.to_account("arena", ladder, t, cx),
+                _ => None,
+            };
+            let (title, action) = match prompt {
                 Prompt::Says(title, action) => (div().id("prompt").child(title), action),
                 Prompt::Waits(title, None) => (
                     design::spinner_after(div().id("prompt").child(title), t),
@@ -347,6 +354,10 @@ impl Pulse {
                         .child(design::quiet(cause, t)),
                     Some(say!(try_again)),
                 ),
+                Prompt::Nobody(nobody) => {
+                    let before = nobody.before(say!(join_public_court));
+                    (div().id("prompt").child(before), None)
+                }
             };
             let lobby = div()
                 .flex()
@@ -373,7 +384,8 @@ impl Pulse {
                         .child(say!(lose_powers_on_death_or)),
                 )
                 .child(design::announced(title));
-            let mut choices = div().flex().flex_wrap().justify_center().gap(space::SM);
+            let choices = div().flex().flex_wrap().justify_center().gap(space::SM);
+            let mut choices = choices.children(to_account);
             if let Some(label) = action {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
                 choices = choices.child(design::button("play", label, ladder, t, go));

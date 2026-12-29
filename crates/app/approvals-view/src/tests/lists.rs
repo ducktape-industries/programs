@@ -3,9 +3,9 @@
 use approvals::{Answered, Approval, Query};
 use view::methods::{
     ChainFacts, ChainHeads, Changes, FactsPage, Head, HostNavigate, HostReturn, HostRoute,
-    Navigation, OpBulk,
+    KeyState, Navigation, OpBulk, WatchKey,
 };
-use view::prelude::Query as Asks;
+use view::prelude::{HostSession, Query as Asks, Session};
 use view::testing::TestAppContext;
 
 use super::{
@@ -430,4 +430,20 @@ fn a_picked_request_and_a_linked_one_are_places_of_the_windows_history() {
     assert_eq!(cx.back_handler(), None, "Back from there is the window's");
     press(&mut cx, "approval-page-back");
     assert_eq!(last(&cx), Some(Navigation::Back));
+}
+
+#[test]
+fn whoever_only_reads_is_told_so_and_led_to_no_account() {
+    let mut cx = hosting(&book());
+    cx.open::<Requests>();
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: super::CHAIN.into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(!shows(&cx, "approvals-nobody"), "{:?}", cx.texts());
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(cx.has_text("You can only read here."), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approvals-nobody-account"));
 }

@@ -84,7 +84,8 @@ impl Nobody {
         Some(line)
     }
 
-    fn to_account(
+    /// The press that leads there, where there is one (`way`).
+    pub fn to_account(
         &self,
         id: &str,
         ladder: &Ladder,

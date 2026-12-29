@@ -179,12 +179,12 @@ fn body(
             .into_any_element()
     };
     let Some(owned) = &view.mine else {
-        return match view.reader {
-            Some(_) => empty(
-                "secrets-signed-out",
-                say!(sign_in_to_keep_secrets),
-                say!(secret_belongs_to_account_that),
-            ),
+        return match view.nobody() {
+            Some(nobody) => {
+                let yours = say!(your_secrets_in_text);
+                let screen = nobody.screen("secrets-nobody", "lock", yours, ladder, theme, cx);
+                screen.into_any_element()
+            }
             None => list_to_come(ladder, theme),
         };
     };

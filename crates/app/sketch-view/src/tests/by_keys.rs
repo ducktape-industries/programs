@@ -303,6 +303,10 @@ fn with_no_account_the_boards_are_opened_and_none_is_made() {
     });
     cx.run_until_parked();
     assert!(cx.find("create").is_none());
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(cx.has_text("You can only read here."), "{:?}", cx.texts());
+    assert!(cx.find("boards-nobody-account").is_none());
 }
 
 #[test]

@@ -36,7 +36,6 @@
     "no_program_runs_under_name": "No program runs under the name the op names.",
     "no_such_approval": "No such approval",
     "not_known_yet": "not known yet",
-    "not_signed_in": "Not signed in",
     "nothing_picked": "Nothing picked",
     "nothing_waits_for_you": "Nothing waits for you",
     "on_program": "on {program}",
@@ -70,6 +69,7 @@
     "request": "Request",
     "request_you_approve_or_decline": "A request you approve or decline shows here.",
     "requests": "Requests",
+    "requests_that_wait_for_you": "the requests that wait for you",
     "review": "Review",
     "review_all_ops": "Review all {ops}",
     "review_in_full": "Review in full",
@@ -93,8 +93,7 @@
     "waits_for_you": "waits for you",
     "waits_its_turn": "waits its turn",
     "where_this_came_from": "Where this came from",
-    "why_none_of_count_landed": "{why} None of the {count} landed.",
-    "your_requests_show_once_this": "Your requests show once this app is signed in."
+    "why_none_of_count_landed": "{why} None of the {count} landed."
   },
   "no_network_may_word": {
     "app_asks_you_about_this": "The app asks you about this one itself. Press Approve again.",

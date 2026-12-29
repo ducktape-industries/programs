@@ -262,7 +262,7 @@ pub(crate) fn page(
 ) -> Page {
     let page = design::page("approvals-page", say!(approvals), Nav::Child, ladder, theme);
     let Some(lists) = view.listed().filter(|lists| lists.is_counted) else {
-        return page.child(unsigned(view, ladder, theme));
+        return page.child(unlisted(view, ladder, theme, cx));
     };
     let list = match view.tab {
         Tab::Waiting => waiting_list(view, &lists, ladder, theme, cx),
@@ -318,20 +318,13 @@ fn gathered_bar(
         .child(review)
 }
 
-fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let lists_are_to_come = view.chain.is_none() || view.reader.is_some();
-    if lists_are_to_come {
+fn unlisted(view: &Requests, ladder: &Ladder, theme: &Theme, cx: &App) -> AnyElement {
+    let Some(nobody) = view.nobody() else {
         return reading(ladder, theme);
-    }
-    design::empty_state(
-        "approvals-unsigned",
-        "circle-check",
-        say!(not_signed_in),
-        say!(your_requests_show_once_this),
-        ladder,
-        theme,
-    )
-    .into_any_element()
+    };
+    let yours = say!(requests_that_wait_for_you);
+    let screen = nobody.screen("approvals-nobody", "circle-check", yours, ladder, theme, cx);
+    screen.into_any_element()
 }
 
 fn reading(ladder: &Ladder, theme: &Theme) -> AnyElement {

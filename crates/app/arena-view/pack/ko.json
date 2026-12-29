@@ -119,6 +119,10 @@
     "Join public",
     "함께하기"
   ],
+  "join_public_court": [
+    "join the public court",
+    "공개 경기장에 들어가려면"
+  ],
   "joining": [
     "Joining",
     "들어가는 중"
@@ -258,10 +262,6 @@
   "shoot_core": [
     "Shoot the core",
     "코어를 쏘세요"
-  ],
-  "sign_in_to_fly": [
-    "Sign in to fly",
-    "로그인하면 참가할 수 있습니다"
   ],
   "stand_alone_in_ring_to": [
     "Stand alone in a ring to steal it",

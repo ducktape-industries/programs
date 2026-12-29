@@ -394,14 +394,12 @@ fn a_value_one_account_was_putting_is_not_sent_by_the_next() {
 #[test]
 fn a_typed_value_waits_for_its_account_to_be_told_again() {
     let mut cx = routed("secret/15/github");
+    let key = cx.host().stream::<WatchKey>();
+    key.send(KeyState::Open("0102".into()));
     press(&mut cx, "secret-put-new");
     cx.simulate_input("secret-value", "ghp_token");
     told(&mut cx, None);
-    assert!(
-        cx.has_text(say!(sign_in_to_keep_secrets)),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.find("secrets-nobody").is_some(), "{:?}", cx.texts());
     assert!(cx.find("secret-detail").is_none());
     seat(&mut cx, ORTHORY);
     press(&mut cx, "secret-put");
@@ -870,4 +868,16 @@ fn a_pane_with_no_room_for_both_shows_the_list_and_what_is_open_one_at_a_time() 
     cx.simulate_resize(125., 270.);
     cx.run_until_parked();
     assert_eq!(cx.cut(), Vec::<String>::new());
+}
+
+#[test]
+fn whoever_only_reads_is_told_so_and_led_to_no_account() {
+    let mut cx = hosting(answer);
+    cx.open::<Secrets>();
+    told(&mut cx, None);
+    assert!(cx.is_reading(say!(reading)), "{:?}", cx.texts());
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(cx.has_text("You can only read here."), "{:?}", cx.texts());
+    assert!(cx.find("secrets-nobody-account").is_none());
 }

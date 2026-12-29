@@ -4,7 +4,6 @@
     "add_one_like_support_example": "Add one, like support@example.org. Its mail comes here, sealed to the people you pick.",
     "adding": "Adding",
     "address": "Address",
-    "address_is_read_by_accounts": "An address is read by the accounts it was opened to.",
     "address_isnt_yours_to_read": "{address} isn't yours to read",
     "also_sent_to_addresses": "Also sent to {addresses}",
     "answer_addresses_too": "Answer {addresses} too",
@@ -67,7 +66,6 @@
     "sending": "Sending",
     "sent": "Sent",
     "show_what_it_quotes": "Show what it quotes",
-    "sign_in_to_read_mail": "Sign in to read mail",
     "someone_has_to_read_this": "Someone has to read this address, so the last one stays.",
     "someone_left_this_address_so": "Someone left this address, so its lock is being changed. Mail comes in again by itself once that is done.",
     "someone_who_reads_this_address": "Someone who reads this address deleted it.",
@@ -104,7 +102,8 @@
     "you_have_no_address_yet": "You have no address yet",
     "you_read_it_first_add": "You read it first. Add the others who answer it on the next page.",
     "you_wrote": "You wrote",
-    "your_addresses_did_not_read": "Your addresses did not read"
+    "your_addresses_did_not_read": "Your addresses did not read",
+    "your_mail": "your mail"
   },
   "no_network_may_word": {
     "account_number": "account {number}",

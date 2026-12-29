@@ -578,3 +578,33 @@ fn a_ship_goes_on_the_key_the_person_gave_it_until_that_key_comes_up() {
     }
     helps(&cx, "Hold mouse · Release after ");
 }
+
+#[test]
+fn a_pilot_without_an_account_is_told_why_and_led_to_one_where_one_can_be() {
+    let mut cx = TestAppContext::new();
+    let _ = cx.host().stand::<Arena>();
+    answers(&mut cx, Court::Ready, None);
+    cx.open::<Pulse>();
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        chain_id: "example#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(says(&cx, "Checking the court"), "{:?}", cx.texts());
+    let unlock = "Unlock this device's key to join the public court";
+    let create = "Create an account to join the public court";
+    let stands = [
+        (KeyState::Locked, unlock, true),
+        (KeyState::Open("0102".into()), create, true),
+        (KeyState::Absent, "You can only read here.", false),
+    ];
+    for (key, said, leads) in stands {
+        cx.host().stream::<WatchKey>().send(key);
+        cx.run_until_parked();
+        assert!(says(&cx, said), "{:?}", cx.texts());
+        assert_eq!(cx.find("arena-account").is_some(), leads, "{said}");
+        assert!(cx.find("practice").is_some(), "{said}");
+        assert!(cx.find("play").is_none(), "{said}");
+    }
+}

@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::accounts::{Accounts, Names, Principal};
 use view::design::{Said, Told};
+use view::methods::{KeyState, WatchKey};
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::{AnimationFrame, AnimationFrameRequest};
 
@@ -30,6 +32,7 @@ pub struct Pulse {
 #[derive(Default)]
 struct Ui {
     seat: Option<Session>,
+    key: Option<KeyState>,
     whose: view::Whose,
     accounts: Accounts,
     lobby: Reread<Lobby>,
@@ -200,6 +203,14 @@ impl View for Pulse {
         cx.follow::<HostSession>((), |v, answer, cx| match answer {
             Ok(seat) => v.seated(seat, cx),
             Err(e) => v.fail(e.to_string(), cx),
+        })
+        .detach();
+        cx.follow::<WatchKey>((), |v, key, cx| match key {
+            Ok(key) => {
+                v.ui.key = Some(key);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("this device's key", &refused),
         })
         .detach();
         cx.follow::<HostVisible>((), |v, visible, cx| {

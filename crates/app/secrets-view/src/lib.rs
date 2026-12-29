@@ -22,7 +22,8 @@ use std::future::Future;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
-use view::methods::HostRoute;
+use view::methods::{HostRoute, KeyState, WatchKey};
+use view::nobody::Nobody;
 use view::prelude::*;
 
 use mine::Mine;
@@ -91,6 +92,8 @@ pub struct Secrets {
     visits: view::Visits,
     reader: Option<Reader>,
     whose: view::Whose,
+    #[serde(skip)]
+    key: Option<KeyState>,
     form: Option<Making>,
     #[serde(skip)]
     accounts: Accounts,
@@ -156,6 +159,14 @@ impl View for Secrets {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("this device's key", &refused),
+        })
+        .detach();
         cx.observe_self(Self::settle).detach();
         self.read(cx);
     }
@@ -181,6 +192,7 @@ impl Secrets {
                 accounts: std::mem::take(&mut self.accounts),
                 people: Found::who_answer(),
                 whose: std::mem::take(&mut self.whose),
+                key: self.key.take(),
                 ..Self::default()
             };
         }
@@ -201,6 +213,11 @@ impl Secrets {
 
     fn account(&self) -> Option<u64> {
         self.reader.as_ref()?.account
+    }
+
+    fn nobody(&self) -> Option<Nobody> {
+        let reader = self.reader.as_ref()?;
+        Nobody::of(&reader.chain, reader.account, self.key.as_ref())
     }
 
     fn is_another(&self, account: u64) -> bool {

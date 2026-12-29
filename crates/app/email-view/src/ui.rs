@@ -86,15 +86,10 @@ fn empty(
 }
 
 fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
-    let nobody = view.reader.as_ref().is_some_and(|it| it.account.is_none());
-    if nobody {
-        let signed_out = empty(
-            "email-signed-out",
-            say!(sign_in_to_read_mail),
-            say!(address_is_read_by_accounts),
-            look,
-        );
-        return page_or_bare(view, signed_out.into_any_element(), look, cx);
+    if let Some(nobody) = view.nobody() {
+        let (ladder, theme) = (&look.ladder, &look.theme);
+        let screen = nobody.screen("email-nobody", "mail", say!(your_mail), ladder, theme, cx);
+        return page_or_bare(view, screen.into_any_element(), look, cx);
     }
     if let Some(refusal) = view.addresses.failed() {
         let retry = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.read_addresses(cx));

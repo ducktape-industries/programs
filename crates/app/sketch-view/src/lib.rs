@@ -36,6 +36,8 @@ use sketch_contract::{
 use std::collections::BTreeMap;
 use view::Paged;
 use view::accounts::Accounts;
+use view::methods::{KeyState, WatchKey};
+use view::nobody::Nobody;
 use view::prelude::*;
 
 /// The board shown, and what of it the link that led there names.
@@ -181,6 +183,7 @@ pub struct Sketches {
 #[derive(Default)]
 struct Session {
     account: Option<u64>,
+    key: Option<KeyState>,
     chain: String,
     quickchat_runs_as: String,
     route: Route,
@@ -272,6 +275,14 @@ impl View for Sketches {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow::<WatchKey>((), |v, key, cx| match key {
+            Ok(key) => {
+                v.session.key = Some(key);
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("this device's key", &refusal),
+        })
+        .detach();
         cx.follow_framing(|v, frame, cx| {
             let given = frame.map(|f| view::Given::of(&f.given)).unwrap_or_default();
             v.session.framed = true;
@@ -331,6 +342,10 @@ impl Sketches {
     }
     fn has_an_account(&self) -> bool {
         self.session.account.is_some()
+    }
+    fn nobody(&self) -> Option<Nobody> {
+        let session = &self.session;
+        Nobody::of(&session.chain, session.account, session.key.as_ref())
     }
     fn editable(&self) -> bool {
         self.has_an_account()

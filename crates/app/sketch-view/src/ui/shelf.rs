@@ -59,6 +59,10 @@ impl Sketches {
         if let Some(elsewhere) = &self.elsewhere {
             pane = pane.child(around().child(self.elsewhere_line(elsewhere, k, cx)));
         }
+        if let Some(nobody) = self.nobody() {
+            let yours = say!(your_boards);
+            pane = pane.child(nobody.screen("boards-nobody", "pencil", yours, &k.l, &k.t, cx));
+        }
         let boards = mine.map_or(&[][..], Paged::rows);
         if !boards.is_empty() {
             let numbers: Vec<u64> = boards.iter().map(|board| board.id).collect();

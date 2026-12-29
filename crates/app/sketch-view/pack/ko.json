@@ -551,6 +551,10 @@
     "You have made no board yet.",
     "아직 만든 보드가 없습니다."
   ],
+  "your_boards": [
+    "your boards",
+    "내 보드"
+  ],
   "zoom_in": [
     "Zoom in",
     "확대"

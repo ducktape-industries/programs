@@ -223,10 +223,6 @@
     "not known yet",
     "아직 알 수 없음"
   ],
-  "not_signed_in": [
-    "Not signed in",
-    "로그인하지 않음"
-  ],
   "nothing_picked": [
     "Nothing picked",
     "고른 요청이 없습니다"
@@ -363,6 +359,10 @@
     "Requests",
     "요청"
   ],
+  "requests_that_wait_for_you": [
+    "the requests that wait for you",
+    "나를 기다리는 요청"
+  ],
   "review": [
     "Review",
     "검토"
@@ -466,10 +466,6 @@
   "why_none_of_count_landed": [
     "{why} None of the {count} landed.",
     "{why} {count}개 모두 반영되지 않았습니다."
-  ],
-  "your_requests_show_once_this": [
-    "Your requests show once this app is signed in.",
-    "이 앱이 로그인하면 요청이 나타납니다."
   ],
   "your_vote": [
     "Your vote",

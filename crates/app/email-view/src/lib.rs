@@ -30,9 +30,10 @@ use mls_view::ready;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
 use view::methods::{
-    ChainHeads, FilePick, FileRelease, FileSaveBytes, HostRoute, HostVisible, Pick, SaveBytes,
-    refusal,
+    ChainHeads, FilePick, FileRelease, FileSaveBytes, HostRoute, HostVisible, KeyState, Pick,
+    SaveBytes, WatchKey, refusal,
 };
+use view::nobody::Nobody;
 use view::prelude::*;
 
 use draft::Draft;
@@ -66,6 +67,8 @@ pub struct Email {
     address: TextField,
     reader: Option<Reader>,
     whose: view::Whose,
+    #[serde(skip)]
+    key: Option<KeyState>,
     #[serde(skip)]
     visits: view::Visits,
     #[serde(skip)]
@@ -155,6 +158,14 @@ impl View for Email {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("this device's key", &refused),
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |_, head, cx| match head {
             Ok(head) => cx.time_is(head.time),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
@@ -191,6 +202,7 @@ impl Email {
                 accounts: std::mem::take(&mut self.accounts),
                 people: Found::who_answer(),
                 whose: std::mem::take(&mut self.whose),
+                key: self.key.take(),
                 is_visible: self.is_visible,
                 ..Self::default()
             };
@@ -202,6 +214,11 @@ impl Email {
 
     fn account(&self) -> Option<u64> {
         self.reader.as_ref()?.account
+    }
+
+    fn nobody(&self) -> Option<Nobody> {
+        let reader = self.reader.as_ref()?;
+        Nobody::of(&reader.chain, reader.account, self.key.as_ref())
     }
 
     /// Reads everything from the start, for whoever is seated now.

@@ -15,7 +15,8 @@ use sha2::Digest;
 use view::design;
 use view::methods::{
     ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostRandom,
-    HostRoute, HostSession, HostVisible, HostWidget, LinkVisit, Picked, Session,
+    HostRoute, HostSession, HostVisible, HostWidget, KeyState, LinkVisit, Picked, Session,
+    WatchKey,
 };
 use view::prelude::Query as Asks;
 use view::testing::{StreamSender, TestAppContext, sweep};
@@ -706,4 +707,22 @@ fn every_page_fits_a_phone() {
         cx.simulate_click("proof-1");
         cx.run_until_parked();
     });
+}
+
+#[test]
+fn whoever_only_reads_is_told_so_and_led_to_no_account() {
+    let net = network();
+    let mut cx = TestAppContext::new();
+    let host = cx.host();
+    net.back(&host);
+    cx.open::<Email>();
+    host.stream::<HostSession>().send(Session {
+        chain_id: net.chain_id(),
+        connected: true,
+        ..Session::default()
+    });
+    host.stream::<WatchKey>().send(KeyState::Absent);
+    cx.run_until_parked();
+    assert!(cx.has_text("You can only read here."), "{:?}", cx.texts());
+    assert!(cx.find("email-nobody-account").is_none());
 }

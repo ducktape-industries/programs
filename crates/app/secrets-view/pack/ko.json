@@ -227,10 +227,6 @@
     "Search people and agents",
     "사람과 에이전트 찾기"
   ],
-  "secret_belongs_to_account_that": [
-    "A secret belongs to the account that makes it.",
-    "비밀 정보는 만든 계정의 것입니다."
-  ],
   "secrets": [
     "Secrets",
     "비밀 정보"
@@ -246,10 +242,6 @@
   "show": [
     "Show",
     "보이기"
-  ],
-  "sign_in_to_keep_secrets": [
-    "Sign in to keep secrets",
-    "비밀 정보를 보관하려면 로그인하세요"
   ],
   "take_off": [
     "Take off",
@@ -390,5 +382,9 @@
   "your_secrets_did_not_read": [
     "Your secrets did not read",
     "내 비밀 정보를 읽을 수 없습니다"
+  ],
+  "your_secrets_in_text": [
+    "your secrets",
+    "내 비밀 정보"
   ]
 }

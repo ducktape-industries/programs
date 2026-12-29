@@ -27,10 +27,6 @@
     "Address",
     "주소"
   ],
-  "address_is_read_by_accounts": [
-    "An address is read by the accounts it was opened to.",
-    "주소는 열어 준 계정만 읽습니다."
-  ],
   "address_isnt_yours_to_read": [
     "{address} isn't yours to read",
     "{address, particle, 은/는} 내가 읽을 수 있는 주소가 아닙니다"
@@ -315,10 +311,6 @@
     "Show what it quotes",
     "인용한 글 보기"
   ],
-  "sign_in_to_read_mail": [
-    "Sign in to read mail",
-    "메일을 읽으려면 로그인하세요"
-  ],
   "someone_has_to_read_this": [
     "Someone has to read this address, so the last one stays.",
     "이 주소를 읽는 사람이 있어야 해서 마지막 한 명은 남습니다."
@@ -502,5 +494,9 @@
   "your_addresses_did_not_read": [
     "Your addresses did not read",
     "내 주소를 읽을 수 없습니다"
+  ],
+  "your_mail": [
+    "your mail",
+    "내 메일"
   ]
 }

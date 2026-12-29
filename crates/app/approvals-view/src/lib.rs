@@ -29,7 +29,10 @@ use view::accounts::{Accounts, Names, Principal};
 use view::design::wanted::Wanted;
 use view::design::{Said, Stand};
 use view::labels::{Labels, Standings};
-use view::methods::{AnswerItem, Framing, HostRoute, ItemIs, WatchItemAsks, refusal};
+use view::methods::{
+    AnswerItem, Framing, HostRoute, ItemIs, KeyState, WatchItemAsks, WatchKey, refusal,
+};
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::{CardOpens, Given, Linked};
 
@@ -124,6 +127,8 @@ pub struct Requests {
     whose: view::Whose,
     #[serde(skip)]
     reader: Option<u64>,
+    #[serde(skip)]
+    key: Option<KeyState>,
     #[serde(skip)]
     titled: bool,
     #[serde(skip)]
@@ -241,6 +246,14 @@ impl View for Requests {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("this device's key", &refused),
+        })
+        .detach();
         self.open_card(cx);
         self.name_place(cx);
         cx.observe_self(Self::settle).detach();
@@ -252,6 +265,10 @@ export_view!(Requests);
 impl Requests {
     pub(crate) fn names(&self) -> &Names {
         self.accounts.names()
+    }
+
+    fn nobody(&self) -> Option<Nobody> {
+        Nobody::of(self.chain.as_deref()?, self.reader, self.key.as_ref())
     }
 
     fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
