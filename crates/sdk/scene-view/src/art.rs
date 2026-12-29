@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, ImageSource};
 
 /// One drawing, decoded once however often it stands on a screen.
-pub struct Art {
+pub(crate) struct Art {
     drawn: &'static [u8],
     held: OnceLock<Arc<Image>>,
 }
@@ -20,7 +20,7 @@ impl Art {
     }
 
     /// The drawing, `wide` by `tall`, `x` and `y` in from the corner of what it stands in.
-    pub fn at(&'static self, x: f32, y: f32, wide: f32, tall: f32) -> Div {
+    pub(crate) fn at(&'static self, x: f32, y: f32, wide: f32, tall: f32) -> Div {
         let image = self.held.get_or_init(|| {
             let format = format_of(self.drawn).expect("a drawing is a picture");
             Arc::new(Image::from_bytes(format, self.drawn.to_vec()))
@@ -44,22 +44,12 @@ pub(crate) static ZED: Art = Art::new(include_bytes!("../art/zed.webp"));
 pub(crate) static ROOM: Art = Art::new(include_bytes!("../art/room.webp"));
 pub(crate) static BOX: Art = Art::new(include_bytes!("../art/box.webp"));
 
-/// The duck, one drawing a pose. Every pose is a square whose ground lies [`GROUND`](duck::GROUND)
-/// down it, but the one that looks out, which has no feet.
-pub mod duck {
+pub(crate) mod duck {
     use super::Art;
-
-    pub const GROUND: f32 = 122. / 128.;
 
     pub static SITS: Art = Art::new(include_bytes!("../art/duck-sits.webp"));
     pub static ASLEEP: Art = Art::new(include_bytes!("../art/duck-asleep.webp"));
     pub static LOOKS_OUT: Art = Art::new(include_bytes!("../art/duck-looks-out.webp"));
-    pub static RUNS: [Art; 2] = [
-        Art::new(include_bytes!("../art/duck-runs-a.webp")),
-        Art::new(include_bytes!("../art/duck-runs-b.webp")),
-    ];
-    pub static JUMPS: Art = Art::new(include_bytes!("../art/duck-jumps.webp"));
-    pub static FALLS: Art = Art::new(include_bytes!("../art/duck-falls.webp"));
 }
 
 pub(crate) mod moves {

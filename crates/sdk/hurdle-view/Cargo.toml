@@ -10,7 +10,6 @@ doctest = false
 
 [dependencies]
 gpui.workspace = true
-scene-view = { path = "../scene-view" }
 view = { path = "../view" }
 
 [build-dependencies]

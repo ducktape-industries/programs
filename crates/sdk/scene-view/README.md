@@ -20,6 +20,5 @@ A view hands one to `design::empty_scene`, which sets it over the title and the 
   host draws (an SVG picture takes a newer one). The duck and its things are by one hand. A part that
   moves on its own is a file of its own; what stands still together is one file, a ground's rounded
   corners cut in it. A scene looks the same in the light and the dark theme.
-- **The duck is the launch poster's**, headset and all. A pose is a square whose ground lies
-  `duck::GROUND` down it, so one stands in another's place without moving. The duck that only looks,
-  awake or with its eyes shut, is `notices-view`'s (`assets/`); no second picture of it belongs here.
+- **The duck is the launch poster's**, headset and all. The duck that only looks, awake or with its
+  eyes shut, is `notices-view`'s (`assets/`); no second picture of it belongs here.

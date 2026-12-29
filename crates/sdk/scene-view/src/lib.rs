@@ -5,9 +5,7 @@ mod art;
 #[cfg(test)]
 mod tests;
 
-pub use art::{Art, duck};
-
-use art::moves;
+use art::{Art, duck, moves};
 use view::Div;
 use view::prelude::*;
 use view::wire::{Curve, Timing};

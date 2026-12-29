@@ -73,7 +73,7 @@ impl Played {
     }
 
     fn is_aloft(&self) -> bool {
-        let is_aloft = |game: &Hurdles| game.round.aloft();
+        let is_aloft = |game: &Hurdles| game.round.share_of_a_jump_flown().is_some();
         self.pane
             .read(|pane| pane.game.as_ref().is_some_and(|game| game.read(is_aloft)))
     }
@@ -88,8 +88,14 @@ fn it_says_what_a_press_does_and_follows_no_clock_until_one() {
     let mut played = opened();
     assert!(played.cx.has_text("Press to jump"));
     assert_eq!(played.clocks(), 0);
+    let drawn_before_it = played.cx.texts().len();
     played.press();
     assert_eq!(played.clocks(), 1);
+    assert_eq!(
+        played.cx.texts().len(),
+        drawn_before_it,
+        "the course stood there"
+    );
     assert!(!played.cx.has_text("Press to jump"));
     assert!(played.cx.has_text("00000"), "{:?}", played.cx.texts());
     played.ticks(30);
@@ -167,6 +173,10 @@ fn by_ear_it_is_a_game_for_the_eye_and_a_fall_is_said_once_with_its_count() {
     played.ticks(30);
     assert_eq!(named(&played), still);
     let quiet = played.cx.heard();
+    assert!(
+        !quiet.iter().any(|line| line.contains("fn next_work")),
+        "nobody hears the letters the duck is printed in: {quiet:?}"
+    );
     played.ticks_until_it_rests();
     let said = played.cx.heard();
     assert_ne!(said, quiet);

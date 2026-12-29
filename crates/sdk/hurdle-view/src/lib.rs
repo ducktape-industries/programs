@@ -1,12 +1,13 @@
 //! What a pane that has nothing to show draws while its network is away: a small game, a duck runs
-//! and a press jumps the reeds, over why nothing is here. It stands still before the first press and
-//! after the last one, so nothing moves, and no clock is followed, for someone who does not play.
+//! and a press jumps the cattails, over why nothing is here. It stands still before the first press
+//! and after the last one, so nothing moves, and no clock is followed, for someone who does not play.
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod draw;
 mod run;
+mod shapes;
 #[cfg(test)]
 mod tests;
 
@@ -19,11 +20,8 @@ use run::{Round, STEP_MS, Stands};
 
 const KEYS: [&str; 2] = ["space", "up"];
 
-const TALL: Pixels = px(176.);
-const TALL_UNDER_A_FINGER: Pixels = px(200.);
-
 /// Where what a press does is written, and where the count takes its place.
-const HINT_AT: Pixels = px(16.);
+const HINT_AT: Pixels = px(24.);
 const COUNT_AT: Pixels = px(12.);
 
 pub struct Hurdles {
@@ -43,17 +41,17 @@ impl Hurdles {
             game.keep_time(cx);
         });
         let drawn = cx.host().ask::<HostRandom>(size_of::<u64>() as u32);
-        cx.land(drawn, |game, drawn, _| {
+        cx.land(drawn, |game, drawn, cx| {
             let seed = drawn.ok().and_then(|drawn| drawn.try_into().ok());
-            let not_begun = game.round.stands() == Stands::Ready;
-            if let Some(seed) = seed.filter(|_| not_begun) {
-                game.round = Round::new(u64::from_le_bytes(seed));
+            if let Some(seed) = seed {
+                game.round.lay_the_course(u64::from_le_bytes(seed));
+                cx.notify();
             }
         })
         .detach();
         Self {
             chain: chain.to_owned(),
-            round: Round::new(0),
+            round: Round::new(),
             clock: None,
             hidden: false,
             told: Told::default(),
@@ -89,12 +87,13 @@ impl Render for Hurdles {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
         let ended = self.ended().map(Said::polite);
+        let duck_at = cx.measure(|pane| draw::duck_at(pane.width));
         div()
             .id("hurdles-card")
             .relative()
             .w_full()
             .child(self.told.tells("hurdles-ended", ended, cx))
-            .child(self.panel(&ladder, &theme, cx))
+            .child(self.panel(&ladder, duck_at, cx))
             .child(self.why(&ladder, &theme))
     }
 }
@@ -103,13 +102,9 @@ impl Hurdles {
     fn panel(
         &self,
         ladder: &Ladder,
-        theme: &Theme,
+        duck_at: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let tall = match ladder.touch {
-            true => TALL_UNDER_A_FINGER,
-            false => TALL,
-        };
         let pressed = cx.listener(|game, _: &MouseDownEvent, _, cx| game.press(cx));
         let key = cx.listener(|game, event: &KeyDownEvent, _, cx| {
             if KEYS.contains(&event.keystroke.key.as_str()) && !event.is_held {
@@ -135,12 +130,11 @@ impl Hurdles {
             .on_click(entered)
             .relative()
             .w_full()
-            .h(tall)
+            .h(draw::TALL)
             .overflow_hidden()
-            .bg(theme.surface)
-            .child(draw::field(&self.round, tall, theme))
-            .child(draw::runner(&self.round, tall))
-            .child(self.says(ladder, theme))
+            .bg(rgb(draw::GROUND))
+            .child(draw::scene(&self.round, duck_at))
+            .child(self.says(ladder))
     }
 
     fn why(&self, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
@@ -183,22 +177,19 @@ impl Hurdles {
     }
 
     /// What a press does until the first one, in the middle, and the count from then on, at the right.
-    fn says(&self, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+    fn says(&self, ladder: &Ladder) -> impl IntoElement + use<> {
         let line = div()
             .absolute()
             .left_0()
             .right_0()
             .px(design::space::BLOCK)
             .flex()
-            .text_color(theme.muted);
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_type(ladder.body)
+            .text_color(rgb(draw::INK));
         match self.round.stands() {
-            Stands::Ready => line
-                .top(HINT_AT)
-                .justify_center()
-                .text_type(ladder.secondary)
-                .child(say!(press_to_jump)),
-            _ => (line.top(COUNT_AT).justify_end())
-                .child(design::mono(format!("{:05}", self.round.count()))),
+            Stands::Ready => (line.top(HINT_AT).justify_center()).child(say!(press_to_jump)),
+            _ => (line.top(COUNT_AT).justify_end()).child(format!("{:05}", self.round.count())),
         }
     }
 }

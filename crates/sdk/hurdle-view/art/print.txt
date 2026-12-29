@@ -1,0 +1,23 @@
+fn next_work(ctx: &QueryCtx, line: &Line) -> Res
+ult<Option<Work>, Error> { let (repo, into) = li
+ne; let Some((front, first)) = front_of(ctx, lin
+e)? else { return Ok(None); }; let hash = repo_h
+ash(&load_repo(ctx, repo)?); let Some(target) = 
+load_ref(ctx, repo, into, hash)? else { let reas
+on = "its target branch is gone".to_owned(); ret
+urn Ok(Some(Work::Leave { n: first.n, reason }))
+; }; let depth = depth(ctx, repo)?; let mut in_f
+ront = target.to_hex(); let mut may_land = 0; le
+t mut place = Some((front, first)); while let So
+me((seq, waiting)) = place { let tested = MERGE_
+TESTED.get(ctx, &place_at(line, seq))?; let had_
+its_turn = tested.is_some(); let Some(tested) = 
+tested.filter(|tested| tested.base() == in_front
+) else { if !had_its_turn && may_land >= depth {
+return Ok(None); } if let Some(reason) = failed_
+head(ctx, repo, &waiting.source)? { let n = wait
+ing.n; return Ok(Some(Work::Leave { n, reason })
+); } let base = in_front; return Ok(Some(Work::S
+tage(Untested { seq, waiting, base }))); }; let 
+ends = if_it_were_the_front(ctx, repo, &tested)?
+; if seq == front && ends.is_some() { return Ok(
