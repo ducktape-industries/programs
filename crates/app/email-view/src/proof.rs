@@ -27,7 +27,7 @@ impl Email {
         let key = match &mailbox.key {
             None => Loadable::Idle,
             Some(key) => {
-                let read = key_message(cx.host(), mailbox.id, key.post);
+                let read = key_message(cx.host(), mailbox.home(), key.post);
                 Loadable::Loading(cx.land(read, move |view, read, cx| {
                     if let Some(proof) = view.proof.as_mut().filter(|proof| proof.mail == mail) {
                         proof.key = read.into();

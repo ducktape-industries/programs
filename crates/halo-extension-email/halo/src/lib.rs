@@ -102,12 +102,12 @@ fn newer() -> Error {
 }
 
 async fn mailbox(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
-    let asked = Query::AtAddress {
+    let asked = Query::Takes {
         address: address.to_owned(),
     };
     let found = match hosted::email(ctx, &asked).await? {
         Reply::Mailbox(found) => found,
-        other => return Err(unexpected_reply(PROGRAM, "AtAddress", &other)),
+        other => return Err(unexpected_reply(PROGRAM, "Takes", &other)),
     };
     let Some(found) = found else {
         return Ok(bytes(abi::encode(&None::<OpenMailbox>)));
@@ -147,7 +147,9 @@ async fn said(ctx: &Ctx, body: &[u8]) -> Result<Answer, Error> {
         return Ok(Answer::empty(200));
     }
     match statement.said {
-        Said::Came { sealed, .. } => came(ctx, signed, &sealed, parts).await,
+        Said::Came { sealed, .. } | Said::CameTo { sealed, .. } => {
+            came(ctx, signed, &sealed, parts).await
+        }
         Said::Took { mail, .. } => {
             hosted::land(ctx, &email::Op::Said { signed }).await?;
             handed(ctx, mail).await

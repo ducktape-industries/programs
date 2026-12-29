@@ -18,7 +18,7 @@ mod sealing;
 
 pub use answers::{Answered, also_sent_to, people, says_nothing, written};
 pub use keys::{Act, Secrets, Stands, pay, read, settled};
-pub use listing::{Held, carriers, mailboxes, thread};
+pub use listing::{Held, carriers, mailboxes, names, thread};
 pub use opening::{Opens, Unread};
 pub use sealing::{Unsealed, letter, once_more};
 

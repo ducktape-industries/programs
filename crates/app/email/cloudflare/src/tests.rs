@@ -69,14 +69,15 @@ fn came(mail: &str) -> (Sealed, Place, Envelope, Vec<u8>) {
     let answer = comes(Some(open()), mail);
     assert_eq!(answer.words, json!({}));
     let (said, parts) = statement(&answer);
-    let Said::Came {
-        mailbox: 4,
+    let Said::CameTo {
+        address,
         sealed,
         place,
     } = said
     else {
         panic!("{said:?}");
     };
+    assert_eq!(address, ADDRESS);
     let kept = here(sealed.id);
     let content = kept.content(SECRET, &sealed).unwrap();
     let envelope = kept.envelope(&content, &sealed).unwrap();

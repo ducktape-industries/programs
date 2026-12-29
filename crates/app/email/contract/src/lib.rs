@@ -6,7 +6,7 @@ pub mod examples;
 mod sealed;
 
 pub use ::program::{AccountNumber, BlobId, Principal};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use carrier::*;
 pub use discussed::{MAILBOX, resource};
@@ -64,7 +64,8 @@ pub enum Taking {
     NewKeyOwed,
 }
 
-/// One address: who reads it, its key, and whether it takes mail.
+/// One address: who reads it, its key, and whether it takes mail. One that appeared under an ending
+/// is `within` that one's mailbox, and its readers and its key are that one's.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Mailbox {
     pub id: MailboxId,
@@ -73,6 +74,24 @@ pub struct Mailbox {
     pub key: Option<MailboxKey>,
     pub taking: Taking,
     pub opened: Stamp,
+    pub within: Later<Option<MailboxId>>,
+}
+
+impl Mailbox {
+    /// The mailbox whose readers, key and conversation it goes by: its own, or the one it is within.
+    pub fn home(&self) -> MailboxId {
+        self.within.0.unwrap_or(self.id)
+    }
+}
+
+/// An address that appeared under an ending with its first mail: its mailbox, and when its newest
+/// mail was kept.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Name {
+    pub mailbox: MailboxId,
+    pub address: String,
+    pub opened: Stamp,
+    pub newest: Stamp,
 }
 
 /// How far a letter got on its way out.
@@ -147,12 +166,12 @@ impl Thread {
 pub enum Op {
     #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: `service` is the egress service that reaches it, registered first, `signs` and `opens` the two public keys the carrier shows once it is up. From a member of the network's owners group. Again changes the carrier in place, and letters still waiting come back as not sent, for their writer to send again. The guide's ## Connect a domain has the steps before and after.", example = examples::connect)]
     Connect { carrier: Carrier },
-    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name who reads it and answers from it: people alone, since an address no agent can read is the point. From a member of the network's owners group. Answers its number. It takes mail once a device of one of its readers has made its key, which the app does as they open Email and `ducktape-sealed mail keys` at a terminal, so tell them to. Refused where the domain has no carrier (Connect) or the address is open already (AtAddress).", returns = u64, example = examples::open)]
+    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name who reads it and answers from it: people alone, since an address no agent can read is the point. From a member of the network's owners group. Answers its number. It takes mail once a device of one of its readers has made its key, which the app does as they open Email and `ducktape-sealed mail keys` at a terminal, so tell them to. An address that is an ending, such as +orders@example.org, takes mail to every address that ends in it, and each of those gets an inbox of its own with its first mail: open one instead of many (## Take mail to many addresses at once). Refused where the domain has no carrier (Connect) or the address is open already (AtAddress).", returns = u64, example = examples::open)]
     Open {
         address: String,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, the same way as the first. From a member of the network's owners group.", example = examples::set_readers)]
+    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, the same way as the first. An address that appeared under an ending goes by the readers of that one, so name its `within`. From a member of the network's owners group.", example = examples::set_readers)]
     SetReaders {
         mailbox: MailboxId,
         readers: Vec<AccountNumber>,
@@ -205,16 +224,16 @@ pub enum Query {
     #[tool_query(description = "The domains connected here and what carries the mail of each, a page at a time. Empty where none is: ## Connect a domain.", example = examples::carriers)]
     Carriers { page: PageRequest },
     #[ask(Reply::Mailboxes(PageResponse<Open<Mailbox>>))]
-    #[tool_query(description = "The addresses here, by number, a page at a time: those one account reads, or every one with reader null. Each with its readers and whether it takes mail now.", example = examples::mailboxes)]
+    #[tool_query(description = "The addresses here, by number, a page at a time: those one account reads, or every one with reader null. Each with its readers and whether it takes mail now. Those that appeared under an ending are Names'.", example = examples::mailboxes)]
     Mailboxes {
         reader: Option<AccountNumber>,
         page: PageRequest,
     },
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
-    #[tool_query(description = "One address by number: who reads it, and `taking`: `mail` where it takes mail, `not_yet` before any reader opened Email, `new_key_owed` after somebody left and until a reader who stays opens it. Null for none.", example = examples::mailbox)]
+    #[tool_query(description = "One address by number: who reads it, and `taking`: `mail` where it takes mail, `not_yet` before any reader opened Email, `new_key_owed` after somebody left and until a reader who stays opens it. `within` names the mailbox of the ending it appeared under, whose readers and key it has. Null for none.", example = examples::mailbox)]
     Mailbox { mailbox: MailboxId },
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
-    #[tool_query(description = "The mailbox of an address, in any case; null where nobody opened it.", example = examples::at_address)]
+    #[tool_query(description = "The mailbox of an address, in any case; null where it has none. One that has the ending of an opened address gets its own with its first mail: Takes answers whether it would.", example = examples::at_address)]
     AtAddress { address: String },
     #[ask(Reply::Threads(PageResponse<Open<Thread>>))]
     #[tool_query(description = "The threads of an address, newest mail first, a page at a time, in the inbox or in the archive: when, how many, and how far reader has seen each. What they say is sealed, subject and all.", example = examples::threads)]
@@ -264,6 +283,15 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::Names(PageResponse<Open<Name>>))]
+    #[tool_query(description = "The addresses that appeared under an ending such as +orders@example.org, the one with the newest mail first, a page at a time. Each is a mailbox of its own: Threads lists its mail.", example = examples::names)]
+    Names {
+        mailbox: MailboxId,
+        page: PageRequest,
+    },
+    #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
+    #[tool_query(description = "Which mailbox takes mail to an address: its own, or that of the ending it has, under which it gets one of its own with its first mail. Null where nobody takes any, so whoever writes to it is told that there is no such address.", example = examples::takes)]
+    Takes { address: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -281,6 +309,7 @@ pub enum Reply {
     Members(Vec<AccountNumber>),
     Label(Option<conversations_contract::Label>),
     Words(Option<notifications_contract::Words>),
+    Names(PageResponse<Open<Name>>),
 }
 
 #[test]
@@ -320,6 +349,8 @@ fn op_query_and_reply_variants_only_append() {
             "Members",
             "Label",
             "Words",
+            "Names",
+            "Takes",
         ]
     );
     assert_eq!(
@@ -338,6 +369,7 @@ fn op_query_and_reply_variants_only_append() {
             "Members",
             "Label",
             "Words",
+            "Names",
         ]
     );
 }

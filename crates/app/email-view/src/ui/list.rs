@@ -1,7 +1,8 @@
-//! An address's list: what its lock waits for, its threads with the newest mail first, and the way
-//! to the archive, the people of the address and the other addresses.
+//! An address's list: what its lock waits for, the addresses that appeared under it where it is an
+//! ending, its threads with the newest mail first, and the way to the archive, the people of the
+//! address and the other addresses.
 use conversations_sealed::Entering;
-use email_contract::{Mailbox, Taking, Thread, ThreadId, Way};
+use email_contract::{Mailbox, Name, Taking, Thread, ThreadId, Way};
 use view::design::{self, Presses, Stand, placeholder};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -25,7 +26,7 @@ pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
     let Some(at) = view.at() else {
         return Vec::new();
     };
-    let people = goes(Route::People(at.id), cx);
+    let people = goes(Route::People(at.home()), cx);
     let people = icon_button("email-people", "users", say!(people), look, people);
     let people = people.into_any_element();
     let write = view.reads(at).then(|| {
@@ -123,15 +124,17 @@ fn plain_row(
         .child(design::row_title(said, &look.ladder, &look.theme))
 }
 
-/// The addresses its reader may go to from here.
+/// The addresses its reader may go to from here. One that appeared under an ending stands on a page
+/// over the ending's where there is room for one page.
 fn addresses(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Vec<Stateful<Div>> {
-    if view.mine().all(|mailbox| mailbox.id == at.id) {
+    let stands_over = look.alone && view.is_under_an_ending();
+    if stands_over || view.mine().all(|mailbox| mailbox.id == at.id) {
         return Vec::new();
     }
     let mut rows = Vec::new();
     for mailbox in view.mine() {
         let id = SharedString::from(format!("mailbox-{}", mailbox.id));
-        let (is_here, goes) = (mailbox.id == at.id, goes(Route::Inbox(mailbox.id), cx));
+        let (is_here, goes) = (mailbox.id == at.home(), goes(Route::Inbox(mailbox.id), cx));
         let address = mailbox.address.clone();
         rows.push(plain_row(id, "mail", address, is_here, look, goes).flex_none());
     }
@@ -197,7 +200,7 @@ pub(super) fn not_yours_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
 /// What stands between an address and its mail on this device: its lock being made or changed, or
 /// this device waiting for it.
 fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
-    let keeper = view.keepers.get(&at.id)?;
+    let keeper = view.keepers.get(&at.home())?;
     let held = keeper.get();
     let card = |about: &str, said: &str| {
         framed("email-lock", about.to_owned(), look).child(quiet(said.to_owned(), look))
@@ -390,6 +393,62 @@ pub(super) fn to_come(id: &'static str, look: &Look) -> AnyElement {
         .into_any_element()
 }
 
+fn name_row(name: &Name, look: &Look, cx: Cx) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let id = SharedString::from(format!("name-{}", name.mailbox));
+    let address = SharedString::from(name.address.clone());
+    let goes = name.clone();
+    let open = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.open_name(&goes, cx);
+    });
+    let time = div()
+        .flex_none()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(design::aged("when", name.newest.time, when));
+    let row = design::row(id, ladder, theme);
+    design::pressed(row, ladder)
+        .flex_none()
+        .role(Role::Button)
+        .aria_label(address.clone())
+        .focusable()
+        .on_click(open)
+        .child(design::icon("inbox", ladder.icon_row).text_color(theme.muted))
+        .child(design::row_title(address, ladder, theme).flex_1().min_w_0())
+        .child(time)
+}
+
+/// The addresses that appeared under an ending, the one with the newest mail first.
+fn names(held: &Inbox, inbox: &Entity<Inbox>, look: &Look, cx: Cx) -> Vec<AnyElement> {
+    let Some(names) = &held.names else {
+        return Vec::new();
+    };
+    let rows = names.rows().iter().map(|name| name_row(name, look, cx));
+    let mut rows: Vec<AnyElement> = rows.map(IntoElement::into_any_element).collect();
+    if names.goes_on() {
+        let further = inbox.clone();
+        let further = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            further.update(cx, |inbox, cx| inbox.more_names(cx));
+        };
+        let more = design::button(
+            "email-more-names",
+            say!(more_addresses),
+            &look.ladder,
+            &look.theme,
+            further,
+        );
+        let more = more.kind(design::Kind::Quiet).busy(names.is_reading_more());
+        rows.push(
+            verb(look)
+                .flex_none()
+                .p(design::space::BLOCK)
+                .child(more)
+                .into_any_element(),
+        );
+    }
+    rows
+}
+
 fn threads(
     view: &Email,
     at: &Mailbox,
@@ -398,7 +457,7 @@ fn threads(
     cx: Cx,
 ) -> Vec<AnyElement> {
     let held = inbox.get();
-    if let Some(refusal) = held.threads.failed() {
+    if let Some(refusal) = held.failed() {
         let again = inbox.clone();
         let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             again.update(cx, |inbox, cx| inbox.read_again(cx));
@@ -412,10 +471,14 @@ fn threads(
         );
         return vec![unread.into_any_element()];
     }
-    if held.threads.is_loading() {
+    if held.is_loading() {
         return vec![to_come("email-threads-reading", look)];
     }
+    let mut parts = names(&held, inbox, look, cx);
     let rows = held.threads.rows();
+    if rows.is_empty() && !parts.is_empty() {
+        return parts;
+    }
     if rows.is_empty() {
         let empty = match held.archived {
             true => super::empty(
@@ -425,7 +488,10 @@ fn threads(
                 look,
             ),
             false => {
-                let hint = words::no_mail_hint(&at.address);
+                let hint = match held.names {
+                    Some(_) => words::no_names_hint(&at.address),
+                    None => words::no_mail_hint(&at.address),
+                };
                 super::empty("email-none", say!(no_mail_yet), hint, look)
             }
         };
@@ -472,7 +538,7 @@ fn threads(
         made.option(at, row, is_open)
     });
     let list = list.flex().flex_col().children(drawn);
-    let mut parts = vec![list.into_any_element()];
+    parts.push(list.into_any_element());
     if held.threads.goes_on() {
         parts.extend(more(&held, inbox, look));
     }

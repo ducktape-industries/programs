@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(u64, Stamp)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Stamp"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64)",
       {
         "tuple": {
@@ -140,6 +151,16 @@
       }
     ],
     [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Mail",
       {
         "struct": {
@@ -203,6 +224,10 @@
               [
                 "opened",
                 "Stamp"
+              ],
+              [
+                "within",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -269,6 +294,60 @@
               [
                 "opened",
                 "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "opened",
+                "Stamp"
+              ],
+              [
+                "newest",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NameRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "within",
+                "u64"
+              ],
+              [
+                "opened",
+                "Stamp"
+              ],
+              [
+                "newest",
+                "Option<(u64, Stamp)>"
               ]
             ]
           }
@@ -1223,6 +1302,19 @@
       }
     ],
     [
+      "Open<Name>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Thread>",
       {
         "sequence": {
@@ -1232,6 +1324,26 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(u64, Stamp)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, Stamp)"
+            ]
+          ]
         }
       }
     ],
@@ -1544,6 +1656,29 @@
       }
     ],
     [
+      "PageResponse<Open<Name>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Name>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<Thread>>",
       {
         "struct": {
@@ -1730,6 +1865,16 @@
               13,
               "Words",
               "Query__Words"
+            ],
+            [
+              14,
+              "Names",
+              "Query__Names"
+            ],
+            [
+              15,
+              "Takes",
+              "Query__Takes"
             ]
           ]
         }
@@ -1911,6 +2056,40 @@
               [
                 "accounts",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Names",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Takes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
               ]
             ]
           }
@@ -2103,6 +2282,11 @@
               12,
               "Words",
               "Reply__Words"
+            ],
+            [
+              13,
+              "Names",
+              "Reply__Names"
             ]
           ]
         }
@@ -2211,6 +2395,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Names",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Name>>"
             ]
           }
         }
@@ -2529,6 +2725,14 @@
                 "u64"
               ],
               [
+                "e/",
+                "NameRow"
+              ],
+              [
+                "i/",
+                "u64"
+              ],
+              [
                 "r/",
                 "u64"
               ],
@@ -2769,6 +2973,19 @@
       {
         "sequence": {
           "elements": "Open<Mailbox>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Name>>",
+      {
+        "sequence": {
+          "elements": "Open<Name>",
           "length_range": {
             "end": 4294967295,
             "start": 0

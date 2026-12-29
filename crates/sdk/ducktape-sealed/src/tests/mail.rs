@@ -13,6 +13,9 @@ use super::*;
 use crate::mail::{Address, Asked, Listed, New, Talk};
 
 const ADDRESS: &str = "support@example.org";
+/// An ending, and an address that has it.
+const ENDING: &str = "+orders@example.org";
+const MINAS: &str = "mina+orders@example.org";
 const CARRIER: [u8; KEY] = [9; KEY];
 const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
     To: support@example.org\r\n\
@@ -50,20 +53,21 @@ fn network_with_mail(readers: Vec<u64>) -> Rc<MockChain> {
 }
 
 fn mailbox(chain: &MockChain) -> Mailbox {
-    match chain
-        .query(PROGRAM, &Query::Mailbox { mailbox: 1 })
-        .unwrap()
-    {
+    found(chain, Query::Mailbox { mailbox: 1 })
+}
+
+fn found(chain: &MockChain, mailbox: Query) -> Mailbox {
+    match chain.query(PROGRAM, &mailbox).unwrap() {
         Reply::Mailbox(Some(mailbox)) => mailbox.read().unwrap(),
         other => panic!("{other:?}"),
     }
 }
 
-fn kept(id: [u8; 32]) -> Kept<'static> {
+fn kept(address: &str, id: [u8; 32]) -> Kept<'_> {
     Kept {
         network: NETWORK.as_bytes(),
         program: PROGRAM,
-        address: ADDRESS,
+        address,
         mail: id,
     }
 }
@@ -86,7 +90,15 @@ fn says(chain: &MockChain, said: Said) {
 }
 
 fn comes(chain: &MockChain, id: u8, raw: &str, place: Place) {
-    let key = mailbox(chain).key.expect("the address has a key");
+    comes_to(chain, ADDRESS, (id, raw), place);
+}
+
+fn comes_to(chain: &MockChain, address: &str, (id, raw): (u8, &str), place: Place) {
+    let address = address.to_owned();
+    let taker = Query::Takes {
+        address: address.clone(),
+    };
+    let key = found(chain, taker).key.expect("the address has a key");
     let to = ::mail::sealing::Mailbox {
         key: key.n,
         public: &key.public,
@@ -94,13 +106,13 @@ fn comes(chain: &MockChain, id: u8, raw: &str, place: Place) {
     let read = ::mail::reading::read(raw.as_bytes()).unwrap();
     let envelope = ::mail::reading::envelope(&read, Sender::NotConfirmed);
     let body = raw.as_bytes().to_vec();
-    let made = kept([id; 32]).mail(to, &envelope, body, &[id; RANDOM]);
+    let made = kept(&address, [id; 32]).mail(to, &envelope, body, &[id; RANDOM]);
     let made = made.unwrap();
     for part in made.parts {
         chain.put_blob(BODY, part).unwrap();
     }
-    let came = Said::Came {
-        mailbox: 1,
+    let came = Said::CameTo {
+        address,
         sealed: made.sealed,
         place,
     };
@@ -119,7 +131,9 @@ fn handed(chain: &MockChain, letter: MailId) -> Letter {
     let Way::Out { to_carrier, .. } = &mail.way else {
         panic!("a letter goes out");
     };
-    let kept = kept(mail.sealed.id);
+    let mailbox = mail.mailbox;
+    let from = found(chain, Query::Mailbox { mailbox });
+    let kept = kept(&from.address, mail.sealed.id);
     let content = kept.unwrap(CARRIER, What::ToCarrier, to_carrier).unwrap();
     let host = chain.host(PROGRAM);
     let body = |part: &BlobId| host.borrow().blobs[part].body.clone();
@@ -133,11 +147,15 @@ impl Computer {
     }
 
     fn threads(&self) -> Result<Vec<Listed>, Stop> {
+        self.threads_at("Support@Example.org")
+    }
+
+    fn threads_at(&self, address: &str) -> Result<Vec<Listed>, Stop> {
         let asked = Asked {
             archived: false,
             limit: 20,
         };
-        block_on(self.person()?.threads("Support@Example.org", &asked))
+        block_on(self.person()?.threads(address, &asked))
     }
 
     fn talk(&self, thread: ThreadId) -> Result<Talk, Stop> {
@@ -200,6 +218,35 @@ fn an_address_takes_mail_that_is_read_and_answered_by_commands_alone() {
     assert_eq!(letter.to[0].address, "mina@example.com");
     assert_eq!(letter.subject, "Re: Invoice for December");
     assert_eq!(letter.answers.as_deref(), Some("a1@example.com"));
+}
+
+#[test]
+fn an_address_under_an_ending_is_listed_read_and_answered_by_commands_alone() {
+    let chain = network_with_mail(vec![ADA]);
+    let (address, readers) = (ENDING.into(), vec![ADA]);
+    let ending = Op::Open { address, readers };
+    chain.submit(signed(LAPTOP), PROGRAM, &ending).unwrap();
+    let ada = Computer::new(&chain, LAPTOP);
+    ada.keeps_keys().unwrap();
+    let under = |at: usize| {
+        let person = ada.person().unwrap();
+        let addresses = block_on(person.addresses()).unwrap();
+        let names = block_on(person.under(&addresses[at])).unwrap();
+        let names = names.into_iter().map(|name| name.address);
+        names.collect::<Vec<_>>()
+    };
+    assert_eq!((under(0), under(1)), (vec![], vec![]));
+    assert!(matches!(ada.threads_at(MINAS), Err(Stop::NoSuchAddress(_))));
+
+    comes_to(&chain, MINAS, (1, MAIL), Place::default());
+    assert_eq!((under(0), under(1)), (vec![], vec![MINAS.to_owned()]));
+    assert_eq!(ada.threads_at(MINAS).unwrap().len(), 1);
+    assert_eq!(ada.threads_at(ENDING).unwrap().len(), 0);
+    ada.answer(1, "Under your account.").unwrap();
+    let talk = ada.talk(1).unwrap();
+    assert_eq!(said(&talk), [Some(SAYS), Some("Under your account.")]);
+    let letter = handed(&chain, talk.mails[1].mail.id);
+    assert_eq!(letter.from.address, MINAS);
 }
 
 #[test]

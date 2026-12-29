@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use email_contract::{
-    Envelope, File, Letter, Mail, MailId, Mailbox, MailboxId, Op, PROGRAM, PageRequest, Standing,
-    Thread, ThreadId, Way, ask,
+    Envelope, File, Letter, Mail, MailId, Mailbox, MailboxId, Name, Op, PROGRAM, PageRequest,
+    Standing, Thread, ThreadId, Way, ask, ending,
 };
 use email_sealed::{Answered, Held, Mailer as _, Opens, Unread, people, says_nothing, settled};
 use mail::reading::Read;
@@ -80,6 +80,14 @@ impl<N: Net> Person<N> {
         Ok(email_sealed::mailboxes(&self.mail, Some(self.account)).await?)
     }
 
+    /// The addresses that appeared under one of theirs, where that one is an ending.
+    pub async fn under(&self, of: &Mailbox) -> Result<Vec<Name>, Stop> {
+        match ending(&of.address) == Some(of.address.as_str()) {
+            true => Ok(email_sealed::names(&self.mail, of.id).await?),
+            false => Ok(Vec::new()),
+        }
+    }
+
     fn as_mine(&self, mailbox: Mailbox) -> Result<Mailbox, Stop> {
         match mailbox.readers.contains(&self.account) {
             true => Ok(mailbox),
@@ -103,7 +111,8 @@ impl<N: Net> Person<N> {
     }
 
     async fn opened_at(&self, mailbox: MailboxId) -> Result<Address, Stop> {
-        let stands = settled(&self.mail, &self.mailboxes, self.account, mailbox).await?;
+        let home = self.numbered(mailbox).await?.home();
+        let stands = settled(&self.mail, &self.mailboxes, self.account, home).await?;
         let mailbox = self.numbered(mailbox).await?;
         let opens = Opens::of(self.mail.shelf.chain(), &mailbox.address, stands.secrets);
         Ok(Address {

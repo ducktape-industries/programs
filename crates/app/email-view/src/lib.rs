@@ -23,8 +23,9 @@ mod words;
 
 use std::collections::BTreeMap;
 
+use abi::open::Later;
 use conversations_sealed::Entering;
-use email_contract::{Letter, MailId, Mailbox, MailboxId, Op, Person, ThreadId};
+use email_contract::{Letter, MailId, Mailbox, MailboxId, Name, Op, Person, ThreadId};
 use email_sealed::Opens;
 use mls_view::ready;
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,9 @@ pub struct Email {
     accounts: Accounts,
     #[serde(skip)]
     addresses: Reread<Addresses>,
+    /// The address the route names where it is one that appeared under an ending.
+    #[serde(skip)]
+    named: Reread<Option<Mailbox>>,
     #[serde(skip)]
     domains: Reread<Vec<String>>,
     #[serde(skip)]
@@ -228,6 +232,7 @@ impl Email {
         self.entering = Entering::Unread;
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
+        self.named = Reread::default();
         self.read_addresses(cx);
         self.open_page(cx);
     }
@@ -257,8 +262,49 @@ impl Email {
     fn addresses_read(&mut self, cx: &mut Context<Self>) {
         let read: Vec<MailboxId> = self.mine().map(|mailbox| mailbox.id).collect();
         self.keep_keys(&read, cx);
+        self.read_named(cx);
         self.open_places(cx);
         cx.notify();
+    }
+
+    /// Reads the address the route names where no list holds it.
+    fn read_named(&mut self, cx: &mut Context<Self>) {
+        let is_listed = |id: &MailboxId| self.mailboxes().iter().any(|it| it.id == *id);
+        let unlisted = self.route.mailbox().filter(|id| !is_listed(id));
+        let Some(mailbox) = unlisted.filter(|_| self.addresses.ready().is_some()) else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.named,
+            move |_, reading| read::named(reading.host(), mailbox),
+            Self::read_named,
+            |view, cx| {
+                view.open_places(cx);
+                view.name_place(cx);
+                cx.notify();
+            },
+        );
+    }
+
+    /// Whether the address the route names is still read, and nothing says yet that it is none.
+    fn is_finding(&self) -> bool {
+        self.at().is_none() && self.named.is_loading()
+    }
+
+    fn open_name(&mut self, name: &Name, cx: &mut Context<Self>) {
+        let Some(ending) = self.at().cloned() else {
+            return;
+        };
+        let named = Mailbox {
+            id: name.mailbox,
+            address: name.address.clone(),
+            opened: name.opened,
+            within: Later(Some(ending.id)),
+            ..ending
+        };
+        self.named = Loadable::Ready(Some(named)).into();
+        self.go(Route::Inbox(name.mailbox), cx);
     }
 
     fn mailboxes(&self) -> &[Mailbox] {
@@ -284,7 +330,18 @@ impl Email {
     }
 
     fn mailbox(&self, id: MailboxId) -> Option<&Mailbox> {
-        self.mailboxes().iter().find(|mailbox| mailbox.id == id)
+        let named = self.named.ready().into_iter().flatten();
+        let mut all = self.mailboxes().iter().chain(named);
+        all.find(|mailbox| mailbox.id == id)
+    }
+
+    fn home_of(&self, mailbox: MailboxId) -> MailboxId {
+        self.mailbox(mailbox).map_or(mailbox, Mailbox::home)
+    }
+
+    /// Whether the address the route is at appeared under an ending, whose list stands under its own.
+    fn is_under_an_ending(&self) -> bool {
+        self.at().is_some_and(|at| at.home() != at.id)
     }
 
     /// The address the route is at: the one it names, else one this account reads, the one it came
@@ -299,10 +356,13 @@ impl Email {
         came_from.or_else(|| mine.next())
     }
 
-    /// The address whose people page is open.
+    /// The address whose people page is open: for one that appeared under an ending the ending's, whose
+    /// readers are its own.
     fn managed(&self) -> Option<&Mailbox> {
         match self.route {
-            Route::People(mailbox) | Route::ManageOne(mailbox) => self.mailbox(mailbox),
+            Route::People(mailbox) | Route::ManageOne(mailbox) => {
+                self.mailbox(self.mailbox(mailbox)?.home())
+            }
             _ => None,
         }
     }
@@ -399,7 +459,7 @@ impl Email {
 
     /// Whether this device's key of an address is still read, and nothing says yet what opens here.
     fn key_is_coming(&self, mailbox: MailboxId) -> bool {
-        let Some(keeper) = self.keepers.get(&mailbox) else {
+        let Some(keeper) = self.keepers.get(&self.home_of(mailbox)) else {
             return false;
         };
         let keeper = keeper.get();
@@ -411,19 +471,26 @@ impl Email {
 
     fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
         let chain = &self.reader.as_ref()?.chain;
-        let address = &self.mailbox(mailbox)?.address;
-        let keeper = self.keepers.get(&mailbox)?.get();
+        let mailbox = self.mailbox(mailbox)?;
+        let keeper = self.keepers.get(&mailbox.home())?.get();
         let secrets = keeper.stands.as_ref()?.secrets.clone();
-        Some(Opens::of(chain, address, secrets))
+        Some(Opens::of(chain, &mailbox.address, secrets))
     }
 
-    fn key_moved(&mut self, mailbox: MailboxId, cx: &mut Context<Self>) {
-        let opens = self.opens(mailbox);
-        if let Some(inbox) = self.inbox.clone().filter(|it| it.get().mailbox == mailbox) {
-            inbox.update(cx, |inbox, cx| inbox.opens_with(opens.clone(), cx));
+    fn key_moved(&mut self, home: MailboxId, cx: &mut Context<Self>) {
+        if let Some(inbox) = self.inbox.clone() {
+            let at = inbox.get().mailbox;
+            if self.home_of(at) == home {
+                let opens = self.opens(at);
+                inbox.update(cx, |inbox, cx| inbox.opens_with(opens, cx));
+            }
         }
-        if let Some(talk) = self.talk.clone().filter(|it| it.get().mailbox == mailbox) {
-            talk.update(cx, |talk, cx| talk.opens_with(opens, cx));
+        if let Some(talk) = self.talk.clone() {
+            let at = talk.get().mailbox;
+            if self.home_of(at) == home {
+                let opens = self.opens(at);
+                talk.update(cx, |talk, cx| talk.opens_with(opens, cx));
+            }
         }
         cx.notify();
     }
@@ -442,16 +509,18 @@ impl Email {
         if self.route == Route::AddAddress {
             self.read_domains(cx);
         }
+        self.read_named(cx);
         self.open_places(cx);
     }
 
     /// Opens the list and the thread the route is at, and leaves those it is not.
     fn open_places(&mut self, cx: &mut Context<Self>) {
-        let at = self.at().filter(|mailbox| self.reads(mailbox));
-        let (Some(me), Some(mailbox)) = (self.account(), at.map(|mailbox| mailbox.id)) else {
+        let at = self.at().filter(|mailbox| self.reads(mailbox)).cloned();
+        let (Some(me), Some(at)) = (self.account(), at) else {
             (self.inbox, self.talk) = (None, None);
             return;
         };
+        let mailbox = at.id;
         let archived = self.lists_archive;
         let listed = self.inbox.as_ref().is_some_and(|inbox| {
             let inbox = inbox.get();
@@ -460,7 +529,7 @@ impl Email {
         if !listed {
             let opens = self.opens(mailbox);
             self.stand = design::Stand::default();
-            self.inbox = Some(cx.new(|cx| Inbox::of(mailbox, archived, me, opens, cx)));
+            self.inbox = Some(cx.new(|cx| Inbox::of(&at, archived, me, opens, cx)));
         }
         let Some(thread) = self.route.thread() else {
             self.talk = None;
@@ -491,7 +560,12 @@ impl Email {
         if route != self.route {
             (self.picking, self.taking_off) = (None, None);
             self.proof = None;
-            self.beside = self.at().map(|mailbox| mailbox.id);
+            self.beside = self.at().map(Mailbox::home);
+            let named = self.named.ready().into_iter().flatten().next();
+            let is_at_it = named.is_some_and(|named| route.mailbox() == Some(named.id));
+            if !is_at_it {
+                self.named = Reread::default();
+            }
             self.route = route;
             self.drafts.retain(|_, draft| !draft.is_untouched());
         }
@@ -508,14 +582,15 @@ impl Email {
         self.go(Route::Thread(mailbox, thread), cx);
     }
 
-    /// How many pages the route stands over the inbox of its address.
+    /// How many pages the route stands over the inbox of a listed address.
     fn depth(&self) -> usize {
-        match self.route {
+        let over = match self.route {
             Route::First | Route::Inbox(_) => 0,
             Route::Manage | Route::Archive(_) | Route::People(_) => 1,
             Route::ManageOne(_) | Route::AddAddress => 2,
             Route::Thread(..) | Route::Write(..) => 1 + usize::from(self.lists_archive),
-        }
+        };
+        over + usize::from(self.is_under_an_ending())
     }
 
     /// The page under the one the route is at.
@@ -526,6 +601,7 @@ impl Email {
             (Route::Thread(..) | Route::Write(..), Some(mailbox)) if self.lists_archive => {
                 Route::Archive(mailbox)
             }
+            (Route::Inbox(_), Some(mailbox)) => Route::Inbox(self.home_of(mailbox)),
             (_, Some(mailbox)) => Route::Inbox(mailbox),
             (_, None) => Route::First,
         }

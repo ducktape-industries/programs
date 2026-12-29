@@ -9,7 +9,8 @@ use notifications_contract::{
 use crate::later::PAGE;
 use crate::mailboxes::row;
 use crate::mails::seen_by;
-use crate::state::{LEFT, MAILBOXES, NOTED, THREADS, ThreadRow};
+use crate::names::home;
+use crate::state::{LEFT, NOTED, THREADS, ThreadRow};
 use crate::{MailboxId, Query, Reply, THREAD, ThreadId};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,7 +82,7 @@ pub(crate) fn told(ctx: &ExecCtx, id: ThreadId, moved: Moved) -> Result<(), Erro
     }
     let told = still_to_see(ctx, id, &thread)?;
     report(ctx, id, &mut thread, &told)?;
-    let noted = (thread.mailbox, id);
+    let noted = (home(ctx, thread.mailbox)?, id);
     match told.is_empty() {
         true => NOTED.remove(ctx, &noted),
         false => NOTED.insert(ctx, &noted),
@@ -91,7 +92,7 @@ pub(crate) fn told(ctx: &ExecCtx, id: ThreadId, moved: Moved) -> Result<(), Erro
 }
 
 pub(crate) fn withdrawn(ctx: &ExecCtx, id: ThreadId, thread: &ThreadRow) -> Result<(), Error> {
-    NOTED.remove(ctx, &(thread.mailbox, id));
+    NOTED.remove(ctx, &(home(ctx, thread.mailbox)?, id));
     report(ctx, id, &mut thread.clone(), &[])
 }
 
@@ -122,11 +123,9 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let Some(thread) = THREADS.get(ctx, &id)? else {
         return Ok(None);
     };
-    let Some(mailbox) = MAILBOXES.get(ctx, &thread.mailbox)? else {
-        return Ok(None);
-    };
+    let address = row(ctx, thread.mailbox)?.address;
     let words = |item: &[String]| {
-        let (called, title) = (mailbox.address.clone(), mailbox.address.clone());
+        let (called, title) = (address.clone(), address.clone());
         Words::of(&ctx.env().program, item, called, title, "New mail".into())
     };
     let its_mailbox = thread.mailbox.to_string();

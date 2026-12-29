@@ -6,6 +6,7 @@ mod later;
 mod letters;
 mod mailboxes;
 mod mails;
+mod names;
 mod notices;
 mod program;
 mod state;

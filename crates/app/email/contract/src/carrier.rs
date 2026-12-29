@@ -5,8 +5,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 /// The namespace a carrier's Ed25519 signature is made under.
 pub const SAID: &[u8] = b"ducktape-email/said/1";
-/// The door's paths: `GET /mailbox/<address>` answers an `Option<OpenMailbox>`, null where nobody has the
-/// address and no answer at all while its mailbox takes no mail. `POST /said` takes a `Signed` framed
+/// The door's paths: `GET /mailbox/<address>` answers an `Option<OpenMailbox>`, null where nobody takes
+/// mail to the address and no answer at all while the mailbox that does takes none. `POST /said` takes a `Signed` framed
 /// by `framed` with its mail's sealed parts, and answers `Handed` for a letter the carrier takes.
 pub const MAILBOX_PATH: &str = "/mailbox/";
 pub const SAID_PATH: &str = "/said";
@@ -32,7 +32,7 @@ pub struct Statement {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Said {
-    /// A mail came to a mailbox.
+    /// A mail came to a mailbox: what a carrier built before `CameTo` says.
     Came {
         mailbox: MailboxId,
         sealed: Sealed,
@@ -45,6 +45,13 @@ pub enum Said {
         mail: MailId,
         attempt: u32,
         how: Outcome,
+    },
+    /// A mail came to an address, which gets a mailbox of its own with it where it only has the ending
+    /// of one that takes mail.
+    CameTo {
+        address: String,
+        sealed: Sealed,
+        place: Place,
     },
 }
 
@@ -67,7 +74,7 @@ pub enum Outcome {
     NotOpened,
 }
 
-/// An address that takes mail: whom to say it to, and the key to seal to.
+/// What takes mail to an address: whom to say it to, and the key to seal to.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OpenMailbox {
     pub network: Vec<u8>,

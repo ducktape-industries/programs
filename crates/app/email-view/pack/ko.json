@@ -99,6 +99,10 @@
     "Encrypted subject and first words",
     "암호화된 제목과 첫 부분"
   ],
+  "ending_takes_mail_to_every": [
+    "An address like {ending} takes mail to every address that ends in it, each in an inbox of its own.",
+    "{ending} 같은 주소는 그것으로 끝나는 모든 주소의 메일을 받고, 주소마다 받은편지함을 따로 만듭니다."
+  ],
   "every_address_of_this_network": [
     "Every address on this network. Open one to say who reads it.",
     "이 네트워크의 모든 주소입니다. 하나를 열면 누가 읽을지 정할 수 있습니다."
@@ -155,6 +159,10 @@
     "The mail server outside could not be reached or could not open it. Nothing went out.",
     "바깥 메일 서버에 연결하지 못했거나 서버가 메일을 열지 못했습니다. 아무것도 나가지 않았습니다."
   ],
+  "mail_to_any_address_ending_in": [
+    "Mail to any address that ends in {ending} comes here, each address in an inbox of its own.",
+    "{ending, particle, 으로/로} 끝나는 주소로 온 메일은 모두 여기로 오고, 주소마다 받은편지함이 따로 생깁니다."
+  ],
   "mail_you_are_answering_is": [
     "The mail you are answering is still opening.",
     "답장할 메일을 아직 여는 중입니다."
@@ -166,6 +174,10 @@
   "manage_addresses": [
     "Manage addresses",
     "주소 관리"
+  ],
+  "more_addresses": [
+    "More addresses",
+    "주소 더 보기"
   ],
   "move_to_inbox": [
     "Move to inbox",

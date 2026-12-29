@@ -1,5 +1,6 @@
-//! What email lists, read whole: the addresses, who carries their mail, and a thread with its mails.
-use email_contract::{Carrier, Mail, Mailbox, Thread, ThreadId, Way, ask};
+//! What email lists, read whole: the addresses, those that appeared under an ending, who carries their
+//! mail, and a thread with its mails.
+use email_contract::{Carrier, Mail, Mailbox, MailboxId, Name, Thread, ThreadId, Way, ask};
 use error::Error;
 use mls_view::Device;
 use program::Ask;
@@ -18,6 +19,12 @@ async fn every<H: Device, A: Ask<Reply: Page> + 'static>(
 
 pub async fn mailboxes<H: Device>(host: &H, reader: Option<u64>) -> Result<Vec<Mailbox>, Error> {
     let rows = every(host, |page| ask::Mailboxes { reader, page }).await?;
+    Ok(rows.into_iter().filter_map(|row| row.read()).collect())
+}
+
+/// The addresses that appeared under an ending, the one with the newest mail first.
+pub async fn names<H: Device>(host: &H, mailbox: MailboxId) -> Result<Vec<Name>, Error> {
+    let rows = every(host, |page| ask::Names { mailbox, page }).await?;
     Ok(rows.into_iter().filter_map(|row| row.read()).collect())
 }
 

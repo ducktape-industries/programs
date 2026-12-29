@@ -91,8 +91,11 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let screen = nobody.screen("email-nobody", "mail", say!(your_mail), ladder, theme, cx);
         return page_or_bare(view, screen.into_any_element(), look, cx);
     }
-    if let Some(refusal) = view.addresses.failed() {
-        let retry = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.read_addresses(cx));
+    if let Some(refusal) = view.addresses.failed().or(view.named.failed()) {
+        let retry = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| {
+            view.read_addresses(cx);
+            view.read_named(cx);
+        });
         let unread = refused(
             "email-addresses",
             say!(your_addresses_did_not_read),
@@ -102,7 +105,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         );
         return page_or_bare(view, unread.into_any_element(), look, cx);
     }
-    if view.addresses.ready().is_none() {
+    if view.addresses.ready().is_none() || view.is_finding() {
         let list = list::to_come("email-reading", look);
         let head = (!look.alone).then(|| list::head_to_come(look));
         let list = div()
@@ -212,7 +215,10 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
         return held;
     }
     let title = match &view.route {
-        Route::First | Route::Inbox(_) => say!(email).to_owned(),
+        Route::First | Route::Inbox(_) => {
+            let under = view.at().filter(|_| view.is_under_an_ending());
+            under.map_or_else(|| say!(email).to_owned(), |at| at.address.clone())
+        }
         Route::AddAddress => say!(add_address).to_owned(),
         Route::Manage => say!(manage_addresses).to_owned(),
         Route::ManageOne(_) if view.managed().is_none() => say!(manage_addresses).to_owned(),

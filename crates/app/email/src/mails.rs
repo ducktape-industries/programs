@@ -1,6 +1,7 @@
 //! What a carrier says and the mails it brings, kept once under their threads: the thread a letter
 //! of ours named, else the one that holds a mail it refers to, else a new one.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Scheme, invalid, not_found, unauthorized};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, Scheme, invalid, not_found};
+use ::program::{unauthorized, wrong_state};
 use abi::open::Open;
 
 use crate::later::{self, PAGE};
@@ -13,7 +14,7 @@ use crate::{
     AccountNumber, BODY, ENVELOPE, LARGEST, Mail, MailId, MailboxId, PART, PageRequest,
     PageResponse, Place, REFERS, SAID, Said, Sealed, Signed, Statement, Tag, Thread, ThreadId, Way,
 };
-use crate::{letters, notices};
+use crate::{address, ending, letters, names, notices};
 
 const SEAL: u64 = 16;
 /// A content key wrapped with HPKE over X-Wing: the encapsulated key, 32 bytes and their tag.
@@ -23,7 +24,7 @@ fn shelf(archived: bool) -> u8 {
     u8::from(archived)
 }
 
-fn newest_first(mail: MailId) -> u64 {
+pub(crate) fn newest_first(mail: MailId) -> u64 {
     u64::MAX - mail
 }
 
@@ -155,6 +156,7 @@ pub(crate) fn keep(
         false => row.newest_out = Some(id),
     }
     put_thread(ctx, thread, before.as_ref(), &row);
+    names::moved(ctx, &mail)?;
     Ok(mail)
 }
 
@@ -200,22 +202,50 @@ pub(crate) fn tag(
     Ok(())
 }
 
-fn came(ctx: &ExecCtx, mailbox: MailboxId, sealed: Sealed, place: &Place) -> Result<(), Error> {
-    if KEPT.has(ctx, &(mailbox, sealed.id)) {
-        return Ok(());
+/// Whether a mail that came was not kept yet, and is sealed to the key of the mailbox that takes it.
+fn is_new(ctx: &QueryCtx, taker: MailboxId, sealed: &Sealed) -> Result<bool, Error> {
+    if KEPT.has(ctx, &(taker, sealed.id)) {
+        return Ok(false);
     }
-    takes_mail_under(ctx, &row(ctx, mailbox)?, sealed.key)?;
+    takes_mail_under(ctx, &row(ctx, taker)?, sealed.key)?;
+    Ok(true)
+}
+
+fn taker_of(ctx: &QueryCtx, written: &str) -> Result<MailboxId, Error> {
+    if address(written).as_deref() != Some(written) {
+        return Err(invalid(format!(
+            "{written:?} is no address as its mail is sealed: write it in lower case"
+        )));
+    }
+    names::taker(ctx, written)?.ok_or_else(|| not_found(format!("nobody takes mail to {written}")))
+}
+
+/// The mailbox a `Came` names. One that takes mail to every address with its ending refuses it: the mail is
+/// sealed to one of those, `Came` does not say which, and nobody could open it.
+fn named(ctx: &QueryCtx, mailbox: MailboxId) -> Result<MailboxId, Error> {
+    let address = row(ctx, mailbox)?.address;
+    match ending(&address) == Some(address.as_str()) {
+        true => Err(wrong_state(format!(
+            "the carrier of {address} is from before endings and does not say which address a mail came to: put it up again"
+        ))),
+        false => Ok(mailbox),
+    }
+}
+
+fn came(ctx: &ExecCtx, mailbox: MailboxId, sealed: Sealed, place: &Place) -> Result<(), Error> {
     let thread = placed(ctx, mailbox, place)?;
     let mail = keep(ctx, mailbox, thread, Way::In, sealed)?;
     tag(ctx, mailbox, place.own, mail.thread)?;
     notices::told(ctx, mail.thread, notices::Moved::NewMail)
 }
 
-fn mailbox_of(ctx: &QueryCtx, said: &Said) -> Result<MailboxId, Error> {
-    match said {
-        Said::Came { mailbox, .. } => Ok(*mailbox),
-        Said::Took { mail, .. } | Said::Went { mail, .. } => Ok(kept(ctx, *mail)?.mailbox),
-    }
+fn address_of(ctx: &QueryCtx, said: &Said) -> Result<String, Error> {
+    let mailbox = match said {
+        Said::CameTo { address, .. } => return Ok(address.clone()),
+        Said::Came { mailbox, .. } => *mailbox,
+        Said::Took { mail, .. } | Said::Went { mail, .. } => kept(ctx, *mail)?.mailbox,
+    };
+    Ok(row(ctx, mailbox)?.address)
 }
 
 fn said_by_its_carrier(ctx: &QueryCtx, signed: &Signed) -> Result<Said, Error> {
@@ -226,8 +256,7 @@ fn said_by_its_carrier(ctx: &QueryCtx, signed: &Signed) -> Result<Said, Error> {
     if !is_to_us {
         return Err(invalid("the statement is to another network or program"));
     }
-    let mailbox = mailbox_of(ctx, &statement.said)?;
-    let address = row(ctx, mailbox)?.address;
+    let address = address_of(ctx, &statement.said)?;
     let carrier = carrier_of(ctx, &address)?;
     let is_the_carriers = ctx.verify(
         Scheme::Ed25519,
@@ -249,10 +278,10 @@ pub(crate) fn wanted(ctx: &QueryCtx, signed: &Signed) -> Result<bool, Error> {
     match said_by_its_carrier(ctx, signed)? {
         Said::Came {
             mailbox, sealed, ..
-        } => match KEPT.has(ctx, &(mailbox, sealed.id)) {
-            true => Ok(false),
-            false => takes_mail_under(ctx, &row(ctx, mailbox)?, sealed.key).map(|()| true),
-        },
+        } => is_new(ctx, named(ctx, mailbox)?, &sealed),
+        Said::CameTo {
+            address, sealed, ..
+        } => is_new(ctx, taker_of(ctx, &address)?, &sealed),
         Said::Took { mail, attempt } => letters::taken_next(ctx, mail, attempt).map(|_| true),
         Said::Went { mail, attempt, .. } => letters::ends_next(ctx, mail, attempt).map(|_| true),
     }
@@ -264,7 +293,21 @@ pub(crate) fn said(ctx: &ExecCtx, signed: &Signed) -> Result<(), Error> {
             mailbox,
             sealed,
             place,
-        } => came(ctx, mailbox, sealed, &place),
+        } => match is_new(ctx, named(ctx, mailbox)?, &sealed)? {
+            true => came(ctx, mailbox, sealed, &place),
+            false => Ok(()),
+        },
+        Said::CameTo {
+            address,
+            sealed,
+            place,
+        } => {
+            let taker = taker_of(ctx, &address)?;
+            match is_new(ctx, taker, &sealed)? {
+                true => came(ctx, names::of(ctx, &address, taker)?, sealed, &place),
+                false => Ok(()),
+            }
+        }
         Said::Took { mail, attempt } => letters::took(ctx, mail, attempt),
         Said::Went { mail, attempt, how } => letters::went(ctx, mail, attempt, how),
     }
@@ -333,7 +376,7 @@ pub(crate) fn seen_by(
     thread: ThreadId,
     reader: AccountNumber,
 ) -> Result<Option<MailId>, Error> {
-    let before = READING.get(ctx, &(reader, mailbox))?;
+    let before = READING.get(ctx, &(reader, names::home(ctx, mailbox)?))?;
     Ok(SEEN.get(ctx, &(thread, reader))?.max(before))
 }
 

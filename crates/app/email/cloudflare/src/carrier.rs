@@ -188,8 +188,8 @@ impl Carrier {
         };
         let made = (kept.mail(to, &shown, arrival.raw, random))
             .map_err(|_| "the mailbox's key is no X-Wing key".to_owned())?;
-        let said = Said::Came {
-            mailbox: open.mailbox,
+        let said = Said::CameTo {
+            address,
             sealed: made.sealed,
             place,
         };

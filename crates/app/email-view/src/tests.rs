@@ -23,6 +23,10 @@ use view::testing::{StreamSender, TestAppContext, sweep};
 use view::wire::WidgetCommand;
 
 const ADDRESS: &str = "support@example.org";
+/// An ending, and two addresses that have it.
+const ENDING: &str = "+orders@example.org";
+const MINAS: &str = "mina+orders@example.org";
+const JUNS: &str = "jun+orders@example.org";
 const CARRIER: [u8; KEY] = [9; KEY];
 const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
     To: support@example.org\r\n\
@@ -124,6 +128,20 @@ impl Desk {
         desk
     }
 
+    /// One with an address that is an ending, whose key this device made.
+    fn with_an_ending() -> Desk {
+        let mut desk = Desk::open();
+        desk.opens(ENDING);
+        desk
+    }
+
+    fn opens(&mut self, address: &str) {
+        let (address, readers) = (address.to_owned(), vec![self.net.me()]);
+        let op = Op::Open { address, readers };
+        self.net.submit(self.net.me(), PROGRAM, &op).unwrap();
+        self.cx.run_until_parked();
+    }
+
     /// One a mail came to, its thread open.
     fn with_a_mail_open() -> Desk {
         let mut desk = Desk::with_an_address();
@@ -179,7 +197,11 @@ impl Desk {
     }
 
     fn mailbox(&self) -> Mailbox {
-        match self.ask(Query::Mailbox { mailbox: 1 }) {
+        self.found(Query::Mailbox { mailbox: 1 })
+    }
+
+    fn found(&self, mailbox: Query) -> Mailbox {
+        match self.ask(mailbox) {
             Reply::Mailbox(Some(mailbox)) => mailbox.read().unwrap(),
             other => panic!("{other:?}"),
         }
@@ -217,12 +239,20 @@ impl Desk {
     }
 
     fn comes(&mut self, id: u8, raw: &str) {
-        let (network, mailbox) = (self.net.chain_id(), self.mailbox());
-        let key = mailbox.key.expect("this device made the address's key");
+        self.comes_to(ADDRESS, id, raw);
+    }
+
+    fn comes_to(&mut self, address: &str, id: u8, raw: &str) {
+        let address = address.to_owned();
+        let taker = Query::Takes {
+            address: address.clone(),
+        };
+        let (network, taker) = (self.net.chain_id(), self.found(taker));
+        let key = taker.key.expect("this device made the address's key");
         let kept = Kept {
             network: network.as_bytes(),
             program: PROGRAM,
-            address: ADDRESS,
+            address: &address,
             mail: [id; 32],
         };
         let to = mail::sealing::Mailbox {
@@ -238,8 +268,8 @@ impl Desk {
         for part in made.parts {
             self.net.put_blob(BODY, part).unwrap();
         }
-        self.says(Said::Came {
-            mailbox: mailbox.id,
+        self.says(Said::CameTo {
+            address,
             sealed: made.sealed,
             place: Place::default(),
         });
@@ -251,10 +281,13 @@ impl Desk {
         let Way::Out { to_carrier, .. } = &mail.way else {
             panic!("a letter goes out");
         };
+        let from = self.found(Query::Mailbox {
+            mailbox: mail.mailbox,
+        });
         let kept = Kept {
             network: network.as_bytes(),
             program: PROGRAM,
-            address: ADDRESS,
+            address: &from.address,
             mail: mail.sealed.id,
         };
         let content = kept.unwrap(CARRIER, What::ToCarrier, to_carrier).unwrap();
@@ -372,6 +405,53 @@ fn a_mail_that_came_is_listed_opened_and_seen() {
         !desk.thread().unread(),
         "it was opened in front of its reader"
     );
+}
+
+#[test]
+fn an_address_under_an_ending_appears_with_its_first_mail_and_is_read_and_answered_on_its_own_page()
+{
+    let mut desk = Desk::with_an_ending();
+    desk.sees("No mail yet");
+    desk.comes_to(MINAS, 1, MAIL);
+    desk.comes_to(JUNS, 2, &MAIL.replace("Invoice", "Refund"));
+    desk.sees(MINAS);
+    desk.sees(JUNS);
+    assert!(
+        desk.cx.find("thread-1").is_none(),
+        "each has its mail on its own page"
+    );
+    desk.clicks("name-2");
+    desk.sees("Invoice for December");
+    assert!(!desk.cx.has_text("Refund for December"));
+    desk.clicks("thread-1");
+    desk.sees("Hello,\nWhere do I find my invoice?");
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.clicks("email-send");
+    assert_eq!(desk.handed(3).from.address, MINAS);
+    desk.goes_back();
+    assert!(desk.cx.find("thread-1").is_some());
+    desk.goes_back();
+    desk.sees(JUNS);
+    desk.clicks("name-3");
+    desk.sees("Refund for December");
+}
+
+#[test]
+fn a_link_leads_to_an_address_under_an_ending_and_the_people_who_read_it_are_the_endings() {
+    let mut desk = Desk::with_an_ending();
+    desk.comes_to(MINAS, 1, MAIL);
+    desk.opens_email();
+    desk.goes("2/1");
+    desk.sees("Hello,\nWhere do I find my invoice?");
+    assert!(!desk.thread().unread());
+    desk.clicks("email-people");
+    desk.sees(ENDING);
+    desk.goes("2");
+    desk.sees(MINAS);
+    desk.goes("2/people");
+    desk.sees(ENDING);
+    desk.goes("9");
+    desk.sees("You can't open this address");
 }
 
 #[test]
@@ -683,7 +763,12 @@ fn every_page_fits_a_phone() {
         net: _net,
         mut cx,
         route,
-    } = Desk::with_a_mail_open();
+    } = {
+        let mut desk = Desk::with_a_mail_open();
+        desk.opens(ENDING);
+        desk.comes_to(MINAS, 2, MAIL);
+        desk
+    };
     cx.host().stream::<HostBefore>().send(false);
     cx.run_until_parked();
     sweep(&mut cx, |cx| {
@@ -697,6 +782,9 @@ fn every_page_fits_a_phone() {
             "manage",
             "manage/1",
             "add",
+            "2",
+            "3",
+            "3/2",
         ];
         for page in pages {
             route.send(page.to_owned());

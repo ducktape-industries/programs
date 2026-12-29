@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
-use email_contract::{File, LARGEST, Mailbox, Sender, Standing, Taking, ThreadId, Way};
+use email_contract::{File, LARGEST, Mailbox, Name, Sender, Standing, Taking, ThreadId, Way};
 use email_sealed::{Answered, Unread, Unsealed, also_sent_to, written};
 use mail::reading::Read;
 
@@ -14,7 +14,11 @@ use crate::stop::Stop;
 
 #[derive(Subcommand)]
 pub enum Verb {
-    #[command(about = "list the addresses you read, and whether each takes mail")]
+    #[command(
+        about = "list the addresses you read, and whether each takes mail; under one that is an \
+                 ending, like +orders@example.org, every address that got mail through it, the \
+                 newest first"
+    )]
     Addresses,
     #[command(
         about = "list what came to an address and what went from it, the newest first: the number of \
@@ -153,6 +157,10 @@ pub fn address(mailbox: &Mailbox) -> String {
         }
     };
     format!("{}\t{stands}\n", mailbox.address)
+}
+
+pub fn named(name: &Name) -> String {
+    format!("  {}\t{}\n", line(&name.address), time(name.newest.time))
 }
 
 pub fn kept(address: &Address) -> String {
@@ -300,8 +308,12 @@ impl Verb {
     pub async fn done<N: Net>(self, person: &Person<N>) -> Result<(), Stop> {
         match self {
             Verb::Addresses => {
-                let mailboxes = person.addresses().await?;
-                print(mailboxes.iter().map(address).collect::<String>().as_bytes())
+                let mut lines = String::new();
+                for mailbox in person.addresses().await? {
+                    lines.push_str(&address(&mailbox));
+                    lines.extend(person.under(&mailbox).await?.iter().map(named));
+                }
+                print(lines.as_bytes())
             }
             Verb::List {
                 address,

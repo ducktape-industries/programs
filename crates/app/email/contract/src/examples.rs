@@ -59,8 +59,8 @@ fn signed() -> Signed {
     let statement = Statement {
         network: b"example-0a1b2c3d".to_vec(),
         program: crate::PROGRAM.into(),
-        said: Said::Came {
-            mailbox: 1,
+        said: Said::CameTo {
+            address: "support@example.org".into(),
             sealed: sealed(),
             place: Place::default(),
         },
@@ -139,6 +139,19 @@ pub(crate) fn mailbox() -> Query {
 pub(crate) fn at_address() -> Query {
     Query::AtAddress {
         address: "support@example.org".into(),
+    }
+}
+
+pub(crate) fn names() -> Query {
+    Query::Names {
+        mailbox: 2,
+        page: page(),
+    }
+}
+
+pub(crate) fn takes() -> Query {
+    Query::Takes {
+        address: "mina+orders@example.org".into(),
     }
 }
 

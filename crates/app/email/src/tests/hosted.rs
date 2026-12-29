@@ -23,6 +23,7 @@ pub(super) const EDDY: u64 = 18;
 pub(super) const KEVIN: u64 = 99;
 pub(super) const TECH: u64 = 21;
 pub(super) const SUPPORT: &str = "support@example.org";
+pub(super) const ENDING: &str = "+orders@example.org";
 pub(super) const CARRIER: [u8; 32] = [9; 32];
 const OWNERS: u64 = 1;
 
@@ -292,6 +293,16 @@ impl World {
         world
     }
 
+    /// One whose only address is an ending, with its first key.
+    pub(super) fn ending() -> World {
+        let world = World::founded();
+        world.send(EDDY, connected()).unwrap();
+        world.send(EDDY, open(ENDING, &[ORTHORY, EDDY])).unwrap();
+        world.seals(&[ORTHORY, EDDY], 1);
+        world.keys(EDDY, 1).unwrap();
+        world
+    }
+
     pub(super) fn send(&self, account: u64, op: Op) -> Result<Vec<u8>, Error> {
         self.chain
             .submit(Origin::Signed(key(account)), PROGRAM, &op)
@@ -456,6 +467,14 @@ impl World {
             mailbox: 1,
             sealed: self.sealed(id, 1),
             place,
+        })
+    }
+
+    pub(super) fn comes_to(&self, address: &str, id: u8) -> Result<Vec<u8>, Error> {
+        self.says(Said::CameTo {
+            address: address.into(),
+            sealed: self.sealed(id, 1),
+            place: Place::default(),
         })
     }
 

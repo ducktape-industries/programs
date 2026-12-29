@@ -48,6 +48,7 @@ fn mailbox(taking: Taking, key: Option<MailboxKey>) -> Mailbox {
         readers: vec![MINA, JUN],
         key,
         taking,
+        within: Default::default(),
         opened: Stamp { height: 1, time: 1 },
     }
 }

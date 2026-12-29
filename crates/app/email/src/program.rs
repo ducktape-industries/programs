@@ -8,7 +8,7 @@ use abi::role::halo::Capability;
 use halo_contract::Class;
 
 use crate::{BODY, LANE, Op, PROGRAM, Query, Reply};
-use crate::{discussed, later, letters, mailboxes, mails, notices};
+use crate::{discussed, later, letters, mailboxes, mails, names, notices};
 
 pub struct Email;
 
@@ -96,6 +96,8 @@ impl Program for Email {
             }
             Query::Label { kind, id } => Reply::Label(discussed::label(ctx, &kind, &id)?),
             Query::Words { change } => Reply::Words(notices::words(ctx, &change.0)?),
+            Query::Names { mailbox, page } => Reply::Names(names::listed(ctx, mailbox, &page)?),
+            Query::Takes { address } => Reply::Mailbox(mailboxes::takes(ctx, &address)?),
         })
     }
 }

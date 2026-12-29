@@ -28,6 +28,29 @@ Hana wants `support@example.org` read by her and Minjun.
 When people change, `set_readers` names everyone who reads it from now on. Whoever joins reads all that came before.
 After somebody leaves, no mail comes in until one of those who stay has done the same once more, so say so right then.
 
+## Take mail to many addresses at once
+
+Minjun gives each shop an address of its own, `paper+orders@example.org` to one and `ink+orders@example.org` to the
+next, and wants an inbox for each without anybody opening it first. Open what they have in common, from the plus sign on:
+
+```json
+{"open": {"address": "+orders@example.org", "readers": [12, 15]}}
+```
+
+It is an address like any other, so step 3 above holds for it. From then on the first mail to `ink+orders@example.org`
+makes that address an inbox. Its readers find it in Email on the page of `+orders@example.org`, the one with the newest
+mail first, and answer from it as from any other. `Names` answers the same list.
+
+- They all have the readers and the key of `+orders@example.org`, so `set_readers` on that one changes it for all.
+- An address that somebody opened before its first mail has its own readers, whatever it ends in. One that appeared
+  can't be opened any more.
+- A Worker from before endings has to be put up again first (Connect a domain, step 2). Until it is, mail to these
+  addresses is refused for the time being and waits at its sender.
+- The mail service has to hand every one of them to the carrier. A rule at Cloudflare takes one address, so there it is
+  the domain's catch-all that points at the Worker, which still refuses an address that nobody takes mail to.
+- Whoever knows the ending makes an inbox appear by writing to a new address that has it, and nothing takes it out of
+  the list again. Where that matters, choose an ending that is hard to guess.
+
 ## Help with a mail
 
 You can't read a mail, whoever asks. Say so, and ask the reader to paste the part that matters where you talk. Write
@@ -95,7 +118,7 @@ once the plan has changed: it keeps the limit it was put up with.
    at `cf-bounce`. Where the domain has no DMARC record it adds one of `p=reject` too, and then mail another service
    sends as the domain is refused everywhere: if one may, put `v=DMARC1; p=none;` at `_dmarc` first. Turn the domain's
    email preview off, or it keeps what is sent for some days. Then, under Email Routing, point a rule for the address at
-   the Worker.
+   the Worker, or the catch-all where the address is an ending.
 7. **See it.** Write to the address from outside, answer it from Email, and look that the answer arrives as part of the
    same conversation.
 
@@ -111,7 +134,8 @@ People ask this before they give an address to customers, so answer it as it is.
   MLS message that brought the address's key, and the public keys of the people who read the address now. Someone who
   read it before still opens the mail of their time and is not among them.
 - Everyone on the network sees which addresses there are and who reads each, when a mail came or a letter went and how
-  large it was, who wrote a letter, how far it got, and who archived, deleted or saw what.
+  large it was, who wrote a letter, how far it got, and who archived, deleted or saw what. An address that appeared
+  under an ending is one of those from its first mail on.
 - The computer with the door opens no mail. One that was changed to cheat could give the carrier a key of its own and
   read what comes from then on, which is why step 1 says whom to trust.
 - The app shows a mail as text and fetches nothing it names, writes each link's address out after its words, and says
@@ -126,7 +150,8 @@ deal of mail fills the network's disks with it.
   reader presses once so that mail can come.
 - `…/email/add` is the form an owner opens an address with, `…/email/1/people` who reads address 1.
 - `…/email/1/3` is thread 3 of address 1, for a reader who should answer it; `…/email/1/new` a new letter from it;
-  `…/email/1/archive` what was put away.
+  `…/email/1/archive` what was put away. An address that appeared under an ending has a number of its own and the same
+  links.
 
 A press by somebody who is no reader of that address shows no mail.
 
@@ -164,15 +189,20 @@ What such a device looks for is under `### What a mailbox is owed`.
 
 ## A mail that comes
 
-1. The carrier asks the door which key the address has (`GET /mailbox/<address>`), seals the mail to it,
-   signs a statement that it came, and posts both (`POST /said`).
+1. The carrier asks the door which key takes mail to the address (`GET /mailbox/<address>`), seals the mail to it,
+   signs a statement that it came to that address, and posts both (`POST /said`).
 2. The door asks email whether that statement would write anything (`Wanted`), puts the sealed body on the
    network and lands `Said`.
 3. email checks the signature against the domain's carrier and keeps the mail once under its id, in its
    thread, and each reader who has not seen the thread is told, by the address alone.
 
+An address takes mail by a mailbox somebody opened for it, or else by that of its ending. In the second case the first
+mail makes it a mailbox of its own (`src/names.rs`) that holds its threads and nothing else: its readers and its key are
+the ending's, read there each time, so a change of either is one of them all. It is sealed to the ending's key as it
+comes, since an address nobody has seen yet has none.
+
 Whatever goes wrong before the last step is a temporary error to the server that sends the mail, so the mail
-is sent again later. An address nobody opened is refused for good.
+is sent again later. An address that nobody takes mail to is refused for good.
 
 A mail belongs to the thread its headers name. Every letter of a thread carries an identifier in its
 `References` that only the carrier can make, and an answer brings it back; a mail with none of ours is placed
@@ -213,13 +243,16 @@ protocol: What a client does, Every form), with these of the mailbox's own:
   the place of the first is `ducktape-industries/email mailbox 1`. Devices publish their entry and KeyPackages for
   `ducktape-industries/email`.
 - Who reads it is the mailbox's `readers`.
+- A mailbox that is `within` another goes by the conversation, the key and the `SetKey` of that one, and has none of its
+  own. Its mails are bound to its own address all the same.
 - Each post carries one `Keyring` and nothing else: `u64 mailbox`, then a list of `u32 number, 32 bytes secret` in
   ascending order. It is one paragraph whose text is those bytes in hex. Any message id that no other post has will
   do. The clients here write `key-` and 16 random bytes in hex.
 
 ### The keys a device has
 
-`Mailboxes` answers the addresses an account reads, each with its `key` and its `taking`. For one of them, ask
+`Mailboxes` answers the addresses an account reads, each with its `key` and its `taking`, and `Names` those that appeared
+under one that is an ending. For one of the first, ask
 conversations for every post (`MlsSealed`), open each, and pass over one that does not open or is no `Keyring` of this
 mailbox. Of all the secrets in the others, keep
 
@@ -345,8 +378,8 @@ and two duties. `cloudflare/src/carrier.rs` does all of it but the mail system's
 
 At the door, under `<node>/v1/lane/ducktape-industries/email/mail/http`:
 
-- `GET /mailbox/<address>` answers a borsh `Option<OpenMailbox>`: null where nobody opened the address, which is
-  the one answer that may refuse a mail for good, and an error while the mailbox takes no mail.
+- `GET /mailbox/<address>` answers a borsh `Option<OpenMailbox>`: null where nobody takes mail to the address, which is
+  the one answer that may refuse a mail for good, and an error while the mailbox that does takes none.
 - `POST /said` takes a `Signed` and the sealed parts of its mail, if any, in one body as `framed` lays them out.
   It answers a `Took` with `Handed` and the letter's sealed parts, laid out the same. An error says why in
   text: 400 for what no other try mends, 403 for another signer, 404 for a letter deleted since, 409 for a
@@ -356,10 +389,12 @@ A `Signed` holds the borsh bytes of a `Statement` and the Ed25519 signature over
 `ducktape-email/said/1` as one byte, that namespace, and those bytes. A statement names the network and the
 program, so it counts nowhere else.
 
-- `Came`: the id must be the same each time one mail is sent again and another for any other mail, and no one but
+- `CameTo`: names the address the mail was sent to, in lower case, as the mail's seals are bound to it. `Came` names a
+  mailbox in its place, and is what a carrier says that was built before `CameTo`.
+- `CameTo`: the id must be the same each time one mail is sent again and another for any other mail, and no one but
   the carrier may foretell it. The one here is a keyed hash of the address, the Message-ID, From, Date and Subject
   the writer wrote, and the body, and leaves out what servers on the way add.
-- `Came` names a sender as confirmed only where the domain that was found to have sent the mail is the one of the
+- `CameTo` names a sender as confirmed only where the domain that was found to have sent the mail is the one of the
   address in `from`, since a mail may name several writers.
 - `Took`, when `POST /letter/<mail>/<attempt>` comes to the carrier's own address, from anyone. Send a letter
   only after the door answered it with the letter, and only one that is written as the address it was handed

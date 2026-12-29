@@ -404,6 +404,7 @@ pub(crate) fn add_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .busy(busy);
     page.child(design::field(address, ladder, theme).label(say!(address)))
         .child(quiet(say!(you_read_it_first_add), look))
+        .child(quiet(words::ending_hint(domain), look))
         .child(verb(look).child(add))
         .into_any_element()
 }

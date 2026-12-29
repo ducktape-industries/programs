@@ -4,19 +4,19 @@ use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, stale};
 use ::program::{unauthorized, unexpected_reply, wrong_state};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use identity_contract::{Query as Identity, Reply as Known};
 use ownership_contract::{Party, acts_for, network_owners};
 
 use crate::discussed::{carried, follow};
 use crate::state::{
-    ADDRESSES, CARRIERS, LEFT, MAILBOXES, MailboxRow, NEXT_MAIL, NEXT_MAILBOX, READING,
+    ADDRESSES, CARRIERS, LEFT, MAILBOXES, MailboxRow, NAMES, NEXT_MAIL, NEXT_MAILBOX, READING,
 };
 use crate::{
     AccountNumber, Carrier, Mailbox, MailboxId, MailboxKey, PageRequest, PageResponse, Stamp,
     Taking, address, domain,
 };
-use crate::{later, notices};
+use crate::{later, names, notices};
 
 pub(crate) const X_WING_KEY: usize = 1216;
 
@@ -42,9 +42,27 @@ fn by_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
     }
 }
 
+/// A mailbox by its number: one that appeared under an ending has the readers and the key of that one.
+fn found(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Option<MailboxRow>, Error> {
+    let Some(name) = NAMES.get(ctx, &mailbox)? else {
+        return MAILBOXES.get(ctx, &mailbox);
+    };
+    let within = MAILBOXES.get(ctx, &name.within)?;
+    Ok(within.map(|within| MailboxRow {
+        address: name.address,
+        opened: name.opened,
+        ..within
+    }))
+}
+
 pub(crate) fn row(ctx: &QueryCtx, mailbox: MailboxId) -> Result<MailboxRow, Error> {
-    (MAILBOXES.get(ctx, &mailbox)?)
-        .ok_or_else(|| not_found(format!("there is no mailbox {mailbox}")))
+    found(ctx, mailbox)?.ok_or_else(|| not_found(format!("there is no mailbox {mailbox}")))
+}
+
+pub(crate) fn next_number(ctx: &ExecCtx) -> Result<MailboxId, Error> {
+    let mailbox = NEXT_MAILBOX.get(ctx)?.unwrap_or(1);
+    NEXT_MAILBOX.put(ctx, &(mailbox + 1));
+    Ok(mailbox)
 }
 
 pub(crate) fn read_by_the_sender(
@@ -123,14 +141,16 @@ pub(crate) fn open(ctx: &ExecCtx, written: &str, readers: Vec<AccountNumber>) ->
         ))
     })?;
     carrier_of(ctx, &address)?;
-    if ADDRESSES.has(ctx, &address) {
-        return Err(already_exists(format!(
-            "{address} is open already: SetReaders changes who reads it"
-        )));
+    if let Some(there) = ADDRESSES.get(ctx, &address)? {
+        return Err(already_exists(match names::within(ctx, there)? {
+            Some(ending) => format!(
+                "{address} appeared under mailbox {ending} with its first mail: whoever reads that one reads it"
+            ),
+            None => format!("{address} is open already: SetReaders changes who reads it"),
+        }));
     }
     let readers = people(ctx, readers)?;
-    let mailbox = NEXT_MAILBOX.get(ctx)?.unwrap_or(1);
-    NEXT_MAILBOX.put(ctx, &(mailbox + 1));
+    let mailbox = next_number(ctx)?;
     ADDRESSES.put(ctx, &address, &mailbox);
     let row = MailboxRow {
         address,
@@ -153,6 +173,7 @@ pub(crate) fn set_readers(
     readers: Vec<AccountNumber>,
 ) -> Result<(), Error> {
     by_an_owner(ctx)?;
+    names::has_its_own_readers(ctx, mailbox)?;
     let mut row = row(ctx, mailbox)?;
     let readers = people(ctx, readers)?;
     let (stay, left): (Vec<_>, Vec<_>) =
@@ -220,6 +241,7 @@ pub(crate) fn set_key(
     public: Vec<u8>,
     post: u64,
 ) -> Result<(), Error> {
+    names::has_its_own_readers(ctx, mailbox)?;
     let (by, mut row) = read_by_the_sender(ctx, mailbox)?;
     if public.len() != X_WING_KEY {
         return Err(invalid(format!("an X-Wing key is {X_WING_KEY} bytes")));
@@ -272,11 +294,12 @@ fn view(ctx: &QueryCtx, id: MailboxId, row: MailboxRow) -> Result<Open<Mailbox>,
         key: row.key,
         taking,
         opened: row.opened,
+        within: Later(names::within(ctx, id)?),
     }))
 }
 
 pub(crate) fn shown(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Option<Open<Mailbox>>, Error> {
-    let row = MAILBOXES.get(ctx, &mailbox)?;
+    let row = found(ctx, mailbox)?;
     row.map(|row| view(ctx, mailbox, row)).transpose()
 }
 
@@ -285,6 +308,16 @@ pub(crate) fn at(ctx: &QueryCtx, written: &str) -> Result<Option<Open<Mailbox>>,
         return Ok(None);
     };
     match ADDRESSES.get(ctx, &address)? {
+        Some(mailbox) => shown(ctx, mailbox),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn takes(ctx: &QueryCtx, written: &str) -> Result<Option<Open<Mailbox>>, Error> {
+    let Some(address) = address(written) else {
+        return Ok(None);
+    };
+    match names::taker(ctx, &address)? {
         Some(mailbox) => shown(ctx, mailbox),
         None => Ok(None),
     }

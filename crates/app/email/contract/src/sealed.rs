@@ -182,6 +182,13 @@ pub fn domain(address: &str) -> &str {
     address.rsplit_once('@').map_or("", |(_, domain)| domain)
 }
 
+/// The part of an address from its last plus sign on, `+orders@example.org` of `mina+orders@example.org`:
+/// the ending whose mailbox, where one is open, takes mail to every address that has it.
+pub fn ending(address: &str) -> Option<&str> {
+    let (name, _) = address.rsplit_once('@')?;
+    name.rfind('+').map(|plus| &address[plus..])
+}
+
 /// The identifier a carrier puts in the `References` of each letter of a thread, `mac` its own over
 /// the thread, so an answer to any of them names the thread.
 pub fn thread_reference(thread: ThreadId, mac: &str, domain: &str) -> String {
@@ -213,6 +220,20 @@ fn an_address_is_one_name_at_one_domain_in_lower_case() {
         "a@b\nc",
     ] {
         assert_eq!(address(wrong), None, "{wrong}");
+    }
+}
+
+#[test]
+fn an_address_ends_from_its_last_plus_sign_on() {
+    let ending_of = [
+        ("mina+orders@example.org", Some("+orders@example.org")),
+        ("mina+a+orders@example.org", Some("+orders@example.org")),
+        ("+orders@example.org", Some("+orders@example.org")),
+        ("mina@example.org", None),
+        ("mina@a+b.org", None),
+    ];
+    for (address, its) in ending_of {
+        assert_eq!(ending(address), its, "{address}");
     }
 }
 
