@@ -1,6 +1,6 @@
 //! The details of the opened task, a list drawn only where it is on screen: who asked for it and who does
-//! it, how it stands and what it waits for, what a person changes of it, its brief and its links; and
-//! under them the record kept of it, folded until it is asked for.
+//! it, how it stands and what it waits for, what a person changes of it, its brief, its links and how it
+//! went; and under them the record kept of it, folded until it is asked for.
 use markdown::OnLink;
 use view::design::{Further, Ladder, rem, space};
 use view::prelude::*;
@@ -10,7 +10,7 @@ use crate::measures::OpenedLook;
 use crate::read::status_word;
 use crate::waits::{NOTHING_SAID, held, untold};
 use crate::words::{when_at, whole};
-use crate::{Head, Tasks, Wait, Word, handover, links, record, sessions, steer, whom};
+use crate::{Head, Tasks, Wait, Word, handover, links, record, sessions, steer, went, whom};
 
 const NAMES_ACROSS: f64 = 118.;
 const FACE: f64 = 22.;
@@ -284,12 +284,7 @@ pub(crate) fn more(
 }
 
 /// `written` of the task as the message markdown it is, its links pressed.
-pub(crate) fn as_written(
-    view: &Tasks,
-    id: &'static str,
-    written: &str,
-    look: &OpenedLook,
-) -> AnyElement {
+pub(crate) fn as_written(view: &Tasks, id: &str, written: &str, look: &OpenedLook) -> AnyElement {
     let OpenedLook {
         sizes,
         ladder,
@@ -361,6 +356,7 @@ fn above_the_record(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Conte
         .children(steer::acts(view, task, look, cx))
         .children(brief(view, look, cx))
         .children(links::section(view, look, cx))
+        .children(went::section(view, look, cx))
         .child(heading("task-record-head", say!(agent_record), look))
         .children(sessions::section(view, look, cx))
         .child(record::fold(view, look, cx))

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use error::code::UNAUTHORIZED;
+use store::said::Line;
 use view::Paged;
 use view::labels::{Labels, Standings};
 use view::prelude::*;
@@ -24,6 +25,7 @@ pub(crate) struct OpenTask {
     pub(crate) brief: Reread<Option<Said>>,
     pub(crate) links: Option<Paged<(String, Option<String>), Tasks>>,
     pub(crate) people: Option<Paged<u64, Tasks>>,
+    pub(crate) went: Option<Paged<Line, Tasks>>,
     pub(crate) unfolded: BTreeSet<String>,
     pub(crate) labels: Labels,
     pub(crate) standings: Standings,
@@ -105,6 +107,7 @@ impl Tasks {
             |view: &mut Tasks| view.open.people.as_mut(),
             cx,
         ));
+        self.read_how_it_went(task, cx);
         self.read_sessions(cx);
     }
 
@@ -196,8 +199,10 @@ impl Tasks {
         let open_until = (self.open.head()).and_then(|task| task.open_until.clone());
         let happened = self.open.record.links();
         let brief = self.open.told_brief().map(|brief| brief.what.as_str());
-        let now = self.open.head().filter(|_| self.in_a_card);
-        let written = brief.into_iter().chain(now.map(|task| task.now.as_str()));
+        let now = self.open.head().map(|task| task.now.as_str());
+        let before = self.open.said_before().iter();
+        let before = before.map(|line| line.text.as_str());
+        let written = brief.into_iter().chain(now).chain(before);
         let written = written.flat_map(|written| {
             let said = whole(self.faces(), written);
             markdown::labels::bare_links(&said)

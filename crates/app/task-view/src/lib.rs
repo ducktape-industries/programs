@@ -45,6 +45,7 @@ mod typed;
 mod ui;
 mod via;
 mod waits;
+mod went;
 mod whom;
 mod words;
 

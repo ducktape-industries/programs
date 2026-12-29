@@ -9,7 +9,6 @@ use super::*;
 
 const PHONE: (f32, f32) = (342., 281.);
 const WINDOW: (f32, f32) = (760., 300.);
-const SAID_NOW: &str = "reading the schema";
 const NOW_H: f32 = 41.;
 
 fn unframed(mut cx: TestAppContext, to: &str, size: (f32, f32)) -> TestAppContext {

@@ -1,5 +1,6 @@
-//! The opened task: under its title, whose turn it is, then the flow of everything told of it with the
-//! field to answer in. Its details stand beside the flow where there is room, and else in its place.
+//! The opened task: under its title what it says of itself now and whose turn it is, then the flow of what
+//! people and agents wrote there with the field to answer in. Its details stand beside the flow where there
+//! is room, and else in its place.
 use view::design::{Ladder, Nav, TitleRow, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -7,7 +8,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::measures::{Opened, OpenedLook};
 use crate::panes::{Details, Panes};
 use crate::ui::READING;
-use crate::{Head, Tasks, facts, flow, turns};
+use crate::{Head, Tasks, facts, flow, turns, went};
 
 const FLOW_KEEPS: f32 = 0.5;
 const FLOW_KEEPS_IN_LARGE_LETTERS: f32 = 0.75;
@@ -88,6 +89,24 @@ fn details_word(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Sta
         .on_click(toggle)
 }
 
+fn now(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Stateful<Div>> {
+    if task.now.trim().is_empty() {
+        return None;
+    }
+    let since = view.open.said_now();
+    let since = since.map(|line| went::set_at(line, look, cx));
+    Some(
+        div()
+            .id("task-now")
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .text_type(look.sizes.said)
+            .child(facts::as_written(view, "task-now-words", &task.now, look))
+            .children(since),
+    )
+}
+
 fn head(
     view: &Tasks,
     task: &Head,
@@ -101,6 +120,12 @@ fn head(
         true => row,
         false => row.child(details_word(view, look, cx)),
     };
+    let says = div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(row)
+        .children(now(view, task, look, cx));
     div()
         .id("task-head")
         .flex()
@@ -111,7 +136,7 @@ fn head(
         .pb(space::MD)
         .border_b_1()
         .border_color(look.theme.border)
-        .child(row)
+        .child(says)
         .child(turns::section(look, cx))
 }
 

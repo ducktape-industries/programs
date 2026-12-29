@@ -142,19 +142,13 @@ impl Tasks {
     }
 
     fn rows_read(&mut self, ask: u64, page: Result<Page, Error>, cx: &mut Context<Self>) {
-        let said_over_it = (self.open.head())
-            .filter(|_| self.in_a_card)
-            .map(|task| conversations_contract::parse_message(&task.now));
         let flow = &mut self.open.flow;
         let was_refused = flow.asks.get(&ask).is_some_and(|asked| asked.refused);
         match (page, was_refused) {
-            (Ok(mut page), false) => {
+            (Ok(page), false) => {
                 flow.asks.remove(&ask);
                 flow.asked_in = page.asked_in.or(flow.asked_in.take());
                 flow.reviewers.extend(page.reviewers);
-                if let Some(now) = said_over_it {
-                    page.rows.items.retain(|row| row.blocks != now);
-                }
                 answer(ask, frame::encode(&page.rows), cx);
                 cx.notify();
             }

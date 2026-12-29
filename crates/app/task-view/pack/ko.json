@@ -291,6 +291,10 @@
     "Done",
     "완료"
   ],
+  "earlier_lines": [
+    "earlier lines",
+    "이전 경과"
+  ],
   "every_sessions": [
     "{every}+ sessions",
     "세션 {every}개 이상"
@@ -326,6 +330,10 @@
   "found": [
     "found",
     "할 일 검색 결과"
+  ],
+  "how_it_went": [
+    "How it went",
+    "그동안의 경과"
   ],
   "in_called": [
     "in {called}",

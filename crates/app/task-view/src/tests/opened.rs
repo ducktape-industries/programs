@@ -1,5 +1,6 @@
-//! The task opened: its flow with the rows the task answers in it, its details beside the flow or in its
-//! place with the record folded, and the route that lands on a message of it.
+//! The task opened: its flow with the rows the task answers in it and none that says its NOW, its details
+//! beside the flow or in its place with how it went and the record folded, and the route that lands on a
+//! message of it.
 use conversations::frame::{LANDED, Landed, Piece, THREAD_OPEN, ThreadOpened};
 use view::wire::ListCommand;
 
@@ -60,7 +61,7 @@ fn unfolded_in_a_links_card_the_flow_is_told_that_it_stands_in_one() {
 }
 
 #[test]
-fn the_flow_holds_each_now_and_review_and_begins_with_the_words_it_was_asked_in() {
+fn the_flow_holds_each_review_and_no_now_and_begins_with_the_words_it_was_asked_in() {
     let mut cx = in_a_window("1111");
     let newest = rows_asked(&mut cx, 1, None);
     assert_eq!(keys(&newest), ["review-3"]);
@@ -69,15 +70,12 @@ fn the_flow_holds_each_now_and_review_and_begins_with_the_words_it_was_asked_in(
     assert_eq!(newest.items[0].link.as_deref(), Some(CHANGE));
     assert_eq!(newest.reached, Some(3));
     let oldest = rows_asked(&mut cx, 2, newest.next);
-    assert_eq!(keys(&oldest), ["now-1", "asked"]);
-    let [now, asked] = oldest.items.as_slice() else {
-        panic!("{oldest:?}");
-    };
-    assert_eq!(now.pieces, [Piece::Said("reading the schema".into())]);
+    assert_eq!(keys(&oldest), ["asked"]);
+    let asked = &oldest.items[0];
     assert_eq!(asked.pieces, [Piece::Said(ASKED_FOR.into())]);
     let asking = conversations::Block::paragraph(ASKED_FOR);
     assert_eq!(asked.blocks, [asking], "the message's own");
-    assert_eq!((now.actors[0], asked.actors[0]), (21, 15));
+    assert_eq!(asked.actors, [15]);
     assert_eq!(oldest.time, Some(asked.time), "whole down to the asking");
     assert_eq!(oldest.next, None);
 }
@@ -106,6 +104,76 @@ fn the_brief_is_drawn_and_pressed_as_the_markdown_it_is_written_in() {
             );
         }
     }
+}
+
+const WENT: [&str; 7] = [
+    "The cards are up. Reading them on a phone.",
+    "Drawing the cards.",
+    "[The drawing](duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001) is up.",
+    "Reading how an op says what it does.",
+    "Looking for who drew the first ones.",
+    "Not started yet.",
+    "Asked for.",
+];
+
+fn went(cx: &TestAppContext, is_away: bool) {
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::Task { task: 1111 } => {
+                let task = row(1111, "Op cards", Status::Active, WENT[0], 90 * DAY);
+                Ok(Reply::Task(Some(task)))
+            }
+            Query::LinkSaid(_) if is_away => Err(Error::new("unavailable", "The node is away.")),
+            Query::LinkSaid(asked) if asked.path == ["1111"] => {
+                let from = asked.page.after.map_or(0, |after| usize::from(after[0]));
+                let to = WENT
+                    .len()
+                    .min(from + asked.page.limit.unwrap_or(1) as usize);
+                let lines = (from..to).map(|at| said_at(9 - at as u64, WENT[at], 91 * DAY));
+                Ok(Reply::LinkSaid(PageResponse {
+                    height: 140,
+                    items: lines.collect(),
+                    next: (to < WENT.len()).then(|| vec![to as u8]),
+                }))
+            }
+            query => answer(query, false),
+        });
+}
+
+#[test]
+fn what_the_task_said_before_is_read_in_its_details_the_newest_first_and_never_in_the_flow() {
+    for size in [PHONE, WINDOW] {
+        let mut cx = shown("1188", size);
+        went(&cx, false);
+        route(&mut cx, "1111");
+        lacks(&cx, &WENT[1..]);
+        details(&mut cx);
+        let beside = size == WINDOW;
+        assert_eq!(cx.find("task-now").is_some(), beside);
+        reads_in_order(&cx, &["How it went", WENT[1], WENT[3], WENT[4]]);
+        assert!(cx.find("task-went-8-0").is_some());
+        assert!(cx.find("task-went-9-0").is_none(), "it says that now");
+        lacks(&cx, &[WENT[5]]);
+        cx.simulate_rich_click("task-went-7-0", 0);
+        cx.run_until_parked();
+        assert_eq!(cx.host().visited(LinkPlace::Here), [PAGE_LINK]);
+        press(&mut cx, "more-went");
+        reads_in_order(&cx, &[WENT[4], WENT[5], WENT[6], "Agent record"]);
+        assert!(cx.find("more-went").is_none());
+    }
+}
+
+#[test]
+fn how_a_task_went_says_why_it_was_not_read_and_nothing_where_it_said_one_thing() {
+    let mut cx = in_a_window("1188");
+    went(&cx, true);
+    route(&mut cx, "1111");
+    has(&cx, &[WENT[0]]);
+    details(&mut cx);
+    has(&cx, &["How it went", "The node is away."]);
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    lacks(&cx, &["How it went"]);
 }
 
 #[test]

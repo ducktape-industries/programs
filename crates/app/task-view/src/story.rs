@@ -1,16 +1,14 @@
-//! What the task itself puts in its flow: each NOW it had as the words of whoever set it, read as the message
-//! markdown a NOW is written in, each review by someone other than its owner in a line, and at the very end the
-//! message it was asked for in; and which messages there wait for whose answer. The rest of its steps are its
-//! record's to show.
+//! What the task itself puts in its flow: each review by someone other than its owner in a line, and at the
+//! very end the message it was asked for in; and which messages there wait for whose answer. The rest of its
+//! steps are its record's to show, and its NOW, which is no message, stands at its head (`detail.rs`).
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversations_contract::frame::{Piece, Row, Rows, RowsAsk};
-use conversations_contract::{Block, MsgRow, Principal, parse_message, plain_text};
+use conversations_contract::{MsgRow, Principal};
 use view::prelude::*;
 use view::renamed::Names;
 
 use crate::read::{read_asked, read_task, steps_down};
 use crate::rows::reviewed;
-use crate::via::Via;
 use crate::words::{change_named, message_of_the_task};
 
 const STEPS_IN_A_PAGE: u64 = 100;
@@ -36,38 +34,18 @@ fn review(step: &Step, owner: Option<u64>) -> Option<(&str, &str)> {
     (owner != Some(step.at.by)).then_some((link, verdict))
 }
 
-fn said(words: String, blocks: Vec<Block>) -> Row {
-    Row {
-        pieces: vec![Piece::Said(words)],
-        blocks,
-        ..Row::default()
-    }
-}
-
-// A NOW reads as the words of whoever wrote it, so one an agent set as its person is the agent's.
-fn row(step: &Step, owner: Option<u64>, via: &Via) -> Option<Row> {
-    let by = |key: &str, row: Row| Row {
-        key: format!("{key}-{}", step.seq),
-        time: step.at.time,
-        actors: vec![via.get(&step.seq).copied().unwrap_or(step.at.by)],
-        ..row
-    };
-    if let What::Now(now) = &step.what {
-        if now.trim().is_empty() {
-            return None;
-        }
-        let blocks = parse_message(now);
-        return Some(by("now", said(plain_text(&blocks), blocks)));
-    }
+fn row(step: &Step, owner: Option<u64>) -> Option<Row> {
     let (link, verdict) = review(step, owner)?;
     let change = change_named(link);
     let change = change.unwrap_or_else(|| say!(a_code_change).to_owned());
-    let line = Row {
+    Some(Row {
+        key: format!("review-{}", step.seq),
+        time: step.at.time,
+        actors: vec![step.at.by],
         pieces: vec![Piece::Text(reviewed(verdict, &change))],
         link: Some(link.to_owned()),
         ..Row::default()
-    };
-    Some(by("review", line))
+    })
 }
 
 fn asked_in((link, message): (String, MsgRow)) -> Option<Row> {
@@ -78,8 +56,10 @@ fn asked_in((link, message): (String, MsgRow)) -> Option<Row> {
         key: ASKED.to_owned(),
         time: message.time,
         actors: vec![author],
+        pieces: vec![Piece::Said(message.text)],
         link: Some(link),
-        ..said(message.text, message.blocks)
+        blocks: message.blocks,
+        ..Row::default()
     })
 }
 
@@ -137,8 +117,7 @@ pub(crate) async fn read(
         oldest.map(|step| step.at.time),
         began.as_ref().map(|row| row.time),
     ];
-    let via = crate::via::read(&host, &steps).await;
-    let rows = steps.iter().filter_map(|step| row(step, owner, &via));
+    let rows = steps.iter().filter_map(|step| row(step, owner));
     let waits = steps
         .iter()
         .filter_map(|step| said_to(step, chain.as_deref()?));
@@ -190,61 +169,28 @@ mod tests {
     }
 
     #[test]
-    fn a_now_is_its_setters_words_and_a_review_by_someone_else_is_a_line() {
-        let now = row(
-            &step(4, 21, What::Now("화면을 만들고 있습니다.".into())),
-            Some(21),
-            &Via::default(),
-        );
-        let now = now.expect("a NOW is a row");
-        assert_eq!(
-            (now.key.as_str(), now.actors.as_slice()),
-            ("now-4", &[21][..])
-        );
-        assert_eq!(now.pieces, [Piece::Said("화면을 만들고 있습니다.".into())]);
-
-        let now = format!("**물었습니다**: [바꿀 것]({CHANGE}) <@18>");
-        let nobody = Via::default();
-        let linking = row(&step(7, 21, What::Now(now.clone())), Some(21), &nobody);
-        let linking = linking.expect("a NOW is a row");
-        assert_eq!(linking.blocks, parse_message(&now), "read as a message is");
-        assert_eq!(
-            linking.pieces,
-            [Piece::Said("물었습니다: 바꿀 것 <@18>".into())],
-            "a frame that draws no blocks says no address"
-        );
-
-        let review = row(&step(5, 56, reviewing("approve")), Some(21), &nobody);
+    fn a_review_by_someone_else_is_a_line() {
+        let review = row(&step(5, 56, reviewing("approve")), Some(21));
         let review = review.expect("a review is a row");
         assert_eq!(
-            review.pieces,
-            [Piece::Text("approved programs #2783".into())]
+            (review.key.as_str(), &review.actors[..]),
+            ("review-5", &[56][..])
         );
+        let approved = Piece::Text("approved programs #2783".into());
+        assert_eq!(review.pieces, [approved]);
         assert_eq!(review.link.as_deref(), Some(CHANGE));
     }
 
     #[test]
-    fn a_now_an_agent_set_as_its_person_is_the_agents_words() {
-        let via = Via::from([(4, 21)]);
-        let now = row(
-            &step(4, 15, What::Now("Merging it.".into())),
-            Some(15),
-            &via,
-        );
-        assert_eq!(now.expect("a NOW is a row").actors, [21]);
-    }
-
-    #[test]
-    fn an_owners_own_review_an_empty_now_and_every_other_step_are_left_to_the_record() {
+    fn a_now_an_owners_own_review_and_every_other_step_are_no_rows() {
         let left = [
+            What::Now("화면을 만들고 있습니다.".into()),
             reviewing("comment"),
-            What::Now("  ".into()),
             What::Owner(Some(21)),
             What::Title("Tasks".into()),
         ];
         for what in left {
-            let nobody = Via::default();
-            let row = row(&step(6, 21, what.clone()), Some(21), &nobody);
+            let row = row(&step(6, 21, what.clone()), Some(21));
             assert_eq!(row, None, "{what:?}");
         }
     }

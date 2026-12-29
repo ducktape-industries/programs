@@ -90,7 +90,8 @@ decided on the way, the brief takes it in (`write_brief`), so that it is true fo
 ## Say where it stands
 
 **NOW** is for the person who asked: one or two plain sentences in their language, saying what is being
-handled and what they will see next. If they have to ask how it is going, it was written wrong.
+handled and what they will see next. If they have to ask how it is going, it was written wrong. It is the
+task's state, so it stands under the title, on the task and in every list, until the next one takes its place.
 
 - Not: `Rebased 3f9c2e onto main, gates green, pending review`
 - But: `The invoices open on the phone now. Someone else is reading the change over; after that you get it with the next update`
@@ -98,6 +99,10 @@ handled and what they will see next. If they have to ask how it is going, it was
 Set it, and the status, whenever a decision, a result, something in the way or the next step changes, in
 the same step as the thing itself. Judge how far along it is by what is still missing from the result
 that was asked for, never by how much was done.
+
+NOW is no answer. What you wrote to somebody in the task's conversation stands there already, right under
+NOW, so the same words in both read as if you said them twice. After an answer leave NOW as it is, or, where
+the answer changed how the work stands, let it say that change alone.
 
 **Stages** show how far along longer work is, as a bar on the task and on a card on the requester's lock
 screen. Name three to five of a word or two once you know the work's shape (`write_stages`:
@@ -158,7 +163,8 @@ followed: what each choice gives them, which one you would take and why. Then on
 
 1. Post the question in the task's conversation, tagging them, since a tag is what rings their phone.
    The task's `newest_steps` name the message's number, here 4.
-2. Put the same question into NOW, in a sentence: that is what their list of tasks shows them.
+2. Set NOW to the bare question, in one sentence: their list of tasks shows it, over the answers they can
+   press. The choices and your reasons stand in the message alone.
 3. Wait on that message, for them:
    `{"await": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4", "awaited": 3}}`
 4. Say what you would have them answer:

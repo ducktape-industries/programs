@@ -20,7 +20,7 @@ fn steps_of(cx: &TestAppContext, count: u32, what: impl Fn(u32) -> What + 'stati
                 let from = below.saturating_sub(limit);
                 let items = (from..below)
                     .rev()
-                    .map(|seq| step(seq, what(seq), 21, u64::from(seq)));
+                    .map(|seq| step(seq, what(seq), 56, u64::from(seq)));
                 Ok(Reply::Steps(PageResponse {
                     height: 140,
                     items: items.collect(),
@@ -33,7 +33,12 @@ fn steps_of(cx: &TestAppContext, count: u32, what: impl Fn(u32) -> What + 'stati
 
 fn asks_down_to(steps: u32, since: Option<u64>) -> (usize, usize) {
     let mut cx = routed(false, "1111");
-    steps_of(&cx, steps, |_| What::Now("where it stands".into()));
+    steps_of(&cx, steps, |_| What::Happened {
+        link: Some(CHANGE.into()),
+        happened: Happened::Reviewed {
+            verdict: "approve".into(),
+        },
+    });
     let ask = RowsAsk {
         since,
         after: None,
@@ -41,7 +46,10 @@ fn asks_down_to(steps: u32, since: Option<u64>) -> (usize, usize) {
     };
     let read = rows_answered(&mut cx, 1, ask);
     let asks = reads_of(&cx, |query| matches!(query, Query::NewestSteps { .. }));
-    let lines = read.items.iter().filter(|row| row.key.starts_with("now-"));
+    let lines = read
+        .items
+        .iter()
+        .filter(|row| row.key.starts_with("review-"));
     (asks, lines.count())
 }
 

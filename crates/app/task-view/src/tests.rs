@@ -8,6 +8,7 @@ use ::task::{
 };
 use abi::open::Open;
 use conversations::frame::{Given, ROWS, Rows, RowsAsk};
+use store::said::Line;
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
     LinkPlace, NodeStatus, Session,
@@ -48,6 +49,7 @@ const CHANGED: &str = "duck://example-0a1b2c3d/forge/programs/change/1669";
 const PAGE_LINK: &str = "duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001";
 const ASKED_IN: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/room-1/7";
 const ASKED_FOR: &str = "Cards for every op, so that I can read what one does.";
+const SAID_NOW: &str = "reading the schema";
 const LONG_TASK: u32 = 1188;
 const LONG_LINKS: usize = 40;
 const TITLES: [&str; 13] = [
@@ -145,13 +147,7 @@ fn reviewed() -> What {
 fn listed() -> Vec<TaskRow> {
     vec![
         row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
-        row(
-            1111,
-            "Op cards",
-            Status::Active,
-            "reading the schema",
-            90 * DAY,
-        ),
+        row(1111, "Op cards", Status::Active, SAID_NOW, 90 * DAY),
         row(1105, "Design boards", Status::Done, "", 60 * DAY),
     ]
 }
@@ -190,7 +186,7 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             1111,
             "Op cards",
             Status::Active,
-            "reading the schema",
+            SAID_NOW,
             90 * DAY,
         )))),
         Query::Task { task: LONG_TASK } => Ok(Reply::Task(Some(row(
@@ -237,6 +233,11 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             (PAGE_LINK.into(), Some(at(21, 91 * DAY))),
         ]))),
         Query::LinkStamps { .. } => Ok(Reply::LinkStamps(page(Vec::new()))),
+        Query::LinkSaid(asked) => {
+            let at_1111 = asked.path == ["1111"];
+            let said = at_1111.then(|| said_at(1, SAID_NOW, 91 * DAY));
+            Ok(Reply::LinkSaid(page(said.into_iter().collect())))
+        }
         Query::NewestSteps {
             task: 1111,
             page: PageRequest { after: None, .. },
@@ -269,12 +270,21 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         })),
         Query::NewestSteps { task: 1111, .. } => Ok(Reply::Steps(page(vec![
             step(2, What::Status(Status::Active), 21, 91 * DAY),
-            step(1, What::Now("reading the schema".into()), 21, 91 * DAY),
+            step(1, What::Now(SAID_NOW.into()), 21, 91 * DAY),
             step(0, What::Opened("Op cards".into()), 17, 90 * DAY),
         ]))),
         Query::NewestSteps { .. } => Ok(Reply::Steps(page(Vec::new()))),
         other => panic!("unexpected task query: {other:?}"),
     }
+}
+
+fn said_at(seq: u64, words: &str, time: u64) -> Open<Line> {
+    Open::of(&Line {
+        seq,
+        by: 21,
+        time,
+        text: words.into(),
+    })
 }
 
 fn checked(state: forge::CheckState, context: &str) -> What {
