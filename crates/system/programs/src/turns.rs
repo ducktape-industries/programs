@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, wrong_state};
 use abi::version::Version;
-use store::Map;
+use store::{Map, Set};
 
 use crate::laid::Codes;
 use crate::rules::{
@@ -16,6 +16,9 @@ pub(crate) const NEEDS: Map<At, BTreeMap<ProgramId, bool>> = Map::new("needs/");
 // The block in which it was last said what a change needs, since that is what was judged against
 // the changes that waited then, and against none that came later.
 pub(crate) const SAID: Map<At, u64> = Map::new("said/");
+// The changes the kernel was to take in once and has wait, for signatures or for room. It is asked
+// for them in every block, beside the one whose turn is new.
+pub(crate) const TAKEN_UP: Set<At> = Set::new("taken-up/");
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Part<'a> {
@@ -66,6 +69,8 @@ enum Needed {
 pub(crate) struct NeedsOf {
     of: BTreeMap<At, Needed>,
     asked: BTreeMap<At, u64>,
+    taken_up: BTreeSet<At>,
+    one_a_block: bool,
     land_as_one: bool,
 }
 
@@ -82,8 +87,9 @@ impl NeedsOf {
         }
         let version = version_at(ctx, height).unwrap_or(abi::began::FIRST);
         needs.land_as_one = land_as_one(version);
+        needs.one_a_block = version >= Version::Told as u64;
         let due = waiting.iter().filter(|(at, _)| at.0 <= height);
-        let due: Vec<_> = due.filter(|_| version >= Version::Told as u64).collect();
+        let due: Vec<_> = due.filter(|_| needs.one_a_block).collect();
         for (at, change) in due.iter().filter(|_| due.len() > 1) {
             let unsaid = code_brought(change).filter(|_| !needs.of.contains_key(at));
             let code = unsaid.and_then(|code| states(codes, &at.1, code).ok());
@@ -106,8 +112,16 @@ impl NeedsOf {
         Ok(NeedsOf {
             of,
             asked,
+            taken_up: TAKEN_UP.all(ctx)?.into_iter().collect(),
+            one_a_block: false,
             land_as_one: false,
         })
+    }
+
+    /// Whether the kernel had each of `next` wait before. Where nothing lands or ends then either, it
+    /// would answer the same if it were asked again.
+    pub(crate) fn had_wait(&self, next: &Schedule) -> bool {
+        next.keys().all(|at| self.taken_up.contains(at))
     }
 
     fn lost(&self, at: &At) -> bool {
@@ -256,8 +270,8 @@ impl<'a> Order<'a> {
         self.every[at].contains(other) && self.every[other].contains(at)
     }
 
-    /// The changes due by `height` whose turn it is, and those that come behind. The ones up to
-    /// `taken` have been the kernel's to take in before.
+    /// The changes due by `height` whose turn it is, and those that come behind. Those of a height
+    /// up to `taken` have been due before.
     pub(crate) fn in_turn(&self, height: u64, taken: u64) -> (Schedule, Schedule) {
         let mut next = self.waiting.clone();
         next.retain(|at, _| at.0 <= height);
@@ -279,6 +293,61 @@ impl<'a> Order<'a> {
             }
             behind.extend(resting.iter().filter_map(|at| next.remove_entry(at)));
         }
+    }
+
+    /// The changes of `next` that leave this block to another. The block that lands a code reads it
+    /// from the disk, and nobody gets a block before it is done, so each lands one new code, with
+    /// all that takes its turn with it: the first that stands on what runs, without the others.
+    /// Where none does, those come together that stand so. What stands not even then lacks what the
+    /// kernel has wait, and comes behind it. What brings no code comes with the last code, since a
+    /// program may be taken off for what the others bring.
+    /// `cannot_stand` names those of some changes that no roster may hold.
+    pub(crate) fn later(
+        &self,
+        next: &Schedule,
+        cannot_stand: impl Fn(&Schedule) -> Result<BTreeSet<At>, Error>,
+    ) -> Result<Vec<At>, Error> {
+        if !self.needs.one_a_block {
+            return Ok(Vec::new());
+        }
+        let turn = |at: &At| -> BTreeSet<At> {
+            let with = next.keys().filter(|other| self.one_turn(at, other));
+            with.chain([at]).cloned().collect()
+        };
+        let mut new: BTreeSet<BTreeSet<At>> = next.keys().map(turn).collect();
+        new.retain(|turn| turn.is_disjoint(&self.needs.taken_up));
+        let brings_code =
+            |turn: &&BTreeSet<At>| turn.iter().any(|at| code_brought(&next[at]).is_some());
+        let codes: Vec<&BTreeSet<At>> = new.iter().filter(brings_code).collect();
+        let some_wait = next.keys().any(|at| self.needs.taken_up.contains(at));
+        let nothing_to_choose = codes.is_empty() || codes.len() == 1 && !some_wait;
+        if nothing_to_choose {
+            return Ok(Vec::new());
+        }
+        let standing = |turns: &[&BTreeSet<At>]| -> Result<BTreeSet<At>, Error> {
+            let mut changes = next.clone();
+            changes.retain(|at, _| turns.iter().any(|turn| turn.contains(at)));
+            let cannot = cannot_stand(&changes)?;
+            let stand = turns.iter().filter(|turn| turn.is_disjoint(&cannot));
+            Ok(stand.copied().flatten().cloned().collect())
+        };
+        let mut comes = BTreeSet::new();
+        for turn in &codes {
+            comes = standing(&[*turn])?;
+            if !comes.is_empty() {
+                break;
+            }
+        }
+        if comes.is_empty() {
+            comes = standing(&codes)?;
+        }
+        let is_last = codes.iter().all(|turn| turn.is_subset(&comes));
+        let nothing_to_wait_for = comes.is_empty() && !some_wait;
+        if is_last || nothing_to_wait_for {
+            return Ok(Vec::new());
+        }
+        let later = new.iter().filter(|turn| !turn.is_subset(&comes));
+        Ok(later.flatten().cloned().collect())
     }
 
     /// The programs among `next` that land as one: those of changes that bring code and were said to
@@ -323,6 +392,14 @@ pub(crate) fn say(ctx: &ExecCtx, at: &At, after: Vec<ProgramId>) -> Result<(), E
 pub(crate) fn forget(ctx: &ExecCtx, at: &At) {
     NEEDS.remove(ctx, at);
     SAID.remove(ctx, at);
+    TAKEN_UP.remove(ctx, at);
+}
+
+/// Keeps which of the changes the kernel was to take in, `next`, still wait.
+pub(crate) fn taken_up(ctx: &ExecCtx, next: &Schedule, waits: &Schedule) {
+    for at in next.keys().filter(|at| waits.contains_key(*at)) {
+        TAKEN_UP.insert(ctx, at);
+    }
 }
 
 /// The change at `ended` leaves the schedule and will not land: what needed it has lost it. Whether

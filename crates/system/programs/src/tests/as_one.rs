@@ -85,13 +85,15 @@ fn only_those_that_need_each_other_are_one_set() {
     set(&store, 10, READER, code, &[APP]);
     set(&store, 10, ALONE, code, &[]);
     set(&store, 10, "acme/later", code, &[APP]);
-    assert_eq!(as_one(&store, 10), [names(&[APP, READER])]);
     assert_eq!(wanted(&store, 10, ALONE), Some(code));
-    assert_eq!(wanted(&store, 10, "acme/later"), None);
+    assert!(as_one(&store, 10).is_empty(), "a block of its own");
     tell(&store, 10, all_landed());
-    assert_eq!(landed(&store, 10).len(), 3);
-    assert!(as_one(&store, 11).is_empty());
-    assert_eq!(wanted(&store, 11, "acme/later"), Some(code));
+    assert_eq!(as_one(&store, 11), [names(&[APP, READER])]);
+    assert_eq!(wanted(&store, 11, "acme/later"), None);
+    tell(&store, 11, all_landed());
+    assert_eq!(landed(&store, 11).len(), 3);
+    assert!(as_one(&store, 12).is_empty());
+    assert_eq!(wanted(&store, 12, "acme/later"), Some(code));
 }
 
 #[test]

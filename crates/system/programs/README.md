@@ -529,9 +529,9 @@ names the id a refused rename was to give; and a cancel that would take that cod
 waiting change is refused, naming it. A removal, a rename or a hook change asks only that its
 program is there.
 
-A change comes a turn after the ones it needs (`src/turns.rs`), so a round takes a block for each step of
-need. In one turn an upgrade would meet its needs' old code: the kernel lands a block's programs one at a
-time, the ones that fill a role first, and tells each of its upgrade before the next one's code is in.
+A change comes a turn after the ones it needs (`src/turns.rs`), so a round takes a block or more for each
+step of need. In one turn an upgrade would meet its needs' old code: the kernel lands a block's programs one
+at a time, the ones that fill a role first, and tells each of its upgrade before the next one's code is in.
 Only those that need each other land as one (below). What a change needs is said once, by one of two
 (`Needed`): whoever judged it with the others, or, where nobody did, its own code.
 
@@ -552,6 +552,20 @@ no later than the change that needs them, and those that waited already when tha
 A change made after that for a later block was judged with nobody: it is meant only where it needs this
 one too, which is how two are scheduled one op at a time that need each other.
 
+A block lands one new code (`Order::later`), with all that takes its turn with it: a set that needs each
+other, or what shares a program or a role with it at one height. The rest of what is due comes in the blocks
+after, by height and then by name, but for a code that could not stand on what runs yet, as one that asks a
+role by a trait which another of them brings: that one comes once it can. Where none stands without the
+others, those that stand together come together, and what lacks a code the kernel has wait comes behind that
+one. A node reads the compiled image of what it lands from its disk inside the block, a few megabytes for a
+program, and nobody has a block until it is done. Sixty at once held a busy computer for 11 seconds; a block
+each, nobody there waited longer for one than before them. So what a network has to catch up on may be as
+much as it likes, and it goes on meanwhile, the old code beside the new as after any other change. A code
+the kernel has wait, for signatures or for room, holds up none of the others: the rows of `taken-up/` hold
+which those are, and the kernel is asked for them again in every block it reads. What brings no code (a
+removal, a rename, a screen) lands with the last that does, since a program may be taken off for what the
+others bring.
+
 A change scheduled by any other op, by hand or by an older page, has no such row, and its turn is read
 from its code: it comes behind every change, due at its height or before, that brings a program or a
 role its `Program::REQUIRES` names, and waits as long as that one does. That says what has to run beside
@@ -560,9 +574,10 @@ kernel older than `Version::Told` everything that is due lands at once, whatever
 kept there.
 
 `Op::ScheduleTogether { blocks, changes }` schedules several such changes with one op, each with its
-own `expected` and `after`, all for the block that lies `blocks` after the one that carries it. It is
-the op of one vote for several updates: votes take as long as they take, so it names no height, and
-in the meantime another vote may have changed one of the programs. Only the validators' vote sends it.
+own `expected` and `after`, all for the block that lies `blocks` after the one that carries it, from which
+on they take their turns. It is the op of one vote for several updates: votes take as long as they take, so
+it names no height, and in the meantime another vote may have changed one of the programs. Only the
+validators' vote sends it.
 An account sends `ScheduleAfter` for each change and hears at once of one it may not make, where this op
 would list it as left out. So a change that could not be
 taken alone, since its program no longer runs `expected` or for any other reason, is left out, and

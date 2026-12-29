@@ -48,7 +48,7 @@ fn waiting(store: &MockHost, height: u64) -> Vec<Pending> {
 }
 
 /// How often code is read as one walk of a new code does, as one op changes every program, and as those
-/// changes land.
+/// changes land, a block each.
 fn code_reads(programs: usize) -> [u64; 3] {
     let (store, blobs) = founded_with_blobs();
     upgrading(&store, Version::AsOne as u64);
@@ -76,10 +76,13 @@ fn code_reads(programs: usize) -> [u64; 3] {
     assert_eq!(left_out, Vec::<String>::new());
     assert_eq!(waiting(&store, NOW).len(), programs);
     let before_landing = reads();
-    tell(&store, LANDS, all_landed());
+    let last = LANDS + programs as u64 - 1;
+    for height in LANDS..=last {
+        tell(&store, height, all_landed());
+        assert_eq!(waiting(&store, height).len() as u64, last - height);
+    }
     let landed = reads() - before_landing;
-    assert_eq!(runs(&store, LANDS, &name(0)), Some(newer[0]));
-    assert_eq!(waiting(&store, LANDS), []);
+    assert_eq!(runs(&store, last, &name(0)), Some(newer[0]));
     [walked - before, scheduled - walked, landed]
 }
 

@@ -54,7 +54,7 @@ fn stayed(role: &str, why: &str) -> Ask {
     }
 }
 
-fn waiting(name: &str) -> Ask {
+pub(super) fn waiting(name: &str) -> Ask {
     Ask::Landed {
         refused: Vec::new(),
         roles: Vec::new(),
@@ -974,7 +974,7 @@ fn what_rests_on_a_change_that_waits_waits_with_it() {
     assert_eq!(landed(&store, 13).len(), 3, "the hook came behind it");
 }
 
-fn founded_told() -> (MockHost, BlobId) {
+pub(super) fn founded_told() -> (MockHost, BlobId) {
     let (store, code) = founded();
     super::since::upgrading(&store, abi::version::Version::Told as u64);
     (store, code)
@@ -1197,8 +1197,9 @@ fn a_change_ends_with_the_one_it_needs_and_what_needs_nothing_lands() {
     set_after(&store, APP, code, &["boot"]);
     set_after(&store, "acme/alone", code, &[]);
     schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
-    tell(&store, 10, refusing("boot", "its code does not load"));
-    let ended: Vec<_> = unlanded(&store, 10)
+    tell(&store, 10, all_landed());
+    tell(&store, 11, refusing("boot", "its code does not load"));
+    let ended: Vec<_> = unlanded(&store, 11)
         .into_iter()
         .map(|row| (row.program, row.why))
         .collect();
@@ -1220,9 +1221,9 @@ fn a_change_ends_with_the_one_it_needs_and_what_needs_nothing_lands() {
         ]
         .into()
     );
-    let [alone] = landed(&store, 10).try_into().unwrap();
+    let [alone] = landed(&store, 11).try_into().unwrap();
     assert_eq!(alone.program, "acme/alone");
-    assert!(needs(&store, 10).is_empty() && to_come(&store, 10).is_empty());
+    assert!(needs(&store, 11).is_empty() && to_come(&store, 11).is_empty());
 }
 
 #[test]
@@ -1243,6 +1244,30 @@ fn a_change_whose_need_was_taken_back_ends_at_its_height() {
     assert_eq!(ends(&store), [(failed, at)]);
     assert!(landed(&store, 10).is_empty() && to_come(&store, 10).is_empty());
     assert_eq!(unlanded(&store, 10).len(), 2);
+}
+
+#[test]
+fn what_comes_free_as_another_change_ends_is_told_too() {
+    const NEEDED: &str = "acme/needed";
+    let (store, code) = founded_told();
+    set_after(&store, "boot", code, &[NEEDED]);
+    schedule(&store, 10, Change::Set(entry(NEEDED, code))).unwrap();
+    schedule(&store, 12, Change::Remove("boot".into())).unwrap();
+    for height in [10, 11, 12] {
+        tell(&store, height, waiting(NEEDED));
+    }
+    assert_eq!(next_landing(&store, 13), None, "all of it waits");
+    let take_back = Op::Cancel {
+        height: 10,
+        program: NEEDED.into(),
+    };
+    Programs::execute(&store.exec(authority(15)), take_back).unwrap();
+    tell(&store, 16, all_landed());
+    assert_eq!(to_come(&store, 16), [(12, "boot".to_owned())]);
+    assert_eq!(next_landing(&store, 17), Some(17), "the removal is free");
+    tell(&store, 17, all_landed());
+    assert_eq!(runs(&store, 17, "boot"), None);
+    assert!(to_come(&store, 17).is_empty());
 }
 
 #[test]
@@ -1608,20 +1633,22 @@ fn a_change_comes_a_turn_after_the_ones_that_bring_what_its_code_needs() {
     round.brings(20, ids[0], (&["acme/words"], &["tree"]), &["chat"]);
     round.brings(20, ids[1], (&[], &[]), &["tree"]);
     round.brings(20, ids[2], (&[], &[]), &[]);
-    assert_eq!(round.asked_for(20, ids), [false, true, true]);
-    tell(&round.store, 20, waiting("acme/words"));
-    assert_eq!(next_landing(&round.store, 21), None, "it waits there");
+    assert_eq!(round.asked_for(20, ids), [false, true, false]);
+    tell(&round.store, 20, all_landed());
+    assert_eq!(round.asked_for(21, ids), [false, true, true]);
+    tell(&round.store, 21, waiting("acme/words"));
+    assert_eq!(next_landing(&round.store, 22), None, "it waits there");
     assert_eq!(
-        round.asked_for(21, ids),
+        round.asked_for(22, ids),
         [false, true, true],
         "its need waits"
     );
-    tell(&round.store, 21, all_landed());
-    assert_eq!(next_landing(&round.store, 22), Some(22));
-    assert_eq!(round.asked_for(22, ids), [true; 3]);
     tell(&round.store, 22, all_landed());
-    assert_eq!(landed(&round.store, 22).len(), 3);
-    assert_eq!(next_landing(&round.store, 23), None);
+    assert_eq!(next_landing(&round.store, 23), Some(23));
+    assert_eq!(round.asked_for(23, ids), [true; 3]);
+    tell(&round.store, 23, all_landed());
+    assert_eq!(landed(&round.store, 23).len(), 3);
+    assert_eq!(next_landing(&round.store, 24), None);
 }
 
 #[test]

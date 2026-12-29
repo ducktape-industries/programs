@@ -101,7 +101,12 @@ fn a_role_is_a_name_or_a_namespaced_name() {
     }
 }
 
-fn asking(store: &MockHost, blobs: &MockHost, role: &str, versions: &[Version]) -> BlobId {
+pub(super) fn asking(
+    store: &MockHost,
+    blobs: &MockHost,
+    role: &str,
+    versions: &[Version],
+) -> BlobId {
     let stated = Stated {
         asks: vec![Asks {
             of: role.to_owned(),
@@ -113,7 +118,7 @@ fn asking(store: &MockHost, blobs: &MockHost, role: &str, versions: &[Version]) 
     readable(store, blobs, &code)
 }
 
-const BELLS: &str = "bells";
+pub(super) const BELLS: &str = "bells";
 
 #[test]
 fn a_program_asks_a_role_by_a_trait_once_the_program_that_fills_it_implements_it() {

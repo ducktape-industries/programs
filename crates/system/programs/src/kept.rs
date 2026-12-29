@@ -6,7 +6,7 @@ use crate::rules::{
     PREPARED, RENAMED, SCHEDULE, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS,
     WAITING, WAITING_KEPT,
 };
-use crate::turns::{NEEDS, SAID};
+use crate::turns::{NEEDS, SAID, TAKEN_UP};
 use ::program::schema::Table;
 use programs_contract::tables::{PROGRAMS, ROLES};
 
@@ -32,6 +32,7 @@ pub(crate) const TABLES: &[Table] = &[
     TOLD.table(),
     NEEDS.table(),
     SAID.table(),
+    TAKEN_UP.table(),
     BEFORE.table(),
     UPDATERS.table(),
     BRINGS.table(),

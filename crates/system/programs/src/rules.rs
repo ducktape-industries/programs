@@ -1718,7 +1718,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     let over = made_over(before.clone(), &scheduled);
     let needs = NeedsOf::at(ctx, &codes, &scheduled, height)?;
     let order = Order::of(&before.roles, &scheduled, &needs);
-    let (next, mut waits) = order.in_turn(height, taken);
+    let (next, mut waits) = in_this_block(ctx, &codes, &before, &order, &over, (height, taken))?;
     let mut lands = Schedule::new();
     let mut ends: BTreeMap<At, Why> = BTreeMap::new();
     for (at, change) in &next {
@@ -1792,6 +1792,8 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     }
     waits.extend(to_come);
     turns::met(ctx, &needs, &scheduled, &landing, &waits)?;
+    let had_wait = needs.had_wait(&next);
+    turns::taken_up(ctx, &next, &waits);
     let ended_as = landing.into_keys().map(|at| (at, None));
     let ended_as = ended_as.chain(ends.into_iter().map(|(at, why)| (at, Some(why))));
     let ended_as: BTreeMap<At, Option<Why>> = ended_as.collect();
@@ -1806,7 +1808,9 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     }
     let needs = NeedsOf::at(ctx, &codes, &waits, height)?;
     let (still_next, _) = Order::of(&after.roles, &waits, &needs).in_turn(height, height);
-    if still_next.keys().any(|at| !next.contains_key(at)) {
+    let more_may_come = still_next.keys().any(|at| !next.contains_key(at));
+    let would_answer_the_same = had_wait && gone.is_empty();
+    if more_may_come && !would_answer_the_same {
         TURN.put(ctx, &true);
     }
     forget(ctx, gone)
@@ -2656,6 +2660,26 @@ struct Turn {
     as_one: Vec<BTreeSet<ProgramId>>,
 }
 
+// The changes that the kernel takes in at a height, over what runs, and those that come behind.
+fn in_this_block(
+    ctx: &QueryCtx,
+    codes: &Codes,
+    before: &Roster,
+    order: &Order<'_>,
+    over: &MadeOver,
+    (height, taken): (u64, u64),
+) -> Result<(Schedule, Schedule), Error> {
+    let (mut next, mut behind) = order.in_turn(height, taken);
+    let cannot_stand = |changes: &Schedule| {
+        let faults = faults(ctx, codes, before.clone(), changes, over)?;
+        Ok(faults.into_iter().map(|fault| fault.at).collect())
+    };
+    for at in order.later(&next, cannot_stand)? {
+        behind.extend(next.remove_entry(&at));
+    }
+    Ok((next, behind))
+}
+
 fn turn(ctx: &QueryCtx, height: u64) -> Result<Option<Turn>, Error> {
     let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
     let nothing_is_due = waiting.keys().all(|at| at.0 > height);
@@ -2663,9 +2687,12 @@ fn turn(ctx: &QueryCtx, height: u64) -> Result<Option<Turn>, Error> {
         return Ok(None);
     }
     let before = stored(ctx)?;
-    let needs = NeedsOf::at(ctx, &Codes::of(ctx), &waiting, height)?;
+    let codes = Codes::of(ctx);
+    let over = made_over(before.clone(), &waiting);
+    let needs = NeedsOf::at(ctx, &codes, &waiting, height)?;
     let order = Order::of(&before.roles, &waiting, &needs);
-    let (next, _) = order.in_turn(height, taken_in(ctx)?);
+    let blocks = (height, taken_in(ctx)?);
+    let (next, _) = in_this_block(ctx, &codes, &before, &order, &over, blocks)?;
     let as_one = order.as_one(&next);
     Ok(Some(Turn {
         before,
