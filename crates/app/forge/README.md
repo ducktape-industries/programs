@@ -1433,6 +1433,19 @@ reader shows of one link to this program when it previews it. A code link
 them and none past `b`; any other path its label as `LinkPreviews` gives it; null
 where forge holds nothing the link names.
 
+## Found by a search over every program
+
+Someone who looks for a thing seldom says which program keeps it, so a search over every program asks each the
+same two questions (`store::found`). `LinksFound { text, page }` answers what is called so: repositories by their
+names, archived ones too, and then changes by their numbers and titles, the newest first. The words of both stand in
+`CALLED`, kept by the writes that name either (`src/finding.rs`, on `words::Index`); an upgrade puts what stood before in
+it, and until that is done the question is refused `wrong_state`, since a part would pass for the whole.
+
+`LinksInside { texts, limit }` answers what files say, which no index holds: it would weigh more than the files. It reads
+the default branch of each repository through, the one written to last first, and takes about 1 MiB in all
+(`src/inside.rs`). A repository is read whole or not at all, because a part of one, in the order of its paths, tells a
+reader nothing about the rest. `unread` names those it did not read, for `forge_grep` to read a page at a time.
+
 ## Lines of a list
 
 `LinkThings { paths, page }` (the contract `store::things`) answers a reader that keeps lines of what

@@ -176,7 +176,7 @@ contents back. The folder's page then offers to keep it as it is and start anoth
 | what you know | ask |
 |---|---|
 | a word of its name | `find_by_name`, or `links_found` in the shape every program answers |
-| words in it | `files_grep` in a conversation, else `grep_files` for the files and `grep_any` for the lines |
+| words in it | `files_grep` in a conversation, else `grep_files` for the files and `grep_any` for the lines; `links_inside` looks through every text file at once where they are few |
 | its kind | `files_find` with `extension`, or `find_by_extension`: the newest first |
 | the folder | `listing` |
 | that it changed lately | `commits` for what people and agents did, `last_change` for one path |
@@ -444,6 +444,13 @@ run, and `named-by-path-whole` says it is through. Until the walk a search rests
 since what it left out would read as not being there: one under a folder rests on both, one of everything on
 the first alone. `LinksFound` answers the same hits as links with the words to show for each (`store::found`),
 for a reader who looks through every program at once: a search of everything.
+
+What a file says has no index: the words of every text would be more rows on every validator than the files
+themselves. `LinksInside` (`src/inside.rs`, the same contract) reads them as it is asked: each text file the reader
+sees, line by line, and answers the first line that has every word of a text. A file is text by its name, else by how it
+begins. Where they hold more than one question reads (`store::found::READ_THROUGH`), or are more than it has fuel to open, it reads none, since what stands
+first in the order of paths is no answer to anything, and says how to look a part at a time; a file that alone is a
+quarter of that is named and left out.
 
 ## In a list
 

@@ -12,7 +12,7 @@ fn a_delivered_frame_updates_the_live_post_once_and_keeps_completed_dispatch() {
         r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":""#,
     )
     .chain(std::iter::repeat_n("body ", 32))
-    .chain([r#"done"}"#])
+    .chain([r#"done","ends_turn":true}"#])
     .collect::<Vec<_>>();
     let events = post_events("toolu_frame", &pieces);
     through(chain, &request, &events, 5);

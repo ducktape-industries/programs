@@ -3536,6 +3536,25 @@
       }
     ],
     [
+      "Finder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "reads_through",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Flight",
       {
         "struct": {
@@ -12770,6 +12789,11 @@
               138,
               "UsageTotals",
               "Query__UsageTotals"
+            ],
+            [
+              139,
+              "Searched",
+              "Query__Searched"
             ]
           ]
         }
@@ -14006,6 +14030,33 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Searched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "part",
+                "SearchPart"
               ]
             ]
           }
@@ -17455,19 +17506,53 @@
       }
     ],
     [
-      "Search",
+      "SearchPart",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Found",
+              "SearchPart__Found"
+            ],
+            [
+              1,
+              "Text",
+              "SearchPart__Text"
+            ],
+            [
+              2,
+              "Inside",
+              "SearchPart__Inside"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SearchPart__Found",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SearchPart__Inside",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SearchPart__Text",
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "query",
-                "String"
-              ]
+            "unnamed_fields": [
+              "u32"
             ]
           }
         }
@@ -19201,8 +19286,8 @@
                 "Listed"
               ],
               [
-                "network-searches",
-                "Vec<Search>"
+                "network-finders",
+                "Vec<Finder>"
               ],
               [
                 "network-context/",
@@ -22556,6 +22641,19 @@
       }
     ],
     [
+      "Vec<Finder>",
+      {
+        "sequence": {
+          "elements": "Finder",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Frame>",
       {
         "sequence": {
@@ -23028,19 +23126,6 @@
       {
         "sequence": {
           "elements": "Said",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Search>",
-      {
-        "sequence": {
-          "elements": "Search",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -24336,6 +24421,10 @@
               ],
               [
                 "programs that gave work",
+                "()"
+              ],
+              [
+                "searches by program let go",
                 "()"
               ]
             ]

@@ -78,6 +78,25 @@ fn hay_and_needle(host: &MockHost) -> (Node, Node) {
 }
 
 #[test]
+fn more_files_than_one_look_opens_are_not_read_at_all_however_small() {
+    let host = host();
+    let notice = put(&host, "/shared/notice.md", "the shop");
+    commit(&host, ada(), None, vec![notice]).unwrap();
+    let small = node(&host, "/shared/notice.md");
+    let many = (0..MANY).map(|n| (format!("{n:05}.md"), small.clone()));
+    stands_at_many(&host, many.collect());
+    let asked = Query::LinksInside(store::found::LinksInside {
+        texts: vec!["shop".into()],
+        limit: 5,
+    });
+    let Reply::LinksInside(inside) = ask(&host, asked).unwrap() else {
+        panic!("LinksInside answers what it read")
+    };
+    assert!(inside.unread.is_some());
+    assert_eq!(inside.found, [store::found::Held::default()]);
+}
+
+#[test]
 fn a_grep_over_many_small_files_ends_its_page_by_the_files_it_opened() {
     let host = host();
     let (hay, needle) = hay_and_needle(&host);

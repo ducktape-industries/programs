@@ -14,9 +14,10 @@ pub(crate) fn thing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Thing>, Er
         let change = CHANGES.get(ctx, &(repo.clone(), n))?;
         return Ok(change.map(|change| {
             let title = crate::change_title(&repo, n, &change.title);
-            Thing::named(crate::change_path(&repo, n), title)
+            Thing::named(crate::change_path(&repo, n), title).found()
         }));
     }
     let known = REPOS.has(ctx, &repo);
-    Ok(known.then(|| Thing::named(Named::Repository.path(&repo), repo.as_str())))
+    let named = || Thing::named(Named::Repository.path(&repo), repo.as_str()).found();
+    Ok(known.then(named))
 }

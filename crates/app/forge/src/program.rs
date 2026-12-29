@@ -138,6 +138,13 @@ impl Program for Forge {
                     crate::things::thing(ctx, path)
                 })?)
             }
+            Query::LinksFound(ask) => {
+                let found = ::store::found::answer(ctx, ask.clone(), |typed, page| {
+                    crate::finding::links(ctx, typed, &bounded(&page))
+                });
+                Reply::LinksFound(found?)
+            }
+            Query::LinksInside(ask) => Reply::LinksInside(crate::inside::links(ctx, &bounds, ask)?),
             Query::Link { tail } => Reply::Link(crate::conversation::link(tail)),
             Query::LinkPreview { path, lines } => {
                 Reply::LinkPreview(crate::previews::preview(ctx, &bounds, path, *lines)?)

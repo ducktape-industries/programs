@@ -791,6 +791,20 @@ pub(crate) fn link_ends() -> Query {
     })
 }
 
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "opening hours".into(),
+        page: page(),
+    })
+}
+
+pub(crate) fn links_inside() -> Query {
+    Query::LinksInside(::store::found::LinksInside {
+        texts: vec!["opening hours".into(), "영업시간".into()],
+        limit: 6,
+    })
+}
+
 pub(crate) fn link_things() -> Query {
     Query::LinkThings(::store::things::LinkThings {
         paths: vec![vec!["programs".into(), "change".into(), "7".into()]],

@@ -283,6 +283,13 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
             json!({ "at": room_at("general"), "text": "Done." }),
         )
     };
+    let first_word = || {
+        uses(
+            "p",
+            "post",
+            json!({ "at": room_at("general"), "text": "On it.", "ends_turn": false }),
+        )
+    };
     let start = |detach: bool| {
         let input = json!({ "command": "cargo test", "detach": detach });
         uses("w", "bash", input)
@@ -305,6 +312,8 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
     }
     let goes_on = [
         vec![topic()],
+        vec![first_word()],
+        vec![first_word(), topic()],
         vec![post(), read()],
         vec![post(), start(true)],
         vec![gather(json!([

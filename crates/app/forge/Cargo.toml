@@ -32,6 +32,9 @@ serde_json = { workspace = true }
 files-trait = { path = "../../traits/files" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
+# what links_found and links_inside find: words kept of names, and contents told to be text by theirs
+words = { path = "../../lib/words" }
+file-type = { path = "../../lib/file-type" }
 gitcore = { workspace = true }
 # two edits of a change's body put into one
 both-edits = { path = "../../lib/both-edits" }

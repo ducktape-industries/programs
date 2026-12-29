@@ -2064,6 +2064,25 @@ pub enum Query {
     #[ask(Reply::UsageTotals(PageRows<Open<UsageTotal>>))]
     #[tool_query(description = "All there has been of each AI model since harness began to count it, by the model's name, a page at a time: how many answers it gave, how many asks of it brought none (each try counted), its tokens, and how long the timed answers took together (microseconds). Each only grows, so what came between two times is the difference of two reads, which metrics keeps: ask its figures for how one went. Of a span you name, per agent, ask usage_stats. Anyone may.", example = examples::usage_totals)]
     UsageTotals { page: PageRequest },
+    #[ask(bytes)]
+    #[tool_query(description = "What one program finds of the texts a call of network_search looks for, as JSON, read as the agent whose call it is. harness asks it for that call, one of these a program, so that a program that answers slowly or not at all is told apart from the others. Nobody else needs it: network_search gives the whole answer, and links_found of the program itself the pages after it.", example = examples::searched)]
+    Searched {
+        thread: u64,
+        call: String,
+        program: String,
+        part: SearchPart,
+    },
+}
+
+/// What one read of a search asks one program: every text by links_found, the one at this place
+/// alone, where they are more together than one read has fuel for, or every text by links_inside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum SearchPart {
+    Found = 0,
+    Text(u32) = 1,
+    Inside = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2476,6 +2495,7 @@ fn query_variants_only_append() {
             "LiveFeeds",
             "ReplyForming",
             "UsageTotals",
+            "Searched",
         ]
     );
 }

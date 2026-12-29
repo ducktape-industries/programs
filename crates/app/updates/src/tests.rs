@@ -1,7 +1,9 @@
-//! updates over a MockHost whose programs role answers what is scheduled, one change a page.
+//! updates over a MockHost whose programs role answers what is scheduled, one change a page, or which
+//! apps stand here.
 use ::program::{Env, Error, MockHost, Program, code};
 use programs_contract::{
-    Change, Entry, PageResponse, Pending, Query as ProgramsQuery, Reply as ProgramsReply, View,
+    Change, Entry, PageResponse, Pending, Query as ProgramsQuery, Reply as ProgramsReply, Standing,
+    View,
 };
 
 use crate::*;
@@ -168,4 +170,53 @@ fn scheduled_answers_the_changes_that_stand_a_view_among_them() {
     };
     let answered = Updates::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap();
     assert_eq!(answered, Reply::Scheduled(vec![named("explorer", 4)]));
+}
+
+fn found(here: &'static [&'static str], text: &str) -> Vec<store::found::FoundLink> {
+    let host = MockHost::default();
+    let stands = move |name: String| Standing {
+        program: here.contains(&name.as_str()).then(|| Entry {
+            program: name.clone(),
+            code: BlobId::Sha256([1; 32]),
+            params: Vec::new(),
+        }),
+        view: None,
+        waits: Vec::new(),
+        names: vec![name],
+    };
+    host.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::PROGRAMS),
+        Box::new(move |_: Env, request: &[u8]| {
+            let ProgramsQuery::Standing { names, .. } = abi::decode(request).unwrap() else {
+                panic!("updates asks programs which apps stand here");
+            };
+            let standing = names.into_iter().map(stands).collect();
+            Ok(abi::encode(&ProgramsReply::Standing(standing)))
+        }),
+    );
+    let asked = Query::LinksFound(store::found::LinksFound {
+        text: text.into(),
+        page: store::PageRequest::first(20),
+    });
+    let answered = Updates::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap();
+    let Reply::LinksFound(page) = answered else {
+        panic!("LinksFound answers links")
+    };
+    page.items.iter().map(|link| link.read().unwrap()).collect()
+}
+
+#[test]
+fn an_app_that_is_not_here_is_found_by_its_title_and_by_what_it_is_for() {
+    let [email] = found(&[], "email").try_into().unwrap();
+    let address = ducklink::path(PROGRAM, &["ducktape-industries", "email"]).unwrap();
+    assert_eq!((email.address, email.name.as_str()), (address, "Email"));
+    assert!(email.beside.ends_with("Not here yet: Software adds it"));
+    let mail = found(&[], "answers mail");
+    assert!(mail[0].name.starts_with("…answers mail"), "{mail:?}");
+    assert!(mail[0].beside.starts_with("Email · "), "{mail:?}");
+}
+
+#[test]
+fn an_app_that_runs_is_left_out() {
+    assert_eq!(found(&["ducktape-industries/email"], "email"), []);
 }

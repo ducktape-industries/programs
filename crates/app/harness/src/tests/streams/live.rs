@@ -335,7 +335,7 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"gen"#,
             r#"eral"}},"text":"Hel"#,
             r#"lo **wor"#,
-            r#"ld** [^recorded]","citations":[{"reference":"recorded","source":{"title":"Recorded source","url":"https://docs.example/source"}}]}"#,
+            r#"ld** [^recorded]","citations":[{"reference":"recorded","source":{"title":"Recorded source","url":"https://docs.example/source"}}],"ends_turn":true}"#,
         ],
     );
     let id = format!("harness-{thread}-toolu_p");
@@ -471,7 +471,7 @@ fn a_post_the_target_refuses_becomes_the_calls_failed_result() {
     let events = post_events(
         "toolu_p",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"nowhere"}},"text":"Hi"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"nowhere"}},"text":"Hi","ends_turn":true}"#,
         ],
     );
     from(chain, &request, &events, 0);
@@ -498,7 +498,7 @@ fn a_post_whose_call_fails_takes_its_draft_down() {
     let events = post_events(
         "toolu_p",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Hi"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Hi","ends_turn":true}"#,
         ],
     );
     from(chain, &request, &events, 0);
@@ -542,7 +542,7 @@ fn a_reply_that_starts_over_before_its_post_is_whole_posts_only_the_new_one() {
     let second = post_events(
         "toolu_b",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Final"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Final","ends_turn":true}"#,
         ],
     );
     from(chain, &request, &second, 0);
@@ -572,7 +572,7 @@ fn a_reply_that_starts_over_after_a_call_ran_says_so_and_a_post_it_made_is_taken
     let first = post_events(
         "toolu_a",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Once"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Once","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &first, 6);
@@ -606,7 +606,7 @@ fn a_stream_that_breaks_while_a_post_forms_posts_nothing() {
         "toolu_p",
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Half"#,
-            r#" done"}"#,
+            r#" done","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &events, 5);
@@ -632,7 +632,7 @@ fn a_post_still_forming_when_its_thread_closes_never_posts_and_fails() {
         "toolu_p",
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Hi"#,
-            r#" there"}"#,
+            r#" there","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &events, 5);
@@ -666,7 +666,7 @@ fn a_mention_in_a_post_still_forming_is_heard_once_the_post_is_whole() {
     let opening = format!(
         r#"{{"at":{{"resource":{{"program":"ducktape-industries/chat","kind":"room","id":"general"}}}},"text":"<@{echo}> pl"#
     );
-    let events = post_events("toolu_p", &[&opening, r#"ease check"}"#]);
+    let events = post_events("toolu_p", &[&opening, r#"ease check","ends_turn":true}"#]);
     through(chain, &request, &events, 5);
     let echoes = |chain: &MockChain| {
         let asked = Query::Threads {
@@ -789,7 +789,7 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
     let first = post_events(
         "toolu_a",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Once"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Once","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &first, 6);
@@ -802,7 +802,7 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
     let again = post_events(
         "toolu_b",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Twice"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Twice","ends_turn":true}"#,
         ],
     );
     stream(chain, &request, &again, &[0]);
@@ -936,7 +936,7 @@ fn a_reader_of_a_forming_post_is_told_only_the_text_it_lacks_until_the_post_land
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}}"#,
             r#","text":"가나"#,
-            r#"다 world"}"#,
+            r#"다 world","ends_turn":true}"#,
         ],
     );
     let message = format!("harness-{thread}-toolu_p");
@@ -1077,7 +1077,7 @@ fn a_post_at_the_rooms_foot_drafts_there_once_its_text_begins_and_the_post_takes
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
-            r#"ne"}"#,
+            r#"ne","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &posting, 5);
@@ -1118,7 +1118,7 @@ fn a_reply_in_a_thread_drafts_under_its_root_as_reply_to_arrives_before_any_text
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"#,
             r#""reply_to":1,"#,
             r#""text":"In the"#,
-            r#" thread"}"#,
+            r#" thread","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &posting, 5);
@@ -1210,7 +1210,7 @@ fn a_draft_shown_and_then_posted_lands_once_though_a_message_reached_its_place_a
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
-            r#"ne"}"#,
+            r#"ne","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &posting, 5);
@@ -1241,7 +1241,7 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     let first = post_events(
         "z_first",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First","ends_turn":true}"#,
         ],
     );
     from(chain, &request, &first, 0);
@@ -1253,7 +1253,7 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     let second = post_events(
         "a_second",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second","ends_turn":true}"#,
         ],
     );
     through(chain, &next, &second, 5);
@@ -1277,7 +1277,7 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     let first = post_events(
         "z_first",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First","ends_turn":true}"#,
         ],
     );
     from(chain, &request, &first, 0);
@@ -1289,7 +1289,7 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     let second = post_events(
         "a_second",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second","ends_turn":true}"#,
         ],
     );
     through(chain, &next, &second, 5);
@@ -1315,7 +1315,7 @@ fn restarted_newer_post_does_not_revive_an_older_pending_post() {
     let first = post_events(
         "z_first",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First","ends_turn":true}"#,
         ],
     );
     from(chain, &request, &first, 0);
@@ -1327,7 +1327,7 @@ fn restarted_newer_post_does_not_revive_an_older_pending_post() {
     let second = post_events(
         "a_second",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second","ends_turn":true}"#,
         ],
     );
     through(chain, &next, &second, 5);
@@ -1347,13 +1347,13 @@ fn restarted_post_order_uses_tool_position_within_one_turn() {
     let mut events = post_events(
         "z_first",
         &[
-            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First"}"#,
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"First","ends_turn":true}"#,
         ],
     );
     events.truncate(6);
     events.extend([
         calls(2, "a_second", "post"),
-        input(2, r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second"}"#),
+        input(2, r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Second","ends_turn":true}"#),
         stops(2),
     ]);
     from(chain, &request, &events, 0);
@@ -1547,7 +1547,7 @@ fn a_reader_holding_a_draft_grows_it_from_the_pieces_after_what_it_holds() {
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
-            r#"ne"}"#,
+            r#"ne","ends_turn":true}"#,
         ],
     );
     let mut held: Option<(u64, Partial)> = None;
@@ -1581,7 +1581,7 @@ fn a_mark_shows_a_post_being_written_and_its_text_alone_moves_no_mark() {
         &[
             r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
-            r#"ne"}"#,
+            r#"ne","ends_turn":true}"#,
         ],
     );
     through(chain, &request, &posting, 6);

@@ -46,9 +46,25 @@ pub fn content_type(name: &str) -> &'static str {
     }
 }
 
+/// Whether a file of this name holds text to read, or nothing where its name does not say.
+pub fn holds_text(name: &str) -> Option<bool> {
+    match content_type(name) {
+        "application/octet-stream" => None,
+        media => Some(media.starts_with("text/") || media == "application/json"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_says_whether_there_is_text_to_read_or_nothing_of_it() {
+        assert_eq!(holds_text("notice.md"), Some(true));
+        assert_eq!(holds_text("prices.json"), Some(true));
+        assert_eq!(holds_text("shop.png"), Some(false));
+        assert_eq!(holds_text("Makefile"), None);
+    }
 
     #[test]
     fn a_type_is_named_by_the_extension() {

@@ -94,6 +94,7 @@ pub(crate) fn create(
     crate::state::SETTINGS_CUSTODY.put(ctx, &name.to_owned(), &settings);
     REPOS_DEFAULTING_TO_OWNER.insert(ctx, &name.to_owned());
     crate::listing::created(ctx, name, actor)?;
+    crate::finding::repository_named(ctx, name);
     save_repo(ctx, name, &repo)
 }
 

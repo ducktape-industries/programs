@@ -8,9 +8,9 @@ use crate::change_lists::note_page;
 use crate::held::link_page;
 use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
-    CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, COUNTED, IndexWalk, LINKS, MERGE_STAGED,
-    NAMED, NAMED_BY_CHANGES, REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED,
-    SPINES, STAGED_IN, TO_COUNT, TO_SETTLE, WAITING,
+    CALLED, CALLED_WHOLE, CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, COUNTED, IndexWalk,
+    LINKS, MERGE_STAGED, NAMED, NAMED_BY_CHANGES, REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER,
+    REPOS_INDEXED, REVIEWS_ASKED, SPINES, STAGED_IN, TO_COUNT, TO_SETTLE, WAITING,
 };
 use crate::told::tell_reviews_page;
 
@@ -82,6 +82,12 @@ pub(crate) const MOVES: &[Move] = &[
         "commits of other open changes left out of what a squash was made from",
         crate::made_from::corrected_page,
     ),
+    Move::new(
+        "repositories and changes found by their names",
+        crate::finding::name_page,
+    )
+    .refilling(&[CALLED.table()])
+    .whole_at(CALLED_WHOLE.table(), |ctx| CALLED_WHOLE.begun(ctx)),
 ];
 
 // Every object forge holds as this begins stays for good, whatever names it. What it lacks may come later

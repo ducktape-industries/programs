@@ -77,7 +77,6 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    nothing_left(chain, 5);
     chain.at(6, 0);
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
@@ -116,7 +115,6 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    nothing_left(chain, 5);
     world.mention("m2", "and?");
     assert_eq!(called(chain).len(), 1, "a turn runs");
     react(&world, ADA, own_post(&world), true);

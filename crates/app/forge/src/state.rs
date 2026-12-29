@@ -304,6 +304,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
     }
     index_merged_source(ctx, repo, change);
     crate::change_lists::moved(ctx, repo, old.as_ref(), change);
+    crate::finding::change_named(ctx, repo, old.as_ref(), change);
     crate::roots::change_moves(ctx, repo, old.as_ref(), change)?;
     match old {
         None => NUMBERS.put(ctx, &repo.to_owned(), &change.n),

@@ -25,6 +25,8 @@
 //! - `placing.rs`: each commit's place on its spine, given a block after a ref reaches it;
 //!   `spine.rs`: histories read by those places; `made_from.rs`: read as a merge reads them
 //! - `description.rs`: [`describe()`], an op in a person's words
+//! - `finding.rs`: what a search over every program finds here by name; `inside.rs`: what it finds in the
+//!   text of files
 mod admits;
 mod already;
 mod announced;
@@ -45,8 +47,10 @@ mod description;
 mod diffs;
 mod ends;
 mod file_limit;
+mod finding;
 mod folder;
 mod held;
+mod inside;
 mod kept;
 mod let_checks_go;
 mod line;

@@ -657,6 +657,9 @@ pub enum Query {
     #[ask(Reply::LinksListed(::store::things::Listed))]
     #[tool_query(description = "The folders files starts from for whoever asks: their home, for an asker with an account, then /shared.", example = examples::links_listed)]
     LinksListed(::store::things::LinksListed),
+    #[ask(Reply::LinksInside(::store::found::Inside))]
+    #[tool_query(description = "The files whose text holds each of several texts, for whoever looks for something without saying which program keeps it: each file with a line that has every word of the text, as its link, that line from the word found on, and its path. It reads every text file there is, so where they hold more than about 1 MiB together it reads none, and says so in unread, which also names each file too long to be read here. grep and grep_any read any number of them, a part at a time. No block reads what files hold: it is asked off the block path.", example = examples::links_inside)]
+    LinksInside(::store::found::LinksInside),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -732,6 +735,7 @@ pub enum Reply {
     LinksFound(::store::found::Found),
     LinkThings(::store::things::Things),
     LinksListed(::store::things::Listed),
+    LinksInside(::store::found::Inside),
 }
 
 /// files as its callers speak to it.
@@ -750,6 +754,7 @@ impl Query {
                 | Query::LinkPreview { .. }
                 | Query::PersonalContents { .. }
                 | Query::LinkThings(_)
+                | Query::LinksInside(_)
         )
     }
 }

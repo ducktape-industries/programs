@@ -35,3 +35,10 @@ pub(crate) fn scheduled() -> Query {
         changes: two_changes(),
     }
 }
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(::store::found::LinksFound {
+        text: "mail".into(),
+        page: ::store::PageRequest::first(6),
+    })
+}

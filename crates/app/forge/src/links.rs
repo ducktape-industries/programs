@@ -1,5 +1,5 @@
 //! The code link, which names lines of a file at a commit.
-use crate::{LineRead, line_range, names_a_commit};
+use crate::{LineRead, Named, line_range, names_a_commit};
 
 /// Lines of a file at a commit: `<repo>/blob/<commit>/<path>/L<first>-L<last>`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,6 +37,18 @@ pub fn code_link(tail: &[String]) -> Option<CodeLink> {
         first,
         last,
     })
+}
+
+/// The path of the code link that opens one line.
+pub(crate) fn code_path(repo: &str, commit: &str, path: &str, line: u64) -> Vec<String> {
+    let line = format!("L{line}");
+    let at = [commit]
+        .into_iter()
+        .chain(path.split('/'))
+        .chain([line.as_str()]);
+    let at = at.map(str::to_owned).collect();
+    let word = "blob".to_owned();
+    Named::Code { word, at }.path(repo)
 }
 
 #[cfg(test)]

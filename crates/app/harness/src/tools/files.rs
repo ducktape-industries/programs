@@ -415,7 +415,7 @@ impl ReadTool for Grep {
     const NAME: &'static str = "files_grep";
     const DOING: &'static str = "searching files";
     const ICON: &'static str = "search";
-    const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings, in path order. It reads files and nothing else: what people wrote in documents, messages or tasks is with the programs that keep those, each with a search of its own, so nothing found here is not yet nothing written. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less.";
+    const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings, in path order. It reads files and nothing else: network_search looks for words wherever they were written, documents, messages and tasks too. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less.";
     type Args = GrepArgs;
 
     fn schema() -> Value {
@@ -486,7 +486,8 @@ impl ReadTool for Grep {
         let mut answer = listed_page(key, answers, &more);
         answer["snapshot"] = json!(snapshot.as_ref().map(blob));
         if begins_with_nothing {
-            say_elsewhere(ctx, files_contract::PROGRAM, &mut answer);
+            let texts: Vec<&str> = sought.patterns.iter().map(String::as_str).collect();
+            say_elsewhere(files_contract::PROGRAM, &texts, &mut answer);
         }
         Ok(answer)
     }

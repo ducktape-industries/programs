@@ -384,7 +384,7 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
         .collect();
     fixture[1]["content_block"]["name"] = json!("post");
     fixture[2]["delta"]["partial_json"] = json!(
-        "{\"ends\":true,\"at\":{\"resource\":{\"program\":\"ducktape-industries/chat\",\"kind\":\"room\",\"id\":\"general\"}},\"text\":\"answer\"}"
+        "{\"ends_turn\":true,\"at\":{\"resource\":{\"program\":\"ducktape-industries/chat\",\"kind\":\"room\",\"id\":\"general\"}},\"text\":\"answer\"}"
     );
     fixture[3]["delta"]["partial_json"] = json!("");
     let fixture = fixture

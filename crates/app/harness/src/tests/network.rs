@@ -7,6 +7,7 @@ use borsh::schema::{BorshSchemaContainer, Definition, Fields};
 use programs::Programs;
 
 use super::*;
+use crate::SearchPart;
 use crate::schema::tests::{code_with, described_code, forge_code, listed, module, packed};
 
 fn schemed() -> World {
@@ -1205,7 +1206,7 @@ fn a_refusal_that_names_the_agents_own_account_says_it_is_the_agents() {
 }
 
 #[test]
-fn a_search_that_finds_nothing_names_the_searches_of_the_other_programs() {
+fn a_search_that_finds_nothing_brings_the_search_of_everything_ready_to_send() {
     let world = schemed();
     let chain = &world.chain;
     let of_files = json!({ "pattern": "submarine" });
@@ -1227,28 +1228,90 @@ fn a_search_that_finds_nothing_names_the_searches_of_the_other_programs() {
     ];
     let thread = called(&world, &calls);
     for (call, listed) in [("files", "files"), ("rooms", "channels")] {
-        let nothing = json_result(chain, thread, call);
-        assert_eq!(nothing[listed], json!([]));
-        let searches = nothing["elsewhere"]["searches"].as_array().unwrap();
-        let of_messages = searches.iter().find(|search| {
-            let asked = &search["query"]["text_search"]["text"];
-            asked.is_string() & (search["program"] == ::conversations::PROGRAM)
-        });
-        assert!(of_messages.is_some(), "{nothing}");
+        assert_eq!(json_result(chain, thread, call)[listed], json!([]));
     }
-    let own = |search: &&Value| search["program"] == ::conversations::PROGRAM;
-    for call in ["messages", "asked"] {
-        let nothing = json_result(chain, thread, call);
-        let others = nothing["elsewhere"]["searches"].as_array().unwrap();
-        assert!(!others.iter().any(|search| own(&search)), "{nothing}");
-        let of_files =
-            (others.iter()).find(|search| search["query"]["grep"]["pattern"].is_string());
-        assert!(
-            of_files.is_some_and(|search| search["program"] == files::PROGRAM),
-            "{nothing}"
-        );
+    for call in ["files", "messages", "rooms", "asked"] {
+        let elsewhere = &json_result(chain, thread, call)["elsewhere"];
+        assert_eq!(elsewhere["tool"], "network_search");
+        assert_eq!(elsewhere["input"], json!({ "texts": ["submarine"] }));
     }
     let found = json_result(chain, thread, "found");
     assert_eq!(found["files"], json!([CONFIG]));
     assert_eq!(found["elsewhere"], Value::Null);
+}
+
+fn parts_asked(chain: &MockChain) -> Vec<(::program::Ticket, String, SearchPart)> {
+    let open = chain.reads().into_iter();
+    let parts = open.filter_map(|(id, open)| match abi::decode::<Query>(&open.query) {
+        Ok(Query::Searched { program, part, .. }) => Some((id, program, part)),
+        _ => None,
+    });
+    parts.collect()
+}
+
+fn of_program<'a>(told: &'a Value, program: &str) -> &'a Value {
+    let found = told["found"].as_array().unwrap();
+    let of_it = found.iter().find(|one| one["program"] == program);
+    of_it.unwrap_or_else(|| panic!("nothing of {program}: {told}"))
+}
+
+#[test]
+fn one_search_finds_a_room_by_its_name_and_a_message_by_its_words() {
+    let world = schemed();
+    let chain = &world.chain;
+    world.post(ADA, "general", "k1", "the locker key is with Dana");
+    let texts = json!({ "texts": ["closed", "locker", "submarine"] });
+    let thread = called(&world, &[("s1", "network_search", texts)]);
+    let parts = parts_asked(chain);
+    let asked = |program: &str| -> Vec<SearchPart> {
+        let of_it = parts.iter().filter(|(_, asked, _)| asked == program);
+        of_it.map(|(_, _, part)| *part).collect()
+    };
+    assert_eq!(asked(chat::PROGRAM), [SearchPart::Found]);
+    let of_files = asked(files::PROGRAM);
+    assert_eq!(of_files, [SearchPart::Found, SearchPart::Inside]);
+    for (id, _, _) in parts {
+        answered_and_held(chain, id);
+    }
+    let told = json_result(chain, thread, "s1");
+    let room = &of_program(&told, chat::PROGRAM)["links"][0];
+    assert_eq!(room["name"], "closed", "{told}");
+    assert!(room["link"].as_str().unwrap().contains("closed"), "{told}");
+    let said = &of_program(&told, ::conversations::PROGRAM)["links"][0];
+    assert!(said["says"].as_str().unwrap().contains("locker"), "{told}");
+    assert_eq!(told["found_nothing"], json!(["submarine"]));
+    assert_eq!(told["unanswered"], Value::Null);
+}
+
+#[test]
+fn a_program_that_runs_out_over_every_text_is_asked_each_and_one_that_refuses_is_told() {
+    let world = schemed();
+    let chain = &world.chain;
+    world.post(ADA, "general", "k1", "the locker key is with Dana");
+    let texts = json!({ "texts": ["submarine", "locker"] });
+    let thread = called(&world, &[("s1", "network_search", texts)]);
+    for (id, program, _) in parts_asked(chain) {
+        let refusal = match program.as_str() {
+            ::conversations::PROGRAM => Error::new(::program::code::TRAP, "out of fuel"),
+            chat::PROGRAM => invalid("no"),
+            _ => {
+                answered_and_held(chain, id);
+                continue;
+            }
+        };
+        chain.refuse_read(id, refusal).unwrap();
+    }
+    let again = parts_asked(chain);
+    let parts: Vec<SearchPart> = again.iter().map(|(_, _, part)| *part).collect();
+    assert_eq!(parts, [SearchPart::Text(0), SearchPart::Text(1)]);
+    for (id, _, _) in again {
+        answered_and_held(chain, id);
+    }
+    let told = json_result(chain, thread, "s1");
+    let said = &of_program(&told, ::conversations::PROGRAM)["links"][0];
+    assert!(said["says"].as_str().unwrap().contains("locker"), "{told}");
+    assert_eq!(told["found_nothing"], json!(["submarine"]));
+    let unanswered = told["unanswered"].as_array().unwrap();
+    assert_eq!(unanswered.len(), 1, "{told}");
+    assert_eq!(unanswered[0]["program"], chat::PROGRAM);
 }

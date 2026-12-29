@@ -1,4 +1,4 @@
-//! The program: its op and its query, each handed to its rule.
+//! The program: its ops and its queries, each handed to its rule.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
@@ -35,6 +35,10 @@ impl Program for Updates {
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
             Query::Scheduled { changes } => Reply::Scheduled(scheduled(ctx, changes)?),
+            Query::LinksFound(ask) => {
+                let found = |typed: &str, page| crate::offers::links(ctx, typed, &page);
+                Reply::LinksFound(::store::found::answer(ctx, ask, found)?)
+            }
         })
     }
 }

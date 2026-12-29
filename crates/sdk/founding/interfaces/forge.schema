@@ -1606,6 +1606,95 @@
       }
     ],
     [
+      "FoundBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "FoundBy__Name"
+            ],
+            [
+              1,
+              "Words",
+              "FoundBy__Words"
+            ],
+            [
+              2,
+              "NamePutAway",
+              "FoundBy__NamePutAway"
+            ],
+            [
+              255,
+              "Other",
+              "FoundBy__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FoundBy__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__NamePutAway",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundBy__Words",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FoundLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "beside",
+                "String"
+              ],
+              [
+                "by",
+                "FoundBy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "GitSignature",
       {
         "struct": {
@@ -1774,6 +1863,25 @@
       }
     ],
     [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<Open<FoundLink>>"
+              ],
+              [
+                "more",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HeldCommit",
       {
         "struct": {
@@ -1896,6 +2004,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Inside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "found",
+                "Vec<Held>"
+              ],
+              [
+                "unread",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2211,6 +2338,44 @@
               [
                 "seq",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "texts",
+                "Vec<String>"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -4840,6 +5005,19 @@
       }
     ],
     [
+      "Open<FoundLink>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<MergeStanding>",
       {
         "sequence": {
@@ -5986,6 +6164,29 @@
       }
     ],
     [
+      "PageResponse<Open<FoundLink>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<FoundLink>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<MergeTested>>",
       {
         "struct": {
@@ -6922,6 +7123,16 @@
               75,
               "LinkThings",
               "Query__LinkThings"
+            ],
+            [
+              76,
+              "LinksFound",
+              "Query__LinksFound"
+            ],
+            [
+              77,
+              "LinksInside",
+              "Query__LinksInside"
             ]
           ]
         }
@@ -7513,6 +7724,30 @@
           "fields": {
             "unnamed_fields": [
               "LinkThings"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksFound"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksInside"
             ]
           }
         }
@@ -8758,6 +8993,16 @@
               71,
               "LinkThings",
               "Reply__LinkThings"
+            ],
+            [
+              72,
+              "LinksFound",
+              "Reply__LinksFound"
+            ],
+            [
+              73,
+              "LinksInside",
+              "Reply__LinksInside"
             ]
           ]
         }
@@ -9291,6 +9536,30 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<(Vec<String>, Option<Open<Thing>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksFound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<FoundLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Inside"
             ]
           }
         }
@@ -10773,6 +11042,14 @@
                 "Reached"
               ],
               [
+                "called/",
+                "()"
+              ],
+              [
+                "called-whole",
+                "Reached"
+              ],
+              [
                 "j/",
                 "()"
               ],
@@ -11794,6 +12071,19 @@
       }
     ],
     [
+      "Vec<Held>",
+      {
+        "sequence": {
+          "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<HeldCommit>",
       {
         "sequence": {
@@ -11876,6 +12166,19 @@
       {
         "sequence": {
           "elements": "Open<FolderFile>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<FoundLink>>",
+      {
+        "sequence": {
+          "elements": "Open<FoundLink>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -12343,6 +12646,10 @@
               ],
               [
                 "commits of other open changes left out of what a squash was made from",
+                "()"
+              ],
+              [
+                "repositories and changes found by their names",
                 "()"
               ]
             ]

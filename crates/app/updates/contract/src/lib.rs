@@ -50,18 +50,23 @@ pub enum Query {
     #[ask(Reply::Scheduled(Vec<Named>))]
     #[tool_query(description = "Which of the changes asked stand scheduled, each for its block with its code, in the order asked. For a page that sends whole; how any change stands is in programs' scheduled, landed and unlanded.", example = crate::examples::scheduled)]
     Scheduled { changes: Vec<Named> },
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "For a search over every program: the apps this network does not have and could, whose title, or then whose line on what it is for, holds every word of a text, the last maybe only begun. Each is the link that opens Software at that app, where a person adds it. It knows the apps ducktape offered as this program was built, which may differ from what a node offers now. An app that runs is not among them: programs lists those.", example = crate::examples::links_found)]
+    LinksFound(::store::found::LinksFound),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Scheduled(Vec<Named>),
+    LinksFound(::store::found::Found),
 }
 
 #[test]
 fn every_enum_only_appends() {
     assert_eq!(describe::variants::<Op>(), ["Whole", "WholeNow"]);
-    assert_eq!(describe::variants::<Query>(), ["Scheduled"]);
-    assert_eq!(describe::variants::<Reply>(), ["Scheduled"]);
+    let asked = ["Scheduled", "LinksFound"];
+    assert_eq!(describe::variants::<Query>(), asked);
+    assert_eq!(describe::variants::<Reply>(), asked);
 }
 
 pub struct Contract;

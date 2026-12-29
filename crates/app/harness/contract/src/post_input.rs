@@ -12,6 +12,13 @@ pub fn posts(tool: &str) -> bool {
     tool == POST
 }
 
+/// Whether the turn that makes this call ends with it, which a post alone says. One from before posts
+/// said so says neither.
+pub fn ends_turn(tool: &str, input: &serde_json::Value) -> Option<bool> {
+    let said = posts(tool).then(|| input.get("ends_turn")).flatten()?;
+    said.as_bool()
+}
+
 /// The id of the message a post call becomes.
 pub fn message_id(conversation: u64, call: &str) -> String {
     format!("harness-{conversation}-{call}")

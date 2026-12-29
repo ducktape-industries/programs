@@ -75,6 +75,7 @@ forge: names noted while a collection was open let go
 forge: stages by object let go
 forge: names of what forge lacks counted
 forge: commits of other open changes left out of what a squash was made from
+forge: repositories and changes found by their names
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved
@@ -131,6 +132,7 @@ harness: settings read before they named tools let go
 harness: what is waited for by its program
 harness: programs that told of what they cover
 harness: programs that gave work
+harness: searches by program let go
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner

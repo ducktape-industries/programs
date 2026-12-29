@@ -36,7 +36,8 @@ describe = { path = "../../sdk/describe" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
-store = { path = "../../sdk/store" }
+# with what programs find by a text, as `network_search` asks it over their schemas
+store = { path = "../../sdk/store", features = ["json"] }
 activity-contract = { path = "../activity/contract" }
 # the approvals role's interface: a refusal ends with the request that asks for the signature
 approvals-contract = { path = "../approvals/contract" }

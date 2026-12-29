@@ -3,7 +3,7 @@
 //! what its stream says, for one that streams.
 mod asking;
 mod blob;
-mod chat;
+pub(crate) mod chat;
 mod entrusted;
 pub(crate) mod file;
 pub(crate) mod files;
@@ -15,6 +15,7 @@ mod network;
 mod page;
 pub(crate) mod saying;
 mod schedule;
+pub(crate) mod search;
 mod service;
 pub(crate) mod set_for;
 pub(crate) mod sign;
@@ -262,6 +263,7 @@ fn stays(_: &ExecCtx, _: &Seat) -> Result<Undo, Error> {
 }
 
 pub(crate) const CATALOG: &[Entry] = &[
+    entry::<search::Search>(),
     entry::<files::List>(),
     read_entry::<files::Read>(),
     read_entry::<files::Find>(),
@@ -347,9 +349,9 @@ pub(crate) fn answers<'a>(
 }
 
 /// Whether the model is asked again at once after calls that answer these: they answer nothing, and
-/// no post is among them, which would have ended the turn.
-pub(crate) fn asks_at_once(posted: bool, mut answers: impl Iterator<Item = Answer>) -> bool {
-    !posted && answers.all(|answer| answer == Answer::Nil)
+/// no post among them ends the turn.
+pub(crate) fn asks_at_once(ended: bool, mut answers: impl Iterator<Item = Answer>) -> bool {
+    !ended && answers.all(|answer| answer == Answer::Nil)
 }
 
 pub(crate) const DETACH_STARTED: &str = "true to be asked again at once, to go on with other work meanwhile; left out, its start does not ask you again, and what comes of it wakes this conversation by itself";

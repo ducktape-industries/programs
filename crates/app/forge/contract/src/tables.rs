@@ -61,6 +61,12 @@ pub const CHANGES_BY_STATE: Set<(String, u8, u64)> = Set::new("changes-by-state/
 pub const CHANGES_BY_AUTHOR: Set<(String, Principal, u64)> = Set::new("changes-by-author/");
 pub const REVIEWS_ASKED: Set<(Principal, String, u64)> = Set::new("reviews-asked/");
 pub const CHANGES_LISTED: Indexed = Indexed::new("changes-listed");
+/// A repository by its name, or a change by when it was opened, the newest first after every repository:
+/// nothing or `u64::MAX` less the height, the repository and the change's number or none.
+pub type Called = (u64, String, u64);
+/// Index: every word of each repository's name, and of each change's number and title.
+pub const CALLED: Set<(String, Called)> = Set::new("called/");
+pub const CALLED_WHOLE: Indexed = Indexed::new("called-whole");
 pub const OPEN_CHANGES_BY_SOURCE: Set<(String, Vec<u8>, u64)> = Set::new("j/");
 pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
 pub const OPEN_CHANGES_BY_TARGET: Set<(String, Vec<u8>, u64)> = Set::new("open-targets/");

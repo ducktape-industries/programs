@@ -519,6 +519,13 @@ pub fn links_found() -> Query {
     })
 }
 
+pub fn links_inside() -> Query {
+    Query::LinksInside(::store::found::LinksInside {
+        texts: vec!["opening hours".into(), "영업시간".into()],
+        limit: 6,
+    })
+}
+
 pub fn set_file_limit() -> Op {
     Op::SetFileLimit {
         bytes: Some(10 << 20),

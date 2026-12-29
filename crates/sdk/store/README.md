@@ -45,7 +45,11 @@ last, only what the reader may see, and reads both from an index of its own. A w
 so finds it, and in a script written without spaces a letter inside a word does. `next` stands while anything
 is left, over an empty page too, and an index not whole yet is a refusal, since a finder says there is no
 such thing only once every program answered to the end. `answer` trims the text and answers one with no word
-in it with nothing; with feature `json`, `query` writes a finder's ask and `page` reads its answer. `things`
+in it with nothing; with feature `json`, `query` writes a finder's ask and `page` reads its answer. What a program keeps
+no index of the words of, such as the text of files, it answers to `links_inside`, a query of its own in the same
+contract, since reading contents through is no answer to each key somebody types: several texts at once, for each the
+links whose contents hold it, and in `unread` what was not read (`READ_THROUGH`) with the words that say how to look
+there. harness's `network_search` asks both. `things`
 is the two questions of a reader that keeps lines of programs it knows none of, as a sidebar does.
 link_things answers for the paths a program's own links have: a `Thing` each, the thing the link belongs to
 by the path every link into it shares, what a line calls it, whether it left every list and whether the

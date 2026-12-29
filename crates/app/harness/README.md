@@ -347,7 +347,7 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   like a builder writing code. In both, a
   result call's acknowledgement alone never asks the model, nor does the answer that a stream
   opened, a turn made only of nil calls (none
-  of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
+  of them a `post` that ends the turn) is asked again with their fixed answers, and tools still run concurrently.
 - `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
   call's system prompt, one block per file in list order, read at the configuration's snapshot.
 - `single_conversation` (true or false; default false): the agent keeps one conversation that
@@ -448,8 +448,8 @@ text = "Merged #$number → $merged.merged.oid"
   naming the reference and what it found there, and none of the steps' bindings.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
   answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
-  as an input. Its fixed answer asks the model again like any result: only a turn that posts
-  ends there, as harness's `post` tool says. A result tool's input also offers `detach: true`,
+  as an input. Its fixed answer asks the model again like any result: only a `post` that
+  says so (`ends_turn`) ends the turn there. A result tool's input also offers `detach: true`,
   which acknowledges that call at once instead of waiting for its result; on a tool with a step
   that streams, it asks the model again as soon as the stream has started.
 
@@ -718,19 +718,38 @@ asked about, holds a member seat there, read with one chat `Seated` query per pa
 that leaves empty while more follow says so in `note`, as an empty page of `files_grep` and
 `chat_search` does (`listed_page`): one was read as nothing found, and its cursor as what was. Where a
 search of either begins with nothing, or no room has the name `chat_channels` was asked for, `elsewhere`
-names the searches the other programs that run answer, each query of theirs named for searching, or
-`grep`, as its code shows it sent, and says that what no search reaches its own program lists
-(`say_elsewhere`): an agent that found no page among the files took the page for
+beside the answer is a call of `network_search` with the same words, ready to send (`say_elsewhere`): an
+agent that found no page among the files took the page for
 unwritten, and one asked to give "the rooms for the guests" to someone else, which was a task, found no such
-channel and stopped there.
+channel and stopped there. It was once a list of the other programs' own searches, and models passed over it.
 `network_query` says of any program's reply that is a page, by its declared type
 (`store::PageResponse`, `store::PageRows`), what it leaves open (`src/tools/page.rs`). One with a
 `next` is not all: `rest` beside it is the query just asked, its page from that `next`, ready to send,
 since small models took a first page for the whole and asked for the next with the same query. A query
-named for searching whose last page holds nothing has `note` say that the words may be others, and
+named for searching, or `links_found`, whose last page holds nothing has `note` say that the words may be others, and
 `elsewhere` beside it as above: one asked about a change to code searched the tasks alone, and asked the
 person for its number. A page
 type of a program's own is not known so, and its owner fills the page or says it.
+
+`network_search` (`src/tools/search.rs`) looks for several short texts in all of that at once, since a
+model that has to choose where to look chooses one place, finds nothing there and says there is none. It is
+the first tool a model reads, and it names no program: what a program finds by a text is its own to answer,
+with `links_found`, and `links_inside` for what it keeps no index of the words of (the sdk's
+`store::found`), and which programs take those queries is read off their code as the list of programs is
+built (`network_list::FINDERS`). Each is asked outside the block, one read a program, of harness itself
+(`Searched { thread, call, program, part }`), which asks the program as the agent whose call it is and
+answers its finds as JSON: a query's fuel is its asker's too, so one read of them all would be lost whole to
+the one text that costs most. A read of all texts that runs out of fuel is asked again a text at a time,
+which one page of `links_found` always fits, and any other that fails is told as unanswered beside what the
+others found. A link that more of the texts found stands first, one by its name before one by its words, at
+most eight a program and 24 in all, every program's best before any program's next, and what a link says is cut
+short: the answer is sent again with every model call after it. The texts there is more for are named with how
+to ask for it. A page with no link on it
+that still has a `next` is a program that has not looked to its end, never one that has none: such a text is
+`unfinished`, told with the query that goes on there, and not among those nothing was found by. What was not read
+through, not answered or not looked for is said too, since nothing found is what a model tells the person as
+there being none.
+
 The chat tools and `files_history` say an account by its name and number, `Dana (account 1)`, read of
 identity's `Faces` once a page (`Names`), since a person is told of people by name.
 `chat_members` answers a room's owner and a page of its seated members, as chat's
@@ -802,6 +821,14 @@ made before a program's rename still matches what is heard after it. A change to
 `place keys` (`src/upgrade.rs`) moves each part's last answerer, the places agents answer and the
 answers agents owe from chat's kept name to its contract's id. Harness tells one program from another by identity through the programs role's
 renames (`same_program`), never by how its name is spelled.
+
+`post` says whether the turn ends with it (`ends_turn`), since a word that it is on it and all there is
+to say look the same from outside. Where it does, nothing comes back and the answer costs no further
+model call; where it doesn't, it is answered like any other nil call and the model is asked again. A
+post that says neither goes on too, so that a model which forgets it is not silent. Harness takes the
+model's word: it looks for nothing left undone and asks nothing back. An agent whose turns are whole is
+not asked for it, since its own loop says when a turn is over. In a gist, a post of before it was
+said reads as one that ended its turn, as each did.
 
 `post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
@@ -1445,7 +1472,7 @@ prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), the to
 (`ToolsChanged`, which the model gets as the tools and no words), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
 (`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that a turn a person's
-message gave did nothing but post (`OnlyPosted`), that an agent it
+message gave had done nothing but post (`OnlyPosted`, in frames from when that was asked after), that an agent it
 tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
 longer its agent's (`TakenBack`), that fewer of its agent's conversations are at work than the
 agent keeps (`RoomForWork`), and what a voice it was asked over says once it is written down
@@ -2220,15 +2247,9 @@ program's to say, so harness first asks each program that gave it (the shared `l
 query its interface names) and tells nothing where one answers that it waits. It is told again only
 after it hears something new (a post, a heard input, or a notice of harness's other than this one and those that
 tell what the conversation runs on, as each summary does again); a record still owed is asked
-first. A model often says that it takes something on and stops there, and nothing is done. So where a
-person's message gave the turn, every call made since that message was `post`, one of them answered
-it and nothing is left to wake the conversation, a run booked for later included, harness asks once
-more (`harness only-posted`): do now what the post told of, as done or as yours to do, and no call
-did, or, where the post was the whole answer, end the turn and post nothing more. That turn ends whatever it did. This is read off the
-transcript (`resting.rs`), where every notice that asks something of the conversation, this one
-included, stands between it and the message, so none is asked about twice and no turn told that it
-answered nobody is asked again by this. The model is not told of it beforehand, since its first word
-should go out with the first call of the work. harness reads all this but the records in a message it
+first. Nothing asks an agent whether it did all that its posts told of. harness once did, after a turn
+that had only posted, and models came back to people over nothing, with a turn spent at each short answer.
+harness reads all this but the records in a message it
 sends itself as the turn ends (`Rested { thread }`, from
 harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
 record whose message is gone, or was said where the agent no longer reads (a page since filed in a
@@ -2559,8 +2580,8 @@ yet. `ReplyForming` tells anyone the number of the reply being written and no wo
 no more of one knows whether it is over. A reader with no account is told what everyone may read.
 
 This keeps words off a screen and makes none of them secret. The chain holds them unsealed: a frame, a call
-and a post are in the blocks and in a node's store for whoever reads those, and four queries answer bytes for
-a machine and no screen, to whoever asks them (`Tool`, `Replied`, `Look`, `CommandReads`).
+and a post are in the blocks and in a node's store for whoever reads those, and five queries answer bytes for
+a machine and no screen, to whoever asks them (`Tool`, `Replied`, `Look`, `CommandReads`, `Searched`).
 
 Work belongs to what woke the agent. A frame that wakes it at rest says where it was asked, and what it then
 says and does belongs there until its turn ends with nothing to come (`Toolbox::ends`). What is said to it

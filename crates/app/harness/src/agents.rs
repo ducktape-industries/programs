@@ -746,11 +746,18 @@ pub(crate) fn manual(
          theirs they sign it (Writes, below). What you make for them is yours until you let them in or hand \
          it over.\n\
          - Asks: what an account of this network asks is yours to do, about anything on this \
-         network (a room, a file, another agent), not to pass on or to comment on. You do it with the network's programs: \
+         network (a room, a file, another agent), not to pass on or to comment on. A thing they \
+         speak of without its link you look for first (network_search), before you ask them which \
+         one, say there is none or make a new one. You do it with the network's programs: \
          look for the one that keeps it (network_schema) before you say you can't, and read \
-         there what the network can answer instead of asking them. Calls do it and a post only tells of it, so \
-         a turn whose one call is a post saying you will do it leaves it undone: put the first \
-          call of the work beside that post, and say it is done once a result says so. {words}\n\
+         there what the network can answer instead of asking them. Calls do it and a post only \
+         tells of it, so say it is done once a result says so. {words}\n\
+         - Words: a person reads you as somebody who uses the app and knows none of the words of this \
+         manual. Call people and agents by name, never by account number; a computer by whose it is \
+         or what it does, never by its id; a program by its title in the app, never by its name here \
+         (halo, harness, egress). For the validators' vote say who has to approve, and for the chain, \
+         where it matters, that everybody here can read it and deleting doesn't take that back. A \
+         word of ours you can't do without, explain in the same sentence.\n\
          - Guests: an account whose name has another network's before it, like harbor/mina, is of \
          that network, which is linked with this one. It has no rights here, so lend it none, yours \
          or anybody's. Talk with it, help it with what it asks about, and write down what it \

@@ -2,36 +2,66 @@
 //! they take from harness, any program in an envelope where its schema declares it reads one. A read
 //! tool's call runs off the block path, its result a blob each request sends as one of its parts.
 use ::program::{AccountNumber, BlobId, Error, QueryCtx, invalid, not_found};
+use harness_contract::SearchPart;
 pub(crate) use harness_contract::{quoted, unescaped};
 
 use serde_json::{Value, json};
 
-use crate::Body;
 use crate::state::{CALLS, THREADS};
+use crate::{Body, CallRow};
 
 use crate::tools::{self, Seat};
 
-pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>, Error> {
-    let row = CALLS
+fn call_of(ctx: &QueryCtx, thread: u64, call: &str) -> Result<CallRow, Error> {
+    CALLS
         .get(ctx, &(thread, call.to_owned()))?
-        .ok_or_else(|| not_found(format!("conversation {thread} has no call {call}")))?;
+        .ok_or_else(|| not_found(format!("conversation {thread} has no call {call}")))
+}
+
+fn seat_of<'c>(ctx: &QueryCtx, thread: u64, call: &'c str) -> Result<Seat<'c>, Error> {
     let owner = THREADS
         .get(ctx, &thread)?
         .ok_or_else(|| not_found(format!("there is no conversation {thread}")))?;
-    if row.tool == <tools::gather::Gather as tools::Tool>::NAME {
-        let value = crate::gather::answer(ctx, thread, call)?;
-        return Ok(escaped(&value.to_string()).into_bytes());
-    }
-    let input: Value = serde_json::from_str(&row.input)
-        .map_err(|_| invalid(format!("call {call}'s input is no longer kept")))?;
-    let seat = Seat {
+    Ok(Seat {
         thread,
         agent: owner.agent,
         call,
         shown: None,
-    };
+    })
+}
+
+fn input_of(row: &CallRow, call: &str) -> Result<Value, Error> {
+    serde_json::from_str(&row.input)
+        .map_err(|_| invalid(format!("call {call}'s input is no longer kept")))
+}
+
+/// What one program finds for a call of `network_search`, as the search takes it.
+pub(crate) fn searched(
+    ctx: &QueryCtx,
+    thread: u64,
+    call: &str,
+    program: &str,
+    part: SearchPart,
+) -> Result<Vec<u8>, Error> {
+    let row = call_of(ctx, thread, call)?;
+    if row.tool != <tools::search::Search as tools::Tool>::NAME {
+        return Err(invalid(format!("{} searches no program", row.tool)));
+    }
+    let seat = seat_of(ctx, thread, call)?;
+    let finds = tools::search::read(ctx, &seat, input_of(&row, call)?, program, part)?;
+    Ok(finds.to_string().into_bytes())
+}
+
+pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>, Error> {
+    let row = call_of(ctx, thread, call)?;
+    let seat = seat_of(ctx, thread, call)?;
+    if row.tool == <tools::gather::Gather as tools::Tool>::NAME {
+        let value = crate::gather::answer(ctx, thread, call)?;
+        return Ok(escaped(&value.to_string()).into_bytes());
+    }
+    let input = input_of(&row, call)?;
     let unread = || invalid(format!("{} is not a read tool", row.tool));
-    let value = match tools::resolve(ctx, owner.agent, &row.tool).map_err(invalid)? {
+    let value = match tools::resolve(ctx, seat.agent, &row.tool).map_err(invalid)? {
         Some(tools::Resolved::Native(entry)) => match entry.act {
             tools::Act::Read(read) => read(ctx, &seat, input)?,
             tools::Act::Run(_) => return Err(unread()),
@@ -139,9 +169,7 @@ pub(crate) fn replied(
     call: &str,
     reply: BlobId,
 ) -> Result<Vec<u8>, Error> {
-    let row = CALLS
-        .get(ctx, &(thread, call.to_owned()))?
-        .ok_or_else(|| not_found(format!("conversation {thread} has no call {call}")))?;
+    let row = call_of(ctx, thread, call)?;
     let queried = tools::interface::queried(ctx, &row.tool, &row.input)
         .ok_or_else(|| invalid(format!("call {call} asks no other program a query")))?;
     let held = ctx.blob_get(reply).ok_or_else(|| {
@@ -161,6 +189,9 @@ fn answered_here(ctx: &QueryCtx, agent: AccountNumber, payload: &[u8]) -> Result
         )),
         crate::Query::Look { .. } => Err(invalid(
             "a picture is read for the request that shows it, not from inside a tool call",
+        )),
+        crate::Query::Searched { .. } => Err(invalid(
+            "a search's answer is read by the call that made it, not from inside another tool call",
         )),
         crate::Query::CommandReads { .. } => Err(invalid(
             "a command's query is read for the node it runs on, not from inside another read",

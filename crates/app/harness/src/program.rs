@@ -117,6 +117,12 @@ impl Harness {
             Query::CommandReads { read } => {
                 Ok(abi::encode(&crate::carried::command_reads(ctx, read)?))
             }
+            Query::Searched {
+                thread,
+                call,
+                program,
+                part,
+            } => crate::reading::searched(ctx, thread, &call, &program, part),
             query => Ok(abi::encode(&Self::reply_to(ctx, sight, query)?)),
         }
     }
@@ -523,9 +529,10 @@ impl Harness {
             Query::Tool { .. }
             | Query::Replied { .. }
             | Query::Look { .. }
-            | Query::CommandReads { .. } => Err(Error::new(
+            | Query::CommandReads { .. }
+            | Query::Searched { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool, Replied, Look and CommandReads with bytes of their own, not with a Reply",
+                "harness answers Tool, Replied, Look, CommandReads and Searched with bytes of their own, not with a Reply",
             )),
         }
     }

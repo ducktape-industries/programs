@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+abi = { workspace = true }
 # how long a line of a preview is, for the one line a text found is shown by
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

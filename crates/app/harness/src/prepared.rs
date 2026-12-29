@@ -12,6 +12,8 @@ use crate::agents::{Agent, Answers, manual, opening_files};
 use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
+use crate::post_input::posts;
+use crate::tools::chat::post_within_a_whole_turn;
 use crate::tools::file;
 use crate::turns::held_on;
 use crate::whole_turns::{self, Known};
@@ -182,6 +184,10 @@ pub(crate) fn opening(
     let system = kept_system::planned(ctx, thread, system)?;
     let mut offers = crate::tools::offers(&written.tools);
     offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
+    if whole.is_some() {
+        let posts = offers.iter_mut().filter(|offer| posts(&offer.name));
+        posts.for_each(|post| post.schema = post_within_a_whole_turn().to_string());
+    }
     let tools = kept_tools::planned(ctx, thread, offers)?;
     let cache_key = match whole {
         Some(_) => whole_turns::talk(ctx, thread)?,

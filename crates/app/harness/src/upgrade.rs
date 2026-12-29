@@ -269,6 +269,11 @@ pub(crate) const MOVES: &[Move] = &[
         crate::covers::givers_page(ctx, after, 64)
     })
     .into(&[crate::covers::GIVERS.table()]),
+    Move::new("searches by program let go", |ctx, after| {
+        let tables = crate::retired::OF_SEARCHES_BY_PROGRAM;
+        Ok(moves::clear(ctx, tables, after, 64))
+    })
+    .out_of(crate::retired::OF_SEARCHES_BY_PROGRAM),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

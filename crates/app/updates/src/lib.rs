@@ -1,5 +1,7 @@
 //! The `updates` program: whether changes sent together are scheduled together. Its ops end a bulk
 //! and refuse where programs took only some of the bulk's changes, so core undoes them (README.md).
+//! `offers.rs` is what a search finds of the apps this network could add.
+mod offers;
 mod program;
 mod rules;
 #[cfg(test)]

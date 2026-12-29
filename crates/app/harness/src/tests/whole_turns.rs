@@ -544,6 +544,9 @@ fn what_its_agent_never_took_is_told_with_the_next_turn_a_post_too() {
     let chain = &world.chain;
     mentions(&world, "m1", "who works here?");
     let first = turn(chain);
+    assert_eq!(first.tools(), [A_LIST, "post"]);
+    let offered = first.asked["tools"].to_string();
+    assert!(!offered.contains("ends_turn"), "its own loop ends its turn");
     begins(chain, &first);
     says(chain, &first, 1, a_call("c1", A_LIST, lists()));
     let room = json!({ "program": chat::PROGRAM, "kind": "room", "id": ROOM });

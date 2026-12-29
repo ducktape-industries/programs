@@ -194,6 +194,10 @@ fn a_search_over_more_words_than_one_read_lists_tells_each_task_once() {
 }
 
 fn links(host: &MockHost, text: &str) -> Vec<[String; 3]> {
+    links_by(host, text, store::found::FoundBy::Name)
+}
+
+fn links_by(host: &MockHost, text: &str, by: store::found::FoundBy) -> Vec<[String; 3]> {
     let mut links = Vec::new();
     let mut after = None;
     loop {
@@ -205,6 +209,7 @@ fn links(host: &MockHost, text: &str) -> Vec<[String; 3]> {
             panic!("LinksFound answers links");
         };
         let found = page.items.iter().map(|link| link.read().unwrap());
+        let found = found.filter(|link| link.by == by);
         links.extend(found.map(|link| [link.address, link.name, link.beside]));
         after = page.next;
         if after.is_none() {
@@ -214,7 +219,7 @@ fn links(host: &MockHost, text: &str) -> Vec<[String; 3]> {
 }
 
 #[test]
-fn whoever_looks_for_a_task_by_name_finds_it_by_its_number_and_title_and_not_by_its_now() {
+fn whoever_looks_for_a_task_finds_it_by_its_number_and_title_and_then_by_what_its_now_says() {
     let host = host_numbered_from(1104);
     for title in ["Phone runs hot", "Phone call drops", "전화 화면이 멈춤"] {
         open(&host, title).unwrap();
@@ -249,6 +254,12 @@ fn whoever_looks_for_a_task_by_name_finds_it_by_its_number_and_title_and_not_by_
         }
     };
     finds_all();
+    let said = |text: &str| links_by(&host, text, store::found::FoundBy::Words);
+    let mut sleeps = drops.clone();
+    sleeps[2] = format!("{} · {}", sleeps[1], sleeps[2]);
+    sleeps[1] = "…sleeps".to_owned();
+    assert_eq!(said("sleeps"), [sleeps]);
+    assert_eq!(said("phone"), Vec::<[String; 3]>::new(), "told by its name");
 
     let ctx = host.exec(env());
     for kept in state::TITLE_WORDS.all(&ctx).unwrap() {

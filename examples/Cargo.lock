@@ -1590,6 +1590,7 @@ dependencies = [
 name = "words"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "program",
  "store",
  "unicode-normalization",

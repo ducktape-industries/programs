@@ -12,6 +12,13 @@ const COMMIT: &str = "c1e03779c882b9fdeeb3eff411653c54c23fdd37";
 pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
     vec![
         (
+            "network_search",
+            vec![
+                json!({ "texts": ["locker"] }),
+                json!({ "texts": ["사물함", "it's a \"locker\"", PROSE] }),
+            ],
+        ),
+        (
             "gather",
             vec![
                 json!({"calls":[]}),
@@ -176,9 +183,9 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "post",
             vec![
-                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "text": PROSE }),
-                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": 18446744073709551615u64, "text": "**md** `code` <@17> @chief\n\n```json\n{\"op\": [1, 2]}\n```" }),
-                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": null, "text": "" }),
+                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "ends_turn": true, "text": PROSE }),
+                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": 18446744073709551615u64, "ends_turn": false, "text": "**md** `code` <@17> @chief\n\n```json\n{\"op\": [1, 2]}\n```" }),
+                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": null, "ends_turn": true, "text": "" }),
             ],
         ),
         (

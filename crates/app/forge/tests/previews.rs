@@ -108,8 +108,8 @@ fn a_link_into_a_change_leads_to_its_line_and_one_to_anything_else_to_its_reposi
         &[],
     ];
     let said = conformance::things::of::<forge::Forge>(&rig.sandbox.forge, reader, &paths);
-    let change = Thing::named(forge::change_path(REPO, 1), format!("{REPO} · #1 Feature"));
-    let repo = Thing::named(vec![REPO.to_owned()], REPO);
+    let change = Thing::named(forge::change_path(REPO, 1), format!("{REPO} · #1 Feature")).found();
+    let repo = Thing::named(vec![REPO.to_owned()], REPO).found();
     let expected = [
         Some(change.clone()),
         Some(change.clone()),

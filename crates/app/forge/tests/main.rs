@@ -20,6 +20,7 @@ mod default_limits;
 mod defaults;
 mod diff_pages;
 mod file_limit;
+mod finding;
 mod fixtures;
 mod folder;
 mod held;

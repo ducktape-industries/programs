@@ -14,3 +14,10 @@ programs-contract = { path = "../../system/programs/contract" }
 # the votes the page it carries starts and shows: a page is not held to the programs it asks, so its
 # program names them, and lands only where they are here
 valset-contract = { path = "../../system/valset/contract" }
+# the apps offered, found by the words of the catalog build.rs reads
+store = { path = "../../sdk/store" }
+words = { path = "../../lib/words" }
+ducklink = { workspace = true }
+
+[build-dependencies]
+toml = { workspace = true }

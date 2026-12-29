@@ -104,7 +104,8 @@ pub enum HarnessNotice {
         defined: Vec<ToolOffer>,
         withdrawn: Vec<String>,
     },
-    /// A person's message gave the agent its turn, and that turn answered it and did nothing but post.
+    /// A turn a person's message gave had done nothing but post. No conversation is told so any more; it
+    /// stands in the frames of those that were.
     OnlyPosted,
 }
 

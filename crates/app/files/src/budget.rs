@@ -25,6 +25,8 @@ const FUEL_OF_A_FILE: u64 = 145_000;
 const FUEL_OF_A_SEARCH: u64 = 1_300;
 const FUEL_OF_A_BYTE_READ: u64 = 60;
 const FUEL_OF_A_BYTE_SEARCHED: u64 = 45;
+// at the prices `words` measured: a text folded, and its lines looked at for the letters of a few texts
+const FUEL_OF_A_BYTE_LOOKED_THROUGH: u64 = 600;
 
 pub(crate) struct Spent(Budget);
 
@@ -74,6 +76,11 @@ impl Spent {
         self.0.spend(FUEL_OF_A_FILE);
     }
 
+    pub(crate) fn text(&mut self, bytes: u64) {
+        self.0
+            .spend(FUEL_OF_A_FILE + FUEL_OF_A_BYTE_LOOKED_THROUGH * bytes);
+    }
+
     pub(crate) fn line<At: Clone>(&mut self, bytes: usize, spans: &Spans<At>) {
         let searches = FUEL_OF_A_SEARCH * spans.searches_a_line() as u64;
         let searched = FUEL_OF_A_BYTE_SEARCHED * spans.lines_searched_a_line() as u64;
@@ -89,6 +96,10 @@ impl Spent {
 
     pub(crate) fn affords_a_file(&self) -> bool {
         self.0.affords(FUEL_OF_A_FILE)
+    }
+
+    pub(crate) fn left(&self) -> u64 {
+        self.0.left()
     }
 
     pub(crate) fn is_all(&self) -> bool {

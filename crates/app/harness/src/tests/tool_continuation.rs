@@ -411,26 +411,44 @@ fn a_write_new_code_cut_off_is_answered_once_by_its_own_answer() {
     assert_eq!(results, 1);
 }
 
-fn described(chain: &MockChain, name: &str) -> String {
-    let (request, _) = open_request(chain);
-    let body = provider_body(chain, &request);
-    let tools = body["tools"].as_array().cloned().unwrap_or_default();
-    let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
-    tool["description"].as_str().unwrap().to_owned()
+#[test]
+fn a_post_alone_says_whether_the_turn_ends_with_it() {
+    for entry in crate::tools::CATALOG {
+        let schema = (entry.schema)();
+        let required = schema["required"].as_array().cloned().unwrap_or_default();
+        let says = required.contains(&json!("ends_turn"));
+        assert_eq!(says, crate::post_input::posts(entry.name), "{}", entry.name);
+    }
 }
 
 #[test]
-fn only_the_post_tells_the_model_a_turn_that_calls_it_ends_there() {
-    let world = world();
-    let chain = &world.chain;
-    world.opened("m1", "name it", Some(WINDOW));
-    chain.at(3, 0);
-    let ends = "A turn that posts ends with it";
-    assert!(described(chain, "post").contains(ends));
-    for tool in ["thread_topic", "files_move", "files_list"] {
-        let description = described(chain, tool);
-        assert!(!description.contains(ends), "{tool}: {description}");
-        assert!(!description.contains("ends here"), "{tool}: {description}");
+fn a_post_that_does_not_say_that_the_turn_ends_asks_the_model_again() {
+    for mode in [ToolContinuation::Async, ToolContinuation::Sync] {
+        for (ends_turn, goes_on) in [
+            (json!(true), false),
+            (json!(false), true),
+            (Value::Null, true),
+        ] {
+            let world = world();
+            let chain = &world.chain;
+            configure(chain, mode);
+            let thread = world.opened("m1", "find it", Some(WINDOW));
+            chain.at(3, 0);
+            let input =
+                json!({ "at": room_at("general"), "text": "on it", "ends_turn": ends_turn });
+            let post = json!({ "type": "tool_use", "id": "p", "name": "post", "input": input });
+            model_says(chain, json!([post]), "tool_use");
+            chain.at(4, 0);
+            let_call_run(chain, "p");
+            chain.at(6, 0);
+            match goes_on {
+                true => {
+                    let answer = in_place(chain, "p");
+                    assert_eq!(answer["content"], json!(crate::tools::NIL_ANSWER));
+                }
+                false => assert_waiting(chain, thread, 0),
+            }
+        }
     }
 }
 
@@ -550,7 +568,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
     configure(chain, ToolContinuation::Sync);
     let thread = world.opened("m1", "tidy up", Some(WINDOW));
     chain.at(3, 0);
-    let asked = json!({"at":room_at("nowhere"),"text":"tidied"});
+    let asked = json!({"at":room_at("nowhere"),"text":"tidied","ends_turn":true});
     model_says(
         chain,
         json!([tool_use("p", "post", asked.clone())]),

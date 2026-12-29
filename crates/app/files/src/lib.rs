@@ -13,6 +13,7 @@ mod gate;
 mod guards;
 mod hold;
 mod homes;
+mod inside;
 mod kept;
 mod lines;
 mod names;

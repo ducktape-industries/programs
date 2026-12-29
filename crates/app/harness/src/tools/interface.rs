@@ -326,11 +326,23 @@ fn read_back(
     if let Some(moments) = crate::clock::moments(ctx, &answer["reply"]) {
         answer["times"] = json!(moments);
     }
-    super::page::say_the_rest(interface, &meant(query), &mut answer);
+    let query = meant(query);
+    super::page::say_the_rest(interface, &query, &mut answer);
     if super::page::a_search_found_nothing(&answer) {
-        say_elsewhere(ctx, program, &mut answer);
+        say_elsewhere(program, &super::page::sought(&query), &mut answer);
     }
     answer
+}
+
+pub(crate) fn reply_of(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    interface: &Interface,
+    program: &str,
+    query: &Value,
+) -> Result<Value, Error> {
+    let answer = asked_in(ctx, agent, interface, program, query)?;
+    Ok(discover::replied(interface, &answer)["reply"].take())
 }
 
 fn asked_in(

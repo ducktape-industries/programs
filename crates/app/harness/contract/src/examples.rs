@@ -616,6 +616,15 @@ pub(crate) fn reply_forming() -> Query {
     Query::ReplyForming { thread: 144 }
 }
 
+pub(crate) fn searched() -> Query {
+    Query::Searched {
+        thread: 144,
+        call: "toolu_01Ab".into(),
+        program: "ducktape-industries/pages".into(),
+        part: crate::SearchPart::Found,
+    }
+}
+
 pub(crate) fn post_details() -> Query {
     Query::PostDetails {
         messages: vec!["harness-11-post".into()],

@@ -258,7 +258,7 @@ fn a_canonical_turn_heard_in_a_direct_room_works_there_and_not_where_it_sidepost
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"side-post","name":"post","input":{"at":room_at("general"),"text":"reply"}}
+            {"type":"tool_use","id":"side-post","name":"post","input":{"at":room_at("general"),"text":"reply","ends_turn":true}}
         ]),
         "tool_use",
     );
@@ -424,7 +424,7 @@ fn bound_conversation_does_not_publish_in_an_incidentally_touched_room() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"elsewhere-post","name":"post","input":{"at":room_at("elsewhere"),"text":"coordination"}}
+            {"type":"tool_use","id":"elsewhere-post","name":"post","input":{"at":room_at("elsewhere"),"text":"coordination","ends_turn":true}}
         ]),
         "tool_use",
     );
@@ -496,7 +496,7 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
     world.chain.at(3, 0);
     model_says(
         &world.chain,
-        json!([{"type":"tool_use","id":"side-post","name":"post","input":{"at":room_at("general"),"text":"coordination"}}]),
+        json!([{"type":"tool_use","id":"side-post","name":"post","input":{"at":room_at("general"),"text":"coordination","ends_turn":true}}]),
         "tool_use",
     );
     let visible = shown(&world.chain);
@@ -900,7 +900,7 @@ fn a_canonical_sidepost_cannot_move_work_to_another_room() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"side","name":"post","input":{"at":room_at("elsewhere"),"text":"public sidepost"}}
+            {"type":"tool_use","id":"side","name":"post","input":{"at":room_at("elsewhere"),"text":"public sidepost","ends_turn":true}}
         ]),
         "tool_use",
     );

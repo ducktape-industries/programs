@@ -481,7 +481,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::prepared::PREPARED.table(),
     crate::asked_with::ASKED_WITH.table(),
     crate::network_list::LIST.table(),
-    crate::network_list::SEARCHES.table(),
+    crate::network_list::FINDERS.table(),
     crate::network_context::NETWORK_CONTEXT.table(),
     crate::network_context::CONTEXT_KEPT.table(),
     crate::network_context::CONTEXT_TOLD.table(),

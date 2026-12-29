@@ -1,8 +1,11 @@
 //! How search cuts text into words: NFC and case folded, a run of letters and digits one word, and
 //! a letter of a script written without spaces kept a pair of characters at a time. [`Fit`] is the
-//! one judgement of how well a row fits what was typed to find it by name.
+//! one judgement of how well a row fits what was typed to find it by name, [`Index`] the words a
+//! program keeps of texts of its own and the walk that finds them, and [`Sought`] what is looked for
+//! in contents read through without an index.
 mod budget;
 mod fit;
+mod index;
 mod unspaced;
 
 use std::collections::BTreeSet;
@@ -12,6 +15,7 @@ use unicode_normalization::UnicodeNormalization;
 
 pub use crate::budget::Budget;
 pub use crate::fit::Fit;
+pub use crate::index::Index;
 use crate::unspaced::{UNSPACED_LETTERS, UNSPACED_MARKS};
 
 pub fn fold(text: &str) -> String {
@@ -168,6 +172,12 @@ pub fn wanted(terms: &[String]) -> Result<Wanted, String> {
 }
 
 impl Wanted {
+    // what a text without one of these letters in it can't hold, told without cutting it into words
+    fn may_be_in(&self, folded: &str) -> bool {
+        let mut asked = self.whole.iter().chain(&self.starts);
+        asked.all(|piece| folded.contains(piece.as_str()))
+    }
+
     pub fn held_by(&self, folded: &str, budget: &mut Budget) -> bool {
         budget.cut(folded);
         let held: BTreeSet<&str> = pieces(folded).into_iter().map(|(word, _)| word).collect();
@@ -185,6 +195,49 @@ impl Wanted {
             start: self.starts.iter().max_by_key(|start| start.len()).cloned(),
         }
     }
+}
+
+/// Several texts looked for at once in what is read through line by line, each held by a line that has
+/// every word of it.
+pub struct Sought(Vec<(Vec<String>, Wanted)>);
+
+impl Sought {
+    pub fn of(texts: &[String]) -> Result<Sought, String> {
+        let asked = texts.iter().map(|text| {
+            let terms = search_terms(text);
+            let wanted = wanted(&terms)?;
+            Ok((terms, wanted))
+        });
+        Ok(Sought(asked.collect::<Result<_, String>>()?))
+    }
+
+    /// The first line that holds each text it holds. Once the budget is spent it looks no further, so
+    /// what it answers then is no answer to what it has not found.
+    pub fn held_by(&self, read: &str, budget: &mut Budget) -> Vec<Line> {
+        let folded = fold(read);
+        let lines: Vec<(&str, &str)> = read.lines().zip(folded.lines()).collect();
+        let first = |(text, (terms, wanted)): (usize, &(Vec<String>, Wanted))| {
+            let mut holding = lines.iter().zip(1..);
+            let ((line, _), number) = holding.find(|((_, folded), _)| {
+                !budget.is_spent() && wanted.may_be_in(folded) && wanted.held_by(folded, budget)
+            })?;
+            Some(Line {
+                text,
+                number,
+                says: from_the_word_found(line, terms),
+            })
+        };
+        self.0.iter().enumerate().filter_map(first).collect()
+    }
+}
+
+/// A line that holds one of several texts: the text's place among those asked, the line's number from
+/// one, and what it says from the word found on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub text: usize,
+    pub number: u64,
+    pub says: String,
 }
 
 /// What a search looks up in an index: whole words, and the start fewest words begin with.
@@ -253,6 +306,24 @@ mod tests {
             ("ferry", true),
         ];
         assert_eq!(pieces(&folded), expected);
+    }
+
+    #[test]
+    fn each_text_sought_is_told_by_the_first_line_that_has_all_its_words() {
+        let texts = ["영업시간", "opening hours", "hours fair", "closed"].map(str::to_owned);
+        let sought = Sought::of(&texts).unwrap();
+        let read =
+            "# The shop\r\nOur Opening\nWe tell the opening hours here\n영업시간은 열 시부터\nfair";
+        let held = sought.held_by(read, &mut Budget::of_a_page());
+        let told: Vec<(usize, u64, &str)> = (held.iter())
+            .map(|line| (line.text, line.number, line.says.as_str()))
+            .collect();
+        let expected = [
+            (0, 4, "영업시간은 열 시부터"),
+            (1, 3, "…opening hours here"),
+        ];
+        assert_eq!(told, expected);
+        assert!(Sought::of(&["->".to_owned()]).is_err());
     }
 
     #[test]

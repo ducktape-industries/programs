@@ -105,6 +105,7 @@ harness covers/ what each resource told of the places it takes in, which its pro
 harness covered/ the same by the place taken in: cleared by the same walk "programs that told of what they cover"
 harness resume-lines-after how far the search for resumed lines had come: cleared by the walk "where the search for resumed lines stood let go"
 harness resume-lines-done that the search was over: cleared by the same walk "where the search for resumed lines stood let go"
+harness network-searches a ready search for each program that keeps things, which harness makes again from what runs (`network-finders`): cleared by the walk "searches by program let go"
 task wt/ the task each hand-over to harness was of, by the message it was sent as: put as that message was sent and removed as its answer came, in the same frame, so no network holds a row between blocks
 task we/ the waits each hand-over told as over, by the same message: put and removed with it in the same frame, so no network holds a row between blocks
 identity outside-link/ the links that opened one place to somebody with no account, by key: the ops that wrote them ran on duckpond alone for a day and no release had them, and duckpond's one link is closed by CloseOutside before the code without it

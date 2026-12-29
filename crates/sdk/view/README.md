@@ -838,7 +838,8 @@ through it; a markdown document's bare links are `markdown::labels`.
 `links_found` (`store::found`) is what a program finds of its own by the text a reader typed. The sidebar
 asks it of every program that has it (`schema::part_in`, which keeps no more of a code than that one query
 needs), so what your program holds is found in the app's search and on the phone once it answers, with
-nothing else to register.
+nothing else to register. An agent's `network_search` asks the same, and beside it `links_inside`, for what a
+program keeps no index of the words of.
 
 A program a view links no contract of is asked by name: `schema::read(host, program)` reads its
 interface and `schema::ask(host, program, &interface, &query)` writes a query of it from JSON, asks it

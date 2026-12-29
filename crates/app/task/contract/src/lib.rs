@@ -560,7 +560,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::LinksFound(::store::found::Found))]
-    #[tool_query(description = "For a search over every program: the tasks whose number and title hold every word of a text, the last maybe only begun, each as its link, its number and title, and its status. search reads NOW as well. A page may hold few or none and still have next.", example = crate::examples::links_found)]
+    #[tool_query(description = "For a search over every program: the tasks whose number and title hold every word of a text, the last maybe only begun, each as its link, its number and title, and its status; then those whose NOW holds it, each as what NOW says from the word found on. search answers the tasks themselves. A page may hold few or none and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound),
     #[ask(Reply::Asks(Vec<Open<notifier_trait::PanelRow>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the questions tasks wait on the account to answer, the newest first, with who asks, the answer one press gives and the press that clears it. awaited_by lists the same tasks for anyone.", example = crate::examples::asks)]

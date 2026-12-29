@@ -372,14 +372,16 @@ impl<'a> Toolbox<'a> {
         told
     }
 
-    /// Whether a turn that said this ends its agent's work: it calls nothing that brings an answer.
+    /// Whether a turn that said this ends its agent's work: it calls nothing that brings an answer. A
+    /// post that says neither is from when each ended its turn.
     pub(crate) fn ends(&mut self, said: &[Said]) -> bool {
-        let mut posted = false;
+        let mut ended = false;
         let mut answers = Vec::new();
         for said in said {
             if let Said::ToolUse { name, input, .. } = said {
                 let input = serde_json::from_str(input).unwrap_or_default();
-                posted |= post_input::posts(name);
+                let goes_on = post_input::ends_turn(name, &input) == Some(false);
+                ended |= post_input::posts(name) && !goes_on;
                 answers.push(self.answers(name, &input));
             }
         }
@@ -387,7 +389,7 @@ impl<'a> Toolbox<'a> {
             return true;
         }
         let brings_an_answer = answers.contains(&Answer::Result);
-        !(brings_an_answer || tools::asks_at_once(posted, answers.into_iter()))
+        !(brings_an_answer || tools::asks_at_once(ended, answers.into_iter()))
     }
 
     /// What the call answers its turn: one that only starts brings an answer back where it is

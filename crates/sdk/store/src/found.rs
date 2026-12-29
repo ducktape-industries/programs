@@ -1,5 +1,6 @@
 //! The links_found contract: what of a program's own a reader finds by the text they typed, as
-//! links with the words to show for each, first what is called that and then what says it.
+//! links with the words to show for each, first what is called that and then what says it; and
+//! links_inside, what it finds in contents it keeps no index of the words of, read through as asked.
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, QueryCtx};
@@ -7,9 +8,24 @@ use program::{Error, QueryCtx};
 use crate::{PageRequest, PageResponse};
 
 pub const QUERY: &str = "links_found";
+pub const INSIDE: &str = "links_inside";
+
+/// How many bytes of text links_inside reads through for one question, at most.
+pub const READ_THROUGH: u64 = 1 << 20;
 
 /// What a reader typed to find something, as they typed it, and the page of what it finds.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
 pub struct LinksFound {
     pub text: String,
     pub page: PageRequest,
@@ -43,6 +59,61 @@ abi::words! {
 /// away last. A page may hold fewer than its limit, or none, and still go on: what is found is all
 /// read once `next` is null.
 pub type Found = PageResponse<Open<FoundLink>>;
+
+/// Several texts looked for at once in what a program keeps no index of the words of, such as the
+/// text of files, and how many links to answer for each at most.
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
+pub struct LinksInside {
+    pub texts: Vec<String>,
+    pub limit: u32,
+}
+
+/// What each text was found in, in the order asked, and, where some of it was not read since it holds
+/// more than one question reads, the words that say so and how to look there. Where all of it together
+/// is too much none of it is read: a part of no meaning to the reader would pass for the whole.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Inside {
+    pub found: Vec<Held>,
+    pub unread: Option<String>,
+}
+
+/// The links one text was found in, and whether there are more than were asked for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Held {
+    pub links: Vec<Open<FoundLink>>,
+    pub more: bool,
+}
+
+impl Inside {
+    pub fn unread(ask: &LinksInside, why: String) -> Inside {
+        Inside {
+            found: vec![Held::default(); ask.texts.len()],
+            unread: Some(why),
+        }
+    }
+
+    /// One more link the text at `text` was found in, where the answer has room for it.
+    pub fn found_in(&mut self, ask: &LinksInside, text: usize, link: FoundLink) {
+        let Some(held) = self.found.get_mut(text) else {
+            return;
+        };
+        match held.links.len() < ask.limit as usize {
+            true => held.links.push(Open::from(link)),
+            false => held.more = true,
+        }
+    }
+}
 
 pub fn is_between_words(c: char) -> bool {
     c.is_whitespace() | c.is_ascii_punctuation() | c.is_control()
@@ -88,6 +159,35 @@ pub fn page(reply: &serde_json::Value) -> Option<Read> {
         is_short: links.len() < listed.len(),
         links,
         next: page.get("next").filter(|next| !next.is_null()).cloned(),
+    })
+}
+
+#[cfg(feature = "json")]
+pub fn inside_query(texts: &[String], limit: u32) -> serde_json::Value {
+    serde_json::json!({ INSIDE: { "texts": texts, "limit": limit } })
+}
+
+/// What was read through as its reader takes it: for each text its links and whether there are more,
+/// and what was not read.
+#[cfg(feature = "json")]
+#[derive(Debug, Default)]
+pub struct ReadThrough {
+    pub found: Vec<(Vec<FoundLink>, bool)>,
+    pub unread: Option<String>,
+}
+
+#[cfg(feature = "json")]
+pub fn inside(reply: &serde_json::Value) -> Option<ReadThrough> {
+    let answer = reply.get(INSIDE)?;
+    let found = answer.get("found")?.as_array()?.iter().map(|held| {
+        let links = held.get("links").and_then(serde_json::Value::as_array);
+        let links = links.into_iter().flatten().filter_map(link).collect();
+        let more = held.get("more").and_then(serde_json::Value::as_bool);
+        (links, more == Some(true))
+    });
+    Some(ReadThrough {
+        found: found.collect(),
+        unread: (answer.get("unread")).and_then(|why| Some(why.as_str()?.to_owned())),
     })
 }
 
@@ -142,6 +242,30 @@ mod tests {
     }
 
     #[test]
+    fn what_is_read_through_answers_each_text_for_itself_and_says_where_it_found_more_than_asked() {
+        let ask = LinksInside {
+            texts: ["hours", "opening"].map(str::to_owned).to_vec(),
+            limit: 1,
+        };
+        let mut inside = Inside {
+            found: vec![Held::default(); ask.texts.len()],
+            unread: None,
+        };
+        for name in ["hours of the shop", "hours of the office"] {
+            let link = FoundLink {
+                address: "files/shared".to_owned(),
+                name: name.to_owned(),
+                beside: String::new(),
+                by: FoundBy::Words,
+            };
+            inside.found_in(&ask, 0, link);
+        }
+        let told = (inside.found.iter()).map(|held| (held.links.len(), held.more));
+        assert_eq!(told.collect::<Vec<_>>(), [(1, true), (0, false)]);
+        assert_eq!(Inside::unread(&ask, "long".to_owned()).found.len(), 2);
+    }
+
+    #[test]
     fn what_a_link_was_found_by_keeps_its_place_on_the_wire() {
         assert_eq!(FoundBy::Name.byte(), 0);
         assert_eq!(FoundBy::Words.byte(), 1);
@@ -168,5 +292,13 @@ mod tests {
         assert_eq!((read.is_short, read.next), (false, None));
         assert!(page(vec![&room, &serde_json::Value::Null]).is_short);
         assert!(super::page(&serde_json::json!({ "labels": [] })).is_none());
+
+        let held = serde_json::json!({ "links": [room], "more": true });
+        let nothing = serde_json::json!({ "links": [], "more": false });
+        let answer = serde_json::json!({ "found": [held, nothing], "unread": "a long one" });
+        let read = super::inside(&serde_json::json!({ INSIDE: answer })).unwrap();
+        let told = (read.found.iter()).map(|(links, more)| (links.len(), *more));
+        assert_eq!(told.collect::<Vec<_>>(), [(1, true), (0, false)]);
+        assert_eq!(read.unread.as_deref(), Some("a long one"));
     }
 }

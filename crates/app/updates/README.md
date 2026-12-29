@@ -12,7 +12,8 @@ reader's own node runs, so two people on different nodes may be offered differen
 
 1. **Look whether something here does it.** `network_schema` with no program says what each app that runs is for, and one of
    them doing it well enough is better than one more to look after.
-2. **Read what can be added.** A network founded with agents has the tool `app_catalog`, or for any other agent the egress service
+2. **Read what can be added.** A search over every program names an app that is not here yet beside what is (`links_found`),
+   each with its link. For the whole list, a network founded with agents has the tool `app_catalog`, or for any other agent the egress service
    `app-catalog`: `POST /` with `{"limit": 20}`, and `after` for the next page. Each entry has its id, its title, a line on what it is for and
    `needs`, the apps it can't do without. Take out what programs `programs` lists already and what `scheduled` brings. It is
    what one computer offers, named in `halo`. Where neither is there, you cannot see the offers, so say that and send
@@ -98,3 +99,14 @@ block, and refuses where only some do, so core undoes the frame.
 None of them scheduled is told apart by `passes`, which the sender sets where their votes pass every one.
 Without it the votes are still being counted. With it programs refused them all, and since valset takes the
 refusal of what it passed, this op is where the sender hears of it.
+
+## The apps a search finds
+
+Somebody who wants an app that is not here looks for what it does, and nothing on the network says it until the app
+runs. So `LinksFound { text, page }`, which a search asks of every program (`store::found`), answers the apps of the
+founding's catalog (`crates/sdk/founding/catalog.toml`, read by `build.rs`) that neither run nor stand listed here, by
+their titles and then by their lines. `programs` says which are here, as it is asked (`Standing`), so nothing is kept.
+
+The catalog a node offers is the node's, and only its page and the `app-catalog` service read it. What this program knows is
+the catalog of the release it was built with. Where the two differ, the link opens Software at its list, which says that
+the node offers no such app.

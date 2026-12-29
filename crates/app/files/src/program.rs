@@ -450,6 +450,7 @@ impl Program for Files {
                 })?;
                 Ok(Reply::LinksFound(found))
             }
+            Query::LinksInside(ask) => Ok(Reply::LinksInside(crate::inside::links(ctx, &ask)?)),
             Query::FindByExtension { extension, page } => {
                 let (snapshot, entries) = crate::extensions::find(ctx, &extension, &page)?;
                 Ok(Reply::Listing { snapshot, entries })

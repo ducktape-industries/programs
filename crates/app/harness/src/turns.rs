@@ -15,6 +15,7 @@ use crate::copies::{self, Unread};
 use crate::listening::seed;
 use crate::model_program;
 use crate::pictures::{self, Picture, Unshown};
+use crate::post_input::ends_turn;
 use crate::prepared::{self, Opening, Opens};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
@@ -2104,6 +2105,11 @@ fn shrinks(body: &Body) -> bool {
     !is_whole_as_it_stands
 }
 
+/// Whether the turn ends with this call. A turn that a program does whole ends as that program says.
+fn ends_its_turn(ctx: &QueryCtx, thread: u64, tool: &str, input: &serde_json::Value) -> bool {
+    ends_turn(tool, input) == Some(true) && !whole_turns::asks(ctx, thread)
+}
+
 fn acknowledge(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -2118,9 +2124,9 @@ fn acknowledge(
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
-            let ends_its_turn =
-                crate::post_input::posts(tool) && !whole_turns::asks(ctx, thread.id);
-            let text = match ends_its_turn {
+            let ends = input.as_ref();
+            let ends = ends.is_some_and(|input| ends_its_turn(ctx, thread.id, tool, input));
+            let text = match ends {
                 true => crate::tools::POSTED,
                 false => crate::tools::NIL_ANSWER,
             };
@@ -2297,14 +2303,15 @@ fn record(
         crate::model_change::answered(ctx, thread, &lane.provider, &actual_model)?;
     }
     tallies::turned(ctx, thread.id, &usage)?;
-    let posted = asked
-        .iter()
-        .any(|(_, _, tool, _)| crate::post_input::posts(tool));
+    let ended = asked.iter().any(|(_, _, tool, input)| {
+        let input = serde_json::from_str(input).unwrap_or_default();
+        ends_its_turn(ctx, thread.id, tool, &input)
+    });
     let names = asked.iter().map(|(_, _, tool, _)| tool.as_str());
     let answers = crate::tools::answers(ctx, thread.agent, names);
     let asks_again_for_its_calls = !whole_turns::asks(ctx, thread.id);
     let answers_carry_on =
-        asks_again_for_its_calls && crate::tools::asks_at_once(posted, answers.iter().copied());
+        asks_again_for_its_calls && crate::tools::asks_at_once(ended, answers.iter().copied());
     let turn_frame = thread.frames;
     let mut recorded = match thread.last_input > upto {
         true => Recorded::Due,

@@ -18,6 +18,15 @@ impl Budget {
         Budget(store::Budget::of_a_page())
     }
 
+    /// What is `left` of a page that has paid for more than the search.
+    pub fn of(left: u64) -> Budget {
+        Budget(store::Budget::of(left))
+    }
+
+    pub fn left(&self) -> u64 {
+        self.0.left()
+    }
+
     pub fn moved(&mut self) {
         self.0.moved();
     }

@@ -865,6 +865,25 @@
       }
     ],
     [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<Open<FoundLink>>"
+              ],
+              [
+                "more",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hit",
       {
         "struct": {
@@ -919,6 +938,25 @@
               [
                 "created",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Inside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "found",
+                "Vec<Held>"
+              ],
+              [
+                "unread",
+                "Option<String>"
               ]
             ]
           }
@@ -1154,6 +1192,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "texts",
+                "Vec<String>"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -3665,6 +3722,11 @@
               59,
               "LinksListed",
               "Query__LinksListed"
+            ],
+            [
+              60,
+              "LinksInside",
+              "Query__LinksInside"
             ]
           ]
         }
@@ -4349,6 +4411,18 @@
       }
     ],
     [
+      "Query__LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinksInside"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinksListed",
       {
         "struct": {
@@ -4974,6 +5048,11 @@
               51,
               "LinksListed",
               "Reply__LinksListed"
+            ],
+            [
+              52,
+              "LinksInside",
+              "Reply__LinksInside"
             ]
           ]
         }
@@ -5348,6 +5427,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<FoundLink>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksInside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Inside"
             ]
           }
         }
@@ -6397,6 +6488,19 @@
       {
         "sequence": {
           "elements": "Grant",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Held>",
+      {
+        "sequence": {
+          "elements": "Held",
           "length_range": {
             "end": 4294967295,
             "start": 0

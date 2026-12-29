@@ -44,6 +44,9 @@ pub(crate) const OF_WHOLE_TOOL_LISTS: &[&str] = &["tool-folder/", "brought-tools
 
 pub(crate) const OF_SETTINGS_BEFORE_LIGHT: &[&str] = &["settings-read/"];
 
+/// The queries each program was searched by, before one search asked them all.
+pub(crate) const OF_SEARCHES_BY_PROGRAM: &[&str] = &["network-searches"];
+
 pub(crate) const OF_SETTINGS_BEFORE_TOOLS: &[&str] = &["settings-kept/"];
 
 pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[

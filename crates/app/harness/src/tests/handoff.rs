@@ -306,7 +306,6 @@ fn a_persons_untagged_reply_wakes_the_agent_that_answered_last_in_the_thread() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    nothing_left(chain, 5);
     chain.at(6, 0);
     let reply = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),

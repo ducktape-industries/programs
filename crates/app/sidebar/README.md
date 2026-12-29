@@ -50,7 +50,7 @@ name.
 
 | What a person gets | What the program answers |
 |---|---|
-| finds its things in search | the query `links_found` |
+| finds its things in search, and so does an agent with `network_search` | the query `links_found`, and `links_inside` where it keeps no index of what they hold |
 | sees a name, not a bare link, for its things | `link_previews` |
 | sees a name for a screen of it that a link opens | nothing: its view's `PLACES` names each by its route |
 | sees in Resources how it stands | `link_glances`, for the program's own address |

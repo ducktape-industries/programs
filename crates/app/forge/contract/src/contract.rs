@@ -797,6 +797,12 @@ pub enum Query {
     #[ask(Reply::LinkThings(::store::things::Things))]
     #[tool_query(description = "The change or repository each link into forge is in, as a line of a list keeps it, a page at a time: a change and what is said on it answer the change, by its repository, number and title; any other place in a repository answers the repository by its name. Null for what forge has none of.", example = crate::examples::link_things)]
     LinkThings(::store::things::LinkThings),
+    #[ask(Reply::LinksFound(::store::found::Found))]
+    #[tool_query(description = "What text finds in forge, for whoever looks for something without saying which program keeps it: the repositories whose name holds every word of it, the last maybe only begun, and then, newest first, the changes whose number and title do, each as its link, its name and whether it is archived, or how the change stands. Repos and Changes list them all. A page may hold fewer than its limit, or none, and still have next. Refused until the walk an upgrade starts has put what stood before it in the index.", example = crate::examples::links_found)]
+    LinksFound(::store::found::LinksFound),
+    #[ask(Reply::LinksInside(::store::found::Inside))]
+    #[tool_query(description = "The files whose text holds each of several texts, in every repository as its default branch has it now, for whoever looks for something without saying which program keeps it: each file with a line that has every word of the text, as the link that opens it at that line, the line from the word found on, and its repository and path. It reads about 1 MiB in all, the repositories written to last first, each whole or not at all, and names those it did not read in unread: forge_grep, an agent's tool, reads one of any size a page at a time.", example = crate::examples::links_inside)]
+    LinksInside(::store::found::LinksInside),
 }
 
 impl Query {
@@ -840,7 +846,9 @@ impl Query {
             Query::LinkStandings(ask) => Some(&ask.page),
             Query::LinkEnds(ask) => Some(&ask.page),
             Query::LinkThings(ask) => Some(&ask.page),
-            Query::RefsAfter { .. }
+            Query::LinksFound(ask) => Some(&ask.page),
+            Query::LinksInside(_)
+            | Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
             | Query::Boundaries { .. }
@@ -908,7 +916,9 @@ impl Query {
             Query::LinkStandings(ask) => Some(&mut ask.page),
             Query::LinkEnds(ask) => Some(&mut ask.page),
             Query::LinkThings(ask) => Some(&mut ask.page),
-            Query::RefsAfter { .. }
+            Query::LinksFound(ask) => Some(&mut ask.page),
+            Query::LinksInside(_)
+            | Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
             | Query::Boundaries { .. }
@@ -1196,6 +1206,8 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings),
     MergeAskedAt(Option<u64>),
     LinkThings(::store::things::Things),
+    LinksFound(::store::found::Found),
+    LinksInside(::store::found::Inside),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

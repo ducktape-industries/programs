@@ -4198,6 +4198,7 @@ dependencies = [
  "conformance",
  "describe",
  "ducklink",
+ "file-type",
  "files-contract",
  "files-trait",
  "halo-contract",
@@ -4441,6 +4442,7 @@ dependencies = [
  "conformance",
  "describe",
  "ducklink",
+ "file-type",
  "files",
  "files-trait",
  "forge-ci-contract",
@@ -4468,6 +4470,7 @@ dependencies = [
  "subscriptions-trait",
  "text-reads",
  "valset-contract",
+ "words",
 ]
 
 [[package]]
@@ -13866,10 +13869,14 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "describe",
+ "ducklink",
  "program",
  "programs-contract",
+ "store",
+ "toml 1.1.6+spec-1.1.0",
  "updates-contract",
  "valset-contract",
+ "words",
 ]
 
 [[package]]
@@ -13879,6 +13886,7 @@ dependencies = [
  "borsh",
  "describe",
  "program",
+ "store",
 ]
 
 [[package]]
@@ -15041,6 +15049,7 @@ dependencies = [
 name = "words"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "program",
  "store",
  "unicode-normalization",

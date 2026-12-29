@@ -17,6 +17,7 @@ mod folders;
 mod grep;
 mod growth;
 mod guards;
+mod inside;
 mod letting_go;
 mod lines;
 mod lists;

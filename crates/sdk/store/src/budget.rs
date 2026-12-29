@@ -13,10 +13,19 @@ pub struct Budget {
 
 impl Budget {
     pub fn of_a_page() -> Budget {
+        Budget::of(FUEL_OF_A_PAGE)
+    }
+
+    /// What is `left` of a page to one part of it that counts for itself.
+    pub fn of(left: u64) -> Budget {
         Budget {
-            left: FUEL_OF_A_PAGE,
+            left,
             has_moved: false,
         }
+    }
+
+    pub fn left(&self) -> u64 {
+        self.left
     }
 
     pub fn moved(&mut self) {

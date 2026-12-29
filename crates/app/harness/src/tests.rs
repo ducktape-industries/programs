@@ -62,7 +62,6 @@ mod network;
 mod network_context;
 mod node_activity;
 mod notices;
-mod only_posted;
 mod opens_with;
 mod other_messaging;
 mod outside;
@@ -1166,16 +1165,6 @@ fn model_says(chain: &MockChain, content: Value, stop: &str) {
     model_says_after(chain, content, stop, 10);
 }
 
-// the ask that follows a turn which only posted, answered with nothing left to do
-fn nothing_left(chain: &MockChain, at: u64) {
-    chain.at(at, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Nothing is left." }]),
-        "end_turn",
-    );
-}
-
 fn model_says_after(chain: &MockChain, content: Value, stop: &str, input_tokens: u64) {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
@@ -1362,7 +1351,11 @@ fn room_at(id: &str) -> Value {
     json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": id } })
 }
 
-fn tool_use(id: &str, name: &str, input: Value) -> Value {
+// a post a test makes ends its turn, as an answer does, unless the test says that it goes on
+fn tool_use(id: &str, name: &str, mut input: Value) -> Value {
+    if crate::post_input::posts(name) && input["ends_turn"].is_null() {
+        input["ends_turn"] = json!(true);
+    }
     json!({ "type": "tool_use", "id": id, "name": name, "input": input })
 }
 
@@ -1570,7 +1563,6 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     model_says(chain, json!([in_thread("toolu_a", "on it")]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    nothing_left(chain, 5);
     chain.at(7, 0);
     let in_adas_thread = |id: &str, text: String| ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),

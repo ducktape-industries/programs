@@ -359,6 +359,10 @@ impl<'a> ObjectStore<'a> {
         self.spend_fuel(fuel).is_ok()
     }
 
+    pub(crate) fn fuel_left(&self) -> u64 {
+        self.left.as_ref().map_or(BUDGET, |left| left.get().fuel)
+    }
+
     // Counts work done on what was read: the question's next read finds less left, or nothing.
     pub(crate) fn worked(&self, fuel: u64) {
         if let Some(budget) = &self.left {

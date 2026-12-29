@@ -274,10 +274,10 @@ impl Tool for Channels {
             })
             .collect();
         let is_whole = args.cursor.is_none() && more.is_none();
-        let none_so_named = args.name.is_some() && is_whole && rooms.is_empty();
+        let none_so_named = args.name.filter(|_| is_whole && rooms.is_empty());
         let mut answer = listed_page("channels", listed, &more);
-        if none_so_named {
-            say_elsewhere(ctx, chat_contract::PROGRAM, &mut answer);
+        if let Some(name) = none_so_named {
+            say_elsewhere(chat_contract::PROGRAM, &[name.as_str()], &mut answer);
         }
         Ok(Run::Done(answer))
     }
@@ -550,7 +550,11 @@ impl ReadTool for Search {
         let mut hits = Vec::new();
         let mut answer = listed_page("hits", Vec::new(), &rows.next);
         if args.cursor.is_none() & rows.items.is_empty() {
-            say_elsewhere(ctx, conversations_contract::PROGRAM, &mut answer);
+            say_elsewhere(
+                conversations_contract::PROGRAM,
+                &[args.text.as_str()],
+                &mut answer,
+            );
         }
         for (at, row) in rows.items.iter().enumerate() {
             hits.push(hit(ctx, row, &terms, args.around)?);
@@ -860,12 +864,22 @@ fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
 
 pub(crate) struct Post;
 
+/// What a post asks of an agent whose turns are whole: nothing of its turn's end, which its own loop says.
+pub(crate) fn post_within_a_whole_turn() -> Value {
+    let mut schema = Post::schema();
+    if let Some(fields) = schema["properties"].as_object_mut() {
+        fields.remove("ends_turn");
+    }
+    schema["required"] = json!(["at"]);
+    schema
+}
+
 impl Tool for Post {
     const NAME: &'static str = POST;
     const DOING: &'static str = "posting";
     const ICON: &'static str = "send";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. It only adds a new message: changing or deleting one, saving one or taking a question on is an op of conversations' own (network_call), done before you say that it is. Only whoever reads that place sees it, so `at` is where the words are for: an answer goes where you were asked, and words for someone else to a room they sit in or your direct room with them (chat create_dm_channel), without `owed`. A thread, or a block's comments on a page, is buried once 5 newer posts were started at the top level since a person last wrote there: a post there is refused, so say it at the top level with the thread's link in the text, which counts as said in that thread. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. In a room `@all`, `@everyone` or `@channel` calls every person in it and `@here` those in the app now; no other word calls a group, and `@agents` or `@here` wakes its agents only where a person writes it, so tag each agent you want an answer from. A mention calls that account, and notifies a person, wherever in the prose it stands; inside code it is only text. To write about someone without calling them, as a record or a quote does, write their name without the @. The message is yours, and the place's program allows it where it allows your account. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). Figures, comparisons, status and charts read better drawn than told: a fenced block in `text` draws as a screen of cards, tables, metrics and graphs, as `text` says. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post wakes every agent it tags, and each then owes an answer, so tag only whom you want one from; one that tags no agent hands the turn back to each agent whose tag gave you a turn there, if any did, and to no one else: an agent hears you in a direct room with it too only where you tag it. A call runs as soon as it is written, while the rest of the turn is still being written, so tell the person who asked, where they asked, that you are on it, never that it is done while the call that does it has no answer, before you read anything, put the calls that do the work after it, words they asked you to say elsewhere among them, and post what came of it once it is known. Where the rest waits on someone else, say there what you found so far and whom you wait on before the turn ends. Answer an agent's message once, with the result, when the work is done: only your first post there goes back to that agent untagged. A turn that posts ends with it unless another of its calls brings a result back, so a post alone that promises something leaves it undone.";
+    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. It only adds a new message: changing or deleting one, saving one or taking a question on is an op of conversations' own (network_call), done before you say that it is. Only whoever reads that place sees it, so `at` is where the words are for: an answer goes where you were asked, and words for someone else to a room they sit in or your direct room with them (chat create_dm_channel), without `owed`. A thread, or a block's comments on a page, is buried once 5 newer posts were started at the top level since a person last wrote there: a post there is refused, so say it at the top level with the thread's link in the text, which counts as said in that thread. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. In a room `@all`, `@everyone` or `@channel` calls every person in it and `@here` those in the app now; no other word calls a group, and `@agents` or `@here` wakes its agents only where a person writes it, so tag each agent you want an answer from. A mention calls that account, and notifies a person, wherever in the prose it stands; inside code it is only text. To write about someone without calling them, as a record or a quote does, write their name without the @. The message is yours, and the place's program allows it where it allows your account. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). Figures, comparisons, status and charts read better drawn than told: a fenced block in `text` draws as a screen of cards, tables, metrics and graphs, as `text` says. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post wakes every agent it tags, and each then owes an answer, so tag only whom you want one from; one that tags no agent hands the turn back to each agent whose tag gave you a turn there, if any did, and to no one else: an agent hears you in a direct room with it too only where you tag it. A call runs as soon as it is written, while the rest of the turn is still being written, so tell the person who asked, where they asked, that you are on it, never that it is done while the call that does it has no answer, before you read anything, put the calls that do the work after it, words they asked you to say elsewhere among them, and post what came of it once it is known. Where the rest waits on someone else, say there what you found so far and whom you wait on before the turn ends. Answer an agent's message once, with the result, when the work is done: only your first post there goes back to that agent untagged.";
     const WRITES: bool = true;
     type Args = PostArgs;
 
@@ -938,8 +952,9 @@ impl Tool for Post {
                     }
                 },
                 "owed": crate::owed::schema(),
+                "ends_turn": { "type": "boolean", "description": "true where nothing is left for you to do after these words: your turn ends with them. false where you go on, as after a first word that you are on it: you are asked again, as after any other call" },
             }),
-            &["at"],
+            &["at", "ends_turn"],
         )
     }
 
