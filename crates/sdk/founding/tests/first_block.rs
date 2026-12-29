@@ -132,6 +132,7 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
         }),
         "forge.params" => abi::encode(&founding::forge_bounds()),
         "files.params" => abi::encode(&founding::files_roots()),
+        "forge-ci.params" => abi::encode(&founding::ci_runner()),
         "chat.params" | "conversations.params" => abi::encode(&founding::reader_proxies()),
         "crosspond.params" => {
             abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())

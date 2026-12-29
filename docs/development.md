@@ -467,7 +467,9 @@ codes nobody released, a network would hold each program's releases until a pers
 runs and `<dir>` lacks is refused by name: it goes out on that channel before a pack founds it. One that
 Software only offers is packed from this checkout where `<dir>` lacks it. Whoever releases the pack brings
 the newest of the recommended network's `stable` there, so an op the founding procedure sends has to be
-released on that channel before a pack is made that sends it.
+released on that channel before a pack is made that sends it. `CONFIG` is this checkout's there too, so a
+program's params have to suit the code that channel carries as well as the one built here: a params file goes
+only once the channel carries the code that reads none.
 `make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this
 repository names none, so a pack built without it offers nobody. The file is toml: each
 `[[offered]]` is a network the founded one may link to later by its validators' vote alone, each `[[links]]` one it is linked to

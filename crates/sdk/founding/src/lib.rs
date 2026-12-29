@@ -45,6 +45,13 @@ pub fn forge_bounds() -> forge::Bounds {
     }
 }
 
+// Who runs forge-ci's checks, and the bytes before what it asks of that program. The forge-ci a release
+// still founds from `stable` starts with this alone. This repository's asks the `runner` role and reads
+// none of it, so this goes once `stable` carries that one.
+pub fn ci_runner() -> Option<(String, Vec<u8>)> {
+    Some((compute::PROGRAM.to_owned(), vec![21]))
+}
+
 pub fn files_roots() -> Vec<files::paths::Root> {
     use files::paths::{Owner, Root};
     vec![
@@ -143,6 +150,7 @@ pub fn config(release: &Path, anchors: Option<&Path>, out: &Path) -> Result<()> 
         abi::encode(&programs_founding()),
     )?;
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
+    fs::write(out.join("forge-ci.params"), abi::encode(&ci_runner()))?;
     fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
     let proxies = abi::encode(&reader_proxies());
