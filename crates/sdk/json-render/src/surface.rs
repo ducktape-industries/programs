@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 use view::design::wanted::Wanted;
-use view::design::{Ladder, Moves, Once, Results, Said, Told};
+use view::design::{Ladder, Moves, Once, Results, Said, Stood, Told};
 use view::faces::Faces;
 use view::prelude::*;
 use view::{AppContext, Div, Ended, Host, Stateful, TextField};
@@ -218,6 +218,9 @@ struct Hydrated {
     state: Rc<Value>,
 }
 
+/// The row and the column of one cell of a chart. A chart of one row, as a line graph is, has row 0.
+pub(crate) type Spot = [usize; 2];
+
 /// One drawn spec: its source as read, its state model, what is open, touched or typed, the actions
 /// waiting for approval (by whether an answer may have set them off, so one never takes the place of
 /// the other), and what became of the ops approved on it.
@@ -239,6 +242,8 @@ pub struct Surface {
     asks: Asks,
     once: Once<String>,
     came: Moves<String, bool>,
+    pointed: RefCell<Option<(String, Spot)>>,
+    stood: RefCell<HashMap<String, Stood>>,
 }
 
 fn fill_missing(state: &mut Value, seed: &Value) {
@@ -625,6 +630,35 @@ impl Surface {
     pub(crate) fn waited(&self, id: &str, came: bool, app: &App) -> bool {
         let moved = self.came.row(id.to_owned(), came, app);
         came & moved.is_some_and(|moved| !moved.from)
+    }
+
+    /// A hand went to this spot of `chart`, or left the chart. One spot of a screen is under a hand
+    /// at a time.
+    pub(crate) fn point(&mut self, chart: &str, at: Option<Spot>) {
+        let pointed = self.pointed.get_mut();
+        match at {
+            Some(at) => *pointed = Some((chart.to_owned(), at)),
+            None => {
+                pointed.take_if(|(under, _)| under == chart);
+            }
+        }
+    }
+
+    /// The spot of `chart` under a hand, asked once in every render that draws the chart, with the
+    /// spots it has now. A chart that left the screen from under a hand never hears it leave, and
+    /// neither does a spot its data no longer has: both let the hand go here.
+    pub(crate) fn pointed(
+        &self,
+        chart: &str,
+        is_drawn: impl FnOnce(Spot) -> bool,
+        app: &App,
+    ) -> Option<Spot> {
+        let mut stood = self.stood.borrow_mut();
+        let stood = stood.entry(chart.to_owned()).or_default().until(app);
+        let mut pointed = self.pointed.borrow_mut();
+        pointed.take_if(|(under, at)| under == chart && !(stood && is_drawn(*at)));
+        let here = pointed.as_ref().filter(|(under, _)| under == chart);
+        here.map(|(_, at)| *at)
     }
 
     pub fn state(&self) -> Rc<Value> {

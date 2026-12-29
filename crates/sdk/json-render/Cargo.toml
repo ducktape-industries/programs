@@ -28,3 +28,5 @@ abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
+# a chart laid out as the app lays it
+view = { path = "../view", features = ["laid"] }

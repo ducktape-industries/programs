@@ -71,6 +71,10 @@
     "greatest first",
     "큰 것부터"
   ],
+  "highest_value": [
+    "Highest {value}",
+    "가장 높은 값 {value}"
+  ],
   "hours_ago": [
     "{hours}h ago",
     "{hours}시간 전"
@@ -78,6 +82,10 @@
   "hours_from_now": [
     "{hours}h from now",
     "{hours}시간 후"
+  ],
+  "in_count_places": [
+    "in {count} places",
+    "{count}곳"
   ],
   "json_names_no_root": [
     "the JSON names no root",

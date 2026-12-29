@@ -569,7 +569,7 @@ pub static CATALOG: &[Component] = &[
         ],
         events: &[],
         children: false,
-        description: "Line chart with points. series lays several lines over one plot to compare them: each record then holds a number under each of these names in place of value, e.g. data [{\"label\":\"Mon\",\"tech\":4,\"grace\":5}] with series [\"tech\",\"grace\"].",
+        description: "Line chart with points. series lays several lines over one plot to compare them: each record then holds a number under each of these names in place of value, e.g. data [{\"label\":\"Mon\",\"tech\":4,\"grace\":5}] with series [\"tech\",\"grace\"]. A line over the plot says the highest and where it stands.",
     },
     Component {
         name: "HeatMap",
@@ -582,7 +582,7 @@ pub static CATALOG: &[Component] = &[
         ],
         events: &[],
         children: false,
-        description: "How much falls on each row and column, by depth, e.g. weekdays by hours. rows and columns: their labels. values: one list of numbers a row. The deepest cell is outlined and named; peak names it in your words.",
+        description: "How much falls on each row and column, by depth, e.g. weekdays by hours. rows and columns: their labels. values: one list of numbers a row, null where there is none. Up to 12 columns, each cell shows its number. A line over the map says the highest and where it stands; peak says where in your words.",
     },
 ];
 

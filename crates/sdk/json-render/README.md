@@ -212,6 +212,19 @@ data fades in there, so nothing under it moves. The frame breathes only while th
 being written: a whole spec whose chart is bound to state that is never filled would otherwise move
 for good. Every bar has square corners, whichever way it grows.
 
+A chart says its numbers. A bar has its own beside it and a share its percent. A `HeatMap` shows one in
+each cell where it has at most 12 columns and the cells have the room: either all of them show or none
+does, and since a view does not know its width, the layout alone decides (`draw/charts.rs`, `heat`). The
+shades under numbers go only as deep as the foreground still reads on. A value that is no number leaves
+its cell empty and its point off the line. Nothing is marked while nobody's hand is on a chart, since a
+mark that stands reads as a cursor that got stuck. A heat map and a `LineGraph` are read a point at a
+time instead, as the kit's own charts are (`Draw::under_a_hand`): one line over the plot says the value
+and the place of the point under a pointer, the keys or a finger, and at rest the highest and where it
+stands, or in how many places where several are as high. That line always has its room, so nothing moves,
+and the point has its frame or its rule only while the hand is there. Which point that is stands on the
+surface, one for a whole screen (`Surface::pointed`). It is let go as the pointer or the keys leave, and
+when the chart comes back after it was off the screen.
+
 A `Table`'s `bars` gives the numbers behind a column, one a row under its label
 (`{"Hours": [61, 48.5]}`), and that column's cells stand on bars. The cells stay the words the spec
 writes (`61h`, `1.2M`): no number is read back out of them, so a shortened or mixed unit neither
@@ -245,8 +258,10 @@ width (a view does not know its width), a `Carousel` scrolls instead of showing 
 
 A screen says the same to someone who hears it or has only the keys as to someone who sees it.
 
-- **What the eye reads off a shape is in words.** A chart is one picture whose name reads its title
-  and every value (`read_out`), a heat map the busiest cell and each row's deepest one. A cell of a
+- **What the eye reads off a shape is in words.** The name of a chart reads its title
+  and every value (`read_out`), that of a heat map the highest and where each row has its own. A heat map
+  and a line graph are one Tab stop whose arrows, Home and End go over the points, each of which says its
+  place and its value, and Escape lets go. The other charts are one picture each. A cell of a
   `Table` says its column's name before its words (`under_its_head`), since the head above it is only
   seen. An `Alert` says its kind, a `Metric`'s change whether it went up or down, a `Rating` how many
   of how many.

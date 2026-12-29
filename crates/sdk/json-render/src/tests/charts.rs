@@ -1,6 +1,7 @@
 use super::*;
 use identity_contract::Contract as Identity;
 use view::methods::Query as Ask;
+use view::testing::laid::laid;
 use view::wire;
 
 const PEOPLE: &str = r#"{"root":"page","elements":{
@@ -22,6 +23,12 @@ const NAMED: &str = r#"{"root":"page","elements":{
     "page":{"type":"Stack","children":["people","team"]},
     "people":{"type":"BarGraph","props":{"direction":"horizontal","data":[{"label":"Rae","value":18,"account":7},{"label":"Others","value":9}]}},
     "team":{"type":"Table","props":{"columns":["Agent","Hours"],"bars":{"Hours":[18,4]},"accounts":[8],"rows":[["Tess","18h"],["Others","4h"]]}}
+}}"#;
+
+const READ: &str = r#"{"root":"page","elements":{
+    "page":{"type":"Stack","children":["shares","days"]},
+    "shares":{"type":"HeatMap","props":{"title":"Solved","rows":["First day","Money","Planning"],"columns":["Opus","Terra"],"values":[[100,60],[85,null],[100,0]]}},
+    "days":{"type":"LineGraph","props":{"data":[{"label":"Mon","value":4},{"label":"Tue"},{"label":"Wed","value":8}]}}
 }}"#;
 
 const BOTH_WAYS: &str = r#"{"root":"page","elements":{
@@ -54,6 +61,7 @@ struct Charts {
     accounts: view::accounts::Accounts,
     source: String,
     in_a_row_that_lights: bool,
+    under_a_finger: bool,
 }
 
 impl View for Charts {
@@ -80,7 +88,7 @@ impl Render for Charts {
             true => theme.on_any_ground(),
             false => theme,
         };
-        let ladder = design::POINTER;
+        let ladder = design::ladder(self.under_a_finger);
         self.surfaces.draw("doc", &self.source, &ladder, &theme, cx)
     }
 }
@@ -176,12 +184,12 @@ fn a_chart_says_every_name_in_full_and_what_it_reads_to_someone_who_does_not_see
     assert!(shown.holds("Building") & shown.holds("this week"));
     let people = shown.told("doc-people-plot");
     assert_eq!(people, "Closed: Bartholomew Featherstone 18, Ada 9");
-    let hours = "Busy hours: Tue 01. Mon most at 01, 1. Tue most at 01, 8";
+    let hours = "Busy hours: Highest 8, Tue, 01. Mon most at 01, 1. Tue most at 01, 8";
     assert_eq!(shown.told("doc-hours-plot"), hours);
-    assert!(shown.holds("Tue 01"), "the deepest cell is named");
+    assert!(shown.holds("Highest 8") & shown.holds("Tue · 01"));
     let split = shown.told("doc-split-plot");
     assert_eq!(split, "60h this week, Building 75%, Review 25%");
-    let days = shown.told("doc-days-read");
+    let days = shown.told("doc-days-points");
     assert_eq!(days, "Ada: Mon 4, Tue 6. Rae: Mon 5, Tue 3");
     let shown = Shown::new(BOTH_WAYS);
     assert_eq!(shown.told("doc-stands-plot"), "Mon 12, Tue 24");
@@ -316,9 +324,9 @@ fn a_bar_and_its_order_come_from_the_number_and_never_from_the_words() {
 #[test]
 fn a_chart_of_nothing_names_no_busiest_cell_and_no_share() {
     let shown = Shown::new(QUIET);
-    assert!(shown.cx.find("most").is_none());
+    assert!(shown.holds("Nothing in any cell"));
     let hours = shown.told("doc-hours-plot");
-    assert_eq!(hours, "Busy hours: nothing in any cell");
+    assert_eq!(hours, "Busy hours: Nothing in any cell");
     assert_eq!(shown.told("doc-split-percent-0"), "0%");
     assert!(shown.cx.find("doc-split-to-come").is_none());
 }
@@ -330,15 +338,13 @@ fn a_row_with_fewer_cells_than_the_longest_leaves_their_place_empty() {
     let shown = Shown::new(today);
     let three_of_four = Some(gpui::Length::from(gpui::relative(0.75)));
     assert_eq!(shown.cx.style("rest").size.width, three_of_four);
-    let read = "Tue 00. Mon most at 03, 4. Tue most at 00, 5";
+    let read = "Highest 5, Tue, 00. Mon most at 03, 4. Tue most at 00, 5";
     assert_eq!(shown.told("doc-hours-plot"), read);
 }
 
 fn cells(node: &wire::Node) -> Vec<wire::StyleId> {
-    let its_own = match node.identity() {
-        Some(wire::ElementIdWire::NamedInteger(name, _)) if name == "cell" => node.style(),
-        _ => None,
-    };
+    let is_a_cell = node.key().is_some_and(|key| key.contains("-cell-"));
+    let its_own = node.style().filter(|_| is_a_cell);
     let under = node.children().iter().flat_map(cells);
     its_own.into_iter().chain(under).collect()
 }
@@ -388,4 +394,225 @@ fn a_bar_is_square_whichever_way_it_grows() {
         ];
         assert_eq!(round, [None; 4], "{bar}");
     }
+}
+
+impl Shown {
+    fn hovers(&mut self, key: &str, is_over: bool) {
+        self.cx.simulate_hover(key, is_over);
+        self.cx.run_until_parked();
+    }
+
+    fn goes(&mut self, chart: &str, key: &str) {
+        self.cx.simulate_key_down(chart, key);
+        self.cx.run_until_parked();
+    }
+
+    fn rests(&self) -> bool {
+        let hands = ["doc-shares-hand", "doc-days-hand"];
+        let is_marked = hands.iter().any(|hand| self.cx.find(hand).is_some());
+        !is_marked & self.holds("Highest 100") & self.holds("in 2 places")
+    }
+
+    fn top(&self, key: &str) -> f32 {
+        let laid = laid(self.cx.root(), self.cx.styles(), 360.);
+        laid.place(key).expect("a box of the screen").top
+    }
+}
+
+#[test]
+fn a_map_says_every_number_and_marks_no_cell_that_no_hand_is_at() {
+    let shown = Shown::new(READ);
+    for number in ["100", "60", "85", "0"] {
+        assert!(shown.holds(number), "{number}");
+    }
+    assert!(shown.rests(), "two cells are as high as each other");
+    let read = "Solved: Highest 100, in 2 places. First day most at Opus, 100. \
+                Money most at Opus, 85. Planning most at Opus, 100";
+    assert_eq!(shown.told("doc-shares-plot"), read);
+    assert_eq!(shown.told("doc-shares-cell-0-1"), "First day, Terra, 60");
+    assert_eq!(shown.told("doc-shares-cell-1-1"), "Money, Terra, nothing");
+    let peak = r#""title":"Solved","peak":"Both days of planning""#;
+    let shown = Shown::new(&READ.replace(r#""title":"Solved""#, peak));
+    assert!(shown.holds("Highest 100") & shown.holds("Both days of planning"));
+}
+
+#[test]
+fn a_cell_is_read_over_the_map_while_a_pointer_is_at_it_and_nothing_moves() {
+    let mut shown = Shown::new(READ);
+    let stood = shown.top("doc-shares-plot");
+    shown.hovers("doc-shares-cell-1-0", true);
+    assert!(shown.holds("Money · Opus") & !shown.holds("Highest 100"));
+    assert!(shown.cx.find("doc-shares-hand").is_some());
+    assert_eq!(shown.top("doc-shares-plot"), stood);
+    shown.hovers("doc-days-point-2", true);
+    assert!(shown.cx.find("doc-shares-hand").is_none(), "one hand");
+    assert!(shown.cx.find("doc-days-hand").is_some());
+    shown.hovers("doc-shares-plot", false);
+    assert!(
+        shown.cx.find("doc-days-hand").is_some(),
+        "it went on to this"
+    );
+    shown.hovers("doc-days-points", false);
+    assert!(shown.rests());
+}
+
+#[test]
+fn a_chart_that_left_the_screen_from_under_a_pointer_comes_back_unmarked() {
+    let mut shown = Shown::new(READ);
+    shown.hovers("doc-shares-cell-1-0", true);
+    shown.reads(NOTHING);
+    shown.reads(READ);
+    assert!(shown.rests());
+}
+
+#[test]
+fn a_mark_stays_on_its_cell_when_the_data_changes_and_goes_with_a_cell_that_is_gone() {
+    let changed = |old: &str, new: &str| {
+        let changed = READ.replace(old, new);
+        assert_ne!(changed, READ);
+        changed
+    };
+    let cells = "[[100,60],[85,null],[100,0]]";
+    let mut shown = Shown::new(READ);
+    shown.hovers("doc-shares-cell-1-0", true);
+    shown.reads(&changed(cells, "[[100,60,1],[85,null,2],[100,0,3]]"));
+    let under = shown.cx.node("doc-shares-cell-1-0").children();
+    assert!(
+        under
+            .iter()
+            .any(|node| node.key() == Some("doc-shares-hand"))
+    );
+    assert!(shown.holds("Money · Opus"));
+
+    shown.reads(READ);
+    shown.hovers("doc-shares-cell-2-1", true);
+    shown.reads(&changed(cells, "[[100,60]]"));
+    assert!(shown.cx.find("doc-shares-hand").is_none());
+    shown.cx.simulate_focus("doc-shares-plot");
+    shown.goes("doc-shares-plot", "right");
+    assert!(shown.holds("First day · Opus"), "the keys start again");
+
+    shown.reads(READ);
+    shown.hovers("doc-days-point-2", true);
+    shown.reads(&changed(r#",{"label":"Wed","value":8}"#, ""));
+    assert!(shown.cx.find("doc-days-hand").is_none());
+    shown.cx.simulate_focus("doc-days-points");
+    shown.goes("doc-days-points", "right");
+    assert!(shown.cx.find("doc-days-hand").is_some());
+}
+
+#[test]
+fn the_keys_walk_a_map_from_its_first_cell_and_leave_no_mark_where_they_go_on() {
+    let mut shown = Shown::new(READ);
+    let map = "doc-shares-plot";
+    shown.cx.simulate_focus(map);
+    shown.cx.run_until_parked();
+    assert!(
+        shown.rests(),
+        "the keys came to the map and picked nothing yet"
+    );
+    for (key, cell) in [
+        ("right", "First day · Opus"),
+        ("right", "First day · Terra"),
+        ("down", "Money · Terra"),
+        ("end", "Money · Terra"),
+        ("left", "Money · Opus"),
+    ] {
+        shown.goes(map, key);
+        assert!(shown.holds(cell), "{key}: {cell}");
+    }
+    shown.goes(map, "escape");
+    assert!(shown.rests());
+    shown.goes(map, "down");
+    assert!(shown.holds("First day · Opus"));
+    shown.cx.simulate_focus("doc-days-points");
+    shown.cx.run_until_parked();
+    assert!(shown.rests());
+}
+
+#[test]
+fn a_row_cut_short_keeps_the_keys_on_its_cells() {
+    let today = r#"{"root":"hours","elements":{"hours":{"type":"HeatMap","props":{
+        "rows":["Mon","Tue"],"columns":["00","01","02"],"values":[[1,2,3],[5]]}}}}"#;
+    let mut shown = Shown::new(today);
+    shown.cx.simulate_focus("doc-hours-plot");
+    shown.hovers("doc-hours-cell-0-2", true);
+    for key in ["down", "right"] {
+        shown.goes("doc-hours-plot", key);
+        assert!(shown.holds("Tue · 00"), "{key}");
+    }
+    shown.goes("doc-hours-plot", "up");
+    assert!(shown.holds("Mon · 00"));
+}
+
+#[test]
+fn a_finger_keeps_the_cell_it_tapped_until_it_taps_elsewhere() {
+    let mut shown = Shown::new(READ);
+    shown.cx.update(&shown.charts, |charts, _, cx| {
+        charts.under_a_finger = true;
+        cx.notify();
+    });
+    shown.cx.run_until_parked();
+    let hears_a_hand_leave = shown.cx.interactivity("doc-shares-plot").on_hover.is_some();
+    assert!(!hears_a_hand_leave, "a finger leaves with every tap");
+    shown.cx.simulate_click("doc-shares-cell-2-1");
+    shown.cx.run_until_parked();
+    assert!(shown.holds("Planning · Terra"));
+    let down = gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        ..Default::default()
+    };
+    shown.cx.simulate_mouse_down("doc-shares-named", down);
+    shown.cx.run_until_parked();
+    assert!(shown.rests());
+}
+
+#[test]
+fn every_cell_shows_its_number_or_none_does_by_the_room_a_cell_has() {
+    let shown = Shown::new(READ);
+    let seen = |width: f32| {
+        let laid = laid(shown.cx.root(), shown.cx.styles(), width);
+        let said = laid.said().into_iter();
+        let numbers = said.filter(|said| ["100", "60", "85", "0"].contains(&said.says.as_str()));
+        let cells = ["0-0", "0-1", "1-0", "2-0", "2-1"];
+        let seen = numbers.zip(cells).map(|(number, cell)| {
+            let cell = laid
+                .place(&format!("doc-shares-cell-{cell}"))
+                .expect("a cell");
+            number.within.top < cell.bottom - 1.
+        });
+        seen.collect::<Vec<bool>>()
+    };
+    assert_eq!(seen(600.), [true; 5]);
+    assert_eq!(seen(90.), [false; 5]);
+}
+
+#[test]
+fn a_map_of_more_columns_than_are_read_one_by_one_says_its_numbers_under_a_hand() {
+    let hours: Vec<String> = (0..24).map(|hour| format!("{hour:02}")).collect();
+    let values: Vec<u64> = (100..124).collect();
+    let week = |hours: &[String]| {
+        json!({"root": "week", "elements": {"week": {"type": "HeatMap", "props": {
+        "rows": ["Mon"], "columns": hours, "values": [&values]}}}})
+    };
+    let nameless = Shown::new(&week(&[]).to_string());
+    assert!(nameless.holds("Highest 123") & nameless.holds("Mon"));
+    let mut shown = Shown::new(&week(&hours).to_string());
+    assert!(shown.holds("Highest 123") & !shown.holds("107"));
+    shown.hovers("doc-week-cell-0-7", true);
+    assert!(shown.holds("107") & shown.holds("Mon · 07"));
+}
+
+#[test]
+fn a_line_graph_says_the_value_at_the_point_a_hand_is_at() {
+    let mut shown = Shown::new(PEOPLE);
+    assert!(shown.holds("Highest 6") & shown.holds("Ada · Tue") & !shown.holds("3"));
+    assert_eq!(shown.told("doc-days-point-1"), "Tue, Ada 6, Rae 3");
+    shown.hovers("doc-days-point-1", true);
+    assert!(shown.holds("6") & shown.holds("3") & !shown.holds("Highest 6"));
+    let mut shown = Shown::new(READ);
+    assert!(shown.holds("Highest 8") & shown.holds("Wed"));
+    shown.hovers("doc-days-point-1", true);
+    assert!(shown.holds("nothing"), "no value was written for it");
+    assert_eq!(shown.told("doc-days-point-1"), "Tue, nothing");
 }
