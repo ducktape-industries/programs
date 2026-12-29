@@ -39,11 +39,11 @@ screen seals it to the computer that uses it. A document that only a few may rea
    | `under_earlier_key` | a device of theirs left. Another one of theirs opens it and keeps it on |
    | `taken_off` | they had this value and may not read it any more |
 
-To change it, they paste a new one on the same page. For a value people share, change it first where it is used.
+To change it, they get a new one from the service it belongs to, press Replace on the same page and paste it.
 
 ## Let somebody else open it
 
-Its maker does this on the secret's page, Let someone open it. An op signed through approvals does it too:
+Its maker does this on the secret's page, under Share. An op signed through approvals does it too:
 
 ```json
 {"offer": {"name": "github", "accounts": [18]}}
@@ -57,16 +57,17 @@ Anyone may read whom a secret was offered to (`offered_to`), and `shared` lists 
 A team is let in by its people, each by their number, since the value is sealed to each of them.
 
 `{"withdraw": {"name": "github", "accounts": [18]}}` ends it, and their copy goes from the network at once. It takes
-back nothing that was seen: when somebody leaves, the maker changes the value where it is used, and then puts the new
-one in here.
+back nothing that was seen: when somebody leaves, the maker gets a new value from the service it belongs to, and
+puts that in here.
 
 Before a maker lets an agent in, tell them who could open the value there: whoever controls the computer that keeps the
 agent's key, and whoever manages the agent. identity's `get` names both.
 
 ## When a value should be changed
 
-What was seen stays seen, so a value is changed where it is used once somebody has it who should not. `standing` tells
-which ones, for as long as that value stands:
+What was seen stays seen, so once somebody has a value who should not, its maker gets a new one from the service it
+belongs to and puts that in. The same one put in again helps nobody. `standing` tells which ones, for as long as that
+value stands, and the page of each suggests it in one line:
 
 - a reader is `taken_off`,
 - `key_left` is true for the owner or a reader: a device or a key that could open it has left their account, by loss or

@@ -1,7 +1,7 @@
 //! Secrets: the account's secrets and those others let it read, each value sealed to its readers'
-//! devices and opened on this one, who else may open one, and why a value should be changed. This
-//! device is brought into its account's group as Secrets opens (secrets-sealed), and what the account
-//! owes others is paid by it.
+//! devices and opened on this one, who else may open one, and whether a value is worth rotating.
+//! This device is brought into its account's group as Secrets opens (secrets-sealed), and what the
+//! account owes others is paid by it.
 
 #[macro_use(say)]
 extern crate view as _;

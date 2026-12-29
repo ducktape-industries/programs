@@ -1,6 +1,6 @@
 //! What secrets tells the notifications role, and the words of each notice: a reader, that a secret
-//! may be opened, until it may not; an owner, that a value should be changed where it is used, until
-//! a new one is put, and that a reader waits for a copy, until one comes.
+//! may be opened, until it may not; an owner, that a value is worth rotating, until a new one is put,
+//! and that a reader waits for a copy, until one comes.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
 use identity_contract::CallsAccount as _;
@@ -14,7 +14,7 @@ use crate::{
 
 const ASK: &str = "ask";
 
-/// Why an owner should change a value where it is used, the later the more pressing.
+/// Why a value is worth rotating, the later the more pressing.
 pub(crate) enum Why {
     /// A vault still keeps it, till a device of the owner's can take it over.
     InVault,
@@ -92,7 +92,7 @@ pub(crate) fn let_out(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Res
     Ok(())
 }
 
-/// Tells an owner that a value should be changed, once: a notice that stands is replaced only by a
+/// Tells an owner that a value is worth rotating, once: a notice that stands is replaced only by a
 /// more pressing one.
 pub(crate) fn to_change(ctx: &ExecCtx, name: &Name, why: Why) -> Result<(), Error> {
     let object = about(VALUE, name)?;
@@ -165,32 +165,25 @@ fn said(change: &Change) -> Option<(Name, Says)> {
     }
 }
 
-fn why_change(ctx: &QueryCtx, name: &Name, secret: &SecretRow, why: Why) -> Result<String, Error> {
-    let vault = "a computer of this network kept its value in a file, so whoever controlled that computer may have it";
-    let change = "Make a new one where it is used and put that in Secrets";
+fn why_rotate(ctx: &QueryCtx, name: &Name, secret: &SecretRow, why: Why) -> Result<String, Error> {
     Ok(match why {
         Why::InVault => {
             let groups = match secret.access.read {
-                Some(_) => {
-                    " The group that could ask for it reads it no more: share it with each person you mean."
-                }
+                Some(_) => " The group that had access no longer does: share it with each person.",
                 None => "",
             };
             format!(
-                "Until now {vault}. Open Secrets once, and your devices take the value over. {change}: only the devices of the people you choose open it.{groups}"
+                "It is stored unencrypted. Open Secrets once to move it to your devices, then consider rotating it.{groups}"
             )
         }
-        Why::WasInVault => format!(
-            "Before, {vault}. {change}: only the devices of the people you choose open that one."
-        ),
+        Why::WasInVault => "It was once stored unencrypted.".to_owned(),
         Why::KeyLeft(account) if account == name.0 => {
-            format!("A device or key that could open it has left your account. {change}.")
+            "A device or recovery words that could open it were removed from your account."
+                .to_owned()
         }
         Why::KeyLeft(account) => {
             let who = ctx.called(account)?;
-            format!(
-                "A device or key of {who}'s that could open it has left their account. {change}."
-            )
+            format!("A device or recovery words of {who}'s that could open it were removed.")
         }
     })
 }
@@ -205,20 +198,20 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let called = &name.1;
     let (title, body) = match says {
         Says::MayOpen => (
-            format!("{} lets you open {called}", ctx.called(name.0)?),
+            format!("{} shared {called} with you", ctx.called(name.0)?),
             secret.label,
         ),
         Says::ToChange(Why::InVault) => (
-            format!("Open Secrets once, then change {called}"),
-            why_change(ctx, &name, &secret, Why::InVault)?,
+            format!("Open Secrets once to move {called}"),
+            why_rotate(ctx, &name, &secret, Why::InVault)?,
         ),
         Says::ToChange(why) => (
-            format!("Change {called} where it is used"),
-            why_change(ctx, &name, &secret, why)?,
+            format!("Consider rotating {called}"),
+            why_rotate(ctx, &name, &secret, why)?,
         ),
         Says::Waits(account) => (
-            format!("{} waits for {called}", ctx.called(account)?),
-            "Open Secrets once, and a device of yours seals them a copy.".to_owned(),
+            format!("{} is waiting for {called}", ctx.called(account)?),
+            "Open Secrets once to share it with them.".to_owned(),
         ),
     };
     let item = secret_tail(name.0, called);

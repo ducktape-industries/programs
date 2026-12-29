@@ -229,7 +229,7 @@ impl OpenSecret {
             Ok(value) => {
                 let times = self.did.map_or(1, |(times, _)| times + 1);
                 self.shown = Some(value);
-                self.did = Some((times, say!(value_is_shown)));
+                self.did = Some((times, say!(value_shown)));
             }
             Err(Shut::OnAnotherDevice) => self.is_elsewhere = true,
             Err(why) => self.unopened = Some(words::shut(&why, &self.name, from)),

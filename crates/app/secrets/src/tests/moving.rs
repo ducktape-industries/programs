@@ -146,7 +146,7 @@ fn a_value_moves_to_its_readers_and_the_vault_goes_with_its_last_file() {
     assert_eq!((value.number, value.was_in_vault), (8, true));
     assert_eq!(standing.owner.state, CopyState::Opens);
     assert_eq!(standing.plain_on, Some(VAULT.to_vec()), "its file stands");
-    assert_eq!(titles(&world), ["Change deploy where it is used"]);
+    assert_eq!(titles(&world), ["Consider rotating deploy"]);
     assert_eq!(deleting(&world, VAULT), numbered(8));
     assert!(has_a_slot(VAULT));
     deleted(&world, VAULT, numbered(8)).unwrap();

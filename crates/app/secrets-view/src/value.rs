@@ -1,12 +1,12 @@
 //! The value of the open secret on this device: hidden until a press, or why it doesn't open here and
-//! what brings it; above it, on its owner's page, why it should be changed, and with it the box a new
-//! one is typed in.
+//! what brings it; on its owner's page also the box a new one is typed in, and one quiet line where
+//! the value is worth rotating.
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::open::{COPY, Here, OpenSecret, PUT_NEW, Put};
-use crate::ui::{Press, asks, field, framed, is_by_keys, refused, verb};
+use crate::ui::{Press, asks, field, framed, in_line, is_by_keys, refused, verb};
 use crate::{Secrets, words};
 
 pub(crate) const TYPED: &str = "secret-value";
@@ -21,16 +21,12 @@ pub(crate) struct Shown<'a> {
     pub(crate) from: Option<&'a str>,
 }
 
-/// Why the owner should change the value, and what to do then; none where nothing says so.
-pub(crate) fn to_change(view: &Secrets, open: &OpenSecret, theme: &Theme) -> Option<Stateful<Div>> {
+/// That the value is worth rotating, and why; none where nothing says so.
+fn to_rotate(view: &Secrets, open: &OpenSecret, theme: &Theme) -> Option<Stateful<Div>> {
     let stands = open.stands.ready()?.as_ref()?;
-    let why = stands.to_change();
-    if why.is_nothing() {
-        return None;
-    }
-    let said = words::to_change(&why, open.owner, |account| view.named(account));
-    let card = card("secret-to-change", say!(change_it_where_used), said, theme);
-    Some(card.border_color(theme.warning))
+    let said = words::to_rotate(&stands.to_change(), |account| view.named(account))?;
+    let line = design::quiet(said, theme).min_w_0();
+    Some(line.id("secret-to-rotate"))
 }
 
 fn card(id: &'static str, title: &str, said: Vec<String>, theme: &Theme) -> Stateful<Div> {
@@ -52,12 +48,12 @@ pub(crate) fn here_said(here: &Here, from: Option<&str>) -> Option<String> {
     Some(match here {
         Here::Reading => return None,
         Here::NoValue => words::no_value(from),
-        Here::OnItsWay => say!(on_its_way_here).to_owned(),
+        Here::OnItsWay => say!(moving_to_your_devices).to_owned(),
         Here::NoCopy => words::no_copy(from),
         Here::Elsewhere => say!(this_device_cant_open_it).to_owned(),
-        Here::OldApp => say!(this_app_cant_open_secrets).to_owned(),
+        Here::OldApp => say!(update_the_app).to_owned(),
         Here::Refused(why) => words::unread(say!(this_device_cant_open_it), why),
-        Here::Opens => say!(its_value_opens_here).to_owned(),
+        Here::Opens => say!(value_is_ready).to_owned(),
     })
 }
 
@@ -69,13 +65,14 @@ pub(crate) fn drawn(
     cx: &mut Context<Secrets>,
 ) -> Div {
     let column = div().flex().flex_col().gap(design::space::SM);
-    let reading = || design::reading("secret-here-read", say!(reading), theme);
+    let reading = || design::reading("secret-here-read", say!(loading), theme);
     let Some(here) = secret.open.here(&view.entering) else {
         return match secret.open.stands.failed() {
             Some(refusal) => {
                 let retry = asks(secret.entity, OpenSecret::read_stands);
-                let unread = say!(how_its_value_stands_did);
-                column.child(refused("value", unread, refusal, retry, ladder, theme).px_0())
+                let unread = say!(could_not_load_value);
+                let refused = refused("value", unread, refusal, retry, ladder, theme);
+                column.child(in_line(refused, ladder))
             }
             None => column.child(reading()),
         };
@@ -95,7 +92,8 @@ pub(crate) fn drawn(
             let again = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| {
                 view.enter(true, cx);
             });
-            column.child(design::refused("here", said, ladder, theme, again).px_0())
+            let refused = design::refused("here", said, ladder, theme, again);
+            column.child(in_line(refused, ladder))
         }
         Here::Opens => column.child(value(secret.open, theme)),
     };
@@ -103,19 +101,24 @@ pub(crate) fn drawn(
     if secret.from.is_some() {
         return column.children(verbs);
     }
+    let to_rotate = to_rotate(view, secret.open, theme);
     if secret.open.put.get().is_open {
         let typed = value_box(view, secret.open, ladder, theme, cx);
-        return column.children(verbs).child(typed);
+        return column.children(verbs).child(typed).children(to_rotate);
     }
     let puts = starts_to_put(secret.open, ladder, theme, cx);
-    let row = verb(ladder).gap(design::space::XS);
-    column.child(row.children(verbs).child(puts))
+    let row = match ladder.touch {
+        true => verb(ladder),
+        false => verb(ladder).flex_wrap().items_center(),
+    };
+    let row = row.gap(design::space::XS).children(verbs).child(puts);
+    column.child(row.children(to_rotate))
 }
 
 fn value(open: &OpenSecret, theme: &Theme) -> Stateful<Div> {
     let shown = open.shown.as_ref().map(|value| value.text.clone());
     let named = shown.clone();
-    let named = named.unwrap_or_else(|| say!(value_not_shown).to_owned());
+    let named = named.unwrap_or_else(|| say!(value_hidden).to_owned());
     let drawn = shown.unwrap_or_else(|| HIDDEN.to_owned());
     div()
         .id("here-value")
@@ -170,7 +173,7 @@ fn starts_to_put(
     let stands = open.stands.ready().and_then(Option::as_ref);
     let puts = match stands.is_some_and(|stands| stands.value.is_some()) {
         true => words::PUT_NEW.said(),
-        false => say!(put_a_value),
+        false => say!(add_value),
     };
     design::button(PUT_NEW, puts, ladder, theme, start).kind(design::Kind::Outline)
 }
@@ -201,8 +204,8 @@ fn value_box(
             window.focus(PUT_NEW);
         }
     });
-    let typed = field(TYPED, &held.typed, say!(paste_value), ladder, theme);
-    let puts = design::button("secret-put", say!(put_value), ladder, theme, press)
+    let typed = field(TYPED, &held.typed, say!(paste_a_value), ladder, theme);
+    let puts = design::button("secret-put", say!(save), ladder, theme, press)
         .kind(design::Kind::Primary)
         .enabled(!held.typed.text().is_empty())
         .busy(busy);

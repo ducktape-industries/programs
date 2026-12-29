@@ -148,6 +148,14 @@ pub(crate) fn refused(
     design::refused(id, why, ladder, theme, retry)
 }
 
+/// A refusal in line with the words over it, but for a finger's, whose ground needs its own room.
+pub(crate) fn in_line(refused: Stateful<Div>, ladder: &Ladder) -> Stateful<Div> {
+    match ladder.touch {
+        true => refused,
+        false => refused.px_0(),
+    }
+}
+
 pub(crate) type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 pub(crate) fn asks<T: 'static>(
@@ -159,13 +167,13 @@ pub(crate) fn asks<T: 'static>(
 }
 
 fn list_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let list = design::coming("secrets-reading", say!(reading), ladder, theme);
+    let list = design::coming("secrets-reading", say!(loading), ladder, theme);
     let list = list.rows(design::Lead::Icon, design::placeholder::PAGE);
     list.build().into_any_element()
 }
 
 fn secret_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let secret = design::coming("secrets-reading", say!(reading), ladder, theme);
+    let secret = design::coming("secrets-reading", say!(loading), ladder, theme);
     let secret = secret.head(design::Lead::Nothing);
     let secret = secret.facts(design::placeholder::ROWS);
     secret.build().into_any_element()
@@ -191,7 +199,7 @@ fn body(
     let mine = owned.get();
     if let Some(refusal) = mine.listed.failed() {
         let retry = asks(owned, Mine::read_listed);
-        let unread = say!(your_secrets_did_not_read);
+        let unread = say!(could_not_load_your_secrets);
         return refused("secrets", unread, refusal, retry, ladder, theme).into_any_element();
     }
     if mine.listed.is_loading() {
@@ -203,14 +211,14 @@ fn body(
         None if mine.has_none() => empty(
             "secrets-none",
             say!(no_secrets_yet),
-            say!(make_one_then_put_its),
+            say!(store_a_password_or_key),
             ladder,
             theme,
         ),
         None => empty(
             "secrets-pick",
-            say!(pick_secret),
-            say!(its_value_and_who_can),
+            say!(select_a_secret),
+            say!(see_its_value_and_who),
             ladder,
             theme,
         ),
@@ -238,7 +246,7 @@ fn opened(
     let from = view.owner_named(&open);
     if let Some(refusal) = open.row.failed() {
         let retry = asks(entity, OpenSecret::read_row);
-        let unread = say!(this_secret_did_not_read);
+        let unread = say!(could_not_load_this_secret);
         return refused("secret", unread, refusal, retry, ladder, theme).into_any_element();
     }
     let Some(row) = open.row.ready() else {
@@ -253,8 +261,8 @@ fn opened(
     match (row, from.as_deref()) {
         (None, None) => empty(
             "secret-gone",
-            say!(you_have_no_secret_of),
-            say!(it_was_removed_or_never),
+            say!(secret_not_found),
+            say!(it_may_have_been_removed),
             ladder,
             theme,
         ),
@@ -332,8 +340,8 @@ fn list_pane(
             theme,
         ));
     if mine.listed.rows().is_empty() & alone {
-        list =
-            list.child(design::quiet(say!(make_one_then_put_its), theme).px(design::space::BLOCK));
+        list = list
+            .child(design::quiet(say!(store_a_password_or_key), theme).px(design::space::BLOCK));
     }
     let yours = Listing {
         id: LIST,
@@ -363,7 +371,7 @@ fn list_pane(
     }
     if let (Some(refusal), Some(owned)) = (unread, &view.mine) {
         let retry = asks(owned, Mine::read_shared);
-        let unread = say!(what_others_share_with_you);
+        let unread = say!(could_not_load_shared);
         list = list.child(refused("shared", unread, refusal, retry, ladder, theme));
     }
     list.children(shared.drawn(view, ladder, theme, cx))
@@ -452,7 +460,7 @@ impl Listing<'_> {
         cx: &mut Context<Secrets>,
     ) -> impl Iterator<Item = Stateful<Div>> + use<> {
         let refused = self.rows.refused().map(|refusal| {
-            let said = words::unread(say!(more_secrets_did_not_read), &refusal.message);
+            let said = words::unread(say!(could_not_load_more), &refusal.message);
             div()
                 .id(SharedString::from(format!("{}-refused", self.more)))
                 .text_color(theme.danger)
@@ -460,7 +468,7 @@ impl Listing<'_> {
                 .child(said)
         });
         let reads = self.rows.is_reading_more();
-        let reads = reads.then(|| design::spinner("reading", say!(reading_more_secrets), theme));
+        let reads = reads.then(|| design::spinner("reading", say!(loading_more_secrets), theme));
         let reads_more = self.reads_more;
         let more = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
             if let Some(mine) = &view.mine {
@@ -500,7 +508,7 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
         }
     });
     let busy = view.out.is_some();
-    let make = design::button("secret-make", say!(make_secret), ladder, theme, make)
+    let make = design::button("secret-make", say!(create), ladder, theme, make)
         .kind(design::Kind::Primary)
         .enabled(!name.text().trim().is_empty())
         .busy(busy);
@@ -517,7 +525,7 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
             field(
                 "secret-new-label",
                 label,
-                say!(what_it_is_in_few),
+                say!(description_optional),
                 ladder,
                 theme,
             )
@@ -535,7 +543,6 @@ fn detail_pane(
     cx: &mut Context<Secrets>,
 ) -> Stateful<Div> {
     pane("secret-detail", secret, alone, theme)
-        .children(value::to_change(view, secret.open, theme))
         .child(value::drawn(view, secret, ladder, theme, cx))
         .child(whom::readers(
             view,

@@ -63,13 +63,13 @@ pub(crate) async fn put(device: Device, name: String, value: String) -> Done {
     } = device;
     let entered = secrets_sealed::enter(&host, &slot, me, &signer, true).await;
     match Entering::of(&entered) {
-        Entering::Unsupported => return Err(say!(this_app_cant_open_secrets).to_owned()),
+        Entering::Unsupported => return Err(say!(update_the_app).to_owned()),
         Entering::Refused(why) => return Err(why),
         Entering::Unread | Entering::Within | Entering::Waiting => {}
     }
     let of = SecretRef { owner: me, name };
     let stands = secrets_sealed::stands(&host, &of).await.map_err(said)?;
-    let stands = stands.ok_or_else(|| say!(you_have_no_secret_of).to_owned())?;
+    let stands = stands.ok_or_else(|| say!(secret_not_found).to_owned())?;
     let new = New {
         over: Some(&stands),
         label: None,
@@ -78,7 +78,9 @@ pub(crate) async fn put(device: Device, name: String, value: String) -> Done {
     };
     let put = secrets_sealed::put(&host, &of, new).await;
     put.map(drop).map_err(|unput| match unput {
-        Unput::OwnerHasNoKey | Unput::NobodyHasAKey => say!(you_could_not_open_it).to_owned(),
+        Unput::OwnerHasNoKey | Unput::NobodyHasAKey => {
+            say!(not_saved_open_elsewhere_first).to_owned()
+        }
         Unput::Failed(refused) => said(refused),
     })
 }
@@ -94,7 +96,7 @@ pub(crate) async fn whom(host: Host, account: u64) -> Result<Option<AgentPicked>
             manager,
             on,
         })),
-        Some(Reader::Nobody) | None => Err(say!(it_has_no_key_of_its_own).to_owned()),
+        Some(Reader::Nobody) | None => Err(say!(it_cant_open_secrets).to_owned()),
     }
 }
 

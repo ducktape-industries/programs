@@ -211,7 +211,7 @@ fn a_device_that_left_leaves_a_value_to_change_and_opens_no_later_one() {
     let shown = laptop.shows("github");
     assert_eq!(shown.stands.to_change().key_left, [ADA]);
     let said = detailed(&shown, ADA);
-    assert!(said.contains("have left account 1\n"), "{said}");
+    assert!(said.contains("were removed from account 1\n"), "{said}");
     assert_eq!(laptop.opens("github").unwrap(), TOKEN);
     moves_on(&chain);
     laptop.keeps("github", "ghp_the_next", &[]).unwrap();

@@ -18,18 +18,14 @@ pub(crate) struct Aloud {
 fn opened_said(open: &OpenSecret, owner: Option<&str>) -> Option<String> {
     if let Some(refusal) = open.row.failed() {
         let why = &refusal.message;
-        return Some(words::unread(say!(this_secret_did_not_read), why));
+        return Some(words::unread(say!(could_not_load_this_secret), why));
     }
     let row = open.row.ready()?;
     let Some(owner) = owner else {
-        if row.is_none() {
-            return Some(say!(you_have_no_secret_of).to_owned());
-        }
-        let stands = open.stands.ready()?.as_ref()?;
-        let to_change = !stands.to_change().is_nothing();
-        let to_change = to_change.then(|| say!(change_it_where_used).to_owned());
-        let name = std::iter::once(open.name.clone());
-        return Some(design::heard(name.chain(to_change)));
+        return Some(match row {
+            Some(_) => open.name.clone(),
+            None => say!(secret_not_found).to_owned(),
+        });
     };
     Some(match row.is_some() & open.may_read()? {
         true => design::heard([open.name.clone(), words::from(owner)]),

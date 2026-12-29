@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful, TextField};
 
 use crate::open::{AgentPicked, LET_IN, OpenSecret};
-use crate::ui::{framed, is_by_keys, verb};
+use crate::ui::{framed, in_line, is_by_keys, verb};
 use crate::{Secrets, words};
 
 const TAKE_OFF: &str = "reader-take-off";
@@ -148,15 +148,8 @@ fn anchor(view: &Secrets, cx: &mut Context<Secrets>) -> Option<impl IntoElement 
 fn control(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> Div {
     let toggled = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.toggle_whom(cx));
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
-    let control = design::picker(
-        LET_IN,
-        say!(let_someone_open_it),
-        say!(let_someone_open_it),
-        ladder,
-        theme,
-        toggled,
-    )
-    .open(view.picking.is_some());
+    let control = design::picker(LET_IN, say!(share), say!(share), ladder, theme, toggled)
+        .open(view.picking.is_some());
     let control = match view.out.is_some() {
         true => control.note(say!(working)),
         false => control,
@@ -183,7 +176,7 @@ fn list(
     });
     let mut list = design::picker_list(
         LET_IN,
-        say!(let_someone_open_it),
+        say!(share),
         over,
         &open.search,
         &open.scroll,
@@ -208,7 +201,7 @@ fn list(
         let choice = design::picker_choice(id, view.named(account), pressed);
         list = list.choice(match view.other(account) {
             Some(Other::Agent) => choice.caption(say!(agent)),
-            Some(Other::Afar) => choice.caption(say!(another_network_has_no_device)),
+            Some(Other::Afar) => choice.caption(say!(from_another_network)),
             None => choice,
         });
     }
@@ -217,8 +210,8 @@ fn list(
 
 fn note(view: &Secrets, reader: &ReaderStanding) -> Option<&'static str> {
     match (view.other(reader.account), reader.state) {
-        (Some(Other::Afar), _) => Some(say!(from_another_network_it_has)),
-        (_, CopyState::NoKey) => Some(say!(gets_it_after_opening)),
+        (Some(Other::Afar), _) => Some(say!(from_another_network)),
+        (_, CopyState::NoKey) => Some(say!(has_to_open_secrets_once)),
         (Some(Other::Agent), _) => Some(say!(agent_and_who_else)),
         (None, _) => None,
     }
@@ -326,7 +319,7 @@ fn taking_off(
         asked: words::take_off_ask(who),
         said: words::take_off_said(who),
     };
-    let take = design::button(TAKE_OFF, say!(take_off), ladder, theme, take).busy(busy);
+    let take = design::button(TAKE_OFF, say!(remove_access), ladder, theme, take).busy(busy);
     let leave = design::button("reader-keep", say!(cancel), ladder, theme, leave).enabled(!busy);
     let (take, leave) = (
         take.kind(design::Kind::Primary),
@@ -362,7 +355,7 @@ fn letting_in(
         asked: words::let_in_ask(&who),
         said: words::let_in_said(agent, &who, manager.as_deref()),
     };
-    let let_in = design::button(LET_IT_IN, say!(let_it_in), ladder, theme, let_in).busy(busy);
+    let let_in = design::button(LET_IT_IN, say!(share), ladder, theme, let_in).busy(busy);
     let leave = design::button("agent-leave", say!(cancel), ladder, theme, leave).enabled(!busy);
     let (let_in, leave) = (
         let_in.kind(design::Kind::Primary),
@@ -380,14 +373,16 @@ pub(crate) fn readers(
 ) -> Div {
     let mut column =
         div().flex().flex_col().gap(design::space::XS).child(
-            design::section_head("secret-readers", say!(who_can_open_it), ladder, theme).px_0(),
+            design::section_head("secret-readers", say!(who_has_access), ladder, theme).px_0(),
         );
     let stands = open.stands.ready().and_then(Option::as_ref);
+    let let_in = |reader: &&ReaderStanding| reader.state != CopyState::TakenOff;
+    let readers = stands.into_iter().flat_map(|stands| &stands.readers);
+    let readers: Vec<&ReaderStanding> = readers.filter(let_in).collect();
+    let is_shared = !readers.is_empty();
     match (stands, open.stands.failed()) {
-        (Some(stands), _) => {
-            let let_in = |reader: &&ReaderStanding| reader.state != CopyState::TakenOff;
-            let readers: Vec<&ReaderStanding> = stands.readers.iter().filter(let_in).collect();
-            if readers.is_empty() {
+        (Some(_), _) => {
+            if !is_shared {
                 column = column.child(say!(only_you));
             }
             for reader in readers {
@@ -401,12 +396,12 @@ pub(crate) fn readers(
         }
         (None, Some(refusal)) => {
             let retry = crate::ui::asks(secret, OpenSecret::read_stands);
-            let why = words::unread(say!(who_can_open_it_did), &refusal.message);
+            let why = words::unread(say!(could_not_load_who_has_access), &refusal.message);
             let refused = design::refused("readers", why, ladder, theme, retry);
-            column = column.child(refused.px_0());
+            column = column.child(in_line(refused, ladder));
         }
         (None, None) => {
-            let readers = design::coming("readers-read", say!(reading), ladder, theme).inset();
+            let readers = design::coming("readers-read", say!(loading), ladder, theme).inset();
             let readers = readers.names(design::Lead::Face, design::placeholder::ROWS);
             column = column.child(readers.build());
         }
@@ -416,5 +411,5 @@ pub(crate) fn readers(
     column
         .children(picked)
         .child(control(view, ladder, theme, cx))
-        .child(design::quiet(say!(they_find_it_on_this), theme))
+        .children(is_shared.then(|| design::quiet(say!(they_find_it_in_secrets), theme)))
 }

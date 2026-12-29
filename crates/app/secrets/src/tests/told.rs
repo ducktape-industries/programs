@@ -79,7 +79,7 @@ fn an_account_let_in_is_told_once_whose_secret_it_opens_until_it_is_let_out() {
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].strength, Strength::Alert);
     let read = words(&world, &told[0]);
-    assert_eq!(read.title, "account 31 lets you open anthropic/key");
+    assert_eq!(read.title, "account 31 shared anthropic/key with you");
     assert_eq!(read.body, "label of anthropic/key");
     let link = "@ducktape-industries/secrets/secret/31/anthropic/key";
     assert_eq!(read.link.as_deref(), Some(link));
@@ -95,7 +95,7 @@ fn an_owner_hears_that_a_reader_waits_for_a_copy_until_one_comes() {
     assert!(notices(&world, ALICE).is_empty(), "bob has no key yet");
     world.keyed(BOB, 1);
     world.next_block_ends();
-    assert_eq!(titles(&world, ALICE), ["account 32 waits for deploy"]);
+    assert_eq!(titles(&world, ALICE), ["account 32 is waiting for deploy"]);
     let again = Op::TellOwners {
         account: BOB,
         after: None,
@@ -131,7 +131,7 @@ fn an_owner_hears_to_change_a_value_a_key_that_left_could_open_until_a_new_one_i
     world.leaves(BOB, 1);
     says_a_key_left(&world, BOB);
     world.next_block_ends();
-    assert_eq!(titles(&world, ALICE), ["Change deploy where it is used"]);
+    assert_eq!(titles(&world, ALICE), ["Consider rotating deploy"]);
     let told = notices(&world, ALICE);
     let body = words(&world, &told[0]).body;
     assert!(body.contains("account 32's"), "{body}");
@@ -150,7 +150,7 @@ fn an_owner_hears_of_a_key_that_left_their_own_account_too() {
     world.next_block_ends();
     let told = notices(&world, ALICE);
     let body = words(&world, &told[0]).body;
-    assert!(body.contains("left your account"), "{body}");
+    assert!(body.contains("removed from your account"), "{body}");
 }
 
 #[test]

@@ -1,5 +1,5 @@
-//! How a value stands to each of its readers, whether it should be changed where it is used, and
-//! which copies an account's devices are to seal.
+//! How a value stands to each of its readers, whether it is worth rotating, and which
+//! copies an account's devices are to seal.
 use super::*;
 
 fn states(world: &World) -> Vec<(u64, CopyState, bool)> {

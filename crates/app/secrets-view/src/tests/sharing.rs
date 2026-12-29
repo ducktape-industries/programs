@@ -70,18 +70,19 @@ fn a_person_picked_opens_the_value_on_their_device_until_they_are_taken_off() {
     owner.puts(TOKEN);
     let (net, of) = (owner.net.clone(), owner.who);
     let kevin = net.person("Kevin");
-    owner.sees(&[
-        say!(who_can_open_it),
-        say!(only_you),
-        say!(they_find_it_on_this),
-    ]);
+    owner.sees(&[say!(who_has_access), say!(only_you)]);
+    owner.sees_none_of(&[say!(they_find_it_in_secrets)]);
     owner.opens_the_people();
     owner.looks_for("ke");
     owner.sees(&["Kevin"]);
     let own = format!("secret-let-in-{of}");
     assert!(!owner.draws(&own), "its owner may already");
     owner.presses(&format!("secret-let-in-{kevin}"));
-    owner.sees(&["Kevin", say!(gets_it_after_opening)]);
+    owner.sees(&[
+        "Kevin",
+        say!(has_to_open_secrets_once),
+        say!(they_find_it_in_secrets),
+    ]);
     owner.sees_none_of(&[say!(only_you)]);
     owner.opens_the_people();
     let again = format!("secret-let-in-{kevin}");
@@ -95,7 +96,7 @@ fn a_person_picked_opens_the_value_on_their_device_until_they_are_taken_off() {
     reader.sees(&[
         words::SHARED.said(),
         "From dev. The github token",
-        say!(pick_secret),
+        say!(select_a_secret),
     ]);
     reader.presses(&format!("shared-{of}-github"));
     reader.sees(&["From dev", &words::no_copy(Some("dev"))]);
@@ -103,14 +104,14 @@ fn a_person_picked_opens_the_value_on_their_device_until_they_are_taken_off() {
     let put = reader.draws("secret-put-new");
     assert!(!put, "its owner alone puts one in");
     owner.hears_that_a_key_came(kevin);
-    owner.sees_none_of(&[say!(gets_it_after_opening)]);
+    owner.sees_none_of(&[say!(has_to_open_secrets_once)]);
     reader.runs();
     reader.presses("here-show");
     assert_eq!(reader.value(), TOKEN);
 
     let off = format!("reader-{kevin}-off");
     owner.presses(&off);
-    owner.sees(&["Take Kevin off?", &words::take_off_said("Kevin")]);
+    owner.sees(&["Remove Kevin's access?", &words::take_off_said("Kevin")]);
     owner.presses("reader-keep");
     assert!(!owner.draws("reader-off"));
     assert!(owner.draws_reader(kevin), "left as it was");
@@ -119,18 +120,20 @@ fn a_person_picked_opens_the_value_on_their_device_until_they_are_taken_off() {
     assert!(!owner.draws("reader-off"));
     owner.sees(&[
         say!(only_you),
-        say!(change_it_where_used),
-        "Kevin was taken off, and may still have it.",
+        "Consider rotating this key. Kevin no longer has access.",
     ]);
     reader.runs();
-    reader.sees(&["github isn't shared with you", "dev can let you open it."]);
+    reader.sees(&[
+        "github isn't shared with you",
+        "Ask dev to share it with you.",
+    ]);
     reader.sees_none_of(&[TOKEN]);
     assert!(!reader.draws(&format!("shared-{of}-github")));
     let told = (Role::Status, words::not_shared("github"));
     assert_eq!(reader.heard("secrets-opened-told"), Some(told));
 
     owner.puts("ghp_new");
-    owner.sees_none_of(&[say!(change_it_where_used)]);
+    assert!(!owner.draws("secret-to-rotate"));
 }
 
 #[test]
@@ -138,22 +141,21 @@ fn before_an_agent_is_let_in_a_card_says_who_else_that_lets_in() {
     let mut owner = Screen::at("github");
     let keeper = owner.net.agent(owner.who, "keeper").unwrap();
     owner.lets_in("keeper", keeper);
-    let alone = "keeper is an agent, and its key is on keeper. \
-        Whoever controls that computer can open this too.";
-    owner.sees(&["Let keeper open it?", alone]);
+    let alone = "keeper is an agent on keeper. Whoever runs that computer can see this too.";
+    owner.sees(&["Share with keeper?", alone]);
     owner.presses("agent-leave");
     owner.sees(&[say!(only_you)]);
     owner.lets_in("keeper", keeper);
     owner.presses("agent-let-in");
     assert!(owner.draws_reader(keeper));
     owner.sees(&["keeper", say!(agent_and_who_else)]);
-    owner.sees_none_of(&["Let keeper open it?"]);
+    owner.sees_none_of(&["Share with keeper?"]);
 
     let kevin = owner.net.person("Kevin");
     let theirs = owner.net.agent(kevin, "scout").unwrap();
     owner.lets_in("scout", theirs);
-    let and_kevin = "scout is an agent, and its key is on scout. \
-        Whoever controls that computer can open this too. So can Kevin, who manages scout.";
+    let and_kevin = "scout is an agent on scout. \
+        Whoever runs that computer can see this too. So can Kevin, who manages scout.";
     owner.sees(&[and_kevin]);
 }
 
@@ -166,7 +168,7 @@ fn an_agent_with_no_key_of_its_own_is_not_let_in() {
     let made = owner.net.submit(owner.who, identity::PROGRAM, &make);
     let keeper: u64 = view::methods::decode(&made.unwrap()).unwrap();
     owner.lets_in("keeper", keeper);
-    let why = words::not_let_in("keeper", say!(it_has_no_key_of_its_own));
+    let why = words::not_let_in("keeper", say!(it_cant_open_secrets));
     owner.sees(&[&why, say!(only_you)]);
     assert!(!owner.draws_reader(keeper));
 }
@@ -251,7 +253,7 @@ fn a_reader_with_no_device_here_says_so_beside_their_name() {
         Ok(reply)
     });
     assert!(owner.draws_reader(AFAR), "{:?}", owner.cx.texts());
-    owner.sees(&["link 1/kelly", say!(from_another_network_it_has)]);
+    owner.sees(&["link 1/kelly", say!(from_another_network)]);
 }
 
 #[test]
@@ -294,18 +296,18 @@ fn a_pick_or_a_taking_off_that_is_refused_leaves_the_list_and_says_why() {
         let texts = owner.cx.texts();
         texts.iter().any(|text| text.starts_with(of))
     };
-    let not_added = said(&owner, "Mina was not added: ");
+    let not_added = said(&owner, "Couldn't share with Mina: ");
     assert!(not_added, "{:?}", owner.cx.texts());
     assert!(!owner.draws_reader(mina));
     owner.presses(&format!("reader-{kevin}-off"));
     owner.presses("reader-take-off");
-    let not_off = said(&owner, "Kevin was not taken off: ");
+    let not_off = said(&owner, "Couldn't remove Kevin's access: ");
     assert!(not_off, "{:?}", owner.cx.texts());
     assert!(owner.draws_reader(kevin));
     assert!(owner.draws("reader-off"), "the question stands");
     assert!(owner.cx.lies_over_content("secrets-refused"));
     owner.presses("secrets-refused-dismiss");
-    assert!(!said(&owner, "Kevin was not taken off: "));
+    assert!(!said(&owner, "Couldn't remove Kevin's access: "));
 }
 
 #[test]
@@ -317,8 +319,8 @@ fn readers_that_do_not_read_say_so_and_never_only_you() {
     });
     owner.presses("secret-github");
     owner.sees(&[
-        &words::unread(say!(who_can_open_it_did), "no answer"),
-        &words::unread(say!(how_its_value_stands_did), "no answer"),
+        &words::unread(say!(could_not_load_who_has_access), "no answer"),
+        &words::unread(say!(could_not_load_value), "no answer"),
     ]);
     owner.sees_none_of(&[say!(only_you)]);
     let net = owner.net.clone();
@@ -350,11 +352,11 @@ fn whoever_is_let_in_before_there_is_a_value_is_told_whom_it_comes_from() {
     owner.lets_in("kevin", kevin);
     let route = format!("secret/{}/github", owner.who);
     let mut reader = Screen::open(&owner.net, kevin, &route);
-    reader.sees(&["No value yet. It comes here once dev puts one in."]);
+    reader.sees(&["No value yet. dev hasn't added one."]);
     owner.puts(TOKEN);
     reader.runs();
     let told = reader.heard("secret-here-told-github");
-    let opens = (Role::Status, say!(its_value_opens_here).to_owned());
+    let opens = (Role::Status, say!(value_is_ready).to_owned());
     assert_eq!(told, Some(opens));
     reader.presses("here-show");
     assert_eq!(reader.value(), TOKEN);
@@ -379,7 +381,7 @@ fn what_others_share_that_does_not_read_says_so_and_never_that_there_is_nothing(
         Query::Shared { .. } => Err(Error::new("unavailable", "no answer")),
         query => answered(query, net),
     };
-    let said = words::unread(say!(what_others_share_with_you), "no answer");
+    let said = words::unread(say!(could_not_load_shared), "no answer");
     let mut screen = Screen::at_the_list();
     screen.hears(refused);
     screen.opens("");

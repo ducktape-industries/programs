@@ -1,35 +1,43 @@
 {
+  "a_device_or_words_were_removed": [
+    "A device or recovery words that could open it were removed.",
+    "이 값을 볼 수 있던 기기나 복구 단어가 제거되었습니다."
+  ],
   "account_number": [
     "account {number}",
     "계정 {number}"
+  ],
+  "add_value": [
+    "Add value",
+    "값 추가"
   ],
   "agent": [
     "Agent",
     "에이전트"
   ],
   "agent_and_who_else": [
-    "Agent. Whoever controls its computer or manages it can open this too",
-    "에이전트입니다. 그 컴퓨터를 다루는 사람과 에이전트를 관리하는 사람도 열 수 있습니다"
+    "Agent. Whoever runs its computer or manages it can see this too",
+    "에이전트입니다. 그 컴퓨터를 쓰는 사람과 에이전트를 관리하는 사람도 볼 수 있습니다"
   ],
-  "another_network_has_no_device": [
-    "Another network, has no device here",
-    "다른 네트워크, 여기 기기 없음"
+  "ask_owner_to_share": [
+    "Ask {owner} to share it with you.",
+    "{owner}에게 공유해 달라고 하세요."
   ],
-  "ask_to_let_who_in": [
-    "Let {who} open it?",
-    "{who, particle, 이/가} 열게 할까요?"
+  "ask_to_remove_whos_access": [
+    "Remove {who}'s access?",
+    "{who, particle, 과/와}의 공유를 해제할까요?"
   ],
-  "ask_to_take_who_off": [
-    "Take {who} off?",
-    "{who, particle, 을/를} 뺄까요?"
+  "ask_to_share_with_who": [
+    "Share with {who}?",
+    "{who, particle, 과/와} 공유할까요?"
   ],
   "cancel": [
     "Cancel",
     "취소"
   ],
-  "change_it_where_used": [
-    "Change this value where it is used",
-    "이 값을 쓰는 곳에서 값을 바꾸세요"
+  "consider_rotating": [
+    "Consider rotating this key. {reason}",
+    "이 키를 새것으로 바꾸는 것이 좋습니다. {reason}"
   ],
   "copied": [
     "Copied",
@@ -39,13 +47,49 @@
     "Copy",
     "복사"
   ],
-  "earlier_version_kept_it": [
-    "An earlier version kept it in a file on a computer of this network, so whoever controlled that computer may have it.",
-    "전 버전은 이 값을 네트워크의 한 컴퓨터에 파일로 두었습니다. 그 컴퓨터를 다룬 사람이 값을 가지고 있을 수 있습니다."
+  "could_not_load_more": [
+    "Couldn't load more secrets",
+    "비밀 정보를 더 불러오지 못했습니다"
   ],
-  "from_another_network_it_has": [
-    "From another network. It has no device here to open it on",
-    "다른 네트워크에서 왔습니다. 여기에는 열어 볼 기기가 없습니다"
+  "could_not_load_shared": [
+    "Couldn't load what's shared with you",
+    "나와 공유된 비밀 정보를 불러오지 못했습니다"
+  ],
+  "could_not_load_this_secret": [
+    "Couldn't load this secret",
+    "이 비밀 정보를 불러오지 못했습니다"
+  ],
+  "could_not_load_value": [
+    "Couldn't load the value",
+    "값을 불러오지 못했습니다"
+  ],
+  "could_not_load_who_has_access": [
+    "Couldn't load who has access",
+    "볼 수 있는 사람을 불러오지 못했습니다"
+  ],
+  "could_not_load_your_secrets": [
+    "Couldn't load your secrets",
+    "내 비밀 정보를 불러오지 못했습니다"
+  ],
+  "could_not_remove_whos_access": [
+    "Couldn't remove {who}'s access: {why}",
+    "{who, particle, 과/와}의 공유를 해제하지 못했습니다: {why}"
+  ],
+  "could_not_share_with_who": [
+    "Couldn't share with {who}: {why}",
+    "{who, particle, 과/와} 공유하지 못했습니다: {why}"
+  ],
+  "create": [
+    "Create",
+    "만들기"
+  ],
+  "description_optional": [
+    "Description (optional)",
+    "설명(선택)"
+  ],
+  "from_another_network": [
+    "From another network, can't open it here",
+    "다른 네트워크의 계정이라 여기서 열 수 없습니다"
   ],
   "from_owner": [
     "From {owner}",
@@ -55,65 +99,41 @@
     "From {owner}. {label}",
     "{owner}의 비밀 정보. {label}"
   ],
-  "gets_it_after_opening": [
-    "Gets it after opening Secrets once",
-    "‘비밀 정보’를 한 번 열면 받습니다"
+  "has_to_open_secrets_once": [
+    "Has to open Secrets once to see it",
+    "‘비밀 정보’를 한 번 열어야 볼 수 있습니다"
   ],
   "hide": [
     "Hide",
     "숨기기"
   ],
-  "how_its_value_stands_did": [
-    "How its value stands did not read",
-    "값의 상태를 읽을 수 없습니다"
+  "it_cant_open_secrets": [
+    "it can't open secrets",
+    "비밀 정보를 열 수 없는 계정입니다"
   ],
-  "it_has_no_key_of_its_own": [
-    "it has no key of its own, so it could open nothing",
-    "자기 열쇠가 없어 아무것도 열 수 없습니다"
+  "it_may_have_been_removed": [
+    "It may have been removed.",
+    "삭제되었을 수 있습니다."
   ],
-  "it_was_removed_or_never": [
-    "It was removed, or never made.",
-    "지워졌거나 만든 적이 없습니다."
+  "it_was_stored_unencrypted": [
+    "It was once stored unencrypted.",
+    "한때 암호화 없이 저장되었습니다."
   ],
-  "its_value_and_who_can": [
-    "Its value and who can open it show here.",
-    "값과 열 수 있는 사람이 여기에 보입니다."
+  "loading": [
+    "Loading",
+    "불러오는 중"
   ],
-  "its_value_opens_here": [
-    "Its value opens here",
-    "값을 여기서 열 수 있습니다"
-  ],
-  "key_left_whos_account": [
-    "A device or key that could open it has left {who}'s account.",
-    "이 값을 열 수 있던 기기나 열쇠가 {who}의 계정에서 빠졌습니다."
-  ],
-  "key_left_your_account": [
-    "A device or key that could open it has left your account.",
-    "이 값을 열 수 있던 기기나 열쇠가 내 계정에서 빠졌습니다."
-  ],
-  "let_it_in": [
-    "Let it in",
-    "열게 하기"
-  ],
-  "let_someone_open_it": [
-    "Let someone open it",
-    "다른 사람이 열게 하기"
-  ],
-  "make_one_then_put_its": [
-    "Make one, then put its value in. It opens on your devices, and on those of the people you choose.",
-    "비밀 정보를 만들고 값을 넣으세요. 내 기기와 내가 고른 사람의 기기에서 열립니다."
-  ],
-  "make_secret": [
-    "Make secret",
-    "비밀 정보 만들기"
+  "loading_more_secrets": [
+    "Loading more secrets",
+    "비밀 정보 더 불러오는 중"
   ],
   "more_secrets": [
     "More secrets",
     "비밀 정보 더 보기"
   ],
-  "more_secrets_did_not_read": [
-    "More secrets did not read",
-    "나머지 비밀 정보를 읽을 수 없습니다"
+  "moving_to_your_devices": [
+    "Moving to your devices. This happens by itself.",
+    "내 기기로 옮기는 중입니다. 저절로 끝납니다."
   ],
   "name_isnt_shared_with_you": [
     "{name} isn't shared with you",
@@ -127,6 +147,14 @@
     "New secret",
     "새 비밀 정보"
   ],
+  "no_other_device_ask_owner": [
+    "No other device? Sign in again with your recovery words, or ask {owner} to save the value again.",
+    "다른 기기가 없다면 복구 단어로 다시 로그인하거나 {owner}에게 값을 다시 저장해 달라고 하세요."
+  ],
+  "no_other_device_save_it": [
+    "No other device? Sign in again with your recovery words, or save the value again.",
+    "다른 기기가 없다면 복구 단어로 다시 로그인하거나 값을 다시 저장하세요."
+  ],
   "no_secrets_yet": [
     "No secrets yet",
     "아직 비밀 정보 없음"
@@ -135,69 +163,65 @@
     "No value yet",
     "아직 값 없음"
   ],
-  "no_value_yet_it_comes": [
-    "No value yet. It comes here once {owner} puts one in.",
-    "아직 값이 없습니다. {owner, particle, 이/가} 넣으면 여기로 옵니다."
-  ],
-  "none_left_ask_owner": [
-    "If you have none left, sign in here again with your recovery words, or ask {owner} to put the value in again.",
-    "남은 기기가 없다면 복구 단어로 여기서 다시 로그인하거나 {owner}에게 값을 다시 넣어 달라고 하세요."
-  ],
-  "none_left_put_it_in": [
-    "If you have none left, sign in here again with your recovery words, or put the value in again.",
-    "남은 기기가 없다면 복구 단어로 여기서 다시 로그인하거나 값을 다시 넣으세요."
-  ],
-  "on_its_way_here": [
-    "On its way from the computer that kept it before. It comes here by itself.",
-    "전에 보관하던 컴퓨터에서 옮겨 오는 중입니다. 저절로 여기로 옵니다."
+  "not_saved_open_elsewhere_first": [
+    "Not saved. Open Secrets on another of your devices first, then try again here.",
+    "저장하지 못했습니다. 먼저 내 다른 기기에서 ‘비밀 정보’를 연 다음 여기서 다시 저장하세요."
   ],
   "only_you": [
     "Only you",
     "나만"
   ],
   "open_secrets_on_another": [
-    "Open Secrets on another device of yours, and it opens here by itself.",
-    "다른 내 기기에서 ‘비밀 정보’를 열면 여기서도 저절로 열립니다."
+    "Open Secrets on another of your devices, and it will show up here.",
+    "내 다른 기기에서 ‘비밀 정보’를 열면 여기에도 표시됩니다."
   ],
-  "owner_can_let_you_open": [
-    "{owner} can let you open it.",
-    "{owner, particle, 이/가} 열게 해 줄 수 있습니다."
+  "owner_has_not_added_one": [
+    "No value yet. {owner} hasn't added one.",
+    "{owner, particle, 이/가} 아직 값을 추가하지 않았습니다."
   ],
-  "paste_value": [
-    "Paste the value",
+  "paste_a_value": [
+    "Paste a value",
     "값 붙여넣기"
   ],
-  "pick_secret": [
-    "Pick a secret",
-    "비밀 정보 고르기"
+  "remove_access": [
+    "Remove access",
+    "공유 해제"
   ],
-  "put_a_value": [
-    "Put a value",
-    "값 넣기"
+  "remove_whos_access": [
+    "Remove {who}'s access",
+    "{who, particle, 과/와} 공유 해제"
   ],
-  "put_new_value": [
-    "Put a new value",
-    "새 값 넣기"
+  "replace": [
+    "Replace",
+    "바꾸기"
   ],
-  "put_value": [
-    "Put value",
-    "값 넣기"
-  ],
-  "reading": [
-    "Reading",
-    "불러오는 중"
-  ],
-  "reading_more_secrets": [
-    "Reading more secrets",
-    "비밀 정보 더 불러오는 중"
+  "save": [
+    "Save",
+    "저장"
   ],
   "search_people_and_agents": [
     "Search people and agents",
     "사람과 에이전트 찾기"
   ],
+  "secret_not_found": [
+    "Secret not found",
+    "비밀 정보를 찾을 수 없습니다"
+  ],
   "secrets": [
     "Secrets",
     "비밀 정보"
+  ],
+  "see_its_value_and_who": [
+    "See its value and who has access.",
+    "값과 볼 수 있는 사람이 여기에 표시됩니다."
+  ],
+  "select_a_secret": [
+    "Select a secret",
+    "비밀 정보를 선택하세요"
+  ],
+  "share": [
+    "Share",
+    "공유"
   ],
   "shared_with_you": [
     "Shared with you",
@@ -209,95 +233,67 @@
   ],
   "so_can_manager": [
     "So can {manager}, who manages {who}.",
-    "{who, particle, 을/를} 관리하는 {manager}도 열 수 있습니다."
+    "{who, particle, 을/를} 관리하는 {manager}도 볼 수 있습니다."
   ],
-  "take_off": [
-    "Take off",
-    "빼기"
+  "store_a_password_or_key": [
+    "Store a password or key. Only you and the people you share it with can see it.",
+    "비밀번호나 키를 저장하세요. 나와 내가 공유한 사람만 볼 수 있습니다."
   ],
-  "take_who_off": [
-    "Take {who} off",
-    "{who} 빼기"
-  ],
-  "then_put_new_one": [
-    "Then put the new one here.",
-    "그다음 새 값을 여기에 넣으세요."
-  ],
-  "they_find_it_on_this": [
-    "They find it on this page, under Shared with you, and open it on their own device.",
-    "그 사람은 이 화면의 ‘나와 공유됨’에서 찾아 자기 기기에서 엽니다."
-  ],
-  "this_app_cant_open_secrets": [
-    "This app can't open secrets. Update it, and they open here.",
-    "이 앱은 비밀 정보를 열 수 없습니다. 앱을 업데이트하면 여기서 열립니다."
+  "they_find_it_in_secrets": [
+    "They'll find it in Secrets, under Shared with you.",
+    "상대는 ‘비밀 정보’의 ‘나와 공유됨’에서 볼 수 있습니다."
   ],
   "this_device_cant_open_it": [
     "This device can't open it yet",
     "이 기기에서는 아직 열 수 없습니다"
   ],
-  "this_secret_did_not_read": [
-    "This secret did not read",
-    "이 비밀 정보를 읽을 수 없습니다"
+  "update_the_app": [
+    "Update the app to open secrets.",
+    "비밀 정보를 열려면 앱을 업데이트하세요."
   ],
-  "value_is_not_text": [
-    "The value is not text, so it can't be shown here",
-    "값이 글자가 아니라서 여기에 보일 수 없습니다"
-  ],
-  "value_is_shown": [
-    "The value is shown",
-    "값이 보입니다"
-  ],
-  "value_not_shown": [
-    "The value, not shown",
+  "value_hidden": [
+    "Value hidden",
     "값이 가려져 있습니다"
   ],
+  "value_is_not_text": [
+    "This value isn't text, so it can't be shown here",
+    "값이 글자가 아니라서 여기에 표시할 수 없습니다"
+  ],
+  "value_is_ready": [
+    "The value is ready to show",
+    "값을 볼 수 있습니다"
+  ],
+  "value_shown": [
+    "Value shown",
+    "값이 표시되었습니다"
+  ],
   "waiting_for_owners_device": [
-    "Waiting for a device of {owner}'s to seal it to you. It comes here by itself.",
-    "{owner}의 기기가 나에게 값을 암호화해 보내기를 기다리는 중입니다. 저절로 여기로 옵니다."
+    "Waiting for {owner}'s device to share it. This happens by itself.",
+    "{owner}의 기기가 공유하기를 기다리는 중입니다. 저절로 끝납니다."
   ],
   "what_it_is": [
-    "Passwords and keys that open on your devices and on those of the people you choose, and on no computer of the network.",
-    "비밀번호와 API 키를 보관합니다. 내 기기와 내가 고른 사람의 기기에서만 열리고, 네트워크의 컴퓨터에서는 열리지 않습니다."
+    "Passwords and API keys, encrypted so that only you and the people you share them with can see them.",
+    "비밀번호와 API 키를 암호화해 보관합니다. 나와 내가 공유한 사람만 볼 수 있습니다."
   ],
-  "what_it_is_in_few": [
-    "What it is, in a few words",
-    "무엇인지 짧게"
-  ],
-  "what_others_share_with_you": [
-    "What others share with you did not read",
-    "다른 사람이 공유한 것을 읽을 수 없습니다"
-  ],
-  "who_can_open_it": [
-    "Who can open it",
-    "열 수 있는 사람"
-  ],
-  "who_can_open_it_did": [
-    "Who can open it did not read",
-    "누가 열 수 있는지 읽을 수 없습니다"
-  ],
-  "who_cant_open_it": [
-    "From now on {who} can't open it. If {who} opened it before, {who} may still have the value. To end that, change it where it is used, then put the new value here.",
-    "이제부터 {who, particle, 은/는} 열 수 없습니다. {who, particle, 이/가} 전에 열었다면 값을 아직 가지고 있을 수 있습니다. 그것까지 막으려면 값을 쓰는 곳에서 값을 바꾼 뒤 새 값을 여기에 넣으세요."
+  "who_has_access": [
+    "Who has access",
+    "볼 수 있는 사람"
   ],
   "who_is_agent": [
-    "{who} is an agent. Whoever controls the computer its key is on can open this too.",
-    "{who, particle, 은/는} 에이전트입니다. 그 열쇠가 있는 컴퓨터를 다루는 사람도 이것을 열 수 있습니다."
+    "{who} is an agent. Whoever runs its computer can see this too.",
+    "{who, particle, 은/는} 에이전트입니다. 그 컴퓨터를 쓰는 사람도 이 값을 볼 수 있습니다."
   ],
   "who_is_agent_on": [
-    "{who} is an agent, and its key is on {computers}. Whoever controls that computer can open this too.",
-    "{who, particle, 은/는} 에이전트이고, 그 열쇠는 {computers}에 있습니다. 그 컴퓨터를 다루는 사람도 이것을 열 수 있습니다."
+    "{who} is an agent on {computers}. Whoever runs that computer can see this too.",
+    "{who, particle, 은/는} {computers}에서 일하는 에이전트입니다. 그 컴퓨터를 쓰는 사람도 이 값을 볼 수 있습니다."
   ],
-  "who_was_not_added_why": [
-    "{who} was not added: {why}",
-    "{who, particle, 을/를} 넣지 못했습니다: {why}"
+  "who_loses_access": [
+    "{who} loses access now, but may have already seen it. To be safe, get a new key and replace this one.",
+    "{who, particle, 은/는} 더 이상 볼 수 없게 되지만 이미 봤을 수 있습니다. 안전하게 하려면 새 키를 발급받아 이 값을 바꾸세요."
   ],
-  "who_was_not_taken_off": [
-    "{who} was not taken off: {why}",
-    "{who, particle, 을/를} 빼지 못했습니다: {why}"
-  ],
-  "who_was_taken_off": [
-    "{who} was taken off, and may still have it.",
-    "{who, particle, 은/는} 뺐지만 아직 값을 가지고 있을 수 있습니다."
+  "who_no_longer_has_access": [
+    "{who} no longer has access.",
+    "{who, particle, 과/와}의 공유를 해제했습니다."
   ],
   "working": [
     "Working",
@@ -307,25 +303,13 @@
     "You already have a secret named {name}.",
     "이름이 {name}인 비밀 정보가 이미 있습니다."
   ],
-  "you_could_not_open_it": [
-    "This device has no key in Secrets yet, so nothing was put in. Open Secrets on another device of yours first, then put it in again.",
-    "이 기기에 아직 ‘비밀 정보’의 열쇠가 없어 넣지 않았습니다. 먼저 내 다른 기기에서 ‘비밀 정보’를 연 다음 다시 넣으세요."
-  ],
-  "you_have_no_copy": [
-    "Your devices have no copy of this value. Put it in again.",
-    "내 기기에 이 값의 사본이 없습니다. 값을 다시 넣으세요."
-  ],
-  "you_have_no_secret_of": [
-    "You have no secret of this name",
-    "이 이름의 비밀 정보가 없습니다"
+  "your_devices_dont_have_it": [
+    "Your devices don't have this value. Save it again.",
+    "내 기기에 이 값이 없습니다. 다시 저장하세요."
   ],
   "your_secrets": [
     "Your secrets",
     "내 비밀 정보"
-  ],
-  "your_secrets_did_not_read": [
-    "Your secrets did not read",
-    "내 비밀 정보를 읽을 수 없습니다"
   ],
   "your_secrets_in_text": [
     "your secrets",

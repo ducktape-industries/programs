@@ -1,6 +1,8 @@
 //! Secrets over the fake node, the real programs and a member the app holds for each device: a value
 //! put in opens on this device and lies nowhere readable, and what is typed, read or being sent for
 //! one secret or one account never reaches another.
+use std::cell::OnceCell;
+
 use keyscheme::KeyScheme;
 use rig::{KeptMember, Network};
 use secrets::{Access, Op, PROGRAM, Query, Reply, SecretKind};
@@ -329,11 +331,11 @@ fn a_link_opens_its_secret_and_what_an_earlier_version_linked_opens_nothing() {
 #[test]
 fn a_value_put_in_is_hidden_until_shown_and_lies_nowhere_readable() {
     let mut screen = Screen::at("github");
-    screen.sees(&[say!(no_value_yet), say!(put_a_value), say!(only_you)]);
+    screen.sees(&[say!(no_value_yet), say!(add_value), say!(only_you)]);
     screen.puts(TOKEN);
     screen.sees_none_of(&[say!(no_value_yet), TOKEN]);
     screen.sees(&[words::PUT_NEW.said()]);
-    assert_eq!(screen.value(), say!(value_not_shown));
+    assert_eq!(screen.value(), say!(value_hidden));
 
     let host = screen.net.host(PROGRAM);
     let copies: Vec<Vec<u8>> = (host.borrow().blobs.values())
@@ -350,11 +352,11 @@ fn a_value_put_in_is_hidden_until_shown_and_lies_nowhere_readable() {
     assert_eq!(screen.cx.answers(), [(1, say!(copied))]);
     assert_eq!(screen.focused(), "here-copy");
     screen.by_key("here-show");
-    let told = (Role::Status, say!(value_is_shown).to_owned());
+    let told = (Role::Status, say!(value_shown).to_owned());
     assert_eq!(screen.heard("secret-did-told-github"), Some(told));
     assert_eq!(screen.value(), TOKEN);
     screen.by_key("here-show");
-    assert_eq!(screen.value(), say!(value_not_shown));
+    assert_eq!(screen.value(), say!(value_hidden));
 }
 
 #[test]
@@ -364,7 +366,7 @@ fn a_value_shown_is_gone_once_another_is_put() {
     screen.presses("here-show");
     assert_eq!(screen.value(), TOKEN);
     screen.puts("ghp_new");
-    assert_eq!(screen.value(), say!(value_not_shown));
+    assert_eq!(screen.value(), say!(value_hidden));
     screen.presses("here-show");
     assert_eq!(screen.value(), "ghp_new");
 }
@@ -382,7 +384,7 @@ fn a_new_device_opens_an_older_value_once_a_device_from_before_comes_by() {
     phone.sees(&[
         say!(this_device_cant_open_it),
         say!(open_secrets_on_another),
-        say!(none_left_put_it_in),
+        say!(no_other_device_save_it),
     ]);
     phone.sees_none_of(&[TOKEN]);
 
@@ -390,7 +392,7 @@ fn a_new_device_opens_an_older_value_once_a_device_from_before_comes_by() {
     phone.runs();
     phone.presses("here-show");
     assert_eq!(phone.value(), TOKEN);
-    phone.sees_none_of(&[say!(change_it_where_used)]);
+    assert!(!phone.draws("secret-to-rotate"));
 }
 
 #[test]
@@ -476,7 +478,7 @@ fn a_device_that_starts_the_group_anew_as_the_other_lets_it_in_leaves_both_their
 }
 
 #[test]
-fn a_value_is_to_be_changed_once_a_device_that_could_open_it_left_the_account() {
+fn a_value_is_worth_rotating_once_a_device_that_could_open_it_left_the_account() {
     let mut laptop = Screen::at("github");
     let net = laptop.net.clone();
     let key = net.another_key(net.me());
@@ -484,7 +486,7 @@ fn a_value_is_to_be_changed_once_a_device_that_could_open_it_left_the_account() 
     let phone = Screen::open(&net, net.me(), "");
     laptop.runs();
     laptop.puts(TOKEN);
-    laptop.sees_none_of(&[say!(change_it_where_used)]);
+    assert!(!laptop.draws("secret-to-rotate"));
     let remove = identity::Op::RemoveKey {
         account: laptop.who,
         key: phone.key,
@@ -494,16 +496,14 @@ fn a_value_is_to_be_changed_once_a_device_that_could_open_it_left_the_account() 
     laptop.cx.host().stand::<secrets::Secrets>().moved();
     laptop.runs();
     laptop.sees(&[
-        say!(change_it_where_used),
-        say!(key_left_your_account),
-        say!(then_put_new_one),
+        "Consider rotating this key. A device or recovery words that could open it were removed.",
     ]);
     laptop.puts("ghp_new");
-    laptop.sees_none_of(&[say!(change_it_where_used)]);
+    assert!(!laptop.draws("secret-to-rotate"));
 }
 
 #[test]
-fn a_value_an_earlier_version_kept_says_it_is_on_its_way_and_then_that_it_is_to_be_changed() {
+fn a_value_an_earlier_version_kept_is_moved_and_then_worth_rotating_until_it_is() {
     let mut screen = Screen::at("github");
     screen.hears(|query, net| {
         let mut reply = answered(query, net)?;
@@ -512,21 +512,27 @@ fn a_value_an_earlier_version_kept_says_it_is_on_its_way_and_then_that_it_is_to_
         }
         Ok(reply)
     });
-    screen.sees(&[say!(on_its_way_here)]);
+    screen.sees(&[say!(moving_to_your_devices)]);
     screen.sees_none_of(&[say!(no_value_yet)]);
     screen.puts(TOKEN);
-    screen.hears(|query, net| {
+    let kept = OnceCell::new();
+    screen.hears(move |query, net| {
         let mut reply = answered(query, net)?;
         if let Reply::Standing(Some(standing)) = &mut reply {
-            standing.value.as_mut().unwrap().was_in_vault = true;
+            let value = standing.value.as_mut().unwrap();
+            value.was_in_vault = value.number == *kept.get_or_init(|| value.number);
         }
         Ok(reply)
     });
-    screen.sees(&[
-        say!(change_it_where_used),
-        say!(earlier_version_kept_it),
-        say!(then_put_new_one),
-    ]);
+    screen.sees(&["Consider rotating this key. It was once stored unencrypted."]);
+    screen.presses("secret-put-new");
+    assert!(
+        screen.draws("secret-to-rotate"),
+        "until the new one is saved"
+    );
+    screen.presses("secret-put-cancel");
+    screen.puts("ghp_new");
+    assert!(!screen.draws("secret-to-rotate"));
 }
 
 #[test]
@@ -647,7 +653,7 @@ fn the_last_accounts_secrets_are_gone_before_the_next_ones_are_read() {
     screen.cx.host().never::<Asked<secrets::Secrets>>();
     screen.becomes(kevin);
     screen.sees_none_of(&["github"]);
-    assert!(screen.cx.is_reading(say!(reading)));
+    assert!(screen.cx.is_reading(say!(loading)));
 }
 
 #[test]
@@ -734,7 +740,7 @@ fn a_list_that_is_refused_and_a_secret_that_is_gone_say_so() {
     screen.hears(refused);
     let route = format!("secret/{}/never-made", screen.who);
     screen.opens(&route);
-    let said = words::unread(say!(your_secrets_did_not_read), "not yours to read");
+    let said = words::unread(say!(could_not_load_your_secrets), "not yours to read");
     screen.sees(&[&said]);
     let net = screen.net.clone();
     let answers = move |query| answered(query, &net);
@@ -742,7 +748,7 @@ fn a_list_that_is_refused_and_a_secret_that_is_gone_say_so() {
     host.handle::<Asked<secrets::Secrets>>(answers);
     screen.presses("secrets-retry");
     assert!(screen.draws("secret-github"), "{:?}", screen.cx.texts());
-    screen.sees(&[say!(you_have_no_secret_of)]);
+    screen.sees(&[say!(secret_not_found)]);
 }
 
 #[test]
@@ -754,7 +760,7 @@ fn secrets_past_the_first_page_are_read_when_asked_for() {
     let mut screen = Screen::open(&net, net.me(), "");
     assert!(screen.draws("secret-s00"));
     assert!(!screen.draws("secret-s50"));
-    screen.sees(&[say!(pick_secret)]);
+    screen.sees(&[say!(select_a_secret)]);
     screen.presses("secrets-more");
     assert!(screen.draws("secret-s00"));
     assert!(screen.draws("secret-s50"));
@@ -764,16 +770,16 @@ fn secrets_past_the_first_page_are_read_when_asked_for() {
 #[test]
 fn with_none_open_the_pane_says_there_are_none_only_of_an_empty_list() {
     let screen = Screen::at_the_list();
-    screen.sees(&["aws", say!(pick_secret)]);
+    screen.sees(&["aws", say!(select_a_secret)]);
     screen.sees_none_of(&[say!(no_secrets_yet)]);
 
     let net = network();
     let mut screen = Screen::open(&net, net.me(), "");
     screen.sees(&[say!(no_secrets_yet)]);
-    screen.sees_none_of(&[say!(pick_secret)]);
+    screen.sees_none_of(&[say!(select_a_secret)]);
     let hints = |screen: &Screen| {
         let texts = screen.cx.texts();
-        let hint = |text: &&String| *text == say!(make_one_then_put_its);
+        let hint = |text: &&String| *text == say!(store_a_password_or_key);
         texts.iter().filter(hint).count()
     };
     assert_eq!(hints(&screen), 1, "said once beside the list");
@@ -788,7 +794,7 @@ fn each_field_of_a_new_secret_says_what_goes_in_it() {
     screen.presses("secret-new");
     let cx = &mut screen.cx;
     cx.simulate_input(say!(name_like_github), "npm");
-    cx.simulate_input(say!(what_it_is_in_few), "publishes the package");
+    cx.simulate_input(say!(description_optional), "publishes the package");
     assert_eq!(cx.field_text("secret-new-name").as_deref(), Some("npm"));
     let label = cx.field_text("secret-new-label");
     assert_eq!(label.as_deref(), Some("publishes the package"));
@@ -881,12 +887,12 @@ fn a_secret_is_drawn_once_with_how_its_value_stands() {
     });
     screen.presses("secret-github");
     let texts = screen.cx.texts();
-    assert!(screen.cx.is_reading(say!(reading)), "{texts:?}");
+    assert!(screen.cx.is_reading(say!(loading)), "{texts:?}");
     assert!(!screen.draws("secret-put-new"), "{texts:?}");
     screen.hears(answered);
     screen.cx.host().answer_held::<Asked<secrets::Secrets>>();
     screen.runs();
-    screen.sees(&[say!(no_value_yet), say!(put_a_value)]);
+    screen.sees(&[say!(no_value_yet), say!(add_value)]);
 }
 
 #[test]
@@ -922,7 +928,7 @@ fn whoever_only_reads_is_told_so_and_led_to_no_account() {
     let mut screen = Screen::at_the_list();
     screen.cx.open::<Secrets>();
     screen.told(None);
-    assert!(screen.cx.is_reading(say!(reading)));
+    assert!(screen.cx.is_reading(say!(loading)));
     let key = screen.cx.host().stream::<WatchKey>();
     key.send(KeyState::Absent);
     screen.runs();

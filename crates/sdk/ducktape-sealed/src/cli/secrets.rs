@@ -276,21 +276,23 @@ fn tell_who_waits(waiting: &[AccountNumber]) {
     );
 }
 
-/// Why a value should be changed where it is used, each reason a line of its own.
-fn why_change(why: &ToChange) -> Vec<String> {
+/// Why a value is worth rotating, each reason a line of its own.
+fn why_rotate(why: &ToChange) -> Vec<String> {
     let mut reasons = Vec::new();
     if why.was_in_vault {
-        reasons.push("an older Secrets kept it readable on a computer of the network".to_owned());
+        reasons.push("it was once stored unencrypted".to_owned());
     }
     if !why.key_left.is_empty() {
         let of = accounts(&why.key_left);
         reasons.push(format!(
-            "a device or recovery words that could open it have left {of}"
+            "a device or recovery words that could open it were removed from {of}"
         ));
     }
     if !why.taken_off.is_empty() {
         let them = accounts(&why.taken_off);
-        reasons.push(format!("{them} may have seen it before being taken off"));
+        reasons.push(format!(
+            "it is no longer shared with {them}, who may have seen it"
+        ));
     }
     reasons
 }
@@ -312,7 +314,7 @@ fn one_line(stands: &Stands) -> String {
     };
     match stands.to_change().is_nothing() {
         true => who,
-        false => format!("{who}; change it where it is used, then put the new one"),
+        false => format!("{who}; consider rotating it"),
     }
 }
 
@@ -343,7 +345,7 @@ fn state(state: CopyState) -> &'static str {
         }
         CopyState::NoKey => "may read it, and has not opened Secrets yet, so it has no copy",
         CopyState::NoCopy => "may read it, and waits for a device of its maker's to seal it a copy",
-        CopyState::TakenOff => "was taken off, and may have seen it",
+        CopyState::TakenOff => "no longer has access, and may have seen it",
         CopyState::NoValue => "may read it",
     }
 }
@@ -370,9 +372,9 @@ pub fn detailed(secret: &Shown, me: AccountNumber) -> String {
         let state = state(reader.state);
         said.push_str(&format!("    {name} ({}): {state}\n", reader.account));
     }
-    let reasons = why_change(&stands.to_change());
+    let reasons = why_rotate(&stands.to_change());
     if !reasons.is_empty() {
-        said.push_str("    change it where it is used, then put the new one:\n");
+        said.push_str("    consider rotating it:\n");
         let reasons = reasons.iter().map(|why| format!("        {why}\n"));
         said.extend(reasons);
     }
@@ -441,8 +443,8 @@ impl Verb {
             Verb::Unshare { name, accounts } => {
                 person.unshares_secret(&name, accounts).await?;
                 eprintln!(
-                    "ducktape-sealed: whoever has seen it may still know it: change it where it is \
-                     used, then `ducktape-sealed secret put {}`",
+                    "ducktape-sealed: whoever has seen it may still know it: to be safe, get a new one \
+                     from the service it belongs to, then `ducktape-sealed secret put {}`",
                     typed(&name)
                 );
             }

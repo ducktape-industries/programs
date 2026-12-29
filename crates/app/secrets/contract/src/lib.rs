@@ -172,8 +172,8 @@ pub struct ReaderStanding {
     pub key_left: bool,
 }
 
-/// How a secret's value stands. The value should be changed where it is used if a vault had it, or
-/// if any reader was taken off or has `key_left`, on whichever page of readers they come.
+/// How a secret's value stands. The value is worth replacing by a new one if a vault had it, or if
+/// any reader was taken off or has `key_left`, on whichever page of readers they come.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Standing {
     pub value: Option<CurrentValue>,
@@ -325,14 +325,14 @@ pub enum Op {
     SetAccess { name: String, access: Access } = 1,
     #[tool_op(ends = at_once, description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
-    #[tool_op(ends = at_once, description = "Remove one of your secrets for good: who was let read it, and every copy of its value. The name is free again once the last of them is gone, some blocks later. What somebody opened before they still have, so change it where it is used.", example = crate::examples::remove)]
+    #[tool_op(ends = at_once, description = "Remove one of your secrets for good: who was let read it, and every copy of its value. The name is free again once the last of them is gone, some blocks later. What somebody opened before they still have, so end it at the service it belongs to.", example = crate::examples::remove)]
     Remove { name: String } = 3,
     #[tool_op(ends = at_once, description = "Let accounts read one of your secrets, from now on and with no further yes of yours, until you Withdraw. Each is told once and finds it in Shared. A device of yours then seals each a copy of the value: at once where the Secrets screen or `ducktape-sealed secret share` sent this, and after this op alone the next time Secrets is open on one. An account that keeps no key yet (Keys answers null) gets it once it opened Secrets, and you are told as it does. You are passed over, since you read it anyway, and so is one let in already; a number no account has is refused.", example = crate::examples::offer)]
     Offer {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 4,
-    #[tool_op(ends = at_once, description = "Stop accounts you offered one of your secrets to from reading it: their copies go from the network at once. A value they have seen stays seen, and Standing names them as taken_off for as long as that value stands: change it where it is used and put the new one.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Stop accounts you offered one of your secrets to from reading it: their copies go from the network at once. A value they have seen stays seen, and Standing names them as taken_off for as long as that value stands: get a new one from the service it belongs to and put it.", example = crate::examples::withdraw)]
     Withdraw {
         name: String,
         accounts: Vec<AccountNumber>,
@@ -597,7 +597,7 @@ pub enum Query {
         reader: AccountNumber,
     } = 26,
     #[ask(Reply::Standing(Option<Standing>))]
-    #[tool_query(description = "Whether a secret has its value and who can open it, which to ask before saying that it is kept: value is null while none was put in, owner and readers say how each account stands to it, those taken off since it was put after the rest, and plain_on is a node that still keeps a file of it from an older version. It says too whether the value should be changed where it is used, which the guide's ## When a value should be changed explains. Each page speaks for the readers on it alone. Null for a secret that is not there.", example = crate::examples::standing)]
+    #[tool_query(description = "Whether a secret has its value and who can open it, which to ask before saying that it is kept: value is null while none was put in, owner and readers say how each account stands to it, those taken off since it was put after the rest, and plain_on is a node that still keeps a file of it from an older version. It says too whether the value should be replaced by a new one, which the guide's ## When a value should be changed explains. Each page speaks for the readers on it alone. Null for a secret that is not there.", example = crate::examples::standing)]
     Standing {
         owner: AccountNumber,
         name: String,

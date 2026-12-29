@@ -18,7 +18,7 @@ pub struct Stands {
     pub readers: Vec<ReaderStanding>,
 }
 
-/// Why a value should be changed where it is used: somebody who may not read it now may have it.
+/// Why a value is worth replacing by a new one: somebody who may not read it now may have it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ToChange {
     /// A vault kept it readable on a computer.
