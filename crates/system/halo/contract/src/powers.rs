@@ -121,7 +121,10 @@ pub fn allows(op: &Op) -> Option<String> {
             };
             let targets = match add.targets.is_empty() {
                 true => String::new(),
-                false => format!("; it writes to {} beside itself", add.targets.join(", ")),
+                false => format!(
+                    "; it also writes to {}, signed as that node",
+                    add.targets.join(", ")
+                ),
             };
             Some(format!("Let {program} run on nodes{there}{targets}"))
         }

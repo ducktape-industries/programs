@@ -9,6 +9,7 @@ use crate::accounts::AccountList;
 use crate::block::OpenBlock;
 use crate::chain::{self, TxRow};
 use crate::program::OpenProgram;
+use crate::sent::OpenSent;
 use crate::state::Route;
 use crate::tx::OpenTx;
 use crate::txs::{Sight, TxList};
@@ -25,9 +26,21 @@ impl Explorer {
         page.filter(|page| page.get().is_at(height))
     }
 
-    pub(crate) fn tx_page(&self, place: TxPlace) -> Option<&Entity<OpenTx>> {
+    pub(crate) fn sent_page(&self, account: u64, program: &str) -> Option<&Entity<OpenSent>> {
+        let page = self.open_sent.as_ref();
+        page.filter(|page| page.get().is_of(account, program))
+    }
+
+    pub(crate) fn sent_on_show(&self) -> Option<&Entity<OpenSent>> {
+        match self.pages.top() {
+            Route::Sent { account, program } => self.sent_page(*account, program),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn tx_page(&self, place: TxPlace, by: Option<u64>) -> Option<&Entity<OpenTx>> {
         let page = self.open_tx.as_ref();
-        page.filter(|page| page.get().is_at(place))
+        page.filter(|page| page.get().is_at(place, by))
     }
 
     pub(crate) fn program_page(&self, name: &str) -> Option<&Entity<OpenProgram>> {
@@ -57,6 +70,9 @@ impl Explorer {
         if let Some(page) = &self.open_account {
             page.update(cx, |page, _| page.rest());
         }
+        if let Some(page) = &self.open_sent {
+            page.update(cx, |page, _| page.rest());
+        }
         if let Some(page) = &self.open_tx {
             page.update(cx, |page, _| page.rest());
         }
@@ -84,11 +100,22 @@ impl Explorer {
                 }
                 self.tell_who_reads(cx);
             }
-            Route::Tx { height, position } => {
+            Route::Sent { account, program } => match self.sent_page(account, &program) {
+                Some(page) => page.update(cx, OpenSent::ask),
+                None => {
+                    let page = cx.new(|cx| OpenSent::open(account, program, cx));
+                    self.open_sent = Some(page);
+                }
+            },
+            Route::Tx {
+                height,
+                position,
+                by,
+            } => {
                 let place = TxPlace { height, position };
-                match self.tx_page(place) {
+                match self.tx_page(place, by) {
                     Some(page) => page.update(cx, OpenTx::ask),
-                    None => self.show_tx(place, self.acted_tx(place), cx),
+                    None => self.show_tx((place, by), self.acted_tx(place), cx),
                 }
             }
             Route::Block(height) => {
@@ -133,11 +160,16 @@ impl Explorer {
 
     pub(crate) fn hold_tx(&mut self, located: Located, cx: &mut Context<Self>) {
         let tx = chain::located(located);
-        self.show_tx(tx.place(), Some(tx), cx);
+        self.show_tx((tx.place(), None), Some(tx), cx);
     }
 
-    fn show_tx(&mut self, place: TxPlace, held: Option<TxRow>, cx: &mut Context<Self>) {
-        self.open_tx = Some(cx.new(|cx| OpenTx::open(place, held, cx)));
+    fn show_tx(
+        &mut self,
+        (place, by): (TxPlace, Option<u64>),
+        held: Option<TxRow>,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_tx = Some(cx.new(|cx| OpenTx::open(place, by, held, cx)));
         self.hear_tx(cx);
     }
 
@@ -180,8 +212,21 @@ impl Explorer {
                 self.want(sight, cx);
             }
             Route::Block(height) => self.settle_block(height, cx),
-            Route::Tx { height, position } => {
-                self.settle_signer(TxPlace { height, position }, cx);
+            Route::Tx {
+                height,
+                position,
+                by,
+            } => self.settle_signer((TxPlace { height, position }, by), cx),
+            Route::Transactions(Some(program)) => {
+                let list = TxList::To(program);
+                if self.shown_to_come(&list) {
+                    let first = 0..design::placeholder::PAGE;
+                    let sight = Sight {
+                        list: Some(list),
+                        rows: vec![first],
+                    };
+                    self.want(sight, cx);
+                }
             }
             Route::Account(number) => {
                 if let Some(page) = self.account_page(number) {
@@ -193,7 +238,11 @@ impl Explorer {
                     page.update(cx, |page, cx| page.runs(code, cx));
                 }
             }
-            Route::Blocks | Route::Transactions(_) | Route::Accounts | Route::Programs => {}
+            Route::Blocks
+            | Route::Transactions(None)
+            | Route::Accounts
+            | Route::Sent { .. }
+            | Route::Programs => {}
         }
     }
 
@@ -206,8 +255,8 @@ impl Explorer {
         cx.notify();
     }
 
-    fn settle_signer(&mut self, place: TxPlace, cx: &mut Context<Self>) {
-        let Some(page) = self.tx_page(place) else {
+    fn settle_signer(&mut self, (place, by): (TxPlace, Option<u64>), cx: &mut Context<Self>) {
+        let Some(page) = self.tx_page(place, by) else {
             return;
         };
         let signer = page.get().tx().map(|tx| tx.signer.clone());

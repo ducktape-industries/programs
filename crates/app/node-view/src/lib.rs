@@ -267,6 +267,14 @@ impl Nodes {
         !(is_answered(&self.nodes) & self.tip().is_answered())
     }
 
+    pub(crate) fn member(&self, key: &[u8]) -> Option<&Node> {
+        self.nodes.ready()?.iter().find(|node| node.key == key)
+    }
+
+    pub(crate) fn is_outside(&self, node: &Node) -> bool {
+        self.nodes.ready().is_some() & self.member(&node.key).is_none()
+    }
+
     pub(crate) fn pages(&self) -> Pages<Screen> {
         let mut pages = Pages::root(Screen::Nodes);
         let waits_for_this_node = self.led == Some(Led::ThisNode);

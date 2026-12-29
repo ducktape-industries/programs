@@ -503,6 +503,23 @@ fn a_notice_opens_its_vote_which_says_so_once_it_is_over() {
 }
 
 #[test]
+fn a_vote_on_a_page_of_its_own_says_what_it_does_once_and_whole() {
+    let motion = Motion::Door { open: true };
+    let cx = open(Net {
+        waiting: vec![waits(&motion, vec![node_key(1)])],
+        touch: true,
+        route: Some(format!("vote/{}", id(&motion))),
+        ..Net::default()
+    });
+    let texts = cx.texts();
+    let said = texts
+        .iter()
+        .filter(|text| *text == "New computers: Open to anyone");
+    assert_eq!(said.count(), 1, "{texts:?}");
+    reads(&cx, &["Vote"]);
+}
+
+#[test]
 fn a_notice_of_a_vote_long_over_says_so_with_no_other_open() {
     for touch in [false, true] {
         let cx = open(Net {

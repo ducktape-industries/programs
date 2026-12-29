@@ -164,7 +164,7 @@ fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
     }
     let chips = used
         .into_iter()
-        .map(|(program, count)| chip(program.to_owned(), count, cx, k));
+        .map(|(program, count)| chip(page.number, program.to_owned(), count, cx, k));
     Some(
         div()
             .child(section(
@@ -187,8 +187,11 @@ fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
     )
 }
 
-fn chip(program: String, count: u64, cx: Cx, k: &Look) -> Div {
-    let route = Route::Transactions(Some(program.clone()));
+fn chip(account: u64, program: String, count: u64, cx: Cx, k: &Look) -> Div {
+    let route = Route::Sent {
+        account,
+        program: program.clone(),
+    };
     let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
         view.go_in(route.clone(), window, cx)
     });
@@ -233,7 +236,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         recorded.map(|recorded| aside(recorded, k)),
         k,
     )
-    .children(newer(page, cx, &k.theme, &k.ladder));
+    .children(newer(page.acted.newer(), cx, &k.theme, &k.ladder));
     let landed = landed(&page.acted).and_then(|acted| match &page.rows {
         _ if acted.rows().is_empty() => Ok(false),
         Loadable::Ready(_) | Loadable::Reloading(_, _) => Ok(true),
@@ -258,8 +261,8 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
             ACTIVITY,
             page.newest()
                 .map(|frame| match page.tx_at(place_of(frame)) {
-                    Some(tx) => tx_line(view, tx, Who::Block, cx, k),
-                    None => frame_line(view, frame, cx, k),
+                    Some(tx) => tx_line(view, tx, Who::Sent(page.number), cx, k),
+                    None => frame_line(view, page.number, frame, cx, k),
                 })
                 .collect(),
         )

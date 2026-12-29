@@ -366,7 +366,7 @@ fn an_operation_not_described_yet_says_it_is_being_read() {
 }
 
 #[test]
-fn a_programs_list_still_read_shows_a_page_of_rows_to_come() {
+fn a_programs_list_still_read_says_so_and_draws_no_empty_rows() {
     let never = |cx: &TestAppContext| cx.host().never::<ChainTxs>();
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
@@ -377,13 +377,10 @@ fn a_programs_list_still_read_shows_a_page_of_rows_to_come() {
     routes.send("txs/chat".into());
     cx.run_until_parked();
     for cx in [cx, super::phone::opened_over("txs/chat", never)] {
-        let is_reading = |index: &usize| {
-            let row = format!("explorer-tx-reading-{index}");
-            cx.find(&row).is_some()
-        };
-        let reading = (0..100).filter(is_reading).count();
-        let to_come = 2..=view::design::placeholder::PAGE;
-        assert!(to_come.contains(&reading), "{reading}: {:?}", cx.texts());
+        assert!(cx.is_reading("Reading transactions"), "{:?}", cx.texts());
+        for early in ["explorer-tx-reading-0", "explorer-no-txs"] {
+            assert!(cx.find(early).is_none(), "{early}: {:?}", cx.texts());
+        }
     }
 }
 

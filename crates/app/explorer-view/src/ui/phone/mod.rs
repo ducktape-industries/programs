@@ -4,8 +4,8 @@
 //! picks this tree under a finger and where the desktop's does not fit
 //! (`lib.rs`). The stack is the model's [`Explorer::pages`]: the root
 //! ([`explorer`]) is the title row, the page strip and the page's list; a
-//! block, a transaction, an account, a program or a program's transactions
-//! goes over the page it was opened from, Back popping one, and a sheet over
+//! block, a transaction, an account, what it sent one program, a program or a
+//! program's transactions goes over the page it was opened from, Back popping one, and a sheet over
 //! that; a link that opened nothing is a page of its own. Each file imports
 //! what it draws with. Reads the stack, the open sheet and the note; writes
 //! Back. The desktop's pages (`ui/*.rs`) are the other design: the reads,
@@ -24,6 +24,7 @@ mod parts;
 mod program;
 mod programs;
 mod send;
+mod sent;
 mod tx;
 mod txs;
 mod unlinked;
@@ -58,8 +59,13 @@ pub(crate) fn render(view: &Explorer, ladder: Ladder, cx: Cx) -> AnyElement {
     let lost = gone.is_some();
     let page = gone.unwrap_or_else(|| match view.pages.top().clone() {
         Route::Block(height) => block::block(view, height, cx, k),
-        Route::Tx { height, position } => tx::tx(view, height, position, cx, k),
+        Route::Tx {
+            height,
+            position,
+            by,
+        } => tx::tx(view, (TxPlace { height, position }, by), cx, k),
         Route::Account(number) => account::account(view, number, cx, k),
+        Route::Sent { account, program } => sent::sent(view, account, &program, cx, k),
         Route::Program(name) => program::program(view, &name, cx, k),
         Route::Transactions(Some(name)) => txs::transactions(view, &name, cx, k),
         Route::Overview
@@ -114,6 +120,7 @@ fn first_stop(route: &Route) -> &'static str {
         Route::Block(_) => "explorer-block-back",
         Route::Tx { .. } => "explorer-tx-back",
         Route::Account(_) => "explorer-account-back",
+        Route::Sent { .. } => "explorer-sent-back",
         Route::Program(_) => "explorer-program-back",
         Route::Transactions(Some(_)) => "explorer-program-transactions-back",
         Route::Overview => "explorer-tab-overview",

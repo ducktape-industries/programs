@@ -46,8 +46,7 @@ impl Row {
         let whole = self.completed();
         let rows = whole.kept.unwrap_or_default();
         let grants = beyond(&kept.grants, rows.grants).map(|grant| asks_to(grant).to_owned());
-        let targets = beyond(&kept.targets, rows.targets)
-            .map(|target| say!(write_to_target_signed_as, target));
+        let targets = beyond(&kept.targets, rows.targets).map(|target| writes_to(&target));
         let asks: Vec<String> = grants.chain(targets).chain(self.offers()).collect();
         let asks = match asks.is_empty() && !self.lacks.is_empty() {
             true => vec![say!(run_there).to_owned()],
@@ -57,6 +56,10 @@ impl Row {
             (self.undecided.iter()).map(|_| say!(work_for_computers_owner_and).to_owned());
         asks.into_iter().chain(undecided).collect()
     }
+}
+
+fn writes_to(target: &str) -> String {
+    say!(write_to_target_signed_as, target)
 }
 
 pub fn short(node: &[u8]) -> String {
@@ -148,13 +151,17 @@ pub fn section<V: 'static>(
         div(),
     );
     let asks = hosted.asks.iter().map(|grant| asks_to(*grant).to_owned());
+    let targets = hosted.targets.iter().map(|target| writes_to(target));
     let optional = hosted.optional.iter().map(|grant| if_allowed(*grant));
     let undecided =
         (hosted.undecided && !shown.running).then(|| say!(work_for_computers_owner_and).to_owned());
     let section = design::section(theme)
         .child(head)
         .child(design::quiet(say!(part_of_this_app_runs), theme))
-        .children((asks.chain(optional).chain(undecided)).map(|words| asked(words, ladder)));
+        .children(
+            (asks.chain(targets).chain(optional).chain(undecided))
+                .map(|words| asked(words, ladder)),
+        );
     if !shown.running {
         let later = match never_run(hosted) {
             None => say!(once_title_runs_here_you, title = shown.title),

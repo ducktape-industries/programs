@@ -27,9 +27,9 @@
     "Accounts",
     "계정"
   ],
-  "accounts_tx_recorded": [
-    "{accounts, number} · tx recorded",
-    "{accounts, number}개 · 기록된 트랜잭션"
+  "accounts_in_all": [
+    "{accounts, plural, one {# account} other {# accounts}}",
+    "계정 {accounts, number}개"
   ],
   "activity": [
     "Activity",
@@ -292,8 +292,8 @@
     "16진수로 쓰거나 비워 두세요."
   ],
   "history_before_block_from_is": [
-    "History before block {from, number} is not indexed on this node.",
-    "이 노드에는 블록 {from, number} 이전의 기록이 색인되어 있지 않습니다."
+    "This node keeps only its newest blocks, from block {from, number} on. What older blocks changed still stands.",
+    "이 노드는 블록 {from, number}부터 최근 블록만 보관합니다. 그 이전 블록이 바꾼 내용은 그대로 유지됩니다."
   ],
   "hook": [
     "hook",
@@ -411,6 +411,10 @@
     "Name the program.",
     "프로그램 이름을 입력하세요."
   ],
+  "name_sent_to_program": [
+    "Transactions {name} sent to {program}",
+    "{name, particle, 이/가} {program}에 보낸 트랜잭션"
+  ],
   "new_program": [
     "a new program",
     "새 프로그램"
@@ -510,6 +514,10 @@
   "number_number_kind_devices": [
     "number {number}, {kind}, {devices}",
     "번호 {number}, {kind}, {devices}"
+  ],
+  "older_transaction_is_kept_as": [
+    "Nodes keep only their newest blocks, so the rest of this transaction is gone from here. This much is kept with the account that sent it, and what it changed still stands.",
+    "노드는 최근 블록만 보관하므로 이 트랜잭션의 나머지 내용은 지워졌습니다. 위 내용은 보낸 계정의 기록으로 계속 보관되며, 트랜잭션이 바꾼 내용도 그대로 유지됩니다."
   ],
   "older_transactions_open_block_or": [
     "Older transactions: open a block or search a hash.",
@@ -899,6 +907,10 @@
     "Transaction",
     "트랜잭션"
   ],
+  "transaction_no_longer_kept": [
+    "This transaction is no longer kept here",
+    "이 트랜잭션은 더 이상 보관되어 있지 않습니다"
+  ],
   "transaction_not_found": [
     "Transaction not found",
     "트랜잭션을 찾을 수 없습니다"
@@ -986,6 +998,10 @@
   "view": [
     "View",
     "뷰"
+  ],
+  "view_has_none": [
+    "A view has none.",
+    "뷰에는 없습니다."
   ],
   "view_in_text": [
     "view",

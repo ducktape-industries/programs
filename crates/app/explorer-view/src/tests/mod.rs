@@ -16,6 +16,7 @@ mod phone;
 mod screens;
 mod search;
 mod sending;
+mod sent;
 mod transactions;
 mod window;
 
@@ -332,6 +333,17 @@ fn page_of(
     }
 }
 
+fn sent_of(frame: activity::Frame) -> abi::open::Open<activity::Sent> {
+    let sent = activity::Sent {
+        height: frame.height,
+        position: frame.position,
+        time: frame.time,
+        program: frame.target,
+        applied: frame.applied,
+    };
+    sent.into()
+}
+
 fn days_of(times: impl Iterator<Item = u64>) -> Vec<abi::open::Open<activity::Day>> {
     let mut days = std::collections::BTreeMap::new();
     for time in times {
@@ -411,6 +423,28 @@ pub(crate) fn index_holding(
                 activity::Reply::Days(whole(
                     days.into_iter().take(page.limit() as usize).collect(),
                 ))
+            }
+            activity::Query::SentTo {
+                account,
+                program,
+                page: asked,
+            } => {
+                let sent = frames
+                    .filter(|(holder, _)| *holder == Some(account))
+                    .map(|(_, frame)| frame)
+                    .filter(|frame| frame.target == program);
+                activity::Reply::Sent(page_of(sent, &asked).map(sent_of))
+            }
+            activity::Query::SentAt {
+                account,
+                height,
+                position,
+            } => {
+                let mut acted = frames
+                    .filter(|(holder, _)| *holder == Some(account))
+                    .map(|(_, frame)| frame);
+                let sent = acted.find(|frame| (frame.height, frame.position) == (height, position));
+                activity::Reply::SentAt(sent.map(sent_of))
             }
             other => panic!("unexpected activity query: {other:?}"),
         }))

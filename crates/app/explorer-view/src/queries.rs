@@ -59,6 +59,22 @@ pub(crate) async fn acted(
     Ok((page.items, page.next))
 }
 
+pub(crate) async fn sent_to(
+    host: Host,
+    (account, program): (u64, String),
+    after: Option<Vec<u8>>,
+) -> Result<Page<activity_contract::Sent>, Error> {
+    let page = host
+        .query(activity_contract::ask::SentTo {
+            account,
+            program,
+            page: activity_contract::PageRequest::resume(after, PAGE),
+        })
+        .await?;
+    let sent = page.items.iter().filter_map(abi::open::Open::read);
+    Ok((sent.collect(), page.next))
+}
+
 pub(crate) fn newest_days(account: u64, count: u64) -> activity_contract::ask::Days {
     activity_contract::ask::Days {
         account,

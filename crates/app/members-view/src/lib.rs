@@ -363,14 +363,8 @@ fn explorer_account(number: u64) -> String {
     format!("duck://explorer/account/{number}")
 }
 
-/// The block at `height` in Explorer.
-fn explorer_block(height: u64) -> String {
-    format!("duck://explorer/block/{height}")
-}
-
-/// The frame at `position` in the block at `height`, in Explorer.
-fn explorer_tx(height: u64, position: u32) -> String {
-    format!("duck://explorer/tx/{height}/{position}")
+fn explorer_tx(number: u64, height: u64, position: u32) -> String {
+    format!("duck://explorer/account/{number}/tx/{height}/{position}")
 }
 
 fn name_or_number(names: &Names, number: u64) -> String {

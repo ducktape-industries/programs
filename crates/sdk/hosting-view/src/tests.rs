@@ -102,7 +102,8 @@ fn a_vote_says_what_it_adds_and_no_more() {
     assert_eq!(
         words(voted(row(vec![Http], &["identity"]))),
         format!(
-            "Let {MODEL} run on nodes and there call out to the web; it writes to identity beside itself"
+            "Let {MODEL} run on nodes and there call out to the web; it also writes to identity, \
+             signed as that node"
         )
     );
     assert_eq!(
@@ -246,6 +247,7 @@ fn a_reader_s_votes_are_in_once_every_row_that_is_missing_has_all_of_them() {
 fn hosted(asks: Vec<Capability>, optional: Vec<Capability>) -> Hosted {
     Hosted {
         asks,
+        targets: Vec::new(),
         optional,
         undecided: false,
         allowed: true,

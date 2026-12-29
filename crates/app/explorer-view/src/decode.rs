@@ -9,10 +9,9 @@ use view::prelude::*;
 
 const MAX_VALUE: usize = 160;
 
-/// An op no describe module read: its program, its size, its first bytes.
-pub fn bytes(program: &str, payload: &[u8]) -> Description {
+pub fn bytes(payload: &[u8]) -> Description {
     Description {
-        title: view::described::sized(program, payload.len() as u64),
+        title: String::new(),
         fields: vec![Field {
             label: say!(bytes_in_text).into(),
             value: Value::bytes(payload),

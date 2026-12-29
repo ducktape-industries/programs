@@ -405,7 +405,7 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
             .visited(view::methods::LinkPlace::Here)
             .last()
             .map(String::as_str),
-        Some("duck://explorer/tx/12/0")
+        Some("duck://explorer/account/7/tx/12/0")
     );
     cx.simulate_click("members-manages-9");
     cx.run_until_parked();
@@ -859,7 +859,7 @@ fn recent_activity_says_what_each_transaction_did_and_opens_it() {
             .visited(view::methods::LinkPlace::Here)
             .last()
             .map(String::as_str),
-        Some("duck://explorer/tx/11/2")
+        Some("duck://explorer/account/7/tx/11/2")
     );
 }
 

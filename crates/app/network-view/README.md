@@ -27,12 +27,15 @@ never opens on a vote long over.
 | `here` | the settings, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
 
 Each list is one Tab stop: an arrow shows the next row beside it, and where the two do not fit, on a
-phone or in large letters, Enter opens it on a page of its own and Back returns to its row. A row is read
+phone or in large letters, Enter opens it on a page of its own and Back returns to its row. The head of that
+page names the setting, once. What a vote does can take more than a head holds, so the head says that it is
+a vote and the page says what it does, whole. A row is read
 by its name, its value and its note. A setting's name always stands whole: its value is a word or two
 (`values::in_short`), goes under the name where the row has no room beside it, and is said in full in the
 pane. A press turns, alone, until the page has read what came of it (`Operations::shows_what_came`), so the
 vote it started stands in its place and it is never there to be pressed twice. What it sent is told then
-(`design::Results`), and an entry that is no value says why and gives its field the keys.
+(`design::Results`), and an entry that is no value says why and gives its field the keys. What the reader
+declines on the app's card leaves the page as it stood.
 
 What a reader started goes on while the app tells no account for a moment, and ends as another account or
 network comes (`view::Whose`). One whose answer never came is told as the last block that could carry it

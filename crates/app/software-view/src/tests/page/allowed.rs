@@ -224,6 +224,24 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
     }
 }
 
+#[test]
+fn what_a_running_app_asks_for_on_a_node_is_said_once() {
+    for is_allowed in [false, true] {
+        let mut rows = vec![("identity", row(AFTER)), (CROSSPOND, row(AFTER))];
+        rows.extend(is_allowed.then(|| ("files", row(AFTER))));
+        let mut cx = network(Network {
+            rows,
+            ..running_files_waits()
+        });
+        press(&mut cx, "app-files");
+        let texts = cx.texts();
+        let said = texts.iter().filter(|text| *text == TAKES_CONNECTIONS);
+        assert_eq!(said.count(), 1, "{texts:?}");
+        assert_eq!(cx.find("on-a-node").is_some(), is_allowed, "{texts:?}");
+        assert_eq!(cx.find("apps-allow").is_some(), !is_allowed, "{texts:?}");
+    }
+}
+
 fn works_for_owners(program: &str) -> halo::Op {
     halo::Op::ForOwners {
         program: program.into(),

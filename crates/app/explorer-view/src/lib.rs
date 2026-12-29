@@ -18,6 +18,7 @@ mod opened;
 mod program;
 mod queries;
 mod sending;
+mod sent;
 mod state;
 mod suggest;
 mod tx;

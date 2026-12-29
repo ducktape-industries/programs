@@ -20,11 +20,11 @@ use crate::{Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
 type Askers<'a> = &'a dyn Fn(&Asked) -> Div;
-type Refusals<'a> = &'a dyn Fn(&Asked) -> Option<Stateful<Div>>;
+type Refusals<'a> = &'a dyn Fn(&Asked) -> Option<AnyElement>;
 type Steps = HashMap<u64, design::Moved<Option<Step>>>;
 
 /// What stands around each request that is written out: its mark, who asked, and why an answer to it
-/// did not land.
+/// did not land or whom it waits for.
 #[derive(Clone, Copy)]
 struct Around<'a> {
     marks: Marks<'a>,
@@ -74,7 +74,8 @@ pub(crate) fn chosen(
     };
     let refusals = |asked: &Asked| {
         let id = format!("approval-refusal-{}", asked.n);
-        ui::stopped(view, id, asked, ladder, theme)
+        let stopped = ui::stopped(view, id, asked, ladder, theme)?;
+        Some(stopped.into_any_element())
     };
     let verbs = [
         (Verb::Approve, "approval-approve-all", design::Kind::Primary),
@@ -123,6 +124,12 @@ pub(crate) fn batch(
             let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
             let groups: Vec<&Group> = batch.groups.iter().collect();
             let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
+            let waits = |asked: &Asked| {
+                let each = batch.each.iter().find(|each| each.asked.n == asked.n)?;
+                let waits = design::capital(&each.waits_for(view.names())?);
+                let id = format!("approval-passed-to-{}", asked.n);
+                Some(ui::quiet(id, waits, ladder, theme))
+            };
             written_out(
                 Within { view, cx },
                 &asked,
@@ -130,7 +137,7 @@ pub(crate) fn batch(
                 Around {
                     marks: &marked,
                     askers: &askers,
-                    refusals: &|_| None,
+                    refusals: &waits,
                 },
                 ladder,
                 theme,
@@ -593,7 +600,12 @@ fn landed_one(
     };
     let line = match &each.stood {
         Stood::Over(over) => format!("{line} · {}", words::over(over, |by| ui::called(names, by))),
-        Stood::Next | Stood::Sending | Stood::Landed | Stood::Stopped => line,
+        Stood::Next | Stood::Sending | Stood::Landed | Stood::Stopped => {
+            match each.waits_for(names) {
+                Some(waits) => format!("{line} · {waits}"),
+                None => line,
+            }
+        }
     };
     div()
         .flex()
@@ -666,8 +678,8 @@ fn stopped_one(
         let why = words::stopped(names, stop, &asked.asks);
         ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme)
     });
-    let needs = each.stop.iter().flat_map(|stop| &stop.needs);
-    let needs: Vec<String> = needs.map(|account| ui::called(names, *account)).collect();
+    let needs = each.stop.as_ref().map(|stop| stop.whom(names));
+    let needs = needs.unwrap_or_default();
     let offered = match stands {
         Some(Stands::Unrecorded) => vec![Verb::Approve],
         Some(Stands::NeedsAnother) if needs.is_empty() => vec![Verb::Decline],

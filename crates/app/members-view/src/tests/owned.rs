@@ -173,7 +173,7 @@ fn a_message_kept_from_the_reader_says_so_and_the_others_stand() {
         .stream::<view::methods::HostRoute>()
         .send("policy/32".into());
     cx.run_until_parked();
-    for text in ["eddy: The rota is up", "A message you can't read"] {
+    for text in ["The rota is up", "A message you can't read"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }

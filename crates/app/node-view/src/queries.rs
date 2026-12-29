@@ -13,6 +13,17 @@ pub struct Node {
     pub seat: Option<u32>,
 }
 
+impl Node {
+    pub fn outside(key: Vec<u8>) -> Self {
+        Self {
+            key,
+            address: None,
+            validator: false,
+            seat: None,
+        }
+    }
+}
+
 /// The consensus keys and the memberships, as one list: validators in seat
 /// order, then residents in the order valset keeps them. Each key once.
 pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {

@@ -8,7 +8,7 @@
 //! The Expo line numbers below are mobile dev 266633c.
 use std::ops::Range;
 
-use activity_contract::Frame;
+use activity_contract::{Frame, Sent};
 use view::accounts::Holder;
 use view::design::{Face, mono, space};
 use view::faces::Wearer;
@@ -35,6 +35,7 @@ const LINK_REACH: Pixels = px(18.);
 const MARK: Pixels = px(8.);
 const TARGET_TEXT: Pixels = px(12.);
 const TX_DOWN: Pixels = px(120.);
+const SENT_DOWN: Pixels = px(96.);
 
 pub(super) type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -551,17 +552,11 @@ fn signer_words(view: &Explorer, key: &[u8]) -> String {
     }
 }
 
-pub(super) fn title_of(tx: &TxRow) -> String {
-    match tx.op() {
-        Some(op) => op.title.clone(),
-        None => view::described::sized(&tx.target, u64::from(tx.size)),
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(super) enum Who {
     Signer,
-    Block,
+    /// a list of what this account sent, whose rows say where they stand in its place
+    Sent(u64),
 }
 
 pub(super) fn tx_window(
@@ -620,6 +615,7 @@ fn line_name(program: &str) -> &str {
 
 struct Ran<'a> {
     place: TxPlace,
+    by: Option<u64>,
     target: &'a str,
     applied: Option<bool>,
     signer: &'a [u8],
@@ -631,7 +627,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         true => div().flex().flex_col().min_w_0(),
         false => div().flex().items_baseline().min_w_0(),
     };
-    let did = clip(&title_of(tx));
+    let did = tx.did().map_or_else(String::new, |did| clip(&did));
     let title = line()
         .text_type(k.ladder.body)
         .child(
@@ -643,7 +639,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         .child(div().min_w_0().truncate().child(did.clone()));
     let beside = match who {
         Who::Signer => signer_words(view, &tx.signer),
-        Who::Block => say!(block_height_in_text, height = tx.height),
+        Who::Sent(_) => say!(block_height_in_text, height = tx.height),
     };
     let beside = match k.ladder.narrow | beside.is_empty() {
         true => beside,
@@ -656,6 +652,10 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         .child(div().min_w_0().truncate().child(beside));
     let ran = Ran {
         place: tx.place(),
+        by: match who {
+            Who::Signer => None,
+            Who::Sent(account) => Some(account),
+        },
         target: &tx.target,
         applied: tx.applied,
         signer: &tx.signer,
@@ -664,7 +664,49 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
     ran_line(view, &ran, &did, title_and_caption(title, place), cx, k)
 }
 
-pub(super) fn frame_line(view: &Explorer, frame: &Frame, cx: Cx, k: &Look) -> Stateful<Div> {
+pub(super) fn sent_line(
+    account: u64,
+    program: &str,
+    sent: &Sent,
+    cx: Cx,
+    k: &Look,
+) -> Stateful<Div> {
+    let (height, position) = (sent.height, sent.position);
+    let route = Route::Tx {
+        height,
+        position,
+        by: Some(account),
+    };
+    let label = activity_contract::view::label(program, sent.applied, &grouped(height), position);
+    let row = sent_row(format!("explorer-tx-{height}-{position}"), k);
+    let row = opens(row, label, route, cx, k)
+        .aria_description(spoken_ago(sent.time, cx))
+        .child(mark(Some(sent.applied), k));
+    let block = words::block(height);
+    let place = match sent.applied {
+        true => block,
+        false => format!("{} · {block}", activity_contract::view::verdict(false)),
+    };
+    let place = in_the_tail(div().child(place), k);
+    let words = title_and_caption(
+        mono(date(sent.time)).text_type(k.ladder.secondary),
+        design::one_line(place, &k.ladder),
+    );
+    let age = in_the_tail(aged(sent.time, ago), k);
+    ends_with(row, words, age, k).child(chevron(k))
+}
+
+pub(super) fn sent_row(id: String, k: &Look) -> Stateful<Div> {
+    list_row(SharedString::from(id), k).when(k.ladder.narrow, |row| row.flex_nowrap().h(SENT_DOWN))
+}
+
+pub(super) fn frame_line(
+    view: &Explorer,
+    account: u64,
+    frame: &Frame,
+    cx: Cx,
+    k: &Look,
+) -> Stateful<Div> {
     let did = view::described::untold(&frame.target);
     let title = div()
         .text_type(k.ladder.body)
@@ -674,6 +716,7 @@ pub(super) fn frame_line(view: &Explorer, frame: &Frame, cx: Cx, k: &Look) -> St
     let place = caption(words::block(frame.height), k);
     let ran = Ran {
         place: place_of(frame),
+        by: Some(account),
         target: &frame.target,
         applied: Some(frame.applied),
         signer: &frame.signer,
@@ -703,9 +746,17 @@ fn ran_line(
         ),
     };
     let signed = words::signed_by(&signer_words(view, ran.signer), spoken_ago(ran.time, cx));
-    let says = format!("{did}, {signed}");
+    let says = match did.is_empty() {
+        true => signed,
+        false => format!("{did}, {signed}"),
+    };
     let row = tx_row(format!("explorer-tx-{height}-{position}"), k);
-    let row = opens(row, label, Route::Tx { height, position }, cx, k)
+    let route = Route::Tx {
+        height,
+        position,
+        by: ran.by,
+    };
+    let row = opens(row, label, route, cx, k)
         .aria_description(says)
         .child(mark(ran.applied, k));
     let age = in_the_tail(aged(ran.time, ago), k);

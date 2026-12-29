@@ -47,12 +47,23 @@ impl TxRow {
         self.payload = None;
     }
 
+    fn told(&self) -> Option<&Description> {
+        self.op.as_ref().filter(|op| !op.title.is_empty())
+    }
+
     pub fn title(&self) -> String {
-        match (&self.op, &self.payload) {
-            (Some(op), _) => op.title.clone(),
-            (None, Some(_)) => String::new(),
-            (None, None) => view::described::sized(&self.target, u64::from(self.size)),
+        match self.told() {
+            Some(op) => op.title.clone(),
+            None => view::described::sized(&self.target, u64::from(self.size)),
         }
+    }
+
+    pub(crate) fn did(&self) -> Option<String> {
+        let is_asked = self.op.is_none() & self.payload.is_some();
+        (!is_asked).then(|| match self.told() {
+            Some(op) => op.title.clone(),
+            None => crate::decode::size(u64::from(self.size)),
+        })
     }
 
     pub(crate) fn place(&self) -> TxPlace {

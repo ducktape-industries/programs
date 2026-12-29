@@ -128,8 +128,8 @@
     "{blocks, number}개 뒤처짐"
   ],
   "blocks_of_seconds": [
-    "{seconds} s blocks",
-    "{seconds}초 블록"
+    "aims at {seconds} s a block",
+    "블록당 목표 {seconds}초"
   ],
   "blocks_range": [
     "Blocks {range}",
@@ -835,6 +835,10 @@
     "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.",
     "내 노드 가운데 이것을 돌릴 수 있는 노드가 없습니다. 스토리지는 내가 가진 노드에서 돌고, 노드 하나에 종류마다 하나씩만 둘 수 있습니다."
   ],
+  "not_a_member": [
+    "not a member",
+    "멤버 아님"
+  ],
   "not_connected": [
     "not connected",
     "연결 안 됨"
@@ -1347,9 +1351,9 @@
     "This is the only validator, so it can't be demoted or removed: the network would stop. Promote another computer first.",
     "유일한 검증인이라 강등하거나 내보낼 수 없습니다. 그러면 네트워크가 멈춥니다. 먼저 다른 컴퓨터를 승격하세요."
   ],
-  "this_key_is_no_longer": [
-    "This key is no longer a member of the network.",
-    "이 키는 이제 네트워크의 멤버가 아닙니다."
+  "this_key_isnt_member_of": [
+    "This key isn't a member of the network.",
+    "이 키는 네트워크의 멤버가 아닙니다."
   ],
   "this_network": [
     "this network",

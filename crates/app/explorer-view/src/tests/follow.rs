@@ -52,7 +52,7 @@ fn the_accounts_are_read_a_page_at_a_time_and_counted_where_they_show() {
     cx.simulate_click("explorer-tab-accounts");
     cx.run_until_parked();
     assert_eq!(pages(&cx), 1);
-    assert!(cx.has_text("130 · tx recorded"), "{:?}", cx.texts());
+    assert!(cx.has_text("130 accounts"), "{:?}", cx.texts());
     cx.simulate_range("explorer-accounts-list", 40..51);
     cx.run_until_parked();
     assert_eq!(pages(&cx), 2, "the next page is read as the first ends");
@@ -454,7 +454,7 @@ fn an_accounts_activity_past_the_window_lists_its_frames_and_reads_no_transactio
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-accounts");
     cx.run_until_parked();
-    assert!(cx.has_text("3 · tx recorded"), "{:?}", cx.texts());
+    assert!(cx.has_text("3 accounts"), "{:?}", cx.texts());
     assert!(cx.has_text("2 tx"), "Ada's two, long out of the window");
     cx.simulate_click("explorer-account-3");
     cx.run_until_parked();

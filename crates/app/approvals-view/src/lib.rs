@@ -282,7 +282,11 @@ impl Requests {
         self.name_origins(cx);
     }
 
-    fn card_was_read(&mut self, _: Entity<Card>, _: &CardRead, cx: &mut Context<Self>) {
+    fn card_was_read(&mut self, card: Entity<Card>, _: &CardRead, cx: &mut Context<Self>) {
+        let read = card.read(|card| (!card.read.is_behind()).then_some(card.n));
+        if let Some(n) = read {
+            self.answering.card_tells_of(n);
+        }
         self.name_origins(cx);
         self.arrive_in_its_tab(cx);
         cx.notify();

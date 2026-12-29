@@ -17,6 +17,7 @@ use crate::block::OpenBlock;
 use crate::chain::Chain;
 use crate::decode::short;
 use crate::program::OpenProgram;
+use crate::sent::OpenSent;
 use crate::tx::OpenTx;
 use crate::txs::{Sight, Txs};
 
@@ -28,12 +29,21 @@ pub enum Route {
     Blocks,
     Block(u64),
     Transactions(Option<String>),
+    /// one transaction, by its place; and by the account that sent it, whose record of it
+    /// stands once no node has its block
     Tx {
         height: u64,
         position: u32,
+        #[serde(default)]
+        by: Option<u64>,
     },
     Accounts,
     Account(u64),
+    /// what one account sent one program
+    Sent {
+        account: u64,
+        program: String,
+    },
     Programs,
     /// one program, or one view-only entry, by name
     Program(String),
@@ -49,9 +59,19 @@ impl Route {
             Route::Block(height) => format!("block/{height}"),
             Route::Transactions(None) => "txs".into(),
             Route::Transactions(Some(program)) => format!("txs/{program}"),
-            Route::Tx { height, position } => format!("tx/{height}/{position}"),
+            Route::Tx {
+                height,
+                position,
+                by: None,
+            } => format!("tx/{height}/{position}"),
+            Route::Tx {
+                height,
+                position,
+                by: Some(account),
+            } => format!("account/{account}/tx/{height}/{position}"),
             Route::Accounts => "accounts".into(),
             Route::Account(number) => format!("account/{number}"),
+            Route::Sent { account, program } => format!("account/{account}/to/{program}"),
             Route::Programs => "programs".into(),
             Route::Program(name) => format!("program/{name}"),
         }
@@ -66,18 +86,32 @@ impl Route {
         if let Some(name) = named("program/") {
             return Some(Route::Program(name.to_owned()));
         }
+        if let Some((account, program)) = named("account/").and_then(|path| path.split_once("/to/"))
+        {
+            return Some(Route::Sent {
+                account: ducklink::number(account)?,
+                program: Some(program.to_owned()).filter(|program| !program.is_empty())?,
+            });
+        }
+        let tx = |height: &str, position: &str, by: Option<u64>| {
+            Some(Route::Tx {
+                height: ducklink::number(height)?,
+                position: ducklink::number(position)?.try_into().ok()?,
+                by,
+            })
+        };
         let parts: Vec<&str> = path.split('/').collect();
         Some(match parts.as_slice() {
             [""] => Route::Overview,
             ["blocks"] => Route::Blocks,
             ["block", height] => Route::Block(ducklink::number(height)?),
             ["txs"] => Route::Transactions(None),
-            ["tx", height, position] => Route::Tx {
-                height: ducklink::number(height)?,
-                position: ducklink::number(position)?.try_into().ok()?,
-            },
+            ["tx", height, position] => tx(height, position, None)?,
             ["accounts"] => Route::Accounts,
             ["account", number] => Route::Account(ducklink::number(number)?),
+            ["account", number, "tx", height, position] => {
+                tx(height, position, Some(ducklink::number(number)?))?
+            }
             ["programs"] => Route::Programs,
             _ => return None,
         })
@@ -101,7 +135,7 @@ impl Route {
             Route::Overview => 0,
             Route::Blocks | Route::Block(_) => 1,
             Route::Transactions(_) | Route::Tx { .. } => 2,
-            Route::Accounts | Route::Account(_) => 3,
+            Route::Accounts | Route::Account(_) | Route::Sent { .. } => 3,
             Route::Programs | Route::Program(_) => 4,
         }
     }
@@ -264,6 +298,8 @@ pub struct Explorer {
     pub(crate) account_list: Option<Entity<AccountList>>,
     #[serde(skip)]
     pub(crate) open_account: Option<Entity<OpenAccount>>,
+    #[serde(skip)]
+    pub(crate) open_sent: Option<Entity<OpenSent>>,
     #[serde(skip)]
     pub(crate) open_block: Option<Entity<OpenBlock>>,
     #[serde(default)]

@@ -13,6 +13,9 @@ use crate::words::{self, EpochPlace};
 use crate::{Nodes, is_answered, tell};
 
 const SECOND: f64 = 1_000.;
+const HOUR: f64 = 3_600. * SECOND;
+const MILLIS_ROOM: f64 = 10_000.;
+const SECONDS_ROOM: f64 = 5_000.;
 
 type Titled = (&'static str, Words);
 
@@ -519,8 +522,13 @@ pub(super) fn millis(value: f64) -> String {
     say!(value_ms, value = value.round() as u64)
 }
 
-pub(super) fn scale(value: f64) -> String {
-    format!("{}ms", design::grouped(value.round() as u64))
+pub(super) fn scale(ms: f64) -> String {
+    let (seconds, hours) = (ms / SECOND, ms / HOUR);
+    match ms {
+        _ if ms <= MILLIS_ROOM => format!("{}ms", design::grouped(ms.round() as u64)),
+        _ if seconds <= SECONDS_ROOM => format!("{}s", whole(seconds)),
+        _ => format!("{}h", whole(hours)),
+    }
 }
 
 fn whole(value: f64) -> String {
@@ -686,4 +694,22 @@ fn selected(
                 .child(detail),
         )
         .child(steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scale;
+
+    #[test]
+    fn a_scale_says_a_nights_stop_in_the_room_it_has() {
+        for (ms, says) in [
+            (950., "950ms"),
+            (9_600., "9,600ms"),
+            (54_000., "54s"),
+            (3_600_000., "3,600s"),
+            (43_200_000., "12h"),
+        ] {
+            assert_eq!(scale(ms), says);
+        }
+    }
 }

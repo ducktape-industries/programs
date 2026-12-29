@@ -107,3 +107,23 @@ fn a_block_moves_each_devices_age_in_its_own_row() {
     draws(&mut cx, 13, T0 + 13_000);
     assert_eq!(ages(&cx), ["last used 2s ago", "last used 8s ago"]);
 }
+
+#[test]
+fn the_epoch_counts_on_past_the_one_it_was_read_in() {
+    let (mut cx, tip) = ready();
+    let left = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        let left = texts.iter().find(|text| text.starts_with("Next in"));
+        left.cloned().unwrap_or_else(|| panic!("{texts:?}"))
+    };
+    let was = left(&cx);
+    for height in [18, 19, 23, 32] {
+        *tip.borrow_mut() = height;
+        draws(&mut cx, height, T0 + height * 1000);
+        let says = left(&cx);
+        assert!(
+            !says.contains(" 0 "),
+            "at block {height}: {says}, was {was}"
+        );
+    }
+}

@@ -193,7 +193,10 @@ async fn op_bytes(
                 .map_err(|fault| fault.to_string())?
         }
     };
-    let said = described(host, program, bytes.clone(), None).await;
+    let mut said = described(host, program, bytes.clone(), None).await;
+    if said.title.is_empty() {
+        said.title = view::described::sized(program, bytes.len() as u64);
+    }
     Ok((bytes, said))
 }
 

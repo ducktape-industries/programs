@@ -3,46 +3,65 @@
 //! sent it to what, its anchor and time; its op in its program's words;
 //! the runs its messages caused. Reads the transaction's page (`OpenTx`), the
 //! accounts and the programs role; writes the route (a link).
-use view::Div;
+use activity_contract::Sent;
 use view::accounts::Holder;
 use view::design::space;
 use view::prelude::*;
+use view::{Div, Stateful};
 
-use crate::decode::{amount, bytes_preview, clip, date, preview, short};
-use crate::tx::OpenTx;
+use crate::decode::{amount, bytes_preview, clip, date, grouped, preview, short};
+use crate::tx::{Known, OpenTx};
 use crate::ui::{hash, short_hash};
 use crate::words;
 use crate::{Cx, Explorer, Note, Route, TxRow};
 
 use super::Look;
 use super::parts::{
-    Tone, copy_link, data, empty, gone, key_value, linked, linked_as, over, refused, scroller,
-    section, time_and_age, title_of,
+    Tone, copy_link, data, empty, gone, key_value, linked, linked_as, over, quiet, refused,
+    scroller, section, time_and_age,
 };
 
 const NEST_STEP: Pixels = px(16.);
 
-pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) -> AnyElement {
-    let place = TxPlace { height, position };
-    let page = view.tx_page(place).map(Entity::get);
-    let page = page.as_deref();
-    let Some((opened, tx)) = page.and_then(|page| Some((page, page.tx()?))) else {
-        return over("explorer-tx", say!(transaction), view, cx, k)
-            .child(missing(page, place, cx, k))
-            .into_any_element();
+pub(super) fn tx(
+    view: &Explorer,
+    (place, by): (TxPlace, Option<u64>),
+    cx: Cx,
+    k: &Look,
+) -> AnyElement {
+    let opened = view.tx_page(place, by).map(Entity::get);
+    let known = opened.as_ref().map_or(Known::ToCome, |page| page.known());
+    let page = over("explorer-tx", say!(transaction), view, cx, k);
+    let (caption, body) = match (&known, &opened) {
+        (Known::Whole(tx), Some(opened)) => {
+            let program = abi::shown_name(&tx.target);
+            let caption = match tx.op().and(tx.did()) {
+                Some(did) => format!("{program} · {}", clip(&did)),
+                None => program.to_owned(),
+            };
+            (caption, found(view, opened, tx, cx, k))
+        }
+        (Known::Recorded { by, sent }, _) => {
+            let caption = view::described::untold(&sent.program);
+            (caption, recorded(view, (*by, *sent), cx, k))
+        }
+        _ => {
+            let body = missing(view, &known, place, cx, k);
+            return page.child(body).into_any_element();
+        }
     };
-    let copy = copy_link(view, &Route::Tx { height, position }, cx, k);
-    let page = over("explorer-tx", say!(transaction), view, cx, k).caption(format!(
-        "{} · {}",
-        abi::shown_name(&tx.target),
-        clip(&title_of(tx))
-    ));
-    let page = match copy {
+    let TxPlace { height, position } = place;
+    let route = Route::Tx {
+        height,
+        position,
+        by,
+    };
+    let page = page.caption(caption);
+    let page = match copy_link(view, &route, cx, k) {
         Some(copy) => page.trailing(copy),
         None => page,
     };
-    page.child(found(view, opened, tx, cx, k))
-        .into_any_element()
+    page.child(body).into_any_element()
 }
 
 pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
@@ -58,29 +77,73 @@ pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
     )
 }
 
-fn missing(page: Option<&OpenTx>, place: TxPlace, cx: Cx, k: &Look) -> AnyElement {
-    match page.map(|page| &page.read) {
-        Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => empty(
-            "explorer-no-tx",
-            "search-x",
-            say!(transaction_not_found),
-            words::no_transaction_at(place.height, place.position),
-            k,
-        ),
-        Some(Loadable::Failed(refusal)) => refused(&design::sentence(refusal), cx, k),
-        None
-        | Some(
-            Loadable::Idle
-            | Loadable::Loading(_)
-            | Loadable::Ready(Some(_))
-            | Loadable::Reloading(Some(_), _),
-        ) => crate::ui::page_to_come(
+fn missing(view: &Explorer, known: &Known<'_>, place: TxPlace, cx: Cx, k: &Look) -> AnyElement {
+    match known {
+        Known::Nothing => {
+            let (title, body) = words::absent_transaction(place, view.chain.unlisted_below());
+            empty("explorer-no-tx", "search-x", title, body, k)
+        }
+        Known::Refused(refusal) => refused(&design::sentence(refusal), cx, k),
+        Known::ToCome | Known::Whole(_) | Known::Recorded { .. } => crate::ui::page_to_come(
             "explorer-tx-loading",
             say!(reading_transaction),
             &k.theme,
             &k.ladder,
         ),
     }
+}
+
+fn recorded(view: &Explorer, (by, sent): (u64, &Sent), cx: Cx, k: &Look) -> AnyElement {
+    scroller("explorer-page")
+        .child(key_value(
+            "explorer-field-block",
+            say!(block),
+            data(grouped(sent.height)),
+            k,
+        ))
+        .child(key_value(
+            "explorer-field-status",
+            say!(status),
+            div()
+                .flex()
+                .child(ran("explorer-tx-status", sent.applied, k)),
+            k,
+        ))
+        .child(key_value(
+            "explorer-field-from",
+            say!(from),
+            account_value(view, by, "from", cx, k),
+            k,
+        ))
+        .child(key_value(
+            "explorer-field-program",
+            say!(program),
+            program(view, &sent.program, cx, k),
+            k,
+        ))
+        .child(key_value(
+            "explorer-field-time",
+            say!(time),
+            time_and_age(sent.time, k),
+            k,
+        ))
+        .child(quiet(
+            "explorer-tx-recorded",
+            say!(older_transaction_is_kept_as),
+            k,
+        ))
+        .into_any_element()
+}
+
+fn ran(id: &str, applied: bool, k: &Look) -> Stateful<Div> {
+    let tone = Tone::of_run(applied);
+    design::badge(
+        SharedString::from(id.to_owned()),
+        activity_contract::view::verdict(applied),
+        &k.ladder,
+        tone.ink(&k.theme),
+        tone.ground(&k.theme),
+    )
 }
 
 fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyElement {
@@ -130,7 +193,7 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         .child(key_value(
             "explorer-field-program",
             say!(program),
-            program(view, tx, cx, k),
+            program(view, &tx.target, cx, k),
             k,
         ))
         .child(key_value("explorer-field-anchor", say!(anchor), anchor, k))
@@ -145,15 +208,15 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         .into_any_element()
 }
 
-fn program(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
-    let runs = view.runs(&tx.target);
+fn program(view: &Explorer, target: &str, cx: Cx, k: &Look) -> Div {
+    let runs = view.runs(target);
     let code = runs.map(|entry| {
         data(say!(code_code, code = short(entry.code.digest()))).text_color(k.theme.muted)
     });
-    let shown = abi::shown_name(&tx.target).to_owned();
+    let shown = abi::shown_name(target).to_owned();
     let named = match runs {
         Some(_) => {
-            let route = Route::Program(tx.target.clone());
+            let route = Route::Program(target.to_owned());
             linked("explorer-tx-program", shown, route, cx, k)
         }
         None => data(shown),
@@ -171,14 +234,7 @@ fn status(run: &Receipt, id: &str, k: &Look) -> Div {
         Outcome::Applied { .. } => None,
         Outcome::Rejected(refusal) => Some(refusal),
     };
-    let tone = Tone::of_run(refusal.is_none());
-    let badge = design::badge(
-        SharedString::from(format!("{id}-status")),
-        activity_contract::view::verdict(refusal.is_none()),
-        &k.ladder,
-        tone.ink(&k.theme),
-        tone.ground(&k.theme),
-    );
+    let badge = ran(&format!("{id}-status"), refusal.is_none(), k);
     div()
         .flex()
         .flex_col()

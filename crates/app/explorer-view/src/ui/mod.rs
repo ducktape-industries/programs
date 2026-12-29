@@ -46,6 +46,7 @@ mod overview;
 pub(crate) mod phone;
 mod programs;
 mod send;
+mod sent;
 mod suggested;
 mod transactions;
 use crate::suggest::SUGGESTIONS;
@@ -54,6 +55,8 @@ use blocks::{block, blocks};
 use figures::figures;
 use overview::overview;
 use programs::{program, programs};
+pub(crate) use sent::SENT;
+use sent::sent;
 use suggested::{arrows, suggested};
 use transactions::{transactions, tx};
 use view::design::Ladder;
@@ -75,9 +78,11 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .children(note(view, cx, &theme, ladder));
     let scroller = div().id("explorer-page").flex_1().flex().flex_col();
     let scroller = match view.pages.top() {
-        Route::Transactions(_) | Route::Blocks | Route::Accounts | Route::Block(_) => {
-            scroller.min_h_0()
-        }
+        Route::Transactions(_)
+        | Route::Blocks
+        | Route::Accounts
+        | Route::Sent { .. }
+        | Route::Block(_) => scroller.min_h_0(),
         _ => scroller.overflow_y_scroll(),
     };
     root.child(scroller.child(page(view, cx, &theme, ladder)))
@@ -122,7 +127,9 @@ fn heard(line: Stateful<Div>, note: &Note) -> Stateful<Div> {
 fn arrived(view: &Explorer) -> Option<design::Said> {
     let words = match view.pages.top() {
         Route::Block(height) => say!(block_height, height = *height),
-        Route::Tx { height, position } => {
+        Route::Tx {
+            height, position, ..
+        } => {
             say!(
                 transaction_position_of_block_height,
                 position,
@@ -131,6 +138,7 @@ fn arrived(view: &Explorer) -> Option<design::Said> {
         }
         Route::Transactions(Some(program)) => say!(transactions_to_program, program),
         Route::Account(number) => say!(account_number, number = view.name_of(*number)),
+        Route::Sent { account, program } => words::sent_to(&view.name_of(*account), program),
         Route::Program(name) => name.clone(),
         Route::Overview
         | Route::Blocks
@@ -323,7 +331,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
 fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let without_chain = matches!(
         view.pages.top(),
-        Route::Programs | Route::Program(_) | Route::Accounts
+        Route::Programs | Route::Program(_) | Route::Accounts | Route::Sent { .. }
     );
     if view.chain.blocks.is_empty() && !without_chain {
         return match &view.chain.failed {
@@ -336,7 +344,11 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
         Route::Blocks => blocks(view, cx, theme, ladder),
         Route::Block(height) => block(view, height, cx, theme, ladder),
         Route::Transactions(program) => transactions(view, program, cx, theme, ladder),
-        Route::Tx { height, position } => tx(view, height, position, cx, theme, ladder),
+        Route::Tx {
+            height,
+            position,
+            by,
+        } => tx(view, (TxPlace { height, position }, by), cx, theme, ladder),
         Route::Accounts => match &view.account_list {
             Some(list) => accounts(view, &list.get(), cx, theme, ladder),
             None => rows_to_come(
@@ -351,6 +363,15 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
             None => page_to_come(
                 "explorer-account-loading",
                 say!(reading_account),
+                theme,
+                ladder,
+            ),
+        },
+        Route::Sent { account, program } => match view.sent_page(account, &program) {
+            Some(page) => sent(view, &page.get(), cx, theme, ladder),
+            None => rows_to_come(
+                "explorer-sent-loading",
+                say!(reading_transactions),
                 theme,
                 ladder,
             ),
@@ -808,14 +829,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, app: &App, theme: &Theme) -> Stateful<Div
     let mark = div()
         .size(MARK)
         .flex_shrink_0()
-        .children(color.map(|color| {
-            div()
-                .id(SharedString::from(format!(
-                    "explorer-tx-mark-{height}-{position}"
-                )))
-                .size_full()
-                .bg(color)
-        }));
+        .children(color.map(|color| ran_mark(tx.place(), color)));
     row(ElementId::Name(id), label, says, theme)
         .child(mark)
         .child(
@@ -826,6 +840,12 @@ fn tx_row(view: &Explorer, tx: &TxRow, app: &App, theme: &Theme) -> Stateful<Div
         )
         .child(signer(view, &tx.signer, theme))
         .child(mono(place).text_color(theme.muted))
+}
+
+fn ran_mark(place: TxPlace, color: Hsla) -> Stateful<Div> {
+    let TxPlace { height, position } = place;
+    let id = SharedString::from(format!("explorer-tx-mark-{height}-{position}"));
+    div().id(id).size(MARK).flex_shrink_0().bg(color)
 }
 
 fn tx_list(list: Rows, of: TxList, count: usize) -> Rows {
@@ -849,6 +869,7 @@ fn place_route(place: TxPlace) -> Route {
     Route::Tx {
         height: place.height,
         position: place.position,
+        by: None,
     }
 }
 
@@ -882,16 +903,18 @@ fn shown_refused(
 }
 
 fn tx_route(tx: &TxRow) -> Route {
-    Route::Tx {
-        height: tx.height,
-        position: tx.index,
-    }
+    place_route(tx.place())
 }
 
 fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
     let number = page.number;
     let picked = frames_once(page.acted.rows());
-    let routes = picked.into_iter().map(frame_route).collect();
+    let route = |frame: &activity_contract::Frame| Route::Tx {
+        height: frame.height,
+        position: frame.position,
+        by: Some(number),
+    };
+    let routes = picked.into_iter().map(route).collect();
     list.shown(routes, move |view, range, cx, theme| {
         let Some(page) = view.account_page(number) else {
             return Vec::new();
@@ -905,8 +928,8 @@ fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
     })
 }
 
-fn newer(page: &OpenAccount, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> {
-    let newer = page.acted.newer()?;
+fn newer(newer: Option<design::Newer>, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> {
+    let newer = newer?;
     let show = cx.listener(|view: &mut Explorer, press: &ClickEvent, window, cx| {
         view.show_newer(press, window, cx)
     });
@@ -917,13 +940,6 @@ fn newer(page: &OpenAccount, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<D
 fn read_older(view: &mut Explorer, cx: &mut Context<Explorer>) {
     if let Some(page) = &view.open_account {
         page.update(cx, |page, cx| page.acted.more(cx));
-    }
-}
-
-fn frame_route(frame: &activity_contract::Frame) -> Route {
-    Route::Tx {
-        height: frame.height,
-        position: frame.position,
     }
 }
 
@@ -942,13 +958,7 @@ fn frame_row(
         &view.signer_name(&frame.signer),
         spoken_ago(frame.time, app),
     );
-    let mark = div()
-        .id(SharedString::from(format!(
-            "explorer-tx-mark-{height}-{position}"
-        )))
-        .size(MARK)
-        .flex_shrink_0()
-        .bg(color);
+    let mark = ran_mark(crate::account::place_of(frame), color);
     row(ElementId::Name(id), label, says, theme)
         .child(mark)
         .child(

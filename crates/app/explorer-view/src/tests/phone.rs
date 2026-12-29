@@ -76,17 +76,17 @@ fn clipboard(cx: &TestAppContext) -> Rc<RefCell<Vec<String>>> {
     copied
 }
 
-fn click(cx: &mut TestAppContext, name: &str) {
+pub(super) fn click(cx: &mut TestAppContext, name: &str) {
     cx.simulate_click(name);
     cx.run_until_parked();
 }
 
-fn back(cx: &mut TestAppContext) {
+pub(super) fn back(cx: &mut TestAppContext) {
     cx.simulate_back();
     cx.run_until_parked();
 }
 
-fn shows(cx: &TestAppContext, text: &str) {
+pub(super) fn shows(cx: &TestAppContext, text: &str) {
     let is_shown = cx.has_text(text) | cx.is_reading(text);
     assert!(
         is_shown,
@@ -396,7 +396,7 @@ fn the_accounts_page_says_reading_until_identity_answers() {
 fn the_accounts_page_lists_each_account_and_what_it_is() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-accounts");
-    shows(&cx, "3 · tx recorded");
+    shows(&cx, "3 accounts");
     shows(&cx, "Ada");
     assert!(cx.find("explorer-account-5").is_some() && cx.find("explorer-account-6").is_some());
 }
@@ -415,7 +415,10 @@ fn the_blocks_page_says_where_the_nodes_archive_stops() {
     cx.run_until_parked();
     phone(&mut cx);
     click(&mut cx, "explorer-tab-blocks");
-    shows(&cx, "History before block 20 is not indexed on this node.");
+    shows(
+        &cx,
+        "This node keeps only its newest blocks, from block 20 on. What older blocks changed still stands.",
+    );
 }
 
 #[test]
@@ -472,7 +475,10 @@ fn a_block_from_before_the_nodes_history_is_not_said_to_be_missing() {
         });
         cx.host().handle::<ChainBlock>(|_| Ok(None));
     });
-    shows(&cx, "History before block 8 is not indexed on this node.");
+    shows(
+        &cx,
+        "This node keeps only its newest blocks, from block 8 on. What older blocks changed still stands.",
+    );
     assert!(!cx.has_text("No block 5"), "{:?}", cx.texts());
 }
 
@@ -556,7 +562,7 @@ fn an_account_page_shows_its_devices_the_programs_it_used_and_its_activity() {
     shows(&cx, "Programs used");
     shows(&cx, "Activity");
     click(&mut cx, "explorer-used-chat");
-    shows(&cx, "Transactions · chat");
+    shows(&cx, "Ada · 2 transactions recorded");
 }
 
 #[test]
@@ -728,10 +734,7 @@ fn an_accounts_activity_lists_what_the_node_no_longer_holds() {
         assert!(cx.find("explorer-tx-11-0").is_some(), "{says}");
         shows(&cx, "Block 11");
         click(&mut cx, "explorer-tx-11-1");
-        shows(
-            &cx,
-            "This node keeps no transaction at position 1 of block 11.",
-        );
+        shows(&cx, say!(older_transaction_is_kept_as));
     }
 }
 
@@ -1141,7 +1144,14 @@ fn the_add_form_asks_what_it_adds_and_lands_its_schedule() {
         "a program's params"
     );
     click(&mut cx, "explorer-form-view");
-    assert!(cx.find("explorer-form-params").is_none(), "a view has none");
+    shows(&cx, "A view has none.");
+    assert!(
+        matches!(
+            cx.node("explorer-form-params"),
+            view::wire::Node::Field { options, .. } if options.disabled
+        ),
+        "it keeps its place, so nothing under the finger moves"
+    );
     click(&mut cx, "explorer-form-program");
     click(&mut cx, "explorer-form-submit");
     assert_eq!(

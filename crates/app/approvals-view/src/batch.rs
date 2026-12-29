@@ -22,9 +22,19 @@ pub(crate) struct Each {
     pub(crate) verb: Verb,
     pub(crate) stood: Stood,
     pub(crate) stop: Option<Stop>,
+    pub(crate) passed_to: Vec<u64>,
 }
 
 impl Each {
+    pub(crate) fn waits_for(&self, names: &Names) -> Option<String> {
+        let is_passed_on = self.stood == Stood::Landed && !self.passed_to.is_empty();
+        is_passed_on.then(|| {
+            let whom = self.passed_to.iter();
+            let whom: Vec<String> = whom.map(|by| crate::ui::called(names, *by)).collect();
+            words::waits_for(&whom)
+        })
+    }
+
     pub(crate) fn stands(&self) -> Option<Stands> {
         let last = self.stop.as_ref().map(|stop| stop.stands);
         match self.stood {
@@ -50,6 +60,7 @@ impl Batch {
             verb,
             stood: Stood::Next,
             stop: None,
+            passed_to: Vec::new(),
         });
         Batch {
             each: each.collect(),

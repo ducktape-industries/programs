@@ -112,6 +112,11 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         let line = is_running.then(|| unread::again(on, part, cx));
         return line.map(|line| design::section(on.theme).child(line));
     }
+    let hosted = view.hosted(app)?;
+    let is_all_asked_above = is_running && !hosted.allowed && !view.is_allowed(app);
+    if is_all_asked_above {
+        return None;
+    }
     let shown = hosting_view::Shown {
         title: on.shelf.title(app),
         running: is_running,
@@ -120,7 +125,6 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         problem: view.said(&[Busy::Hosting]).first().map(String::as_str),
         here: view.here.ready().and_then(hosting_view::Door::halo),
     };
-    let hosted = view.hosted(app)?;
     Some(hosting_view::section(
         hosted,
         &shown,

@@ -6,7 +6,9 @@ use view::methods::{Call, NamedSubmit, OpBulk};
 use view::testing::TestAppContext;
 
 use super::many::wide;
-use super::{Book, CHIEF, ORTHORY, archive, asked, builds, one, opened, press, rename, shows};
+use super::{
+    Asks, Book, CHIEF, ORTHORY, archive, asked, builds, one, opened, press, rename, shows,
+};
 
 pub(super) const NEEDS_CHIEF: &str = "step 0: orthory may not rename builds. Ask chief (account 17) through ducktape-industries/approvals to sign this op";
 const NEEDS_A_VOTE: &str = "step 0: only the validators may. Ask the person who manages each validator's computer, never the computer's own account, through ducktape-industries/approvals to sign this op as a vote of the role egress";
@@ -67,6 +69,51 @@ fn what_it_needs_stands_while_it_is_being_passed_on() {
     for verb in [PASS_ON, "approval-verb-1"] {
         assert!(cx.interactivity(verb).on_click.is_none(), "{verb}");
     }
+}
+
+#[test]
+fn what_landed_goes_on_until_the_card_that_tells_of_it_is_read() {
+    for (refusal, verb, other) in [
+        (None, "approval-verb-0", "approval-verb-1"),
+        (Some(NEEDS_CHIEF), PASS_ON, "approval-verb-1"),
+    ] {
+        let mut book = builds();
+        let mut cx = match refusal {
+            Some(refusal) => {
+                book = needs(book, 3, refusal);
+                refused(&book)
+            }
+            None => opened(&book, 3),
+        };
+        cx.host().never::<Asks<approvals::Approvals>>();
+        press(&mut cx, verb);
+        let texts = cx.texts();
+        for verb in [verb, other] {
+            assert!(
+                cx.interactivity(verb).on_click.is_none(),
+                "{verb}: {texts:?}"
+            );
+        }
+        let offers_to_approve = shows(&cx, "approval-verb-0");
+        assert_eq!(offers_to_approve, refusal.is_none(), "{texts:?}");
+        let read = book.clone();
+        cx.host()
+            .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
+        cx.host().answer_held::<Asks<approvals::Approvals>>();
+        cx.host().stand::<approvals::Approvals>().moved();
+        cx.run_until_parked();
+        for gone in [verb, other, "approval-stopped"] {
+            assert!(!shows(&cx, gone), "{gone}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn whom_to_ask_is_named_before_the_network_says_who_they_are() {
+    let mut cx = opened(&needs(builds(), 3, NEEDS_CHIEF), 3);
+    cx.host().never::<Asks<identity::Identity>>();
+    press(&mut cx, "approval-verb-0");
+    assert!(cx.has_text("Ask chief"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -157,4 +204,5 @@ fn one_of_many_that_needs_somebody_else_is_passed_on_where_it_stands() {
     assert_eq!(cx.host().requests::<NamedSubmit>(), [passed_on(5)]);
     let title = "1 approved, 1 passed on";
     assert!(cx.has_text(title), "{:?}", cx.texts());
+    assert!(cx.has_text("Waits for chief"), "{:?}", cx.texts());
 }

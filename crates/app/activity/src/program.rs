@@ -2,7 +2,7 @@
 
 use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
 
-use crate::rules::{NAMES, acted, days, keep, sent, used, used_by};
+use crate::rules::{NAMES, acted, days, keep, sent, sent_at, sent_to, used, used_by};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Activity;
@@ -56,6 +56,16 @@ impl Program for Activity {
         Ok(match query {
             Query::Acted { account, page } => Reply::Frames(acted(ctx, account, &page)?),
             Query::Sent { account, page } => Reply::Sent(sent(ctx, account, &page)?),
+            Query::SentTo {
+                account,
+                program,
+                page,
+            } => Reply::Sent(sent_to(ctx, account, &program, &page)?),
+            Query::SentAt {
+                account,
+                height,
+                position,
+            } => Reply::SentAt(sent_at(ctx, account, height, position)?),
             Query::Used { page } => Reply::Used(used(ctx, &page)?),
             Query::UsedBy { accounts } => Reply::UsedBy(used_by(ctx, &accounts)?),
             Query::Days { account, page } => Reply::Days(days(ctx, account, &page)?),

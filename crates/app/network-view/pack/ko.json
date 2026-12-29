@@ -715,6 +715,10 @@
     "Version {version} starts from block {requested, number}. {import}",
     "버전 {version, particle, 이/가} 블록 {requested, number}부터 시작합니다. {import}"
   ],
+  "vote": [
+    "Vote",
+    "투표"
+  ],
   "vote_for_exactly_this_is": [
     "A vote for exactly this is open already.",
     "이미 똑같은 투표가 열려 있습니다."

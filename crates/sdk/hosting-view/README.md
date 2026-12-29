@@ -7,7 +7,8 @@ The part of an app that runs on a node, for a view that offers it, as Software d
 - its grants row (`Grants`) and what a node's owner may add (`Optional`), beside what the code it
   runs states (`Program::REQUIRES`, its `ducktape.requires` section, read with `blob.section`). A
   founding seeds a row for every program it offers; a network founded before the code stated it has
-  no row, or one that lacks something. The section shows the row as it is once completed, and where
+  no row, or one that lacks something. The section shows the row as it is once completed, the programs it
+  writes to beside its own (`Hosted::targets`) among what it asks for, and where
   there is no row yet offers no node to run it on. What is missing, and the votes that add it, are the
   view's to show from `unvoted`, and `Row::standing` says how those votes stand: how many are in, and
   whether the reader's are. A program with neither a row nor a statement has no part on a node, and

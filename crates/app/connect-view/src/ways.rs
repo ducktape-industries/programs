@@ -331,6 +331,7 @@ mod tests {
     fn on(mine: Vec<Mine>) -> Part {
         Part::Allowed(Hosted {
             asks: Vec::new(),
+            targets: Vec::new(),
             optional: Vec::new(),
             undecided: false,
             allowed: true,

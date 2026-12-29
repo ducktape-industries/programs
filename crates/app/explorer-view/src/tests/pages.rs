@@ -358,7 +358,7 @@ fn a_rejected_transaction_says_so_and_why() {
 }
 
 #[test]
-fn a_transactions_program_opens_and_so_do_an_accounts_transactions_to_one() {
+fn a_transactions_program_opens_and_so_does_what_an_account_sent_one() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
     let explorer = cx.open::<Explorer>();
@@ -372,14 +372,14 @@ fn a_transactions_program_opens_and_so_do_an_accounts_transactions_to_one() {
     cx.simulate_input("explorer-search", "ada");
     cx.simulate_submit("explorer-search");
     cx.run_until_parked();
-    cx.host().never::<ChainTxs>();
     cx.simulate_click("explorer-used-chat");
     cx.run_until_parked();
-    assert_eq!(shown(), Route::Transactions(Some("chat".into())));
-    let said = cx.texts();
-    assert!(cx.is_reading("Reading transactions"), "{said:?}");
-    let says_none = |text: &String| text.starts_with("No transactions");
-    assert!(!said.iter().any(says_none), "{said:?}");
+    let sent = Route::Sent {
+        account: 3,
+        program: "chat".into(),
+    };
+    assert_eq!(shown(), sent);
+    assert!(cx.has_text("2 transactions recorded"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -760,7 +760,7 @@ fn a_revoked_account_leaves_the_list_and_its_name_search_and_still_opens_by_numb
     cx.run_until_parked();
     assert!(cx.find("explorer-account-5").is_some(), "{:?}", cx.texts());
     assert!(cx.find("explorer-account-13").is_none(), "{:?}", cx.texts());
-    assert!(cx.has_text("3 · tx recorded"), "{:?}", cx.texts());
+    assert!(cx.has_text("3 accounts"), "{:?}", cx.texts());
     let search = |cx: &mut TestAppContext, text: &str| {
         cx.simulate_input("explorer-search", text);
         cx.simulate_submit("explorer-search");

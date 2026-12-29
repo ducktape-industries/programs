@@ -69,7 +69,7 @@ fn an_undescribed_op_shows_its_size_and_bytes() {
     assert!(cx.has_text("bytes") && cx.has_text("01020304"));
     let asked = cx.host().requests::<ProgramDescribe>();
     assert_eq!(asked, [("mystery".to_owned(), vec![1, 2, 3, 4])]);
-    assert_eq!(decode::bytes("chat", &[0xff; 3]).title, "chat · 3 bytes");
+    assert_eq!(decode::bytes(&[0xff; 3]).title, "");
 }
 
 #[test]

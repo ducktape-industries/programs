@@ -7,7 +7,7 @@ extern crate view as _;
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::Upgrade;
 use valset_contract::{Motion, Op, Query, Reply, Voted};
-use view::host::needs_press;
+use view::host::{is_declined, needs_press};
 use view::methods::{
     Call, ChainTx, Located, NamedQuery, Outcome, ProgramDescribe, Receipt, Submitted, TxAsk, TxRef,
 };
@@ -34,11 +34,12 @@ pub async fn reads(host: &Host, program: &str, op: Vec<u8>) -> bool {
     matches!(described.await, Ok(Some(_)))
 }
 
-/// Why what was sent was not kept, and whether it only needs a press.
-#[derive(Debug, PartialEq, Eq)]
+/// Why what was sent was not kept, whether it only needs a press, and whether the person declined it.
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Undone {
     pub why: String,
     pub needs_press: bool,
+    pub is_declined: bool,
 }
 
 impl Undone {
@@ -47,6 +48,7 @@ impl Undone {
         Some(Undone {
             why,
             needs_press: answer.as_ref().is_err_and(needs_press),
+            is_declined: answer.as_ref().is_err_and(is_declined),
         })
     }
 }
@@ -55,7 +57,7 @@ impl From<RoleVote> for Undone {
     fn from(vote: RoleVote) -> Undone {
         Undone {
             why: vote.message(),
-            needs_press: false,
+            ..Undone::default()
         }
     }
 }

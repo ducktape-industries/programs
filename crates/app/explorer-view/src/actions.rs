@@ -153,7 +153,11 @@ impl Explorer {
         let routed = link.is_some();
         let listed = self.chain.blocks.iter().find(|block| block.id == hash);
         let known = match (self.place_of(&hash), listed) {
-            (Some(TxPlace { height, position }), _) => Some(Route::Tx { height, position }),
+            (Some(TxPlace { height, position }), _) => Some(Route::Tx {
+                height,
+                position,
+                by: None,
+            }),
             (None, Some(block)) => Some(Route::Block(block.height)),
             (None, None) => None,
         };
@@ -198,6 +202,7 @@ impl Explorer {
                     let route = Route::Tx {
                         height: located.height,
                         position: located.position,
+                        by: None,
                     };
                     view.hold_tx(located, cx);
                     if routed {

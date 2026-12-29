@@ -100,7 +100,7 @@ pub(super) fn head(
 ) -> Div {
     let tip = view.tip();
     let cells = tip.cells(node);
-    let this = tip.is_this(node);
+    let this = tip.is_this(&node.key);
     let status = match node.validator {
         true => design::status(
             "nodes-pane-status",
@@ -128,7 +128,10 @@ pub(super) fn head(
         (_, Some(signed)) if this => caption.push(say!(signed_signed, signed)),
         _ => {}
     }
-    caption.extend(view.operator(node));
+    match view.is_outside(node) {
+        true => caption.push(say!(not_a_member).to_owned()),
+        false => caption.extend(view.operator(node)),
+    }
     let key = abi::hex(&node.key);
     let short = design::short_hex(&key);
     let key = design::value_to_copy("nodes-pane-key", say!(node_key), key, ladder, theme)
@@ -169,11 +172,12 @@ pub(super) fn motions(
         return None;
     }
     let is_the_only_one = node.validator && view.validators() == Some(1);
+    let stays = is_the_only_one
+        .then(|| design::quiet(say!(this_is_only_validator_so), theme).id("nodes-only-validator"));
     let acts = match is_the_only_one {
         true => &[][..],
         false => Act::on(node),
     };
-    let stays = design::quiet(say!(this_is_only_validator_so), theme).id("nodes-only-validator");
     let presses = acts.iter().map(|act| {
         let asked = act.asked(node);
         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
@@ -193,15 +197,12 @@ pub(super) fn motions(
         let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read_motions(cx));
         design::refused("nodes-votes", why, ladder, theme, retry)
     });
-    Some(
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(design::space::XS)
-            .pt(design::space::XS)
-            .children(is_the_only_one.then_some(stays))
-            .children(presses)
-            .children(refused),
-    )
+    let presses = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::XS)
+        .children(presses)
+        .children(refused);
+    Some(div().pt(design::space::XS).children(stays).child(presses))
 }

@@ -212,21 +212,36 @@ fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Statefu
     }
 }
 
-fn pane(on: On, place: &Place, cx: &mut Context<Operations>) -> Stateful<Div> {
+fn pane(
+    on: On,
+    place: &Place,
+    title: Option<String>,
+    cx: &mut Context<Operations>,
+) -> Stateful<Div> {
     let shown = match place {
         Place::Vote(id) => operations::pane(on, id, cx),
         Place::Setting(setting) => settings::pane(on, *setting, cx),
     };
     let On { ladder, theme, .. } = on;
-    let title = design::row_title(on.view.title(place), ladder, theme)
-        .id("network-pane-title")
-        .role(Role::Heading)
-        .aria_level(2)
-        .font_weight(FontWeight::MEDIUM);
+    let title = title.map(|title| {
+        div()
+            .id("network-pane-title")
+            .role(Role::Heading)
+            .aria_level(2)
+            .min_w_0()
+            .text_type(ladder.body)
+            .font_weight(FontWeight::MEDIUM)
+            .child(title)
+    });
     let status = shown
         .state
         .map(|state| state.shown("network-pane-state", on));
-    let line = design::status_line(title, status, None, None, ladder, theme);
+    let line = match title {
+        Some(title) => Some(design::status_line(
+            title, status, None, None, ladder, theme,
+        )),
+        None => status.map(|status| div().flex().child(status)),
+    };
     let said = on.view.said(place).iter().enumerate();
     let said = said.map(|(at, why)| {
         let line = danger(why.clone(), on).id(format!("network-problem-{at}"));
@@ -234,7 +249,7 @@ fn pane(on: On, place: &Place, cx: &mut Context<Operations>) -> Stateful<Div> {
     });
     let mut sections = shown.sections.into_iter();
     let top = design::section(theme)
-        .child(line)
+        .children(line)
         .children(sections.next())
         .children(said);
     div()
@@ -263,9 +278,14 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Operations>) -> AnyElement {
     let on_its_page = one_page & view.opened;
     if on_its_page {
         let nav = Nav::back(1, back(cx));
-        return design::page(PANE_PAGE, view.title(&place), nav, ladder, theme)
+        let title_of_it = view.title(&place);
+        let (head, says) = match &place {
+            Place::Vote(_) => (say!(vote).to_owned(), Some(title_of_it)),
+            Place::Setting(_) => (title_of_it, None),
+        };
+        return design::page(PANE_PAGE, head, nav, ladder, theme)
             .caption(title(view))
-            .child(pane(on, &place, cx))
+            .child(pane(on, &place, says, cx))
             .into_any_element();
     }
     if one_page {
@@ -277,12 +297,12 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Operations>) -> AnyElement {
         .flex_none()
         .border_r_1()
         .border_color(theme.border);
-    let body = div()
-        .flex()
-        .flex_1()
-        .min_h(px(0.))
-        .child(side)
-        .child(pane(on, &place, cx));
+    let body = div().flex().flex_1().min_h(px(0.)).child(side).child(pane(
+        on,
+        &place,
+        Some(view.title(&place)),
+        cx,
+    ));
     page(cx).child(body).into_any_element()
 }
 
@@ -296,7 +316,7 @@ fn not_read(
     let Some(refusal) = view.network.failed() else {
         let settings = design::coming("network-reading", READING, ladder, theme);
         let settings = settings.names(design::Lead::Nothing, design::placeholder::PAGE);
-        return page.child(settings.build()).into_any_element();
+        return page.caption("").child(settings.build()).into_any_element();
     };
     let retry = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| view.read_again(cx));
     let words = design::sentence(refusal);

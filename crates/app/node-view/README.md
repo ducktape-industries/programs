@@ -24,7 +24,9 @@ and an epoch meter), then Validators and Residents with their counts. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
 resident), this node, where it is reached, the newest block it signed as the node tells it
 (`tells::Network`), the path to it as the node has it for every member (`tells::Traffic`), and who operates
-it or that its key is on no account; this node's row carries a Storage meter of its disk. On a phone the network's height,
+it or that its key is on no account; this node's row carries a Storage meter of its disk. A node the app
+is connected to may follow the network without being a member: it has no row, and its page (`here`) shows
+its storage and traffic all the same, says that it isn't a member and offers no vote on it. On a phone the network's height,
 block time, epoch and validators in sync come first. Rows are buttons; beside its pane the one shown
 reads as toggled.
 

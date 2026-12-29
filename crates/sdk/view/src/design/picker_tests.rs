@@ -113,6 +113,17 @@ fn a_press_outside_an_open_list_keeps_the_keys_where_it_puts_them() {
 }
 
 #[test]
+fn a_list_its_words_narrow_stays_where_it_opened() {
+    let mut cx = opened();
+    let held = |cx: &TestAppContext| cx.style("who-held").min_size.height;
+    let opened_at = held(&cx);
+    cx.simulate_input("who-search", "nobody by this name");
+    cx.run_until_parked();
+    assert!(cx.find("who-none").is_some(), "{:?}", cx.texts());
+    assert!(opened_at.is_some() && held(&cx) == opened_at);
+}
+
+#[test]
 fn a_list_that_goes_with_the_keys_in_it_leaves_them_to_its_control() {
     let ways: [fn(&mut TestAppContext); 4] = [
         |cx| cx.simulate_field_key("who-search", "escape"),

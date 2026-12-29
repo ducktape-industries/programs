@@ -138,6 +138,7 @@
     "validators_are_asked_does": "The validators are asked: {does}",
     "validators_are_asked_once_enough": "The validators are asked once enough of their computers run a version that knows these rules.",
     "validators_are_asked_once_networks": "The validators are asked once the network's new rules begin.",
+    "vote": "Vote",
     "vote_for_exactly_this_is": "A vote for exactly this is open already.",
     "web_access": "Web access",
     "web_access_is_on_but": "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.",

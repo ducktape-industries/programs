@@ -1,17 +1,20 @@
 //! The rules: a frame kept under the account it acted as, its counts by program (under the first id
 //! it had, read as the one it runs under now) and by the hour of each day, and the pages read back.
 //! Every frame, and every frame by signing key, is the node's to list.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::abi::open::Open;
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, hook};
-use store::{Item, Map, PageRequest, PageResponse, Renamed};
+use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, wrong_state};
+use store::{Indexed, Item, Map, PageRequest, PageResponse, Renamed, Set};
 
 use crate::{Day, Frame, Sent, Used};
 
 pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> =
     Map::packed("a/", "acted/").brought_by("frames in packs");
 pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
+pub(crate) const SENT_TO: Set<(AccountNumber, ProgramId, u64, u32)> =
+    Set::packed("to/", "sent-to/");
+pub(crate) const NOTED: Indexed = Indexed::new("sent-to-noted");
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const DAYS: Map<(AccountNumber, u64), Day> = Map::new("d/");
 pub(crate) const COUNTED_FROM: Item<u64> = Item::new("counted-from");
@@ -20,8 +23,8 @@ pub(crate) const COUNTED: Item<Option<Vec<u8>>> = Item::new("counted");
 const HOUR: u64 = 3_600_000;
 const HOURS: u64 = 24;
 
-fn newest_first(frame: &Frame) -> (u64, u32) {
-    (u64::MAX - frame.height, u32::MAX - frame.position)
+fn newest_first(height: u64, position: u32) -> (u64, u32) {
+    (u64::MAX - height, u32::MAX - position)
 }
 
 pub(crate) fn keep(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
@@ -37,9 +40,11 @@ pub(crate) fn keep(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
         applied: record.applied,
     };
     let (frame_height, time) = (frame.height, frame.time);
-    let (height, position) = newest_first(&frame);
+    let (height, position) = newest_first(frame.height, frame.position);
     ACTED.put(ctx, &(account, height, position), &frame);
-    let used = (account, NAMES.stored(ctx, &frame.target)?);
+    let first_id = NAMES.stored(ctx, &frame.target)?;
+    SENT_TO.insert(ctx, &(account, first_id.clone(), height, position));
+    let used = (account, first_id);
     let frames = USED.get(ctx, &used)?.unwrap_or(0);
     USED.put(ctx, &used, &(frames + 1));
     let counted_from = match COUNTED_FROM.get(ctx)? {
@@ -114,6 +119,25 @@ pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
     Ok(done)
 }
 
+pub(crate) fn note_sent_to_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    let mut first_ids = BTreeMap::new();
+    let mut places = BTreeSet::new();
+    let whole = NOTED.page(ctx, &ACTED, limit, |(account, height, position), frame| {
+        let first_id = match first_ids.get(&frame.target) {
+            Some(first_id) => ProgramId::clone(first_id),
+            None => {
+                let first_id = NAMES.stored(ctx, &frame.target)?;
+                first_ids.insert(frame.target, first_id.clone());
+                first_id
+            }
+        };
+        places.insert((account, first_id, height, position));
+        Ok(())
+    })?;
+    SENT_TO.insert_all(ctx, &places);
+    Ok(whole)
+}
+
 pub(crate) fn acted(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -127,16 +151,57 @@ pub(crate) fn sent(
     account: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Sent>>, Error> {
-    let frames = acted(ctx, account, page)?;
-    Ok(frames.map(|frame| {
-        Open::of(&Sent {
-            height: frame.height,
-            position: frame.position,
-            time: frame.time,
-            program: frame.target,
-            applied: frame.applied,
-        })
-    }))
+    Ok(acted(ctx, account, page)?.map(without_key))
+}
+
+pub(crate) fn sent_to(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    program: &ProgramId,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Sent>>, Error> {
+    if !NOTED.whole(ctx)? {
+        return Err(wrong_state(
+            "What each account sent each program before this version is still being listed, which \
+             an upgrade does once: ask again in a while",
+        ));
+    }
+    let first_id = NAMES.stored(ctx, program)?;
+    let places = SENT_TO.range_of(ctx, &(account, first_id), page)?;
+    places.try_map(|(account, _, height, position)| {
+        let at = (account, height, position);
+        let frame = ACTED.get(ctx, &at)?.ok_or_else(|| {
+            let named = ACTED.key(&at);
+            corrupt(
+                ACTED.prefix(),
+                &named,
+                "a frame listed by program is not kept",
+            )
+        })?;
+        Ok(without_key(frame))
+    })
+}
+
+pub(crate) fn sent_at(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    height: u64,
+    position: u32,
+) -> Result<Option<Open<Sent>>, Error> {
+    let (height, position) = newest_first(height, position);
+    Ok(ACTED
+        .get(ctx, &(account, height, position))?
+        .map(without_key))
+}
+
+fn without_key(frame: Frame) -> Open<Sent> {
+    Open::of(&Sent {
+        height: frame.height,
+        position: frame.position,
+        time: frame.time,
+        program: frame.target,
+        applied: frame.applied,
+    })
 }
 
 pub(crate) fn days(

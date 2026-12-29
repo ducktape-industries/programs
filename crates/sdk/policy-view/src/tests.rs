@@ -276,6 +276,7 @@ fn answered() -> Called {
     };
     Called {
         session: Session::default(),
+        owner: None,
         names: people(),
         rooms: [(ROOM.to_owned(), "qa".to_owned())].into(),
         messages: [(MESSAGE.to_owned(), Message::Read(Box::new(row)))].into(),
@@ -329,6 +330,17 @@ fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
     }
     let labels: BTreeSet<_> = KINDS.iter().map(|kind| kind.label.to_owned()).collect();
     assert_eq!(kinds, labels, "each kind says what one of its items is");
+}
+
+#[test]
+fn a_message_of_the_policys_owner_reads_without_their_name() {
+    let message = || (conversations::PROGRAM, conversations::owned_key(MESSAGE));
+    let of = |owner| Called {
+        owner: Some(Party::Account(owner)),
+        ..answered()
+    };
+    assert_eq!(under(message(), &of(7)).said, "@Ada is the rota up?");
+    assert_eq!(under(message(), &of(9)).said, "Maya: @Ada is the rota up?");
 }
 
 #[test]

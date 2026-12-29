@@ -4,7 +4,9 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::{ACTED, COUNTED, COUNTED_FROM, DAYS, count_days_page};
+use crate::rules::{
+    ACTED, COUNTED, COUNTED_FROM, DAYS, NOTED, SENT_TO, count_days_page, note_sent_to_page,
+};
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("index of programs named let go", |ctx, after| {
@@ -20,6 +22,11 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(COUNTED.table(), |ctx| COUNTED.put(ctx, &None))
     .refilling(&[DAYS.table(), COUNTED_FROM.table()]),
+    Move::new("frames by program", |ctx, _| {
+        Ok(moves::more(!note_sent_to_page(ctx, 2_000)?))
+    })
+    .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
+    .into(&[SENT_TO.table(), SENT_TO.packs_table()]),
     Move::new(ACTED.walk(), |ctx, after| ACTED.bring(ctx, after)).into(&[ACTED.packs_table()]),
 ];
 

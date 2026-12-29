@@ -1,5 +1,6 @@
 //! What the items a policy governs are called, as the programs that keep them say it: the name of an
-//! account or a room, who wrote a message and its first line, and for the rest the key's own words.
+//! account or a room, a message's first line and who wrote it where that is not the policy's owner,
+//! and for the rest the key's own words.
 use std::collections::BTreeMap;
 
 use conversations_contract::{Address, MsgRow, attributed::mentioned, first_line, with_names};
@@ -32,6 +33,7 @@ pub(crate) enum Message {
 #[derive(Default)]
 pub(crate) struct Called {
     pub(crate) session: Session,
+    pub(crate) owner: Option<Party>,
     pub(crate) names: Names,
     pub(crate) rooms: BTreeMap<String, String>,
     pub(crate) messages: BTreeMap<String, Message>,
@@ -39,7 +41,7 @@ pub(crate) struct Called {
 
 pub(crate) async fn called(
     host: &Host,
-    session: Session,
+    (session, owner): (Session, Option<Party>),
     items: &[Linked],
 ) -> Result<Called, Error> {
     let (mut accounts, mut rooms, mut messages) = (Vec::new(), Vec::new(), Vec::new());
@@ -57,6 +59,7 @@ pub(crate) async fn called(
     let names = named(host, accounts).await?;
     Ok(Called {
         session,
+        owner,
         names,
         rooms,
         messages,
@@ -137,6 +140,11 @@ impl Called {
         }
     }
 
+    fn is_the_owners(&self, row: &MsgRow) -> bool {
+        let author = row.author.account().map(Party::Account);
+        self.owner.is_some() & (self.owner == author)
+    }
+
     fn written(&self, row: &MsgRow) -> String {
         let author = self.names.author(&row.author);
         let called = mentioned(&row.blocks)
@@ -148,6 +156,7 @@ impl Called {
         };
         match first_line(&named) {
             line if line.is_empty() => say!(message_by_author, author),
+            line if self.is_the_owners(row) => line,
             line => format!("{author}: {line}"),
         }
     }

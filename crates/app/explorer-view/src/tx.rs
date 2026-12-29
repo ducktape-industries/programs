@@ -1,5 +1,6 @@
-//! One transaction's page: the transaction whole, what its program says it does, and the account
-//! that signed it. It holds its own reads; a transaction whose row was read already starts from it.
+//! One transaction's page: the transaction whole, what its program says it does and who signed it,
+//! or, where the node has its block no longer, what activity recorded of it for its account.
+use activity_contract::Sent;
 use identity_contract::Account;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
@@ -13,18 +14,36 @@ use crate::decode;
 pub(crate) struct OpenTx {
     height: u64,
     position: u32,
-    pub(crate) read: Loadable<Option<TxRow>>,
+    by: Option<u64>,
+    read: Loadable<Option<TxRow>>,
+    #[serde(skip)]
+    recorded: Reread<Option<Sent>>,
     #[serde(skip)]
     signer: Reread<Option<Account>>,
     #[serde(skip)]
     describing: Option<Task<()>>,
 }
 
+/// What is known of a transaction.
+pub(crate) enum Known<'a> {
+    Whole(&'a TxRow),
+    Recorded { by: u64, sent: &'a Sent },
+    Nothing,
+    ToCome,
+    Refused(&'a Error),
+}
+
 impl OpenTx {
-    pub(crate) fn open(place: TxPlace, held: Option<TxRow>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn open(
+        place: TxPlace,
+        by: Option<u64>,
+        held: Option<TxRow>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut page = Self {
             height: place.height,
             position: place.position,
+            by,
             read: held.map_or(Loadable::Idle, |row| Loadable::Ready(Some(row))),
             ..Self::default()
         };
@@ -32,8 +51,28 @@ impl OpenTx {
         page
     }
 
-    pub(crate) fn is_at(&self, place: TxPlace) -> bool {
-        (self.height, self.position) == (place.height, place.position)
+    pub(crate) fn is_at(&self, place: TxPlace, by: Option<u64>) -> bool {
+        (self.height, self.position, self.by) == (place.height, place.position, by)
+    }
+
+    pub(crate) fn known(&self) -> Known<'_> {
+        match &self.read {
+            Loadable::Ready(Some(tx)) | Loadable::Reloading(Some(tx), _) => Known::Whole(tx),
+            Loadable::Ready(None) | Loadable::Reloading(None, _) => self.known_of_its_sender(),
+            Loadable::Failed(refusal) => Known::Refused(refusal),
+            Loadable::Idle | Loadable::Loading(_) => Known::ToCome,
+        }
+    }
+
+    fn known_of_its_sender(&self) -> Known<'_> {
+        let Some(by) = self.by else {
+            return Known::Nothing;
+        };
+        match self.recorded.ready() {
+            Some(Some(sent)) => Known::Recorded { by, sent },
+            Some(None) => Known::Nothing,
+            None => self.recorded.failed().map_or(Known::ToCome, Known::Refused),
+        }
     }
 
     pub(crate) fn tx(&self) -> Option<&TxRow> {
@@ -57,7 +96,28 @@ impl OpenTx {
             self,
             async move { found.await.map(|found| found.map(chain::located)) },
             |page| &mut page.read,
-            Self::describe,
+            Self::landed,
+        );
+    }
+
+    fn landed(&mut self, cx: &mut Context<Self>) {
+        let is_gone = matches!(self.read, Loadable::Ready(None));
+        let Some(account) = self.by.filter(|_| is_gone) else {
+            return self.describe(cx);
+        };
+        if self.recorded.failed().is_some() {
+            self.recorded = Reread::default();
+        }
+        cx.stand(
+            self,
+            |page| &mut page.recorded,
+            activity_contract::ask::SentAt {
+                account,
+                height: self.height,
+                position: self.position,
+            },
+            |sent| sent.and_then(|sent| sent.read()),
+            |_, _| {},
         );
     }
 
@@ -73,6 +133,7 @@ impl OpenTx {
 
     pub(crate) fn rest(&mut self) {
         self.signer.rest();
+        self.recorded.rest();
     }
 
     fn whole(&self) -> TxAsk {
@@ -92,7 +153,7 @@ impl OpenTx {
         if self.describing.is_some() {
             return;
         }
-        let (target, held, size) = (tx.target.clone(), tx.payload.clone(), tx.size);
+        let (target, held) = (tx.target.clone(), tx.payload.clone());
         let ran = tx.receipt.clone();
         let (host, whole) = (cx.host(), self.whole());
         let says = async move {
@@ -105,10 +166,10 @@ impl OpenTx {
             };
             Ok::<_, Error>(match payload {
                 Ok(Some(payload)) => described(&host, &target, payload, ran.as_ref()).await,
-                Ok(None) => unread(&target, size),
+                Ok(None) => Description::default(),
                 Err(refusal) => {
                     log_refused(&host, "a transaction's payload", &refusal);
-                    unread(&target, size)
+                    Description::default()
                 }
             })
         };
@@ -131,18 +192,11 @@ pub(crate) async fn described(
 ) -> Description {
     match view::described::op(host, target, payload.clone(), ran).await {
         Ok(Some(op)) => op,
-        Ok(None) => decode::bytes(target, &payload),
+        Ok(None) => decode::bytes(&payload),
         Err(refusal) => {
             log_refused(host, "a description", &refusal);
-            decode::bytes(target, &payload)
+            decode::bytes(&payload)
         }
-    }
-}
-
-fn unread(target: &str, size: u32) -> Description {
-    Description {
-        title: view::described::sized(target, u64::from(size)),
-        fields: Vec::new(),
     }
 }
 

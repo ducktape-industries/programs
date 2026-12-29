@@ -104,7 +104,7 @@ fn a_node_that_lists_from_a_later_block_says_so() {
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-blocks");
     cx.run_until_parked();
-    let unindexed = "History before block 20 is not indexed on this node.";
+    let unindexed = "This node keeps only its newest blocks, from block 20 on. What older blocks changed still stands.";
     assert!(cx.has_text(unindexed), "{:?}", cx.texts());
     let search = |cx: &mut TestAppContext, text: &str| {
         cx.simulate_input("explorer-search", text);
@@ -399,13 +399,28 @@ fn every_route_reads_back_from_its_path() {
         Route::Tx {
             height: 11,
             position: 0,
+            by: None,
         },
         Route::Tx {
             height: 0,
             position: u32::MAX,
+            by: None,
+        },
+        Route::Tx {
+            height: 11,
+            position: 1,
+            by: Some(3),
         },
         Route::Accounts,
         Route::Account(3),
+        Route::Sent {
+            account: 3,
+            program: "chat".into(),
+        },
+        Route::Sent {
+            account: 3,
+            program: "ducktape-industries/chat".into(),
+        },
         Route::Programs,
         Route::Program("chat".into()),
         Route::Program("ducktape-industries/chat".into()),
@@ -426,6 +441,10 @@ fn every_route_reads_back_from_its_path() {
         "program/",
         "txs/",
         "account/-1",
+        "account/3/to/",
+        "account/x/to/chat",
+        "account/3/tx/11",
+        "account/3/tx/11/01",
         "blocks/1",
     ] {
         assert_eq!(Route::from_path(nothing), None, "{nothing}");

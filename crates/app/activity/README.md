@@ -17,24 +17,33 @@ Mina says she approved the request, and nothing happened:
    `position`, says why, as long as a node still has the reason.
 3. No row: it was never sent. Her app was offline, or she closed what would have sent it. Ask her to send it again.
 
+Where you know the place, `sent_at` answers that one row, and it stays when the nodes have dropped the block it was in.
+
 An approvals request she ran shows as an op to the program the request was about, so check that one before you rely on
 it.
 
 ## How much, and when
 
 `days` counts an account's ops by the hour of each UTC day; add them up by the midnights of whoever asks. `used_by`
-counts them by program for the accounts you name, and `used` for everyone. A computer's own account sends most of what
-there is, so a big number says that a node runs, not that somebody is busy.
+counts them by program for the accounts you name, and `used` for everyone; `sent_to` lists the ops behind one of those
+counts. A computer's own account sends most of what there is, so a big number says that a node runs, not that
+somebody is busy.
 
 # Inside activity
 
 The hook the kernel tells of every frame a block carries
 ([roles.md](../../../docs/roles.md), "Hooks"): it keeps each frame an account acted in (its
-place, time, signer, target and whether it applied) newest first by that account (`Sent`, and
+place, time, signer, target and whether it applied) newest first by that account (`Sent`,
+`SentTo` for those that went to one program, `SentAt` for the one at a place of the chain, and
 `Acted` with each signer's whole key), and counts the account's frames by program (`Used`, `UsedBy`)
 and by the hour of each UTC day (`Days`). Every frame, and every frame by signing key, is the
 node's to list (`/v1/blocks`, `/v1/activity`). The frames are kept many to a
 stored row (`Map::packed`), since nearly all of them are the nodes' own and look alike. A program's rename writes two
 rows (`store::Renamed`) and moves no count: both answer each count under the id its program runs
-under now. An upgrade counts the days of the frames kept before `Days` was (`src/upgrade.rs`). explorer-view's
+under now, and `SentTo` finds the frames of every id it ran under.
+
+Beside each count stands the list of what it counted: the places of an account's frames by program (`rules::SENT_TO`),
+under the same first id, so a page of `SentTo` reads the rows it answers and no other, however many the account sent
+elsewhere. An upgrade counts the days of the frames kept before `Days` was, and lists those kept before `SentTo` was
+(`src/upgrade.rs`); until all are listed `SentTo` is refused, since a part would read as the whole. explorer-view's
 lists of what an account did and its grid of days are its rows.

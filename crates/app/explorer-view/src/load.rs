@@ -9,8 +9,8 @@ use view::prelude::*;
 use crate::chain::TxRow;
 use crate::state::Route;
 use crate::txs::{Lands, Sight, TxList, Txs, reaching};
-use crate::ui::ACTIVITY;
-use crate::{Explorer, LEAST_LIST, WINDOW, queries};
+use crate::ui::{ACTIVITY, SENT};
+use crate::{Explorer, LEAST_LIST, WINDOW, queries, words};
 
 fn rows_fit(cx: &App) -> usize {
     cx.measure(|size| (size.height / crate::ui::ROW_H).ceil().max(1.) as usize)
@@ -66,6 +66,7 @@ impl Explorer {
             Route::Tx { .. }
             | Route::Accounts
             | Route::Account(_)
+            | Route::Sent { .. }
             | Route::Programs
             | Route::Program(_) => false,
         }
@@ -136,12 +137,20 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(page) = &self.open_account {
-            page.update(cx, |page, cx| page.acted.show_newer(cx));
-        }
-        self.here.cursor = Some((ACTIVITY, 0));
+        let list = match (self.sent_on_show(), &self.open_account) {
+            (Some(page), _) => {
+                page.update(cx, |page, cx| page.rows.show_newer(cx));
+                SENT
+            }
+            (None, Some(page)) => {
+                page.update(cx, |page, cx| page.acted.show_newer(cx));
+                ACTIVITY
+            }
+            (None, None) => return,
+        };
+        self.here.cursor = Some((list, 0));
         if matches!(pressed, ClickEvent::Keyboard(_)) {
-            window.focus(ACTIVITY);
+            window.focus(list);
         }
         cx.notify();
     }
@@ -212,6 +221,9 @@ impl Explorer {
                             {
                                 status.height = top.height;
                                 status.tip = top.id;
+                                let length = status.epoch_length;
+                                status.epoch =
+                                    (top.height + 1).checked_div(length).unwrap_or(status.epoch);
                             }
                             if view.chain.top() != was.0 {
                                 view.tells_the_time(cx);
@@ -271,20 +283,28 @@ impl Explorer {
         match list {
             TxList::Block { count, .. } => *count,
             TxList::Window => self.chain.transactions(),
-            TxList::To(_) => {
-                let read = self.shown_read(list);
-                read + match (self.shown_goes_on(list), read) {
-                    (false, _) => 0,
-                    (true, 0) => design::placeholder::PAGE,
-                    (true, _) => 1,
-                }
-            }
+            TxList::To(_) => self.shown_read(list) + usize::from(self.shown_goes_on(list)),
         }
     }
 
     pub(crate) fn shown_goes_on(&self, list: &TxList) -> bool {
         let is_a_programs = matches!(list, TxList::To(_));
         is_a_programs & !self.shown_ended(list) & self.shown_failed(list).is_none()
+    }
+
+    pub(crate) fn counts_of_shown(&self, list: &TxList) -> Option<String> {
+        let (read, blocks) = (self.shown_read(list) as u64, self.chain.blocks.len() as u64);
+        match list {
+            TxList::To(_) => words::transactions_read(read, self.shown_ended(list), blocks),
+            TxList::Block { .. } | TxList::Window => {
+                let shown = self.shown_count(list) as u64;
+                (shown > 0).then(|| words::transactions_in(shown, blocks))
+            }
+        }
+    }
+
+    pub(crate) fn shown_to_come(&self, list: &TxList) -> bool {
+        self.shown_goes_on(list) && self.shown_read(list) == 0
     }
 
     pub(crate) fn shown_failed(&self, list: &TxList) -> Option<String> {

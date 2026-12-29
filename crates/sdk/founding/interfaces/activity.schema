@@ -195,6 +195,26 @@
       }
     ],
     [
+      "Option<Open<Sent>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Sent>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -231,6 +251,33 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Packed<()>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[(); 0]"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -402,6 +449,16 @@
               6,
               "Sent",
               "Query__Sent"
+            ],
+            [
+              7,
+              "SentTo",
+              "Query__SentTo"
+            ],
+            [
+              8,
+              "SentAt",
+              "Query__SentAt"
             ]
           ]
         }
@@ -465,6 +522,52 @@
       }
     ],
     [
+      "Query__SentAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "position",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SentTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Used",
       {
         "struct": {
@@ -489,6 +592,46 @@
                 "accounts",
                 "Vec<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -524,6 +667,11 @@
               4,
               "Sent",
               "Reply__Sent"
+            ],
+            [
+              5,
+              "SentAt",
+              "Reply__SentAt"
             ]
           ]
         }
@@ -560,6 +708,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<Sent>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SentAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Sent>>"
             ]
           }
         }
@@ -699,6 +859,18 @@
               [
                 "u/",
                 "u64"
+              ],
+              [
+                "to/",
+                "()"
+              ],
+              [
+                "sent-to/",
+                "Packed<()>"
+              ],
+              [
+                "sent-to-noted",
+                "Reached"
               ],
               [
                 "d/",
@@ -861,11 +1033,28 @@
                 "()"
               ],
               [
+                "frames by program",
+                "()"
+              ],
+              [
                 "frames in packs",
                 "()"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[(); 0]",
+      {
+        "sequence": {
+          "elements": "()",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
         }
       }
     ],

@@ -306,6 +306,10 @@ impl<T> Reread<T> {
         }
     }
 
+    pub fn is_behind(&self) -> bool {
+        self.again || self.is_out()
+    }
+
     fn is_out(&self) -> bool {
         match self.shown {
             Loadable::Loading(_) | Loadable::Reloading(..) => true,
@@ -608,15 +612,14 @@ impl<V: 'static> Context<'_, V> {
                     slot.landed_over(failure_stands, result)
                 });
                 asks.landed(landed);
-                let moved = asks.has_moved();
+                let slot = land(view);
+                slot.again |= asks.has_moved() && !slot.rests();
                 then(view, cx);
                 let slot = land(view);
-                let (asked_again, rests) = (std::mem::take(&mut slot.again), slot.rests());
-                let reads_again = asked_again || (moved && !rests);
-                if reads_again {
+                if std::mem::take(&mut slot.again) {
                     return read_again(view, cx);
                 }
-                if rests {
+                if slot.rests() {
                     return;
                 }
                 let hearing = cx.hear_moved(asks, land.clone(), Box::new(read_again));

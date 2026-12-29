@@ -388,12 +388,29 @@ fn what_was_refused_is_said_where_another_op_only_waits_for_a_press() {
     let undone = |why: &str, needs_press| vote_view::Undone {
         why: why.to_owned(),
         needs_press,
+        is_declined: false,
     };
     let refused = Went::from(vec![undone("not yours", false), undone("", true)]);
     assert!(matches!(refused, Went::Refused(why) if why == ["not yours"]));
     let waits = Went::from(vec![undone("", true)]);
     assert!(matches!(waits, Went::NeedsPress(None)));
     assert!(matches!(Went::from(Vec::<String>::new()), Went::Through));
+}
+
+#[test]
+fn a_vote_the_reader_declines_on_the_apps_card_says_no_failure_and_keeps_its_check() {
+    let (mut cx, chain) = on_chain(Network::default());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    let mut stood = cx.texts();
+    cx.host()
+        .refuse::<Submit<Valset>>(refusal::CONSENT_REFUSED, "the person did not confirm");
+    press(&mut cx, "apps-update");
+    assert!(chain.borrow().asked.is_empty());
+    stood.retain(|text| text != say!(new_code_is_checked_against));
+    assert_eq!(cx.texts(), stood);
+    takes_submits(&cx, &chain);
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(chain.borrow().asked.len(), 1);
 }
 
 #[test]

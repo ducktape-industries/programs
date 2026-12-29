@@ -99,6 +99,20 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Sent(PageResponse<Open<Sent>>))]
+    #[tool_query(description = "What an account sent one program, newest first: the rows of sent that went to the program running under this id now, whatever id it ran under when they were sent. used_by says how many there are in all. Right after an upgrade that has to list older ops first it is refused, wrong_state, until they are: ask again in a while.", example = examples::sent_to)]
+    SentTo {
+        account: AccountNumber,
+        program: ProgramId,
+        page: PageRequest,
+    },
+    #[ask(Reply::SentAt(Option<Open<Sent>>))]
+    #[tool_query(description = "The op an account sent at one place of the chain (its block and its position there), as a row of sent; null where it sent none there. Nodes drop their older blocks, and this row stays.", example = examples::sent_at)]
+    SentAt {
+        account: AccountNumber,
+        height: u64,
+        position: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -108,6 +122,7 @@ pub enum Reply {
     Days(PageResponse<Open<Day>>),
     UsedBy(Vec<Used>),
     Sent(PageResponse<Open<Sent>>),
+    SentAt(Option<Open<Sent>>),
 }
 
 #[test]

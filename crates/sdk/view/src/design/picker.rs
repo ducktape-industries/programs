@@ -5,7 +5,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Ladder, composite, focus_shown, icon, sentence, space};
+use super::{Ladder, composite, focus_shown, icon, rem, sentence, space};
 use crate::host::Error;
 use crate::prelude::*;
 use crate::wire::keyboard::{Key, Named};
@@ -16,6 +16,8 @@ use crate::{
 };
 
 const SHOWN_ROWS: usize = 12;
+const CAPTION_ROOM: Rems = rem(96.);
+const FRAME_LINES: Rems = rem(3.);
 const SEARCHING: Words = crate::sentences::searching;
 const NOTHING_MATCHES: Words = crate::sentences::nothing_matches;
 
@@ -175,12 +177,19 @@ impl PickerChoice {
         });
         let caption = self.caption.clone().map(|caption| {
             div()
-                .flex_none()
+                .flex_1()
+                .min_w(CAPTION_ROOM)
+                .truncate()
+                .text_right()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(caption)
         });
-        let words = super::one_line(div().flex_1().min_w_0(), &ladder)
+        let words = match caption {
+            Some(_) => div().flex_initial().min_w_0(),
+            None => div().flex_1().min_w_0(),
+        };
+        let words = super::one_line(words, &ladder)
             .when(self.picked, |words| words.font_weight(FontWeight::MEDIUM))
             .child(self.label.clone());
         div()
@@ -198,6 +207,9 @@ impl PickerChoice {
             .when(active, |row| row.bg(theme.surface_raised))
             .aria_selected(self.picked)
             .aria_label(self.label.clone())
+            .when_some(self.caption.clone(), |row, caption| {
+                row.aria_description(caption)
+            })
             .child(div().w(ladder.icon_row).flex_none().children(mark))
             .child(words)
             .children(caption)
@@ -361,6 +373,11 @@ impl PickerList {
             None => holding(&choices, &drawn).into(),
         };
         let count = matches.len();
+        let opened = if sought.is_some() {
+            count
+        } else {
+            choices.len()
+        };
         let last = count.saturating_sub(1);
         let active = active.min(last);
         let moved: Moved = on_move.unwrap_or_else(|| Rc::new(|_, _, _| {}));
@@ -510,11 +527,18 @@ impl PickerList {
             .child(head)
             .children(body)
             .children(refused);
+        let rows = opened.clamp(1, SHOWN_ROWS) as f32;
+        let height_it_opened_with =
+            Rems(ladder.control.0 * (1. + rows)) + space::XXS + space::XXS + FRAME_LINES;
+        let held = div()
+            .id(SharedString::from(format!("{id}-held")))
+            .min_h(height_it_opened_with)
+            .child(frame);
         crate::deferred(
             crate::anchored()
                 .position(over.origin)
                 .snap_to_window_with_margin(gpui::Edges::all(space::SM))
-                .child(frame),
+                .child(held),
         )
     }
 }

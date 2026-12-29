@@ -83,7 +83,7 @@ fn drawn(
 fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let tip = view.tip();
     let status = tip.status.ready()?;
-    let (time, _) = network::block_time(&view.newest(), status);
+    let (time, time_note) = network::block_time(&view.newest(), status);
     let mut cells = vec![
         design::figure(
             "nodes-summary-height",
@@ -100,6 +100,7 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
             ladder,
             theme,
         )
+        .note(time_note)
         .into_any_element(),
     ];
     if let Some(epoch) = EpochPlace::of(status) {
@@ -300,6 +301,17 @@ fn members_to_come(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         .build()
 }
 
+pub(super) fn members_unread(
+    name: &str,
+    refusal: &Error,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read(cx));
+    design::refused(name, design::sentence(refusal), ladder, theme, retry)
+}
+
 fn members(
     view: &Nodes,
     one_page: bool,
@@ -313,11 +325,8 @@ fn members(
     let nodes = match &*view.nodes {
         Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) => nodes,
         Loadable::Failed(refusal) => {
-            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read(cx));
-            return vec![
-                design::refused("nodes", design::sentence(refusal), ladder, theme, retry)
-                    .into_any_element(),
-            ];
+            let unread = members_unread("nodes", refusal, ladder, theme, cx);
+            return vec![unread.into_any_element()];
         }
         Loadable::Idle | Loadable::Loading(_) => return Vec::new(),
     };
@@ -386,7 +395,7 @@ struct Member {
 
 impl Member {
     fn of(view: &Nodes, tip: &Tip, index: usize, node: &Node, one_page: bool) -> Member {
-        let this = tip.is_this(node);
+        let this = tip.is_this(&node.key);
         let cells = tip.cells(node);
         let (status, tone) = match node.validator {
             true => (

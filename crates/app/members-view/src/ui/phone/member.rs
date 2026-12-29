@@ -21,8 +21,8 @@ use crate::activity::{Recent, Signed};
 use crate::member::{Member, Row, Stand};
 use crate::ui::{WORDS, key_to_copy};
 use crate::{
-    Device, Group, Members, Told, explorer_account, explorer_block, name_or_number, no_account,
-    opens, spoken, standing_badge, valset_badge, words,
+    Device, Group, Members, Told, explorer_account, explorer_tx, name_or_number, no_account, opens,
+    spoken, standing_badge, valset_badge, words,
 };
 
 pub(super) fn page(
@@ -393,6 +393,7 @@ fn activity(
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let head = design::section_head("members-activity", say!(recent_activity), ladder, theme);
+    let number = member.get().number;
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-activity-loading";
@@ -417,7 +418,7 @@ fn activity(
             .items
             .iter()
             .enumerate()
-            .map(|(index, signed)| signed_row(index, signed, recent.now, ladder, theme))
+            .map(|(index, signed)| signed_row(number, index, signed, recent.now, ladder, theme))
             .collect(),
     };
     std::iter::once(head.into_any_element())
@@ -426,6 +427,7 @@ fn activity(
 }
 
 fn signed_row(
+    number: u64,
     index: usize,
     signed: &Signed,
     now: u64,
@@ -433,7 +435,9 @@ fn signed_row(
     theme: &Theme,
 ) -> AnyElement {
     let place = design::grouped(signed.height);
-    let open = opens(explorer_block(signed.height));
+    let label =
+        ::activity_contract::view::label(&signed.title, signed.applied, &place, signed.position);
+    let open = opens(explorer_tx(number, signed.height, signed.position));
     let when = design::wraps(div(), ladder)
         .flex()
         .items_baseline()
@@ -441,8 +445,11 @@ fn signed_row(
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(inline_link(
-            format!("members-block-{index}"),
-            (words::block(&place), words::block(&place)),
+            format!("members-tx-{index}"),
+            (
+                format!("{} · {}", words::block(&place), signed.position),
+                words::open_in_explorer(&label),
+            ),
             open,
             ladder,
             theme,

@@ -943,6 +943,7 @@ fn activity(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
+    let number = member.get().number;
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-activity-loading";
@@ -997,7 +998,7 @@ fn activity(
                         design::link(
                             format!("members-tx-{index}"),
                             format!("{} · {}", words::block(&place), signed.position),
-                            explorer_tx(signed.height, signed.position),
+                            explorer_tx(number, signed.height, signed.position),
                             ladder,
                             theme,
                         )

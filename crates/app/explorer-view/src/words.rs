@@ -3,7 +3,7 @@
 //! program page lists no capability in `state.rs` (`Unlisted::sentence`).
 use ::programs_contract::{Change, NOTICE, Pending};
 use view::design;
-use view::methods::Manifested;
+use view::methods::{Manifested, TxPlace};
 use view::wire::manifest::Manifest;
 
 use crate::decode::{ago, grouped, scheme, short, size};
@@ -131,8 +131,8 @@ pub(crate) fn days_told(lately: &[u64], busiest: u64) -> String {
     )
 }
 
-pub(crate) fn tx_recorded(accounts: u64) -> String {
-    say!(accounts_tx_recorded, accounts)
+pub(crate) fn accounts_in_all(accounts: u64) -> String {
+    say!(accounts_in_all, accounts)
 }
 
 pub(crate) fn account_wait(minutes: Option<u64>) -> String {
@@ -224,8 +224,20 @@ pub(crate) fn absent_block(height: u64, unlisted_below: Option<u64>) -> (String,
     }
 }
 
-pub(crate) fn no_transaction_at(height: u64, position: u32) -> String {
-    say!(this_node_keeps_no_transaction, position, height)
+pub(crate) fn absent_transaction(place: TxPlace, unlisted_below: Option<u64>) -> (String, String) {
+    let TxPlace { height, position } = place;
+    match unlisted_below.filter(|from| height < *from) {
+        Some(from) => (say!(transaction_no_longer_kept).into(), unindexed(from)),
+        None => (
+            say!(transaction_not_found).into(),
+            say!(this_node_keeps_no_transaction, position, height),
+        ),
+    }
+}
+
+pub(crate) fn sent_to(name: &str, program: &str) -> String {
+    let program = abi::shown_name(program);
+    say!(name_sent_to_program, name, program)
 }
 
 pub(crate) fn no_account(number: u64) -> String {
@@ -274,8 +286,8 @@ pub(crate) fn no_transactions_in(blocks: u64) -> String {
 
 pub(crate) fn transactions_read(read: u64, ended: bool, blocks: u64) -> Option<String> {
     match (ended, read) {
+        (_, 0) => None,
         (true, _) => Some(transactions_in(read, blocks)),
-        (false, 0) => None,
         (false, _) => Some(say!(
             transactions_and_more_in_blocks,
             read,

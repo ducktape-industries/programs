@@ -81,8 +81,8 @@ impl Tip {
         self.status.ready().map(|status| status.identity.as_slice())
     }
 
-    pub(crate) fn is_this(&self, node: &Node) -> bool {
-        self.this() == Some(node.key.as_slice())
+    pub(crate) fn is_this(&self, key: &[u8]) -> bool {
+        self.this() == Some(key)
     }
 
     pub(crate) fn heard(&self) -> Option<&Network> {

@@ -69,6 +69,9 @@ fn summary(
             return block.child(storage.facts(design::placeholder::ROWS).build());
         }
     };
+    if view.member(&node.key).is_none() {
+        return block;
+    }
     block
         .children(taking::block(view, node, ladder, theme, cx))
         .children(peer::motions(view, node, ladder, theme, cx))

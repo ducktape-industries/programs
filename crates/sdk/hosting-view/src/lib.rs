@@ -34,6 +34,7 @@ pub use ui::{Shown, asked, section, short};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hosted {
     pub asks: Vec<Capability>,
+    pub targets: Vec<String>,
     pub optional: Vec<Capability>,
     /// Whether the vote has yet to say if it works for each computer's owner and all their agents.
     pub undecided: bool,
@@ -163,9 +164,10 @@ pub async fn read(
 ) -> Result<Option<Hosted>, Error> {
     let row = row(&host, &program, &code).await?;
     let whole = row.completed();
-    let Some(asks) = whole.kept.map(|kept| kept.grants) else {
+    let Some(kept) = whole.kept else {
         return Ok(None);
     };
+    let (asks, targets) = (kept.grants, kept.targets);
     let slots = halo_contract::ask::SlotsOf {
         program: program.clone(),
         after: None,
@@ -183,6 +185,7 @@ pub async fn read(
     let ((_, slots, next), mine) = futures::try_join!(host.query(slots), mine)?;
     Ok(Some(Hosted {
         asks,
+        targets,
         optional: whole.optional,
         undecided: row.undecided.is_some(),
         allowed: row.kept.is_some(),

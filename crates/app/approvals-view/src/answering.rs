@@ -39,6 +39,7 @@ pub(crate) struct Answering {
     gathered: Gathered,
     stopped: BTreeMap<u64, Stop>,
     out: Option<Out>,
+    landed_unread: Option<(u64, Press)>,
 }
 
 impl Answering {
@@ -47,13 +48,22 @@ impl Answering {
     }
 
     pub(crate) fn acting_on(&self, n: u64) -> Option<Press> {
-        let (acted, press) = self.out.as_ref()?.press?;
+        let sent = self.out.as_ref().and_then(|out| out.press);
+        let (acted, press) = sent.or(self.landed_unread)?;
         (acted == n).then_some(press)
+    }
+
+    pub(crate) fn card_tells_of(&mut self, n: u64) {
+        let landed = self.landed_unread.take_if(|(acted, _)| *acted == n);
+        if landed.is_some() {
+            self.stopped.remove(&n);
+        }
     }
 
     /// Whoever needed another's signature may have been let in since, so the card opened anew offers
     /// its Approve again.
     pub(crate) fn leaves(&mut self, n: u64) {
+        self.card_tells_of(n);
         let needs_another = |stop: &Stop| stop.stands == Stands::NeedsAnother;
         if self.stop_of(n).is_some_and(needs_another) {
             self.stopped.remove(&n);
@@ -125,9 +135,10 @@ impl Answering {
         if let Gathered::Ticked(ticked) = &mut self.gathered {
             ticked.retain(|n| waiting.contains(n));
         }
+        let landed = self.landed_unread.map(|(n, _)| n);
         self.stopped.retain(|n, stop| {
             let ran = stop.stands == Stands::Unrecorded;
-            ran || waiting.contains(n)
+            ran || landed == Some(*n) || waiting.contains(n)
         });
     }
 }
@@ -210,6 +221,9 @@ impl Requests {
             Press::PassOn => None,
         };
         let n = shown.asked.n;
+        if self.answering.acting_on(n).is_some() {
+            return;
+        }
         let signing = Signing {
             reader,
             n,
@@ -226,7 +240,7 @@ impl Requests {
             })
         };
         let sent = cx.land(sent, move |view, sent, cx| {
-            view.acted(n, approves, sent, cx)
+            view.acted((n, press), approves, sent, cx)
         });
         self.answering.out = Some(Out {
             press: Some((n, press)),
@@ -235,7 +249,13 @@ impl Requests {
         cx.notify();
     }
 
-    fn acted(&mut self, n: u64, approves: bool, sent: Result<Sent, Error>, cx: &mut Context<Self>) {
+    fn acted(
+        &mut self,
+        (n, press): (u64, Press),
+        approves: bool,
+        sent: Result<Sent, Error>,
+        cx: &mut Context<Self>,
+    ) {
         self.answering.out = None;
         let sent = sent.unwrap_or_else(|refused| Err(Stop::refused(&refused)));
         match &sent {
@@ -243,10 +263,24 @@ impl Requests {
             Err(stop) if stop.did_not_go => cx.haptic(Haptic::Failed),
             _ => {}
         }
-        self.answering.stopped.remove(&n);
-        let stop = sent.err();
-        self.answering.stopped.extend(stop.map(|stop| (n, stop)));
+        match sent {
+            Err(stop) => {
+                self.answering.stopped.insert(n, stop);
+            }
+            Ok(_) => {
+                self.answering.landed_unread = Some((n, press));
+                if !self.card_offers(n) {
+                    self.answering.card_tells_of(n);
+                }
+            }
+        }
         cx.notify();
+    }
+
+    fn card_offers(&self, n: u64) -> bool {
+        let card = self.card.as_ref().map(Entity::get);
+        let shown = card.as_ref().and_then(|card| card.drawn());
+        shown.is_some_and(|shown| shown.asked.n == n && !shown.actions.is_empty())
     }
 
     fn ticked(&self) -> Vec<Asked> {
@@ -332,6 +366,8 @@ impl Requests {
             return;
         };
         let n = each.asked.n;
+        let passed_to = each.stop.take().filter(|_| each.verb == Verb::PassOn);
+        each.passed_to = passed_to.map(|stop| stop.needs).unwrap_or_default();
         (each.stood, each.stop) = match sent {
             Ok(Came::InTime) => (Stood::Landed, None),
             Ok(Came::TooLate(over)) => (Stood::Over(over), None),

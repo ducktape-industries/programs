@@ -905,6 +905,78 @@ fn answers_that_move_in_one_wake_are_read_once_together() {
     assert_eq!(view.read(|view| view.reads), reads + 1);
 }
 
+/// Both counts as each read of them landed, and whether a newer answer was on its way by then.
+#[derive(Default, Serialize, Deserialize)]
+struct Landings {
+    #[serde(skip)]
+    both: Reread<(u64, u64)>,
+    #[serde(skip)]
+    landed: Vec<((u64, u64), bool)>,
+}
+
+impl View for Landings {
+    const NAME: &'static str = "Landings";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(cx);
+    }
+}
+
+impl Landings {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.both,
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    let tea = host.query(ask::Count { of: "tea".into() });
+                    let milk = host.query(ask::Count { of: "milk".into() });
+                    futures::try_join!(tea, milk)
+                }
+            },
+            Self::read,
+            |view, _| {
+                let is_behind = view.both.is_behind();
+                view.landed
+                    .extend(view.both.ready().map(|both| (*both, is_behind)));
+            },
+        );
+    }
+}
+
+impl Render for Landings {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn a_landing_whose_answers_moved_while_it_was_read_says_that_a_newer_one_comes() {
+    let counts = counts(&[("tea", 5), ("milk", 7)]);
+    let mut cx = TestAppContext::new();
+    let answering = counts.clone();
+    cx.host()
+        .handle_or_hold::<Query<Tally>>(move |asked| match &asked {
+            Asked::Count { of } if of == "milk" => None,
+            _ => Some(answering.answer(asked)),
+        });
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Landings>();
+    cx.run_until_parked();
+    view.read(|view| assert_eq!((view.landed.len(), view.both.is_behind()), (0, true)));
+    counts.set("tea", 6);
+    node.moved();
+    cx.run_until_parked();
+    answers(&cx, &counts);
+    cx.host().answer_held::<Query<Tally>>();
+    cx.run_until_parked();
+    view.read(|view| {
+        assert_eq!(view.landed, [((5, 7), true), ((6, 7), false)]);
+        assert!(!view.both.is_behind());
+    });
+}
+
 #[test]
 fn a_host_that_stands_no_question_is_asked_again_after_each_block() {
     let counts = counts(&[("tea", 5), ("milk", 7)]);

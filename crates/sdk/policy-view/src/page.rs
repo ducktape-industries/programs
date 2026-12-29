@@ -159,9 +159,10 @@ impl PolicyPage {
         }
         let sources: Rc<[PolicyId]> = read.sources.clone().into();
         self.listed = read.sources.clone();
-        let session = self.session.clone();
+        let owner = read.policy.as_ref().map(|policy| policy.owner.clone());
+        let of = (self.session.clone(), owner);
         let ask = move |reading: &Reading, after| {
-            under(reading.host(), session.clone(), sources.clone(), after)
+            under(reading.host(), of.clone(), sources.clone(), after)
         };
         self.items = Some(Paged::new(ask, |page: &mut Self| page.items.as_mut(), cx));
     }
@@ -221,7 +222,7 @@ pub fn split(cursor: &[u8]) -> (u64, Option<Vec<u8>>) {
 
 async fn under(
     host: Host,
-    session: Session,
+    of: (Session, Option<Party>),
     sources: Rc<[PolicyId]>,
     after: Option<Vec<u8>>,
 ) -> Result<Page<Under>, Error> {
@@ -240,7 +241,7 @@ async fn under(
                 },
             })
             .await?;
-        let called = called(&host, session.clone(), &page.items).await?;
+        let called = called(&host, of.clone(), &page.items).await?;
         let rows: Vec<Under> = page
             .items
             .into_iter()

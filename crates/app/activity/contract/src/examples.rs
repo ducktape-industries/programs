@@ -23,6 +23,22 @@ pub(crate) fn sent() -> Query {
     }
 }
 
+pub(crate) fn sent_to() -> Query {
+    Query::SentTo {
+        account: 21,
+        program: "ducktape-industries/task".into(),
+        page: page(),
+    }
+}
+
+pub(crate) fn sent_at() -> Query {
+    Query::SentAt {
+        account: 21,
+        height: 6_144_770,
+        position: 0,
+    }
+}
+
 pub(crate) fn days() -> Query {
     Query::Days {
         account: 7,

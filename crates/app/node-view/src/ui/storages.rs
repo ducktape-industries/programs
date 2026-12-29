@@ -87,6 +87,10 @@ fn told(words: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
         .child(words.into())
 }
 
+fn is_beside_the_list(cx: &App) -> bool {
+    !design::one_page(super::list::WIDTH, cx)
+}
+
 fn head(id: &'static str, title: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     let title = design::row_title(title, ladder, theme);
     design::section_bar(parts::title(id, title), div())
@@ -513,8 +517,7 @@ fn back(page: Page, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> 
         view.storage_page_shown(page.clone(), cx);
     });
     let back = || design::back_button("nodes-storage-page", say!(storage), press, ladder, theme);
-    let is_beside = !design::one_page(super::list::WIDTH, cx);
-    is_beside.then(back)
+    is_beside_the_list(cx).then(back)
 }
 
 fn one(
@@ -532,11 +535,14 @@ fn one(
     let doing = kept.doing(listed, stowage);
     let word =
         state(&doing).map(|(word, tone)| design::status("nodes-storage-state", word, tone, theme));
-    let title = design::row_title(storage.name.clone(), ladder, theme);
-    let title = design::section_bar(
-        parts::title("nodes-storage-title", title),
-        div().text_type(ladder.secondary).children(word),
-    );
+    let word = div().text_type(ladder.secondary).children(word);
+    let title = match is_beside_the_list(cx) {
+        true => {
+            let title = design::row_title(storage.name.clone(), ladder, theme);
+            design::section_bar(parts::title("nodes-storage-title", title), word)
+        }
+        false => word,
+    };
     let fact = |label: String, value: String| design::fact(label, value, ladder, theme);
     let mut facts = Vec::new();
     if let Some(stowage) = stowage {

@@ -44,7 +44,8 @@ one of another, so the pane for everything new tells of each vote once, with bot
 A press can let one op ask the person, and only for a few seconds. Reading and putting often takes longer, and
 then the host refuses what comes last and says that it is for the press alone (`view::host::needs_press`).
 The pane shows no failure for that: it says that everything is ready, and the next press sends it
-(`Went::NeedsPress`).
+(`Went::NeedsPress`). What the person declines on the app's card leaves the pane as it stood
+(`Went::Declined`).
 
 The note is what whoever approves reads: the reader's own words where they typed some, else the note each
 release came with. Two things are added whatever was typed, because approving gives them: each role an app
@@ -411,7 +412,8 @@ A core is judged beside no app: no version it brings needs an app's update (core
 An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
 `ducktape.requires`). The picked app shows that in plain words, where it runs, and one button for each
 node of the reader's that can run it, with what pressing it also allows there; for one whose computer does
-not accept what the app asks for, what to change there (crates/sdk/hosting-view). A running app halo has a
+not accept what the app asks for, what to change there (crates/sdk/hosting-view). It is left out for a running
+app the network allows nothing yet: the vote above it lists all the app asks for, and no node may run it before. A running app halo has a
 grants row for and that runs on no node reads "Needs a node" in the list. Placing an app on a node is no
 update, and goes as it does on the Nodes page.
 

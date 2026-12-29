@@ -404,6 +404,40 @@ fn the_route_here_opens_this_nodes_pane() {
     assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
 }
 
+#[test]
+fn a_node_that_is_no_member_shows_its_own_page_and_nothing_to_vote_on() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        node(&mut cx);
+        let other = membership(&OTHER, "10.0.0.2:4000", valset::Role::Validator);
+        serve_set(&cx, vec![OTHER.to_vec()], vec![other]);
+        let routes = cx.host().stream::<view::methods::HostRoute>();
+        cx.open::<Nodes>();
+        cx.simulate_touch(touch);
+        routes.send("here".into());
+        cx.run_until_parked();
+        assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
+        assert!(cx.has_text("this node · not a member"), "{:?}", cx.texts());
+        for id in ["nodes-gone", "nodes-promote", "nodes-remove"] {
+            assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_key_that_is_no_member_is_said_so_once() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        cx.simulate_touch(touch);
+        let routes = cx.host().stream::<view::methods::HostRoute>();
+        routes.send(format!("node/{}", abi::hex(&[0x77, 0x77])));
+        cx.run_until_parked();
+        let said = say!(this_key_isnt_member_of);
+        let times = cx.texts().iter().filter(|text| *text == said).count();
+        assert_eq!(times, 1, "{:?}", cx.texts());
+    }
+}
+
 fn here_on_a_phone(cx: &mut TestAppContext) {
     let routes = cx.host().stream::<view::methods::HostRoute>();
     cx.open::<Nodes>();

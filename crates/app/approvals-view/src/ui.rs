@@ -982,6 +982,7 @@ fn verbs(
         return None;
     }
     let acting = view.answering.acting_on(shown.asked.n);
+    let is_free = acting.is_none() && !view.answering.is_sending();
     let stop = view.answering.stop_of(shown.asked.n);
     let stands = stop.map(|stop| stop.stands);
     let button = |press: Press, id: String, label: String, kind: design::Kind| {
@@ -991,7 +992,7 @@ fn verbs(
         design::button(id, label, ladder, theme, send)
             .kind(kind)
             .busy(is_going)
-            .enabled(is_going || !view.answering.is_sending())
+            .enabled(is_going || is_free)
             .into_any_element()
     };
     let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
@@ -1002,10 +1003,7 @@ fn verbs(
             _ => true,
         }
     });
-    let needs = stop.into_iter().flat_map(|stop| &stop.needs);
-    let needs: Vec<String> = needs
-        .map(|account| called(view.names(), *account))
-        .collect();
+    let needs = stop.map(|stop| stop.whom(view.names())).unwrap_or_default();
     let mut buttons = Vec::new();
     if !needs.is_empty() {
         let id = "approval-pass-on".to_owned();
@@ -1054,7 +1052,7 @@ pub(crate) fn head(
 }
 
 pub(crate) fn quiet(
-    id: &'static str,
+    id: impl Into<ElementId>,
     text: impl Into<SharedString>,
     ladder: &Ladder,
     theme: &Theme,

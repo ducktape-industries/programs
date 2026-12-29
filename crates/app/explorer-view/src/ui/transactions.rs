@@ -1,7 +1,8 @@
 //! The Transactions tab and one transaction.
 use super::*;
 use crate::decode::{amount, bytes_preview, clip, preview};
-use crate::tx::OpenTx;
+use crate::tx::{Known, OpenTx};
+use activity_contract::Sent;
 use view::design::Ladder;
 
 // The window's transactions, newest first, or those sent to `program`, followed at the head as
@@ -19,23 +20,23 @@ pub(super) fn transactions(
         Some(program) => (TxList::To(program.clone()), words::transactions_to(program)),
         None => (TxList::Window, say!(transactions).into()),
     };
-    let matching = view.shown_count(&of);
-    let reading = view.shown_goes_on(&of);
-    let counted = match &of {
-        TxList::To(_) => {
-            let read = view.shown_read(&of) as u64;
-            words::transactions_read(read, view.shown_ended(&of), blocks)
-        }
-        TxList::Block { .. } | TxList::Window => {
-            Some(words::transactions_in(matching as u64, blocks))
-        }
-    };
+    let to_come = view.shown_to_come(&of);
+    let matching = if to_come { 0 } else { view.shown_count(&of) };
+    let reading = view.shown_goes_on(&of) & !to_come;
+    let counted = view.counts_of_shown(&of);
     let refused = shown_refused(view, &of, cx, theme, ladder);
     let list = rows("explorer-transactions-list", say!(transactions), view);
     let list = list.goes_on(reading | !view.chain.complete);
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
-    let empty = ((matching == 0) & refused.is_none())
-        .then(|| quiet("explorer-no-txs", words::no_transactions_in(blocks), theme));
+    let empty = ((matching == 0) & refused.is_none()).then(|| match to_come {
+        true => rows_to_come(
+            "explorer-txs-loading",
+            say!(reading_transactions),
+            theme,
+            ladder,
+        ),
+        false => quiet("explorer-no-txs", words::no_transactions_in(blocks), theme),
+    });
     let count = count_read(
         counted.map(|counted| caption(counted, theme)),
         reading,
@@ -43,7 +44,7 @@ pub(super) fn transactions(
     );
     let older = match view.chain.unlisted_below().filter(|_| view.chain.complete) {
         Some(from) => Some(quiet("explorer-txs-unindexed", unindexed(from), theme)),
-        None => (!view.chain.complete & !reading).then(|| {
+        None => (!view.chain.complete & !reading & !to_come).then(|| {
             quiet(
                 "explorer-older-txs",
                 say!(older_transactions_open_block_or),
@@ -73,56 +74,111 @@ pub(super) fn count_read(
     reading: bool,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let id = "explorer-transactions-reading";
-    match (counted, reading) {
-        (counted, false) => counted,
-        (Some(counted), true) => {
-            let line = div().id(id).child(counted);
-            Some(design::spinner_after(line, theme).into_any_element())
-        }
-        (None, true) => {
-            Some(design::reading(id, say!(reading_transactions), theme).into_any_element())
-        }
+    let counted = counted?;
+    if !reading {
+        return Some(counted);
     }
+    let line = div().id("explorer-transactions-reading").child(counted);
+    Some(design::spinner_after(line, theme).into_any_element())
 }
 
 pub(super) fn tx(
     view: &Explorer,
-    height: u64,
-    position: u32,
+    (place, by): (TxPlace, Option<u64>),
     cx: Cx,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let page = view.tx_page(TxPlace { height, position }).map(Entity::get);
-    let Some((page, tx)) = page.as_deref().and_then(|page| Some((page, page.tx()?))) else {
-        return match page.as_ref().map(|page| &page.read) {
-            Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => empty_state(
-                "explorer-no-tx",
-                "search-x",
-                say!(transaction_not_found),
-                words::no_transaction_at(height, position),
-                ladder,
-                theme,
-            )
-            .into_any_element(),
-            Some(Loadable::Failed(refusal)) => {
-                failed(&design::sentence(refusal), cx, theme, ladder)
-            }
-            None
-            | Some(
-                Loadable::Idle
-                | Loadable::Loading(_)
-                | Loadable::Ready(Some(_))
-                | Loadable::Reloading(Some(_), _),
-            ) => page_to_come(
-                "explorer-tx-loading",
-                say!(reading_transaction),
-                theme,
-                ladder,
-            ),
-        };
+    let to_come = || {
+        let reads = say!(reading_transaction);
+        page_to_come("explorer-tx-loading", reads, theme, ladder)
     };
+    let Some(page) = view.tx_page(place, by).map(Entity::get) else {
+        return to_come();
+    };
+    match page.known() {
+        Known::Whole(tx) => whole(view, (&*page, tx), by, cx, theme, ladder),
+        Known::Recorded { by, sent } => recorded(view, (by, sent), cx, theme, ladder),
+        Known::Nothing => {
+            let (title, body) = words::absent_transaction(place, view.chain.unlisted_below());
+            empty_state("explorer-no-tx", "search-x", title, body, ladder, theme).into_any_element()
+        }
+        Known::Refused(refusal) => failed(&design::sentence(refusal), cx, theme, ladder),
+        Known::ToCome => to_come(),
+    }
+}
+
+fn recorded(
+    view: &Explorer,
+    (by, sent): (u64, &Sent),
+    cx: Cx,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (word, color, soft) = verdict(sent.applied, theme);
+    let status = design::badge("explorer-tx-status", word, ladder, color, soft);
+    let route = Route::Tx {
+        height: sent.height,
+        position: sent.position,
+        by: Some(by),
+    };
+    let title = view::described::untold(&sent.program);
+    div()
+        .id("explorer-tx")
+        .child(tx_title(view, title, &route, cx, theme))
+        .child(
+            design::section(theme)
+                .gap(design::space::XXS)
+                .child(field(say!(block), mono(grouped(sent.height)), theme))
+                .child(field(say!(status), status, theme))
+                .child(field(
+                    say!(from),
+                    account(view, by, "from", cx, theme),
+                    theme,
+                ))
+                .child(field(
+                    say!(program),
+                    program(view, &sent.program, cx, theme),
+                    theme,
+                ))
+                .child(field(say!(time), when(sent.time, theme), theme)),
+        )
+        .child(quiet(
+            "explorer-tx-recorded",
+            say!(older_transaction_is_kept_as),
+            theme,
+        ))
+        .into_any_element()
+}
+
+fn tx_title(view: &Explorer, title: String, route: &Route, cx: Cx, theme: &Theme) -> Div {
+    let copy = copy_button(view, route, cx, theme);
+    let title = titled(say!(transaction), title, theme);
+    div()
+        .flex()
+        .items_center()
+        .border_b_1()
+        .border_color(theme.border)
+        .child(div().flex_1().child(title))
+        .children(copy.map(|copy| div().px(design::space::BLOCK).child(copy)))
+}
+
+fn when(time: u64, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .gap(design::space::SM)
+        .child(date(time))
+        .child(aged(time, words::age).text_color(theme.muted))
+}
+
+fn whole(
+    view: &Explorer,
+    (page, tx): (&OpenTx, &TxRow),
+    by: Option<u64>,
+    cx: Cx,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let code = view
         .runs(&tx.target)
         .map(|entry| short(entry.code.digest()));
@@ -133,23 +189,15 @@ pub(super) fn tx(
         .child(program(view, &tx.target, cx, theme))
         .children(code.map(|code| mono(say!(code_code, code)).text_color(theme.muted)));
     let look = (&design::POINTER, theme);
-    let title = clip(&tx.title());
-    let copy = copy_button(view, &Route::Tx { height, position }, cx, theme);
+    let title = tx.op().map_or_else(String::new, |_| clip(&tx.title()));
+    let route = Route::Tx {
+        height: tx.height,
+        position: tx.index,
+        by,
+    };
     div()
         .id("explorer-tx")
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .border_b_1()
-                .border_color(theme.border)
-                .child(
-                    div()
-                        .flex_1()
-                        .child(titled(say!(transaction), title, theme)),
-                )
-                .children(copy.map(|copy| div().px(design::space::BLOCK).child(copy))),
-        )
+        .child(tx_title(view, title, &route, cx, theme))
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
@@ -197,15 +245,7 @@ pub(super) fn tx(
                     ),
                     theme,
                 ))
-                .child(field(
-                    say!(time),
-                    div()
-                        .flex()
-                        .gap(design::space::SM)
-                        .child(date(tx.time))
-                        .child(aged(tx.time, words::age).text_color(theme.muted)),
-                    theme,
-                )),
+                .child(field(say!(time), when(tx.time, theme), theme)),
         )
         .child(div().h(design::space::LG))
         .children(operation(view, tx, cx, theme, ladder))

@@ -48,6 +48,9 @@ The page of an account other than the reader's own has **Open DM**, on a desktop
 Chat runs and the account is neither revoked nor blocked by the reader (`dm_link`). One they block has a
 Blocked badge by its name, as in Members, where the block is made and taken back.
 
+A count in **Programs used** is every op the account ever sent that program, so a press on it opens those
+(`account/<n>/to/<program>`, `sent.rs`), activity's `SentTo`, on a page of its own.
+
 A year of the account's days is read once and stands as squares over what it did. The rows under them
 wait for that year too, or for its refusal (`Days::is_to_come`), so that nothing is pushed down.
 
@@ -63,6 +66,11 @@ A new head adds to a program's list. Only the blocks since the last are asked fo
 carry nothing, and a page on its way still lands. Only a reader whose first row is the list's own is
 followed, so no row moves under one who left the top by so much as a row: back there, the next head
 reads the newest page anew.
+
+A node keeps only its newest blocks, while activity keeps the row of every op an account sent. So a row
+of an account's activity opens `account/<n>/tx/<height>/<position>`: the page asks the node for the
+transaction, and where its block is gone shows what activity kept (`SentAt`) and says why the rest isn't there.
+A link that names no account (`tx/<height>/<position>`) says from which block on the node still has them.
 
 ## What a program was built from
 
@@ -85,7 +93,8 @@ transaction. A network whose activity has no `Days` shows none of it.
 
 The list under the squares is activity's own record, on a desktop and a phone. A node drops old
 blocks and activity keeps every frame, so what a transaction did, which the phone asks the node, is
-said on the rows whose block it still holds, and the others name the program they went to.
+said on the rows whose block it still holds, and the others name the program they went to. Each row
+opens its transaction whether its block is still kept or not ("The transactions").
 
 That list stands still from the start (`Paged::stays`), since a person reads there what somebody did
 rather than watch it come: "Show 3 new" at the end of its head brings in what came. When a

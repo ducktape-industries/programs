@@ -196,15 +196,21 @@ impl Form {
     pub(crate) fn asks(&self) -> Vec<Asked> {
         let field = Asked::Field;
         let mut asks = match self.edit {
-            Edit::Add => vec![field(FormField::Name), Asked::Kind, field(FormField::Code)],
+            Edit::Add => vec![
+                field(FormField::Name),
+                Asked::Kind,
+                field(FormField::Code),
+                field(FormField::Params),
+            ],
             Edit::Upgrade { .. } => vec![field(FormField::Code)],
             Edit::Remove { .. } => Vec::new(),
         };
-        if self.edit == Edit::Add && !self.view {
-            asks.push(field(FormField::Params));
-        }
         asks.push(field(FormField::Height));
         asks
+    }
+
+    pub(crate) fn takes_nothing(&self, field: FormField) -> bool {
+        self.view & (field == FormField::Params)
     }
 
     pub(crate) fn text(&self, field: FormField) -> &TextField {
@@ -237,6 +243,7 @@ impl Form {
         match field {
             FormField::Name => say!(name_network_runs_it_by).into(),
             FormField::Code => say!(sha256_and_64_hex_digits).into(),
+            FormField::Params if self.view => say!(view_has_none).into(),
             FormField::Params => say!(hex_digits_or_nothing).into(),
             FormField::Height => {
                 let soonest = match self.path {

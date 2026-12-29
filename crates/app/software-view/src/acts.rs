@@ -6,7 +6,7 @@ use programs_contract::PROGRAM as PROGRAMS;
 use updating::{Update, motion_of};
 use valset_contract::Part;
 use view::bulk;
-use view::host::needs_press;
+use view::host::{is_declined, needs_press};
 use view::methods::{BlobBody, BulkStep, Bulked, NamedSubmit, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
 use vote_view::Undone;
@@ -45,6 +45,17 @@ pub enum Went {
     Through,
     Refused(Vec<String>),
     NeedsPress(Option<Box<Checked>>),
+    /// The reader said no on the app's card.
+    Declined,
+}
+
+impl From<Error> for Went {
+    fn from(refusal: Error) -> Went {
+        match is_declined(&refusal) {
+            true => Went::Declined,
+            false => Went::Refused(vec![design::sentence(&refusal)]),
+        }
+    }
 }
 
 impl From<Vec<String>> for Went {
@@ -58,13 +69,15 @@ impl From<Vec<String>> for Went {
 
 impl From<Vec<Undone>> for Went {
     fn from(undone: Vec<Undone>) -> Went {
+        let is_declined = undone.iter().any(|undone| undone.is_declined);
+        let left = undone.into_iter().filter(|undone| !undone.is_declined);
         let (waits, refused): (Vec<Undone>, Vec<Undone>) =
-            undone.into_iter().partition(|undone| undone.needs_press);
-        let refused: Vec<String> = refused.into_iter().map(|undone| undone.why).collect();
-        let only_waits = refused.is_empty() && !waits.is_empty();
-        match only_waits {
-            true => Went::NeedsPress(None),
-            false => refused.into(),
+            left.partition(|undone| undone.needs_press);
+        match (refused.is_empty(), waits.is_empty()) {
+            (false, _) => Went::Refused(refused.into_iter().map(|undone| undone.why).collect()),
+            (true, false) => Went::NeedsPress(None),
+            (true, true) if is_declined => Went::Declined,
+            (true, true) => Went::Through,
         }
     }
 }
@@ -419,7 +432,10 @@ impl Software {
             self.results.say(sent);
             cx.haptic(Haptic::Done);
         }
-        self.said = Some(Said { act, place, went });
+        self.said = match went {
+            Went::Declined => None,
+            went => Some(Said { act, place, went }),
+        };
         cx.notify();
         self.read_again(cx);
     }
@@ -468,10 +484,7 @@ impl Software {
                     view.bring(act, ask, of, cx);
                 }
                 Ok(Prepared::Ends(went)) => view.ends(act, went, false, cx),
-                Err(refusal) => {
-                    let went = Went::Refused(vec![design::sentence(&refusal)]);
-                    view.ends(act, went, false, cx);
-                }
+                Err(refusal) => view.ends(act, refusal.into(), false, cx),
             },
             cx,
         );
@@ -522,10 +535,7 @@ impl Software {
         };
         let bringing = cx.land(put, move |view, held: Result<(), Error>, cx| match held {
             Ok(()) => view.bring(act, ask, of, cx),
-            Err(refusal) => {
-                let refused = Went::Refused(vec![design::sentence(&refusal)]);
-                view.ends(act, refused, true, cx);
-            }
+            Err(refusal) => view.ends(act, refusal.into(), true, cx),
         });
         self.acting = Some(bringing);
     }
@@ -534,7 +544,7 @@ impl Software {
 fn went<W: Into<Went>>(answer: Result<W, Error>) -> Went {
     match answer {
         Ok(went) => went.into(),
-        Err(refusal) => Went::Refused(vec![design::sentence(&refusal)]),
+        Err(refusal) => refusal.into(),
     }
 }
 

@@ -190,8 +190,10 @@ pub(super) fn render(
         Some(name) => say!(change_settings_of_name, name),
         None => say!(add_storage).to_owned(),
     };
-    let title = super::head("nodes-storage-title", title, ladder, theme);
-    let section = section.child(title);
+    let is_said_above = adds & !super::is_beside_the_list(cx);
+    let section = section.children(
+        (!is_said_above).then(|| super::head("nodes-storage-title", title, ladder, theme)),
+    );
     let offered = &*view.storages.offered;
     if adds {
         if let Some(refusal) = offered.failed() {

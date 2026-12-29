@@ -90,7 +90,7 @@ pub fn did_not_go(refusal: &Error) -> bool {
     !(is_declined(refusal) | may_have_left(refusal))
 }
 
-fn is_declined(refusal: &Error) -> bool {
+pub fn is_declined(refusal: &Error) -> bool {
     refusal.code == methods::refusal::CONSENT_REFUSED
 }
 

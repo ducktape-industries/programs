@@ -64,8 +64,17 @@ fn frames(reply: Reply) -> (Vec<Frame>, Option<Vec<u8>>) {
     }
 }
 
-fn told() -> (MockHost, Vec<hook::Record>) {
+fn founded() -> MockHost {
     let host = MockHost::default();
+    Activity::init(&host.exec(kernel(0)), &[]).unwrap();
+    host
+}
+
+fn told() -> (MockHost, Vec<hook::Record>) {
+    told_to(MockHost::default())
+}
+
+fn told_to(host: MockHost) -> (MockHost, Vec<hook::Record>) {
     let records = vec![
         record(3, 0, ADA, Some(5), "chat"),
         hook::Record {
@@ -117,6 +126,82 @@ fn what_an_account_sent_reads_as_its_frames_without_the_key() {
     });
     assert_eq!(rows, newest_first);
     assert!(sent.next.is_some());
+}
+
+fn sent_to(host: &MockHost, program: &str, page: PageRequest) -> (Vec<u64>, Option<Vec<u8>>) {
+    let query = Query::SentTo {
+        account: 5,
+        program: program.into(),
+        page,
+    };
+    let Reply::Sent(sent) = ask(host, query) else {
+        panic!("SentTo answers rows of Sent")
+    };
+    let heights = sent.items.iter().map(|row| row.read().unwrap().height);
+    (heights.collect(), sent.next)
+}
+
+#[test]
+fn what_an_account_sent_one_program_is_every_frame_its_count_counted() {
+    let (host, _) = told_to(founded());
+    let every = |program| sent_to(&host, program, PageRequest::default());
+    assert_eq!(every("chat"), (vec![9, 4, 3], None));
+    assert_eq!(every("forge"), (vec![3], None));
+    assert_eq!(every("identity"), (vec![], None));
+}
+
+#[test]
+fn an_op_an_account_sent_is_found_by_its_place_for_that_account_alone() {
+    let (host, _) = told();
+    let at = |account, height, position| {
+        let query = Query::SentAt {
+            account,
+            height,
+            position,
+        };
+        match ask(&host, query) {
+            Reply::SentAt(sent) => sent.map(|sent| sent.read().unwrap()),
+            other => panic!("{other:?}"),
+        }
+    };
+    let refused = at(5, 3, 1).expect("Ada's phone sent it");
+    assert_eq!(
+        (refused.height, refused.position, refused.applied),
+        (3, 1, false)
+    );
+    assert_eq!(refused.program, "forge");
+    assert_eq!(at(5, 3, 2), None, "a stranger's");
+    assert_eq!(at(8, 3, 1), None);
+}
+
+#[test]
+fn a_page_of_what_went_to_one_program_reads_its_own_rows_however_many_went_elsewhere() {
+    let read = |elsewhere: u64| {
+        let host = founded();
+        for height in 1..=3 {
+            tell(&host, &record(height, 0, ADA, Some(5), "forge"));
+        }
+        for height in 4..4 + elsewhere {
+            tell(&host, &record(height, 0, ADA, Some(5), "chat"));
+        }
+        host.borrow_mut().work = Work::default();
+        let (newest, next) = sent_to(&host, "forge", PageRequest::first(2));
+        assert_eq!(newest, [3, 2]);
+        let scanned = host.borrow().work.scanned;
+        let oldest = sent_to(&host, "forge", PageRequest::resume(next, 2));
+        assert_eq!(oldest, (vec![1], None));
+        scanned
+    };
+    assert!(read(1_000) <= read(1) + 2, "a pack more on either side");
+}
+
+#[test]
+fn what_went_to_a_program_before_its_rename_is_found_under_its_new_id() {
+    let (host, _) = told_to(founded());
+    rename(&host, "chat", "o/chat");
+    tell(&host, &record(10, 0, ADA, Some(5), "o/chat"));
+    let every = sent_to(&host, "o/chat", PageRequest::default());
+    assert_eq!(every, (vec![10, 9, 4, 3], None));
 }
 
 #[test]
@@ -342,6 +427,49 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
     host.borrow_mut().touched.clear();
     assert!(crate::rules::count_days_page(&host.exec(kernel(8)), 2).unwrap());
     assert!(host.borrow().touched.is_empty(), "the walk ended");
+}
+
+fn before_frames_were_listed_by_program(host: &MockHost) {
+    let since = ["to/", "sent-to/", "sent-to-noted"];
+    (host.borrow_mut().state).retain(|key, _| {
+        let listed = |prefix: &&str| key.starts_with(prefix.as_bytes());
+        !since.iter().any(listed)
+    });
+}
+
+#[test]
+fn an_upgrade_lists_every_earlier_frame_by_program_and_answers_once_all_are() {
+    let (host, _) = told_to(founded());
+    rename(&host, "chat", "o/chat");
+    before_frames_were_listed_by_program(&host);
+    tell(&host, &record(10, 0, ADA, Some(5), "o/chat"));
+    let page = |height| crate::rules::note_sent_to_page(&host.exec(kernel(height)), 2).unwrap();
+    assert!(!page(11));
+    tell(&host, &record(12, 0, ADA, Some(5), "o/chat"));
+    let query = Query::SentTo {
+        account: 5,
+        program: "o/chat".into(),
+        page: PageRequest::default(),
+    };
+    let asked = Activity::query(&host.query(MockHost::env(PROGRAM)), query);
+    assert_eq!(asked.unwrap_err().code, code::WRONG_STATE);
+    while !page(13) {}
+    let every = |program| sent_to(&host, program, PageRequest::default());
+    assert_eq!(every("o/chat"), (vec![12, 10, 9, 4, 3], None));
+    assert_eq!(every("forge"), (vec![3], None));
+}
+
+#[test]
+fn a_page_of_that_walk_writes_a_row_for_many_frames() {
+    let host = founded();
+    for height in 1..=600 {
+        let target = ["chat", "forge", "files"][height as usize % 3];
+        tell(&host, &record(height, 0, ADA, Some(5), target));
+    }
+    before_frames_were_listed_by_program(&host);
+    host.borrow_mut().work = Work::default();
+    assert!(crate::rules::note_sent_to_page(&host.exec(kernel(601)), 2_000).unwrap());
+    assert!(host.borrow().work.sets <= 60, "{:?}", host.borrow().work);
 }
 
 #[test]

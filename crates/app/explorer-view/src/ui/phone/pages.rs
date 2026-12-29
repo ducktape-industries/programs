@@ -37,6 +37,7 @@ pub(super) fn body(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         | Route::Block(_)
         | Route::Tx { .. }
         | Route::Account(_)
+        | Route::Sent { .. }
         | Route::Program(_) => chain_gate(view, cx, k).unwrap_or_else(|| overview(view, cx, k)),
     }
 }
@@ -135,22 +136,21 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         ),
         None => (TxList::Window, say!(transactions).to_owned()),
     };
-    let matching = view.shown_count(&of);
+    let to_come = view.shown_to_come(&of);
+    let matching = if to_come { 0 } else { view.shown_count(&of) };
     let reading = view.shown_goes_on(&of);
-    let count = match &of {
-        TxList::To(_) => {
-            let read = view.shown_read(&of) as u64;
-            words::transactions_read(read, view.shown_ended(&of), held(view))
-        }
-        TxList::Block { .. } | TxList::Window => {
-            Some(words::transactions_in(matching as u64, held(view)))
-        }
-    };
+    let count = view.counts_of_shown(&of);
     let refusal = view
         .shown_failed(&of)
         .map(|sentence| refused(&sentence, cx, k));
     let list = match (matching, &refusal) {
         (0, Some(_)) => None,
+        (0, None) if to_come => Some(crate::ui::rows_to_come(
+            "explorer-txs-loading",
+            say!(reading_transactions),
+            &k.theme,
+            &k.ladder,
+        )),
         (0, None) => Some(quiet(
             "explorer-no-txs",
             words::no_transactions_in(held(view)),
@@ -207,7 +207,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
             );
         }
     };
-    let counted = view.counts.all().map(words::tx_recorded);
+    let counted = view.counts.all().map(words::accounts_in_all);
     let counted = counted.map(|counted| aside(counted, k));
     let refusal = match listed.further() {
         Further::Refused(why) => Some(refused(&design::sentence(why), cx, k)),

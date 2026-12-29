@@ -62,7 +62,7 @@ pub(super) fn accounts(
         },
     );
     let counted = view.counts.all();
-    let counted = counted.map(|count| caption(words::tx_recorded(count), theme));
+    let counted = counted.map(|count| caption(words::accounts_in_all(count), theme));
     div()
         .id("explorer-accounts")
         .flex_1()
@@ -210,7 +210,7 @@ pub(super) fn account(
         .items_center()
         .gap(design::space::MD)
         .children(recorded)
-        .children(newer(page, cx, theme, ladder));
+        .children(newer(page.acted.newer(), cx, theme, ladder));
     let activity = div()
         .id("explorer-activity")
         .flex_1()
@@ -384,7 +384,10 @@ fn side(
             view,
             format!("explorer-used-{program}"),
             div().truncate().child(abi::shown_name(program).to_owned()),
-            Route::Transactions(Some(program.to_owned())),
+            Route::Sent {
+                account: page.number,
+                program: program.to_owned(),
+            },
             cx,
             theme,
         );

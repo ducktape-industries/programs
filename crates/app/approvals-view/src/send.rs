@@ -4,6 +4,7 @@
 use abi::bulk::Bulk;
 use approvals_contract::{Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State};
 use program::{Ending, Unsigned};
+use view::accounts::Names;
 use view::bulk;
 use view::host::{Ended, did_not_go};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
@@ -56,6 +57,7 @@ pub(crate) struct Stop {
     pub(crate) did_not_go: bool,
     /// Whose signature the op needs in place of the reader's, of those who may be asked for it.
     pub(crate) needs: Vec<u64>,
+    called_in_the_refusal: Option<String>,
     /// What the things its ops name were called before an op of them ran.
     ran_as: Vec<Called>,
 }
@@ -86,6 +88,7 @@ impl Stop {
             in_turn: false,
             did_not_go: stands != Stands::Unknown,
             needs: Vec::new(),
+            called_in_the_refusal: None,
             ran_as: Vec::new(),
         }
     }
@@ -100,11 +103,27 @@ impl Stop {
             None => Stands::Refused,
         };
         let same_op = asks.filter(|asks| asks.what == Unsigned::Itself);
+        let needs = same_op.as_ref().map(Ending::signers).unwrap_or_default();
+        let named = same_op.and_then(|asks| asks.signer.rsplit_once(" ("));
         Stop {
             did_not_go: did_not_go(refused),
-            needs: same_op.map(|asks| asks.signers()).unwrap_or_default(),
+            called_in_the_refusal: named
+                .filter(|_| needs.len() == 1)
+                .map(|(name, _)| name.to_owned()),
+            needs,
             ..Stop::at(stands, design::sentence(refused))
         }
+    }
+
+    pub(crate) fn whom(&self, names: &Names) -> Vec<String> {
+        let called = |account: &u64| {
+            let read = crate::ui::called(names, *account);
+            match &self.called_in_the_refusal {
+                Some(told) if read.is_empty() => told.clone(),
+                _ => read,
+            }
+        };
+        self.needs.iter().map(called).collect()
     }
 
     fn is_refused(&self) -> bool {

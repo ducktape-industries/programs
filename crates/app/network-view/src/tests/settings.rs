@@ -2,6 +2,7 @@
 //! it once enough validators agree, or why none can be started.
 use egress_contract as egress;
 use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted, Valset};
+use view::methods::{Submit, refusal};
 use view::prelude::*;
 
 use super::host::*;
@@ -520,8 +521,23 @@ fn a_phone_opens_a_setting_on_a_page_of_its_own() {
     has_none(&cx, &["network-pane-page"]);
     press(&mut cx, "new-computers");
     assert!(cx.find("network-pane-page").is_some(), "{:?}", cx.texts());
+    let texts = cx.texts();
+    let named = texts.iter().filter(|text| *text == "New computers");
+    assert_eq!(named.count(), 1, "its head alone names it: {texts:?}");
     press(&mut cx, "network-door-open");
     assert_eq!(sent(&cx), [ask(Motion::Door { open: true })]);
+}
+
+#[test]
+fn what_the_reader_declines_on_the_apps_card_leaves_the_setting_as_it_stood() {
+    let mut cx = settings(Net::alone());
+    press(&mut cx, "new-computers");
+    let stood = cx.texts();
+    cx.host()
+        .refuse::<Submit<valset::Valset>>(refusal::CONSENT_REFUSED, "the person did not confirm");
+    press(&mut cx, "network-door-open");
+    assert_eq!(cx.texts(), stood);
+    assert!(!is_busy(&cx, "network-door-open"));
 }
 
 #[test]

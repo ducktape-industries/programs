@@ -5,6 +5,7 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::queries::Node;
 use crate::row::Status;
 use crate::{Nodes, Pick, Screen, motions};
 
@@ -204,18 +205,20 @@ fn pane(
             .build()
             .into_any_element();
     }
-    let members = view.nodes.ready();
-    let member = members
-        .and_then(|nodes| nodes.iter().find(|node| node.key == *key))
-        .cloned();
+    let member = view.member(key).cloned();
+    if view.tip().is_this(key) {
+        let node = member.unwrap_or_else(|| Node::outside(key.clone()));
+        return node::render(view, node, ladder, theme, cx).into_any_element();
+    }
+    if let Some(refusal) = view.nodes.failed() {
+        let unread = list::members_unread("nodes-pane-unread", refusal, ladder, theme, cx);
+        return unread.into_any_element();
+    }
     match member {
-        Some(member) if view.tip().is_this(&member) => {
-            node::render(view, member, ladder, theme, cx).into_any_element()
-        }
         Some(member) => peer::render(member, ladder, theme, cx).into_any_element(),
         None => design::section(theme)
             .id("nodes-gone")
-            .child(design::quiet(say!(this_key_is_no_longer), theme))
+            .child(design::quiet(say!(this_key_isnt_member_of), theme))
             .into_any_element(),
     }
 }
@@ -244,17 +247,11 @@ fn subtitle(view: &Nodes, pick: &Pick) -> String {
             Some(_) => say!(asks_to_be_yours).to_owned(),
             None => say!(your_computer).to_owned(),
         },
-        Pick::Member(key) => {
-            let node = view
-                .nodes
-                .ready()
-                .and_then(|nodes| nodes.iter().find(|node| node.key == *key));
-            match node {
-                Some(node) if view.tip().is_this(node) => say!(this_node_in_text).to_owned(),
-                Some(node) if node.validator => say!(validator).to_owned(),
-                Some(_) => say!(resident).to_owned(),
-                None => say!(this_key_is_no_longer).to_owned(),
-            }
-        }
+        Pick::Member(key) if view.tip().is_this(key) => say!(this_node_in_text).to_owned(),
+        Pick::Member(key) => match view.member(key) {
+            Some(node) if node.validator => say!(validator).to_owned(),
+            Some(_) => say!(resident).to_owned(),
+            None => String::new(),
+        },
     }
 }

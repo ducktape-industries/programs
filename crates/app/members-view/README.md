@@ -79,7 +79,8 @@ itself and shows what it holds:
   with the draft typed over it (`status.rs`) and its recent activity (`activity.rs`).
   Each account opened stays, at rest while another page is shown, so choosing it again
   shows what it held while it is read anew. The words a program said of a transaction stay
-  with its row: a transaction never changes, and a node lets go of the old ones.
+  with its row: a transaction never changes, and a node lets go of the old ones. So a row opens
+  Explorer by the account that sent it, whose record activity keeps, and never by the block alone.
 - `OpenGroup` and `policy-view`'s `PolicyPage` (`owned.rs`): one group and one policy,
   made anew as they come on top.
 

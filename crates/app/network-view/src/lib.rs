@@ -9,9 +9,8 @@ use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Contract as Valset, Motion, Op};
-use view::methods::{
-    ChainHeads, Head, HostRoute, HostSession, NamedSubmit, Session, Submit, Submitted,
-};
+use view::host::{Ended, is_declined};
+use view::methods::{ChainHeads, Head, HostRoute, HostSession, NamedSubmit, Session, Submit};
 use view::prelude::*;
 
 mod following;
@@ -449,8 +448,10 @@ impl Operations {
             Press::Sends(op) => {
                 let (host, told) = (cx.host(), following.releaser.call(&op));
                 let work = async move {
-                    let sent = host.ask::<NamedSubmit>(told).await;
-                    Ok(design::failure(&sent).into_iter().collect())
+                    match host.ask::<NamedSubmit>(told).await {
+                        Err(refusal) if is_declined(&refusal) => Err(refusal),
+                        sent => Ok(design::failure(&sent).into_iter().collect()),
+                    }
                 };
                 self.act(busy, work, cx);
             }
@@ -464,8 +465,7 @@ impl Operations {
                 let work = async move {
                     let seek = crosspond_contract::Op::Seek { network };
                     let sent = host.ask::<Submit<Crosspond>>(seek).await;
-                    let ended = host.ended(crosspond_contract::PROGRAM, sent).await;
-                    Ok(design::ended(&ended).into_iter().collect())
+                    problems_unless_declined(host.ended(crosspond_contract::PROGRAM, sent).await)
                 };
                 self.act(busy, work, cx);
             }
@@ -516,8 +516,8 @@ impl Operations {
     /// A press that was taken goes on turning until what came of it is read, or what it asked for
     /// would stand there to be asked for once more.
     fn shows_what_came(&mut self, cx: &mut Context<Self>) {
-        let is_reading = is_reread(&self.network) | is_reread(&self.following);
-        if is_reading {
+        let is_behind = self.network.is_behind() | self.following.is_behind();
+        if is_behind {
             return;
         }
         let Some(done) = self.taken.take() else {
@@ -541,10 +541,17 @@ impl Operations {
         self.pins_the_place();
         self.busy = Some(busy);
         self.said = None;
-        let acting = cx.land(work, |view, answer: Result<Vec<String>, Error>, cx| {
-            let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
-            view.ends(problems, cx);
-        });
+        let acting = cx.land(
+            work,
+            |view, answer: Result<Vec<String>, Error>, cx| match answer {
+                Ok(problems) => view.ends(problems, cx),
+                Err(refusal) if is_declined(&refusal) => {
+                    view.busy = None;
+                    cx.notify();
+                }
+                Err(refusal) => view.ends(vec![design::sentence(&refusal)], cx),
+            },
+        );
         self.acting = Some(acting);
         cx.notify();
     }
@@ -565,18 +572,16 @@ fn answered<T>(read: &Reread<T>, says: impl Fn(&T) -> bool) -> Option<bool> {
     read.ready().map(says).or(refused)
 }
 
-fn is_reread<T>(read: &Reread<T>) -> bool {
-    matches!(**read, Loadable::Reloading(..))
-}
-
 async fn submits(host: Host, op: Op) -> Result<Vec<String>, Error> {
     let sent = host.ask::<Submit<Valset>>(op).await;
-    Ok(refused(&host, sent).await.into_iter().collect())
+    problems_unless_declined(host.ended(valset_contract::PROGRAM, sent).await)
 }
 
-async fn refused(host: &Host, sent: Result<Submitted, Error>) -> Option<String> {
-    let ended = host.ended(valset_contract::PROGRAM, sent).await;
-    design::ended(&ended)
+fn problems_unless_declined(ended: Ended) -> Result<Vec<String>, Error> {
+    match ended {
+        Ended::Unsent(refusal) if is_declined(&refusal) => Err(refusal),
+        ended => Ok(design::ended(&ended).into_iter().collect()),
+    }
 }
 
 async fn has_a_logo(host: Host) -> Result<bool, Error> {
