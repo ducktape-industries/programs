@@ -361,7 +361,7 @@ impl Quickchats {
         question: &str,
         cx: &mut Context<Self>,
     ) {
-        self.hold(Talk::of(quickchat, Some(agent), 0), cx);
+        self.hold(Talk::asked(quickchat, agent), cx);
         if self.circle.front.is_none() {
             self.circle.turns_to(Some(quickchat));
             self.circle.asked = Some(question.to_owned());

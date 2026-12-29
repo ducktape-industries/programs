@@ -339,7 +339,7 @@ impl Conversation {
     }
 
     /// Over a screen that is not its own it draws nothing before its first messages, so its embedder
-    /// knows by the frame's height that they are there.
+    /// knows that they are there once the frame is as tall as the field.
     pub(crate) fn is_yet_to_float(&self) -> bool {
         let messages = self.room.as_ref().map(|room| &room.messages);
         let reads = matches!(messages, None | Some(Loadable::Idle | Loadable::Loading(_)));

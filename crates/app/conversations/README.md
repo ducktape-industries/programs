@@ -1595,7 +1595,8 @@ lays it out and tells it nothing, and the conversation stays live there; `Given 
 message, what is under way and the field bring a ground of their own, `CLEAR_OF_THE_EDGES` from the frame's sides and foot, and
 nothing is drawn around them, the field leaving that many pixels beside and over it for what the embedder draws there, and
 where it leaves some over it `FIELD` (`FieldStands { height }`) tells how tall it stands as that moves. The frame
-has no height until its first messages are read, which is how its embedder knows that they are there;
+is as tall as the field in it once the first messages are read, which is how its embedder knows that they are there:
+the view draws nothing before that, but an app draws a line of its own in a frame whose view loads, so any height will not do;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
 that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
 to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's

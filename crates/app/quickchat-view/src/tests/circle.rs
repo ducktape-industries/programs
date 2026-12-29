@@ -263,6 +263,9 @@ fn a_question_goes_on_in_it_as_its_talk() {
     assert!(cx.has_text(question), "{:?}", cx.texts());
     let field_to_come = |cx: &TestAppContext| cx.find("quickchat-circle-coming").is_some();
     assert!(field_to_come(&cx));
+    cx.simulate_bounds("quickchat-circle-room", (900., 500.), (412., 24.));
+    cx.run_until_parked();
+    assert!(field_to_come(&cx), "the app draws there that it is coming");
     cx.simulate_bounds("quickchat-circle-room", (900., 500.), (412., 160.));
     cx.run_until_parked();
     assert!(!cx.has_text(question), "its talk says it now");
@@ -272,6 +275,26 @@ fn a_question_goes_on_in_it_as_its_talk() {
     assert!(field_to_come(&cx), "its talk is drawn anew");
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("9"));
+}
+
+#[test]
+fn its_agent_is_at_work_from_the_question_on_until_the_network_says_what_it_is_at() {
+    let talks = Talks::two();
+    let mut cx = stands(&talks, TestAppContext::new(), "");
+    cx.host().never::<Asked<harness::Harness>>();
+    talks.held.borrow_mut().push(quickchat(9, Some(QUESTION)));
+    asks_and_waits(&mut cx);
+    assert!(draws(&cx, CIRCLE, "thinks"));
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    assert!(talks_with(&cx, 9).is_some(), "its talk is open");
+    assert!(draws(&cx, CIRCLE, "thinks"), "nothing is said of it yet");
+    knows(&cx, &talks);
+    cx.host().answer_held::<Asked<harness::Harness>>();
+    cx.run_until_parked();
+    assert!(!draws(&cx, CIRCLE, "thinks"), "its agent is at nothing");
 }
 
 #[test]

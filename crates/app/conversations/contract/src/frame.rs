@@ -81,8 +81,9 @@ pub struct Given {
     pub files: FilesHere,
     /// Drawn over a screen that is not its own: each message, what is under way and the field stand
     /// on a ground of their own and nothing is drawn around them, `CLEAR_OF_THE_EDGES` from the
-    /// frame's sides and foot. Its embedder gives it a frame as tall as its words, which has no
-    /// height until its first messages are read.
+    /// frame's sides and foot. Its embedder gives it a frame as tall as its words, which stands at
+    /// least as tall as the field once its first messages are read, and until then holds nothing
+    /// but what the app draws of a view that loads.
     pub floats: Option<RoomLeft>,
 }
 

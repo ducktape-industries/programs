@@ -844,7 +844,9 @@ from the frame's sides and foot, for their shadow and the bar the rows scroll by
 `RoomLeft` says beside and over it.
 
 The view draws nothing at all, and takes no keyboard, before the first messages are read
-(`Conversation::is_yet_to_float`): the embedder keeps what it shows in their place until the frame has a height.
+(`Conversation::is_yet_to_float`), and from then on its field, or a notice in its place with the messages over it.
+So the embedder keeps what it shows in their place until the frame is as tall as the field, and does not go by any
+height: the app draws a line of its own in the frame while this view loads.
 Escape is heard while something here is there to let go (a chosen message, a mention's list), and is the
 embedder's otherwise.
 

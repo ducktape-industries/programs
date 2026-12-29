@@ -42,6 +42,7 @@ pub(crate) struct Talk {
     pub(crate) id: u64,
     agent: Option<u64>,
     seen: u64,
+    is_just_asked: bool,
     reader: Option<Reader>,
     mark: Reread<Option<Mark>>,
     turns: Turns,
@@ -56,12 +57,22 @@ impl Talk {
             id,
             agent,
             seen,
+            is_just_asked: false,
             reader: None,
             mark: Reread::default(),
             turns: Turns::default(),
             newest: Reread::default(),
             row: Reread::default(),
             whose_move: Standings::default(),
+        }
+    }
+
+    /// The talk of a question that went out from here: its agent is at work on it until the network
+    /// says what it is at.
+    pub(crate) fn asked(id: u64, agent: u64) -> Self {
+        Talk {
+            is_just_asked: true,
+            ..Talk::of(id, Some(agent), 0)
         }
     }
 
@@ -171,6 +182,7 @@ impl Talk {
             Some(
                 Doing::Thinking | Doing::Writing | Doing::Waiting | Doing::Retrying | Doing::Held,
             ) => Some(Rim::Thinks),
+            None if self.is_just_asked & !self.is_mark_known() => Some(Rim::Thinks),
             None if self.asks_the_reader() => Some(Rim::AsksAPerson),
             None => self.unseen().map(|said| Rim::Finished(said.seq)),
         }
@@ -194,13 +206,12 @@ impl Talk {
     /// Whether it stays by the circle while another is in it: its agent is at work, or it has
     /// something the reader has not seen or is asked for, or nothing is known of it yet.
     pub(crate) fn stays_by(&self) -> bool {
-        let is_read = |ready: bool, failed: bool| ready | failed;
-        let is_known = is_read(self.mark.ready().is_some(), self.mark.failed().is_some())
-            & is_read(
-                self.newest.ready().is_some(),
-                self.newest.failed().is_some(),
-            );
+        let is_known = self.is_mark_known() & is_settled(&self.newest);
         !is_known | self.rim().is_some()
+    }
+
+    fn is_mark_known(&self) -> bool {
+        is_settled(&self.mark)
     }
 
     pub(crate) fn see(&mut self, cx: &mut Context<Self>) {
@@ -210,6 +221,10 @@ impl Talk {
             cx.notify();
         }
     }
+}
+
+fn is_settled<T>(read: &Reread<T>) -> bool {
+    read.ready().is_some() | read.failed().is_some()
 }
 
 /// What an agent's face does while its rim says this.

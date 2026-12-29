@@ -317,8 +317,9 @@ impl Quickchats {
         let is_shown = self.circle.shown == Some(front);
         let stands_in = (!is_shown).then(|| self.stands_in(self.circle.asked.clone(), look));
         let frame = self.frame(front, agent, look, cx);
+        let frame = frame.map(|frame| frame.when(!is_shown, |frame| frame.invisible()));
         let tools = self.tools(look, cx);
-        (frame.into_iter())
+        (frame.map(IntoElement::into_any_element).into_iter())
             .chain(stands_in)
             .chain([tools])
             .collect()
@@ -369,13 +370,15 @@ impl Quickchats {
             .into_any_element()
     }
 
+    /// The talk's conversation. It is there once its frame is as tall as the field every conversation
+    /// has: until then the app draws in it that the view is on its way.
     fn frame(
         &self,
         id: u64,
         agent: Option<u64>,
         look: &Look,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<Stateful<Div>> {
         let link = self.talk_link(id)?;
         let stands = look.stands;
         let was_opened = (self.circle.opened > 0) & !look.ladder.touch;
@@ -397,9 +400,11 @@ impl Quickchats {
         let stopped = cx.listener(move |view: &mut Quickchats, _: &FrameStopped, _, cx| {
             view.frame_is_there(id, cx)
         });
+        let (rem, touch) = (cx.rem_size(), look.ladder.touch);
+        let its_field = px_of(TALKS_FIELD).to_pixels(rem);
         let there = cx.listener(
             move |view: &mut Quickchats, frame: &Bounds<Pixels>, _, cx| {
-                if view::frame_is_open(frame) {
+                if frame.size.height >= its_field {
                     view.frame_is_there(id, cx);
                 }
             },
@@ -409,7 +414,6 @@ impl Quickchats {
                 view.fold(cx);
             }
         });
-        let (rem, touch) = (cx.rem_size(), look.ladder.touch);
         let talk = view::embed(format!("quickchat-circle-talk-{id}"), link)
             .body()
             .given(encode(&given))
@@ -430,7 +434,7 @@ impl Quickchats {
             .on_key_down(folds)
             .child(room.absolute().inset_0().on_bounds(there))
             .child(talk);
-        Some(stands.frame(frame).into_any_element())
+        Some(stands.frame(frame))
     }
 
     fn tools(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
