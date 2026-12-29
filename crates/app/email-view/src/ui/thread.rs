@@ -14,6 +14,7 @@ use super::{
     refused, verb, write,
 };
 use crate::opens::{Opened, Picture, Stretch};
+use crate::route::Route;
 use crate::talk::{Body, Talk};
 use crate::{Email, words};
 
@@ -130,6 +131,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
             head.py(design::space::SM)
                 .border_b_1()
                 .border_color(look.theme.border)
+                .children(address_of(view, look, cx))
                 .children(controls(view, look, cx))
         });
     let mails = held.mails.iter();
@@ -156,6 +158,40 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         )
         .children(write::answer(view, &talk, look, cx))
         .into_any_element()
+}
+
+/// The address the open mail came to, which leads to who reads it.
+fn address_of(view: &Email, look: &Look, cx: Cx) -> Option<Stateful<Div>> {
+    let Look { ladder, theme, .. } = look;
+    let at = view.at()?;
+    let mailbox = at.id;
+    let details = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+        view.go(Route::People(mailbox), cx);
+    });
+    let address = div()
+        .min_w_0()
+        .truncate()
+        .text_type(ladder.caption)
+        .child(at.address.clone());
+    let row = div()
+        .id("email-thread-address")
+        .role(Role::Button)
+        .aria_label(design::heard([
+            at.address.clone(),
+            say!(address_details).to_owned(),
+        ]))
+        .focusable()
+        .on_click(details)
+        .flex_shrink(1.)
+        .min_w_0()
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .text_color(theme.muted)
+        .child(design::icon("users", ladder.icon_row).flex_none())
+        .child(address);
+    Some(design::pressed(row, ladder))
 }
 
 fn delete_ask(view: &Email, entity: &Entity<Talk>, look: &Look, cx: Cx) -> Div {

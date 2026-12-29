@@ -18,7 +18,8 @@ use crate::stop::Stop;
 
 const NEWEST: u64 = 20;
 
-/// Which threads of an address: the newest `limit` of its inbox or of its archive.
+/// Which threads of an address, under an ending those of every address that has it: the newest `limit`
+/// of its inbox or of its archive.
 pub struct Asked {
     pub archived: bool,
     pub limit: u64,
@@ -152,9 +153,12 @@ impl<N: Net> Person<N> {
                 break;
             }
         }
-        let listed = threads.into_iter().map(|thread| Listed {
-            envelope: at.opens.envelope(&thread.newest.sealed),
-            thread,
+        let listed = threads.into_iter().map(|thread| {
+            let opens = at.opens.at(&thread.address.0);
+            Listed {
+                envelope: opens.envelope(&thread.newest.sealed),
+                thread,
+            }
         });
         Ok(listed.collect())
     }

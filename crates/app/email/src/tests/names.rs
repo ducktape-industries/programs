@@ -71,12 +71,21 @@ fn an_address_that_has_the_ending_gets_a_mailbox_of_its_own_with_its_first_mail(
         let threads = threads(&world, mailbox, EDDY);
         threads.iter().map(|thread| thread.id).collect::<Vec<_>>()
     };
-    assert_eq!(
-        (mails(1), mails(2), mails(3)),
-        (vec![], vec![3, 1], vec![2])
-    );
+    assert_eq!((mails(2), mails(3)), (vec![3, 1], vec![2]));
     world.comes_to(ENDING, 4).unwrap();
-    assert_eq!(mails(1), [4], "the ending is an address too");
+    assert_eq!(mails(1), [4, 3, 2, 1], "an ending lists what came under it");
+    let whose = |thread: &Thread| (thread.mailbox, thread.address.0.clone(), thread.home());
+    let whose: Vec<_> = threads(&world, 1, EDDY).iter().map(whose).collect();
+    assert_eq!(
+        whose,
+        [
+            (1, ENDING.into(), 1),
+            (2, MINA.into(), 1),
+            (3, JOON.into(), 1),
+            (2, MINA.into(), 1),
+        ],
+        "each says the address it came to and whose key opens it"
+    );
     let listed = Query::Mailboxes {
         reader: Some(EDDY),
         page: PageRequest::first(10),
@@ -182,6 +191,63 @@ fn a_change_of_the_endings_readers_is_one_of_every_address_under_it() {
     }
     let refused = world.comes_to(MINA, 3).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
+}
+
+#[test]
+fn every_address_a_reader_reads_is_one_list_a_page_at_a_time() {
+    let world = World::ending();
+    world.send(EDDY, open(SUPPORT, &[ORTHORY, EDDY])).unwrap();
+    let key = Op::SetKey {
+        mailbox: 2,
+        public: vec![2; 1216],
+        post: world.posts(EDDY),
+    };
+    world.send(EDDY, key).unwrap();
+    for (address, id) in [
+        (SUPPORT, 1),
+        (MINA, 2),
+        (SUPPORT, 3),
+        (JOON, 4),
+        (ENDING, 5),
+    ] {
+        world.comes_to(address, id).unwrap();
+    }
+    let pages = |reader, archived, limit| {
+        let pages = world.all_threads(reader, archived, limit);
+        let ids = |page: &Vec<Thread>| page.iter().map(|thread| thread.id).collect::<Vec<_>>();
+        pages.iter().map(ids).collect::<Vec<_>>()
+    };
+    assert_eq!(pages(EDDY, false, 2), [vec![5, 4], vec![3, 2], vec![1]]);
+    assert_eq!(pages(EDDY, false, 10), [vec![5, 4, 3, 2, 1]]);
+    assert_eq!(pages(KEVIN, false, 10), [vec![0; 0]]);
+    let away = Op::Archive {
+        thread: 3,
+        archived: true,
+    };
+    world.send(EDDY, away).unwrap();
+    world.send(EDDY, Op::Close { mailbox: 3 }).unwrap();
+    assert_eq!(pages(EDDY, false, 10), [vec![5, 4, 1]]);
+    assert_eq!(pages(EDDY, true, 10), [vec![3]]);
+}
+
+#[test]
+fn a_reader_counts_what_is_new_at_an_ending_and_at_each_address_under_it() {
+    let world = World::ending();
+    for (address, id) in [(MINA, 1), (JOON, 2), (MINA, 3), (ENDING, 4)] {
+        world.comes_to(address, id).unwrap();
+    }
+    assert_eq!(world.unread(EDDY, &[1, 2, 3]), [4, 2, 1]);
+    world.send(EDDY, Op::Seen { thread: 1, mail: 1 }).unwrap();
+    assert_eq!(world.unread(EDDY, &[1, 2, 3]), [3, 1, 1]);
+    assert_eq!(world.unread(ORTHORY, &[1, 2, 3]), [4, 2, 1]);
+    let away = Op::Archive {
+        thread: 2,
+        archived: true,
+    };
+    world.send(EDDY, away).unwrap();
+    world.send(EDDY, Op::Delete { thread: 3 }).unwrap();
+    assert_eq!(world.unread(ORTHORY, &[1, 2, 3]), [2, 1, 0]);
+    assert_eq!(world.unread(KEVIN, &[1, 2, 3]), [0, 0, 0]);
 }
 
 #[test]

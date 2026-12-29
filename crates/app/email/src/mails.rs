@@ -1,8 +1,10 @@
 //! What a carrier says and the mails it brings, kept once under their threads: the thread a letter
 //! of ours named, else the one that holds a mail it refers to, else a new one.
+use std::collections::BTreeMap;
+
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, Scheme, invalid, not_found};
 use ::program::{unauthorized, wrong_state};
-use abi::open::Open;
+use abi::open::{Later, Open};
 
 use crate::closing::{is_closed, known_by, nothing};
 use crate::later::{self, PAGE};
@@ -15,7 +17,7 @@ use crate::{
     AccountNumber, BODY, ENVELOPE, ID, LARGEST, Mail, MailId, MailboxId, PART, PageRequest,
     PageResponse, Place, REFERS, SAID, Said, Sealed, Signed, Statement, Tag, Thread, ThreadId, Way,
 };
-use crate::{address, ending, letters, names, notices};
+use crate::{address, ending, letters, mailboxes, names, notices};
 
 const SEAL: u64 = 16;
 /// A content key wrapped with HPKE over X-Wing: the encapsulated key, 32 bytes and their tag.
@@ -57,16 +59,41 @@ pub(crate) fn thread(ctx: &QueryCtx, thread: ThreadId) -> Result<ThreadRow, Erro
     standing(ctx, thread)?.ok_or_else(|| not_found(format!("there is no thread {thread}")))
 }
 
-fn listed_at(row: &ThreadRow) -> (MailboxId, u8, u64) {
-    (row.mailbox, shelf(row.archived), newest_first(row.newest))
+/// Where a thread is listed: under its mailbox, and under the ending's that one appeared under.
+fn listed_at(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<(MailboxId, u8, u64)>, Error> {
+    let under = [Some(row.mailbox), names::within(ctx, row.mailbox)?];
+    let at = |mailbox| (mailbox, shelf(row.archived), newest_first(row.newest));
+    Ok(under.into_iter().flatten().map(at).collect())
 }
 
-fn put_thread(ctx: &ExecCtx, id: ThreadId, before: Option<&ThreadRow>, now: &ThreadRow) {
+fn put_thread(
+    ctx: &ExecCtx,
+    id: ThreadId,
+    before: Option<&ThreadRow>,
+    now: &ThreadRow,
+) -> Result<(), Error> {
     if let Some(before) = before {
-        LISTED.remove(ctx, &listed_at(before));
+        unlist(ctx, before)?;
     }
-    LISTED.put(ctx, &listed_at(now), &id);
     THREADS.put(ctx, &id, now);
+    list(ctx, id)
+}
+
+pub(crate) fn list(ctx: &ExecCtx, id: ThreadId) -> Result<(), Error> {
+    let Some(row) = THREADS.get(ctx, &id)? else {
+        return Ok(());
+    };
+    for at in listed_at(ctx, &row)? {
+        LISTED.put(ctx, &at, &id);
+    }
+    Ok(())
+}
+
+fn unlist(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
+    for at in listed_at(ctx, row)? {
+        LISTED.remove(ctx, &at);
+    }
+    Ok(())
 }
 
 fn line(thread: ThreadId, mail: MailId) -> Vec<u8> {
@@ -168,7 +195,7 @@ pub(crate) fn keep(
         true => row.newest_in = Some(id),
         false => row.newest_out = Some(id),
     }
-    put_thread(ctx, thread, before.as_ref(), &row);
+    put_thread(ctx, thread, before.as_ref(), &row)?;
     names::moved(ctx, &mail)?;
     Ok(mail)
 }
@@ -355,7 +382,7 @@ pub(crate) fn archive(ctx: &ExecCtx, id: ThreadId, archived: bool) -> Result<(),
         archived,
         ..before.clone()
     };
-    put_thread(ctx, id, Some(&before), &row);
+    put_thread(ctx, id, Some(&before), &row)?;
     notices::told(ctx, id, notices::Moved::Same)
 }
 
@@ -369,7 +396,7 @@ pub(crate) fn delete(ctx: &ExecCtx, id: ThreadId) -> Result<(), Error> {
 /// Takes a thread out of its mailbox with the first page of its mails; the others go in later runs.
 pub(crate) fn take_out(ctx: &ExecCtx, id: ThreadId, row: &ThreadRow) -> Result<(), Error> {
     notices::withdrawn(ctx, id, row)?;
-    LISTED.remove(ctx, &listed_at(row));
+    unlist(ctx, row)?;
     THREADS.remove(ctx, &id);
     DELETED.insert(ctx, &id);
     clear(ctx, id)
@@ -431,7 +458,67 @@ pub(crate) fn threads(
         return Ok(nothing(ctx));
     }
     let listed = LISTED.range_of(ctx, &(mailbox, shelf(archived)), page)?;
-    listed.try_map(|(_, id)| read_by(ctx, id, thread(ctx, id)?, reader))
+    those_standing(ctx, listed.map(|(_, id)| id), reader)
+}
+
+/// An ending's list holds the threads of an address closed under it until they are cleared.
+fn those_standing(
+    ctx: &QueryCtx,
+    listed: PageResponse<ThreadId>,
+    reader: AccountNumber,
+) -> Result<PageResponse<Open<Thread>>, Error> {
+    let read = listed.try_map(|id| shown(ctx, id, reader))?;
+    Ok(read.filter_map(|thread| thread))
+}
+
+/// The first thread of a mailbox's inbox or archive after `after`, with where it is listed.
+fn listed_after(
+    ctx: &QueryCtx,
+    mailbox: MailboxId,
+    shelf: u8,
+    after: Option<u64>,
+) -> Result<Option<(u64, ThreadId)>, Error> {
+    let mut rest = LISTED.prefix_of(&(mailbox, shelf)).limit(1);
+    if let Some(after) = after {
+        rest = rest.after(LISTED.key(&(mailbox, shelf, after)));
+    }
+    let first = LISTED.scan(ctx, rest)?.pop();
+    Ok(first.map(|((_, _, at), thread)| (at, thread)))
+}
+
+/// The threads of every address an account reads as one list. A thread's place in its own list is its
+/// newest mail, which no other thread has, so it is its place in this one too.
+pub(crate) fn threads_of_all(
+    ctx: &QueryCtx,
+    archived: bool,
+    reader: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Thread>>, Error> {
+    let shelf = shelf(archived);
+    let listing = page.listing(ctx, PageRequest::scope_of(&(READING.key(&reader), shelf)))?;
+    let after = listing.after().map(|after| {
+        <[u8; 8]>::try_from(after)
+            .map(u64::from_be_bytes)
+            .map_err(|_| invalid("a cursor of this list is 8 bytes"))
+    });
+    let after = after.transpose()?;
+    let mut firsts = BTreeMap::new();
+    for ((_, mailbox), _) in READING.scan(ctx, READING.prefix_of(&reader))? {
+        if let Some((at, thread)) = listed_after(ctx, mailbox, shelf, after)? {
+            firsts.insert(at, (mailbox, thread));
+        }
+    }
+    let mut listed = Vec::new();
+    while let Some((at, (mailbox, thread))) = firsts.pop_first() {
+        listed.push((at.to_be_bytes().to_vec(), thread));
+        if listed.len() as u64 > listing.limit() {
+            break;
+        }
+        if let Some((next, thread)) = listed_after(ctx, mailbox, shelf, Some(at))? {
+            firsts.insert(next, (mailbox, thread));
+        }
+    }
+    those_standing(ctx, listing.reply(listed), reader)
 }
 
 pub(crate) fn shown(
@@ -457,6 +544,8 @@ fn read_by(
         newest: kept(ctx, row.newest)?,
         newest_in: row.newest_in,
         seen: seen_by(ctx, row.mailbox, id, reader)?,
+        address: Later(mailboxes::row(ctx, row.mailbox)?.address),
+        within: Later(names::within(ctx, row.mailbox)?),
     }))
 }
 

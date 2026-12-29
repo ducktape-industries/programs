@@ -171,6 +171,16 @@
       }
     ],
     [
+      "Later<String>",
+      {
+        "tuple": {
+          "elements": [
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "Mail",
       {
         "struct": {
@@ -2169,8 +2179,41 @@
               16,
               "Drawn",
               "Query__Drawn"
+            ],
+            [
+              17,
+              "AllThreads",
+              "Query__AllThreads"
+            ],
+            [
+              18,
+              "Unread",
+              "Query__Unread"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__AllThreads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "archived",
+                "bool"
+              ],
+              [
+                "reader",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2452,6 +2495,25 @@
       }
     ],
     [
+      "Query__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reader",
+                "u64"
+              ],
+              [
+                "mailboxes",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Wanted",
       {
         "struct": {
@@ -2601,6 +2663,11 @@
               14,
               "Drawn",
               "Reply__Drawn"
+            ],
+            [
+              15,
+              "Unread",
+              "Reply__Unread"
             ]
           ]
         }
@@ -2757,6 +2824,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<Thread>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -3083,7 +3162,7 @@
                 "ThreadRow"
               ],
               [
-                "l/",
+                "y/",
                 "u64"
               ],
               [
@@ -3103,7 +3182,7 @@
                 "u64"
               ],
               [
-                "n/",
+                "u/",
                 "()"
               ],
               [
@@ -3115,8 +3194,8 @@
                 "()"
               ],
               [
-                "f/",
-                "u64"
+                "v/",
+                "(u64, u64)"
               ],
               [
                 "x/",
@@ -3229,6 +3308,14 @@
               [
                 "seen",
                 "Option<u64>"
+              ],
+              [
+                "address",
+                "Later<String>"
+              ],
+              [
+                "within",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -3412,6 +3499,14 @@
             "named_fields": [
               [
                 "addresses told to ownership",
+                "()"
+              ],
+              [
+                "threads listed under their ending, and counted for whoever has them to see",
+                "()"
+              ],
+              [
+                "threads listed and noted before that let go",
                 "()"
               ]
             ]

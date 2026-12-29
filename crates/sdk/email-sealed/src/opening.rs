@@ -69,6 +69,14 @@ impl Opens {
         }
     }
 
+    /// What opens the mail of an address that shares this one's key.
+    pub fn at(&self, address: &str) -> Opens {
+        Opens {
+            address: address.to_owned(),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn kept(&self, mail: [u8; email_contract::ID]) -> Kept<'_> {
         Kept {
             network: &self.network,

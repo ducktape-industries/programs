@@ -22,6 +22,22 @@ pub(crate) fn no_names_hint(ending: &str) -> String {
     say!(mail_to_any_address_ending_in, ending)
 }
 
+pub(crate) fn names_under(ending: &str) -> String {
+    say!(addresses_under_ending, ending)
+}
+
+pub(crate) fn shows_inboxes(list: &str) -> String {
+    say!(pick_another_inbox_than, list)
+}
+
+pub(crate) fn more_about(address: &str) -> String {
+    say!(more_about_address, address)
+}
+
+pub(crate) fn unread_count(count: &str) -> String {
+    say!(count_unread, count)
+}
+
 pub(crate) fn not_yours(address: &str) -> String {
     say!(address_isnt_yours_to_read, address)
 }

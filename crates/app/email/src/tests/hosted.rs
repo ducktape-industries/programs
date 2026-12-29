@@ -329,6 +329,10 @@ impl World {
             .unwrap();
     }
 
+    pub(super) fn rows(&self) -> ExecCtx {
+        self.chain.host(PROGRAM).exec(MockHost::env(PROGRAM))
+    }
+
     fn conversations(&self) -> ExecCtx {
         let host = self.chain.host(Conversations::NAME);
         host.exec(MockHost::env(Conversations::NAME))
@@ -517,6 +521,36 @@ impl World {
 
     pub(super) fn egress(&self, how: egress_contract::Op) {
         self.chain.submit(Origin::Root, Egress::NAME, &how).unwrap();
+    }
+
+    pub(super) fn unread(&self, reader: u64, mailboxes: &[MailboxId]) -> Vec<u64> {
+        let mailboxes = mailboxes.to_vec();
+        match self.ask(Query::Unread { reader, mailboxes }) {
+            Reply::Unread(counts) => counts,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The first pages of `limit` threads an account finds over all its addresses.
+    pub(super) fn all_threads(&self, reader: u64, archived: bool, limit: u64) -> Vec<Vec<Thread>> {
+        let mut page = PageRequest::first(limit);
+        let mut pages = Vec::new();
+        loop {
+            let asked = Query::AllThreads {
+                archived,
+                reader,
+                page,
+            };
+            let Reply::Threads(threads) = self.ask(asked) else {
+                panic!("the threads of every address")
+            };
+            let read = threads.items.iter().map(|thread| thread.read().unwrap());
+            pages.push(read.collect());
+            match threads.next {
+                Some(next) => page = PageRequest::resume(Some(next), limit),
+                None => return pages,
+            }
+        }
     }
 
     fn standing_changes(&self, recipient: u64) -> Vec<Change> {

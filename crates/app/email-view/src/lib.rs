@@ -7,16 +7,21 @@ extern crate view as _;
 
 mod address;
 mod body;
+mod codes;
 mod draft;
 mod inbox;
+mod inboxes;
+mod kept;
 mod keys;
 mod member;
 mod opens;
+mod pane;
 mod people;
 mod proof;
 mod read;
 mod route;
 mod send;
+mod shortcuts;
 mod talk;
 #[cfg(test)]
 mod tests;
@@ -26,10 +31,10 @@ mod writing;
 
 use std::collections::BTreeMap;
 
-use abi::open::Later;
 use conversations_sealed::{Entering, Press};
-use email_contract::{Letter, MailId, Mailbox, MailboxId, Name, Op, Person, ThreadId};
-use email_sealed::Opens;
+use email_contract::{Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
+use email_sealed::{Opens, Secrets};
+use files_sealed::settings::Shared;
 use mls_view::ready;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found, Principal};
@@ -42,13 +47,14 @@ use view::prelude::*;
 
 use address::{Asking, Deciding};
 use draft::Draft;
-use inbox::Inbox;
+use inbox::{Inbox, Looks};
+use inboxes::{Menu, Pane};
 use keys::Keeper;
 use member::{InApp, Mailboxes, Slot};
 use people::Picking;
 use proof::Proof;
 use read::Addresses;
-use route::Route;
+use route::{Listed, Route};
 use send::{Leaving, Went};
 use talk::Talk;
 
@@ -63,15 +69,15 @@ struct Reader {
 #[serde(default)]
 pub struct Email {
     route: Route,
-    /// Whether the list is the archive, which a thread or a letter opened from it keeps beside it.
-    lists_archive: bool,
-    /// The address whose list stays beside a page that is of none.
-    beside: Option<MailboxId>,
-    /// What is written and not sent, by the route it is written at.
+    /// The list that stands beside a page, and under it.
+    listed: Listed,
+    /// What is written and not sent, by the name its route knows it by.
     drafts: BTreeMap<String, Draft>,
     address: TextField,
     reader: Option<Reader>,
     whose: view::Whose,
+    /// How its reader has their inboxes stand, as their devices share it.
+    shared: Shared,
     #[serde(skip)]
     key: Option<KeyState>,
     #[serde(skip)]
@@ -85,9 +91,18 @@ pub struct Email {
     accounts: Accounts,
     #[serde(skip)]
     addresses: Reread<Addresses>,
-    /// The address the route names where it is one that appeared under an ending.
+    /// The address the page or its list is of where no list of addresses holds it: one that appeared
+    /// under an ending.
     #[serde(skip)]
     named: Reread<Option<Mailbox>>,
+    /// The pinned addresses that appeared under an ending.
+    #[serde(skip)]
+    pinned: Reread<Vec<Mailbox>>,
+    /// How many threads of each address shown are new, and of which that was asked.
+    #[serde(skip)]
+    unread: Reread<BTreeMap<MailboxId, u64>>,
+    #[serde(skip)]
+    counted: Vec<MailboxId>,
     #[serde(skip)]
     domains: Reread<Vec<String>>,
     #[serde(skip)]
@@ -108,6 +123,13 @@ pub struct Email {
     talk: Option<Entity<Talk>>,
     #[serde(skip)]
     stand: design::Stand,
+    /// What is looked for in the list, while its field is open.
+    #[serde(skip)]
+    looks: Option<Looks>,
+    #[serde(skip)]
+    pane: Pane,
+    #[serde(skip)]
+    menu: Option<Menu>,
     #[serde(skip)]
     people: Found,
     #[serde(skip)]
@@ -154,7 +176,7 @@ impl View for Email {
         Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
-    const SHORTCUTS: &'static [view::Shortcut] = writing::SHORTCUTS;
+    const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
@@ -214,11 +236,13 @@ impl Email {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
         let somebody_else = self.whose.changes(&session);
         let reader = Reader {
-            chain: session.chain_id,
+            chain: session.chain_id.clone(),
             signer: design::unhex(&session.signer).unwrap_or_default(),
             account: session.account,
         };
-        if self.reader.as_ref() == Some(&reader) {
+        let is_here = self.reader.as_ref() == Some(&reader);
+        let shares = self.shared.loaded() || self.shared.loading();
+        if is_here && shares {
             return;
         }
         if somebody_else {
@@ -233,6 +257,10 @@ impl Email {
                 boxes_code: self.boxes_code,
                 ..Self::default()
             };
+        }
+        self.load_kept(&session, cx);
+        if is_here {
+            return;
         }
         self.reader = Some(reader);
         self.read(cx);
@@ -257,6 +285,8 @@ impl Email {
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
         self.named = Reread::default();
+        self.pinned = Reread::default();
+        (self.unread, self.counted) = (Reread::default(), Vec::new());
         self.read_addresses(cx);
         self.open_page(cx);
     }
@@ -287,14 +317,20 @@ impl Email {
         let read: Vec<MailboxId> = self.mine().map(|mailbox| mailbox.id).collect();
         self.keep_keys(&read, cx);
         self.read_named(cx);
+        self.read_pinned(cx);
         self.open_places(cx);
         cx.notify();
     }
 
-    /// Reads the address the route names where no list holds it.
+    /// The address the page or its list is of, where the list of addresses does not hold it: one that is
+    /// pinned too, so that it stays open once it is not.
+    fn unlisted(&self) -> Option<MailboxId> {
+        let mut shown = [self.route.mailbox(), self.listed.of].into_iter().flatten();
+        shown.find(|id| self.mailboxes().iter().all(|it| it.id != *id))
+    }
+
     fn read_named(&mut self, cx: &mut Context<Self>) {
-        let is_listed = |id: &MailboxId| self.mailboxes().iter().any(|it| it.id == *id);
-        let unlisted = self.route.mailbox().filter(|id| !is_listed(id));
+        let unlisted = self.unlisted();
         let Some(mailbox) = unlisted.filter(|_| self.addresses.ready().is_some()) else {
             return;
         };
@@ -311,24 +347,12 @@ impl Email {
         );
     }
 
-    /// Whether the address the route names is still read, and nothing says yet that it is none.
+    /// Whether the address the page or its list is of is still read, and nothing says yet that it is
+    /// none.
     fn is_finding(&self) -> bool {
-        self.at().is_none() && self.named.is_loading()
-    }
-
-    fn open_name(&mut self, name: &Name, cx: &mut Context<Self>) {
-        let Some(ending) = self.at().cloned() else {
-            return;
-        };
-        let named = Mailbox {
-            id: name.mailbox,
-            address: name.address.clone(),
-            opened: name.opened,
-            within: Later(Some(ending.id)),
-            ..ending
-        };
-        self.named = Loadable::Ready(Some(named)).into();
-        self.go(Route::Inbox(name.mailbox), cx);
+        let mut shown = [self.route.mailbox(), self.listed.of].into_iter().flatten();
+        let is_unknown = shown.any(|id| self.mailbox(id).is_none());
+        is_unknown && self.named.is_loading()
     }
 
     fn mailboxes(&self) -> &[Mailbox] {
@@ -355,7 +379,8 @@ impl Email {
 
     fn mailbox(&self, id: MailboxId) -> Option<&Mailbox> {
         let named = self.named.ready().into_iter().flatten();
-        let mut all = self.mailboxes().iter().chain(named);
+        let pinned = self.pinned.ready().into_iter().flatten();
+        let mut all = self.mailboxes().iter().chain(pinned).chain(named);
         all.find(|mailbox| mailbox.id == id)
     }
 
@@ -363,21 +388,22 @@ impl Email {
         self.mailbox(mailbox).map_or(mailbox, Mailbox::home)
     }
 
-    /// Whether the address the route is at appeared under an ending, whose list stands under its own.
-    fn is_under_an_ending(&self) -> bool {
-        self.at().is_some_and(|at| at.home() != at.id)
+    /// The address the page is of.
+    fn at(&self) -> Option<&Mailbox> {
+        self.mailbox(self.route.mailbox()?)
     }
 
-    /// The address the route is at: the one it names, else one this account reads, the one it came
-    /// from or the first.
-    fn at(&self) -> Option<&Mailbox> {
-        if let Some(named) = self.route.mailbox() {
-            return self.mailbox(named);
+    /// The addresses whose keys open the mail of the list.
+    fn homes_listed(&self) -> Vec<MailboxId> {
+        match self.listed.of {
+            Some(of) => vec![self.home_of(of)],
+            None => self.mine().map(|mailbox| mailbox.id).collect(),
         }
-        let beside = self.beside.filter(|_| self.route != Route::First);
-        let mut mine = self.mine();
-        let came_from = beside.and_then(|beside| self.mine().find(|it| it.id == beside));
-        came_from.or_else(|| mine.next())
+    }
+
+    fn list_is_coming(&self) -> bool {
+        let homes = self.homes_listed();
+        homes.into_iter().any(|home| self.key_is_coming(home))
     }
 
     /// The address whose details are open.
@@ -506,21 +532,26 @@ impl Email {
         }
     }
 
+    fn secrets(&self, home: MailboxId) -> Option<Secrets> {
+        let keeper = self.keepers.get(&home)?.get();
+        Some(keeper.stands.as_ref()?.secrets.clone())
+    }
+
     fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
         let chain = &self.reader.as_ref()?.chain;
         let mailbox = self.mailbox(mailbox)?;
-        let keeper = self.keepers.get(&mailbox.home())?.get();
-        let secrets = keeper.stands.as_ref()?.secrets.clone();
+        let secrets = self.secrets(mailbox.home())?;
         Some(Opens::of(chain, &mailbox.address, secrets))
     }
 
     fn key_moved(&mut self, home: MailboxId, cx: &mut Context<Self>) {
-        if let Some(inbox) = self.inbox.clone() {
-            let at = inbox.get().mailbox;
-            if self.home_of(at) == home {
-                let opens = self.opens(at);
-                inbox.update(cx, |inbox, cx| inbox.opens_with(opens, cx));
-            }
+        if let Some(inbox) = self
+            .inbox
+            .clone()
+            .filter(|_| self.homes_listed().contains(&home))
+        {
+            let secrets = self.secrets(home);
+            inbox.update(cx, |inbox, cx| inbox.opens_with(home, secrets, cx));
         }
         if let Some(talk) = self.talk.clone() {
             let at = talk.get().mailbox;
@@ -535,14 +566,10 @@ impl Email {
 
     /// Holds what the page of the route is drawn from, whoever is seated and however it came up.
     fn open_page(&mut self, cx: &mut Context<Self>) {
-        self.lists_archive = match self.route {
-            Route::Archive(_) => true,
-            Route::Thread(..) | Route::Write(..) => self.lists_archive,
-            Route::First | Route::Inbox(_) | Route::People(_) => false,
-            Route::AddAddress | Route::Manage | Route::ManageOne(_) => false,
-        };
+        self.listed = self.route.listed().unwrap_or(self.listed);
         if self.route.writes() {
-            self.drafts.entry(self.route.path()).or_default();
+            let draft = self.drafts.entry(self.route.letter()).or_default();
+            draft.from = self.route.mailbox();
         }
         if self.route == Route::AddAddress {
             self.read_domains(cx);
@@ -554,35 +581,51 @@ impl Email {
     /// Opens the details, the list and the thread the route is at, and leaves those it is not.
     fn open_places(&mut self, cx: &mut Context<Self>) {
         self.open_details(cx);
-        let at = self.at().filter(|mailbox| self.reads(mailbox)).cloned();
-        let (Some(me), Some(at)) = (self.account(), at) else {
-            (self.inbox, self.talk) = (None, None);
+        self.open_inbox(cx);
+        self.open_talk(cx);
+    }
+
+    fn reads_its_list(&self) -> bool {
+        match self.listed.of {
+            None => self.mine().next().is_some(),
+            Some(of) => self.mailbox(of).is_some_and(|mailbox| self.reads(mailbox)),
+        }
+    }
+
+    fn open_inbox(&mut self, cx: &mut Context<Self>) {
+        let reader = self.reader.clone().filter(|_| self.reads_its_list());
+        let Some(Reader {
+            chain,
+            account: Some(me),
+            ..
+        }) = reader
+        else {
+            self.inbox = None;
             return;
         };
-        let mailbox = at.id;
-        let archived = self.lists_archive;
-        let listed = self.inbox.as_ref().is_some_and(|inbox| {
-            let inbox = inbox.get();
-            (inbox.mailbox, inbox.archived) == (mailbox, archived)
-        });
-        if !listed {
-            let opens = self.opens(mailbox);
-            self.stand = design::Stand::default();
-            self.inbox = Some(cx.new(|cx| Inbox::of(&at, archived, me, opens, cx)));
+        let listed = self.listed;
+        let is_open = |inbox: &Entity<Inbox>| inbox.get().listed == listed;
+        if self.inbox.as_ref().is_some_and(is_open) {
+            return;
         }
-        let Some(thread) = self.route.thread() else {
+        let homes = self.homes_listed().into_iter();
+        let secrets = homes.filter_map(|home| Some((home, self.secrets(home)?)));
+        let secrets: BTreeMap<MailboxId, Secrets> = secrets.collect();
+        (self.stand, self.looks) = Default::default();
+        self.inbox = Some(cx.new(|cx| Inbox::of(listed, (&chain, me), secrets, cx)));
+    }
+
+    fn open_talk(&mut self, cx: &mut Context<Self>) {
+        let at = self.at().filter(|at| self.reads(at)).map(|at| at.id);
+        let place = at.zip(self.route.thread());
+        let (Some(me), Some(place)) = (self.account(), place) else {
             self.talk = None;
             return;
         };
-        let is_open = self
-            .talk
-            .as_ref()
-            .is_some_and(|talk| talk.get().thread == thread);
-        if !is_open {
-            let (opens, is_visible) = (self.opens(mailbox), self.is_visible);
-            let place = (mailbox, thread);
-            let talk = cx.new(|cx| Talk::of(place, me, opens, is_visible, cx));
-            self.talk = Some(talk);
+        let is_open = |talk: &Entity<Talk>| talk.get().thread == place.1;
+        if !self.talk.as_ref().is_some_and(is_open) {
+            let (opens, is_visible) = (self.opens(place.0), self.is_visible);
+            self.talk = Some(cx.new(|cx| Talk::of(place, me, opens, is_visible, cx)));
         }
     }
 
@@ -593,19 +636,42 @@ impl Email {
         }
     }
 
+    /// Whether the open list is one to come to this page from, so that it stays beside it.
+    fn list_leads_to(&self, route: &Route) -> bool {
+        let Some(mailbox) = route.mailbox() else {
+            return true;
+        };
+        let Listed { of, archived } = self.listed;
+        let is_of_it = of.is_none_or(|of| of == mailbox || of == self.home_of(mailbox));
+        let Some(thread) = route.thread() else {
+            return is_of_it || self.mailboxes().iter().any(|it| it.id == mailbox);
+        };
+        let holds = |inbox: &Entity<Inbox>| {
+            let inbox = inbox.get();
+            inbox.threads.rows().iter().any(|row| row.id == thread)
+        };
+        (is_of_it && !archived) || self.inbox.as_ref().is_some_and(holds)
+    }
+
     fn go(&mut self, route: Route, cx: &mut Context<Self>) {
         self.refused = None;
-        self.lists_archive &= route.mailbox() == self.route.mailbox();
         if route != self.route {
             (self.picking, self.asking) = (None, None);
-            self.proof = None;
-            self.beside = self.at().map(Mailbox::home);
+            (self.proof, self.menu) = (None, None);
+            let listed = match self.list_leads_to(&route) {
+                true => self.listed,
+                false => Listed::default(),
+            };
+            let listed = route.listed().unwrap_or(listed);
+            if listed != self.listed {
+                self.pane.over = None;
+                self.names_are_shown(cx);
+            }
+            (self.listed, self.route) = (listed, route);
             let named = self.named.ready().into_iter().flatten().next();
-            let is_at_it = named.is_some_and(|named| route.mailbox() == Some(named.id));
-            if !is_at_it {
+            if named.is_none_or(|named| self.unlisted() != Some(named.id)) {
                 self.named = Reread::default();
             }
-            self.route = route;
             self.drafts.retain(|_, draft| !draft.is_untouched());
         }
         self.open_page(cx);
@@ -613,42 +679,43 @@ impl Email {
         cx.notify();
     }
 
-    fn select(&mut self, thread: ThreadId, cx: &mut Context<Self>) {
-        let Some(mailbox) = self.at().map(|mailbox| mailbox.id) else {
-            return;
-        };
-        self.stand = self.stand.goes_to(ui::row_id(thread), self.stand.at());
-        self.go(Route::Thread(mailbox, thread), cx);
+    fn select(&mut self, thread: &Thread, cx: &mut Context<Self>) {
+        self.names_the_address_of(thread);
+        self.stand = self.stand.goes_to(ui::row_id(thread.id), self.stand.at());
+        self.go(Route::Thread(thread.mailbox, thread.id), cx);
     }
 
-    /// How many pages the route stands over the inbox of a listed address.
+    fn open_row(&mut self, id: ThreadId, cx: &mut Context<Self>) {
+        let row = self.inbox.as_ref().and_then(|inbox| {
+            let inbox = inbox.get();
+            let row = inbox.threads.rows().iter().find(|row| row.id == id);
+            row.cloned()
+        });
+        if let Some(thread) = row {
+            self.select(&thread, cx);
+        }
+    }
+
+    /// How many pages the route stands over a list.
     fn depth(&self) -> usize {
-        let over = match self.route {
-            Route::First | Route::Inbox(_) => 0,
-            Route::Manage | Route::Archive(_) | Route::People(_) => 1,
+        match self.route {
+            Route::All | Route::AllArchive | Route::Inbox(_) | Route::Archive(_) => 0,
+            Route::Manage | Route::People(_) | Route::Thread(..) | Route::Write(..) => 1,
             Route::ManageOne(_) | Route::AddAddress => 2,
-            Route::Thread(..) | Route::Write(..) => 1 + usize::from(self.lists_archive),
-        };
-        over + usize::from(self.is_under_an_ending())
+        }
     }
 
     /// The page under the one the route is at.
     fn under(&self) -> Route {
-        match (&self.route, self.route.mailbox()) {
-            (Route::ManageOne(_) | Route::AddAddress, _) => Route::Manage,
-            (Route::Manage, _) => (self.at()).map_or(Route::First, |at| Route::Inbox(at.id)),
-            (Route::Thread(..) | Route::Write(..), Some(mailbox)) if self.lists_archive => {
-                Route::Archive(mailbox)
-            }
-            (Route::Inbox(_), Some(mailbox)) => Route::Inbox(self.home_of(mailbox)),
-            (_, Some(mailbox)) => Route::Inbox(mailbox),
-            (_, None) => Route::First,
+        match self.route {
+            Route::ManageOne(_) | Route::AddAddress => Route::Manage,
+            _ => self.listed.route(),
         }
     }
 
     fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
         self.visits.returned();
-        let route = std::str::from_utf8(place).map_or(Route::First, Route::of);
+        let route = std::str::from_utf8(place).map_or_else(|_| Route::default(), Route::of);
         self.go(route, cx);
     }
 
@@ -660,17 +727,63 @@ impl Email {
         (self.depth(), self.route.path().into_bytes())
     }
 
-    fn step_back(&mut self, cx: &mut Context<Self>) {
+    /// Goes a step back from what the reader is at, the list among it where that is on screen.
+    fn step_back(&mut self, sees_list: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.proven().is_some() {
             return self.close_proof(cx);
         }
         if self.asking.is_some() {
             return self.asks(None, cx);
         }
+        if sees_list && self.has_over_the_list() {
+            return self.leave_over_the_list(window, cx);
+        }
         match self.visits.pops(self.depth()) {
             true => self.go(self.under(), cx),
             false => self.visits.back(cx),
         }
+    }
+
+    /// Whether the pane of inboxes or the field of the search was opened over the list from the page that
+    /// is open, or from one as deep: what was opened since is left before it.
+    fn has_over_the_list(&self) -> bool {
+        let looks = self.looks.as_ref().map(|looks| looks.over);
+        let mut over = [self.pane.over, looks].into_iter().flatten();
+        over.any(|over| self.depth() <= over)
+    }
+
+    fn leave_over_the_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.pane.is_open() {
+            true => self.show_inboxes(false, window, cx),
+            false => self.look_for_mail(false, window, cx),
+        }
+    }
+
+    /// Opens or closes the field over the list, which finds among what this device opened, and gives it
+    /// the keys or gives them back to what opened it.
+    fn look_for_mail(&mut self, is_open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.looks = is_open.then(|| Looks {
+            over: self.depth(),
+            field: TextField::default(),
+        });
+        self.looks_changed(cx);
+        window.focus(match is_open {
+            true => ui::LOOKS,
+            false => ui::OPENS_SEARCH,
+        });
+    }
+
+    fn looks_changed(&mut self, cx: &mut Context<Self>) {
+        let sought = self
+            .looks
+            .as_ref()
+            .map(|looks| looks.field.text().to_owned());
+        if let Some(inbox) = self.inbox.clone() {
+            let sought = sought.unwrap_or_default();
+            inbox.update(cx, |inbox, cx| inbox.looks_for(&sought, cx));
+        }
+        self.stand = design::Stand::default();
+        cx.notify();
     }
 
     fn show_list(&mut self, cx: &mut Context<Self>) {
@@ -683,10 +796,9 @@ impl Email {
         self.go(self.under(), cx);
     }
 
-    fn link_to(&self, thread: ThreadId) -> Option<String> {
+    fn link_to(&self, thread: &Thread) -> Option<String> {
         let chain = &self.reader.as_ref()?.chain;
-        let mailbox = self.at()?.id.to_string();
-        let thread = thread.to_string();
+        let (mailbox, thread) = (thread.mailbox.to_string(), thread.id.to_string());
         ducklink::mint(chain, email_contract::PROGRAM, &[&mailbox, &thread])
     }
 
@@ -799,11 +911,11 @@ impl Email {
     }
 
     fn send(&mut self, cx: &mut Context<Self>) {
-        let path = self.route.path();
+        let name = self.route.letter();
         let Some(mailbox) = self.at().cloned() else {
             return;
         };
-        let (Some(draft), Some(opens)) = (self.drafts.get(&path), self.opens(mailbox.id)) else {
+        let (Some(draft), Some(opens)) = (self.drafts.get(&name), self.opens(mailbox.id)) else {
             return;
         };
         let waits = draft.is_busy() || draft.is_over_by().is_some();
@@ -815,13 +927,14 @@ impl Email {
             let in_doubt = draft.in_doubt(&letter);
             (thread, letter, in_doubt)
         });
-        let Some(draft) = self.drafts.get_mut(&path) else {
+        let Some(draft) = self.drafts.get_mut(&name) else {
             return;
         };
         draft.refused = None;
         match written {
             Err(said) => draft.refused = Some(said),
             Ok((thread, letter, in_doubt)) => {
+                let at = (mailbox.id, thread);
                 let leaving = Leaving {
                     mailbox,
                     opens,
@@ -830,7 +943,7 @@ impl Email {
                 };
                 let sent = send::letter(cx.host(), leaving, in_doubt);
                 draft.out = Some(cx.hear(sent, move |view, went, cx| {
-                    view.went(path, (thread, letter), went, cx);
+                    view.went(&name, at, letter, went, cx);
                     cx.notify();
                 }));
             }
@@ -840,12 +953,13 @@ impl Email {
 
     fn went(
         &mut self,
-        path: String,
-        (thread, letter): (Option<ThreadId>, Letter),
+        name: &str,
+        (mailbox, thread): (MailboxId, Option<ThreadId>),
+        letter: Letter,
         went: Went,
         cx: &mut Context<Self>,
     ) {
-        let Some(draft) = self.drafts.get_mut(&path) else {
+        let Some(draft) = self.drafts.get_mut(name) else {
             return;
         };
         draft.out = None;
@@ -856,10 +970,9 @@ impl Email {
                 draft.refused = Some(said);
             }
             Went::Kept(mail) => {
-                self.drafts.insert(path.clone(), Draft::default());
-                let is_open = self.route.path() == path;
-                let written_at = Route::of(&path);
-                if let (true, Route::Write(mailbox, _)) = (is_open, written_at) {
+                *draft = Draft::default();
+                let is_open = self.route.letter() == name;
+                if is_open && matches!(self.route, Route::Write(..)) {
                     self.visits.replaces();
                     self.go(Route::Thread(mailbox, thread.unwrap_or(mail)), cx);
                 }
@@ -895,13 +1008,13 @@ impl Email {
         let route = Route::Write(talk.mailbox, Some(mail));
         let draft = Draft::over(&opened.read, talk.thread);
         drop(talk);
-        self.drafts.entry(route.path()).or_insert(draft);
+        self.drafts.entry(route.letter()).or_insert(draft);
         self.go(route, cx);
     }
 
     /// Has the answer being written go to these others on the mail too, or to who wrote it alone.
     fn turn_others(&mut self, others: &[Person], cx: &mut Context<Self>) {
-        if let Some(draft) = self.drafts.get_mut(&self.route.path()) {
+        if let Some(draft) = self.drafts.get_mut(&self.route.letter()) {
             draft.turn(others);
         }
         cx.notify();

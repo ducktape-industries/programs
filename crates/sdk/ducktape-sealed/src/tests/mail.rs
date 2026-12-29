@@ -240,8 +240,11 @@ fn an_address_under_an_ending_is_listed_read_and_answered_by_commands_alone() {
 
     comes_to(&chain, MINAS, (1, MAIL), Place::default());
     assert_eq!((under(0), under(1)), (vec![], vec![MINAS.to_owned()]));
-    assert_eq!(ada.threads_at(MINAS).unwrap().len(), 1);
-    assert_eq!(ada.threads_at(ENDING).unwrap().len(), 0);
+    for asked in [MINAS, ENDING] {
+        let [listed] = ada.threads_at(asked).unwrap().try_into().ok().unwrap();
+        assert_eq!(listed.thread.address.0, MINAS);
+        assert_eq!(listed.envelope.unwrap().subject, "Invoice for December");
+    }
     ada.answer(1, "Under your account.").unwrap();
     let talk = ada.talk(1).unwrap();
     assert_eq!(said(&talk), [Some(SAYS), Some("Under your account.")]);

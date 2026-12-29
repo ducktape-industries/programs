@@ -12,6 +12,7 @@ use writing_view::{FormatButton, OnPress};
 use super::{Cx, Look, addresses, icon_button, picture_with, quiet};
 use crate::body::{Field, Standing};
 use crate::draft::{Draft, Weighs};
+use crate::route::Route;
 use crate::talk::{Talk, Whom};
 use crate::writing::{self, FORMATS, Put};
 use crate::{Email, words};
@@ -310,7 +311,7 @@ fn letter(draft: &Draft, answers: Option<(&Whom, &str)>, room: &Room, look: &Loo
 }
 
 pub(super) fn answer(view: &Email, talk: &Talk, look: &Look, cx: Cx) -> Option<Div> {
-    let draft = view.drafts.get(&view.route.path())?;
+    let draft = view.drafts.get(&view.route.letter())?;
     let from = &view.at()?.address;
     let whom = talk.answers_whom(from)?;
     let room = (words::answer(&whom.called), ANSWER_TALL);
@@ -327,7 +328,7 @@ pub(super) fn answer(view: &Email, talk: &Talk, look: &Look, cx: Cx) -> Option<D
 
 pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let at = view.at().filter(|at| view.reads(at));
-    let draft = view.drafts.get(&view.route.path());
+    let draft = view.drafts.get(&view.route.letter());
     let (Some(at), Some(draft)) = (at, draft) else {
         return super::list::not_yours_pane(view, look, cx);
     };
@@ -338,7 +339,10 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .disabled(is_out);
     let subject = Input::new("email-subject", &draft.subject, say!(subject)).disabled(is_out);
     let head = (!look.alone).then(|| design::heading("email-new-mail", say!(new_mail), 1, theme));
-    let from = quiet(words::from_whom(&at.address), look);
+    let from = match view.route {
+        Route::Write(_, None) if !is_out => super::inboxes::from(view, &at.address, look, cx),
+        _ => quiet(words::from_whom(&at.address), look).into_any_element(),
+    };
     let room = (say!(what_to_say).to_owned(), LETTER_TALL);
     div()
         .id("email-write")

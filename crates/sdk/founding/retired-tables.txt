@@ -19,6 +19,9 @@ conversations posted/ the newest post of each writer, which wrote/ answers: clea
 crosspond served/ which requests of a linked network were served, asked by nobody since a request is served as often as it is asked: cleared by the walk "requests served let go"
 crosspond servings/ the same requests by the offer they were served under: cleared by the walk "requests served let go"
 egress coded/ the services each endpoint's code runs, asked by nobody: cleared by the walk "services by their endpoint's code let go"
+email f/ the mailboxes somebody had left whose notices were still being told over, by the mailbox alone: cleared by the walk "threads listed and noted before that let go"
+email l/ each mailbox's threads, without those of the addresses under an ending in its own: cleared by the walk "threads listed and noted before that let go"
+email n/ the threads whose notice stood, which nothing counted for each reader: cleared by the walk "threads listed and noted before that let go"
 forge merge-staging/ the line each merge step forge sent itself was for: put as the step was sent and removed as it ended, in the same frame, so no network holds a row between blocks
 forge collect-gone/ how many roots went from each repository since a node last looked for what none reaches: no release's forge wrote one, so no network holds a row
 forge collect-sorted whether collect-unsettled/ left out only what stays: no release's forge wrote it, so no network holds one

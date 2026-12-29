@@ -168,7 +168,7 @@ impl Email {
         let leaves_to = match self.route {
             Route::ManageOne(_) => Route::Manage,
             _ if home != mailbox => Route::Inbox(home),
-            _ => Route::First,
+            _ => Route::All,
         };
         let sent = send::pressed(cx.host(), Op::Close { mailbox });
         self.act(
@@ -219,7 +219,8 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
 
 fn head(look: &Look, cx: Cx) -> Div {
     let Look { ladder, theme, .. } = look;
-    let back = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.step_back(cx));
+    let back = cx
+        .listener(|view: &mut Email, _: &ClickEvent, window, cx| view.step_back(false, window, cx));
     div()
         .flex_none()
         .flex()

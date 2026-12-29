@@ -1,5 +1,6 @@
-//! What Email draws: an address's list beside the mail that is open, or one of them at a time on a
-//! phone and in a pane too narrow for both. It only reads.
+//! What Email draws: a list of mail beside the one that is open, or one of them at a time on a phone
+//! and in a pane too narrow for both. It only reads.
+mod inboxes;
 mod list;
 mod parts;
 mod proof;
@@ -11,18 +12,19 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::route::Route;
-use crate::{Email, address, people};
+use crate::{Email, address, people, shortcuts, words};
 
-pub(crate) use list::row_id;
+pub(crate) use list::{LOOKS, OPENS_SEARCH, row_id};
 pub(crate) use parts::{
     coming, framed, holds_a_control, icon_button, picture_drawn, picture_with, quiet, refused, verb,
 };
 pub(crate) use thread::{addresses, called, copy_id};
 
-const LIST_W: Rems = design::rem(320.);
+const LIST_W: Rems = design::rem(384.);
 const DETAIL_KEEPS: Rems = design::rem(360.);
 
 /// How everything on the screen is drawn: the sizes, the colours, and whether one page stands alone.
+#[derive(Clone, Copy)]
 pub(crate) struct Look {
     pub(crate) ladder: Ladder,
     pub(crate) theme: Theme,
@@ -58,24 +60,37 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         design::goes_line(id, words, said, line, &look.ladder, &theme, dismiss)
     });
     let body = body(view, look, cx);
-    let back = cx.listener(|view: &mut Email, _: &BackEvent, _, cx| view.step_back(cx));
+    let sees_list = !look.alone || view.depth() == 0;
+    let back = cx.listener(move |view: &mut Email, _: &BackEvent, window, cx| {
+        view.step_back(sees_list, window, cx)
+    });
     let proof = proof::sheet(view, look, cx);
-    let pops = view.visits.pops(view.depth()) | proof.is_some() | view.asking.is_some();
-    div()
+    let pops = view.visits.pops(view.depth())
+        | proof.is_some()
+        | view.asking.is_some()
+        | (sees_list && view.has_over_the_list());
+    let screen = div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .children(said)
+        .child(body);
+    let root = div()
         .id("email")
         .role(Role::Group)
         .aria_label(say!(email))
         .relative()
         .size_full()
-        .flex()
-        .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .when(pops, |root| root.on_back(back))
-        .children(said)
-        .child(body)
-        .children(proof)
+        .child(inboxes::under_the_menu(view, screen, look, cx))
+        .children(proof);
+    match view.menu {
+        Some(_) => root,
+        None => shortcuts::hears(root, sees_list, cx),
+    }
 }
 
 fn empty(
@@ -124,11 +139,11 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let detail = match &view.route {
         Route::AddAddress => Some(people::add_pane(view, look, cx)),
         Route::Manage | Route::ManageOne(_) => Some(people::manage_pane(view, look, cx)),
-        _ if view.at().is_none() => Some(no_address(view, look, cx)),
+        _ if is_nowhere(view) => Some(no_address(view, look, cx)),
         Route::People(_) => Some(address::pane(view, look, cx)),
         Route::Write(..) => Some(write::pane(view, look, cx)),
         Route::Thread(..) => Some(thread::pane(view, look, cx)),
-        Route::First | Route::Inbox(_) | Route::Archive(_) => None,
+        Route::All | Route::AllArchive | Route::Inbox(_) | Route::Archive(_) => None,
     };
     match (look.alone, detail) {
         (true, Some(detail)) => page_or_bare(view, detail, look, cx),
@@ -136,6 +151,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
             let list = list::pane(view, look, cx);
             page_or_bare(view, list, look, cx)
         }
+        (false, Some(detail)) if !has_a_list(view) => detail,
         (false, detail) => {
             let pick = || {
                 empty(
@@ -148,6 +164,22 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
             let detail = detail.unwrap_or_else(|| pick().into_any_element());
             beside(list::pane(view, look, cx), detail, look)
         }
+    }
+}
+
+/// Whether there is a list to draw: a reader of no address who opened none has nothing to list.
+fn has_a_list(view: &Email) -> bool {
+    match view.listed.of {
+        Some(of) => view.mailbox(of).is_some(),
+        None => view.mine().next().is_some(),
+    }
+}
+
+/// Whether the page is of an address this account can't see, or its list has none it reads.
+fn is_nowhere(view: &Email) -> bool {
+    match view.route.mailbox() {
+        Some(_) => view.at().is_none(),
+        None => !has_a_list(view),
     }
 }
 
@@ -196,7 +228,7 @@ fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         design::button(id, said, &look.ladder, &look.theme, go)
     };
     let first = match (reads_one, owns) {
-        (true, _) => Some(goes("email-first", say!(inbox), Route::First)),
+        (true, _) => Some(goes("email-first", say!(inbox), Route::All)),
         (false, true) => Some(goes("email-add", say!(add_address), Route::AddAddress)),
         (false, false) => None,
     };
@@ -214,39 +246,46 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
         return held;
     }
     let title = match &view.route {
-        Route::First | Route::Inbox(_) => {
-            let under = view.at().filter(|_| view.is_under_an_ending());
-            under.map_or_else(|| say!(email).to_owned(), |at| at.address.clone())
-        }
+        _ if view.route.listed().is_some() && view.pane.is_open() => say!(inboxes).to_owned(),
+        Route::All | Route::AllArchive | Route::Inbox(_) | Route::Archive(_) => view.list_said(),
         Route::AddAddress => say!(add_address).to_owned(),
         Route::Manage => say!(manage_addresses).to_owned(),
         Route::ManageOne(_) if view.detailed().is_none() => say!(manage_addresses).to_owned(),
-        Route::Archive(_) => say!(archive).to_owned(),
         Route::Write(..) => say!(new_mail).to_owned(),
         Route::People(_) | Route::ManageOne(_) => say!(address_details).to_owned(),
         Route::Thread(..) => thread::title(view),
     };
     let depth = view.depth();
-    let nav = match depth {
-        0 => design::Nav::Child,
-        _ => {
-            let back = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.step_back(cx));
-            match view.visits.landed_on(depth) {
-                true => {
-                    let show =
-                        cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.show_list(cx));
-                    design::Nav::landed(depth, back, say!(email), show)
-                }
-                false => design::Nav::back(depth, back),
-            }
+    let sees_list = depth == 0;
+    let back = cx.listener(move |view: &mut Email, _: &ClickEvent, window, cx| {
+        view.step_back(sees_list, window, cx)
+    });
+    let nav = match sees_list {
+        true if view.has_over_the_list() => {
+            design::Nav::back(usize::from(view.pane.is_open()), back)
         }
+        true => design::Nav::Child,
+        false if view.visits.landed_on(depth) => {
+            let show = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.show_list(cx));
+            design::Nav::landed(depth, back, say!(email), show)
+        }
+        false => design::Nav::back(depth, back),
     };
     let controls = match &view.route {
-        Route::First | Route::Inbox(_) => list::controls(view, look, cx),
+        _ if view.route.listed().is_some() => match view.pane.is_open() {
+            true => Vec::new(),
+            false => list::controls(view, look, cx),
+        },
         Route::Thread(..) => thread::controls(view, look, cx),
         _ => Vec::new(),
     };
+    let drops = view.route.listed().is_some() && !view.pane.is_open() && view.has_a_pane();
+    let said = words::shows_inboxes(&title);
     let page = design::page("email-page", title, nav, &look.ladder, &look.theme);
+    let opens = cx.listener(|view: &mut Email, _: &ClickEvent, window, cx| {
+        view.show_inboxes(true, window, cx);
+    });
+    let page = page.when(drops, |page| page.drops(said, false, opens));
     let page = controls.into_iter().fold(page, design::Page::trailing);
     page.child(
         div()

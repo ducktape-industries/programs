@@ -14,6 +14,9 @@ use writing_view::{Drawn, Format, Rewrite, Writing};
 
 use crate::opens::Picture;
 
+/// How many words of a letter a list of mails has room for at most.
+const FIRST_WORDS: usize = 30;
+
 #[derive(Default)]
 pub(crate) struct Field {
     number: u32,
@@ -207,6 +210,14 @@ impl Body {
 
     pub(crate) fn is_blank(&self) -> bool {
         !self.has_pictures() & self.first.words.is_blank()
+    }
+
+    /// What it begins with, as a list of mails says it.
+    pub(crate) fn first_words(&self) -> String {
+        let written = self.fields().map(|field| field.words.text().to_owned());
+        let written = written.collect::<Vec<_>>().join(" ");
+        let words = written.split_whitespace().take(FIRST_WORDS);
+        words.collect::<Vec<_>>().join(" ")
     }
 
     pub(crate) fn shown(&self) -> Shown {

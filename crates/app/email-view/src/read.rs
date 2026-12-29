@@ -1,8 +1,12 @@
 //! What the view asks the network: the addresses the reader may see and may add one at, those that
-//! appeared under an ending, and a page of a mailbox's threads.
-use email_contract::{Mailbox, MailboxId, Name, PageRequest, Thread, ask};
+//! appeared under an ending, a page of a list's threads, and how many of them are new.
+use std::collections::BTreeMap;
+
+use email_contract::{ASKED, Mailbox, MailboxId, Name, PageRequest, Thread, ask};
 use view::host::Page;
 use view::prelude::*;
+
+use crate::route::Listed;
 
 const PAGE: u64 = 30;
 
@@ -42,6 +46,31 @@ pub(crate) async fn named(host: Host, mailbox: MailboxId) -> Result<Option<Mailb
     Ok(found.filter(|mailbox| mailbox.home() != mailbox.id))
 }
 
+/// The mailboxes of these addresses, without those no mailbox has.
+pub(crate) async fn at(host: Host, addresses: Vec<String>) -> Result<Vec<Mailbox>, Error> {
+    let mut found = Vec::new();
+    for address in addresses {
+        let at = host.query(ask::AtAddress { address }).await?;
+        found.extend(at.and_then(|mailbox| mailbox.read()));
+    }
+    Ok(found)
+}
+
+/// How many threads of each of these mailboxes a reader has still to see.
+pub(crate) async fn unread(
+    host: Host,
+    reader: u64,
+    mailboxes: Vec<MailboxId>,
+) -> Result<BTreeMap<MailboxId, u64>, Error> {
+    let mut unread = BTreeMap::new();
+    for some in mailboxes.chunks(ASKED) {
+        let mailboxes = some.to_vec();
+        let counts = host.query(ask::Unread { reader, mailboxes }).await?;
+        unread.extend(some.iter().copied().zip(counts));
+    }
+    Ok(unread)
+}
+
 pub(crate) async fn names(
     host: Host,
     ending: MailboxId,
@@ -55,17 +84,30 @@ pub(crate) async fn names(
 
 pub(crate) async fn threads(
     host: Host,
-    (mailbox, archived, reader): (MailboxId, bool, u64),
+    (listed, reader): (Listed, u64),
     after: Option<Vec<u8>>,
 ) -> Result<Page<Thread>, Error> {
     let page = PageRequest::resume(after, PAGE);
-    let asked = ask::Threads {
-        mailbox,
-        archived,
-        reader,
-        page,
+    let Listed { of, archived } = listed;
+    let threads = match of {
+        Some(mailbox) => {
+            let of_one = ask::Threads {
+                mailbox,
+                archived,
+                reader,
+                page,
+            };
+            host.query(of_one).await?
+        }
+        None => {
+            let of_all = ask::AllThreads {
+                archived,
+                reader,
+                page,
+            };
+            host.query(of_all).await?
+        }
     };
-    let threads = host.query(asked).await?;
     let rows = threads.items.into_iter().filter_map(|row| row.read());
     Ok((rows.collect(), threads.next))
 }

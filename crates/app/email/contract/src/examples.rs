@@ -168,6 +168,21 @@ pub(crate) fn threads() -> Query {
     }
 }
 
+pub(crate) fn all_threads() -> Query {
+    Query::AllThreads {
+        archived: false,
+        reader: 15,
+        page: page(),
+    }
+}
+
+pub(crate) fn unread() -> Query {
+    Query::Unread {
+        reader: 15,
+        mailboxes: vec![1, 2],
+    }
+}
+
 pub(crate) fn thread() -> Query {
     Query::Thread {
         thread: 3,

@@ -1,4 +1,5 @@
 //! What a terminal shows of another person's words and names.
+use abi::open::Later;
 use clap::CommandFactory as _;
 use conversations_contract::message::Attachment;
 use email_contract::{Envelope, File, Mail, Person, Sealed, Sender, Stamp, Standing, Thread, Way};
@@ -83,6 +84,8 @@ fn in_a_list(way: Way, envelope: Option<Envelope>) -> Listed {
             newest_in: Some(newest.id),
             newest,
             seen: None,
+            address: Later(OURS.into()),
+            within: Later(None),
         },
         envelope,
     }
@@ -177,7 +180,8 @@ fn opened_as(way: Way, read: Read) -> Opened {
 fn a_list_names_who_wrote_and_whom_a_letter_went_to() {
     let mina = || person("Mina Park", "mina@example.com");
     let came = in_a_list(Way::In, Some(envelope(mina(), "Invoice")));
-    let shown = "5\t2027-01-15T08:00Z\tnew\tMina Park <mina@example.com>\tInvoice: Here it is.\n";
+    let shown = "5\t2027-01-15T08:00Z\tnew\tsupport@example.org\tMina Park <mina@example.com>\t\
+                 Invoice: Here it is.\n";
     assert_eq!(listed(&came), shown);
     let sent = Envelope {
         to: vec![mina(), person("", "jun@example.com")],
@@ -185,10 +189,11 @@ fn a_list_names_who_wrote_and_whom_a_letter_went_to() {
     };
     let mut sent = in_a_list(went(Standing::Waiting), Some(sent));
     sent.thread.seen = sent.thread.newest_in;
-    let shown = "5\t2027-01-15T08:00Z\tseen\tto Mina Park <mina@example.com>, \
+    let shown = "5\t2027-01-15T08:00Z\tseen\tsupport@example.org\tto Mina Park <mina@example.com>, \
                  jun@example.com\tHere it is.\n";
     assert_eq!(listed(&sent), shown);
-    let shut = "5\t2027-01-15T08:00Z\tnew\t(does not open on this computer)\t\n";
+    let shut = "5\t2027-01-15T08:00Z\tnew\tsupport@example.org\t\
+                (does not open on this computer)\t\n";
     assert_eq!(listed(&in_a_list(Way::In, None)), shut);
 }
 

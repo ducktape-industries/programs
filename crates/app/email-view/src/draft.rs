@@ -2,7 +2,7 @@
 //! or a new letter with whom it goes to.
 use std::collections::BTreeMap;
 
-use email_contract::{File, LARGEST, Letter, Op, Person, ThreadId, file_fits};
+use email_contract::{File, LARGEST, Letter, MailboxId, Op, Person, ThreadId, file_fits};
 use email_sealed::{Says, people, written};
 use mail::reading::Read;
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ use crate::words;
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Draft {
+    /// The address it goes out from.
+    pub(crate) from: Option<MailboxId>,
     pub(crate) to: TextField,
     pub(crate) subject: TextField,
     pub(crate) text: Body,

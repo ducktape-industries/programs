@@ -15,7 +15,7 @@ use crate::closing::{is_closed, known_by, stays_known};
 use crate::discussed::{carried, follow};
 use crate::later::{self, PAGE};
 use crate::state::{
-    CARRIERS, CLOSED, LEFT, MAILBOXES, MailboxRow, NAMES, NEXT_MAIL, NEXT_MAILBOX, READING,
+    CARRIERS, CLOSED, MAILBOXES, MailboxRow, NAMES, NEXT_MAIL, NEXT_MAILBOX, READING,
 };
 use crate::{
     ADDRESSES, AccountNumber, Address, Carrier, Mailbox, MailboxId, MailboxKey, PageRequest,
@@ -141,6 +141,12 @@ fn found(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Option<MailboxRow>, Error
 
 pub(crate) fn row(ctx: &QueryCtx, mailbox: MailboxId) -> Result<MailboxRow, Error> {
     found(ctx, mailbox)?.ok_or_else(|| not_found(format!("there is no mailbox {mailbox}")))
+}
+
+/// Who reads a mailbox: nobody, once it is closed.
+pub(crate) fn readers_of(ctx: &QueryCtx, mailbox: MailboxId) -> Result<Vec<AccountNumber>, Error> {
+    let home = MAILBOXES.get(ctx, &names::home(ctx, mailbox)?)?;
+    Ok(home.map(|home| home.readers).unwrap_or_default())
 }
 
 pub(crate) fn next_number(ctx: &ExecCtx) -> Result<MailboxId, Error> {
@@ -276,8 +282,9 @@ pub(crate) fn set_readers(
     if left.is_empty() {
         return Ok(());
     }
-    LEFT.put(ctx, &mailbox, &0);
-    notices::tell_over(ctx, mailbox, 0)?;
+    for reader in left {
+        notices::tell_over(ctx, (reader, mailbox), (0, 0))?;
+    }
     later::go_on(ctx)
 }
 

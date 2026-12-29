@@ -3727,6 +3727,7 @@ dependencies = [
  "email-contract",
  "email-sealed",
  "file-reads",
+ "files-sealed",
  "futures",
  "halo",
  "identity-contract",

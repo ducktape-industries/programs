@@ -132,10 +132,20 @@ impl Desk {
 
     /// Email opened from nothing, on what this device and the network keep.
     fn opens_email(&mut self) {
+        self.comes_up_by(|cx| drop(cx.open::<Email>()));
+    }
+
+    /// Email's code changed for a newer one's while it is open.
+    fn is_redeployed(&mut self) {
+        let kept = self.cx.snapshot().unwrap();
+        self.comes_up_by(|cx| drop(cx.restore::<Email>(&kept).unwrap()));
+    }
+
+    fn comes_up_by(&mut self, opens: impl FnOnce(&mut TestAppContext)) {
         let host = self.cx.host();
         let session = host.stream::<HostSession>();
         let visible = host.stream::<HostVisible>();
-        self.cx.open::<Email>();
+        opens(&mut self.cx);
         self.cx.run_until_parked();
         session.send(Session {
             chain_id: self.net.chain_id(),
@@ -160,6 +170,21 @@ impl Desk {
         let mut desk = Desk::open();
         desk.opens(ENDING);
         desk
+    }
+
+    /// Another account owns the network in place of the reader.
+    fn gives_the_network_to(&self, other: u64) {
+        let (net, me) = (&self.net, self.net.me());
+        let owners = net.query(ownership::PROGRAM, &ownership::Query::Owners);
+        let Ok(ownership::Reply::Owners(Some(group))) = owners else {
+            panic!("the network has owners")
+        };
+        let handed_on = ownership::Op::SetMembers {
+            group,
+            add: vec![other],
+            remove: vec![me],
+        };
+        net.submit(me, ownership::PROGRAM, &handed_on).unwrap();
     }
 
     fn opens(&mut self, address: &str) {
@@ -200,6 +225,14 @@ impl Desk {
             ..self.net.session()
         });
         self.cx.run_until_parked();
+    }
+
+    /// The addresses of the pane, in the order they stand.
+    fn inboxes(&self) -> Vec<String> {
+        let texts = self.cx.texts().into_iter();
+        texts
+            .filter(|text| text.ends_with("@example.org"))
+            .collect()
     }
 
     fn block_at(&mut self, time: u64) {
@@ -365,7 +398,7 @@ fn an_address_added_here_takes_mail_once_this_device_made_its_key() {
 }
 
 #[test]
-fn an_owner_sees_their_own_addresses_listed_and_every_one_where_they_manage_them() {
+fn an_owner_goes_through_the_inboxes_they_read_and_manages_every_address() {
     let mut desk = Desk::open();
     let (me, ida) = (desk.net.me(), desk.net.person("Ida"));
     let opened = [("ida", ida), ("support", me), ("billing", me)];
@@ -375,29 +408,259 @@ fn an_owner_sees_their_own_addresses_listed_and_every_one_where_they_manage_them
         desk.net.submit(me, PROGRAM, &op).unwrap();
     }
     desk.cx.run_until_parked();
-    // the address that is open stands over its list and in it, the others in it alone
-    let said = |desk: &Desk| {
-        let texts = desk.cx.texts();
-        let of = |name| format!("{name}@example.org");
-        let times = |name| texts.iter().filter(|text| **text == of(name)).count();
-        [times("ida"), times("support"), times("billing")]
-    };
-    assert_eq!(said(&desk), [0, 2, 1]);
+    desk.sees("All inboxes");
+    assert!(desk.cx.find("email-tab-1").is_none(), "it is ida's to read");
+    assert!(desk.cx.find("email-tab-2").is_some());
+    desk.clicks("email-page-open");
+    let mine = ["support", "billing"].map(|name| format!("{name}@example.org"));
+    assert_eq!(desk.inboxes(), mine);
     desk.clicks("mailbox-3");
-    assert_eq!(said(&desk), [0, 1, 2]);
+    assert!(desk.cx.find("email-inboxes-pane").is_none());
+    desk.sees("billing@example.org");
+    assert!(!desk.cx.has_text("support@example.org"));
+
+    desk.clicks("email-page-open");
     desk.clicks("email-manage");
-    assert_eq!(
-        said(&desk),
-        [1, 2, 3],
-        "every one, beside the list it was at"
-    );
+    desk.sees("ida@example.org");
     desk.clicks("address-1");
-    assert_eq!(said(&desk), [1, 1, 2]);
     desk.sees("Someone has to read this address, so the last one stays.");
     desk.goes_back();
-    assert_eq!(said(&desk), [1, 2, 3]);
     desk.goes_back();
-    assert_eq!(said(&desk), [0, 1, 2], "back at the address it was at");
+    assert!(!desk.cx.has_text("ida@example.org"));
+    assert!(
+        desk.cx.find("email-inboxes-pane").is_some(),
+        "it was opened before"
+    );
+    desk.goes_back();
+    assert!(desk.cx.find("email-inboxes-pane").is_none());
+    desk.sees("billing@example.org");
+}
+
+/// One whose owner reads these addresses on example.org, with the key of each.
+fn desk_of(names: &[&str]) -> Desk {
+    let mut desk = Desk::open();
+    for name in names {
+        desk.opens(&format!("{name}@example.org"));
+    }
+    desk.goes("");
+    desk
+}
+
+#[test]
+fn the_mail_of_every_address_is_one_list_and_each_says_whose_it_is() {
+    let mut desk = desk_of(&["support", "billing"]);
+    desk.comes(1, MAIL);
+    desk.comes_to("billing@example.org", 2, &MAIL.replace("Invoice", "Refund"));
+    desk.block_at(desk.mail(1).kept.time);
+    for said in ["Invoice for December", "Refund for December"] {
+        desk.sees(said);
+    }
+    for said in ["Today", "support", "billing"] {
+        desk.sees(said);
+    }
+    let counted = |desk: &Desk| desk.cx.texts().iter().filter(|text| *text == "1").count();
+    assert_eq!(counted(&desk), 2, "one new at each, said on its tab");
+    desk.clicks("thread-2");
+    desk.sees("Hello,\nWhere do I find my invoice?");
+    desk.sees("Invoice for December");
+    assert_eq!(counted(&desk), 1);
+    desk.clicks("email-tab-1");
+    desk.sees("Invoice for December");
+    assert!(!desk.cx.has_text("Refund for December"));
+    desk.clicks("email-tab-archive");
+    desk.sees("Nothing in the archive");
+    desk.clicks("email-tab-all");
+    desk.sees("Refund for December");
+}
+
+#[test]
+fn an_inbox_stands_where_its_reader_puts_it_and_a_pinned_one_over_the_others() {
+    let mut desk = desk_of(&["support", "billing", "press"]);
+    desk.clicks("email-page-open");
+    let on = |names: [&str; 3]| names.map(|name| format!("{name}@example.org"));
+    assert_eq!(desk.inboxes(), on(["support", "billing", "press"]));
+    desk.clicks("mailbox-3-menu");
+    desk.clicks("email-menu/up");
+    assert_eq!(desk.inboxes(), on(["support", "press", "billing"]));
+    desk.clicks("mailbox-2-menu");
+    desk.clicks("email-menu/pin");
+    desk.sees("Pinned");
+    assert_eq!(desk.inboxes(), on(["billing", "support", "press"]));
+    desk.cx.simulate_focus("email-inboxes-rows");
+    for key in ["end", "alt-up", "enter"] {
+        desk.cx.simulate_key_down("email-inboxes-rows", key);
+        desk.cx.run_until_parked();
+    }
+    assert_eq!(desk.inboxes(), on(["billing", "press", "support"]));
+    desk.clicks("mailbox-2-menu");
+    desk.clicks("email-menu/unpin");
+    assert!(!desk.cx.has_text("Pinned"));
+    assert_eq!(desk.inboxes(), on(["billing", "press", "support"]));
+    desk.cx.simulate_input("email-find-address", "PRE");
+    desk.cx.run_until_parked();
+    assert_eq!(desk.inboxes(), ["press@example.org"]);
+}
+
+#[test]
+fn inboxes_stand_as_their_reader_put_them_on_another_device() {
+    use files_sealed::settings::{self, Declared, Kind, Values, Write};
+    let mut desk = desk_of(&["support", "billing", "press"]);
+    let fields = ["pinned", "order"].map(|key| settings::field(key, Kind::TextList));
+    let declared = Declared::new(fields.to_vec()).unwrap();
+    let mut values = Values::default();
+    let kept = [
+        ("pinned", vec!["press@example.org"]),
+        ("order", vec!["billing@example.org", "support@example.org"]),
+    ];
+    let edits = kept.map(|(key, stand)| {
+        let stand: Vec<String> = stand.into_iter().map(str::to_owned).collect();
+        (key.to_owned(), Some(settings::encode(&stand)))
+    });
+    values.keep(&declared, Write::Edit, edits).unwrap();
+    desk.cx.host().keep("files-settings/values", &values);
+    desk.opens_email();
+    desk.goes("");
+    assert!(desk.cx.find("email-tab-3").is_some());
+    assert!(
+        desk.cx.find("email-tab-1").is_none(),
+        "only the pinned stand over the list"
+    );
+    desk.clicks("email-page-open");
+    let stand = ["press", "billing", "support"].map(|name| format!("{name}@example.org"));
+    assert_eq!(desk.inboxes(), stand);
+}
+
+#[test]
+fn inboxes_stand_and_move_on_once_email_is_redeployed_while_it_is_open() {
+    let mut desk = desk_of(&["support", "billing", "press"]);
+    let on = |names: [&str; 3]| names.map(|name| format!("{name}@example.org"));
+    desk.clicks("email-page-open");
+    desk.clicks("mailbox-3-menu");
+    desk.clicks("email-menu/pin");
+    desk.is_redeployed();
+    desk.clicks("email-page-open");
+    assert_eq!(desk.inboxes(), on(["press", "support", "billing"]));
+    desk.clicks("mailbox-2-menu");
+    desk.clicks("email-menu/up");
+    assert_eq!(desk.inboxes(), on(["press", "billing", "support"]));
+}
+
+#[test]
+fn a_link_to_another_inbox_is_seen_where_the_pane_was_open() {
+    let mut desk = desk_of(&["support", "billing"]);
+    desk.clicks("email-page-open");
+    desk.clicks("email-manage");
+    desk.goes_back();
+    assert!(desk.cx.find("email-inboxes-pane").is_some());
+    desk.goes("2");
+    assert!(desk.cx.find("email-inboxes-pane").is_none());
+    desk.sees("billing@example.org");
+}
+
+#[test]
+fn the_keys_that_look_for_mail_look_among_the_inboxes_while_those_are_open() {
+    let mut desk = desk_of(&["support", "billing"]);
+    desk.clicks("email-tab-all");
+    let looks = |desk: &mut Desk| {
+        desk.cx.simulate_key_down("email", "/");
+        desk.cx.run_until_parked();
+        let focused = desk.cx.focused().and_then(|node| node.key());
+        focused.unwrap_or_default().to_owned()
+    };
+    assert_eq!(looks(&mut desk), "email-search");
+    desk.goes_back();
+    desk.clicks("email-page-open");
+    assert_eq!(looks(&mut desk), "email-find-address");
+    desk.clicks("email-inboxes-close");
+    assert!(
+        desk.cx.find("email-search").is_none(),
+        "no field stands open unseen"
+    );
+}
+
+#[test]
+fn a_new_letter_goes_out_from_another_address_with_the_file_that_was_on_its_way() {
+    let mut desk = desk_of(&["support", "billing"]);
+    let host = desk.cx.host();
+    desk.goes("1/new");
+    desk.cx.simulate_input("email-to", "mina@example.com");
+    let picked = desk.holds_files(vec![pdf()]);
+    host.handle::<FilePick>(move |_| Ok(picked.clone()));
+    host.handle_or_hold::<FileRead>(|_| None);
+    desk.clicks("email-attach");
+    desk.clicks("email-from");
+    desk.cx
+        .simulate_bounds("email-menu-anchor", (24., 120.), (200., 32.));
+    desk.cx.run_until_parked();
+    desk.clicks("email-menu/2");
+    desk.holds_files(vec![pdf()]);
+    host.answer_held::<FileRead>();
+    desk.cx.run_until_parked();
+    desk.sees("invoice.pdf · 3 bytes");
+
+    desk.goes("1");
+    desk.clicks("email-new");
+    desk.sees("Goes out from billing@example.org");
+    desk.clicks("email-send");
+    let letter = desk.handed(1);
+    assert_eq!(letter.from.address, "billing@example.org");
+    assert_eq!(letter.files, [pdf()]);
+}
+
+#[test]
+fn a_mail_is_found_by_what_its_envelope_says_until_the_search_is_closed() {
+    let mut desk = desk_of(&["support"]);
+    desk.comes(1, MAIL);
+    desk.comes(2, &MAIL.replace("Invoice", "Refund"));
+    let looks = |desk: &mut Desk, sought: &str| {
+        desk.cx.simulate_input("email-search", sought);
+        desk.cx.run_until_parked();
+    };
+    desk.clicks("email-search-open");
+    looks(&mut desk, "refund mina");
+    desk.sees("Refund for December");
+    assert!(!desk.cx.has_text("Invoice for December"));
+    desk.clicks("thread-2");
+    desk.goes_back();
+    assert!(!desk.cx.has_text("Invoice for December"), "it looks on");
+    looks(&mut desk, "contract");
+    desk.sees("No mail matches");
+    desk.goes_back();
+    assert!(desk.cx.find("email-search").is_none());
+    desk.sees("Invoice for December");
+}
+
+#[test]
+fn the_code_a_mail_brings_is_copied_from_the_list_and_its_mail_stays_closed() {
+    let mut desk = desk_of(&["support"]);
+    desk.comes(
+        1,
+        &MAIL.replace("Invoice for December", "Your code is 418927"),
+    );
+    desk.sees("418927");
+    desk.cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    desk.clicks("email-code-1");
+    let copied = desk.cx.host().requests::<ClipboardWrite>();
+    assert_eq!(copied, ["418927"]);
+    assert!(desk.cx.find("email-thread").is_none());
+    assert!(desk.thread().unread());
+}
+
+#[test]
+fn keys_go_through_the_mail_and_put_away_the_one_that_is_open() {
+    let mut desk = desk_of(&["support"]);
+    desk.comes(1, MAIL);
+    desk.comes(2, &MAIL.replace("Invoice", "Refund"));
+    desk.clicks("thread-2");
+    let press = |desk: &mut Desk, key: &str| {
+        desk.cx.simulate_key_down("email", key);
+        desk.cx.run_until_parked();
+    };
+    press(&mut desk, "j");
+    assert!(!desk.thread().unread(), "the older one is open");
+    press(&mut desk, "e");
+    assert!(desk.thread().archived);
+    assert!(!desk.cx.has_text("Invoice for December"));
 }
 
 #[test]
@@ -407,18 +670,7 @@ fn a_link_to_an_address_somebody_else_reads_says_so_and_leads_to_ones_own() {
     let (address, readers) = ("billing@example.org".to_owned(), vec![ida]);
     let op = Op::Open { address, readers };
     desk.net.submit(me, PROGRAM, &op).unwrap();
-    let owners = desk
-        .net
-        .query(ownership::PROGRAM, &ownership::Query::Owners);
-    let Ok(ownership::Reply::Owners(Some(group))) = owners else {
-        panic!("the network has owners")
-    };
-    let handed_on = ownership::Op::SetMembers {
-        group,
-        add: vec![ida],
-        remove: vec![me],
-    };
-    desk.net.submit(me, ownership::PROGRAM, &handed_on).unwrap();
+    desk.gives_the_network_to(ida);
     desk.goes("2");
     desk.sees("You can't open this address");
     assert!(desk.cx.find("email-manage").is_none(), "only owners manage");
@@ -604,18 +856,18 @@ fn this_device_is_lent_the_key_of_each_address_its_person_reads_and_no_other() {
 }
 
 #[test]
-fn an_address_under_an_ending_appears_with_its_first_mail_and_is_read_and_answered_on_its_own_page()
-{
+fn an_address_under_an_ending_appears_with_its_first_mail_and_has_an_inbox_of_its_own() {
     let mut desk = Desk::with_an_ending();
+    desk.goes("");
     desk.sees("No mail yet");
     desk.comes_to(MINAS, 1, MAIL);
     desk.comes_to(JUNS, 2, &MAIL.replace("Invoice", "Refund"));
-    desk.sees(MINAS);
+    desk.sees("Refund for December");
+    desk.sees("mina+orders");
+    desk.clicks("email-page-open");
+    assert!(!desk.cx.has_text(JUNS), "they stand under their ending");
+    desk.clicks("email-fold-1");
     desk.sees(JUNS);
-    assert!(
-        desk.cx.find("thread-1").is_none(),
-        "each has its mail on its own page"
-    );
     desk.clicks("name-2");
     desk.sees("Invoice for December");
     assert!(!desk.cx.has_text("Refund for December"));
@@ -625,11 +877,45 @@ fn an_address_under_an_ending_appears_with_its_first_mail_and_is_read_and_answer
     desk.clicks("email-send");
     assert_eq!(desk.handed(3).from.address, MINAS);
     desk.goes_back();
-    assert!(desk.cx.find("thread-1").is_some());
-    desk.goes_back();
-    desk.sees(JUNS);
-    desk.clicks("name-3");
+    assert!(!desk.cx.has_text("Refund for December"));
+    desk.clicks("email-tab-1");
+    desk.sees("Re: Invoice for December");
     desk.sees("Refund for December");
+}
+
+#[test]
+fn somebody_who_reads_an_ending_alone_goes_to_the_names_under_it() {
+    let mut desk = Desk::with_an_ending();
+    desk.comes_to(MINAS, 1, MAIL);
+    let ida = desk.net.person("Ida");
+    desk.gives_the_network_to(ida);
+    desk.opens_email();
+    desk.goes("");
+    desk.clicks("email-page-open");
+    assert!(desk.cx.find("email-manage").is_none(), "they are no owner");
+    desk.clicks("email-fold-1");
+    desk.clicks("name-2");
+    desk.sees("Invoice for December");
+}
+
+#[test]
+fn a_name_that_is_open_stays_open_once_its_pin_is_taken_off() {
+    let mut desk = Desk::with_an_ending();
+    desk.comes_to(MINAS, 1, MAIL);
+    desk.goes("");
+    desk.clicks("email-page-open");
+    desk.clicks("email-fold-1");
+    desk.clicks("name-2-menu");
+    desk.clicks("email-menu/pin");
+    desk.clicks("mailbox-2");
+    desk.sees("Invoice for December");
+    desk.clicks("email-page-open");
+    desk.clicks("mailbox-2-menu");
+    desk.clicks("email-menu/unpin");
+    desk.clicks("email-inboxes-close");
+    desk.sees("Invoice for December");
+    desk.clicks("thread-1");
+    desk.sees("Hello,\nWhere do I find my invoice?");
 }
 
 #[test]
@@ -682,7 +968,7 @@ fn until_this_device_read_its_key_no_mail_is_called_closed_to_it() {
         assert!(desk.cx.is_reading("Reading"), "{texts:?}");
     }
     desk.goes("1");
-    let address = desk.cx.style("mailbox-1");
+    let address = desk.cx.style("email-tab-1");
     assert_eq!(address.flex_shrink, Some(0.), "a long list squeezes none");
     is_slow.set(false);
     host.answer_held::<Asks<conversations::Conversations>>();
@@ -693,7 +979,7 @@ fn until_this_device_read_its_key_no_mail_is_called_closed_to_it() {
 }
 
 #[test]
-fn a_mail_is_told_by_its_clock_till_its_day_is_over_and_no_block_between_draws_anything() {
+fn a_mail_stands_under_its_day_by_its_clock_and_no_block_within_that_day_draws_anything() {
     const DAY: u64 = 86_400_000;
     let mut desk = Desk::with_an_address();
     desk.comes(1, MAIL);
@@ -702,12 +988,14 @@ fn a_mail_is_told_by_its_clock_till_its_day_is_over_and_no_block_between_draws_a
     let midnight = came - came % DAY;
     desk.block_at(midnight);
     desk.sees(&design::clock(came));
+    desk.sees("Today");
     let renders = desk.cx.renders();
     desk.block_at(midnight + DAY - 1);
     assert_eq!(desk.cx.renders(), renders);
     desk.block_at(midnight + DAY);
     assert_eq!(desk.cx.renders(), renders + 1);
-    desk.sees(&design::day(came));
+    desk.sees("Yesterday");
+    desk.sees(&design::clock(came));
 }
 
 #[test]
@@ -1135,6 +1423,7 @@ fn every_page_fits_a_phone() {
     sweep(&mut cx, |cx| {
         let pages = [
             "",
+            "archive",
             "1",
             "1/archive",
             "1/1",
@@ -1155,6 +1444,12 @@ fn every_page_fits_a_phone() {
         cx.run_until_parked();
         for press in ["email-show-formats", "proof-1"] {
             cx.simulate_click(press);
+            cx.run_until_parked();
+        }
+        for over in ["email-search-open", "email-page-open"] {
+            route.send(String::new());
+            cx.run_until_parked();
+            cx.simulate_click(over);
             cx.run_until_parked();
         }
     });

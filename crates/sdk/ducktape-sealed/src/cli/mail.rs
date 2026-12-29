@@ -22,7 +22,8 @@ pub enum Verb {
     Addresses,
     #[command(
         about = "list what came to an address and what went from it, the newest first: the number of \
-                 each thread, its time, whether something in it is new to you, who, and what it says"
+                 each thread, its time, whether something in it is new to you, the address it is at, \
+                 who, and what it says. For an address that is an ending it lists every address under it"
     )]
     List {
         #[arg(help = ADDRESS)]
@@ -214,7 +215,11 @@ pub fn listed(listed: &Listed) -> String {
         }
     };
     let time = time(thread.newest.kept.time);
-    format!("{}\t{time}\t{is_new}\t{who}\t{says}\n", thread.id)
+    let address = line(&thread.address.0);
+    format!(
+        "{}\t{time}\t{is_new}\t{address}\t{who}\t{says}\n",
+        thread.id
+    )
 }
 
 fn stands(opened: &Opened, standing: &Standing) -> String {

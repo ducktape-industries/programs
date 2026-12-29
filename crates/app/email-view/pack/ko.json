@@ -43,6 +43,18 @@
     "{address} isn't yours to read",
     "{address, particle, 은/는} 내가 읽을 수 있는 주소가 아닙니다"
   ],
+  "addresses_under_ending": [
+    "Addresses that end in {ending}",
+    "{ending, particle, 으로/로} 끝나는 주소"
+  ],
+  "all": [
+    "All",
+    "전체"
+  ],
+  "all_inboxes": [
+    "All inboxes",
+    "전체 받은편지함"
+  ],
   "also_sent_to_addresses": [
     "Also sent to {addresses}",
     "함께 받은 주소: {addresses}"
@@ -62,6 +74,10 @@
   "archive": [
     "Archive",
     "보관함"
+  ],
+  "archive_or_bring_back": [
+    "Archive, or move to inbox",
+    "보관하거나 받은 메일로 옮기기"
   ],
   "ask_agent_here_to_connect": [
     "Ask an agent here to connect one: it needs the domain and its mail server, once. Then you add addresses on it.",
@@ -99,6 +115,14 @@
     "Close and delete all mail",
     "주소 닫고 메일 모두 삭제"
   ],
+  "close_inboxes": [
+    "Close inboxes",
+    "받은편지함 닫기"
+  ],
+  "close_search": [
+    "Close search",
+    "검색 닫기"
+  ],
   "closing_deletes_its_mail_for": [
     "Closing it deletes its mail for everyone.",
     "주소를 닫으면 메일이 모두에게서 지워집니다."
@@ -119,6 +143,10 @@
     "Copy text",
     "텍스트 복사"
   ],
+  "count_unread": [
+    "{count} unread",
+    "읽지 않은 메일 {count}"
+  ],
   "delete": [
     "Delete",
     "지우기"
@@ -126,6 +154,10 @@
   "delete_this_mail_for_everyone": [
     "Delete this mail for everyone?",
     "이 메일을 모두에게서 지울까요?"
+  ],
+  "draft": [
+    "Draft",
+    "작성 중"
   ],
   "email": [
     "Email",
@@ -155,9 +187,17 @@
     "Everyone loses all the mail at this address, and this can't be undone. New mail to it opens it again, empty.",
     "이 주소의 메일이 모두에게서 영구히 지워지며, 되돌릴 수 없습니다. 새 메일이 오면 주소는 빈 채로 다시 열립니다."
   ],
+  "find_address": [
+    "Find an address",
+    "주소 찾기"
+  ],
   "format": [
     "Format",
     "서식"
+  ],
+  "from": [
+    "From",
+    "보내는 주소"
   ],
   "from_then_on_who_says": [
     "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but a vote of the network's validators can.",
@@ -194,6 +234,10 @@
   "inbox": [
     "Inbox",
     "받은 메일"
+  ],
+  "inboxes": [
+    "Inboxes",
+    "받은편지함"
   ],
   "it_came_with_its_first": [
     "It opened with its first mail. Its owner and its readers are those of this ending:",
@@ -235,6 +279,14 @@
     "Leave {file} out",
     "{file} 빼기"
   ],
+  "look_further_back": [
+    "Look further back",
+    "더 오래된 메일에서 찾기"
+  ],
+  "looking_further_back": [
+    "Looking further back",
+    "더 오래된 메일에서 찾는 중"
+  ],
   "mail_comes_in_once_that": [
     "Mail comes in once that is done.",
     "다 되면 메일이 들어옵니다."
@@ -259,13 +311,25 @@
     "Manage addresses",
     "주소 관리"
   ],
+  "more_about_address": [
+    "More about {address}",
+    "{address} 메뉴"
+  ],
   "more_addresses": [
     "More addresses",
     "주소 더 보기"
   ],
+  "move_down": [
+    "Move down",
+    "아래로 옮기기"
+  ],
   "move_to_inbox": [
     "Move to inbox",
     "받은 메일로 옮기기"
+  ],
+  "move_up": [
+    "Move up",
+    "위로 옮기기"
   ],
   "network_did_not_take_it": [
     "The network did not take it. Try again.",
@@ -287,6 +351,14 @@
     "New owner",
     "새 관리자"
   ],
+  "next_mail": [
+    "Next mail",
+    "다음 메일"
+  ],
+  "no_address_matches": [
+    "No address matches",
+    "찾는 주소가 없습니다"
+  ],
   "no_answer_came_back": [
     "no answer came back",
     "답이 돌아오지 않았습니다"
@@ -294,6 +366,10 @@
   "no_domain_is_connected_yet": [
     "No domain is connected yet",
     "아직 연결된 도메인이 없습니다"
+  ],
+  "no_mail_matches": [
+    "No mail matches",
+    "찾는 메일이 없습니다"
   ],
   "no_mail_yet": [
     "No mail yet",
@@ -331,6 +407,10 @@
     "Open Email on a device that reads this address already, and its mail opens here by itself. Another reader's device works too.",
     "이 주소의 메일을 이미 읽고 있는 기기에서 이메일을 열면 여기서도 저절로 열립니다. 다른 담당자의 기기여도 됩니다."
   ],
+  "others": [
+    "Others",
+    "나머지"
+  ],
   "outside_this_network_it_travels": [
     "Outside this network it travels as ordinary mail, which the mail servers on its way can read.",
     "이 네트워크 밖에서는 보통 메일로 오가므로, 거쳐 가는 메일 서버는 읽을 수 있습니다."
@@ -338,6 +418,10 @@
   "people_who_own_this_network": [
     "The people who own this network add an address and say who reads it.",
     "주소를 추가하고 누가 읽을지 정하는 것은 이 네트워크의 소유자들입니다."
+  ],
+  "pick_another_inbox_than": [
+    "{list}, pick another inbox",
+    "{list}, 다른 받은편지함 고르기"
   ],
   "pick_mail": [
     "Pick a mail",
@@ -350,6 +434,18 @@
   "pictures_would_tell_sender_you": [
     "{count, plural, one {1 picture was left out. Opening it would tell the sender you read this.} other {# pictures were left out. Opening them would tell the sender you read this.}}",
     "{count, plural, other {그림 #개를 뺐습니다. 열면 읽었다는 것을 보낸 사람이 알게 됩니다.}}"
+  ],
+  "pin_to_top": [
+    "Pin to top",
+    "맨 위에 고정"
+  ],
+  "pinned": [
+    "Pinned",
+    "고정"
+  ],
+  "previous_mail": [
+    "Previous mail",
+    "이전 메일"
   ],
   "public_keys_of_who_reads": [
     "Public keys of the people who read this address now",
@@ -391,6 +487,10 @@
     "Sealed. Only the people here open its mail, each on their own devices.",
     "봉인되어 있습니다. 여기 있는 사람만 각자의 기기에서 메일을 엽니다."
   ],
+  "search_mail": [
+    "Search mail",
+    "메일 검색"
+  ],
   "search_people": [
     "Search people",
     "사람 검색"
@@ -418,6 +518,10 @@
   "show_what_it_quotes": [
     "Show what it quotes",
     "인용한 글 보기"
+  ],
+  "sign_in_code": [
+    "Sign-in code",
+    "로그인 코드"
   ],
   "someone_has_to_read_this": [
     "Someone has to read this address, so the last one stays.",
@@ -450,6 +554,10 @@
   "there_is_room_for_size": [
     "These files are too large. There is room for {size} more.",
     "파일이 너무 큽니다. {size}까지 더 넣을 수 있습니다."
+  ],
+  "these_addresses_did_not_read": [
+    "These addresses did not read",
+    "이 주소들을 읽을 수 없습니다"
   ],
   "they_open_nothing_that_comes": [
     "They open nothing that comes from now on. New mail waits outside until one of you who stays opens Email.",
@@ -531,6 +639,14 @@
     "to {names}",
     "받는 사람: {names}"
   ],
+  "today": [
+    "Today",
+    "오늘"
+  ],
+  "unpin": [
+    "Unpin",
+    "고정 해제"
+  ],
   "unread": [
     "unread",
     "읽지 않음"
@@ -550,6 +666,14 @@
   "what_people_write_to_address": [
     "What people write to {address} comes here.",
     "{address, particle, 으로/로} 보낸 메일이 여기로 옵니다."
+  ],
+  "what_people_write_to_you": [
+    "What people write to your addresses comes here.",
+    "내 주소로 보낸 메일이 여기로 옵니다."
+  ],
+  "what_search_looks_at": [
+    "Looks at people, addresses, subjects and first words. It doesn't look inside mail.",
+    "사람, 주소, 제목, 첫 줄에서 찾습니다. 본문에서는 찾지 않습니다."
   ],
   "what_to_say": [
     "What to say",
@@ -587,6 +711,10 @@
     "The whole thread goes, for everyone who reads this address, and can't be brought back.",
     "주고받은 메일이 이 주소를 읽는 모두에게서 지워지고, 되돌릴 수 없습니다."
   ],
+  "write_answer": [
+    "Write an answer",
+    "답장 쓰기"
+  ],
   "write_something_first": [
     "Write something first.",
     "먼저 내용을 쓰세요."
@@ -594,6 +722,10 @@
   "written_isnt_address": [
     "\"{written}\" isn't an address.",
     "{written, particle, 은/는} 주소가 아닙니다."
+  ],
+  "yesterday": [
+    "Yesterday",
+    "어제"
   ],
   "you": [
     "You",

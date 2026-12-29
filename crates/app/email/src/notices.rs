@@ -1,7 +1,7 @@
 //! The notice of a new mail, one a thread: told to each reader of its mailbox who has not seen it,
 //! and taken back once they have, or once somebody answered or put the thread away. Its words name the
 //! address alone. Beside them it carries the mail's envelope as it is sealed, which their device opens.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use abi::open::{Later, Open};
 use notifications_contract::{
     Actor, Change, Drawn, Object, Op as Notifications, Reason, Relation, Report, Said, Sealed,
@@ -9,11 +9,11 @@ use notifications_contract::{
 };
 
 use crate::later::PAGE;
-use crate::mailboxes::row;
+use crate::mailboxes::{readers_of, row};
 use crate::mails::{seen_by, standing};
-use crate::names::home;
-use crate::state::{LEFT, NOTED, THREADS, ThreadRow};
-use crate::{Mail, MailboxId, Noted, Query, Reply, THREAD, ThreadId};
+use crate::names::{home, within};
+use crate::state::{LEFT, THREADS, ThreadRow, UNSEEN};
+use crate::{ASKED, COUNTED, Mail, MailboxId, Noted, Query, Reply, THREAD, ThreadId};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Moved {
@@ -34,7 +34,7 @@ fn still_to_see(
         return Ok(Vec::new());
     }
     let mut left = Vec::new();
-    for reader in row(ctx, thread.mailbox)?.readers {
+    for reader in readers_of(ctx, thread.mailbox)? {
         if seen_by(ctx, thread.mailbox, id, reader)? < thread.newest_in {
             left.push(reader);
         }
@@ -77,42 +77,84 @@ fn report(
     Ok(())
 }
 
+/// Counts a thread as one still to see for those of its readers it is, and answers who they are.
+pub(crate) fn count(
+    ctx: &ExecCtx,
+    id: ThreadId,
+    thread: &ThreadRow,
+) -> Result<Vec<AccountNumber>, Error> {
+    let left = still_to_see(ctx, id, thread)?;
+    let home = home(ctx, thread.mailbox)?;
+    for reader in readers_of(ctx, thread.mailbox)? {
+        let unseen = (reader, home, thread.mailbox, id);
+        match left.contains(&reader) {
+            true => UNSEEN.insert(ctx, &unseen),
+            false => UNSEEN.remove(ctx, &unseen),
+        }
+    }
+    Ok(left)
+}
+
 pub(crate) fn told(ctx: &ExecCtx, id: ThreadId, moved: Moved) -> Result<(), Error> {
     let mut thread = crate::mails::thread(ctx, id)?;
     if moved == Moved::NewMail {
         report(ctx, id, &mut thread, &[])?;
     }
-    let told = still_to_see(ctx, id, &thread)?;
+    let told = count(ctx, id, &thread)?;
     report(ctx, id, &mut thread, &told)?;
-    let noted = (home(ctx, thread.mailbox)?, id);
-    match told.is_empty() {
-        true => NOTED.remove(ctx, &noted),
-        false => NOTED.insert(ctx, &noted),
-    }
     THREADS.put(ctx, &id, &thread);
     Ok(())
 }
 
 pub(crate) fn withdrawn(ctx: &ExecCtx, id: ThreadId, thread: &ThreadRow) -> Result<(), Error> {
-    NOTED.remove(ctx, &(home(ctx, thread.mailbox)?, id));
+    let home = home(ctx, thread.mailbox)?;
+    for reader in readers_of(ctx, thread.mailbox)? {
+        UNSEEN.remove(ctx, &(reader, home, thread.mailbox, id));
+    }
     report(ctx, id, &mut thread.clone(), &[])
 }
 
-/// Takes back what stands for somebody who left the mailbox, on a page of its threads after `told_to`.
-pub(crate) fn tell_over(ctx: &ExecCtx, mailbox: MailboxId, told_to: ThreadId) -> Result<(), Error> {
-    let after = NOTED.key(&(mailbox, told_to));
-    let page = NOTED.prefix_of(&mailbox).after(after).limit(PAGE);
-    let page = NOTED.scan(ctx, page)?;
-    for (_, id) in &page {
-        if standing(ctx, *id)?.is_some() {
-            told(ctx, *id, Moved::Same)?;
+/// Takes back what stands for somebody who left a mailbox, on a page of their threads after `told_to`.
+pub(crate) fn tell_over(
+    ctx: &ExecCtx,
+    left: (AccountNumber, MailboxId),
+    (within, thread): (MailboxId, ThreadId),
+) -> Result<(), Error> {
+    let after = UNSEEN.key(&(left.0, left.1, within, thread));
+    let page = UNSEEN.prefix_of(&left).after(after).limit(PAGE);
+    let page = UNSEEN.scan(ctx, page)?;
+    for unseen in &page {
+        UNSEEN.remove(ctx, unseen);
+        if standing(ctx, unseen.3)?.is_some() {
+            told(ctx, unseen.3, Moved::Same)?;
         }
     }
     match page.get(PAGE as usize - 1) {
-        Some((_, last)) => LEFT.put(ctx, &mailbox, last),
-        None => LEFT.remove(ctx, &mailbox),
+        Some((_, _, within, last)) => LEFT.put(ctx, &left, &(*within, *last)),
+        None => LEFT.remove(ctx, &left),
     }
     Ok(())
+}
+
+/// How many threads of each mailbox a reader has still to see, counted up to `COUNTED`.
+pub(crate) fn unread(
+    ctx: &QueryCtx,
+    reader: AccountNumber,
+    mailboxes: &[MailboxId],
+) -> Result<Vec<u64>, Error> {
+    if mailboxes.len() > ASKED {
+        return Err(invalid(format!(
+            "ask about {ASKED} mailboxes at most, and the others in a query of their own"
+        )));
+    }
+    let count = |mailbox: &MailboxId| {
+        let unseen = match within(ctx, *mailbox)? {
+            Some(ending) => UNSEEN.prefix_of(&(reader, ending, *mailbox)),
+            None => UNSEEN.prefix_of(&(reader, *mailbox)),
+        };
+        Ok(UNSEEN.scan(ctx, unseen.limit(COUNTED))?.len() as u64)
+    };
+    mailboxes.iter().map(count).collect()
 }
 
 fn thread_of(ctx: &QueryCtx, change: &Change) -> Result<Option<(ThreadId, ThreadRow)>, Error> {

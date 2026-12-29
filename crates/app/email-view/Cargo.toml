@@ -23,6 +23,8 @@ ducklink = { workspace = true }
 email-contract = { path = "../email/contract" }
 # a mailbox's key, its mails opened and its letters sealed
 email-sealed = { path = "../../sdk/email-sealed" }
+# how a reader has their inboxes stand, on every device of their account
+files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # what a paste holds: words, or files its words only name
 file-reads = { path = "../../lib/file-reads" }
 futures.workspace = true

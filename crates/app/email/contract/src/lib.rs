@@ -22,6 +22,11 @@ pub const LANE: &str = "ducktape-industries/email/mail";
 pub const BODY: &str = "mail";
 pub const THREAD: &str = "thread";
 
+/// `Unread` counts to here: a mailbox with this many or more answers this.
+pub const COUNTED: u64 = 100;
+/// How many mailboxes one `Unread` asks about at most.
+pub const ASKED: usize = 100;
+
 pub type MailboxId = u64;
 /// Mails are numbered together, whichever mailbox they are in and whichever way they went.
 pub type MailId = u64;
@@ -143,7 +148,8 @@ pub struct Mail {
 }
 
 /// A thread in a mailbox's list: how many mails it holds, whether it is archived, its newest mail,
-/// the newest that came in, and the number up to which the asked account has seen its mails.
+/// the newest that came in, and the number up to which the asked account has seen its mails. Its
+/// mailbox's address and the one that is `within` are what opens it, wherever it is listed.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Thread {
     pub id: ThreadId,
@@ -153,11 +159,19 @@ pub struct Thread {
     pub newest: Mail,
     pub newest_in: Option<MailId>,
     pub seen: Option<MailId>,
+    pub address: Later<String>,
+    pub within: Later<Option<MailboxId>>,
 }
 
 impl Thread {
+    /// The mailbox by whose key its mails open ([`Mailbox::home`]).
+    pub fn home(&self) -> MailboxId {
+        self.within.0.unwrap_or(self.mailbox)
+    }
+
+    /// Whether its reader has its newest mail still to see: nobody has, once somebody answered it.
     pub fn unread(&self) -> bool {
-        self.newest_in > self.seen
+        self.newest_in == Some(self.newest.id) && self.newest_in > self.seen
     }
 }
 
@@ -242,7 +256,7 @@ pub enum Query {
     #[tool_query(description = "The mailbox of an address, in any case; null where it has none. One that has the ending of an opened address gets its own with its first mail: Takes answers whether it would.", example = examples::at_address)]
     AtAddress { address: String },
     #[ask(Reply::Threads(PageResponse<Open<Thread>>))]
-    #[tool_query(description = "The threads of an address, newest mail first, a page at a time, in the inbox or in the archive: when, how many, and how far reader has seen each. What they say is sealed, subject and all.", example = examples::threads)]
+    #[tool_query(description = "The threads of an address, newest mail first, a page at a time, in the inbox or in the archive: when, how many, and how far reader has seen each. An ending such as +orders@example.org has those of every address that appeared under it. What they say is sealed, subject and all.", example = examples::threads)]
     Threads {
         mailbox: MailboxId,
         archived: bool,
@@ -303,6 +317,19 @@ pub enum Query {
     Drawn {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::Threads(PageResponse<Open<Thread>>))]
+    #[tool_query(description = "The threads of every address an account reads as one list, newest mail first, a page at a time, in the inboxes or in the archives. Each names its mailbox, and is as Threads shows it.", example = examples::all_threads)]
+    AllThreads {
+        archived: bool,
+        reader: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Unread(Vec<u64>))]
+    #[tool_query(description = "How many threads in the inbox of each of these mailboxes a reader has still to see, in the order they are asked. An ending such as +orders@example.org counts those of every address that appeared under it. Counting ends at 100, and one call asks about 100 mailboxes at most.", example = examples::unread)]
+    Unread {
+        reader: AccountNumber,
+        mailboxes: Vec<MailboxId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -322,6 +349,7 @@ pub enum Reply {
     Words(Option<notifications_contract::Words>),
     Names(PageResponse<Open<Name>>),
     Drawn(Option<Open<notifications_contract::Drawn>>),
+    Unread(Vec<u64>),
 }
 
 #[test]
@@ -365,6 +393,8 @@ fn op_query_and_reply_variants_only_append() {
             "Names",
             "Takes",
             "Drawn",
+            "AllThreads",
+            "Unread",
         ]
     );
     assert_eq!(
@@ -385,6 +415,7 @@ fn op_query_and_reply_variants_only_append() {
             "Words",
             "Names",
             "Drawn",
+            "Unread",
         ]
     );
 }

@@ -1,12 +1,42 @@
-//! Where in Email a reader is, as its links write it.
+//! Where in Email a reader is, as its links write it, and which mail its list holds.
 use email_contract::{MailId, MailboxId, ThreadId};
 use serde::{Deserialize, Serialize};
 
+/// What a new letter is known by, of which there is one at a time.
+pub(crate) const NEW: &str = "new";
+
+/// Which mail a list holds: that of every address its reader reads, or of one alone, and whether it is
+/// what was archived.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Listed {
+    pub(crate) of: Option<MailboxId>,
+    pub(crate) archived: bool,
+}
+
+impl Listed {
+    pub(crate) fn inbox(of: Option<MailboxId>) -> Listed {
+        let archived = false;
+        Listed { of, archived }
+    }
+
+    pub(crate) fn route(self) -> Route {
+        match (self.of, self.archived) {
+            (None, false) => Route::All,
+            (None, true) => Route::AllArchive,
+            (Some(mailbox), false) => Route::Inbox(mailbox),
+            (Some(mailbox), true) => Route::Archive(mailbox),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Route {
-    /// The inbox of the reader's first address.
+    /// The inboxes of every address its reader reads, as one.
     #[default]
-    First,
+    #[serde(alias = "First")]
+    All,
+    AllArchive,
     /// Every address an owner of the network may say something about.
     Manage,
     /// Who reads one of those.
@@ -25,6 +55,7 @@ impl Route {
         let number = |written: &str| written.parse::<u64>().ok();
         let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
         let read = match parts.as_slice() {
+            ["archive"] => Some(Route::AllArchive),
             ["add"] => Some(Route::AddAddress),
             ["manage"] => Some(Route::Manage),
             ["manage", mailbox] => number(mailbox).map(Route::ManageOne),
@@ -45,7 +76,8 @@ impl Route {
 
     pub(crate) fn path(&self) -> String {
         match self {
-            Route::First => String::new(),
+            Route::All => String::new(),
+            Route::AllArchive => "archive".to_owned(),
             Route::AddAddress => "add".to_owned(),
             Route::Manage => "manage".to_owned(),
             Route::ManageOne(mailbox) => format!("manage/{mailbox}"),
@@ -58,10 +90,23 @@ impl Route {
         }
     }
 
-    /// The address whose list and mail it shows.
+    /// The list it is, where it is one.
+    pub(crate) fn listed(&self) -> Option<Listed> {
+        let (of, archived) = match self {
+            Route::All => (None, false),
+            Route::AllArchive => (None, true),
+            Route::Inbox(mailbox) => (Some(*mailbox), false),
+            Route::Archive(mailbox) => (Some(*mailbox), true),
+            _ => return None,
+        };
+        Some(Listed { of, archived })
+    }
+
+    /// The address it is about.
     pub(crate) fn mailbox(&self) -> Option<MailboxId> {
         match self {
-            Route::First | Route::AddAddress | Route::Manage | Route::ManageOne(_) => None,
+            Route::All | Route::AllArchive => None,
+            Route::AddAddress | Route::Manage | Route::ManageOne(_) => None,
             Route::Inbox(mailbox)
             | Route::Archive(mailbox)
             | Route::Thread(mailbox, _)
@@ -77,6 +122,15 @@ impl Route {
         }
     }
 
+    /// What the letter written there is known by: a new one is the same whichever address it goes out
+    /// from.
+    pub(crate) fn letter(&self) -> String {
+        match self {
+            Route::Write(_, None) => NEW.to_owned(),
+            _ => self.path(),
+        }
+    }
+
     /// Whether a letter is written there.
     pub(crate) fn writes(&self) -> bool {
         matches!(self, Route::Thread(..) | Route::Write(..))
@@ -84,9 +138,10 @@ impl Route {
 }
 
 #[test]
-fn a_route_is_read_back_from_its_path_and_anything_else_is_the_first_inbox() {
+fn a_route_is_read_back_from_its_path_and_anything_else_is_every_inbox() {
     let routes = [
-        Route::First,
+        Route::All,
+        Route::AllArchive,
         Route::AddAddress,
         Route::Manage,
         Route::ManageOne(3),
@@ -100,8 +155,10 @@ fn a_route_is_read_back_from_its_path_and_anything_else_is_the_first_inbox() {
     for route in routes {
         assert_eq!(Route::of(&route.path()), route);
         assert_eq!(Route::of(&format!("/{}", route.path())), route);
+        let listed = route.listed();
+        assert!(listed.is_none_or(|listed| listed.route() == route));
     }
     for wrong in ["mail", "3/what", "3/41/2", "3/new/x", "manage/x"] {
-        assert_eq!(Route::of(wrong), Route::First, "{wrong}");
+        assert_eq!(Route::of(wrong), Route::All, "{wrong}");
     }
 }

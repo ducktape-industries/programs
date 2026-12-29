@@ -13,18 +13,8 @@ use crate::body::{Body, Caret, Side};
 use crate::draft::{self, Coming, Draft};
 use crate::{Email, words};
 
-const SEND: Shortcut =
+pub(crate) const SEND: Shortcut =
     Shortcut::new("email/send", crate::sentences::send, &["secondary-enter"]).while_typing();
-pub(crate) const SHORTCUTS: &[Shortcut] = &[
-    SEND,
-    Format::Bold.shortcut(),
-    Format::Italic.shortcut(),
-    Format::Link.shortcut(),
-    Format::List.shortcut(),
-    Format::Quote.shortcut(),
-    Format::Code.shortcut(),
-    Format::CodeBlock.shortcut(),
-];
 /// The formats a letter is written with, in the order of their controls.
 pub(crate) const FORMATS: [Format; 7] = [
     Format::Bold,
@@ -89,13 +79,13 @@ fn release(files: &[Picked], cx: &Context<Email>) {
 
 impl Email {
     fn writes(&mut self) -> Option<&mut Draft> {
-        let draft = self.drafts.get_mut(&self.route.path())?;
+        let draft = self.drafts.get_mut(&self.route.letter())?;
         draft.out.is_none().then_some(draft)
     }
 
     pub(crate) fn letter_is_drawn(&mut self) {
         let boxes_code = self.boxes_code;
-        if let Some(draft) = self.drafts.get_mut(&self.route.path()) {
+        if let Some(draft) = self.drafts.get_mut(&self.route.letter()) {
             draft.is_drawn(boxes_code);
         }
     }
@@ -231,28 +221,28 @@ impl Email {
     }
 
     pub(crate) fn pick_files(&mut self, put: Put, cx: &mut Context<Self>) {
-        let (host, path) = (cx.host(), self.route.path());
+        let (host, letter) = (cx.host(), self.route.letter());
         let Some(draft) = self.writes().filter(|draft| draft.picking.is_none()) else {
             return;
         };
         draft.refused = None;
         let picked = host.ask::<FilePick>(Pick { multiple: true });
         draft.picking = Some(cx.hear(picked, move |view, picked, cx| {
-            if let Some(draft) = view.drafts.get_mut(&path) {
+            if let Some(draft) = view.drafts.get_mut(&letter) {
                 draft.picking = None;
             }
-            view.given(&path, picked, put, cx);
+            view.given(&letter, picked, put, cx);
         }));
         cx.notify();
     }
 
     fn paste(&mut self, cx: &mut Context<Self>) {
-        let path = self.route.path();
+        let letter = self.route.letter();
         let pasted = cx.host().ask::<ClipboardFiles>(());
         cx.spawn(async move |this, cx| {
             let pasted = pasted.await;
             let _ = this.update_in(cx, |view, window, cx| {
-                view.pasted(&path, pasted, window, cx);
+                view.pasted(&letter, pasted, window, cx);
             });
         })
         .detach();
@@ -261,22 +251,22 @@ impl Email {
     /// Words win over a picture of them that came along, but for those that only name the files.
     fn pasted(
         &mut self,
-        path: &str,
+        letter: &str,
         pasted: Result<Pasted, Error>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Pasted { files, text } = match pasted {
             Ok(pasted) => pasted,
-            Err(refusal) => return self.given(path, Err(refusal), Put::InTheWords, cx),
+            Err(refusal) => return self.given(letter, Err(refusal), Put::InTheWords, cx),
         };
         let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
         let is_files = !names.is_empty() && only_names(&text, &names);
         if is_files {
-            return self.given(path, Ok(files), Put::InTheWords, cx);
+            return self.given(letter, Ok(files), Put::InTheWords, cx);
         }
         release(&files, cx);
-        if self.route.path() != path {
+        if self.route.letter() != letter {
             return;
         }
         if let Some(edit) = self.writes().and_then(|draft| draft.text.pastes(&text)) {
@@ -285,20 +275,20 @@ impl Email {
     }
 
     pub(crate) fn dropped(&mut self, files: Vec<Picked>, cx: &mut Context<Self>) {
-        let path = self.route.path();
-        self.given(&path, Ok(files), Put::InTheWords, cx);
+        let letter = self.route.letter();
+        self.given(&letter, Ok(files), Put::InTheWords, cx);
     }
 
-    /// Reads files given to the letter at `path`, as far as it has room for them.
+    /// Reads files given to a letter, as far as it has room for them.
     fn given(
         &mut self,
-        path: &str,
+        letter: &str,
         given: Result<Vec<Picked>, Error>,
         put: Put,
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        let draft = self.drafts.get_mut(path);
+        let draft = self.drafts.get_mut(letter);
         let draft = draft.filter(|draft| draft.out.is_none());
         let picked = match (draft, given) {
             (Some(draft), Err(refusal)) => {
@@ -323,15 +313,15 @@ impl Email {
         };
         let weights = picked.iter().map(|picked| file_weighs(picked.size));
         let weight = weights.sum();
-        let reading = self.reads_files(path.to_owned(), (first, picked), put, cx);
-        if let Some(draft) = self.drafts.get_mut(path) {
+        let reading = self.reads_files(letter.to_owned(), (first, picked), put, cx);
+        if let Some(draft) = self.drafts.get_mut(letter) {
             draft.coming.insert(first, Coming { weight, reading });
         }
     }
 
     fn reads_files(
         &self,
-        path: String,
+        letter: String,
         (first, picked): (u64, Vec<Picked>),
         put: Put,
         cx: &mut Context<Self>,
@@ -342,22 +332,22 @@ impl Email {
             let read = draft::files(&host, picked).await;
             host.notify::<FileRelease>(handles);
             let _ = this.update_in(cx, |view, window, cx| {
-                view.takes_in(&path, (first, read), put, window, cx);
+                view.takes_in(&letter, (first, read), put, window, cx);
             });
         })
     }
 
     fn takes_in(
         &mut self,
-        path: &str,
+        letter: &str,
         (first, read): (u64, Result<Vec<File>, Error>),
         put: Put,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        let is_open = self.route.path() == path;
-        let Some(draft) = self.drafts.get_mut(path) else {
+        let is_open = self.route.letter() == letter;
+        let Some(draft) = self.drafts.get_mut(letter) else {
             return;
         };
         draft.coming.remove(&first);

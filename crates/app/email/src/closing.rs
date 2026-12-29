@@ -10,6 +10,7 @@ use crate::names::{home, within};
 use crate::state::{
     CLOSED, FIRST, LEFT, LISTED, MAILBOXES, NAMED, NAMES, READING, TAGGED, THREADS,
 };
+use crate::upgrade::MOVES;
 use crate::{ADDRESSES, MailboxId, PageResponse};
 
 /// Whether a mailbox is closed, itself or with the ending it appeared under, and waits to be cleared.
@@ -58,10 +59,10 @@ pub(crate) fn close(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
             stays_known(ctx, &closed.address, mailbox)?;
             given_up(ctx, closed.address)?;
             MAILBOXES.remove(ctx, &mailbox);
-            LEFT.remove(ctx, &mailbox);
             for reader in closed.readers {
                 READING.remove(ctx, &(reader, mailbox));
                 follow(ctx, mailbox, reader, false);
+                LEFT.put(ctx, &(reader, mailbox), &(0, 0));
             }
             CLOSED.insert(ctx, &mailbox);
         }
@@ -88,8 +89,13 @@ fn close_name(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
 }
 
 /// Clears a page of what a closed mailbox held: the addresses under an ending, each closed by itself,
-/// then its threads, then the tags that placed a mail in one.
+/// then its threads, then the tags that placed a mail in one. Nothing goes while an upgrade still lists the
+/// threads anew, or one that was not listed yet would stay.
 pub(crate) fn clear(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
+    let all_are_listed = moves::are_done(ctx, MOVES)?;
+    if !all_are_listed {
+        return Ok(());
+    }
     let names = NAMED.scan(ctx, NAMED.prefix_of(&mailbox).limit(PAGE))?;
     let threads = LISTED.scan(ctx, LISTED.prefix_of(&mailbox).limit(PAGE))?;
     if !names.is_empty() {

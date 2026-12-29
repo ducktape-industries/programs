@@ -53,6 +53,8 @@ egress: who serves a service let go
 egress: when a node last served let go
 egress: services by their endpoint's code let go
 email: addresses told to ownership
+email: threads listed under their ending, and counted for whoever has them to see
+email: threads listed and noted before that let go
 files: files by extension
 files: the head on its lines
 files: names by word

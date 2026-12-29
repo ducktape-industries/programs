@@ -79,8 +79,9 @@ next, and wants an inbox for each without anybody opening it first. Open what th
 ```
 
 It is an address like any other, so step 3 above holds for it. From then on the first mail to `ink+orders@example.org`
-makes that address an inbox. Its readers find it in Email on the page of `+orders@example.org`, the one with the newest
-mail first, and answer from it as from any other. `Names` answers the same list.
+makes that address an inbox. In Email its readers find it among their inboxes, unfolded under `+orders@example.org`, the
+one with the newest mail first, and answer from it as from any other. `Names` answers the same list, and `Threads` of
+`+orders@example.org` the mail of them all.
 
 - They all have the readers and the key of `+orders@example.org`, so `set_readers` on that one changes it for all.
 - An address that somebody opened before its first mail has its own readers, whatever it ends in. One that appeared
@@ -91,6 +92,20 @@ mail first, and answer from it as from any other. `Names` answers the same list.
   the domain's catch-all that points at the Worker, which still refuses an address that nobody takes mail to.
 - Whoever knows the ending makes an inbox appear by writing to a new address that has it. `close` takes one out of the
   list again. Where that is too much work, choose an ending that is hard to guess.
+
+## Find an inbox
+
+Hana reads five addresses and wants the two she answers every day at hand. Tell her:
+
+- Email opens on the mail of all her addresses as one list, and each mail says which it came to. The tabs over the list
+  lead to one address alone: those she pinned, or the first three where she pinned none.
+- A press on the list's title opens all her inboxes. There she drags them into her order, on a phone after a long press, or
+  picks Pin to top in an inbox's menu. Her other devices show the same order, and what other readers see stays theirs.
+- The search over a list finds mail by its people, address, subject and first words. It looks through what her device
+  opened, never inside a mail.
+- A mail that brings a code to sign in with shows it in the list, where a press copies it and the mail stays unread.
+
+You can't do this for her: which inboxes a person pinned is sealed to their devices.
 
 ## Help with a mail
 
@@ -201,8 +216,8 @@ deal of mail fills the network's disks with it.
 
 ## Links
 
-- `duck://example-0a1b2c3d/@ducktape-industries/email` opens the inbox of the reader's first address. It is what a new
-  reader presses once so that mail can come.
+- `duck://example-0a1b2c3d/@ducktape-industries/email` opens the mail of every address its reader reads, as one list. It
+  is what a new reader presses once so that mail can come. `…/email/1` is the inbox of address 1 alone.
 - `…/email/add` is the form an owner opens an address with. `…/email/1/people` is the details of address 1: who
   decides about it and who reads it, and for whoever decides the way to change that, hand it over or close it.
 - `…/email/1/3` is thread 3 of address 1, for a reader who should answer it; `…/email/1/new` a new letter from it;
@@ -214,7 +229,7 @@ A press by somebody who is no reader of that address shows no mail.
 # Inside email
 
 What only somebody who changes this program, or writes another carrier for it, needs. Its screens are
-`crates/app/email-view`, the command `ducktape-sealed mail` (`crates/sdk/ducktape-sealed`) does all they do, and
+`crates/app/email-view`, the command `ducktape-sealed mail` (`crates/sdk/ducktape-sealed`) does with mail all they do, and
 `## A client of a mailbox` is what a third client needs. The carrier kept beside it is `cloudflare/`, and email names none: whatever speaks what
 `## Build a carrier` says is one. A reader is a person because conversations seals no conversation an agent reads. The
 marks that turn the direction of writing are left out where a link's address is shown, so what opens is what is read.
@@ -268,6 +283,14 @@ comes, since an address nobody has seen yet has none.
 
 Whatever goes wrong before the last step is a temporary error to the server that sends the mail, so the mail
 is sent again later. An address that nobody takes mail to is refused for good.
+
+A thread is listed under its mailbox and, where that appeared under an ending, under the ending's too (`LISTED`), so an
+ending is read as one list however many addresses it has. `AllThreads` reads the lists of every address of one reader
+as one, merged by their newest mails.
+
+What each reader has still to see is one table (`UNSEEN`), written where a thread's notice is told (`notices::told`), and
+`Unread` counts it: a thread is counted while its notice stands and no longer. An upgrade from a version before both
+tables fills them a page a run (`src/upgrade.rs`), and till that is over a list holds the threads it came to.
 
 A mail belongs to the thread its headers name. Every letter of a thread carries an identifier in its
 `References` that only the carrier can make, and an answer brings it back; a mail with none of ours is placed

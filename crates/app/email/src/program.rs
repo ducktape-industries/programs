@@ -103,6 +103,14 @@ impl Program for Email {
             Query::Words { change } => Reply::Words(notices::words(ctx, &change.0)?),
             Query::Names { mailbox, page } => Reply::Names(names::listed(ctx, mailbox, &page)?),
             Query::Drawn { change } => Reply::Drawn(notices::drawn(ctx, &change.0)?),
+            Query::AllThreads {
+                archived,
+                reader,
+                page,
+            } => Reply::Threads(mails::threads_of_all(ctx, archived, reader, &page)?),
+            Query::Unread { reader, mailboxes } => {
+                Reply::Unread(notices::unread(ctx, reader, &mailboxes)?)
+            }
             Query::Takes { address } => Reply::Mailbox(mailboxes::takes(ctx, &address)?),
         })
     }
