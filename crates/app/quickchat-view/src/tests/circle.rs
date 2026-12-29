@@ -129,6 +129,11 @@ fn presses(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+fn leaves_the_list(cx: &mut TestAppContext) {
+    cx.simulate_field_key("quickchat-agent-search", "escape");
+    cx.run_until_parked();
+}
+
 /// Folds it by the button that stands in it, or, while a question is on its way, by its picture.
 fn folds(cx: &mut TestAppContext) {
     let mut buttons = [FOLD, "quickchat-asking-fold"].into_iter();
@@ -260,15 +265,48 @@ fn a_second_press_lists_the_agents_and_the_next_puts_them_away() {
     presses(&mut cx);
     lists_the_agents(&mut cx);
     assert!(has_keys(&cx, "quickchat-agent-search"));
-    presses(&mut cx);
-    assert!(cx.find(CHIEF).is_none());
-    assert!(asks_here(&cx), "a press on the picture folds nothing");
-    lists_the_agents(&mut cx);
+    let ways: [fn(&mut TestAppContext); 2] = [presses, leaves_the_list];
+    for goes_back in ways {
+        goes_back(&mut cx);
+        assert!(cx.find(CHIEF).is_none());
+        assert!(asks_here(&cx), "the question stays open");
+        assert!(has_keys(&cx, "quickchat-draft"));
+        lists_the_agents(&mut cx);
+    }
     cx.simulate_click(CHIEF);
     cx.run_until_parked();
     assert!(cx.find(CHIEF).is_none());
     assert_eq!(said_of(&cx, CIRCLE), Some(words::chooses("chief")));
     assert!(has_keys(&cx, "quickchat-draft"));
+}
+
+#[test]
+fn the_words_of_a_talk_have_the_keys_but_while_the_agents_are_listed() {
+    let talks = Talks::two();
+    let mut cx = stands(&talks, TestAppContext::new(), "7");
+    let press = |cx: &TestAppContext| talks_with(cx, 7).and_then(|given| given.write);
+    let mut last = press(&cx).expect("the talk is written in").press;
+    let ways: [fn(&mut TestAppContext); 2] = [presses, leaves_the_list];
+    for goes_back in ways {
+        lists_the_agents(&mut cx);
+        assert!(press(&cx).is_none(), "what is typed is sought in the list");
+        goes_back(&mut cx);
+        let again = press(&cx).expect("the talk is written in").press;
+        assert!(again > last, "a press it has not heard hands it the keys");
+        last = again;
+    }
+    let ways: [fn(&mut TestAppContext); 2] = [
+        |cx| cx.simulate_mouse_down("quickchat-circle-talk", MouseDownEvent::default()),
+        |cx| cx.simulate_drag(CIRCLE, -200., 0.),
+    ];
+    for goes in ways {
+        lists_the_agents(&mut cx);
+        goes(&mut cx);
+        cx.run_until_parked();
+        assert!(cx.find(CHIEF).is_none());
+        let press = press(&cx);
+        assert!(press.is_none(), "the keys stay where the hand put them");
+    }
 }
 
 #[test]

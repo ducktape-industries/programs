@@ -258,6 +258,7 @@ pub struct PickerList {
     refused: Option<(String, Pressed)>,
     on_move: Option<Moved>,
     on_dismiss: Option<Act>,
+    on_escape: Option<Act>,
 }
 
 pub fn picker_list(
@@ -285,6 +286,7 @@ pub fn picker_list(
         refused: None,
         on_move: None,
         on_dismiss: None,
+        on_escape: None,
     }
 }
 
@@ -347,6 +349,13 @@ impl PickerList {
         self.on_dismiss = Some(Rc::new(f));
         self
     }
+
+    /// What Escape does in place of `on_dismiss`, where the keys go back to something else than the
+    /// control. A press outside may have given them to what it was on.
+    pub fn on_escape(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_escape = Some(Rc::new(f));
+        self
+    }
 }
 
 fn claimed(key: Named) -> wire::KeyClaim {
@@ -385,6 +394,7 @@ impl PickerList {
             refused,
             on_move,
             on_dismiss,
+            on_escape,
         } = self;
         let choices: Rc<[PickerChoice]> = choices.into();
         let is_answered = sought.as_ref().is_none_or(|sought| sought.is_answered);
@@ -403,6 +413,7 @@ impl PickerList {
         let active = active.min(last);
         let moved: Moved = on_move.unwrap_or_else(|| Rc::new(|_, _, _| {}));
         let dismiss: Act = on_dismiss.unwrap_or_else(|| Rc::new(|_, _| {}));
+        let escape = on_escape.unwrap_or_else(|| dismiss.clone());
         let stepped = {
             let (moved, scroll) = (moved.clone(), scroll.clone());
             Rc::new(move |index: usize, window: &mut Window, app: &mut App| {
@@ -411,7 +422,7 @@ impl PickerList {
             })
         };
         let keys = {
-            let (stepped, dismiss) = (stepped.clone(), dismiss.clone());
+            let stepped = stepped.clone();
             move |event: &KeyDownEvent, window: &mut Window, app: &mut App| match event
                 .keystroke
                 .key
@@ -419,7 +430,7 @@ impl PickerList {
             {
                 "up" => stepped(active.saturating_sub(1), window, app),
                 "down" => stepped((active + 1).min(last), window, app),
-                "escape" => dismiss(window, app),
+                "escape" => escape(window, app),
                 _ => {}
             }
         };

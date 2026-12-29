@@ -68,9 +68,13 @@ pub(crate) struct Circle {
     /// Whether the reader has seen, where it was asked, how the question asked last ended.
     #[serde(skip)]
     is_question_seen: bool,
-    /// How many times a person opened it, which the conversation takes the keys by.
+    /// How many times a person came to write in it.
     #[serde(skip)]
     opened: u64,
+    /// The last of those, by which the conversation takes the keys once. There is none from when the
+    /// agents are listed over it until a person comes back to write.
+    #[serde(skip)]
+    to_write: Option<u64>,
 }
 
 /// The question asked last while no conversation holds it: on its way, or kept from going until the
@@ -104,6 +108,15 @@ impl Circle {
 
     fn front_talk(&self) -> Option<&Entity<Talk>> {
         self.front.and_then(|front| self.talk(front))
+    }
+
+    pub(crate) fn hands_the_keys_to_the_talk(&mut self) {
+        self.opened += 1;
+        self.to_write = Some(self.opened);
+    }
+
+    pub(crate) fn keeps_the_keys_from_the_talk(&mut self) {
+        self.to_write = None;
     }
 
     fn turns_to(&mut self, front: Option<QuickchatId>) {
@@ -332,7 +345,7 @@ impl Quickchats {
     fn unfold(&mut self, cx: &mut Context<Self>) {
         self.circle.is_open = true;
         self.picking = None;
-        self.circle.opened += 1;
+        self.circle.hands_the_keys_to_the_talk();
         self.circle.takes_the_keys = true;
         if self.circle.is_hidden {
             self.show_the_circle(cx);
@@ -349,10 +362,10 @@ impl Quickchats {
 
     /// A press on the closed circle opens it, and one on the picture in the open one lists the agents to
     /// ask in place of that one. Where there is none to pick it folds.
-    fn press_the_circle(&mut self, cx: &mut Context<Self>) {
+    fn press_the_circle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.circle.is_open {
             false => self.unfold(cx),
-            true if self.lists_the_agents() => self.toggle_the_agents(cx),
+            true if self.lists_the_agents() => self.toggle_the_agents(window, cx),
             true => self.fold(cx),
         }
     }
@@ -392,7 +405,7 @@ impl Quickchats {
         if self.circle.front.is_none() {
             self.circle.turns_to(Some(quickchat));
             self.circle.asked = Some(question.to_owned());
-            self.circle.opened += 1;
+            self.circle.hands_the_keys_to_the_talk();
         }
         self.look_at_the_talks(cx);
     }
@@ -465,10 +478,10 @@ impl Quickchats {
         cx.notify();
     }
 
-    fn release(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let held = self.circle.held.take();
         let Some(held) = held.filter(|held| held.is_lifted) else {
-            return self.press_the_circle(cx);
+            return self.press_the_circle(window, cx);
         };
         let screen = screen(window);
         match held.is_near_the_drop(&screen) {

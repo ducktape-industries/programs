@@ -33,13 +33,27 @@ pub(crate) struct Picking {
 }
 
 impl Quickchats {
-    pub(crate) fn toggle_the_agents(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_the_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picking.is_some() {
+            return self.go_back_to_the_words(window, cx);
+        }
         self.offered.finder.reset("");
-        self.picking = match self.picking {
-            Some(_) => None,
-            None => Some(Picking::default()),
-        };
+        self.picking = Some(Picking::default());
+        self.circle.keeps_the_keys_from_the_talk();
         cx.notify();
+    }
+
+    /// Puts the agents away with nobody picked. Under a finger the keys stay off the words, since they
+    /// would bring its keyboard up.
+    fn go_back_to_the_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_the_agents_away(cx);
+        if window.touch() {
+            return;
+        }
+        match self.circle.front {
+            Some(_) => self.circle.hands_the_keys_to_the_talk(),
+            None => window.focus(DRAFT),
+        }
     }
 
     fn put_the_agents_away(&mut self, cx: &mut Context<Self>) {
@@ -113,6 +127,9 @@ impl Quickchats {
         });
         let closed =
             cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.put_the_agents_away(cx));
+        let left = cx.listener(|view: &mut Quickchats, _: &(), window, cx| {
+            view.go_back_to_the_words(window, cx)
+        });
         let again = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
             view.offered.find_again();
             cx.notify();
@@ -123,7 +140,8 @@ impl Quickchats {
             .placeholder(say!(find_agent))
             .active(open.active)
             .on_move(walked)
-            .on_dismiss(move |window, app| closed(&(), window, app));
+            .on_dismiss(move |window, app| closed(&(), window, app))
+            .on_escape(move |window, app| left(&(), window, app));
         let list = match self.offered.goes_on() {
             true => list.sought(self.offered.is_answered(), move |window, app| {
                 entered(&(), window, app)
@@ -184,12 +202,13 @@ impl Quickchats {
             let chip = chip.role(Role::Label).aria_label(name).min_w_0();
             return Some(chip.into_any_element());
         }
-        let toggled =
-            cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.toggle_the_agents(cx));
-        let keyed = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, _, cx| {
+        let toggled = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
+            view.toggle_the_agents(window, cx)
+        });
+        let keyed = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, window, cx| {
             let is_plain = !event.keystroke.modifiers.modified();
             if is_plain & (event.keystroke.key == "down") {
-                view.toggle_the_agents(cx);
+                view.toggle_the_agents(window, cx);
             }
         });
         let chevron = design::icon("chevron-down", design::rem(CHIPS_CHEVRON));

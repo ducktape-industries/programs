@@ -130,9 +130,9 @@ impl Quickchats {
                 view.key_on_the_circle(&event.keystroke.key, window, cx);
             }
         });
-        let pressed = cx.listener(|view: &mut Quickchats, press: &ClickEvent, _, cx| {
+        let pressed = cx.listener(|view: &mut Quickchats, press: &ClickEvent, window, cx| {
             if matches!(press, ClickEvent::Keyboard(_)) {
-                view.press_the_circle(cx);
+                view.press_the_circle(window, cx);
             }
         });
         let name = match (self.circle.is_open, agent) {
@@ -457,12 +457,12 @@ impl Quickchats {
     ) -> Option<Stateful<Div>> {
         let link = self.talk_link(id)?;
         let stands = look.stands;
-        let was_opened = (self.circle.opened > 0) & !look.ladder.touch;
+        let press = self.circle.to_write.filter(|_| !look.ladder.touch);
         let given = Given {
             floats_on: Some(stands.ground()),
             writes_to: agent.map(|agent| self.answers(agent).unwrap_or_default()),
-            write: was_opened.then(|| ToWrite {
-                press: self.circle.opened,
+            write: press.map(|press| ToWrite {
+                press,
                 at: self.talk_at(id),
             }),
             ..Given::default()

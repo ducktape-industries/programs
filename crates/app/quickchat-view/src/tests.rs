@@ -1117,7 +1117,7 @@ fn the_agents_to_ask_take_the_keys_and_give_them_to_the_draft() {
     cx.simulate_field_key("quickchat-agent-search", "escape");
     cx.run_until_parked();
     assert!(cx.find("quickchat-agent-21").is_none());
-    assert!(has_keys(&cx, "quickchat-agent"));
+    assert!(has_keys(&cx, "quickchat-draft"));
     opens_the_agents(&mut cx);
     cx.simulate_click("quickchat-agent-17");
     cx.run_until_parked();

@@ -606,7 +606,8 @@ app that refuses the former name too is held old only where it is older than tha
   wide)` stands it clear of one it may not cover, over or under that. A choice that is an account wears its
   `face`. `design::picker_with(control, list)` draws the two,
   so that a list that goes leaves the keys to its control, or to what a press outside gave them to:
-  write no focus call for it. The view keeps whether it is open, where, the active choice, the
+  write no focus call for it. Where Escape gives the keys back to something else, like the words the
+  choice is made over, that is the list's `on_escape`. The view keeps whether it is open, where, the active choice, the
   search field and the list's scroll handle. Where a network finds the choices by the text typed
   (accounts, by `Found`), say so with `sought(is_answered, enter)`: the list then narrows none
   itself, says that nothing matches only once the text is answered, and leaves Enter to the view
