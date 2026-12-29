@@ -2,8 +2,10 @@
 //! its rows are read. A room that holds messages keeps showing them, and a refusal a node gave is said
 //! in its own words.
 use hurdle_view::Hurdles;
+use view::methods::HostNetworkAway;
 use view::prelude::*;
 
+use crate::composer::Waiting;
 use crate::threads_open::ListFit;
 use crate::{Conversation, Pane};
 
@@ -48,6 +50,21 @@ impl Conversation {
     /// Whether the room is read in a pane of its own, and not in another's page.
     pub(crate) fn has_a_pane(&self) -> bool {
         !self.linear() && self.list_fit(Pane::Timeline) == ListFit::Fill
+    }
+
+    /// Whether `post` waits on this device for its network, to go out by itself once it is back.
+    pub(crate) fn waits_for_the_network(&self, post: &Waiting) -> bool {
+        self.network_is_away && post.is_held()
+    }
+
+    pub(crate) fn follow_the_network(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<HostNetworkAway>((), |chat, away, cx| {
+            let is_away = away.is_ok_and(|away| away.is_some());
+            if std::mem::replace(&mut chat.network_is_away, is_away) != is_away {
+                chat.project(cx);
+            }
+        })
+        .detach();
     }
 
     fn plays_in(&self, room: &str) -> bool {

@@ -108,7 +108,7 @@ first.
 | `op.bulk` | Several ops kept all or none, confirmed at once. |
 | `op.put` | Blobs put on the network: bytes the view has, a file the person picked, as it is or sealed, or one the node offers. |
 | `op.allow` | The person's one yes to this view's ops on a role's program while it is open. |
-| `op.held` | What was sent and has no outcome yet. |
+| `op.held` | What was sent and has no outcome yet, what waits for the network to come back included. |
 | `op.out` | Whether an op this view asked is on its way, or the person is still being asked. |
 | `op.farewell` | The one op the app sends for the view once it is gone. |
 | `invite.create` | An invite to the network. |
@@ -318,6 +318,7 @@ Only the app reaches the system's notices, its lock screen, and what lists thing
 | `host.card` | A thing of the view's on the lock screen, with how far along it is. |
 | `host.card_lower` | That card taken down. |
 | `host.cards` | Which of the view's cards are up. |
+| `host.network_away` | How the app says that this network is away, while it is. |
 | `host.network_mark` | The picture the app draws for this network. |
 | `host.words_wanted` | Which languages the app wants its network's words in, and for which of its crates. |
 | `host.network_words` | What this network says for the app's own sentences. |
@@ -343,6 +344,14 @@ push program move it while the app is closed, so how a card looks is its program
 update changes none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
 and a host before level 97 list none of the three in `host.methods` and answer them `unknown_request`;
 a view looks there first, and where they are missing asks for none and offers no card.
+
+At wire level 132 a view hears from the app that its network is away: `host.network_away`, a title and a note in the
+reader's language, or none while the network's node answers, and an item follows each change. The app is what tries to
+reach the network, so it alone knows why it cannot: that its computer does not answer, that the network here blocks the
+way, that this device is offline, or no more than that it does not answer. A view that has nothing else to show says
+those words as they are. What a person sends meanwhile the app keeps on the device, over a quit too, and sends once the
+network is back; `op.held` lists it to the view that opens in between. A host before level 132 refuses the method
+`unknown_request`, and the view says only that it cannot connect.
 
 `host.network_mark` (wire level 75) sets the picture the shell draws for the
 view's own network. It takes the SHA-256 digest of one held image blob, as

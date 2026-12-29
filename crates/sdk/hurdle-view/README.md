@@ -4,8 +4,11 @@ What a pane draws when it holds nothing and its network cannot be reached: a sma
 nothing is here. A duck runs, a press jumps the cattails, and a count runs up until it trips.
 
 `Hurdles::new(chain, cx)` makes it, a child entity the view keeps and draws where its content would
-stand. It draws itself whole, the panel and the two sentences under it (`design::away`), as wide as
-it is given and as tall as it needs; the view around it decides where in the pane that stands.
+stand. It draws itself whole, the panel and the two sentences under it, as wide as it is given and as
+tall as it needs; the view around it decides where in the pane that stands. The sentences are the
+app's own words for why the network is away (`host.network_away`), the last it said, since the rows
+come a moment after the node answers. Until it said any, and in an app that says none, they are the
+general ones (`design::away`).
 
 - **The view declares `Capability::Clock` and `Capability::Host`**, which a round's clock, its seed and
   whether the pane is seen come under.

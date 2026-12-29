@@ -792,10 +792,6 @@ pub(crate) fn closes(shown: &Transcript) -> String {
     cost
 }
 
-pub(crate) fn network(chain: &str) -> &str {
-    chain.split_once('#').map_or(chain, |(label, _)| label)
-}
-
 pub(crate) fn no_node_words(provider: &str) -> String {
     say!(no_node_holds_ready_provider_account, provider)
 }

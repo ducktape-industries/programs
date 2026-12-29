@@ -34,6 +34,7 @@ struct Played {
     pane: Entity<Pane>,
     ticks: StreamSender<ClockTicks>,
     sight: StreamSender<HostVisible>,
+    network: StreamSender<HostNetworkAway>,
 }
 
 fn opened() -> Played {
@@ -42,6 +43,7 @@ fn opened() -> Played {
         .handle::<HostRandom>(|_| Ok(0x99aa_3d15_79f1_e2c5_u64.to_le_bytes().to_vec()));
     let ticks = cx.host().stream::<ClockTicks>();
     let sight = cx.host().stream::<HostVisible>();
+    let network = cx.host().stream::<HostNetworkAway>();
     let pane = cx.open::<Pane>();
     cx.run_until_parked();
     Played {
@@ -49,6 +51,7 @@ fn opened() -> Played {
         pane,
         ticks,
         sight,
+        network,
     }
 }
 
@@ -231,5 +234,40 @@ fn it_says_which_network_is_away_and_what_comes_next_in_the_readers_language() {
         for line in said {
             assert!(played.cx.has_text(line), "{:?}", played.cx.texts());
         }
+    }
+}
+
+#[test]
+fn what_the_app_found_out_of_the_network_is_said_in_its_words_until_the_pane_has_rows() {
+    let mut played = opened();
+    let says = |played: &mut Played, away: Option<[&str; 2]>| {
+        let away = away.map(|[title, note]| NetworkAway {
+            title: title.into(),
+            note: note.into(),
+        });
+        played.network.send(away);
+        played.cx.run_until_parked();
+    };
+    says(&mut played, None);
+    let general = "Can't connect to testpond right now";
+    assert!(played.cx.has_text(general), "{:?}", played.cx.texts());
+    let sleeps = [
+        "testpond's computer doesn't answer",
+        "It is asleep, off or not on the internet.",
+    ];
+    let blocked = [
+        "No way through to testpond",
+        "Try another Wi-Fi or mobile data.",
+    ];
+    for said in [sleeps, blocked] {
+        says(&mut played, Some(said));
+        assert!(!played.cx.has_text(general), "{:?}", played.cx.texts());
+        for line in said {
+            assert!(played.cx.has_text(line), "{:?}", played.cx.texts());
+        }
+    }
+    says(&mut played, None);
+    for line in blocked {
+        assert!(played.cx.has_text(line), "{:?}", played.cx.texts());
     }
 }

@@ -1477,6 +1477,16 @@ pub struct WordsWanted {
     /// The sentence of the first of `of` that says the language's own name.
     pub language: String,
 }
+/// How the app says that a network is away, in the reader's language. What a view sends meanwhile stays on the device
+/// and goes out once the network is back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NetworkAway {
+    /// That it does not open, by its name.
+    pub title: String,
+    /// Why, as far as this device found out, and what comes next.
+    pub note: String,
+}
 /// What a language does to a number, as Unicode's CLDR writes it: its plural forms, the sign between groups of digits, its
 /// zero, and how many digits stand in the last group, in each before it and before the first sign at least.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -2557,6 +2567,9 @@ methods! {
     /// tab (the app words it "N unread").
     HostBadge, "host.badge", 1, i64, ();
     HostNetworkMark, "host.network_mark", 75, Option<[u8; 32]>, ();
+    /// `host.network_away`: a subscription to how the app says that the view's network is away ([`NetworkAway`]), none
+    /// while its node answers; an item per change.
+    HostNetworkAway, "host.network_away", 132, (), Option<NetworkAway>;
     /// `host.words_wanted`: a subscription to what the app wants of its networks' words ([`WordsWanted`]), an item per change.
     HostWordsWanted, "host.words_wanted", 122, (), WordsWanted;
     /// `host.network_words`: what the view's network has now for the app's own sentences ([`NetworkWords`]).

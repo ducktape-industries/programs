@@ -208,8 +208,8 @@ pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::{Woken, wakes};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{
-    away, capital, clause, ended, failure, heard, is_made_up, listed, program_called, sentence,
-    unread,
+    away, capital, clause, ended, failure, heard, is_made_up, listed, network_called,
+    program_called, sentence, unread,
 };
 
 use crate::element::Capitals;

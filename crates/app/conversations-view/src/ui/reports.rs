@@ -110,7 +110,7 @@ fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
         return reading();
     }
     if pages.rows().is_empty() {
-        let network = trust_view::network(&chat.session.chain_id);
+        let network = design::network_called(&chat.session.chain_id);
         let says = words::no_reports(network);
         return design::empty_state(
             "reports-none",
@@ -475,7 +475,7 @@ fn with_delete(
             (None, Some(author)) => chat.names().author(author),
             (None, None) => String::new(),
         };
-        let network = trust_view::network(&chat.session.chain_id);
+        let network = design::network_called(&chat.session.chain_id);
         let keep = cx.listener(|chat, _: &ClickEvent, _, cx| chat.reports_back(cx));
         let keep = design::button("report-keep", words::CANCEL, ladder, theme, keep)
             .kind(Kind::Quiet)

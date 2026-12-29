@@ -5,7 +5,6 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 
 use crate::ui::{placeholders, waiting_as};
-use crate::words::network;
 use crate::{Agents, Screen};
 
 mod agent;
@@ -114,7 +113,7 @@ fn first(
     ladder: &Ladder,
 ) -> AnyElement {
     let (page, room) = design::page(id, title, nav(view, cx), ladder, theme)
-        .caption(network(&view.chain).to_owned())
+        .caption(design::network_called(&view.chain).to_owned())
         .shrinks(scroller);
     page.children(parts::note(view, cx, theme, ladder))
         .child(parts::scroller(scroller).children(room).children(body))

@@ -118,6 +118,7 @@
     "from_this_device": "From this device",
     "getting_what_you_picked": "Getting what you picked",
     "go_to_new_messages": "Go to {new, plural, one {# new message} other {# new messages}}",
+    "goes_out_once_network_opens": "Goes out once {network} opens again",
     "hide": "Hide",
     "hide_messages": "Hide messages",
     "hide_thread": "Hide thread",

@@ -280,11 +280,6 @@ impl Trust {
     }
 }
 
-// A chain id's own name for its network: what comes before its salt.
-pub fn network(chain: &str) -> &str {
-    chain.split_once('#').map_or(chain, |(label, _)| label)
-}
-
 pub fn account(number: u64) -> Resource {
     Resource {
         program: identity_contract::PROGRAM.to_owned(),
@@ -307,7 +302,7 @@ pub fn over(
     theme: &Theme,
     cx: &App,
 ) -> AnyElement {
-    let dialog = drawn(trust, network(chain), ladder, theme, cx);
+    let dialog = drawn(trust, design::network_called(chain), ladder, theme, cx);
     let held = trust.clone();
     let dismiss = move |_: &(), _: &mut Window, cx: &mut App| held.update(cx, Trust::close);
     dialog::over("trust-overlay", screen, dialog, fit_base, theme, dismiss)

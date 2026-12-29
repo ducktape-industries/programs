@@ -131,7 +131,8 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | `design::disc_button(id, glyph, name, side, click, &ladder, &theme)` | A round button in ink around a glyph, as the one that plays a voice; it takes a press as wide as a finger's whatever its side, and with no `click` it stands grey. |
 | `design::dense(row)` | A dense list's row (a chat message, a diff line) keeps its own height; the sweep lets it through. |
 | `design::sentence(&refusal)`, `design::failure(&answer)`, `design::ended(&ended)` | What a refusal, a write that did not land as the host answers it, and one that ended without landing say, in the same words on every page. An ask that ends a refusal is written for an agent, so a person reads whose approval, or a vote, it takes instead. Any of them, or what a program or the host said, goes on inside a sentence of the page's own as `design::clause(said)`, so one stop ends it. |
-| `design::away(&chain, korean)` | The title and note a page with nothing to show says while no node is reached (`host::unreached(&refusal)`), as the app's own shell says them. |
+| `design::away(&chain)` | The title and note a page with nothing to show says while no node is reached (`host::unreached(&refusal)`), where the app has not said why (`HostNetworkAway`). |
+| `design::network_called(&chain)` | A network as a person calls it: its chain id without the salt. |
 
 A phone puts its own controls in a screen's title row: `···` at its end, and
 `←` at its start where the row has no Back of its own. The row says it is one

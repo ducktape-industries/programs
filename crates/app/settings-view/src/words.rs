@@ -383,11 +383,7 @@ pub(crate) fn problem_text(problem: &Problem, empty: &str) -> String {
 }
 
 pub(crate) fn network(session: &Session) -> Option<&str> {
-    session
-        .chain_id
-        .split('#')
-        .next()
-        .filter(|name| !name.is_empty())
+    Some(view::design::network_called(&session.chain_id)).filter(|name| !name.is_empty())
 }
 
 pub(crate) fn only_by_address(network: Option<&str>) -> String {

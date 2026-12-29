@@ -108,6 +108,7 @@ fn how_it_goes(chat: &Conversation, message: &ChatMessage) -> Option<String> {
     match &post.stage {
         Stage::Failed(why) => Some(words::not_sent(why)),
         Stage::Lost => Some(words::NOT_CONFIRMED.to_owned()),
+        _ if chat.waits_for_the_network(&post) => Some(words::waits_for(&chat.session.chain_id)),
         _ => on_its_way(&post).map(|says| says.said().to_owned()),
     }
 }

@@ -717,12 +717,8 @@ impl Members {
         self.count().is_none() & self.counts.refused().is_none()
     }
 
-    /// The network's label: the session's chain id before its salt
-    /// (`testkit#0a1b` reads `testkit`).
     fn network(&self) -> &str {
-        self.chain
-            .split_once('#')
-            .map_or(self.chain.as_str(), |(label, _)| label)
+        design::network_called(&self.chain)
     }
 
     pub(crate) fn link_to(&self, page: Page) -> Option<String> {

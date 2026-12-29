@@ -28,7 +28,10 @@ program to decide it. Every conversation, a chat room as much as a Pages block, 
 post beside it, never under it, so nothing below moves while the mark comes and goes. While the
 post is under way (sent, its files uploading, or its outcome still being checked) the view SDK's
 three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
-that continues its author's run, where an embedder's own delivery mark sits. In a sealed place a
+that continues its author's run, where an embedder's own delivery mark sits. While the app says that
+the network is away (`host.network_away`), a post under way says there instead that it goes out once
+the network opens again, in a sealed place too. The first post that waits opens a run of its own
+(`mark_message_groups`), so those words have the line a time stands on. In a sealed place a
 lock stands there instead (`ui/proof.rs`): open while the post is under way, dropping shut
 (`design::closing_lock`) with "Sent · Encrypted" once the network has it, until a newer message
 follows. Its words stay grey

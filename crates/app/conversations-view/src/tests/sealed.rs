@@ -218,7 +218,11 @@ fn own_sent(cx: &mut TestAppContext, view: &Entity<Conversation>) -> String {
     own_sent_by(cx, view, &send)
 }
 
-fn own_sent_by(cx: &mut TestAppContext, view: &Entity<Conversation>, send: &str) -> String {
+pub(super) fn own_sent_by(
+    cx: &mut TestAppContext,
+    view: &Entity<Conversation>,
+    send: &str,
+) -> String {
     cx.simulate_input(&format!("draft-{}/editor", place()), SAID);
     cx.simulate_click(send);
     cx.run_until_parked();

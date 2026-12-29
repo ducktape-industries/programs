@@ -51,7 +51,7 @@ pub(crate) struct RowDeps {
 
 #[derive(PartialEq)]
 pub(crate) struct Seen {
-    delivery: Option<crate::delivery::Stage>,
+    delivery: Option<(crate::delivery::Stage, bool)>,
     has_the_menu: bool,
     ranged: bool,
     saved: bool,
@@ -125,7 +125,8 @@ impl Seen {
             links.map(String::as_str)
         };
         Self {
-            delivery: pending_delivery(chat, message).map(|post| post.stage.clone()),
+            delivery: pending_delivery(chat, message)
+                .map(|post| (post.stage.clone(), chat.waits_for_the_network(&post))),
             has_the_menu: chat.has_the_menu((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             saved: chat.is_saved(seq),
@@ -1819,7 +1820,8 @@ pub(crate) fn in_flight(
 ) -> Option<Stateful<view::Div>> {
     let post = pending_delivery(chat, message).filter(|_| !message.sealed)?;
     let is_held = chat.accessory_in(&message.id, Slot::Under).is_some();
-    let said = on_its_way(&post).filter(|_| !is_held)?;
+    let is_seen = is_held || chat.waits_for_the_network(&post);
+    let said = on_its_way(&post).filter(|_| !is_seen)?;
     let id = format!("delivery-{}-sending", message.id);
     Some(design::dots(id, said, theme))
 }
@@ -1890,6 +1892,18 @@ pub(crate) fn delivery(
         return Some(mark.into_any_element());
     }
     let post = pending_delivery(chat, message)?;
+    let narrow = chat.layout.narrow();
+    if chat.waits_for_the_network(&post) {
+        let waits = div()
+            .id(format!("delivery-{}-waits", message.id))
+            .role(view::Role::Label)
+            .min_w_0()
+            .when(!narrow, |waits| waits.truncate())
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(words::waits_for(&chat.session.chain_id));
+        return Some(waits.into_any_element());
+    }
     let (said, why, whole) = match &post.stage {
         Stage::Failed(why) => (words::NOT_SENT, why.as_str(), words::not_sent(why)),
         Stage::Lost => (
@@ -1899,7 +1913,6 @@ pub(crate) fn delivery(
         ),
         _ => return None,
     };
-    let narrow = chat.layout.narrow();
     let button = |action: Control, label: String, name: &str| {
         let attempt = post.attempt();
         let id = format!("delivery-{}-{name}", message.id);

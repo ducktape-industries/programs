@@ -17,7 +17,7 @@ pub(crate) fn sections(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let network = trust_view::network(&view.session.chain_id);
+    let network = design::network_called(&view.session.chain_id);
     let mut sections = running(view, network, cx, ladder, theme);
     sections.extend(blocked(view, cx, ladder, theme));
     let a_person = view

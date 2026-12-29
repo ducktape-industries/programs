@@ -7139,7 +7139,6 @@ name = "logo-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "ducklink",
  "ownership-contract",
  "profile-contract",
  "sentences",

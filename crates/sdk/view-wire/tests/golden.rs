@@ -672,6 +672,14 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostBadge>(3, ()),
         exchange::<HostNetworkMark>(Some([7; 32]), ()),
         exchange::<HostNetworkMark>(None, ()),
+        exchange::<HostNetworkAway>((), None),
+        exchange::<HostNetworkAway>(
+            (),
+            Some(NetworkAway {
+                title: "home-net's computer doesn't answer".into(),
+                note: "It is asleep, off or not on the internet.".into(),
+            }),
+        ),
         exchange::<HostWordsWanted>(
             (),
             WordsWanted {

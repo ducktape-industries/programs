@@ -238,6 +238,9 @@ pub struct Conversation {
     pub(crate) host_draws_tokens: bool,
     #[serde(skip)]
     pub(crate) host_draws_ranges: bool,
+    /// The app reaches no node of this network now, and keeps what is sent until it does.
+    #[serde(skip)]
+    pub(crate) network_is_away: bool,
     #[serde(skip)]
     pub(crate) voices: crate::voice::Voices,
     #[serde(skip)]

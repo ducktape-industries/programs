@@ -178,11 +178,16 @@ pub fn ended(ended: &Ended) -> Option<String> {
     }
 }
 
+/// The network of `chain` as a person calls it, without the salt that tells it from another of its name.
+pub fn network_called(chain: &str) -> &str {
+    chain.split('#').next().unwrap_or(chain)
+}
+
 /// Why a page has nothing to show while the network of `chain` is away
-/// ([`host::unreached`](crate::host::unreached)), then what comes next, in the words the app's own shell
-/// says it in where it has no programs to list.
+/// ([`host::unreached`](crate::host::unreached)), then what comes next, where the app has said nothing nearer
+/// ([`HostNetworkAway`](crate::methods::HostNetworkAway)).
 pub fn away(chain: &str) -> (String, Words) {
-    let network = chain.split('#').next().unwrap_or(chain);
+    let network = network_called(chain);
     (
         say!(cant_connect_to_network_right_now, network),
         crate::sentences::it_opens_by_itself_once_it,

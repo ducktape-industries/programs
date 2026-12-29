@@ -13,6 +13,7 @@ mod tests;
 
 use gpui::KeyboardButton;
 use view::design::{Ladder, Said, Told};
+use view::methods::{HostNetworkAway, NetworkAway};
 use view::prelude::*;
 use view::{FontWeight, MouseDownEvent};
 
@@ -30,7 +31,10 @@ pub struct Hurdles {
     clock: Option<Task<()>>,
     hidden: bool,
     told: Told,
+    /// What the app last said of the network: its rows, not a node that answers, end the game over it.
+    away: Option<NetworkAway>,
     _sight: Task<()>,
+    _network: Task<()>,
 }
 
 impl Hurdles {
@@ -39,6 +43,12 @@ impl Hurdles {
         let sight = cx.follow::<HostVisible>((), |game, visible, cx| {
             game.hidden = visible.is_ok_and(|visible| !visible);
             game.keep_time(cx);
+        });
+        let network = cx.follow::<HostNetworkAway>((), |game, away, cx| {
+            if let Ok(Some(away)) = away {
+                game.away = Some(away);
+                cx.notify();
+            }
         });
         let drawn = cx.host().ask::<HostRandom>(size_of::<u64>() as u32);
         cx.land(drawn, |game, drawn, cx| {
@@ -55,7 +65,9 @@ impl Hurdles {
             clock: None,
             hidden: false,
             told: Told::default(),
+            away: None,
             _sight: sight,
+            _network: network,
         }
     }
 
@@ -138,7 +150,13 @@ impl Hurdles {
     }
 
     fn why(&self, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
-        let (title, note) = design::away(&self.chain);
+        let [title, note] = match &self.away {
+            Some(away) => [away.title.clone(), away.note.clone()],
+            None => {
+                let (title, note) = design::away(&self.chain);
+                [title, note.into()]
+            }
+        };
         div()
             .id("hurdles-why")
             .role(Role::Status)

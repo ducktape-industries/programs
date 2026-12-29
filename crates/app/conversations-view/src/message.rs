@@ -71,6 +71,8 @@ pub struct ChatMessage {
     pub(crate) post: Option<std::rc::Rc<harness_contract::PostDetails>>,
     pub joined: bool,
     pub failed: bool,
+    /// It goes out once its network is back, and says so under its words.
+    pub waits: bool,
     pub is_sent: bool,
     /// The chain's time as it was sent from here, till its block gives it its own.
     pub sent_at: Option<u64>,
@@ -263,6 +265,7 @@ pub fn chat_message(
         post: None,
         joined: is_joined,
         failed: false,
+        waits: false,
         is_sent: false,
         sent_at: None,
         unlisted: None,
@@ -452,7 +455,8 @@ pub struct Around {
 /// A row whose day differs from the row above it (or that has none above) opens its day. A pending
 /// row carries no time and is of `today`, as it is once served, so its day stands from the moment it
 /// is sent; one whose delivery failed is of no day. Its quiet is counted from when it was sent, so
-/// that its author's name stands over it from then on too.
+/// that its author's name stands over it from then on too. The first of those that wait for their network
+/// opens a group, since what it waits for is said beside that name.
 pub fn mark_message_groups(
     messages: &mut [ChatMessage],
     read: Option<&ReadTo>,
@@ -480,6 +484,7 @@ pub fn mark_message_groups(
                 || above.deleted
                 || this.failed
                 || above.failed
+                || (this.waits && !above.waits)
                 || above.from != this.from
                 || above.conversation() != this.conversation()
                 || unread == Some(this.seq)

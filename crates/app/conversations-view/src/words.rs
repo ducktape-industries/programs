@@ -568,6 +568,13 @@ pub(crate) fn not_up_because(why: &str, path: &str) -> String {
 }
 
 pub(crate) const SENDING: Words = crate::sentences::sending;
+
+/// What a post says while the network of `chain` is away, in place of its time.
+pub(crate) fn waits_for(chain: &str) -> String {
+    let network = design::network_called(chain);
+    say!(goes_out_once_network_opens, network)
+}
+
 pub(crate) const SENT_ENCRYPTED: Words = crate::sentences::sent_encrypted;
 pub(crate) const DOES_NOT_OPEN: Words = crate::sentences::this_message_doesnt_open_on;
 pub(crate) const YOU_WROTE: Words = crate::sentences::you_wrote;

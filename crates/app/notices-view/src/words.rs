@@ -24,7 +24,7 @@ pub(crate) fn unread(count: usize) -> String {
 /// What a phone says under the name of the list: whose notices they are, and how many wait to be read
 /// or that the network is out of reach.
 pub(crate) fn caption(session: &Session, count: usize) -> String {
-    let network = session.chain_id.split('#').next().unwrap_or_default();
+    let network = design::network_called(&session.chain_id);
     let stands = match (session.connected, count) {
         (false, _) => say!(reconnecting).to_owned(),
         (true, 0) => String::new(),

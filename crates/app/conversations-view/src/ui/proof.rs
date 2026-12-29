@@ -30,6 +30,9 @@ pub(crate) fn lock(chat: &Conversation, message: &ChatMessage) -> Option<Lock> {
     if post.counts_as_sent() {
         return Some(sent);
     }
+    if chat.waits_for_the_network(&post) {
+        return None;
+    }
     crate::ui::message::on_its_way(&post).map(|said| Lock {
         said,
         is_closed: false,

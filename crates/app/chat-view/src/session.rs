@@ -216,10 +216,8 @@ impl Chat {
         self.read_channels(cx);
     }
 
-    /// The network the session is on, by its label (`<label>#<salt>`).
     pub(crate) fn network(&self) -> &str {
-        let chain = self.session.chain_id.as_str();
-        chain.split_once('#').map_or(chain, |(label, _)| label)
+        design::network_called(&self.session.chain_id)
     }
 
     /// The reader's account number, as the host resolved it.

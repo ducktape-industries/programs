@@ -511,6 +511,10 @@
     "Go to {new, plural, one {# new message} other {# new messages}}",
     "새 메시지 {new}개로 가기"
   ],
+  "goes_out_once_network_opens": [
+    "Goes out once {network} opens again",
+    "{network}에 다시 연결되면 나갑니다"
+  ],
   "hide": [
     "Hide",
     "접기"

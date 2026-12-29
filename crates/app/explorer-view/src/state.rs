@@ -393,12 +393,9 @@ impl Explorer {
         }
     }
 
-    /// The network's label: the session's chain id before its salt
-    /// (`<label>#<salt>`); none until a session names one.
+    /// None until a session names one.
     pub(crate) fn network_label(&self) -> Option<&str> {
-        let chain = self.session_chain.as_str();
-        let label = chain.split_once('#').map_or(chain, |(label, _)| label);
-        (!label.is_empty()).then_some(label)
+        Some(design::network_called(&self.session_chain)).filter(|label| !label.is_empty())
     }
 
     pub(crate) fn tip(&self) -> u64 {

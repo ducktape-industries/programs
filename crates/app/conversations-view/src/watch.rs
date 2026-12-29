@@ -57,6 +57,11 @@ impl Conversation {
                     hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
                 let is_felt = hosted.has(<view::methods::HostFelt as view::methods::Method>::KIND);
                 chat.opens_panes = hosted.opens_beside();
+                let says_it_is_away =
+                    hosted.has(<view::methods::HostNetworkAway as view::methods::Method>::KIND);
+                if says_it_is_away {
+                    chat.follow_the_network(cx);
+                }
                 if names_items {
                     chat.follow_item_asks(cx);
                 }

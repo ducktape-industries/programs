@@ -10,7 +10,6 @@ doctest = false
 
 [dependencies]
 abi.workspace = true
-ducklink = { workspace = true }
 ownership-contract = { path = "../../system/ownership/contract" }
 profile-contract = { path = "../../app/profile/contract" }
 view = { path = "../view" }

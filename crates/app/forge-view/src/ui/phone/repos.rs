@@ -58,8 +58,7 @@ pub(super) fn render(
 }
 
 fn place(forge: &Forge) -> String {
-    let chain = forge.session.chain_id.as_str();
-    let network = chain.split_once('#').map_or(chain, |(label, _)| label);
+    let network = design::network_called(&forge.session.chain_id);
     let me = forge.me_principal().map(|me| forge.principal_name(&me));
     [Some(network.to_owned()), me]
         .into_iter()

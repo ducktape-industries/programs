@@ -1,11 +1,15 @@
-//! A room opened while no node is reached: the game stands where its rows would, over why, and leaves
-//! when they are read.
+//! A room while no node is reached: the game stands where its rows would, over why, and leaves when they
+//! are read, and what is written meanwhile says when it goes out.
+use super::full_width::{at_a_desk, drawn, page_wide};
+use super::linked::NOW;
+use super::writing::post_at;
 use super::*;
 use std::cell::Cell;
 use view::host::Error;
-use view::methods::{ChainHeads, Head, refusal};
+use view::methods::{ChainHeads, FrameAsk, Head, HostNetworkAway, NetworkAway, refusal};
 
 const TITLE: &str = "Can't connect to testnet right now";
+const GOES_OUT: &str = "Goes out once testnet opens again";
 
 struct Away {
     cx: TestAppContext,
@@ -94,4 +98,111 @@ fn a_room_that_holds_its_messages_keeps_them_while_no_node_is_reached() {
     moved(&mut cx);
     assert!(cx.has_text("a third"), "{:?}", cx.texts());
     assert!(cx.find("hurdles").is_none());
+}
+
+fn network(cx: &mut TestAppContext, is_away: bool) {
+    let says = is_away.then(|| NetworkAway {
+        title: "testnet's computer doesn't answer".into(),
+        note: "It is asleep, off or not on the internet.".into(),
+    });
+    cx.host().stream::<HostNetworkAway>().send(says);
+    cx.run_until_parked();
+}
+
+fn times_said(cx: &TestAppContext) -> usize {
+    (cx.texts().iter()).filter(|text| *text == GOES_OUT).count()
+}
+
+fn writes(cx: &mut TestAppContext, view: &Entity<Conversation>, words: &str) {
+    let place = Address::of(a_page()).place_key();
+    post_at(cx, view, &place, None, words);
+}
+
+#[test]
+fn a_post_written_while_the_network_is_away_says_when_it_goes_out_until_the_network_is_back() {
+    let on_each = [false, true].map(|touch| [(touch, false), (touch, true)]);
+    for (touch, full_width) in on_each.into_iter().flatten() {
+        let prepare = |cx: &mut TestAppContext| {
+            cx.host().never::<Submit<::conversations::Conversations>>();
+        };
+        let (mut cx, view) = match touch {
+            true => drawn(full_width, page_wide(), Talk::new(), prepare),
+            false => at_a_desk(full_width, Talk::new(), prepare),
+        };
+        network(&mut cx, true);
+        writes(&mut cx, &view, "see you at nine");
+        writes(&mut cx, &view, "bring the keys");
+        let [first, _] = waiting_ids(&view).try_into().expect("two posts wait");
+        let is_sending = |cx: &TestAppContext| {
+            let dots = format!("delivery-{first}-sending");
+            cx.find(&dots).is_some()
+        };
+        let once_under_a_name = if full_width { 2 } else { 1 };
+        assert_eq!(times_said(&cx), once_under_a_name, "{:?}", cx.texts());
+        assert!(!is_sending(&cx), "nothing goes anywhere yet");
+        network(&mut cx, false);
+        assert_eq!(times_said(&cx), 0, "touch {touch}, full width {full_width}");
+        assert!(is_sending(&cx));
+        network(&mut cx, true);
+        assert_eq!(times_said(&cx), once_under_a_name);
+        assert!(!is_sending(&cx));
+    }
+}
+
+#[test]
+fn a_post_that_waits_heads_its_run_so_its_words_stand_beside_a_name() {
+    let talk = Talk::new();
+    talk.rows.replace(vec![MsgRow {
+        time: NOW,
+        ..row(1, 7, "hello")
+    }]);
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        cx.host().never::<Submit<::conversations::Conversations>>();
+    });
+    cx.host().stream::<ChainHeads>().send(Head {
+        time: NOW + 60_000,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    post_at(&mut cx, &view, &place(), None, "are you there?");
+    let author = format!("chat-message-{}-author", waiting_id(&view));
+    assert!(cx.find(&author).is_none(), "it goes on from the one above");
+    network(&mut cx, true);
+    assert!(cx.find(&author).is_some());
+    assert_eq!(times_said(&cx), 1, "{:?}", cx.texts());
+}
+
+#[test]
+fn a_sealed_post_wears_no_lock_while_it_waits_for_the_network() {
+    for touch in [false, true] {
+        let (mut cx, view, _) = sealed::on_a(touch, sealed::sealed_talk(), sealed::opens);
+        cx.host().never::<FrameAsk>();
+        network(&mut cx, true);
+        let send = match touch {
+            true => "send".to_owned(),
+            false => format!("draft-{}/send", place()),
+        };
+        let id = sealed::own_sent_by(&mut cx, &view, &send);
+        let lock = format!("chat-message-{id}-lock");
+        assert!(cx.find(&lock).is_none());
+        assert_eq!(times_said(&cx), 1, "touch {touch}: {:?}", cx.texts());
+        network(&mut cx, false);
+        assert!(cx.find(&lock).is_some());
+        assert_eq!(times_said(&cx), 0);
+    }
+}
+
+#[test]
+fn a_post_that_waits_is_heard_with_when_it_goes_out() {
+    let (mut cx, view, _) = opened_with(|cx| {
+        cx.host().never::<Submit<::conversations::Conversations>>();
+    });
+    network(&mut cx, true);
+    post_at(&mut cx, &view, &place(), None, "see you at nine");
+    let heard = view.read(|chat| {
+        let messages = chat.messages(Pane::Timeline);
+        let post = messages.last().expect("the post is drawn");
+        crate::heard::line(chat, Pane::Timeline, post, Vec::new()).to_string()
+    });
+    assert!(heard.contains(GOES_OUT), "{heard}");
 }

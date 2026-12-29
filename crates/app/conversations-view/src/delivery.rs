@@ -90,6 +90,15 @@ impl Waiting {
         }
     }
 
+    /// It was handed on, and no node is known to have it.
+    pub fn is_held(&self) -> bool {
+        let is_handed_on = matches!(
+            self.stage,
+            Stage::Direct(_) | Stage::Held | Stage::Recover | Stage::Embedded
+        );
+        is_handed_on && !self.counts_as_sent()
+    }
+
     fn is_asked_for_by_its_id(&self) -> bool {
         self.stage == Stage::Embedded || self.unsettled().is_some()
     }

@@ -72,8 +72,7 @@ pub async fn logo(host: Host) -> Result<Option<Digest>, Error> {
 
 impl Logo {
     pub fn network(&self) -> String {
-        let chain = self.session.chain_id.parse::<ducklink::ChainId>();
-        chain.map_or_else(|_| self.session.chain_id.clone(), |chain| chain.label)
+        design::network_called(&self.session.chain_id).to_owned()
     }
 
     pub fn is_added(&self) -> Option<bool> {
