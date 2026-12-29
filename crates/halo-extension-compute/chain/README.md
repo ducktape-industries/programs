@@ -61,9 +61,9 @@ It can't ask for cores or memory, reaches the internet only at the ports its com
 
 A computer takes runs once compute is put to work on it. An agent does that with ops alone, asking the owner and the validators for what they alone sign. Nobody types anything on a computer that is in the network already.
 
-1. **Pick one that can.** halo's `does` for its key shows this program: nothing under `lacks` means that it confines runs. That takes Linux with systemd, a kernel from 6.12 on and bubblewrap installed, or a Mac. The table below says what mends each reason. A computer that isn't here yet comes in as halo's `## Bring a computer in` says. One that sleeps or travels makes a poor choice, since what it has taken waits with it.
+1. **Pick one that can.** halo's `does` for its key shows this program: nothing under `lacks` means that it confines runs. That takes a Mac, or Linux with systemd and bubblewrap installed: from 6.12 on as it is, and from 6.7 on with pasta (the package passt) there too, which gives each run a network of its own. A Mac's `git` and `cc` are of its developer tools: a halo that finds them as it starts (`xcode-select -p`) lets every run read their folder. The table below says what mends each reason. A computer that isn't here yet comes in as halo's `## Bring a computer in` says. One that sleeps or travels makes a poor choice, since what it has taken waits with it.
 2. **Put compute there.** halo's `## Put a program to work on a computer` has both ways, after the owner's yes to `process`, which lets it run confined commands. For everybody's runs, and for a repository's checks, which forge-ci asks as itself, the validators' vote sends `place_on`. On a network with one computer that is one yes from its owner. For some accounts alone the owner sends `place_for` naming them, and each names the computer by its label `node=<key>`. A `place_on` over such a slot leaves whom it takes as it is: the vote opens it to every run with halo's `terms`, `{"id": <the slot>, "terms": {"labels": [<those it has>], "reserved": false, "callers": null}}`. halo's `does` answers the slot's id, and compute's `terms` its labels, which the owner's own runs go on naming it by.
-3. **Offer it what the work needs.** With nothing said, a run finds the tools of the computer's own system folders and reaches only its own node. More is the owner's `offer`, whole: `toolchains`, each a name and the folder it lies in; `read`, the folders a run may read, empty for the system's own and named with them where you add others; `connect`, the TCP ports it may reach on any host: a build that downloads needs 443, and 53 to look names up.
+3. **Offer it what the work needs.** With nothing said, a run finds the tools of the computer's own system folders and reaches only its own node. More is the owner's `offer`, whole: `toolchains`, each a name and the folder it lies in; `read`, the folders a run may read, empty for the system's own and named with them where you add others (on a Mac, runs of `xcodebuild` need `/Applications/Xcode.app`); `connect`, the TCP ports it may reach on any host: a build that downloads needs 443, and 53 to look names up.
 
    ```json
    {"offer": {"node": "<key>", "offer": {"read": [], "toolchains": [["node-26", "/opt/node-26"]], "connect": [443, 53]}}}
@@ -75,11 +75,37 @@ A computer takes runs once compute is put to work on it. An agent does that with
 | The computer or a run's end says | What mends it |
 |---|---|
 | `bubblewrap is not installed: …` or `bwrap is not on this computer's PATH` | its person installs bubblewrap; then start the computer again with halo's `start_again`, since it looks once, as it starts |
-| `this kernel's Landlock is ABI …, below ABI 6 (Linux 6.12), …` or `this kernel offers no Landlock …` | a newer Linux |
-| `bwrap gives a run no /proc of its own: …` | the computer is a container that masks `/proc`: its person unmasks it, or picks another |
+| `pasta is not installed: …` | its person installs the package passt, or a Linux from 6.12 on; then `start_again` |
+| `… AppArmor here lets a program make namespaces only under a profile that allows it userns, so give … one` | its person gives the program it names a profile, as below; then `start_again` |
+| `pasta gives a run no network of its own: …`, with no word of AppArmor | its person installs a newer passt, or a Linux from 6.12 on; then `start_again` |
+| `this kernel's Landlock is ABI …, below ABI 4 (Linux 6.7), …` or `this kernel offers no Landlock …` | a Linux from 6.7 on |
+| of builds: `this kernel's Landlock is ABI …, below ABI 6 (Linux 6.12), …` | its core is from before builds ran on such a Linux: bring the core up to date. Said of commands kept to a folder alone, it holds no build up |
+| `bwrap gives a run no /proc of its own: …`, with no word of AppArmor | the computer is a container that masks `/proc`: its person unmasks it, or picks another |
 | `start it where systemd's user manager runs, or as its service with Delegate=yes and DelegateSubgroup=halo` | its person starts ducktape from the app or their own desktop session, not from a bare login |
 | `confined runs need Linux or macOS, …` | another computer |
+| on a Mac, `git` or `cc` finds no developer tools | its person says `xcode-select --install` there; then start the computer again with halo's `start_again` |
+| on a Mac, `…/usr/bin/git: Operation not permitted` | its core is from before a halo let runs read the developer tools: bring the core up to date, or offer in `read` the folder `xcode-select -p` answers there |
 | `the chunks were refused: … this frame holds none` | the computer has no account to keep the log with: halo's `writes` says why |
+
+Ubuntu 24.04 lets a program make namespaces only under an AppArmor profile that allows it `userns`, and brings none for `bwrap` or `pasta`. Where the computer names one of them and no file in `/etc/apparmor.d` there names that program's path, its person writes the profile there as a file of its own and loads it with `apparmor_parser -r`. AppArmor reads that folder at every start, so it stands after a restart too. A path that a file there names already has its profile, as later Ubuntu releases bring one for `bwrap`: it may hold the program tighter than these do, and loading another of its name takes its place, so whether to change it is the owner's to say. The path in the profile's first line is the one the computer names. For `/usr/bin/bwrap`:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}
+```
+
+and for `/usr/bin/pasta`, which goes on as `pasta.avx2` beside it where the processor has AVX2:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+profile pasta /usr/bin/pasta{,.avx2} flags=(unconfined) {
+  userns,
+}
+```
 
 ## Empty a computer before it stops
 
@@ -110,7 +136,7 @@ The node starts every run it is handed at once and the machine's OS shares its c
 
 ## What confines a run
 
-On Linux the halo's cgroup v2 is delegated to it, by the service the line that brought it in installs, or, for a node or halo started from the app, a shell or `ducktape start`, by the user's systemd as it starts, with `bwrap` on its `PATH`. On macOS Seatbelt confines each run, and tools must use the run's writable folders, not the host account's shared temporary files or caches. All runs are the operating system account the halo runs as: a build that needs administrative rights or another account runs elsewhere. The halo reads once, as it starts, whether it can.
+On Linux the halo's cgroup v2 is delegated to it, by the service the line that brought it in installs, or, for a node or halo started from the app, a shell or `ducktape start`, by the user's systemd as it starts, with `bwrap` on its `PATH`. `bwrap` shows each run its own processes alone, and where `pasta` is on the `PATH` too, that gives it a network of its own. From Linux 6.12 on the kernel's Landlock also keeps a run from signalling a process outside it and from reaching an abstract socket there. Before that only `bwrap` and `pasta` do, so there a halo without `pasta` takes no run. On macOS Seatbelt confines each run, and tools must use the run's writable folders, not the host account's shared temporary files or caches. All runs are the operating system account the halo runs as: a build that needs administrative rights or another account runs elsewhere. The halo reads once, as it starts, whether it can.
 
 A run fetches its forge inputs inside its confinement with the `git`, and gives their files their times with the `awk`, `find` and `xargs`, of the folders it reads. `git-remote-duck` needs no install: each of compute's steps runs the halo's own under that name. A run's log and out reach files as blobs the halo signs with its own key, and files takes them only from a key that acts as an account.
 
