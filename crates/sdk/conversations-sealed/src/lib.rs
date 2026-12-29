@@ -768,10 +768,14 @@ async fn shared_state<C: Client>(
     }
 }
 
+fn uploads_cursor(kept: &str) -> String {
+    format!("pool uploads/{kept}")
+}
+
 async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
     let kept = kept::<C>(host, held).await?;
     let keys = held.keys(host);
-    let cursor = format!("pool uploads/{kept}");
+    let cursor = uploads_cursor(&kept);
     let asked = conversations_contract::ask::PoolUploads {
         program: C::PROGRAM.into(),
         account: held.account,
@@ -786,7 +790,7 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
         let plain = opened::<Sealed<C>>(host, held, at, &label, &upload.sealed).await?;
         uploads.push((n, devices, plain));
     }
-    retain(&keys, &cursor, uploads).await?;
+    retain::<C>(host, held, &cursor, uploads).await?;
     let Some((generation, _)) = Sealed::<C>::group_elsewhere(host, held.account).await? else {
         return Ok(());
     };
@@ -804,24 +808,30 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
         let plain = opened::<Sealed<C>>(host, held, (generation, epoch), &label, &sealed).await?;
         uploads.push((n, devices.clone(), plain));
     }
-    retain(&keys, &cursor, uploads).await
+    retain::<C>(host, held, &cursor, uploads).await
 }
 
-async fn retain<K: Keys>(
-    keys: &K,
+/// Takes each upload once. A pass cut off between taking one and noting it left it taken, and the
+/// member refuses that one from then on, so one it refuses is passed over like one that does not open.
+async fn retain<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
     cursor: &str,
     uploads: Vec<(u64, String, Option<Vec<u8>>)>,
 ) -> Result<(), Error> {
     if uploads.is_empty() {
         return Ok(());
     }
+    let keys = held.keys(host);
     let turn = keys.turn().await?;
     let retained = async {
         let read = keys.cursor(cursor.to_owned()).await?;
         let unread = uploads.into_iter().filter(|(n, ..)| *n >= read);
         for (n, devices, upload) in unread {
-            if let Some(upload) = upload {
-                keys.retain(devices, upload).await?;
+            if let Some(upload) = upload
+                && let Err(refusal) = keys.retain(devices, upload).await
+            {
+                host.log(&format!("{cursor}: {n} is passed over: {refusal:?}"));
             }
             keys.read_to(cursor.to_owned(), n + 1).await?;
         }

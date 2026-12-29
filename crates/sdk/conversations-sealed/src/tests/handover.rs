@@ -586,6 +586,34 @@ impl<N: Named> Hand<N> {
             .generation
     }
 
+    /// How many of its account's uploads this device noted as taken.
+    fn uploads_noted(&self) -> u64 {
+        let (host, held) = (&self.machine, self.held());
+        block_on(async {
+            let cursor = self.uploads_cursor(&held).await?;
+            held.keys(host).cursor(cursor).await
+        })
+        .unwrap()
+    }
+
+    /// Leaves this device as a pass that was cut off does: its account's uploads taken, none noted.
+    fn notes_no_upload(&self) {
+        let (host, held) = (&self.machine, self.held());
+        block_on(async {
+            let cursor = self.uploads_cursor(&held).await?;
+            let keys = held.keys(host);
+            let turn = keys.turn().await?;
+            keys.read_to(cursor, 0).await?;
+            turn.end().await
+        })
+        .unwrap();
+    }
+
+    async fn uploads_cursor(&self, held: &Held<RoomsOf<N>>) -> Result<String, Error> {
+        let kept = kept::<RoomsOf<N>>(&self.machine, held).await?;
+        Ok(uploads_cursor(&kept))
+    }
+
     fn hands_to(&self, device: &[u8]) -> bool {
         let asked = identity::ask::AccountLeaves {
             program: chat::PROGRAM.into(),
@@ -1053,6 +1081,22 @@ fn windows_of_one_app_that_take_a_siblings_uploads_at_once_take_each_once() {
     assert!(laptop.open_chat());
     assert_eq!(keep_at_once(&windows, false), [true; 2]);
     assert_eq!(windows[1].reads(), ["hello", "hi"]);
+}
+
+#[test]
+fn an_upload_that_a_pass_took_and_was_cut_off_before_noting_holds_up_no_later_pass() {
+    let (chain, laptop, _desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(!phone.open_chat());
+    assert!(laptop.open_chat());
+    assert!(phone.open_chat());
+    let taken = phone.uploads_noted();
+    assert!(taken > 0);
+
+    phone.notes_no_upload();
+    assert!(phone.open_chat());
+    assert_eq!(phone.uploads_noted(), taken);
 }
 
 #[test]
