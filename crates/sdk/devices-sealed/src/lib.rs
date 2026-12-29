@@ -20,7 +20,7 @@ mod tests;
 
 pub use entering::{KeptBy, alone, devices, enroll, kept_by, turns};
 #[cfg(feature = "view")]
-pub use in_view::Entering;
+pub use in_view::{Entering, Press};
 pub use recovery::keep as keep_recovery;
 
 pub const ARCHIVE_LABEL: &str = "conversations archive";

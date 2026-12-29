@@ -1,4 +1,5 @@
-//! How a view tells the account's last pass on this device.
+//! How a view tells the account's last pass on this device, and whether its person's press is still to
+//! be used for the next.
 use error::Error;
 use view::design;
 use view::methods::refusal;
@@ -29,5 +30,28 @@ impl Entering {
 
     pub fn enrolled(&self) -> bool {
         matches!(self, Entering::Within | Entering::Waiting)
+    }
+}
+
+/// The press that opened a program, which starts its account's group anew where this device waits for
+/// another to let it in. It does so once: whoever starts the group lets the account's other devices in
+/// again, and two open devices that each pressed as often as they waited would put each other out
+/// without end.
+#[derive(Debug, Default)]
+pub struct Press {
+    is_unused: bool,
+}
+
+impl Press {
+    pub fn given() -> Self {
+        Self { is_unused: true }
+    }
+
+    /// Whether a pass that ended so is to be run again with the press, which one that ended within its
+    /// account has no more use for.
+    pub fn is_used_by(&mut self, ended: &Entering) -> bool {
+        let is_unused = self.is_unused;
+        self.is_unused &= !ended.enrolled();
+        is_unused & (*ended == Entering::Waiting)
     }
 }

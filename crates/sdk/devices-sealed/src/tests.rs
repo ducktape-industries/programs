@@ -82,3 +82,21 @@ fn a_founder_carries_the_earlier_generations_key_under_the_new_groups_first_key_
         "a link of epoch 0 that is no carry"
     );
 }
+
+#[cfg(feature = "view")]
+#[test]
+fn a_press_lets_a_waiting_device_in_once_and_none_that_was_within() {
+    let refused = Entering::Refused("no answer".to_owned());
+    let mut press = Press::given();
+    for (ended, uses_it) in [
+        (refused, false),
+        (Entering::Waiting, true),
+        (Entering::Waiting, false),
+    ] {
+        assert_eq!(press.is_used_by(&ended), uses_it, "{ended:?}");
+    }
+    let mut press = Press::given();
+    for ended in [Entering::Within, Entering::Waiting] {
+        assert!(!press.is_used_by(&ended), "{ended:?}");
+    }
+}

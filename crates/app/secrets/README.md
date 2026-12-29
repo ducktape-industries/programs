@@ -215,8 +215,10 @@ Two clients are here, and neither needs the other: `crates/app/secrets-view` and
    that stays open reads `{"owed_at":{"account":15}}`, and reads `owed` again when it moves.
 
 A device that finds the account's group and is not in it, with other devices there, starts the group anew at its person's
-press alone, and opening Secrets in the app is one. What is put in from then on opens on it at once, and what was sealed
-before as soon as an older device comes by. A program that runs with nobody at it starts none, and waits for that device.
+press alone, and opening Secrets in the app is one press, used once. Whoever starts the group lets the account's other
+devices in again, so a device that was in it before waits for that: two open devices that each started it as often as they
+waited would put each other out without end. What is put in from then on opens on it at once, and what was sealed before as
+soon as an older device comes by. A program that runs with nobody at it starts none, and waits for that device.
 
 ## The bytes
 

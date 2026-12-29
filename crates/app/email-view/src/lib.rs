@@ -27,7 +27,7 @@ mod writing;
 use std::collections::BTreeMap;
 
 use abi::open::Later;
-use conversations_sealed::Entering;
+use conversations_sealed::{Entering, Press};
 use email_contract::{Letter, MailId, Mailbox, MailboxId, Name, Op, Person, ThreadId};
 use email_sealed::Opens;
 use mls_view::ready;
@@ -94,6 +94,8 @@ pub struct Email {
     slot: Slot,
     #[serde(skip)]
     entering: Entering,
+    #[serde(skip)]
+    press: Press,
     #[serde(skip)]
     keeping: Option<Task<()>>,
     #[serde(skip)]
@@ -251,6 +253,7 @@ impl Email {
         self.keepers.clear();
         self.keeping = None;
         self.entering = Entering::Unread;
+        self.press = Press::given();
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
         self.named = Reread::default();
@@ -448,7 +451,7 @@ impl Email {
             },
             move |view, by, cx| match by {
                 Ok(_) => view.enter(false, cx),
-                Err(refusal) => view.entered(me, Err(refusal), true, cx),
+                Err(refusal) => view.entered(me, Err(refusal), cx),
             },
         ));
     }
@@ -465,20 +468,11 @@ impl Email {
         let (host, slot) = (cx.host(), self.slot.clone());
         let entering =
             async move { email_sealed::enter::<InApp>(&host, &slot, me, &signer, by_hand).await };
-        cx.land(entering, move |view, kept, cx| {
-            view.entered(me, kept, by_hand, cx)
-        })
-        .detach();
+        cx.land(entering, move |view, kept, cx| view.entered(me, kept, cx))
+            .detach();
     }
 
-    /// A device that waits is let in by the press that opened Email, once.
-    fn entered(
-        &mut self,
-        me: u64,
-        kept: Result<bool, Error>,
-        by_hand: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn entered(&mut self, me: u64, kept: Result<bool, Error>, cx: &mut Context<Self>) {
         if self.account() != Some(me) {
             return;
         }
@@ -486,8 +480,7 @@ impl Email {
             cx.log_refused("this device's place in its account", refusal);
         }
         let entering = Entering::of(&kept);
-        let may_press = entering == Entering::Waiting && !by_hand;
-        if may_press {
+        if self.press.is_used_by(&entering) {
             return self.enter(true, cx);
         }
         if self.entering == entering {

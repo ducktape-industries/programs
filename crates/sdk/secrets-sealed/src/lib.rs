@@ -23,7 +23,7 @@ mod standing;
 mod tests;
 
 #[cfg(feature = "view")]
-pub use devices_sealed::Entering;
+pub use devices_sealed::{Entering, Press};
 #[cfg(feature = "view")]
 pub use in_view::InApp;
 pub use keys::{Reader, reader};

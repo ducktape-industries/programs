@@ -29,7 +29,7 @@ use view::prelude::*;
 use act::Device;
 use mine::Mine;
 use open::{LET_IN, OpenSecret, PUT_NEW, Put};
-use secrets_sealed::{Entering, InApp};
+use secrets_sealed::{Entering, InApp, Press};
 use whom::Picking;
 
 pub(crate) type Slot = secrets_sealed::Slot<InApp>;
@@ -110,6 +110,8 @@ pub struct Secrets {
     slot: Slot,
     #[serde(skip)]
     entering: Entering,
+    #[serde(skip)]
+    press: Press,
     #[serde(skip)]
     keeping: Option<Task<()>>,
     #[serde(skip)]
@@ -240,6 +242,7 @@ impl Secrets {
             self.open = self.opened(cx);
         }
         self.entering = Entering::Unread;
+        self.press = Press::given();
         self.keeping = account.map(|me| self.follow_account(me, cx));
     }
 
@@ -254,7 +257,7 @@ impl Secrets {
             },
             move |view, by, cx| match by {
                 Ok(_) => view.enter(false, cx),
-                Err(refusal) => view.entered(me, Err(refusal), true, cx),
+                Err(refusal) => view.entered(me, Err(refusal), cx),
             },
         )
     }
@@ -278,20 +281,11 @@ impl Secrets {
             let Device { host, slot, .. } = &device;
             secrets_sealed::enter(host, slot, me, &device.signer, by_hand).await
         };
-        cx.land(entering, move |view, kept, cx| {
-            view.entered(me, kept, by_hand, cx)
-        })
-        .detach();
+        cx.land(entering, move |view, kept, cx| view.entered(me, kept, cx))
+            .detach();
     }
 
-    /// A device that waits is let in by the press that opened Secrets, once.
-    fn entered(
-        &mut self,
-        me: u64,
-        kept: Result<bool, Error>,
-        by_hand: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn entered(&mut self, me: u64, kept: Result<bool, Error>, cx: &mut Context<Self>) {
         if self.account() != Some(me) {
             return;
         }
@@ -299,8 +293,7 @@ impl Secrets {
             cx.log_refused("this device's place in its account", refusal);
         }
         let entering = Entering::of(&kept);
-        let may_press = (entering == Entering::Waiting) & !by_hand;
-        if may_press {
+        if self.press.is_used_by(&entering) {
             return self.enter(true, cx);
         }
         self.entering = entering;

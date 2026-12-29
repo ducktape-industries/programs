@@ -30,9 +30,9 @@ mod tests;
 
 pub use across::{Afar, Crossing, PeerKeys, group_there, peer, reach};
 pub use archive::{History, row_label, send_archives};
-#[cfg(feature = "view")]
-pub use devices_sealed::Entering;
 pub use devices_sealed::KeptBy;
+#[cfg(feature = "view")]
+pub use devices_sealed::{Entering, Press};
 pub use holder::Holder;
 #[cfg(feature = "view")]
 pub use in_view::{landed, submit};

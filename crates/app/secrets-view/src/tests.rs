@@ -59,6 +59,12 @@ struct Screen {
 
 impl Screen {
     fn open(net: &Network, who: u64, route: &str) -> Self {
+        let mut screen = Self::unopened(net, who);
+        screen.opens(route);
+        screen
+    }
+
+    fn unopened(net: &Network, who: u64) -> Self {
         net.sits(who);
         let cx = TestAppContext::new();
         let host = cx.host();
@@ -70,14 +76,12 @@ impl Screen {
             let bytes = drawn.to_le_bytes().into_iter().cycle();
             Ok(bytes.take(length as usize).collect())
         });
-        let mut screen = Self {
+        Self {
             net: net.clone(),
             who,
             key: net.key_of(who),
             cx,
-        };
-        screen.opens(route);
-        screen
+        }
     }
 
     /// The first person's own, at one of their secrets.
@@ -173,6 +177,34 @@ impl Screen {
         self.sits();
         self.cx.host().answer_held::<Submit<secrets::Secrets>>();
         self.runs();
+    }
+
+    /// Whether the network takes the op by which this device lets the account's others in.
+    fn reaches_the_others(&self, reaches: bool) {
+        let net = self.net.clone();
+        let submits = move |op: identity::Op| match op {
+            identity::Op::CommitDeviceGroup { .. } if !reaches => {
+                Err(Error::new("unavailable", "no answer"))
+            }
+            op => {
+                let output = net.submit(net.me(), identity::PROGRAM, &op)?;
+                Ok(view::testing::applied(output))
+            }
+        };
+        let host = self.cx.host();
+        host.handle::<Submit<identity::Identity>>(submits);
+    }
+
+    /// How often the group of the account's devices was started anew.
+    fn starts(&self) -> u64 {
+        let asked = identity::Query::DeviceGroup {
+            program: PROGRAM.into(),
+            account: self.who,
+        };
+        match self.net.query(identity::PROGRAM, &asked).unwrap() {
+            identity::Reply::DeviceGroup(Some(group)) => group.generation,
+            other => panic!("{other:?}"),
+        }
     }
 
     fn refuses(&mut self, message: &str) {
@@ -311,6 +343,32 @@ fn a_new_device_opens_an_older_value_once_a_device_from_before_comes_by() {
     phone.presses("here-show");
     assert_eq!(phone.value(), TOKEN);
     phone.sees_none_of(&[say!(change_it_where_used)]);
+}
+
+#[test]
+fn a_device_another_one_put_out_waits_for_it_and_never_puts_that_one_out() {
+    let mut laptop = Screen::at("github");
+    laptop.puts(TOKEN);
+    let net = laptop.net.clone();
+    let key = net.another_key(net.me());
+    net.sign_with(&key);
+    let mut phone = Screen::unopened(&net, net.me());
+    phone.reaches_the_others(false);
+    phone.opens("");
+    assert_eq!(laptop.starts(), 1, "the phone's press");
+
+    laptop.runs();
+    assert_eq!(laptop.starts(), 1);
+    laptop.sees(&[say!(this_device_cant_open_it)]);
+    phone.reaches_the_others(true);
+    phone.opens(&format!("secret/{}/github", net.me()));
+    laptop.runs();
+    phone.runs();
+    assert_eq!(laptop.starts(), 1);
+    for mut device in [laptop, phone] {
+        device.presses("here-show");
+        assert_eq!(device.value(), TOKEN);
+    }
 }
 
 #[test]
