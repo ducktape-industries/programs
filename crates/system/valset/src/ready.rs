@@ -113,6 +113,18 @@ pub(crate) fn to_change_a_seat(
     Ok(())
 }
 
+pub(crate) fn asks_of_a_newcomer(
+    ctx: &QueryCtx,
+    validators: &[Vec<u8>],
+) -> Result<Option<u64>, Error> {
+    let Some(ahead) = ahead(ctx)? else {
+        return Ok(None);
+    };
+    let ready = validators.len() - behind(ctx, validators, ahead.version)?.len();
+    let spares_one = ready >= rules::quorum(validators.len() + 1);
+    Ok((!spares_one).then_some(ahead.version))
+}
+
 pub(crate) fn to_replace(ctx: &QueryCtx, core: &Core) -> Result<(), Error> {
     let Some(ahead) = ahead(ctx)? else {
         return Ok(());

@@ -616,8 +616,8 @@ done thing.
 
 `valset` takes `valset_contract::Op`. A node's identity key signs what is about
 that node (`env.signer()`); a vote is a validator's own node key's, or, through
-any device of theirs, that of the person who manages the account the node's key
-sits on.
+any device of theirs, that of the person on whose own account the node's key sits
+or who manages the active program account it sits on.
 
 - `Enroll { address, halo, invite }`: `address` is where peers dial the
   node, or none for a node that only dials out; `halo` is the host:port
@@ -644,7 +644,9 @@ sits on.
   gone, so a vote never enacts it again. A motion passes at `n - (n-1)/3`
   of the current validators, and a `Promote` then waits for the computer's own node to say that it
   follows the network (`Runs`, `caught_up`), answering `Counted` with the votes in; `Seating { key }`
-  says how a resident stands (valset's README, "Who takes a validator's seat"). The output is `Voted::Counted { votes, needed }` or
+  says how a resident stands (valset's README, "Who takes a validator's seat"), and `Candidates` whether
+  a network should seat one at all yet (its "When a computer should validate"). The output is
+  `Voted::Counted { votes, needed }` or
   `Voted::Enacted`. For `Role`, enactment means dispatch, not that the role's program
   accepted the operation: valset keeps what became of it, and `Decision { motion }` answers it
   (sent, applied, or refused with its code and why) with the block of the last vote that passed

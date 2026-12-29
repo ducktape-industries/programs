@@ -13,7 +13,7 @@ use scheduler_contract::run_apart;
 use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
-use crate::notices::{carried_out, managed, proposed, stops, tell_apart};
+use crate::notices::{carried_out, proposed, stops, tell_apart, voters_of};
 use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
@@ -81,7 +81,7 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     let asks_nobody = matches!(stands, Stands::Now) && waits_on.is_empty();
     if asks_nobody {
         return Err(wrong_state(
-            "nobody is left to ask: each validator whose node key is on an account someone manages has voted, and any other votes with its node's own key (ducktape vote)",
+            "nobody is left to ask: each validator an account votes for has voted, and any other votes with its node's own key (ducktape vote)",
         ));
     }
     if let Some(key) = seating::seats(&motion) {
@@ -244,7 +244,7 @@ fn still_to_vote(
     }
     let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
     let mut left = Vec::new();
-    for who in managed(ctx)?.still_to_vote(&voters) {
+    for who in voters_of(ctx)?.still_to_vote(&voters) {
         let somebody_signs = ctx.why_nobody_signs(who)?.is_none();
         if somebody_signs && !declined.contains(&who) {
             left.push(who);
@@ -409,7 +409,7 @@ fn passes_only_with(
     }
     let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
     let seated = validators(ctx)?.len();
-    let held_back = managed(ctx)?.held_back_by(declined, &voters);
+    let held_back = voters_of(ctx)?.held_back_by(declined, &voters);
     Ok(seated - held_back < quorum(seated))
 }
 

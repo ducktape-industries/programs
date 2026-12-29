@@ -22,7 +22,7 @@ use store::{Item, Map, PageRequest, PageResponse, Set};
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
 use crate::together::{not_taken, sends_on, takes_the_place_of};
-use crate::voters::{manager_of, voters_among};
+use crate::voters::{voter_for, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
     Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, ready, seating, turns,
@@ -580,7 +580,7 @@ fn own_voices(
     let voices = voices(ctx, validators, signer, || Ok(sender))?;
     if voices.is_empty() {
         return Err(unauthorized(format!(
-            "only a validator's node key, or the account that manages the account that key is on, votes: Validators lists the keys, and identity's OfKey the account a key is on. {}",
+            "only a validator's node key votes, or the person whose key it is, or who manages the account it is on: Validators lists the keys, and identity's OfKey the account a key is on. {}",
             ask(ctx)
         )));
     }
@@ -846,7 +846,7 @@ pub(crate) fn voices(
     };
     let mut voices = Vec::new();
     for validator in validators {
-        if manager_of(ctx, validator)? == Some(me) {
+        if voter_for(ctx, validator)? == Some(me) {
             voices.push(validator.clone());
         }
     }
@@ -1029,8 +1029,7 @@ pub(crate) fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
 
 fn promotable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
     let held = holding(ctx, key, Role::Resident)?;
-    seating::fits(ctx, &held.key)?;
-    ready::to_change_a_seat(ctx, &held.key, Some(Role::Validator))
+    seating::fits(ctx, &held.key)
 }
 
 fn demotable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {

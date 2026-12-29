@@ -708,7 +708,7 @@ fn nobody_is_asked_for_a_seat_that_waits_for_the_computers_word_alone() {
 }
 
 #[test]
-fn whoever_is_asked_reads_that_the_network_then_stops_with_one_computer_away() {
+fn whoever_is_asked_reads_when_a_network_of_so_few_validators_stops() {
     let out = |n: u8| crate::Part::Role {
         role: abi::role::HALO.into(),
         op: abi::encode(&halo_contract::Op::TakeOut { node: key(n) }),
@@ -721,7 +721,7 @@ fn whoever_is_asked_reads_that_the_network_then_stops_with_one_computer_away() {
         let chain = network();
         asks(&chain, &unseats);
         let why = request(&chain, ADA).why;
-        let stops = crate::notices::stops_with(left);
+        let stops = crate::notices::stops_with(crate::Few::of(left).unwrap());
         let said: Vec<&str> = why.lines().filter(|line| line.contains("stops")).collect();
         assert_eq!(said, [stops], "{why}");
     }
@@ -767,7 +767,7 @@ fn an_ask_that_reaches_nobody_or_could_not_be_voted_for_is_refused() {
     assert_eq!(unasked.code, code::WRONG_STATE);
     chain.profile(managed(12, ADA));
     chain.profile(managed(13, ADA));
-    chain.profile(profile(11, Kind::User));
+    chain.profile(agent(11, Standing::Suspended));
     sends(&chain, ADAS, &Op::Vote(opens())).unwrap();
     let nobody = sends(&chain, ADAS, &asks_for(&opens())).unwrap_err();
     assert!(nobody.message.starts_with("nobody is left to ask"));

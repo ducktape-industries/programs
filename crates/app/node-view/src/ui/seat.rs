@@ -1,19 +1,61 @@
-//! On the page of a resident, for a reader who votes: what its own node said of it, or why a vote for it
-//! is refused, and once the votes are in, that its computer is waited for.
-use valset_contract::{Motion, Seating};
+//! On the page of a resident, for a reader who votes: that it needs no vote while fewer computers could
+//! validate than are enough; else what its own node said of it, or why a vote for it is refused; and once
+//! the votes are in, that its computer is waited for.
+use valset_contract::{Candidates, Motion, Seating};
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 use vote_view::ui::WAITS_FOR_ITS_COMPUTER;
 
+use super::peer;
+use crate::queries::Node;
+use crate::voting::Act;
 use crate::{Nodes, words};
 
+fn line(says: String, theme: &Theme) -> Stateful<Div> {
+    design::announced(design::quiet(says, theme).id("nodes-seat"))
+}
+
 pub(super) fn says(seating: &Seating, theme: &Theme) -> Option<Stateful<Div>> {
-    let refused = seating.refused.as_deref().map(design::clause);
-    let refused = refused.map(|why| format!("{}.", design::capital(why)));
+    let refused = seating.refused.as_deref().map(words::refused);
     let says = refused.or_else(|| words::follows(seating))?;
-    let line = design::quiet(says, theme).id("nodes-seat");
-    Some(design::announced(line))
+    Some(line(says, theme))
+}
+
+pub(super) fn needs_no_vote(
+    view: &Nodes,
+    node: &Node,
+    stands: &Candidates,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let seating = view.voting.seating(node);
+    let refused = seating.and_then(|seating| seating.refused.as_deref());
+    let does = match refused {
+        Some(why) => line(words::refused(why), theme).into_any_element(),
+        None => {
+            let press = peer::press(Act::Promote, say!(promote_anyway), node, ladder, theme, cx)
+                .kind(Kind::Quiet)
+                .flush()
+                .enabled(view.voting.pressable());
+            div().flex().child(press).into_any_element()
+        }
+    };
+    let says = div()
+        .id("nodes-needs-no-vote")
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .child(design::quiet(words::KEEPS_A_FULL_COPY, theme))
+        .child(design::quiet(words::needs_no_vote(stands), theme));
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .pt(design::space::XS)
+        .child(design::announced(says))
+        .child(does)
 }
 
 pub(super) fn waits(

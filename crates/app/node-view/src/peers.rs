@@ -8,8 +8,14 @@ use view::prelude::*;
 
 use crate::{log_refused, words};
 
-type Paths = BTreeMap<Vec<u8>, String>;
+type Paths = BTreeMap<Vec<u8>, Path>;
 type Payload = BTreeMap<Vec<u8>, (u64, u64)>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Path {
+    says: String,
+    connects: Option<bool>,
+}
 
 #[derive(Default)]
 pub(crate) struct Peers {
@@ -49,7 +55,12 @@ impl Peers {
     }
 
     pub(crate) fn path(&self, key: &[u8]) -> Option<String> {
-        self.seen.ready()?.paths.get(key).cloned()
+        let path = self.seen.ready()?.paths.get(key)?;
+        Some(path.says.clone())
+    }
+
+    pub(crate) fn connects(&self, key: &[u8]) -> Option<bool> {
+        self.seen.ready()?.paths.get(key)?.connects
     }
 
     pub(crate) fn payload(&self, key: &[u8]) -> Option<(u64, u64)> {
@@ -92,7 +103,12 @@ async fn every_page(host: &Host, before: Seen, sums: bool) -> Result<Seen, Error
             *into += row.counts.bytes_received;
         }
         for row in page.peers.rows.iter().filter(|_| ask.peer_limit > 0) {
-            paths.insert(row.status.key.clone(), words::path_from_here(row));
+            let is_reached = row.paths.as_ref().map(|paths| !paths.is_empty());
+            let path = Path {
+                says: words::path_from_here(row),
+                connects: is_reached.map(|is_reached| is_reached || row.local),
+            };
+            paths.insert(row.status.key.clone(), path);
         }
         ask.halo_after = page.halo.next.filter(|_| ask.halo_limit > 0);
         ask.peer_after = page.peers.next.filter(|_| ask.peer_limit > 0);

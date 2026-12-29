@@ -21,6 +21,7 @@
     "starting_vote_changes_nothing_yet": "Starting a vote changes nothing yet. Each validator's person gets a request in Approvals, and it happens by itself once enough of them approve.",
     "this_waits_for_your_approval": "This waits for your approval.",
     "vote_passed_this_computer_becomes": "The vote passed. This computer becomes a validator once it is on and has caught up. Until then the network runs as it does now.",
-    "with_validators_network_stops": "With {validators} validators the network stops whenever one of them is off or can't be reached. From {goes_on} it goes on with one away."
+    "with_validators_network_goes_on": "With {validators} validators the network goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and voted out: then the {left} left all have to be on. With {enough} it goes on with one off, even after two are lost for good and voted out.",
+    "with_validators_network_stops": "With {validators} validators the network stops whenever one of them is off or can't be reached. With {enough} it goes on with one off, even after two are lost for good and voted out."
   }
 }

@@ -1081,21 +1081,20 @@ fn a_suspended_agent_adds_no_voice_and_any_other_refusal_fails_the_vote() {
 }
 
 #[test]
-fn a_stranger_is_refused_and_a_node_key_on_a_user_votes_only_as_itself() {
+fn a_stranger_is_refused_and_whoever_holds_a_node_key_votes_for_it_from_any_device() {
     let store = found(&[1, 2, 3, 4], 8).unwrap();
     store.identity(roster(&[(2, ADA)], vec![]));
     let open = Motion::Door { open: true };
     let bob = device(&store, 21, BOB, open.clone()).unwrap_err();
     assert_eq!(bob.code, code::UNAUTHORIZED);
-    let ada = device(&store, 20, ADA, open.clone()).unwrap_err();
-    assert_eq!(ada.code, code::UNAUTHORIZED);
+    assert_eq!(device(&store, 20, ADA, open.clone()).unwrap(), counted(1));
     assert_eq!(device(&store, 2, ADA, open).unwrap(), counted(1));
     assert_eq!(voices(&store, 2), [key(2)]);
-    assert!(voices(&store, 20).is_empty());
+    assert_eq!(voices(&store, 20), [key(2)]);
 }
 
 #[test]
-fn the_voters_are_who_manages_a_validators_active_agent_and_who_holds_its_key() {
+fn whoever_manages_a_validators_active_agent_or_holds_its_key_is_asked_for_its_vote_and_casts_it() {
     let store = found(&[1, 2, 3, 4], 8).unwrap();
     let agents = vec![agent(11, Standing::Active), agent(12, Standing::Suspended)];
     store.identity(roster(&[(1, 11), (2, 12), (3, BOB)], agents));
@@ -1104,6 +1103,8 @@ fn the_voters_are_who_manages_a_validators_active_agent_and_who_holds_its_key() 
     bound.roles = MockHost::roles_with(abi::role::VALIDATORS, "third-party-valset");
     let voters = crate::voters::voters(&store.query(bound)).unwrap();
     assert_eq!(voters, [ADA, BOB]);
+    assert_eq!(voices(&store, 20), [key(1)]);
+    assert_eq!(voices(&store, 21), [key(3)]);
 }
 
 #[test]

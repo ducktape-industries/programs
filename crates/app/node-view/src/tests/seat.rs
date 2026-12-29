@@ -1,9 +1,10 @@
-//! A resident before a vote seats it: what its own node said, why a vote for it is refused, that the
-//! network then stops with one computer away, and the wait for its word once the votes are in.
+//! A resident before a vote seats it: that it needs none while fewer computers than are enough could
+//! validate, what its own node said, why a vote for it is refused, that the
+//! network then stops as computers go away, and the wait for its word once the votes are in.
 use super::voting::{Network, joined, promotes, sheet_of, submitted, voted};
 use super::*;
 use abi::open::Open;
-use valset::{Motion, Op, Seating, Waiting};
+use valset::{Candidates, Few, Motion, Op, Seating, Waiting};
 use view::testing;
 use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, stops_with};
 
@@ -18,7 +19,7 @@ fn page_of_the_resident(network: Network) -> TestAppContext {
 
 fn network_row(cx: &TestAppContext) -> String {
     let named = design::short_hex(&abi::hex(&RESIDENT));
-    let mut rows = (0..4).map(|row| format!("nodes-row-{row}"));
+    let mut rows = (0..7).map(|row| format!("nodes-row-{row}"));
     let its = rows.find(|row| cx.find(row).is_some() && texts_of(cx, row).contains(&named));
     its.expect("the resident's row")
 }
@@ -29,6 +30,26 @@ fn alone(seating: Seating) -> Network {
         needed: 1,
         seating: Some(seating),
         ..Network::default()
+    }
+}
+
+fn two() -> Few {
+    Few::of(2).unwrap()
+}
+
+fn few() -> Candidates {
+    Candidates {
+        enough: 6,
+        validators: 1,
+        caught_up: 2,
+        refused: None,
+    }
+}
+
+fn where_few_could(seating: Seating) -> Network {
+    Network {
+        candidates: Some(few()),
+        ..alone(seating)
     }
 }
 
@@ -55,7 +76,7 @@ fn is_offered(cx: &TestAppContext) -> bool {
 fn whoever_seats_a_second_validator_hears_first_that_the_network_stops_with_one_away() {
     let mut cx = page_of_the_resident(alone(follows(4100, None)));
     click(&mut cx, "nodes-promote");
-    let stops = stops_with(2);
+    let stops = stops_with(two());
     let asks = texts_of(&cx, "nodes-confirm");
     assert!(asks.contains(&stops), "{asks:?}");
     assert!(submitted(&cx).is_empty());
@@ -77,7 +98,7 @@ fn a_vote_that_leaves_two_validators_says_so_first_though_others_have_still_to_v
         click(&mut cx, "nodes-row-1");
         click(&mut cx, press);
         let asks = texts_of(&cx, "nodes-confirm");
-        assert!(asks.contains(&stops_with(2)), "{press}: {asks:?}");
+        assert!(asks.contains(&stops_with(two())), "{press}: {asks:?}");
         let enacts = say!(your_vote_reaches_quorum_this).to_owned();
         assert!(!asks.contains(&enacts), "{asks:?}");
         assert!(asks.contains(&say!(vote).to_owned()));
@@ -158,6 +179,8 @@ fn a_computer_with_its_votes_is_waited_for_and_whoever_voted_takes_it_back() {
 fn a_vote_others_still_have_to_join_is_offered_and_joined() {
     let mut cx = page_of_the_resident(Network {
         waiting: votes_of(&[OTHER]),
+        validators: vec![THIS, OTHER, UNLISTED, [41, 1], [42, 1]],
+        needed: 4,
         ..Network::default()
     });
     click(&mut cx, "nodes-promote");
@@ -184,5 +207,84 @@ fn the_wait_and_the_question_fit_a_phone_360_390_and_430_wide() {
     click(&mut cx, "nodes-promote");
     testing::sweep(&mut cx, |cx| {
         assert!(cx.find("nodes-confirm-yes").is_some(), "{:?}", cx.texts());
+    });
+}
+
+#[test]
+fn a_computer_that_follows_is_said_to_need_no_vote_and_is_seated_only_by_whoever_presses_on() {
+    let mut cx = page_of_the_resident(where_few_could(follows(4100, None)));
+    let says = texts_of(&cx, "nodes-needs-no-vote");
+    assert_eq!(
+        says,
+        [
+            words::KEEPS_A_FULL_COPY.said(),
+            &words::needs_no_vote(&few())
+        ]
+    );
+    assert_eq!(texts_of(&cx, "nodes-promote"), [say!(promote_anyway)]);
+    assert!(cx.find("nodes-seat").is_none(), "no vote is next");
+    assert!(!cx.has_text(words::NOBODY_ASKED_ONCE_SEATED.said()));
+    click(&mut cx, "nodes-promote");
+    let stops = stops_with(two());
+    let asks = texts_of(&cx, "nodes-confirm");
+    assert!(asks.contains(&stops), "{asks:?}");
+    assert!(submitted(&cx).is_empty());
+    click(&mut cx, "nodes-confirm-yes");
+    assert_eq!(submitted(&cx), [voted(promotes())]);
+}
+
+#[test]
+fn a_computer_that_needs_no_vote_and_could_have_none_says_why_and_offers_no_press() {
+    let refused = Seating {
+        refused: Some("no memory limit has been voted for this network".into()),
+        ..follows(4100, None)
+    };
+    let cx = page_of_the_resident(where_few_could(refused));
+    assert!(cx.find("nodes-needs-no-vote").is_some());
+    let why = "No memory limit has been voted for this network.";
+    assert_eq!(texts_of(&cx, "nodes-seat"), [why]);
+    assert!(cx.find("nodes-promote").is_none());
+}
+
+#[test]
+fn a_computer_somebody_voted_for_is_offered_as_any_other_though_few_could_validate() {
+    let mut cx = page_of_the_resident(Network {
+        waiting: votes_of(&[OTHER]),
+        candidates: Some(Candidates {
+            validators: 3,
+            caught_up: 1,
+            ..few()
+        }),
+        ..Network::default()
+    });
+    assert!(cx.find("nodes-needs-no-vote").is_none());
+    assert_eq!(texts_of(&cx, "nodes-promote"), ["Promote"]);
+    click(&mut cx, "nodes-promote");
+    click(&mut cx, "nodes-confirm-yes");
+    assert_eq!(submitted(&cx), [joined(promotes())]);
+}
+
+#[test]
+fn a_computer_is_offered_a_vote_once_enough_could_validate() {
+    let cx = page_of_the_resident(Network {
+        candidates: Some(Candidates {
+            caught_up: 5,
+            ..few()
+        }),
+        ..alone(follows(4100, None))
+    });
+    assert!(cx.find("nodes-needs-no-vote").is_none());
+    assert_eq!(texts_of(&cx, "nodes-promote"), ["Promote"]);
+}
+
+#[test]
+fn what_a_follower_is_told_fits_a_phone_360_390_and_430_wide() {
+    let mut cx = page_of_the_resident(where_few_could(follows(4100, None)));
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    testing::sweep(&mut cx, |cx| {
+        assert!(cx.find("nodes-needs-no-vote").is_some(), "{:?}", cx.texts());
+        assert!(is_offered(cx));
     });
 }

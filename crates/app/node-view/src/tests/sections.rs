@@ -23,7 +23,7 @@ fn received(key: traffic::HaloKey, bytes_received: u64) -> traffic::HaloRow {
     }
 }
 
-fn reached(key: &[u8], signed: u64, paths: Vec<traffic::PeerPath>) -> traffic::Peer {
+pub(super) fn reached(key: &[u8], signed: u64, paths: Vec<traffic::PeerPath>) -> traffic::Peer {
     traffic::Peer {
         status: PeerStatus {
             key: key.to_vec(),

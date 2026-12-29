@@ -22,6 +22,7 @@ mod seat;
 mod sections;
 mod storages;
 mod taking;
+mod together;
 mod voting;
 
 const THIS: [u8; 2] = [0xab, 0xcd];

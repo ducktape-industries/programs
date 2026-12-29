@@ -125,13 +125,17 @@ pub(super) fn unread(id: &'static str, words: String, theme: &Theme) -> Stateful
 pub(super) enum Elsewhere {
     Software,
     NetworkSettings,
+    /// Network settings, from beside what they hold back.
+    WhatHoldsItBack,
 }
 
 impl Elsewhere {
     fn place(self) -> (&'static str, &'static [&'static str]) {
         match self {
             Elsewhere::Software => (updates_contract::PROGRAM, &[]),
-            Elsewhere::NetworkSettings => (valset_contract::PROGRAM, &["settings"]),
+            Elsewhere::NetworkSettings | Elsewhere::WhatHoldsItBack => {
+                (valset_contract::PROGRAM, &["settings"])
+            }
         }
     }
 }
@@ -156,6 +160,7 @@ pub(super) fn opens(
     let (id, label) = match place {
         Elsewhere::Software => ("nodes-to-software", say!(open_software)),
         Elsewhere::NetworkSettings => ("nodes-to-network-settings", say!(open_network_settings)),
+        Elsewhere::WhatHoldsItBack => ("nodes-to-what-holds-it-back", say!(open_network_settings)),
     };
     let link = link(view, place)?;
     Some(design::open_button(id, label, link, ladder, theme))

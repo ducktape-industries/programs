@@ -149,12 +149,11 @@ fn by_each(on: On, vote: &Vote, cx: &Context<Operations>) -> Option<Div> {
     )
 }
 
-/// That the network then stops with one computer away, where the vote as a whole leaves so few validators.
 fn stops(on: On, vote: &Vote) -> Option<Div> {
     let validators = on.network.validators.iter();
     let validators: Vec<Vec<u8>> = validators.map(|each| each.key.clone()).collect();
-    let left = valset_contract::stops_after(&validators, &vote.open.read()?)?;
-    Some(quiet(stops_with(left), on))
+    let few = valset_contract::stops_after(&validators, &vote.open.read()?)?;
+    Some(quiet(stops_with(few), on))
 }
 
 fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> Div {

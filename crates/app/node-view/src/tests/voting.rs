@@ -3,7 +3,7 @@
 use super::*;
 use crate::voting::said;
 use abi::open::Open;
-use valset::{Motion, Op, Seating, Voted, Waiting};
+use valset::{Candidates, Motion, Op, Seating, Voted, Waiting};
 use view::Ended;
 use view::methods::{HostSession, NamedChanges, ProgramDescribe, Session, Submit, Submitted};
 
@@ -35,6 +35,11 @@ pub(super) struct Network {
     pub(super) waiting: Vec<Open<Waiting>>,
     /// None where valset is from before it told.
     pub(super) seating: Option<Seating>,
+    pub(super) candidates: Option<Candidates>,
+}
+
+fn from_before_it_told() -> Error {
+    Error::new(abi::reason::INVALID_INPUT, "no such query")
 }
 
 impl Default for Network {
@@ -48,6 +53,7 @@ impl Default for Network {
                 caught_up: Some(4100),
                 awaited: None,
             }),
+            candidates: None,
         }
     }
 }
@@ -62,6 +68,7 @@ pub(super) fn sheet_of(
         needed,
         waiting,
         seating,
+        candidates,
     } = network;
     let listed = [(OTHER, "10.0.0.2:4000"), (THIS, "10.0.0.1:4000")];
     let listed = listed.map(|(key, address)| {
@@ -78,10 +85,13 @@ pub(super) fn sheet_of(
         Ok(match query {
             valset::Query::Validators => valset::Reply::Validators(validators.clone()),
             valset::Query::Seating { key } => {
-                let from_before = || Error::new(abi::reason::INVALID_INPUT, "no such query");
-                let seating = seating.as_ref().ok_or_else(from_before)?;
+                let seating = seating.as_ref().ok_or_else(from_before_it_told)?;
                 let is_resident = key == RESIDENT;
                 valset::Reply::Seating(is_resident.then(|| Open::of(seating)))
+            }
+            valset::Query::Candidates => {
+                let stands = candidates.as_ref().ok_or_else(from_before_it_told)?;
+                valset::Reply::Candidates(Open::of(stands))
             }
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(members.clone())),
             valset::Query::Voices { key } => valset::Reply::Voices(match key == THIS {
@@ -269,6 +279,10 @@ fn a_reader_who_votes_gets_what_each_member_may_become() {
     click(&mut cx, "nodes-row-3");
     assert!(cx.find("nodes-promote").is_some() && cx.find("nodes-demote").is_none());
     click(&mut cx, "nodes-promote");
+    let asks = texts_of(&cx, "nodes-confirm");
+    let stops = vote_view::ui::stops_with(valset::Few::of(4).unwrap());
+    assert!(asks.contains(&stops), "{asks:?}");
+    click(&mut cx, "nodes-confirm-yes");
     assert_eq!(submitted(&cx), [voted(promotes())]);
     assert!(cx.has_text("Vote counted: 1 of 2"));
 }
@@ -289,6 +303,7 @@ fn the_only_validator_is_offered_neither_way_out_and_is_told_why() {
                 page: page(Vec::new()),
             },
             valset::Query::Seating { .. } => valset::Reply::Seating(None),
+            valset::Query::Candidates => return Err(from_before_it_told()),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -327,6 +342,7 @@ fn a_vote_on_its_way_says_so_until_it_is_answered() {
     click(&mut cx, "nodes-row-3");
     cx.host().never::<Submit<Valset>>();
     click(&mut cx, "nodes-promote");
+    click(&mut cx, "nodes-confirm-yes");
     assert!(cx.has_text(say!(sending_your_vote)));
     cx.host()
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
@@ -424,6 +440,7 @@ fn respond_voter(cx: &mut TestAppContext, votes: Result<valset::Reply, Error>) {
             valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
             valset::Query::Waiting { .. } => return votes.clone(),
             valset::Query::Seating { .. } => valset::Reply::Seating(None),
+            valset::Query::Candidates => return Err(from_before_it_told()),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -467,6 +484,7 @@ fn a_vote_for_a_motion_others_passed_meanwhile_says_it_passed_and_names_the_bloc
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
+    click(&mut cx, "nodes-confirm-yes");
     assert_eq!(submitted(&cx), [joined(promotes())]);
     assert!(cx.has_text("Enacted"), "{:?}", cx.texts());
 }
@@ -485,6 +503,7 @@ fn a_vote_in_doubt_waits_for_the_last_block_that_could_carry_it() {
     });
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
+    click(&mut cx, "nodes-confirm-yes");
     assert_eq!(submitted(&cx).len(), 1);
     let unknown = design::ended(&Ended::Unknown).expect("words for a vote no one can tell of");
     let lost = design::ended(&Ended::Lost).expect("words for a vote no block carried");

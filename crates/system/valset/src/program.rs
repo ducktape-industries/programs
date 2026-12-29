@@ -221,6 +221,7 @@ impl Program for Valset {
                 let seating = crate::seating::seating(ctx, &key)?;
                 Reply::Seating(seating.map(|seating| Open::of(&seating)))
             }
+            Query::Candidates => Reply::Candidates(Open::of(&crate::seating::candidates(ctx)?)),
             Query::Words { change } => {
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }

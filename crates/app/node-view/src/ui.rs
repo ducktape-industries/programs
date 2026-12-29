@@ -23,6 +23,7 @@ mod pulse;
 mod seat;
 mod storages;
 mod taking;
+mod together;
 
 pub(crate) use list::WIDTH as LIST;
 

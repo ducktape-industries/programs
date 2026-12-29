@@ -15,16 +15,17 @@ use scheduler_contract::run_apart;
 use store::{Item, Map};
 
 use crate::asked::is_asked;
+use crate::candidates::LOSES_TWO_AND_SPARES_ONE;
 use crate::passed::RESULT;
 use crate::rules::{
     MEMBERS, VOTES, block_time, member_cap, motion_of, preparation_memory, validators,
 };
 use crate::schedule::Schedule;
 use crate::stands::can_pass;
-use crate::voters::{account_of, manager_of};
+use crate::voters::{account_of, voter_for};
 use crate::{
-    GOES_ON_WITH_ONE_AWAY, Motion, OBJECT, Op, Part, QueryPolicy, Setting, programs_op, seating,
-    stops_after, taken_out,
+    Few, Motion, OBJECT, Op, Part, QueryPolicy, Setting, programs_op, seating, stops_after,
+    taken_out,
 };
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
@@ -44,23 +45,23 @@ struct Waits {
     proposed_by: Actor,
 }
 
-/// Each validator whose node key sits on an account someone manages, and who that is.
-pub(crate) struct Managed(Vec<(Vec<u8>, AccountNumber)>);
+/// Each validator that somebody's account votes for, and whose.
+pub(crate) struct VotersOf(Vec<(Vec<u8>, AccountNumber)>);
 
-pub(crate) fn managed(ctx: &QueryCtx) -> Result<Managed, Error> {
-    let managed = validators(ctx)?
+pub(crate) fn voters_of(ctx: &QueryCtx) -> Result<VotersOf, Error> {
+    let voted_for = validators(ctx)?
         .into_iter()
-        .filter_map(|key| match manager_of(ctx, &key) {
-            Ok(manager) => Some(Ok((key, manager?))),
+        .filter_map(|key| match voter_for(ctx, &key) {
+            Ok(voter) => Some(Ok((key, voter?))),
             Err(refusal) => Some(Err(refusal)),
         });
-    Ok(Managed(managed.collect::<Result<_, Error>>()?))
+    Ok(VotersOf(voted_for.collect::<Result<_, Error>>()?))
 }
 
-impl Managed {
+impl VotersOf {
     pub(crate) fn still_to_vote(&self, voters: &[Vec<u8>]) -> Vec<AccountNumber> {
         let left = self.0.iter().filter(|(key, _)| !voters.contains(key));
-        let mut to: Vec<AccountNumber> = left.map(|(_, manager)| *manager).collect();
+        let mut to: Vec<AccountNumber> = left.map(|(_, voter)| *voter).collect();
         to.sort_unstable();
         to.dedup();
         to
@@ -69,14 +70,13 @@ impl Managed {
     /// How many of these accounts' validators have no vote in.
     pub(crate) fn held_back_by(&self, accounts: &[AccountNumber], voters: &[Vec<u8>]) -> usize {
         let left = self.0.iter().filter(|(key, _)| !voters.contains(key));
-        left.filter(|(_, manager)| accounts.contains(manager))
-            .count()
+        left.filter(|(_, voter)| accounts.contains(voter)).count()
     }
 
-    fn manager_of(&self, voter: &[u8]) -> Option<AccountNumber> {
-        let mut managed = self.0.iter();
-        let (_, manager) = managed.find(|(key, _)| key == voter)?;
-        Some(*manager)
+    fn voter_for(&self, validator: &[u8]) -> Option<AccountNumber> {
+        let mut voted_for = self.0.iter();
+        let (_, voter) = voted_for.find(|(key, _)| key == validator)?;
+        Some(*voter)
     }
 }
 
@@ -108,13 +108,13 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
     if votes.is_empty() {
         return Ok(Vec::new());
     }
-    let managed = managed(ctx)?;
+    let voters_of = voters_of(ctx)?;
     let schedule = Schedule::read(ctx)?;
     let mut waiting = Vec::new();
     for (motion, voters) in votes {
         let read = motion_of(&motion)?;
         let can_pass = can_pass(ctx, &schedule, &read);
-        let to = managed.still_to_vote(&voters);
+        let to = voters_of.still_to_vote(&voters);
         let hears_by_a_request = is_asked(ctx, &motion);
         let needs_votes = can_pass.is_ok() && !seating::waits_for_a_word(ctx, &read)?;
         let calls_for_someone = needs_votes && !to.is_empty() && !hears_by_a_request;
@@ -123,8 +123,8 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
         };
         waiting.push(Waits {
             now: Told { motion, to },
-            proposed_by: match managed.manager_of(first) {
-                Some(manager) => Actor::Account(manager),
+            proposed_by: match voters_of.voter_for(first) {
+                Some(voter) => Actor::Account(voter),
                 None => Actor::Key(first.clone()),
             },
         });
@@ -221,15 +221,24 @@ pub(crate) struct Proposed {
     pub(crate) instead: Option<String>,
 }
 
-/// That the network then stops with one validator away, for whoever is asked for a vote that leaves so few.
 pub(crate) fn stops(ctx: &QueryCtx, motion: &Motion) -> Result<Option<String>, Error> {
     Ok(stops_after(&validators(ctx)?, motion).map(stops_with))
 }
 
-pub(crate) fn stops_with(validators: usize) -> String {
-    format!(
-        "With {validators} validators the network stops whenever one of them is off or can't be reached. From {GOES_ON_WITH_ONE_AWAY} it goes on with one away."
-    )
+pub(crate) fn stops_with(few: Few) -> String {
+    let Few { validators, spare } = few;
+    let left = few.left();
+    let are = if spare == 1 { "is" } else { "are" };
+    let stops = match spare {
+        0 => "stops whenever one of them is off or can't be reached.".to_owned(),
+        spare => format!(
+            "goes on with one of them off, until {spare} {are} lost for good and voted out: then the {left} left all have to be on."
+        ),
+    };
+    let enough = format!(
+        "With {LOSES_TWO_AND_SPARES_ONE} it goes on with one off, even after two are lost for good and voted out."
+    );
+    format!("With {validators} validators the network {stops} {enough}")
 }
 
 pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
@@ -390,8 +399,8 @@ pub(crate) fn seconds(millis: u64) -> String {
 }
 
 fn voter(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
-    match manager_of(ctx, key)? {
-        Some(manager) => ctx.called(manager),
+    match voter_for(ctx, key)? {
+        Some(person) => ctx.called(person),
         None => computer(ctx, key),
     }
 }

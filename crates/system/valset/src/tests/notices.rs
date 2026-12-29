@@ -8,7 +8,7 @@ use notifications_contract::{
 use super::*;
 use crate::notices::{carried_out, stops_with};
 use crate::protocol::{Activation, Upgrade, after_opening};
-use crate::{Limits, Part, Setting};
+use crate::{Few, Limits, Part, Setting};
 
 const CID: AccountNumber = 15;
 pub(super) const FEED: &str = "feed";
@@ -160,6 +160,16 @@ fn a_waiting_vote_is_told_to_who_manages_the_validators_still_to_vote_until_it_p
 }
 
 #[test]
+fn a_waiting_vote_is_told_to_a_person_a_validators_key_is_a_device_of() {
+    let store = managed_by_people(found(&[1, 2, 3, 4], 8).unwrap());
+    store.identity(roster(&[(1, 11), (2, BOB)], vec![managed(11, ADA)]));
+    let first = sends(&store, 20, Some(ADA), Op::Vote(opens()));
+    assert_eq!(told(&first[0]), [BOB]);
+    let his = sends(&store, 21, Some(BOB), Op::Vote(opens()));
+    assert!(told(&his[0]).is_empty(), "his other device cast it");
+}
+
+#[test]
 fn a_motion_people_were_asked_to_vote_for_is_not_told_beside_its_request() {
     let store = network();
     let asking = |origin: Origin, sender: Option<AccountNumber>| {
@@ -298,11 +308,33 @@ fn a_vote_on_a_validator_names_its_computer() {
         said.title,
         "account 10 proposes taking node-4 out of the validators"
     );
-    let stops = stops_with(3);
+    let stops = stops_with(Few::of(3).unwrap());
     assert_eq!(
         said.body,
         format!("It stays in the network as an ordinary computer. {stops} Your vote is needed.")
     );
+}
+
+#[test]
+fn whoever_votes_hears_what_one_computer_off_does_to_so_few_validators() {
+    let six = "With 6 it goes on with one off, even after two are lost for good and voted out.";
+    for (validators, says) in [
+        (
+            3,
+            "With 3 validators the network stops whenever one of them is off or can't be reached.",
+        ),
+        (
+            4,
+            "With 4 validators the network goes on with one of them off, until 1 is lost for good and voted out: then the 3 left all have to be on.",
+        ),
+        (
+            5,
+            "With 5 validators the network goes on with one of them off, until 2 are lost for good and voted out: then the 3 left all have to be on.",
+        ),
+    ] {
+        let few = Few::of(validators).unwrap();
+        assert_eq!(stops_with(few), format!("{says} {six}"));
+    }
 }
 
 #[test]
@@ -324,7 +356,7 @@ fn a_vote_that_takes_a_computer_out_whole_says_so_alone_and_among_others() {
         carried_out(&[among_others]),
         format!("take the computer {first_digits} out of the network")
     );
-    let stops = stops_with(3);
+    let stops = stops_with(Few::of(3).unwrap());
     assert_eq!(said.body, format!("{stops} Your vote is needed."));
 }
 

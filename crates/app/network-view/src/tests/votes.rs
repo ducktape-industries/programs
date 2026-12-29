@@ -267,7 +267,7 @@ fn a_vote_about_a_computer_names_it_and_whose_it_is() {
 }
 
 #[test]
-fn a_vote_says_once_that_the_network_then_stops_with_one_computer_away() {
+fn a_vote_says_once_when_a_network_of_so_few_validators_stops() {
     let out = |n: usize| {
         let op = halo_contract::Op::TakeOut { node: node_key(n) };
         part(abi::role::HALO, abi::encode(&op))
@@ -275,7 +275,8 @@ fn a_vote_says_once_that_the_network_then_stops_with_one_computer_away() {
     let promotes = Motion::Promote { key: node_key(4) };
     let removes = Motion::Remove { key: node_key(1) };
     for (motion, validators, left) in [
-        (promotes, 2, 3),
+        (promotes.clone(), 2, 3),
+        (promotes, 4, 5),
         (removes, 3, 2),
         (out(1).motion(), 3, 2),
         (Motion::Together(vec![out(1), out(2)]), 5, 3),
@@ -286,9 +287,10 @@ fn a_vote_says_once_that_the_network_then_stops_with_one_computer_away() {
             needed: validators as u64,
             ..asked_by_kevin(&motion, "")
         });
-        let warns = |text: &String| text.contains("the network stops");
+        let warns = |text: &String| text.starts_with("With ");
         let said: Vec<String> = cx.texts().into_iter().filter(warns).collect();
-        assert_eq!(said, [stops_with(left)], "{motion:?}");
+        let few = valset::Few::of(left).unwrap();
+        assert_eq!(said, [stops_with(few)], "{motion:?}");
     }
 }
 

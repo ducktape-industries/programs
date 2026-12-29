@@ -1,4 +1,5 @@
 //! The validators program's interface: its members and queries, its ops and votes.
+pub mod candidates;
 mod passed;
 pub mod protocol;
 pub mod tools;
@@ -11,6 +12,7 @@ pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo}
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
 pub use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use candidates::{Candidates, Few};
 pub use passed::{Done, Passed, programs_changed, programs_op, taken_out};
 use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
 pub use store::{PageRequest, PageResponse};
@@ -377,7 +379,7 @@ pub enum Query {
     #[tool_query(description = "Kept for readers older than Waiting: read that. The waiting motions of the first six kinds (promote, demote, remove, door, role, queries), with who voted for each and how many votes pass one.", example = crate::tools::motions)]
     Motions { page: PageRequest },
     #[ask(Reply::Voices(Vec<Vec<u8>>))]
-    #[tool_query(description = "Which validators somebody votes for, by the key they sign with: key itself where it is one, else the validators on active accounts that key's account manages. Empty for a key that has no vote.", example = crate::tools::voices)]
+    #[tool_query(description = "Which validators somebody votes for, by the key they sign with: key itself where it is one, else the validators whose node keys sit on key's own account, where that is a person's, or on active accounts it manages. Empty for a key that has no vote.", example = crate::tools::voices)]
     Voices { key: Vec<u8> },
     #[ask(Reply::QueryPolicy(QueryPolicy))]
     #[tool_query(description = "Who may read this network. signed: anyone whose key signs the question. open: unsigned questions too. closed: its own accounts and computers alone, and nobody new gets in without an invite, here or at identity. Under signed and open anyone who reaches the network can make an account too. To change it, read the guide's ## Opening the network to the public, then Ask for the motion queries.", example = crate::tools::query_policy)]
@@ -466,6 +468,9 @@ pub enum Query {
     #[ask(Reply::Seating(Option<Open<Seating>>))]
     #[tool_query(description = "Whether a resident can become a validator, for whoever is about to vote for its Promote: refused, why the vote is refused now, or null where it can pass; caught_up, the last block at which its node said that it follows the network, null where it never did; and awaited, the block from which its word is waited for while a vote for it is open. Once the votes are in, the computer takes its seat as caught_up reaches awaited. Null for a key that is a validator or no member.", example = crate::tools::seating)]
     Seating { key: Vec<u8> },
+    #[ask(Reply::Candidates(Open<Candidates>))]
+    #[tool_query(description = "Whether more of the network's computers should validate, for whoever adds a computer, is asked about validators, or wants the network to outlive the loss of one. A computer that joins follows the network and keeps a full copy of it, and that needs no vote. enough is how many validators the network is better run by; validators, how many it has; caught_up, how many residents a vote could seat, by what their own nodes said. While validators and caught_up together are under enough, propose no Promote by yourself: with two or three validators a network stops whenever one is off. A node says once that it has caught up, so caught_up counts computers that have been off for months: have all of them on before the first vote. refused says why nobody can be voted in here yet, such as a memory limit nobody voted, or null.", example = crate::tools::candidates)]
+    Candidates,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -522,6 +527,7 @@ pub enum Reply {
     AllPassed(PageResponse<Passed>),
     RulesAsked(Option<Open<Asked>>),
     Seating(Option<Open<Seating>>),
+    Candidates(Open<Candidates>),
 }
 
 /// How a resident stands before a vote that would seat it.
@@ -538,21 +544,13 @@ pub struct Seating {
 /// How many validators a network has from which it goes on with one of them away.
 pub const GOES_ON_WITH_ONE_AWAY: usize = 4;
 
-/// Whether a network of so many validators stops whenever one of them is away: all of them then have to
-/// sign. One alone waits for nobody.
-pub fn stops_with_one_away(validators: usize) -> bool {
-    (2..GOES_ON_WITH_ONE_AWAY).contains(&validators)
-}
-
-/// How many validators a motion leaves, where the network then stops with one of them away: whoever is
-/// asked to vote for it is told first. None where it moves no seat or leaves another number.
-pub fn stops_after(validators: &[Vec<u8>], motion: &Motion) -> Option<usize> {
+pub fn stops_after(validators: &[Vec<u8>], motion: &Motion) -> Option<Few> {
     let comes = matches!(motion, Motion::Promote { key } if !validators.contains(key));
     let goes = unseats(motion);
     let goes = validators.iter().filter(|key| goes.contains(key)).count();
     let left = validators.len() + usize::from(comes) - goes;
     let moves_a_seat = left != validators.len();
-    (moves_a_seat && stops_with_one_away(left)).then_some(left)
+    Few::of(left).filter(|_| moves_a_seat)
 }
 
 /// The computers a motion leaves without a validator's seat, if they had one.

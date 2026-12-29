@@ -483,6 +483,33 @@
       }
     ],
     [
+      "Candidates",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "enough",
+                "u64"
+              ],
+              [
+                "validators",
+                "u64"
+              ],
+              [
+                "caught_up",
+                "u64"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Core",
       {
         "struct": {
@@ -2483,6 +2510,19 @@
       }
     ],
     [
+      "Open<Candidates>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<CoreUpdate>",
       {
         "sequence": {
@@ -3816,6 +3856,11 @@
               33,
               "Seating",
               "Query__Seating"
+            ],
+            [
+              34,
+              "Candidates",
+              "Query__Candidates"
             ]
           ]
         }
@@ -3917,6 +3962,14 @@
     ],
     [
       "Query__BlockTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Candidates",
       {
         "struct": {
           "fields": "empty"
@@ -4443,6 +4496,11 @@
               32,
               "Seating",
               "Reply__Seating"
+            ],
+            [
+              33,
+              "Candidates",
+              "Reply__Candidates"
             ]
           ]
         }
@@ -4486,6 +4544,18 @@
                 "next",
                 "Option<NextBlockTime>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Candidates",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Candidates>"
             ]
           }
         }

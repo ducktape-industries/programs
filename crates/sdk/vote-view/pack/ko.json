@@ -75,8 +75,12 @@
     "{votes} of {needed} agreed",
     "{needed}명 중 {votes}명 동의"
   ],
+  "with_validators_network_goes_on": [
+    "With {validators} validators the network goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and voted out: then the {left} left all have to be on. With {enough} it goes on with one off, even after two are lost for good and voted out.",
+    "검증인이 {validators}개면 하나가 꺼져도 네트워크가 계속됩니다. 그러나 {spare}개를 영영 잃고 투표로 빼고 나면 남은 {left}개가 모두 켜져 있어야 합니다. {enough}개면 두 개를 영영 잃고 투표로 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
+  ],
   "with_validators_network_stops": [
-    "With {validators} validators the network stops whenever one of them is off or can't be reached. From {goes_on} it goes on with one away.",
-    "검증인이 {validators}개면 하나만 꺼지거나 연결되지 않아도 네트워크가 멈춥니다. {goes_on}개부터는 하나가 없어도 계속됩니다."
+    "With {validators} validators the network stops whenever one of them is off or can't be reached. With {enough} it goes on with one off, even after two are lost for good and voted out.",
+    "검증인이 {validators}개면 하나만 꺼지거나 연결되지 않아도 네트워크가 멈춥니다. {enough}개면 두 개를 영영 잃고 투표로 뺀 뒤에도 하나가 꺼진 채로 계속됩니다."
   ]
 }

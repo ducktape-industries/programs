@@ -3,10 +3,11 @@
 //! two validators can come to different results. The row that asks for the word is one the computer's
 //! node reads as it is stored (`abi::protocol::Awaited`).
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
+use valset_contract::candidates::{Candidates, LOSES_TWO_AND_SPARES_ONE};
 use valset_contract::protocol::{AWAITED, Awaited};
 
 use crate::rules::{self, MEMBERS, RUNS, VOTES, quorum, validators};
-use crate::{Motion, Role, Seating, turns};
+use crate::{Motion, Role, Seating, ready, turns};
 
 /// The computer a motion seats.
 pub(crate) fn seats(motion: &Motion) -> Option<&Vec<u8>> {
@@ -105,14 +106,19 @@ pub(crate) fn answered(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Motion>, 
 
 /// Whether a computer can sit beside the validators there are.
 pub(crate) fn fits(ctx: &QueryCtx, key: &Vec<u8>) -> Result<(), Error> {
-    if !turns::told_here(ctx)? {
-        return Err(wrong_state(
-            "no computer can say here that it follows this network, and a new validator has to: begin the network's newest rules first",
-        ));
-    }
+    seats_anyone(ctx)?;
     if caught_up(ctx, key)?.is_none() {
         return Err(wrong_state(
             "this computer hasn't said yet that it follows this network: turn it on with the newest Ducktape first",
+        ));
+    }
+    ready::to_change_a_seat(ctx, key, Some(Role::Validator))
+}
+
+fn seats_anyone(ctx: &QueryCtx) -> Result<(), Error> {
+    if !turns::told_here(ctx)? {
+        return Err(wrong_state(
+            "no computer can say here that it follows this network, and a new validator has to: begin the network's newest rules first",
         ));
     }
     let limited = rules::spending(ctx)?.stands().is_some();
@@ -122,6 +128,27 @@ pub(crate) fn fits(ctx: &QueryCtx, key: &Vec<u8>) -> Result<(), Error> {
         ));
     }
     Ok(())
+}
+
+pub(crate) fn candidates(ctx: &QueryCtx) -> Result<Candidates, Error> {
+    let members = rules::memberships(ctx)?.into_iter();
+    let (validators, residents): (Vec<_>, Vec<_>) =
+        members.partition(|member| member.role == Role::Validator);
+    let validators: Vec<Vec<u8>> = validators.into_iter().map(|member| member.key).collect();
+    let asked = ready::asks_of_a_newcomer(ctx, &validators)?;
+    let mut caught_up = 0;
+    for resident in &residents {
+        let told = RUNS.get(ctx, &resident.key)?.and_then(|told| told.read());
+        let told = told.filter(|told| told.caught_up.0.is_some());
+        let could_sit = told.is_some_and(|told| asked.is_none_or(|asked| told.protocol >= asked));
+        caught_up += u64::from(could_sit);
+    }
+    Ok(Candidates {
+        enough: LOSES_TWO_AND_SPARES_ONE as u64,
+        validators: validators.len() as u64,
+        caught_up,
+        refused: seats_anyone(ctx).err().map(|refused| refused.message),
+    })
 }
 
 pub(crate) fn seating(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Seating>, Error> {
@@ -141,6 +168,7 @@ pub(crate) fn seating(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Seating>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Few;
 
     #[test]
     fn a_computer_that_is_on_never_leaves_a_network_short_of_a_signature() {
@@ -150,13 +178,18 @@ mod tests {
     }
 
     #[test]
-    fn people_are_told_that_a_network_stops_where_every_validator_has_to_sign() {
+    fn people_are_told_until_two_validators_can_be_lost_and_the_rest_go_on_with_one_away() {
+        let all_have_to_sign = |validators| quorum(validators) == validators;
         for validators in 2..=1024 {
-            let all_have_to_sign = quorum(validators) == validators;
-            let told = valset_contract::stops_with_one_away(validators);
-            assert_eq!(told, all_have_to_sign);
+            let left = validators - 2;
+            let is_enough = left > 1 && !all_have_to_sign(left);
+            assert_eq!(Few::of(validators).is_none(), is_enough);
         }
-        assert!(!valset_contract::stops_with_one_away(1));
+        for few in (2..=5).filter_map(Few::of) {
+            assert_eq!(few.spare == 0, all_have_to_sign(few.validators));
+            assert!(all_have_to_sign(few.left()));
+        }
+        assert_eq!(Few::of(1), None);
     }
 
     #[test]

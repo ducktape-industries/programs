@@ -10,7 +10,7 @@ use scheduler_contract::run_apart;
 use store::{Map, PageRequest, PageResponse, Set};
 
 use crate::asked::ASKED;
-use crate::notices::{carried_out, managed, proposed, report};
+use crate::notices::{carried_out, proposed, report, voters_of};
 use crate::rules::{DECIDED, named};
 use crate::{Done, Motion, OBJECT, Op, Open, Outcome, Part, Passed};
 
@@ -198,7 +198,7 @@ pub(crate) fn tell(ctx: &ExecCtx, vote: &Vec<u8>) -> Result<(), Error> {
     kept.is_told = passed.done() != Done::Whole;
     if kept.is_told {
         let mut to: BTreeSet<AccountNumber> =
-            managed(ctx)?.still_to_vote(&[]).into_iter().collect();
+            voters_of(ctx)?.still_to_vote(&[]).into_iter().collect();
         to.extend(kept.asked_by);
         says(&to.into_iter().collect::<Vec<_>>())?;
     }

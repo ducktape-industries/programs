@@ -7,6 +7,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::Nodes;
 use crate::queries::Node;
 use crate::taking::{Taking, command};
+use crate::words;
 
 fn head(ladder: &Ladder) -> Stateful<Div> {
     div()
@@ -87,9 +88,11 @@ fn steps(
     ]
 }
 
-fn of_a_resident(view: &Nodes, theme: &Theme) -> Option<Div> {
-    let hint = design::quiet(say!(its_key_is_on_no), theme);
-    view.voting.votes().then(|| div().child(hint))
+fn of_a_resident(view: &Nodes, node: &Node, theme: &Theme) -> Option<Div> {
+    let voting = &view.voting;
+    let is_next = !voting.is_still_weighed(node) && voting.needs_no_vote(node).is_none();
+    let hint = design::quiet(words::NOBODY_ASKED_ONCE_SEATED, theme);
+    (voting.votes() && is_next).then(|| div().child(hint))
 }
 
 pub(super) fn block(
@@ -103,7 +106,7 @@ pub(super) fn block(
         return None;
     }
     if !node.validator {
-        return of_a_resident(view, theme);
+        return of_a_resident(view, node, theme);
     }
     let block = div()
         .flex()

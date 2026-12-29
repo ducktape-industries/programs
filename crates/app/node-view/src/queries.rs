@@ -2,7 +2,7 @@
 //! votes that wait, with whose voices a key casts.
 use futures::future::try_join_all;
 use serde::{Deserialize, Serialize};
-use valset_contract::{Membership, Motion, PageRequest, Role, Seating, ask};
+use valset_contract::{Candidates, Membership, Motion, PageRequest, Role, Seating, ask};
 use view::prelude::*;
 use vote_view::Waits;
 
@@ -143,6 +143,11 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 pub(crate) async fn seating(host: Host, key: Vec<u8>) -> Result<Option<Seating>, Error> {
     let told = vote_view::known(host.query(ask::Seating { key }).await)?;
     Ok(told.flatten().and_then(|told| told.read()))
+}
+
+pub(crate) async fn candidates(host: Host) -> Result<Option<Candidates>, Error> {
+    let told = vote_view::known(host.query(ask::Candidates).await)?;
+    Ok(told.and_then(|told| told.read()))
 }
 
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {

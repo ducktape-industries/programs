@@ -525,6 +525,15 @@ fn valset_answers(world: &World, query: valset::Query) -> valset::Reply {
         },
         valset::Query::Asked { .. } => valset::Reply::Asked(page(Vec::new())),
         valset::Query::Seating { .. } => valset::Reply::Seating(None),
+        valset::Query::Candidates => {
+            let has_enough = valset::Candidates {
+                enough: 1,
+                validators: world.validators.len() as u64,
+                caught_up: 0,
+                refused: None,
+            };
+            valset::Reply::Candidates(Open::of(&has_enough))
+        }
         valset::Query::Decision { .. } => valset::Reply::Decision(Some(valset::Decision {
             height: 4200,
             outcome: match world.left_out {

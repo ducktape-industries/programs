@@ -1,5 +1,7 @@
 //! What a page says of voting where it offers something to vote on: that starting a vote changes
 //! nothing yet, and how the open vote for what it shows stands (README).
+use valset_contract::Few;
+use valset_contract::candidates::LOSES_TWO_AND_SPARES_ONE;
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -15,11 +17,20 @@ pub const NEEDS_AN_ACCOUNT: Words = crate::sentences::only_someone_with_account_
 /// Where a computer has the votes for a validator's seat and its own word is waited for.
 pub const WAITS_FOR_ITS_COMPUTER: Words = crate::sentences::vote_passed_this_computer_becomes;
 
-/// What people read before a vote that leaves so many validators that the network stops with one away
-/// (`valset_contract::stops_after`).
-pub fn stops_with(validators: usize) -> String {
-    let goes_on = valset_contract::GOES_ON_WITH_ONE_AWAY;
-    say!(with_validators_network_stops, validators, goes_on)
+pub fn stops_with(few: Few) -> String {
+    let enough = LOSES_TWO_AND_SPARES_ONE;
+    let Few { validators, spare } = few;
+    let left = few.left();
+    match spare {
+        0 => say!(with_validators_network_stops, validators, enough),
+        _ => say!(
+            with_validators_network_goes_on,
+            validators,
+            spare,
+            left,
+            enough
+        ),
+    }
 }
 
 /// Whom a page is drawn for, on which network, and how.

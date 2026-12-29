@@ -4,7 +4,7 @@
 use halo_contract::Capability;
 use hosting_view::May;
 use node_wire::traffic::{Peer, PeerPath};
-use valset_contract::Seating;
+use valset_contract::{Candidates, GOES_ON_WITH_ONE_AWAY, Seating};
 use view::prelude::*;
 
 use crate::Unheard;
@@ -17,6 +17,8 @@ pub(crate) const IN_SYNC: Words = crate::sentences::in_sync_in_text;
 pub(crate) const COUNTING: Words = crate::sentences::older_files_are_still_being;
 pub(crate) const REMOVE_THEN: Words = crate::sentences::nothing_has_to_be_done_on_it;
 pub(crate) const STAYS: Words = crate::sentences::only_validator_stays;
+pub(crate) const NOBODY_ASKED_ONCE_SEATED: Words = crate::sentences::its_key_is_on_no;
+pub(crate) const KEEPS_A_FULL_COPY: Words = crate::sentences::it_keeps_full_copy;
 
 pub(crate) fn saved(name: &str) -> String {
     say!(settings_of_name_saved, name)
@@ -250,6 +252,33 @@ impl EpochPlace {
     pub(crate) fn next(&self) -> String {
         say!(next_in_blocks, length = self.length - self.into)
     }
+}
+
+pub(crate) fn refused(why: &str) -> String {
+    format!("{}.", design::capital(design::clause(why)))
+}
+
+pub(crate) fn why_enough(stands: &Candidates) -> String {
+    let (validators, enough) = (stands.validators, stands.enough);
+    let has = match validators {
+        1 => say!(network_has_one_validator).to_owned(),
+        few if few < GOES_ON_WITH_ONE_AWAY as u64 => say!(network_has_few_validators, validators),
+        _ => say!(network_has_validators, validators),
+    };
+    format!("{has} {}", say!(with_enough_network_goes_on, enough))
+}
+
+pub(crate) fn needs_no_vote(stands: &Candidates) -> String {
+    let enough = stands.enough;
+    let why = match stands.validators {
+        1 => {
+            let one = say!(one_validator_is_enough, enough);
+            format!("{one} {}", say!(with_enough_network_goes_on, enough))
+        }
+        _ => why_enough(stands),
+    };
+    let computers = stands.could_validate();
+    format!("{why} {}", say!(computers_have_caught_up, computers))
 }
 
 /// What a computer's own node said of itself, for whoever is about to vote it in.

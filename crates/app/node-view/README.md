@@ -305,15 +305,32 @@ A reader whose key votes for a validator (valset `Voices`) has Promote, or Demot
 member's page, this node's too. The only validator has neither, since valset refuses to leave a network with
 none, and says so in their place. A press joins the vote already open for the same thing (valset `Waiting`)
 and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says so
-and nothing opens anew. One that brings the last vote it needs asks first, and so does one after which the
-network stops with a single computer away, where two or three validators are left: it says that in vote-view's
-words (`stops_with`). The outcome shows on the page it was pressed on. No press is offered before the votes
-are read and it is known whether anybody is asked for this computer's, since what is said of that stands above
-the presses. Where valset refuses to read the votes the page says why. A vote whose answer never came is in
-doubt until the last block that could carry it has passed, and is then told as that block leaves it
+and nothing opens anew. One that brings the last vote it needs asks first, and so does one that leaves
+two to five validators: it says in vote-view's words (`stops_with`) when a network of so few stops. The
+outcome shows on the page it was pressed on. No press is offered before the votes are read and it is known
+whether anybody is asked for this computer's, since what is said of that stands above the presses. Where
+valset refuses to read the votes the page says why. A vote whose answer never came is in doubt until the last
+block that could carry it has passed, and is then told as that block leaves it
 (`Host::ended`). A role vote, as a storage's are, shows the operation's own result, a refusal included even
 when the vote passed. Remove is one too: halo's `TakeOut`, which takes the computer out of the network whole,
 off halo's list with what ran on it as well as out of valset's members.
+
+### A computer that needs no vote
+
+A computer that follows the network keeps a full copy of it, and that is all it has to do: a second or third
+validator makes the network stop more often, not less. So Promote is not the next step on its page while
+valset's `Candidates` counts fewer computers than are enough. The page says that nothing more is needed of the
+computer, how many could validate together and how many it takes. Promote anyway is there for whoever wants
+it, and asks first what a vote that leaves two to five validators always asks; where no vote for the computer
+can pass now, the reason stands in its place. Once somebody has voted for the computer the page is as below.
+The view counts nothing itself, and where valset is from before `Candidates` it offers every resident as it
+always did.
+
+Once there are enough, the network's own pane says so to a reader who votes (`ui/together.rs`): why, and that
+all that are to be validators have to be on before the first vote. valset counts every computer that caught up
+once, those that have been off for months too, so beside its count the pane says how many of them the connected
+node reaches now, and nothing where that node can't tell of each. Where the network can have no more validators
+yet, since no memory limit is voted, that stands in place of both, with the way to Network settings.
 
 ### A computer voted in
 
@@ -346,8 +363,8 @@ are: what proves that the computer is theirs is what its own key signs there.
    it, the votes are taken on all the same, and the page says that they are asked from the next vote on.
 
 For a resident a reader who votes is told beside Promote that nobody will be asked for its votes until
-someone takes them on. A computer whose key is on an account already has no such steps, whoever that
-account is.
+someone takes them on, unless it needs no vote. A computer whose key is on an account already has no such
+steps, whoever that account is.
 
 `tells::Traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
 head, for the paths the list shows, and its lanes to the last page as the view opens and while any

@@ -1,6 +1,6 @@
 //! Another member's pane: what the connected node hears of it (how far its vote is from the tip,
 //! the path to it, the payload each way), the vote on it, and why its disk and history aren't here.
-use view::design::{Kind, Ladder};
+use view::design::{Button, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -160,6 +160,25 @@ pub(super) fn head(
     div().flex().flex_col().child(line).children(address)
 }
 
+type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+pub(super) fn press(
+    act: Act,
+    label: &'static str,
+    node: &Node,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Nodes>,
+) -> Button<Click> {
+    let asked = act.asked(node);
+    let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+        view.press_asked(vec![asked.clone()], cx);
+        view.keys_to_the_question(act.id(), window);
+    });
+    let press: Click = Box::new(press);
+    design::button(act.id(), label, ladder, theme, press).small()
+}
+
 pub(super) fn motions(
     view: &Nodes,
     node: &Node,
@@ -174,6 +193,12 @@ pub(super) fn motions(
     if let Some(motion) = view.voting.waits_for(node) {
         return Some(seat::waits(view, motion, ladder, theme, cx));
     }
+    if let Some(stands) = view.voting.needs_no_vote(node) {
+        return Some(seat::needs_no_vote(view, node, stands, ladder, theme, cx));
+    }
+    if view.voting.is_still_weighed(node) {
+        return None;
+    }
     let seating = view.voting.seating(node);
     let is_refused = seating.is_some_and(|seating| seating.refused.is_some());
     let is_the_only_one = node.validator && view.validators() == Some(1);
@@ -184,14 +209,7 @@ pub(super) fn motions(
         false => Act::on(node),
     };
     let presses = acts.iter().map(|act| {
-        let asked = act.asked(node);
-        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
-            view.press_asked(vec![asked.clone()], cx);
-            view.keys_to_the_question(act.id(), window);
-        });
-        design::button(act.id(), act.label(), ladder, theme, press)
-            .kind(Kind::Outline)
-            .small()
+        press(*act, act.label(), node, ladder, theme, cx)
             .enabled(view.voting.pressable() && !is_refused)
     });
     let refused = view.voting.motions.failed().map(|refusal| {

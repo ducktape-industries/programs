@@ -3,7 +3,7 @@
 use super::settings::{founding, genesis, named};
 use super::*;
 use crate::protocol::Activation;
-use crate::{Begin, Later, Limits, Runs, Seating, Setting};
+use crate::{Begin, Candidates, Later, Limits, Runs, Seating, Setting};
 use abi::carrier::{Act, valset};
 use abi::version::Version;
 
@@ -216,24 +216,30 @@ fn what_a_vote_was_allowed_under_is_judged_again_as_the_computer_says_its_word()
     assert!(stands.refused.unwrap().contains("no memory limit"));
 }
 
-#[test]
-fn newer_rules_the_computer_does_not_execute_end_the_vote_for_it() {
-    let store = network(&[1]);
-    joins(&store, 2);
-    votes(&store, 1, 10, seats(2));
-    let newer = Runs {
+fn newer() -> Runs {
+    Runs {
         protocol: RULES + 1,
         ..says(Some(9))
-    };
-    tells(&store, 1, 10, &newer);
-    let begins = Motion::Begin(Begin {
+    }
+}
+
+fn begins() -> Motion {
+    Motion::Begin(Begin {
         previous: Activation {
             version: RULES,
             from: 0,
         },
         version: RULES + 1,
-    });
-    assert_eq!(votes(&store, 1, 11, begins), Voted::Enacted);
+    })
+}
+
+#[test]
+fn newer_rules_the_computer_does_not_execute_end_the_vote_for_it() {
+    let store = network(&[1]);
+    joins(&store, 2);
+    votes(&store, 1, 10, seats(2));
+    tells(&store, 1, 10, &newer());
+    assert_eq!(votes(&store, 1, 11, begins()), Voted::Enacted);
     follows(&store, 2, 12, 11);
     assert!(!is_seated(&store, 2));
     assert!(!is_open(&store, &seats(2)));
@@ -331,4 +337,67 @@ fn a_votes_link_says_that_the_computer_is_waited_for() {
 
 fn vote_id(store: &MockHost, motion: &Motion) -> Vec<u8> {
     crate::rules::named(&store.query(env(Origin::Root)), motion)
+}
+
+fn candidates(store: &MockHost) -> Candidates {
+    match ask(store, Query::Candidates) {
+        Reply::Candidates(candidates) => candidates.read().unwrap(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_network_asks_for_no_vote_until_six_computers_could_validate_it() {
+    let store = network(&[1]);
+    for n in 2..=5 {
+        joins(&store, n);
+        let stands = candidates(&store);
+        assert!(stands.need_no_vote(), "{stands:?}");
+    }
+    run(&store, 6, enroll(6, Some(invite(1, 6)))).unwrap();
+    assert!(
+        candidates(&store).need_no_vote(),
+        "a computer nobody heard from"
+    );
+    follows(&store, 6, 3, 2);
+    let stands = Candidates {
+        enough: 6,
+        validators: 1,
+        caught_up: 5,
+        refused: None,
+    };
+    assert!(stands.could_grow());
+    assert_eq!(candidates(&store), stands);
+}
+
+#[test]
+fn six_computers_of_a_network_with_no_memory_limit_are_counted_beside_why_they_must_wait() {
+    let store = founded_without_limits(&[1]).unwrap();
+    for n in 2..=6 {
+        joins(&store, n);
+    }
+    let stands = candidates(&store);
+    assert!(stands.could_grow(), "{stands:?}");
+    assert_eq!(stands.refused, Some(why_refused(&store, 1, seats(2))));
+}
+
+#[test]
+fn a_computer_behind_the_rules_ahead_counts_only_where_a_vote_could_seat_it() {
+    for (validators, could_sit) in [(&[1][..], 1), (&[1, 2, 3][..], 2)] {
+        let store = network(validators);
+        for n in [7, 8] {
+            joins(&store, n);
+        }
+        tells(&store, 8, 4, &newer());
+        for n in validators {
+            tells(&store, *n, 10, &newer());
+        }
+        for n in validators {
+            votes(&store, *n, 11, begins());
+        }
+        let is_seatable = |n: u8| seating(&store, n).unwrap().refused.is_none();
+        let by_vote = [7, 8].iter().filter(|n| is_seatable(**n)).count();
+        assert_eq!(by_vote, could_sit, "{validators:?}");
+        assert_eq!(candidates(&store).caught_up, could_sit as u64);
+    }
 }

@@ -91,13 +91,15 @@ An account for the other person is another matter: identity's `## Invites`.
 
 ## Make a computer a validator, or take it out
 
-`{"ask": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also signs blocks, so the network has a third."}}` asks for its seat. Say first what a number of validators is worth: the network stands still as soon as a third or more of them are away, so two or three stop when one is, and four go on. Seat a computer that is always on, not a laptop.
+`{"ask": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also signs blocks. It is the last of six, so the network goes on with one computer off, even after two are lost for good and voted out."}}` asks for its seat. Don't propose it by yourself. A computer that joined follows the network and keeps a full copy of it, and most networks need no more of it: with one validator the network stops when that computer is off, but with two or three it stops whenever any of them is. Four or five go on with one off, until one or two are lost for good and only three are left. So one is enough until six could validate: `"candidates"` says how many there are (`validators`), how many more could be voted in (`caught_up`) and how many are `enough`. Whoever wants a seat for a computer sooner hears that from you first, and then it is theirs to decide. Seat a computer that is always on, not a laptop.
+
+Each computer is a vote of its own. On the way from one to six the network is for a while one of two or three, so have all of them on before the first vote and until the last one is in. `caught_up` can't tell you that: a computer's node says once that it has caught up, and it may have been off for months since. Ask whoever has each of them; Nodes says in its list which of them the node it shows is connected to.
 
 `{"seating": {"key": "<its node key>"}}` answers beforehand whether it can have the seat. `refused` says why not. Mostly its computer has never said that it follows the network, and its person has to turn it on with the newest Ducktape; or this network has no limit on the memory of a run, which more than one validator needs (`## Change what the network runs on`).
 
 The votes decide the seat, and the computer takes it once its own node says that it is on and has caught up. Until then, however long it is off, the network goes on as before and `Unvote` takes the vote back.
 
-`demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op.
+`demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op. Ask for that vote as soon as a validator is gone for good: until it passes, the lost computer still counts among those that have to sign. Six that lose two before either is voted out are four where five have to sign, so the network stops, and those four can't pass the vote either.
 
 Nobody is asked for a new validator's votes until its person takes them on. A computer that joined by invite is on no account, so only `ducktape vote` on that computer casts its vote. The Nodes page does this once the computer is a validator; by hand, also before it is one:
 
@@ -118,7 +120,7 @@ A computer claimed in halo first has its key on an account that halo manages and
 4. **Put changes that belong together in one ask** (`together`, "Several at once" below), and never one thing in many: a person who is asked ten times stops reading.
 5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which.
 
-Where the validators' people can't be asked, because their keys sit on no account anybody manages, `ducktape vote` on each validator's own computer is the way.
+Where the validators' people can't be asked, because no account votes for their validators, `ducktape vote` on each validator's own computer is the way.
 
 ## Change what the network runs on
 
@@ -196,6 +198,29 @@ member decides how much a page reads.
 The node writes whenever that differs from the row, and the row leaves with the member. `Running`
 pages through every member's, so whether a voted core reached them all is one read.
 
+## When a computer should validate
+
+One validator carries a network for as long as its computer is on. A second makes it worse: with two or three,
+all have to sign, so the network stops whenever any one is off. Four or five go on with one away, but a
+computer that is gone for good is voted out, and four that lose one, or five that lose two, are three again.
+Of six, two can be lost, each voted out before the next one goes, and the four left still go on with one more
+away. So a network is better run by one validator or by six, and passes the numbers between them as quickly as
+its votes can.
+
+`Candidates` is where every reader learns that, so no page, command or agent counts by itself
+(`contract/src/candidates.rs`, `seating::candidates`): `enough`, the six; `validators`, how many there are; and
+`caught_up`, how many residents a vote could seat by what their own nodes said. `refused` says beside them why
+nobody can be voted in here yet, so a network with no memory limit still hears that six of its computers could.
+The contract answers facts alone, and each page says them in its reader's language.
+
+It names no computer to vote in, because it can't tell which are on. A node says that it has caught up once,
+as it first does, and again only while a vote waits for its word, so of two residents the one heard from last
+is only the one that joined last. Whoever starts the votes sees first that all of them are on: Nodes says how
+many the node it shows is connected to, which that node alone knows.
+
+It forbids nothing. A `Promote` of a second computer passes as any other vote does, and whoever votes hears
+first when a network of so few stops (`stops_after`).
+
 ## Who takes a validator's seat
 
 Two or three validators all have to sign each block, so a seat given to a computer that is off stops the
@@ -233,12 +258,13 @@ The limit does its work only well below the memory of the smallest validator's c
 computer cannot give a run what the limit allows, and its node ends (core's README, "What a run may spend").
 valset does not know how much memory a computer has, so whoever votes the limit looks.
 
-`valset_contract::stops_after` answers whether a vote leaves so few validators that the network stops with one
-computer away, counted for the whole vote: one that adds a validator, or one that takes some out, halo's
-`TakeOut` too where it names the key the computer validates with. Which other key a computer has is halo's to
-know, so nothing is said before a `TakeOut` that names that one. The request, the notice and the pages say so
-before the vote. Taking one out waits for nothing: the vote may be what removes a computer that harms the
-network, and it must not hang on what others answer.
+`valset_contract::stops_after` answers whether a vote leaves two to five validators (`Few`), and how many of
+them can be lost before those left all have to be on, counted for the whole vote: one that adds a validator,
+or one that takes some out, halo's `TakeOut` too where it names the key the computer validates with. Which
+other key a computer has is halo's to know, so nothing is said before a `TakeOut` that names that one. The
+request and the notice say it in this program's words, the pages in vote-view's, before the vote. Taking one
+out waits for nothing: the vote may be what removes a computer that harms the network, and it must not hang on
+what others answer.
 
 ## How votes are counted
 
@@ -302,7 +328,7 @@ says what became of it (`src/passed.rs`):
   every change in it. The notice, the vote's link, the end of the vote's work, what approvals is told and the
   page all ask it. A page that learns of a change that never landed adds it to `left_out` first;
 - once every program its ops went to has answered, and something was left out, it tells who had people asked
-  and everyone who manages a validator, whoever of them voted: one notice, of an object of its own
+  and everyone who votes for a validator, whoever of them voted: one notice, of an object of its own
   (`result/<the hex of the motion's sha256>`), since the notice that asks for a vote goes back as the vote
   passes. It says what was not done and why, and opens the vote. It is told in a run of its own
   (`TellPassed`, valset alone), so nothing that refuses there costs the vote or the parts that were taken.
@@ -315,7 +341,7 @@ A change that programs scheduled and the kernel refuses at its height is not kno
 ## Asking for a vote
 
 A vote is a person's own act, and the person is rarely looking at the network when something needs one. So
-any account may have valset ask (`Ask { motion, note }`, `src/asked.rs`): each account that manages a
+any account may have valset ask (`Ask { motion, note }`, `src/asked.rs`): each account that votes for a
 validator still to vote gets one request at the approvals role, saying who asks, what the motion brings
 (`note`), what a vote does and what cannot be undone. valset asks, and not whoever wants the vote, because
 valset alone knows who votes, who has, and when the motion is over: a request asked by anyone else outlives
@@ -374,7 +400,7 @@ a reader built before a kind of motion reads past it. `RulesAsked` answers the o
 which whoever would ask for some reads first. `Ask` is refused where nothing fills the approvals
 role, for a motion `Vote` would refuse that waits for no block and no node as above, and where nobody is
 left to ask: where the votes for a new validator are in and its word alone is waited for, or where whoever
-still has to vote is a validator whose node key sits on no managed account, or on one whose manager nobody
+still has to vote is a validator whose node key sits on nobody's account, or on one whose manager nobody
 signs for, which votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
 (`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
 
@@ -498,7 +524,7 @@ below `Version::Running`, whose nodes have no word for it, keeps no row and ever
 There valset cannot tell who executes a version, and each validator can tell of its own node, so an
 `Upgrade` is refused and `UpgradeVouched`, the same change, is voted instead: who votes it says that
 their own node executes the version. What a node executes is a fact about that one node, while an
-account's vote counts for every validator it manages, so an `UpgradeVouched` that would count for more
+account's vote counts for every validator it votes for, so an `UpgradeVouched` that would count for more
 than one is refused: each votes with its own node's key (`ducktape vote protocol upgrade` on each). It
 passes with a quorum of such votes, so its first jump asks what every later one does. From
 `Version::Running` on it is refused, since there the nodes answer for themselves.
@@ -539,20 +565,20 @@ omits it, as it omits protocol votes; `Ballots` lists it.
 
 ## Who is told that a vote waits
 
-A vote waits until enough validators answer it, so each one it waits for has to hear of it. This program
-owns that fact, and tells it through the notifications role (`src/notices.rs`): each motion that can still
-pass is one object, `vote/<the hex of its bytes' sha256>`, related to every account that manages a
-validator still to vote. An op that moves a vote or a seat books the telling for the next block, as an op
-of this program's own (`Tell`), and that run reads the accounts anew. So a notice goes back as its
-recipient votes, as the motion passes or is taken back, and a new validator hears what waits already. A
+A vote waits until enough validators answer it, so each one it waits for has to hear of it. This program owns
+that fact, and tells it through the notifications role (`src/notices.rs`): each motion that can still pass is
+one object, `vote/<the hex of its bytes' sha256>`, related to every account that votes for a validator still
+to vote ("Links to a vote" says which). An op that moves a vote or a seat books the telling for the next
+block, as an op of this program's own (`Tell`), and that run reads the accounts anew. So a notice goes back as
+its recipient votes, as the motion passes or is taken back, and a new validator hears what waits already. A
 motion that can pass no more, since the block it names has come, is worded no longer from that block on
-(`Words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The
-notice names who voted first as the one who proposes it. A validator whose node key sits on no managed
-agent has nobody to tell. A motion people were asked to vote for ("Asking for a vote") has no notice here
-beside its request. The words are read from here when a notice is shown (`Words`), and its link
-opens the vote in this program's own view. The network votes the same where nothing fills the
-notifications role, where what fills it refuses a report, and where the identity program refuses to say
-who manages whom: the telling is a run of its own, so a notice never costs a vote.
+(`Words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The notice
+names who voted first as the one who proposes it. A validator whose node key sits on nobody's account has
+nobody to tell. A motion people were asked to vote for ("Asking for a vote") has no notice here beside its
+request. The words are read from here when a notice is shown (`Words`), and its link opens the vote in this
+program's own view. The network votes the same where nothing fills the notifications role, where what fills it
+refuses a report, and where the identity program refuses to say whose a validator is: the telling is a run of its
+own, so a notice never costs a vote.
 
 ### Links to a vote
 
@@ -563,8 +589,9 @@ A person asked for a vote reads there that two of three agreed already, on a pag
 knows nothing of votes.
 
 `valset_contract::voters` is the one place that says which accounts cast these votes, read from
-`Validators` and identity: the manager of a validator's active computer account, and a user who holds the node key
-themselves. approvals asks it who may sign a request for a vote.
+`Validators` and identity: the manager of a validator's active computer account, and a user who holds the node
+key themselves, from any device of theirs. This program counts a vote, tells of one and asks for one by it, and
+approvals asks it who may sign a request for a vote, so nobody is asked whose vote is then refused.
 
 ### Whom the network answers
 

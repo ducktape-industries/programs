@@ -1,6 +1,6 @@
 //! Which accounts cast the validators' votes: a validator votes by its node key, and the account that
-//! manages the active program account that key sits on votes for it, or the user who holds the key.
-//! That program account is the computer's own: no person signs as it.
+//! manages the active program account that key sits on votes for it, or the user who holds the key
+//! ([`voter_for`]). That program account is the computer's own: no person signs as it.
 use abi::role;
 use identity_contract::{self as identity, AccountNumber, Kind, Profile, Standing};
 use program::{Error, QueryCtx, code, unexpected_reply};
@@ -32,8 +32,9 @@ fn profile_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Profile>, 
     }
 }
 
-fn managed(holder: &Profile) -> Option<AccountNumber> {
+fn votes_as(holder: &Profile) -> Option<AccountNumber> {
     match &holder.kind {
+        Kind::User => Some(holder.number),
         Kind::Program {
             manager,
             standing: Standing::Active,
@@ -43,8 +44,8 @@ fn managed(holder: &Profile) -> Option<AccountNumber> {
     }
 }
 
-pub fn manager_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    Ok(holder_of(ctx, key)?.as_ref().and_then(managed))
+pub fn voter_for(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
+    Ok(holder_of(ctx, key)?.as_ref().and_then(votes_as))
 }
 
 pub struct Seat {
@@ -65,10 +66,7 @@ fn seats_among(ctx: &QueryCtx, validators: &[Vec<u8>]) -> Result<Vec<Seat>, Erro
     for key in validators {
         seats.extend(holder_of(ctx, key)?.map(|holder| Seat {
             holder: holder.number,
-            voter: match holder.kind {
-                Kind::User => Some(holder.number),
-                _ => managed(&holder),
-            },
+            voter: votes_as(&holder),
         }));
     }
     Ok(seats)

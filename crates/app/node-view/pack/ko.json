@@ -195,9 +195,17 @@
     "{computer}, suspended",
     "{computer}, 정지됨"
   ],
+  "computers_have_caught_up": [
+    "{computers, plural, one {# computer has} other {# computers have}} caught up with the network so far.",
+    "지금까지 네트워크를 따라잡은 컴퓨터는 {computers}대입니다."
+  ],
   "connected": [
     "Connected",
     "연결됨"
+  ],
+  "connected_of_followers": [
+    "Connected to this node now: {connected} of the {followers} computers that aren't validators.",
+    "검증인이 아닌 컴퓨터 {followers}대 중 {connected}대가 지금 이 노드와 연결되어 있습니다."
   ],
   "contract_version": [
     "Contract version",
@@ -290,6 +298,10 @@
   "enacted": [
     "Enacted",
     "적용됨"
+  ],
+  "enough_computers_joined": [
+    "Enough computers for {enough} validators",
+    "검증인을 {enough}개로 늘릴 만큼 컴퓨터가 모였습니다"
   ],
   "epoch_epoch": [
     "Epoch {epoch, number}",
@@ -506,6 +518,10 @@
   "it_keeps_copy_of_everything": [
     "It keeps a copy of everything in {network}, and can help run the network. Its line is made in the app on a computer that already runs one of the network's validators.",
     "{network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다. 추가하는 줄은 이미 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 만듭니다."
+  ],
+  "it_keeps_full_copy": [
+    "It keeps a full copy of the network, and nothing more is needed of it.",
+    "네트워크 전체를 그대로 보관하고 있어서, 더 해야 할 일이 없습니다."
   ],
   "it_now_asks_to": [
     "It now asks to {asks} too.",
@@ -759,6 +775,18 @@
     "Network founded",
     "네트워크 시작일"
   ],
+  "network_has_few_validators": [
+    "This network has {validators} validators, so it stops whenever one of them is off.",
+    "이 네트워크는 검증인이 {validators}개라서, 하나만 꺼져도 멈춥니다."
+  ],
+  "network_has_one_validator": [
+    "This network has 1 validator, so it stops whenever that computer is off.",
+    "이 네트워크는 검증인이 하나라서, 그 컴퓨터가 꺼지면 멈춥니다."
+  ],
+  "network_has_validators": [
+    "This network has {validators} validators.",
+    "이 네트워크의 검증인은 {validators}개입니다."
+  ],
   "network_keeps_running_and_new": [
     "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
     "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남습니다. {older}"
@@ -991,6 +1019,10 @@
     "Once the network allows it too, it can {powers}.",
     "네트워크도 허용하면 할 수 있는 일: {powers}."
   ],
+  "one_validator_is_enough": [
+    "One validator is enough until {enough} computers can be validators together.",
+    "컴퓨터 {enough}대가 함께 검증인이 될 수 있을 때까지는 검증인 하나로 충분합니다."
+  ],
   "only_in_storage": [
     "Only in storage",
     "스토리지에만 있음"
@@ -1010,6 +1042,10 @@
   "only_you_run_apps_there": [
     "Only you run apps there. Turned on, the validators, and whoever they put in charge of an app, can run it there too, and what others used there before answers them again.",
     "거기서는 나만 앱을 실행합니다. 켜면 검증인과, 검증인이 앱을 맡긴 사람도 거기서 앱을 실행할 수 있고, 전에 다른 사람도 쓰던 것은 다시 그 사람에게도 답합니다."
+  ],
+  "open_each_to_vote": [
+    "Some of them may be off now. Turn on all that are to be validators before the first vote, then open each in the list to vote for it, and keep them on until the last one is in: with two or three validators the network stops whenever one is off.",
+    "지금 꺼져 있는 컴퓨터도 있을 수 있습니다. 검증인이 될 컴퓨터를 첫 투표 전에 모두 켜고, 목록에서 하나씩 열어 투표하세요. 마지막 컴퓨터가 검증인이 될 때까지 계속 켜 두세요. 검증인이 둘이나 셋이면 하나만 꺼져도 네트워크가 멈춥니다."
   ],
   "open_network_settings": [
     "Open Network settings",
@@ -1130,6 +1166,10 @@
   "promote": [
     "Promote",
     "승격"
+  ],
+  "promote_anyway": [
+    "Promote anyway",
+    "그래도 승격"
   ],
   "promote_named_to_validator": [
     "Promote {named} to validator",
@@ -1706,6 +1746,10 @@
   "whoever_is_let_in_here": [
     "Whoever is let in here may use every computer of yours, new ones too, and so may the agents they manage. They can also restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds.",
     "여기서 들인 에이전트는 새로 추가하는 것까지 내 컴퓨터를 모두 쓸 수 있고, 그 에이전트가 관리하는 에이전트도 그렇습니다. 내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다."
+  ],
+  "with_enough_network_goes_on": [
+    "With {enough}, the network goes on with one off, even after two are lost for good and voted out.",
+    "{enough}대면 두 대를 영영 잃고 투표로 뺀 뒤에도, 한 대가 꺼진 채로 네트워크가 계속됩니다."
   ],
   "with_one_storage_losing_it": [
     "With one storage, losing it loses the older files. You can add a second later.",

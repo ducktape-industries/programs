@@ -1,12 +1,12 @@
-//! The network's pane: its height, block time, throughput and validators, the newest blocks'
-//! intervals (`pulse`), where its files are (`storages`), the History of the window shown, and where
-//! what else the whole network agrees on is changed.
+//! The network's pane: its height, block time, throughput and validators, whether more should validate
+//! (`together`), the newest blocks' intervals (`pulse`), where its files are (`storages`), the History of
+//! the window shown, and where what else the whole network agrees on is changed.
 use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts::Elsewhere;
-use super::{parts, processing, pulse, storages};
+use super::{parts, processing, pulse, storages, together};
 use crate::health::{Blocks, History, Range, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
@@ -40,6 +40,7 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
     }
     let above = pane
         .child(summary(ladder, theme, cx))
+        .children(together::block(view, ladder, theme))
         .child(pulse::strip(ladder, theme, cx))
         .children(storages::block(view, ladder, theme, cx));
     if view.reads_the_storages() {

@@ -1,5 +1,5 @@
 //! The vote on the sheet, for a reader who votes: what a press asks first where it brings the last vote
-//! or leaves a network that stops with one computer away, that it is being sent, and what the last vote
+//! or leaves a network few validators, that it is being sent, and what the last vote
 //! did. `render` reads the state and changes nothing; presses land in `voting.rs`.
 use valset_contract::Motion;
 use view::design::Kind;

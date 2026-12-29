@@ -3,12 +3,12 @@
 //! the press. A storage's votes (`storages.rs`)
 //! are cast here too; what else the whole network agrees on is voted in Network settings, which
 //! valset carries.
-//! A press the reader's uncast voices would carry to the quorum, or after which the network stops with
-//! one computer away, waits for a yes first ([`Voting::confirming`]).
+//! A press the reader's uncast voices would carry to the quorum, or that leaves the network few
+//! validators, waits for a yes first ([`Voting::confirming`]).
 //! A promotion with its votes in waits for the computer's own word, and can be taken back until it
 //! comes. What the computer said of itself is valset's `Seating`, read for the member shown ([`Seat`]).
 use abi::hex;
-use valset_contract::{Contract as Valset, Motion, Op, Seating, Voted};
+use valset_contract::{Candidates, Contract as Valset, Motion, Op, Seating, Voted};
 use view::Ended;
 use view::prelude::*;
 use vote_view::Waits;
@@ -30,6 +30,7 @@ pub(crate) struct Voting {
     pub(crate) voices: Vec<Vec<u8>>,
     pub(crate) hearing: Option<Task<()>>,
     pub(crate) motions: Reread<Motions>,
+    pub(crate) candidates: Reread<Option<Candidates>>,
     pub(crate) seat: Seat,
     pub(crate) confirming: Vec<Asked>,
     // the motions that waited as the press was made
@@ -131,6 +132,30 @@ impl Voting {
         motions.has_its_votes(&motion).then_some(motion)
     }
 
+    pub(crate) fn is_still_weighed(&self, node: &Node) -> bool {
+        let is_weighed = match &*self.candidates {
+            Loadable::Idle | Loadable::Loading(_) => false,
+            Loadable::Ready(Some(stands)) | Loadable::Reloading(Some(stands), _) => {
+                let votes_unread = matches!(&*self.motions, Loadable::Idle | Loadable::Loading(_));
+                !(stands.need_no_vote() && votes_unread)
+            }
+            _ => true,
+        };
+        !(is_weighed || node.validator)
+    }
+
+    pub(crate) fn needs_no_vote(&self, node: &Node) -> Option<&Candidates> {
+        let stands = self.candidates.ready()?.as_ref()?;
+        let motions = self.motions.ready().filter(|_| !node.validator)?;
+        let has_a_vote = !motions.voters(&Act::Promote.asked(node).motion).is_empty();
+        (stands.need_no_vote() && !has_a_vote).then_some(stands)
+    }
+
+    pub(crate) fn suggests(&self) -> Option<&Candidates> {
+        let stands = self.candidates.ready()?.as_ref()?;
+        (self.votes() && stands.could_grow()).then_some(stands)
+    }
+
     pub(crate) fn voted_for(&self, motion: &Motion) -> bool {
         let voters = self.motions.ready().map(|motions| motions.voters(motion));
         let mut voices = self.voices.iter();
@@ -184,6 +209,7 @@ impl Nodes {
                 Ok(voices) => {
                     view.voting.voices = voices;
                     view.read_motions(cx);
+                    view.read_candidates(cx);
                     view.show_seat(cx);
                 }
                 Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
@@ -202,6 +228,18 @@ impl Nodes {
             |view| &mut view.voting.motions,
             |_, reading| queries::motions(reading.host()),
             Self::read_motions,
+        );
+    }
+
+    fn read_candidates(&mut self, cx: &mut Context<Self>) {
+        if !self.voting.votes() {
+            return;
+        }
+        cx.reread(
+            self,
+            |view| &mut view.voting.candidates,
+            |_, reading| queries::candidates(reading.host()),
+            Self::read_candidates,
         );
     }
 
@@ -229,13 +267,11 @@ impl Nodes {
         );
     }
 
-    /// What the network's people hear before this vote: that it then stops with one computer away.
     pub(crate) fn stops_after(&self, motion: &Motion) -> Option<String> {
         let nodes = self.nodes.ready()?.iter();
         let validators = nodes.filter(|node| node.validator);
         let validators: Vec<Vec<u8>> = validators.map(|node| node.key.clone()).collect();
-        let left = valset_contract::stops_after(&validators, motion)?;
-        Some(vote_view::ui::stops_with(left))
+        valset_contract::stops_after(&validators, motion).map(vote_view::ui::stops_with)
     }
 
     pub(crate) fn press_asked(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
