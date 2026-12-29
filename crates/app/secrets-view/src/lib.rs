@@ -363,7 +363,10 @@ impl Secrets {
 
     fn step_back(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(self.route.depth()) {
-            true => self.go(Route::List, cx),
+            true => {
+                self.visits.replaces();
+                self.go(Route::List, cx);
+            }
             false => self.visits.back(cx),
         }
     }

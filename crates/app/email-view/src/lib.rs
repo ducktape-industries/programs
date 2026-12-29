@@ -771,7 +771,10 @@ impl Email {
             return self.leave_over_the_list(window, cx);
         }
         match self.visits.pops(self.depth()) {
-            true => self.go(self.under(), cx),
+            true => {
+                self.visits.replaces();
+                self.go(self.under(), cx);
+            }
             false => self.visits.back(cx),
         }
     }

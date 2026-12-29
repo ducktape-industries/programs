@@ -351,7 +351,10 @@ impl Promises {
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(self.route.depth()) {
-            true => self.go(self.route.under(), cx),
+            true => {
+                self.visits.replaces();
+                self.go(self.route.under(), cx);
+            }
             false => self.visits.back(cx),
         }
     }

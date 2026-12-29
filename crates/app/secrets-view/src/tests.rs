@@ -565,6 +565,16 @@ fn on_a_phone_every_page_has_a_title_row_and_a_secrets_back_shows_the_list() {
 }
 
 #[test]
+fn on_a_phone_back_from_a_secret_returns_to_the_list_it_was_picked_on() {
+    let mut screen = Screen::at_the_list();
+    screen.cx.simulate_touch(true);
+    screen.runs();
+    screen.presses("secret-github");
+    screen.presses("secrets-page-back");
+    assert_eq!(screen.last_visit(), Some(Navigation::Replace(Vec::new())));
+}
+
+#[test]
 fn on_a_phone_back_from_a_notices_secret_is_the_phones_and_the_list_is_named_beside_it() {
     let mut screen = Screen::at("github");
     screen.cx.simulate_touch(true);

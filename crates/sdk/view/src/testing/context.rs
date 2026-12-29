@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use crate::{
     App, Context, Driver, Entity, View, Window,
     host::Host,
+    methods::{HostNavigate, Navigation},
     wire::{self, DispatchPhase, Event, Frame, Interactivity, Node},
 };
 
@@ -1623,11 +1624,20 @@ impl TestAppContext {
     /// The phone's Back (its gesture or its bar), to the root's `on_back`
     /// in the tree the host holds: the view must have somewhere to go
     /// back to, else the host would have left the program and this panics.
+    /// So does a view that pops its page as a visit of its own: Back from
+    /// there leads to the page again, and round.
     pub fn simulate_back(&mut self) {
         let Some(handler) = self.back_handler() else {
             panic!("the root has no on_back: the host leaves the program on Back");
         };
+        let before = self.host().requests::<HostNavigate>().len();
         self.run(vec![Event::Back { handler }]);
+        let steps = self.host().requests::<HostNavigate>();
+        let is_a_visit = |step: &Navigation| matches!(step, Navigation::Visit(_));
+        assert!(
+            !steps[before..].iter().any(is_a_visit),
+            "Back went on as a new visit: the page the view pops is marked `visits.replaces()`"
+        );
     }
     /// The root's `on_back` route, when the view has somewhere to go back to.
     pub fn back_handler(&self) -> Option<u32> {

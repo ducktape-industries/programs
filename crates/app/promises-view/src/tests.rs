@@ -340,6 +340,19 @@ fn a_promise_picked_on_the_list_the_view_opened_on_is_a_visit_over_it() {
 }
 
 #[test]
+fn back_on_a_phone_returns_to_the_list_the_promise_was_picked_on() {
+    let promises = vec![agreed(6, "The shelves are full every morning")];
+    let (mut cx, _) = seated(Some(ME), a_world(promises));
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    press(&mut cx, "6");
+    cx.simulate_back();
+    cx.run_until_parked();
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps.last(), Some(&Navigation::Replace(Vec::new())));
+}
+
+#[test]
 fn a_broken_promise_shows_the_last_few_what_it_takes_and_whom_it_is_with() {
     let promises = vec![broken(7, "A paid order is sent within 20 minutes")];
     let cx = opened(a_world(promises), "7");

@@ -2553,7 +2553,9 @@ part is `view::Visits`, one field of its state:
   as the link opens it alone.
 - **Back on a page.** The view still draws its pages and their Back (the phone's edge swipe
   draws the parent under the top). `visits.pops(depth)` says whose step it is: true, the page
-  was opened over the one under it and the view pops it, marking `replaces()`; false, a link or
+  was opened over the one under it and the view pops it, marking `replaces()`. Unmarked it is a
+  new visit, Back from there leads to the page again, and a person on a phone goes round without
+  end, so `cx.simulate_back()` refuses it in a view's tests. False, a link or
   a return landed here and the step is the window's, `visits.back(cx)`, which the host takes
   only from a press or key. On a phone the tab a link was followed on, such as Desk, is before the
   page it led to. Where nothing is before the landed page (`host.before`: the program opened by its
