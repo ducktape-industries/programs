@@ -18,7 +18,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-thread-page",
         words::THREAD,
-        design::Nav::back(chat.pages(cx).depth(), back),
+        super::nav(chat, back, cx),
         ladder,
         theme,
     );

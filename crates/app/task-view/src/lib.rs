@@ -418,6 +418,13 @@ impl Tasks {
         }
     }
 
+    /// From a task a link or a return landed on to the list, as a visit of its own: Back returns here.
+    pub(crate) fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.back(cx);
+        self.gives_the_list_the_keys(window, cx);
+    }
+
     pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window, cx: &App) {
         let is_walked = self.list().get().laid.is_walked();
         let takes_them = is_walked && self.draws_the_list(cx);

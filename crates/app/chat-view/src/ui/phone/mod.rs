@@ -82,6 +82,30 @@ fn back_tap(
     })
 }
 
+/// Back, and on a page a link or a return landed on, whose Back leaves chat, the way to the page under it too.
+fn nav(
+    chat: &Chat,
+    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &mut Context<Chat>,
+) -> design::Nav {
+    let mut pages = chat.pages(cx);
+    let depth = pages.depth();
+    if !chat.visits.landed_on(depth) {
+        return design::Nav::back(depth, back);
+    }
+    pages.pop();
+    let under = match (pages.top(), &chat.room) {
+        (Page::Room, Some(room)) => chat.room_name(&room.id),
+        (Page::Inbox, _) => words::INBOX.to_owned(),
+        _ => words::CHAT.to_owned(),
+    };
+    let show = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.step_under(cx);
+        cx.notify();
+    });
+    design::Nav::landed(depth, back, under, show)
+}
+
 fn screen(
     chat: &Chat,
     page: Page,

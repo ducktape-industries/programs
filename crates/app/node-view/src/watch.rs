@@ -48,6 +48,8 @@ impl Nodes {
         self.read(cx);
         self.list_the_others(cx);
         self.read_storages(cx);
+        self.visits.replaces();
+        self.name_the_page(cx);
     }
 
     pub(crate) fn network_changed(&mut self, cx: &mut Context<Self>) {
@@ -55,6 +57,7 @@ impl Nodes {
         *self = Nodes {
             pick: kept.pick,
             opened: kept.opened,
+            visits: kept.visits,
             led: kept.led,
             chain: kept.chain,
             accounts: kept.accounts,

@@ -449,7 +449,11 @@ impl Quickchats {
 
     fn opened_page(&self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Page {
         let back = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.leave(cx));
-        let nav = Nav::back(1, back);
+        let list = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.step_under(cx));
+        let nav = match self.visits.landed_on(1) {
+            true => Nav::landed(1, back, say!(quickchats), list),
+            false => Nav::back(1, back),
+        };
         let Some(shown) = self.shown().cloned() else {
             return design::page("quickchat-open", say!(quickchat), nav, ladder, theme)
                 .child(self.unshown_pane(ladder, theme, cx));

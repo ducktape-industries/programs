@@ -254,6 +254,11 @@ apps.
 A route waits for what it opens (`Led`) until something else is opened, and any other route leaves the pick
 as it is.
 
+The page opened is one visit of the window's history (`Nodes::name_the_page`), a route that waits
+included: on a phone Back from a page a link opened leaves for where the link was pressed, and the list is
+the button beside its title. A question over the page, or a page of the storages, is the view's own to
+leave (`Nodes::pops`). Beside the list a pick only renames the visit that stands.
+
 Disk, Blob store, Program state and Growth, then the votes on it, Storage and Network. Storage reads
 `tells::Storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys

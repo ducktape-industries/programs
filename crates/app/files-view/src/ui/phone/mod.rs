@@ -105,9 +105,26 @@ fn nav(view: &Files, cx: Cx) -> Nav {
             let face = reader.map(|account| view.accounts.faces().of(account));
             Nav::root(face.unwrap_or_else(Wearer::unknown))
         }
-        depth => Nav::back(
-            depth,
-            cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.step_back(cx)),
-        ),
+        depth => {
+            let back = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.step_back(cx));
+            if !view.visits.landed_on(view.on_screen().depth()) {
+                return Nav::back(depth, back);
+            }
+            let list = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.step_under(cx));
+            Nav::landed(depth, back, name_of_the_page_under(view), list)
+        }
+    }
+}
+
+fn name_of_the_page_under(view: &Files) -> String {
+    let mut pages = view.on_screen().clone();
+    pages.pop();
+    match pages.top() {
+        Route::Folder(path) => {
+            let home = view.reader.home();
+            words::called(path, home.ok().as_deref()).to_owned()
+        }
+        Route::History => say!(history).to_owned(),
+        _ => say!(files).to_owned(),
     }
 }

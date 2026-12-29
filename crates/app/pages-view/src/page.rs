@@ -144,6 +144,12 @@ impl Pages {
         }
     }
 
+    /// From a page a link or a return landed on to the pages it is among, as a visit of its own: Back returns here.
+    pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.close(cx);
+    }
+
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let number = self.visit.shown();
         let page = self.page_stood_at();

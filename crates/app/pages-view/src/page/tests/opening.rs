@@ -558,6 +558,25 @@ fn back_from_a_page_still_read_with_no_visit_before_leads_to_the_list_and_lets_g
 }
 
 #[test]
+fn on_the_phone_a_page_a_link_opened_shows_the_way_to_the_pages_and_one_picked_there_does_not() {
+    let mut cx = TestAppContext::new();
+    lists_one(&cx);
+    let pages = a_link_opens(&mut cx);
+    assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
+    cx.simulate_click("pages-page-list");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages), (None, None));
+    assert_eq!(drawn_depth(&cx), Some(0));
+    let the_pages = Navigation::Visit(Vec::new());
+    assert_eq!(steps(&cx), [visit(PLANS, 1), the_pages]);
+    cx.simulate_click("pages-tree-3");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
+    assert!(cx.back_handler().is_some(), "Back leads to the pages");
+    assert!(cx.find("pages-page-list").is_none());
+}
+
+#[test]
 fn a_page_a_link_opens_that_is_gone_says_so_where_it_would_stand() {
     for touch in [true, false] {
         let mut cx = TestAppContext::new();

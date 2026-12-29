@@ -8,7 +8,9 @@ picked app tells (its last update, its part on a node, its code) stands in the p
 without it, and comes all at once (`ui/detail.rs` `read`), so nothing a reader is at moves. Under a finger, and
 where the two do not fit (`design::one_page`), the list is a page and each row opens one of its own.
 A link whose `host.route` is the id an app runs by opens that app; one that names an app the network
-does not list leaves the page at its list.
+does not list leaves the page at its list. A page of its own is a visit of the window's history
+(`Place::address`): Back from one a link opened leaves for where the link was pressed, and the list is the
+button beside its title. Beside the list a picked row only renames the visit that stands.
 
 Everyone on the network reads it, and anyone with an account may start a vote. Nothing here approves one: only the
 validators' approval changes what runs, and each of their people gives it from a request in Approvals

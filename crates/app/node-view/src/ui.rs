@@ -23,6 +23,8 @@ mod pulse;
 mod storages;
 mod taking;
 
+pub(crate) use list::WIDTH as LIST;
+
 pub(crate) fn render(
     view: &Nodes,
     ladder: &Ladder,
@@ -41,24 +43,12 @@ pub(crate) fn render(
                 Screen::Asked(_) => "nodes-asked",
                 _ => "nodes-picked",
             };
-            let close = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
-                view.back(cx);
-                let is_the_list = !(view.opened | window.touch());
-                if is_the_list {
-                    window.focus(row.clone());
-                }
-            });
-            design::page(
-                id,
-                title(view, &pick),
-                Nav::back(pages.depth(), close),
-                ladder,
-                &theme,
-            )
-            .caption(subtitle(view, &pick))
-            .children(said)
-            .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
-            .into_any_element()
+            let nav = over_the_list(view, pages.depth(), row, cx);
+            design::page(id, title(view, &pick), nav, ladder, &theme)
+                .caption(subtitle(view, &pick))
+                .children(said)
+                .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
+                .into_any_element()
         }
         (true, Screen::Storage(page)) => {
             let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, window, cx| {
@@ -80,14 +70,9 @@ pub(crate) fn render(
             .into_any_element()
         }
         (true, Screen::Here) => {
-            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
-            let page = design::page(
-                "nodes-here",
-                say!(this_node),
-                Nav::back(1, close),
-                ladder,
-                &theme,
-            );
+            let row = list::row_key(view, &Pick::Network);
+            let nav = over_the_list(view, 1, row, cx);
+            let page = design::page("nodes-here", say!(this_node), nav, ladder, &theme);
             let page = match view.tip().status.failed().is_some() {
                 true => page,
                 false => page.still_read(),
@@ -104,7 +89,7 @@ pub(crate) fn render(
             .child(desktop(view, ladder, &theme, cx))
             .into_any_element(),
     };
-    let back = (one_page && (pages.depth() > 0 || !view.voting.confirming.is_empty()))
+    let back = (one_page && view.pops())
         .then(|| cx.listener(|view: &mut Nodes, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("nodes")
@@ -119,6 +104,30 @@ pub(crate) fn render(
         .child(view.storages.results.told(cx))
         .children(motions::confirm(view, cx, &theme, ladder))
         .child(page)
+}
+
+/// Back of a page over the list, and beside it the way to that list where Back leads past it. The keys go
+/// to `row`, the page's own, once the list stands.
+fn over_the_list(view: &Nodes, depth: usize, row: String, cx: &mut Context<Nodes>) -> Nav {
+    let gives_it_the_keys = move |view: &Nodes, window: &mut Window| {
+        let is_the_list = !(view.opened | window.touch());
+        if is_the_list {
+            window.focus(row.clone());
+        }
+    };
+    let gives_them = gives_it_the_keys.clone();
+    let back = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+        view.step_back(cx);
+        gives_them(view, window);
+    });
+    if !view.visits.landed_on(depth) {
+        return Nav::back(depth, back);
+    }
+    let list = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+        view.step_under(cx);
+        gives_it_the_keys(view, window);
+    });
+    Nav::landed(depth, back, say!(nodes), list)
 }
 
 fn outcome_here(view: &Nodes) -> bool {

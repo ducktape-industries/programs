@@ -583,6 +583,23 @@ fn a_task_a_route_opened_is_named_to_the_host_and_left_by_the_window_s_back() {
 }
 
 #[test]
+fn on_a_phone_a_task_a_link_opened_shows_the_way_to_the_list() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx.simulate_click("task-page-list");
+    cx.run_until_parked();
+    assert!(!shows_task(&cx));
+    let list = view::methods::Navigation::Visit(Vec::new());
+    assert_eq!(last_step(&cx), Some(list), "a visit of its own");
+    cx.simulate_click("task-1111");
+    cx.run_until_parked();
+    assert!(shows_task(&cx));
+    assert!(cx.find("task-page-list").is_none(), "Back leads there");
+}
+
+#[test]
 fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
     let mut cx = opened_with(false, false);
     cx.simulate_resize(390., 844.);

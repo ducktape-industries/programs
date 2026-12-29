@@ -78,6 +78,8 @@ pub struct Operations {
     #[serde(skip)]
     opened: bool,
     #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
     network: Reread<Network>,
     #[serde(skip)]
     following: Reread<Option<Following>>,
@@ -161,11 +163,20 @@ impl View for Operations {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, address, cx| {
+                view.visits.returned();
+                view.go_to(std::str::from_utf8(&address).unwrap_or_default(), cx);
+            },
+        );
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.head_moved(&head, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
+        self.name_the_page(cx);
         self.read_again(cx);
     }
 }
@@ -246,6 +257,7 @@ impl Operations {
                 setting: self.setting,
                 vote: self.vote.take(),
                 opened: self.opened,
+                visits: std::mem::take(&mut self.visits),
                 offers_nodes: self.offers_nodes,
                 logo: self.logo.take(),
                 sees_the_logo: self.sees_the_logo.take(),
@@ -267,18 +279,59 @@ impl Operations {
     }
 
     fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
-        if let Some(vote) = route.strip_prefix(VOTE_ROUTE) {
+        let address = match route {
+            NODES_ROUTE => {
+                self.offers_nodes = true;
+                SETTINGS_ROUTE
+            }
+            SETTINGS_ROUTE => SETTINGS_ROUTE,
+            vote if vote.starts_with(VOTE_ROUTE) => vote,
+            _ => return,
+        };
+        self.visits.routed();
+        self.go_to(address, cx);
+    }
+
+    /// Shows what [`Self::address`] named.
+    fn go_to(&mut self, address: &str, cx: &mut Context<Self>) {
+        if let Some(vote) = address.strip_prefix(VOTE_ROUTE) {
             self.show(Screen::Votes, cx);
             return self.select(Place::Vote(vote.to_owned()), cx);
         }
-        match route {
-            SETTINGS_ROUTE => self.show(Screen::Settings, cx),
-            NODES_ROUTE => {
-                self.offers_nodes = true;
-                self.show(Screen::Settings, cx);
-            }
-            _ => {}
+        let Some(setting) = address.strip_prefix(SETTINGS_ROUTE) else {
+            self.vote = None;
+            self.show(Screen::Votes, cx);
+            return self.name_the_page(cx);
+        };
+        self.show(Screen::Settings, cx);
+        match setting.strip_prefix('/').and_then(Setting::named) {
+            Some(setting) => self.select(Place::Setting(setting), cx),
+            None => self.name_the_page(cx),
         }
+    }
+
+    /// The page the reader stands on, as the window's history keeps it: a route wherever one leads there.
+    fn address(&self) -> String {
+        let vote = self.vote.as_deref().filter(|_| self.opened);
+        let setting = self.setting.filter(|_| self.opened);
+        match (self.screen, vote, setting) {
+            (Screen::Votes, Some(vote), _) => format!("{VOTE_ROUTE}{vote}"),
+            (Screen::Votes, None, _) => String::new(),
+            (Screen::Settings, _, Some(setting)) => format!("{SETTINGS_ROUTE}/{}", setting.key()),
+            (Screen::Settings, _, None) => SETTINGS_ROUTE.to_owned(),
+        }
+    }
+
+    fn name_the_page(&mut self, cx: &mut Context<Self>) {
+        let address = self.address().into_bytes();
+        self.visits.settle(usize::from(self.opened), address, cx);
+    }
+
+    /// The other of the two screens, a tab of the page more than a page of its own.
+    fn turn_to(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.visits.replaces();
+        self.show(screen, cx);
+        self.name_the_page(cx);
     }
 
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
@@ -381,9 +434,15 @@ impl Operations {
         cx.notify();
     }
 
+    /// Beside the list a picked row only turns the pane; on a page of its own it is a visit.
     fn select(&mut self, place: Place, cx: &mut Context<Self>) {
+        let is_beside = !design::one_page(design::widths::SIDE, cx);
+        if is_beside {
+            self.visits.replaces();
+        }
         self.opened = true;
         self.point(place, cx);
+        self.name_the_page(cx);
     }
 
     fn clear_the_entry(&mut self) {
@@ -392,8 +451,27 @@ impl Operations {
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
+        self.visits.replaces();
         self.opened = false;
+        self.name_the_page(cx);
         cx.notify();
+    }
+
+    fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => {
+                self.back(cx);
+                ui::gives_the_list_the_keys(window);
+            }
+            false => self.visits.back(cx),
+        }
+    }
+
+    /// From a page a link or a return landed on to its list, as a visit of its own: Back returns here.
+    fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.back(cx);
+        ui::gives_the_list_the_keys(window);
     }
 
     fn ask_for_what_is_entered(

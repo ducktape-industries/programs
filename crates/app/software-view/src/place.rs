@@ -12,7 +12,32 @@ pub enum Place {
     All,
 }
 
+const CORE: &str = "/core";
+const HALO: &str = "/halo";
+const ALL: &str = "/all";
+
 impl Place {
+    /// What the window's history keeps of a row's page: an app's is the route that opens it, and no app
+    /// is called as the others are.
+    pub fn address(&self) -> &str {
+        match self {
+            Self::App(app) => app,
+            Self::Core => CORE,
+            Self::Halo => HALO,
+            Self::All => ALL,
+        }
+    }
+
+    pub fn at(address: &str) -> Option<Self> {
+        match address {
+            "" => None,
+            CORE => Some(Self::Core),
+            HALO => Some(Self::Halo),
+            ALL => Some(Self::All),
+            app => Some(Self::App(app.to_owned())),
+        }
+    }
+
     pub fn app(&self) -> Option<&str> {
         match self {
             Self::App(app) => Some(app),

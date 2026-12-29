@@ -796,6 +796,24 @@ fn under_a_finger_the_list_holds_the_composer_and_an_open_quickchat_goes_back_to
     );
 }
 
+#[test]
+fn under_a_finger_a_quickchat_a_link_opened_shows_the_way_to_the_list() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed(&held, "7");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-row-7").is_none());
+    cx.simulate_click("quickchat-open-list");
+    cx.run_until_parked();
+    let steps = cx.host().requests::<view::methods::HostNavigate>();
+    let list = view::methods::Navigation::Visit(Vec::new());
+    assert_eq!(steps.last(), Some(&list), "a visit of its own");
+    cx.simulate_click("quickchat-row-7");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-open-back").is_some());
+    assert!(cx.find("quickchat-open-list").is_none(), "Back leads there");
+}
+
 fn talk_given(cx: &TestAppContext) -> conversations_contract::frame::Given {
     let talk = cx.node("quickchat-talk");
     let view::wire::Node::Embed {

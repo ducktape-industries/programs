@@ -309,6 +309,12 @@ impl Quickchats {
         }
     }
 
+    /// From a quickchat a link or a return landed on to the list, as a visit of its own: Back returns here.
+    fn step_under(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.open(None, cx);
+    }
+
     fn shown(&self) -> Option<&Shown> {
         match &*self.quickchat {
             Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),

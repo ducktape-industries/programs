@@ -198,6 +198,12 @@ impl Files {
         }
     }
 
+    /// From a page a link or a return landed on to the one under it, as a visit of its own: Back returns here.
+    pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.back(cx);
+    }
+
     fn open_through(&mut self, path: String, open: Open, cx: &mut Context<Self>) {
         let clear = self.clear_to(&path);
         let (reader, device) = (self.reader.account, self.device());

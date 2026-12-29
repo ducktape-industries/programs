@@ -4,7 +4,7 @@
 use super::voting::{joined, one_vote_for_the_resident, sheet, submitted};
 use super::*;
 use valset::{Motion, Voted};
-use view::methods::Submit;
+use view::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Navigation, Submit};
 use view::testing;
 
 fn phone(cx: &mut TestAppContext) {
@@ -132,4 +132,85 @@ fn every_screen_fits_a_phone_360_390_and_430_wide() {
         cx.run_until_parked();
         assert!(cx.find("nodes-list").is_some(), "back on the list");
     });
+}
+
+fn a_link_opens(route: &str) -> TestAppContext {
+    let (mut cx, _) = ready();
+    phone(&mut cx);
+    cx.host().stream::<HostRoute>().send(route.into());
+    cx.run_until_parked();
+    cx
+}
+
+fn other() -> String {
+    format!("node/{}", abi::hex(&OTHER))
+}
+
+fn steps(cx: &TestAppContext) -> Vec<Navigation> {
+    cx.host().requests::<HostNavigate>()
+}
+
+fn visit(place: &str) -> Navigation {
+    Navigation::Visit(place.into())
+}
+
+#[test]
+fn back_from_a_computer_a_link_opened_is_the_windows_and_the_list_is_one_press_away() {
+    let mut cx = a_link_opens(&other());
+    assert_eq!(cx.back_handler(), None, "a swipe is the window's too");
+    click(&mut cx, "nodes-picked-back");
+    assert_eq!(steps(&cx), [visit(&other()), Navigation::Back]);
+    click(&mut cx, "nodes-picked-list");
+    assert!(cx.find("nodes-list").is_some(), "{:?}", cx.texts());
+    assert_eq!(steps(&cx).last(), Some(&visit("")), "a visit of its own");
+    click(&mut cx, "nodes-network");
+    assert!(cx.find("nodes-picked-list").is_none(), "Back leads there");
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-list").is_some(), "{:?}", cx.texts());
+    let list = Navigation::Replace(Vec::new());
+    assert_eq!(steps(&cx).last(), Some(&list));
+}
+
+#[test]
+fn with_no_visit_before_it_back_from_a_computer_leads_to_the_list() {
+    let mut cx = a_link_opens(&other());
+    cx.host().stream::<HostBefore>().send(false);
+    cx.run_until_parked();
+    assert!(cx.find("nodes-picked-list").is_none());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-list").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_question_over_a_computer_a_link_opened_is_the_pages_own_to_leave() {
+    let mut cx = voter();
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("node/{}", abi::hex(&RESIDENT)));
+    cx.run_until_parked();
+    click(&mut cx, "nodes-promote");
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-confirm").is_none() && cx.find("nodes-peer").is_some());
+    assert_eq!(cx.back_handler(), None, "the page itself is the window's");
+}
+
+#[test]
+fn a_page_the_window_returns_to_is_shown_again_and_so_is_the_list() {
+    let mut cx = a_link_opens(&other());
+    let returns = cx.host().stream::<HostReturn>();
+    let this = format!("node/{}", abi::hex(&THIS));
+    let places = [
+        ("", "nodes-list"),
+        ("network", "nodes-health"),
+        (this.as_str(), "nodes-this"),
+    ];
+    for (place, shown) in places {
+        returns.send(place.into());
+        cx.run_until_parked();
+        assert!(cx.find(shown).is_some(), "{place}: {:?}", cx.texts());
+        assert_eq!(cx.back_handler(), None, "{place}: the window's to leave");
+    }
 }

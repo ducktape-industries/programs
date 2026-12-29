@@ -173,8 +173,8 @@ which is English whoever reads.
   and Back uncovers. On the
   phone a page chat pushed pops in chat and
   replaces its visit, and the page a route or a return landed on, a room or a thread, is left by the
-  window's Back while a visit is before it and for the page under it when none is
-  (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread
+  window's Back while a visit is before it, with the way to the page under it beside its name
+  (`Chat::step_under`), and for the page under it when none is (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread
   replaces its visit, so Back never returns to it.
 - A link is one visit. Chat enters the room the route names and leaves the thread or the details over
   it standing, for only the frame can tell where the message stands (`Room::landing_untaken`): it asks

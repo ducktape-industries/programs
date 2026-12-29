@@ -26,6 +26,10 @@ never opens on a vote long over.
 | `settings` | the settings |
 | `here` | the settings, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
 
+A vote or a setting on a page of its own is a visit of the window's history (`Operations::address`): Back from
+one a link opened leaves for where the link was pressed, and its list is the button beside its title. Beside
+the list a picked row, and the other screen's button, only rename the visit that stands.
+
 Each list is one Tab stop: an arrow shows the next row beside it, and where the two do not fit, on a
 phone or in large letters, Enter opens it on a page of its own and Back returns to its row. The head of that
 page names the setting, once. What a vote does can take more than a head holds, so the head says that it is

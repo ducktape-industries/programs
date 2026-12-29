@@ -260,6 +260,47 @@ fn on_the_phone_the_room_a_route_landed_on_is_left_by_the_window_s_back() {
 }
 
 #[test]
+fn on_the_phone_a_room_a_link_opened_shows_the_way_to_the_rooms_and_comes_back_from_them() {
+    let (mut cx, view) = boot(true);
+    route(&mut cx, "general/250");
+    let general = place("general", None, 1);
+    cx.simulate_click("chat-room-page-list");
+    cx.run_until_parked();
+    assert_eq!(top(&mut cx, &view), Page::Rooms);
+    let rooms = Navigation::Visit(Vec::new());
+    assert_eq!(last_step(&cx), Some(rooms), "a visit of its own");
+    returned(&mut cx, general);
+    assert_eq!(room_shown(&view).as_deref(), Some("general"));
+    assert!(cx.find("chat-room-page-list").is_some());
+}
+
+#[test]
+fn on_the_phone_a_thread_a_link_opened_shows_the_way_to_its_room_and_the_room_to_the_rooms() {
+    let (mut cx, view) = boot(true);
+    route_untaken(&mut cx, "general/150");
+    super::frame::landing_in_thread(&mut cx, 10, Some(150));
+    assert_eq!(top(&mut cx, &view), Page::Thread);
+    cx.simulate_click("chat-thread-page-list");
+    cx.run_until_parked();
+    assert_eq!(top(&mut cx, &view), Page::Room);
+    let room = Navigation::Visit(place("general", None, 1));
+    assert_eq!(last_step(&cx), Some(room));
+    cx.simulate_click("chat-room-page-list");
+    cx.run_until_parked();
+    assert_eq!(top(&mut cx, &view), Page::Rooms);
+}
+
+#[test]
+fn on_the_phone_a_room_back_leaves_for_the_rooms_shows_no_second_way_there() {
+    let (mut cx, view) = boot(true);
+    a_visit_is_before(&mut cx, false);
+    route(&mut cx, "general/250");
+    assert_eq!(top(&mut cx, &view), Page::Room);
+    assert!(cx.find("chat-room-page-back").is_some());
+    assert!(cx.find("chat-room-page-list").is_none());
+}
+
+#[test]
 fn on_the_phone_a_link_to_a_reply_comes_as_one_page_and_not_a_room_with_a_thread_slid_over_it() {
     let (mut cx, _view) = boot(true);
     let depth = |cx: &TestAppContext, page: &str| cx.interactivity(page).page;

@@ -146,13 +146,24 @@ fn title(view: &Operations) -> &'static str {
     }
 }
 
-fn back(cx: &mut Context<Operations>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(|view: &mut Operations, _: &ClickEvent, window, cx| {
-        view.back(cx);
-        if !window.touch() {
-            window.focus(list::ID);
-        }
-    })
+pub fn gives_the_list_the_keys(window: &mut Window) {
+    if !window.touch() {
+        window.focus(list::ID);
+    }
+}
+
+/// Back of a page over its list, and beside it the way to that list where Back leads past it.
+fn over_the_list(view: &Operations, cx: &mut Context<Operations>) -> Nav {
+    let back = cx.listener(|view: &mut Operations, _: &ClickEvent, window, cx| {
+        view.step_back(window, cx);
+    });
+    if !view.visits.landed_on(1) {
+        return Nav::back(1, back);
+    }
+    let list = cx.listener(|view: &mut Operations, _: &ClickEvent, window, cx| {
+        view.step_under(window, cx);
+    });
+    Nav::landed(1, back, title(view), list)
 }
 
 /// The way to the other screen: a pane brought in front by hand stands where it stood, so neither
@@ -172,7 +183,7 @@ fn other_screen(
         Screen::Settings => ("network-to-votes", say!(operations), Screen::Votes),
     };
     let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
-        view.show(screen, cx);
+        view.turn_to(screen, cx);
     });
     let verb = design::button(id, label, ladder, theme, pressed);
     verb.kind(design::Kind::Outline).small().into_any_element()
@@ -277,7 +288,7 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Operations>) -> AnyElement {
     };
     let on_its_page = one_page & view.opened;
     if on_its_page {
-        let nav = Nav::back(1, back(cx));
+        let nav = over_the_list(view, cx);
         let title_of_it = view.title(&place);
         let (head, says) = match &place {
             Place::Vote(_) => (say!(vote).to_owned(), Some(title_of_it)),
@@ -342,7 +353,8 @@ impl Render for Operations {
             }
             None => not_read(self, ladder, &theme, cx),
         };
-        let deeper = one_page && network.is_some() && self.opened;
+        let pops = self.opened && self.visits.pops(1);
+        let deeper = one_page && network.is_some() && pops;
         div()
             .id("operations")
             .relative()

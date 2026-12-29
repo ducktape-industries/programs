@@ -413,6 +413,17 @@ pub fn back_arrow(
     back_control(&id.into(), None, Box::new(back), ladder, theme)
 }
 
+/// The way to the list of what [`Nav::landed`] stands on, for a [`title_row`] that no [`page`] draws.
+pub fn list_button(
+    id: impl Into<ElementId>,
+    list: impl Into<SharedString>,
+    show: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    list_control(&id.into(), list.into(), Box::new(show), ladder, theme)
+}
+
 /// A [`page`] being filled: its title row's slots, and its children in a column under that row.
 pub struct Page {
     id: ElementId,

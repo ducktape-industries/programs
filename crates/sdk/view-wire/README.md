@@ -242,9 +242,9 @@ back inside itself only.
 At wire level 101 the host tells a view whether the window holds a visit before the one the view
 stands in, `host.before`: an item at subscribe and one per change. The history is the host's, and
 which page lies under which is the view's, so each says its own half of what Back does: with a
-visit before, Back returns there; with none (the program opened from the phone's home, by its icon
-or by a notice), there is nowhere to return to and the view leaves each page for the one under it,
-down to its root. A host before this level answers `unknown_request`, and a view that asked `Back`
+visit before, Back returns there, and on a phone the tab a link was followed on is one; with none
+(the program opened by its icon, or by a link from outside the app), there is nowhere to return to
+and the view leaves each page for the one under it, down to its root. A host before this level answers `unknown_request`, and a view that asked `Back`
 with no visit before is returned to its root.
 
 ### A view inside a view

@@ -115,13 +115,24 @@ fn heading(id: &'static str, words: impl Into<SharedString>, on: On) -> Stateful
     strong(words, on).id(id).role(Role::Heading).aria_level(3)
 }
 
-fn back(cx: &mut Context<Software>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(|view: &mut Software, _: &ClickEvent, window, cx| {
-        view.back(cx);
-        if !window.touch() {
-            window.focus(list::ID);
-        }
-    })
+pub fn gives_the_shelf_the_keys(window: &mut Window) {
+    if !window.touch() {
+        window.focus(list::ID);
+    }
+}
+
+/// Back of a page over the shelf, and beside it the way to the shelf where Back leads past it.
+fn over_the_shelf(view: &Software, cx: &mut Context<Software>) -> Nav {
+    let back = cx.listener(|view: &mut Software, _: &ClickEvent, window, cx| {
+        view.step_back(window, cx);
+    });
+    if !view.visits.landed_on(1) {
+        return Nav::back(1, back);
+    }
+    let shelf = cx.listener(|view: &mut Software, _: &ClickEvent, window, cx| {
+        view.step_under(window, cx);
+    });
+    Nav::landed(1, back, say!(software), shelf)
 }
 
 fn pane(on: On, place: &Place, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
@@ -140,8 +151,8 @@ fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
     if on_its_page {
         let name = title(Some(on.shelf), &place);
         let runs_as = place.app().filter(|app| *app != name).map(str::to_owned);
-        let back = Nav::back(1, back(cx));
-        let page = design::page("apps-app-page", name, back, on.ladder, on.theme);
+        let nav = over_the_shelf(on.view, cx);
+        let page = design::page("apps-app-page", name, nav, on.ladder, on.theme);
         let page = match runs_as {
             Some(app) => page.caption(app),
             None => page,
@@ -207,7 +218,8 @@ impl Render for Software {
             None => unlisted(view, ladder, &theme, cx),
         };
         let found = view.shelf.as_ref().and_then(|shelf| view.found(shelf));
-        let deeper = one_page & view.shelf.is_some() & view.is_on_its_page();
+        let pops = view.is_on_its_page() && view.visits.pops(1);
+        let deeper = one_page & view.shelf.is_some() & pops;
         div()
             .id("apps")
             .relative()

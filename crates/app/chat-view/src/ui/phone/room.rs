@@ -14,13 +14,13 @@ fn back_nav(
     chat: &Chat,
     room: &Room,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &App,
+    cx: &mut Context<Chat>,
 ) -> design::Nav {
     let depth = chat.pages(cx).depth();
     let is_a_link_on_its_way = room.landing_untaken.is_some() & chat.visits.landed_on(depth);
     match is_a_link_on_its_way {
         true => design::Nav::arriving(back),
-        false => design::Nav::back(depth, back),
+        false => super::nav(chat, back, cx),
     }
 }
 

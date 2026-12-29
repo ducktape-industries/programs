@@ -73,6 +73,24 @@ fn back_from_a_path_still_read_with_no_visit_before_leads_to_the_places() {
 }
 
 #[test]
+fn a_file_a_link_opened_shows_the_way_to_the_places_and_one_opened_from_there_does_not() {
+    let net = seeded();
+    let mut cx = TestAppContext::new();
+    net.back(&cx.host());
+    a_link_opens(&mut cx, &net, "shared/readme.txt", true);
+    assert_eq!(drawn(&cx), ("files-file", Some(1)));
+    cx.simulate_click("files-file-list");
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("files-places", Some(0)));
+    let file = Navigation::Visit(b"shared/readme.txt".to_vec());
+    assert_eq!(steps(&cx), [file, Navigation::Visit(Vec::new())]);
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ("files-folder", Some(1)));
+    assert!(cx.find("files-folder-list").is_none(), "Back leads there");
+}
+
+#[test]
 fn a_path_that_could_not_be_read_says_why_and_is_read_again_where_it_stands() {
     const WHY: &str = "the node is away";
     let net = seeded();

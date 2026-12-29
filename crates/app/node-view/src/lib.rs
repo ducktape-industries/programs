@@ -47,6 +47,8 @@ use voting::Voting;
 const ADD: &str = "add";
 const THIS_NODE: &str = "here";
 const THIS_COMPUTER: &str = "this-computer";
+const NETWORK: &str = "network";
+const MEMBER: &str = "member";
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Nodes {
@@ -61,6 +63,8 @@ pub struct Nodes {
     pub(crate) pick: Pick,
     #[serde(default)]
     pub(crate) opened: bool,
+    #[serde(skip)]
+    pub(crate) visits: view::Visits,
     #[serde(skip)]
     pub(crate) chain: Option<String>,
     #[serde(skip)]
@@ -115,6 +119,51 @@ pub(crate) enum Led {
     ThisComputer,
     /// The page of the line that adds a computer, once an account reads.
     Adding,
+}
+
+impl Pick {
+    /// What the window's history keeps of a picked page: a route wherever one leads there.
+    fn address(&self) -> String {
+        match self {
+            Self::Network => NETWORK.to_owned(),
+            Self::Member(key) => format!("{MEMBER}/{}", abi::hex(key)),
+            Self::Adding => ADD.to_owned(),
+            Self::Computer(key) => format!("{COMPUTER}/{}", abi::hex(key)),
+        }
+    }
+
+    /// The page an address names outright: every other waits for what it opens (`Led`).
+    fn at(address: &str) -> Option<Self> {
+        if address == NETWORK {
+            return Some(Self::Network);
+        }
+        let (whose, key) = address.split_once('/')?;
+        let key = design::unhex(key)?;
+        match whose {
+            COMPUTER => Some(Self::Computer(key)),
+            MEMBER => Some(Self::Member(key)),
+            _ => None,
+        }
+    }
+}
+
+impl Led {
+    fn at(route: &str) -> Option<Self> {
+        match route {
+            ADD => Some(Self::Adding),
+            THIS_NODE => Some(Self::ThisNode),
+            THIS_COMPUTER => Some(Self::ThisComputer),
+            _ => None,
+        }
+    }
+
+    fn route(self) -> &'static str {
+        match self {
+            Self::Adding => ADD,
+            Self::ThisNode => THIS_NODE,
+            Self::ThisComputer => THIS_COMPUTER,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -190,6 +239,17 @@ impl View for Nodes {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, address, cx| {
+                view.visits.returned();
+                match std::str::from_utf8(&address).unwrap_or_default() {
+                    "" => view.go_to_the_list(cx),
+                    address => view.go_to(address, cx),
+                }
+            },
+        );
         self.connect(cx);
     }
 }
@@ -342,7 +402,12 @@ impl Nodes {
         }
     }
 
+    /// Beside the list a pick only turns the pane; on a page of its own it is a visit.
     pub(crate) fn choose(&mut self, pick: Pick, cx: &mut Context<Self>) {
+        let is_beside = !design::one_page(ui::LIST, cx);
+        if is_beside {
+            self.visits.replaces();
+        }
         if self.pick != pick {
             self.close_page();
             self.owned.leaves_the_page();
@@ -351,29 +416,43 @@ impl Nodes {
         self.pick = pick;
         self.opened = true;
         self.pane_moved(cx);
+        self.name_the_page(cx);
         cx.notify();
     }
 
     pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
-        let member = route.strip_prefix(COMPUTER);
-        let member = member.and_then(|key| design::unhex(key.strip_prefix('/')?));
-        if let Some(key) = member {
-            return self.choose(Pick::Computer(key), cx);
+        self.visits.routed();
+        self.go_to(route, cx);
+    }
+
+    fn go_to(&mut self, address: &str, cx: &mut Context<Self>) {
+        if let Some(pick) = Pick::at(address) {
+            return self.choose(pick, cx);
         }
-        self.led = match route {
-            ADD => Some(Led::Adding),
-            THIS_NODE => Some(Led::ThisNode),
-            THIS_COMPUTER => Some(Led::ThisComputer),
-            _ => None,
-        };
+        self.led = Led::at(address);
         self.opens_as_led(cx);
+        self.name_the_page(cx);
         cx.notify();
+    }
+
+    /// Names the picked page to the window's history, or the route that waits for one: a question or a
+    /// page of the storages over it is the view's own to leave.
+    pub(crate) fn name_the_page(&mut self, cx: &mut Context<Self>) {
+        let led = self.led.map(|led| led.route().to_owned());
+        let page = led.or_else(|| self.opened.then(|| self.pick.address()));
+        let is_over_another = self.opened && self.above().is_some();
+        let depth = usize::from(page.is_some()) + usize::from(is_over_another);
+        let address = page.unwrap_or_default().into_bytes();
+        self.visits.settle(depth, address, cx);
     }
 
     pub(crate) fn opens_as_led(&mut self, cx: &mut Context<Self>) {
         let reads = self.storages.reader.is_some();
         let pick = match self.led {
-            Some(Led::Adding) if reads => return self.add_computer(false, cx),
+            Some(Led::Adding) if reads => {
+                self.visits.replaces();
+                return self.add_computer(false, cx);
+            }
             Some(Led::ThisNode) => self.tip().this().map(|key| Pick::Member(key.to_vec())),
             Some(Led::ThisComputer) => {
                 let read = self.owned();
@@ -383,8 +462,44 @@ impl Nodes {
             Some(Led::Adding) | None => None,
         };
         if let Some(pick) = pick {
+            self.visits.replaces();
             self.choose(pick, cx);
         }
+    }
+
+    /// Whether Back closes something of the page or the page itself, rather than leave the window's visit.
+    pub(crate) fn pops(&self) -> bool {
+        let asks = !self.voting.confirming.is_empty();
+        let picks = self.pick == Pick::Network && self.storages.picking.is_some();
+        asks || picks || self.visits.pops(self.pages().depth())
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.pops() {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    /// From a page a link or a return landed on to the list, as a visit of its own: Back returns here.
+    pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.close(cx);
+    }
+
+    /// The list as the view first opens, with nothing picked.
+    fn go_to_the_list(&mut self, cx: &mut Context<Self>) {
+        self.close_page();
+        self.owned.leaves_the_page();
+        self.pick = Pick::default();
+        self.close(cx);
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.close_page();
+        self.pane_moved(cx);
+        self.name_the_page(cx);
+        cx.notify();
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
@@ -393,10 +508,13 @@ impl Nodes {
             false => self.voting.confirming.clear(),
             true if self.owned.asked.is_some() => self.owned.leaves_the_question(),
             true if on_the_network && self.storages_back(cx) => return,
-            true => match self.above() {
-                Some(above) => return self.choose(above, cx),
-                None => self.close_page(),
-            },
+            true => {
+                self.visits.replaces();
+                return match self.above() {
+                    Some(above) => self.choose(above, cx),
+                    None => self.close(cx),
+                };
+            }
         }
         self.pane_moved(cx);
         cx.notify();

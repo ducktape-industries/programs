@@ -2466,8 +2466,11 @@ part is `view::Visits`, one field of its state:
   press, so what the reader wrote there and has not sent is kept under what it is about, never as the
   page's one form that the way in resets. A tab turned on the page
   itself renames its visit (`replaces()`); what is only the keyboard's or a side panel's stays out.
-  `Visits` sends `host.navigate` a `Visit` when the place moved. A view opening on its root
-  names nothing: the host reads a view that has named no place as on its root, so a link into a
+  `Visits` sends `host.navigate` a `Visit` when the place moved. The first settle says where the
+  view opened, so make it as `attach` ends, before the reader can move: made at their first press
+  it says the view opened on the page they picked, and the list they picked it on is no visit.
+  A view opening on its root
+  sends nothing by it: the host reads a view that has named no place as on its root, so a link into a
   view just opened has no root under it. A view opening elsewhere (its state restored) says
   where it stands with a `Replace`.
 - **Say how the reader arrived**, before that settle: `routed()` when `host.route` or a link
@@ -2499,18 +2502,21 @@ part is `view::Visits`, one field of its state:
   draws the parent under the top). `visits.pops(depth)` says whose step it is: true, the page
   was opened over the one under it and the view pops it, marking `replaces()`; false, a link or
   a return landed here and the step is the window's, `visits.back(cx)`, which the host takes
-  only from a press or key. Where no visit is before the landed page (`host.before`: the program
-  opened from the phone's home or by a notice) the window has nowhere to return to, so `pops` is
-  true and the view leaves it for the page under it, down to its root. No page is an exception to
+  only from a press or key. On a phone the tab a link was followed on, such as Desk, is before the
+  page it led to. Where nothing is before the landed page (`host.before`: the program opened by its
+  icon, or by a link from outside the app) the window has nowhere to return to, so `pops` is true
+  and the view leaves it for the page under it, down to its root. No page is an exception to
   either: whether a landed page is part of the one under it (a thread of its room) changes
   nothing, since Back leads to where the link was pressed.
 - **The way to a landed page's list.** Where Back is the window's, nothing else on the page leads
   to the list the thing is in. `visits.landed_on(depth)` says that it is so, and the page is then
   drawn with `Nav::landed`, which puts that list's name in the title row: its press marks
   `visits.steps_under()` and shows the page under this one. The step is a visit of its own, so Back
-  from the list returns to the thing, and a page opened from the list is the view's to pop. A page
-  with its list beside it needs none, and neither does a view whose things the app lists itself, in
-  its sidebar and in a phone's Workspace (its notifier answers `notify.lists`).
+  from the list returns to the thing, and a page opened from the list is the view's to pop. Under a
+  finger every landed page has it, since one page fills the screen and Back leads past the list. Under
+  a pointer a page with its list beside it needs none, and neither does a view whose things the app
+  lists in its sidebar, which stands beside every page (its notifier answers `notify.lists`). A title
+  row the view draws itself puts `design::list_button` before its own controls.
 
 A step up names the place it lands on with the bytes the view named it by when the reader was
 there. The host finds that visit in the view's unbroken run of visits and returns to it past every

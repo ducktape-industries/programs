@@ -201,9 +201,16 @@ fn on_a_phone(
         back: true,
         rises: false,
     };
+    let list = view.visits.landed_on(1).then(|| {
+        let show = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+            view.step_under(window, cx);
+        });
+        design::list_button("task-page", say!(tasks), show, ladder, theme)
+    });
     let row = design::title_row("task-page-title", row, ladder, theme)
         .child(design::back_arrow("task-page", back, ladder, theme))
         .child(div().flex_1())
+        .children(list)
         .children(task.map(|_| details_word(view, look, cx)));
     div()
         .id("task-page")
@@ -289,14 +296,16 @@ pub(crate) fn task_page(
     let task = view.open.head().cloned();
     let is_here = task.is_some() || view.open.is_being_read();
     if !is_here {
+        let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+            view.step_back(window, cx);
+        });
+        let list = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+            view.step_under(window, cx);
+        });
         let nav = match beside {
             true => Nav::Child,
-            false => Nav::back(
-                1,
-                cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
-                    view.step_back(window, cx);
-                }),
-            ),
+            false if view.visits.landed_on(1) => Nav::landed(1, back, say!(tasks), list),
+            false => Nav::back(1, back),
         };
         let page = design::page("task-page", say!(task), nav, ladder, theme);
         return page.child(gone(view, id, &look, cx)).into_any_element();

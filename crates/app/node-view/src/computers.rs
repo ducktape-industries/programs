@@ -393,6 +393,7 @@ impl Nodes {
                 self.owned.line = Line::None;
                 let waits_for_it = self.opened && self.pick == Pick::Adding;
                 if waits_for_it {
+                    self.visits.replaces();
                     self.choose(Pick::Computer(came.clone()), cx);
                     self.owned.came = Some(came);
                 }
@@ -400,6 +401,8 @@ impl Nodes {
         }
         self.opens_as_led(cx);
         self.pane_moved(cx);
+        self.visits.replaces();
+        self.name_the_page(cx);
         cx.notify();
     }
 
@@ -604,6 +607,8 @@ impl Nodes {
             self.close_page();
             self.pick = Pick::Network;
             self.pane_moved(cx);
+            self.visits.replaces();
+            self.name_the_page(cx);
         }
     }
 

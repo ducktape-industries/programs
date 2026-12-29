@@ -45,6 +45,11 @@ pub const GROUPS: [(&str, Words, &[Setting]); 4] = [
 ];
 
 impl Setting {
+    pub fn named(key: &str) -> Option<Self> {
+        let settings = GROUPS.iter().flat_map(|(_, _, settings)| *settings);
+        settings.copied().find(|setting| setting.key() == key)
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             Self::Following => "updates-from",

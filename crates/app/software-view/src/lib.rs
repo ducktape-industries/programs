@@ -92,6 +92,8 @@ pub struct Software {
     filter: Filter,
     opened: bool,
     #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
     code_is_open: bool,
     #[serde(skip)]
     given: TextField,
@@ -178,11 +180,29 @@ impl View for Software {
         })
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(app) if !app.is_empty() => view.select(Place::App(app), cx),
+            Ok(app) if !app.is_empty() => {
+                view.visits.routed();
+                view.select(Place::App(app), cx);
+            }
             Ok(_) => {}
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, address, cx| {
+                view.visits.returned();
+                match Place::at(std::str::from_utf8(&address).unwrap_or_default()) {
+                    Some(place) => view.select(place, cx),
+                    None => {
+                        view.selected = None;
+                        view.back(cx);
+                    }
+                }
+            },
+        );
+        self.name_the_page(cx);
         self.read_again(cx);
     }
 }
@@ -441,6 +461,7 @@ impl Software {
                 selected: self.selected.take(),
                 filter: self.filter,
                 opened: self.opened,
+                visits: std::mem::take(&mut self.visits),
                 code_is_open: self.code_is_open,
                 search: std::mem::take(&mut self.search),
                 catalog: std::mem::take(&mut self.catalog),
@@ -631,13 +652,26 @@ impl Software {
         goes.then_some(core)
     }
 
+    /// Beside the shelf a picked row only turns the pane; on a page of its own it is a visit.
     fn select(&mut self, place: Place, cx: &mut Context<Self>) {
+        let is_beside = !design::one_page(design::widths::SIDE, cx);
+        if is_beside {
+            self.visits.replaces();
+        }
         self.opened = true;
         self.code_is_open = false;
         self.given = TextField::default();
         self.selected = Some(place);
         self.read_picked(cx);
+        self.name_the_page(cx);
         cx.notify();
+    }
+
+    fn name_the_page(&mut self, cx: &mut Context<Self>) {
+        let opened = self.selected.as_ref().filter(|_| self.opened);
+        let address = opened.map(Place::address).unwrap_or_default();
+        let address = address.as_bytes().to_vec();
+        self.visits.settle(usize::from(self.opened), address, cx);
     }
 
     fn point(&mut self, place: Place, cx: &mut Context<Self>) {
@@ -656,8 +690,27 @@ impl Software {
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
+        self.visits.replaces();
         self.opened = false;
+        self.name_the_page(cx);
         cx.notify();
+    }
+
+    fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => {
+                self.back(cx);
+                ui::gives_the_shelf_the_keys(window);
+            }
+            false => self.visits.back(cx),
+        }
+    }
+
+    /// From a page a link or a return landed on to the shelf, as a visit of its own: Back returns here.
+    fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.back(cx);
+        ui::gives_the_shelf_the_keys(window);
     }
 }
 

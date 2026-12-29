@@ -468,6 +468,14 @@ fn on_a_phone_the_route_here_opens_this_nodes_page_and_no_list_on_the_way() {
     cx.run_until_parked();
     assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
     assert_eq!(cx.interactivity("nodes-picked").page, Some(1));
+    assert_eq!(cx.back_handler(), None, "one link is one visit");
+    let steps = cx.host().requests::<view::methods::HostNavigate>();
+    let this = format!("member/{}", abi::hex(&THIS));
+    let one_visit = [
+        view::methods::Navigation::Visit(b"here".to_vec()),
+        view::methods::Navigation::Replace(this.into_bytes()),
+    ];
+    assert_eq!(steps, one_visit);
 }
 
 #[test]
@@ -478,6 +486,7 @@ fn a_status_refused_to_the_route_here_says_why_there_and_back_leads_to_the_list(
         respond(&mut cx);
         cx.host().never::<ChainStatus>();
         here_on_a_phone(&mut cx);
+        cx.host().stream::<view::methods::HostBefore>().send(false);
         cx.host()
             .refuse::<ChainStatus>("unavailable", "the node is catching up");
         cx.host().answer_held::<ChainStatus>();

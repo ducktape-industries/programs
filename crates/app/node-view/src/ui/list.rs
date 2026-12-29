@@ -15,7 +15,7 @@ use crate::tip::Tip;
 use crate::words::{self, EpochPlace};
 use crate::{Nodes, Pick, Unheard};
 
-pub(super) const WIDTH: Rems = design::rem(300.);
+pub(crate) const WIDTH: Rems = design::rem(300.);
 pub(super) const ADD_ROW: &str = "nodes-add-computer";
 
 pub(super) fn row_key(view: &Nodes, pick: &Pick) -> String {
