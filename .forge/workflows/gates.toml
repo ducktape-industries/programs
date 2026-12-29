@@ -18,9 +18,9 @@
 # once and writes the same bytes however it is compiled, so it is compiled unoptimized, and in a folder of its own:
 # in one with this commit's, two commits' crates would be told apart by no more than when their files were written.
 # That commit is main, or the squash tested ahead, which has answered for its own wire by the time this one lands.
-# Every change behind a landing waits for this job, so a build no test needs is not here: it follows a push to
-# main, where one run answers for every landing since the last
-# (reproducible.toml, guide.toml, vendored.toml). A push to main or to a change runs nothing here: a job runs, and
+# Every change behind a landing waits for this job, so a change that adds to it says in its body what a round took
+# before and after (AGENTS.md § Delivery), and a build no test needs is not here: it follows a push to main, where
+# one run answers for every landing since the last (reproducible.toml, guide.toml, vendored.toml). A push to main or to a change runs nothing here: a job runs, and
 # holds a merge, only while the repository requires its status, so a new job is required once the merge that adds
 # it is on main: required earlier, it puts out of the line every change staged without it. A job that builds runs
 # cargo through the rust toolchain's target-used and ends with its sweep, so its cache line keeps only the units
