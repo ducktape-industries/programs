@@ -9,7 +9,6 @@ activity: walk of that index let go
 activity: frames by day
 activity: counts under first ids
 activity: frames by program
-activity: frames by program under first ids
 activity: frames in packs
 approvals: answers by account
 attribution: notices

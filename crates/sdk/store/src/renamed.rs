@@ -55,6 +55,16 @@ impl Renamed {
         })
     }
 
+    pub fn every_id(&self, ctx: &QueryCtx, program: &str) -> Result<Vec<ProgramId>, Error> {
+        let stored = self.stored(ctx, program)?;
+        let names = self.names.all(ctx)?.into_iter();
+        let kept_under_it = Name::StoredAs(stored.clone());
+        let later = names.filter(|(_, name)| *name == kept_under_it);
+        let mut every_id = vec![stored];
+        every_id.extend(later.map(|(id, _)| id));
+        Ok(every_id)
+    }
+
     pub fn party_now(&self, ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
         Ok(match party {
             Party::Program(program) => Party::Program(self.now(ctx, &program)?),
@@ -114,12 +124,16 @@ mod tests {
         NAMES.follow(&ctx, "chat", "o/chat").unwrap();
         NAMES.follow(&ctx, "o/chat", "p/chat").unwrap();
         NAMES.follow(&ctx, "o/chat", "p/chat").unwrap();
-        for id in ["chat", "o/chat", "p/chat"] {
+        NAMES.follow(&ctx, "wiki", "o/wiki").unwrap();
+        let every_id = ["chat", "o/chat", "p/chat"];
+        for id in every_id {
             assert_eq!(NAMES.stored(&ctx, id).unwrap(), "chat", "{id}");
             assert_eq!(NAMES.now(&ctx, id).unwrap(), "p/chat", "{id}");
+            assert_eq!(NAMES.every_id(&ctx, id).unwrap(), every_id, "{id}");
         }
         assert_eq!(NAMES.stored(&ctx, "files").unwrap(), "files");
         assert_eq!(NAMES.now(&ctx, "files").unwrap(), "files");
+        assert_eq!(NAMES.every_id(&ctx, "files").unwrap(), ["files"]);
     }
 
     #[test]

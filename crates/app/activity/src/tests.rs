@@ -433,7 +433,7 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
 }
 
 fn before_frames_were_listed_by_program(host: &MockHost) {
-    let since = ["to/", "sent-to/", "sent-to-noted", "sent-to-listed"];
+    let since = ["to/", "sent-to/", "sent-to-noted"];
     (host.borrow_mut().state).retain(|key, _| {
         let listed = |prefix: &&str| key.starts_with(prefix.as_bytes());
         !since.iter().any(listed)
@@ -457,22 +457,9 @@ fn an_upgrade_lists_every_earlier_frame_by_program_and_answers_once_all_are() {
     let asked = Activity::query(&host.query(MockHost::env(PROGRAM)), query);
     assert_eq!(asked.unwrap_err().code, code::WRONG_STATE);
     while !page(13) {}
-    put_under_first_ids(&host, 14, None);
     let every = |program| sent_to(&host, program, PageRequest::default());
     assert_eq!(every("o/chat"), (vec![12, 10, 9, 4, 3], None));
     assert_eq!(every("forge"), (vec![3], None));
-}
-
-fn under_first_ids_page(host: &MockHost, height: u64, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
-    let run = host.exec(kernel(height));
-    crate::rules::list_under_first_ids_page(&run, moves::row(after), 2).unwrap()
-}
-
-fn put_under_first_ids(host: &MockHost, height: u64, after: Option<Vec<u8>>) {
-    let mut left = under_first_ids_page(host, height, after);
-    while left.is_some() {
-        left = under_first_ids_page(host, height, left);
-    }
 }
 
 fn renames_landed(host: &MockHost, renames: &[(&str, &str)]) {
@@ -495,17 +482,14 @@ fn renamed_before_names_were_kept(host: &MockHost, from: &str, to: &str) {
     }
 }
 
-fn upgraded_from_a_build_without(host: &MockHost, walks: &[&str]) {
+fn upgraded_from_a_build_that_kept_no_names(host: &MockHost) {
     let run = || {
         host.exec(Env {
             height: 20,
             ..MockHost::env(PROGRAM)
         })
     };
-    for walk in walks {
-        store::REACHED.remove(&run(), &(*walk).to_owned());
-    }
-    crate::rules::LISTED.remove(&run());
+    store::REACHED.remove(&run(), &"counts under first ids".to_owned());
     while !moves::are_done(&run(), crate::upgrade::MOVES).unwrap() {
         crate::upgrade::carry_on(&run()).unwrap();
     }
@@ -522,13 +506,7 @@ fn a_program_renamed_before_names_were_kept_has_one_count_and_the_whole_list_of_
     let listed = |program| sent_to(&host, program, PageRequest::default()).0;
     assert_eq!(listed("p/chat"), [11], "as an earlier build answered");
     renames_landed(&host, &[("chat", "p/chat"), ("o/chat", "p/chat")]);
-    upgraded_from_a_build_without(
-        &host,
-        &[
-            "counts under first ids",
-            "frames by program under first ids",
-        ],
-    );
+    upgraded_from_a_build_that_kept_no_names(&host);
     assert_eq!(
         counts(&host),
         [(5, "p/chat".to_owned(), 6), (5, "forge".to_owned(), 1)]
@@ -540,29 +518,45 @@ fn a_program_renamed_before_names_were_kept_has_one_count_and_the_whole_list_of_
 }
 
 #[test]
-fn a_list_under_two_ids_is_refused_until_it_stands_under_the_first() {
+fn a_page_of_every_id_a_program_had_goes_on_where_the_last_one_stopped() {
     let (host, _) = told_to(founded());
     renamed_before_names_were_kept(&host, "chat", "o/chat");
-    for height in 10..=14 {
-        tell(&host, &record(height, 0, ADA, Some(5), "o/chat"));
+    for (height, called) in [(10, "o/chat"), (11, "chat"), (12, "o/chat"), (13, "o/chat")] {
+        tell(&host, &record(height, 0, ADA, Some(5), called));
     }
     renames_landed(&host, &[("chat", "o/chat")]);
-    crate::rules::LISTED.remove(&host.exec(kernel(15)));
-    let counted = crate::rules::count_under_first_ids_page(&host.exec(kernel(15)), None, 9);
-    assert_eq!(counted.unwrap(), None);
-    let after = under_first_ids_page(&host, 16, None);
-    assert!(after.is_some());
-    tell(&host, &record(17, 0, ADA, Some(5), "o/chat"));
-    let query = Query::SentTo {
-        account: 5,
-        program: "o/chat".into(),
-        page: PageRequest::default(),
+    upgraded_from_a_build_that_kept_no_names(&host);
+    tell(&host, &record(14, 0, ADA, Some(5), "o/chat"));
+    for limit in 1..=9 {
+        let (mut read, mut next) = sent_to(&host, "o/chat", PageRequest::first(limit));
+        while next.is_some() {
+            let page = PageRequest::resume(next, limit);
+            let more = sent_to(&host, "o/chat", page);
+            read.extend(more.0);
+            next = more.1;
+        }
+        assert_eq!(read, [14, 13, 12, 11, 10, 9, 4, 3], "{limit} a page");
+    }
+}
+
+#[test]
+fn a_page_of_every_id_reads_its_own_rows_however_many_stand_under_each() {
+    let scanned = |under_each: u64| {
+        let host = founded();
+        for height in 1..=under_each {
+            tell(&host, &record(height, 0, ADA, Some(5), "chat"));
+            tell(&host, &record(height, 1, ADA, Some(5), "o/chat"));
+        }
+        renames_landed(&host, &[("chat", "o/chat")]);
+        upgraded_from_a_build_that_kept_no_names(&host);
+        host.borrow_mut().work = Work::default();
+        sent_to(&host, "o/chat", PageRequest::first(4));
+        host.borrow().work.scanned
     };
-    let asked = Activity::query(&host.query(MockHost::env(PROGRAM)), query);
-    assert_eq!(asked.unwrap_err().code, code::WRONG_STATE);
-    put_under_first_ids(&host, 18, after);
-    let every = sent_to(&host, "o/chat", PageRequest::default());
-    assert_eq!(every, (vec![17, 14, 13, 12, 11, 10, 9, 4, 3], None));
+    assert!(
+        scanned(1_000) <= scanned(10) + 8,
+        "a few packs more beside each, of the forty they fill"
+    );
 }
 
 #[test]

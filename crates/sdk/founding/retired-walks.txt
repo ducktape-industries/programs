@@ -7,6 +7,7 @@
 # No walk takes a name that stands here: a network that ran the old one to its end would pass over it.
 access: lists by program named: it filled n/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears n/, however far it was filled
 activity: counts by program: it filled n/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears n/, however far it was filled
+activity: frames by program under first ids: it moved the places listed under a program's later ids to its first, and `SentTo` reads the lists of every id together, so it finds each wherever this one left it. It ran on duckpond alone and not to its end
 attribution: relations by account: it filled live/, which nothing reads since standing notices answer it: the walk "changes by account let go" clears live/, however far it was filled
 blobs: bundles by putter: the walk "claims by putter and blob" reads every bundle from the first and fills p/ too
 chat: rooms by name: it filled by-name/, which the walk "rooms by every part of their name" clears and fills again from the first room, however far it was filled

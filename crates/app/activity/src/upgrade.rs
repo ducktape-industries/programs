@@ -5,8 +5,8 @@ use moves::Move;
 
 use crate::Op;
 use crate::rules::{
-    ACTED, COUNTED, COUNTED_FROM, DAYS, LISTED, NAMES, NOTED, SENT_TO, count_days_page,
-    count_under_first_ids_page, list_under_first_ids_page, note_sent_to_page,
+    ACTED, COUNTED, COUNTED_FROM, DAYS, NAMES, NOTED, SENT_TO, count_days_page,
+    count_under_first_ids_page, note_sent_to_page,
 };
 
 pub(crate) const MOVES: &[Move] = &[
@@ -32,10 +32,6 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .into(&[SENT_TO.table(), SENT_TO.packs_table()]),
-    Move::new("frames by program under first ids", |ctx, after| {
-        list_under_first_ids_page(ctx, moves::row(after), 2_000)
-    })
-    .whole_at(LISTED.table(), |ctx| LISTED.put(ctx, &())),
     Move::new(ACTED.walk(), |ctx, after| ACTED.bring(ctx, after)).into(&[ACTED.packs_table()]),
 ];
 

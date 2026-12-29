@@ -186,11 +186,15 @@ Adding a walk:
    after it. A page that removes rows never starts from the front of their table again: a removed row
    stays in the store until its files are merged, so each page would walk past every row the pages
    before it took. harness' walk over old waits did, and its run grew from 70 ms to 300 ms of every
-   block over 180,000 rows. A page that keeps its own place answers `more`; one that answers its place
-   in a shape of its own reads it back with `cursor`; one over the rows of one table answers `batch`'s
-   own. A page is handed exactly what the page before it answered, so after `more` it gets a place
-   that names no row, which chat's page takes to mean that the history is handed over. A walk that
-   answered `more` in an earlier build and names a row now reads its place through `row`.
+   block over 180,000 rows. In a packed table a kept place does not help: each row removed looks back
+   for its pack, past every pack already emptied before it. activity's walk took the rows of old ids
+   so, and its run grew from 0.5 s to 1.6 s in two minutes and halved duckpond's blocks in ten. Rows
+   that can be read where they lie stay there: its `SentTo` reads both ids' lists. A page that keeps
+   its own place answers `more`; one that answers its place in a shape of its own reads it back with
+   `cursor`; one over the rows of one table answers `batch`'s own. A page is handed exactly what the
+   page before it answered, so after `more` it gets a place that names no row, which chat's page takes
+   to mean that the history is handed over. A walk that answered `more` in an earlier build and names a
+   row now reads its place through `row`.
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
 5. Size a page by the rows it writes or removes, not by the rows it reads: about a hundred. While any
    walk goes on each block carries a page, a full one too, nobody can pause it, and everyone's frames

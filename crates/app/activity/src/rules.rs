@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::abi::open::Open;
 use ::program::abi::role;
 use ::program::{
-    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, unexpected_reply,
+    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, invalid, unexpected_reply,
     wrong_state,
 };
-use store::{Indexed, Item, Map, Name, PageRequest, PageResponse, Renamed, Set};
+use store::{Indexed, Item, Listing, Map, PageRequest, PageResponse, Renamed, Set};
 
 use crate::{Day, Frame, Sent, Used};
 
@@ -19,7 +19,6 @@ pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
 pub(crate) const SENT_TO: Set<(AccountNumber, ProgramId, u64, u32)> =
     Set::packed("to/", "sent-to/");
 pub(crate) const NOTED: Indexed = Indexed::new("sent-to-noted");
-pub(crate) const LISTED: Item<()> = Item::new("sent-to-listed");
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const DAYS: Map<(AccountNumber, u64), Day> = Map::new("d/");
 pub(crate) const COUNTED_FROM: Item<u64> = Item::new("counted-from");
@@ -188,45 +187,6 @@ pub(crate) fn note_sent_to_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error
     Ok(whole)
 }
 
-pub(crate) fn list_under_first_ids_page(
-    ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<Option<Vec<u8>>, Error> {
-    let mut later_ids: BTreeMap<ProgramId, Vec<ProgramId>> = BTreeMap::new();
-    for (id, name) in NAMES.names().all(ctx)? {
-        if let Name::StoredAs(first_id) = name {
-            later_ids.entry(first_id).or_default().push(id);
-        }
-    }
-    let counts = USED.batch(ctx, after.as_deref(), limit)?;
-    let mut done_through = after;
-    let mut left = limit;
-    for ((account, first_id), _) in counts.rows {
-        for later_id in later_ids.get(&first_id).into_iter().flatten() {
-            let under_it = SENT_TO.prefix_of(&(account, later_id.clone()));
-            let places = SENT_TO.scan(ctx, under_it.limit(left))?;
-            for place in &places {
-                SENT_TO.remove(ctx, place);
-            }
-            left -= places.len() as u64;
-            let under_the_first: Vec<_> = (places.into_iter())
-                .map(|(account, _, height, position)| (account, first_id.clone(), height, position))
-                .collect();
-            SENT_TO.insert_all(ctx, &under_the_first);
-            let more_may_be_under_it = left == 0;
-            if more_may_be_under_it {
-                return Ok(Some(done_through.unwrap_or_default()));
-            }
-        }
-        done_through = Some(USED.key(&(account, first_id)));
-    }
-    if counts.next.is_none() {
-        LISTED.put(ctx, &());
-    }
-    Ok(counts.next)
-}
-
 pub(crate) fn acted(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -249,7 +209,7 @@ pub(crate) fn sent_to(
     program: &ProgramId,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Sent>>, Error> {
-    let some_are_not_listed_yet = LISTED.get(ctx)?.is_none();
+    let some_are_not_listed_yet = !NOTED.whole(ctx)?;
     if some_are_not_listed_yet {
         return Err(wrong_state(
             "What each account sent each program before this version is still being listed, which \
@@ -257,8 +217,13 @@ pub(crate) fn sent_to(
         ));
     }
     let first_id = NAMES.stored(ctx, program)?;
-    let places = SENT_TO.range_of(ctx, &(account, first_id), page)?;
-    places.try_map(|(account, _, height, position)| {
+    let listing = page.listing(ctx, SENT_TO.key(&(account, first_id.clone())))?;
+    let newest_first = listed_ahead(ctx, account, &first_id, &listing)?.into_iter();
+    let places = newest_first.map(|(height, position)| {
+        let under_the_first = SENT_TO.key(&(account, first_id.clone(), height, position));
+        (under_the_first, (height, position))
+    });
+    listing.reply(places).try_map(|(height, position)| {
         let at = (account, height, position);
         let frame = ACTED.get(ctx, &at)?.ok_or_else(|| {
             let named = ACTED.key(&at);
@@ -270,6 +235,30 @@ pub(crate) fn sent_to(
         })?;
         Ok(without_key(frame))
     })
+}
+
+fn listed_ahead(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    first_id: &ProgramId,
+    listing: &Listing,
+) -> Result<BTreeSet<(u64, u32)>, Error> {
+    let last_shown = match listing.after().map(|after| SENT_TO.key_of(after)) {
+        Some(Ok((_, _, height, position))) => Some((height, position)),
+        Some(Err(_)) => return Err(invalid("a page cursor does not decode")),
+        None => None,
+    };
+    let mut ahead = BTreeSet::new();
+    for id in NAMES.every_id(ctx, first_id)? {
+        let mut under_it = SENT_TO.prefix_of(&(account, id.clone()));
+        if let Some((height, position)) = last_shown {
+            under_it = under_it.after(SENT_TO.key(&(account, id, height, position)));
+        }
+        let and_one_more = listing.limit().saturating_add(1);
+        let places = SENT_TO.scan(ctx, under_it.limit(and_one_more))?.into_iter();
+        ahead.extend(places.map(|(_, _, height, position)| (height, position)));
+    }
+    Ok(ahead)
 }
 
 pub(crate) fn sent_at(

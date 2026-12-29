@@ -10,6 +10,7 @@ access n/ which rows name each program, asked by nobody since a rename moves no 
 access named-walk how far the walk that filled n/ had come: cleared by the walk "walk of that index let go"
 activity n/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
 activity named-walk how far the walk that filled n/ had come: cleared by the walk "walk of that index let go"
+activity sent-to-listed that the walk "frames by program under first ids" had ended: no network holds it, since that walk ran on duckpond alone and never ended there
 blobs indexed how far the walk over bundles by putter had come: cleared by the walk "walk of bundles by putter let go"
 conversations answered/ each author's threads by their newest answer, asked by nobody: cleared by the walk "threads by their newest answer let go"
 chat by-name-noted whether every room was noted by the words of its name, when a name written without spaces was found by its start alone: cleared by the walk "mark of rooms by the words of their name let go"

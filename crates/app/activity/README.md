@@ -45,9 +45,13 @@ under now, and `SentTo` finds the frames of every id it ran under.
 Beside each count stands the list of what it counted: the places of an account's frames by program (`rules::SENT_TO`),
 under the same first id, so a page of `SentTo` reads the rows it answers and no other, however many the account sent
 elsewhere. An upgrade counts the days of the frames kept before `Days` was, and lists those kept before `SentTo` was
-(`src/upgrade.rs`). A build from before `Renamed` moved the counts at a rename and left each frame the id it called,
-so the upgrade asks the programs role for the renames that landed, follows each as if it had been then, and puts the
-counts and lists that stand under a later id under the first. Until all are listed there `SentTo` is refused, since a
-part would read as the whole. The programs role tells no rename of a program that was taken off, so such a
-program's list may be shorter than its count. explorer-view's lists of what an account did and its grid of days are
-its rows.
+(`src/upgrade.rs`). Until all are listed `SentTo` is refused, since a part would read as the whole.
+
+A build from before `Renamed` moved the counts at a rename and left each frame the id it called, so the upgrade asks
+the programs role for the renames that landed, follows each as if it had been then, and puts the counts that stand
+under a later id under the first. A frame listed before activity knew of such a rename stays listed under the id it
+called, and `SentTo` reads the lists of every id the program had together (`Renamed::every_id`). There can be millions
+of those, and a walk that moved them slowed every block of duckpond (moves' README, "Adding a walk", 3). The programs
+role tells no rename of a program that was taken off, so such a program's list may be shorter than its count.
+
+explorer-view's lists of what an account did and its grid of days are its rows.
