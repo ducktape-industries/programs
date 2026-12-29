@@ -69,6 +69,10 @@ impl Unmet {
         matches!(self, Self::Absent | Self::Older(_))
     }
 
+    pub fn ends_with_an_update(&self) -> bool {
+        matches!(self, Self::Older(_) | Self::Newer(_))
+    }
+
     pub fn reason(self, callee: &str) -> Reason {
         match self {
             Self::Absent => Reason::says(format!("{callee} has to run here first.")),

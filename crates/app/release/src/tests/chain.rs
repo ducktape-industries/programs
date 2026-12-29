@@ -1,8 +1,8 @@
 //! release on a `MockChain`, where each message, its reply and all they emit run before the next:
-//! beside stand-ins for attribution, which takes only a later revision, programs and crosspond
-//! that refuse what those refuse, every way an arrival ends is kept and told.
+//! beside stand-ins for attribution, which takes only a later revision and leaves a relation that
+//! stands as it was told, programs and crosspond that refuse what those refuse.
 use ::program::{ExecCtx, MockChain, Origin, QueryCtx, Reply as Wanted, wrong_state};
-use notifications_contract::Report;
+use notifications_contract::{Noted, Report};
 use store::{Item, Map};
 
 use super::*;
@@ -31,7 +31,7 @@ impl Program for Attribution {
     type Reply = ();
 
     fn execute(ctx: &ExecCtx, op: notifications_contract::Op) -> Result<(), Error> {
-        let notifications_contract::Op::ReportWorded { report, .. } = op else {
+        let notifications_contract::Op::ReportWorded { mut report, .. } = op else {
             return Err(Error::new(
                 code::UNSUPPORTED,
                 "release reports its arrivals worded",
@@ -44,11 +44,21 @@ impl Program for Attribution {
             report.object.kind().to_owned(),
             report.object.id().to_owned(),
         );
-        let reported = REPORTS
-            .get(ctx, &object)?
+        let last = REPORTS.get(ctx, &object)?;
+        let reported = last
+            .as_ref()
             .is_some_and(|last| report.revision <= last.revision);
         if reported {
             return Err(wrong_state("a later revision was reported"));
+        }
+        let stood = last.map(|last| last.relations).unwrap_or_default();
+        for relation in &mut report.relations {
+            let concerns = |noted: &&Noted| {
+                (noted.recipient, &noted.reason) == (relation.recipient, &relation.reason)
+            };
+            if let Some(told) = stood.iter().find(concerns) {
+                *relation = told.clone();
+            }
         }
         REPORTS.put(ctx, &object, &report);
         Ok(())
@@ -368,6 +378,45 @@ fn a_reviewed_release_told_go_is_scheduled_or_says_why_programs_refused_it() {
     let why = "another code runs".to_owned();
     let says = format!("It could not be applied: {why}");
     ends(&refused, State::SetRefused { why }, says);
+}
+
+#[test]
+fn each_notice_of_a_release_ends_the_one_before_it() {
+    let chain = withdrawn(BREAKS);
+    go(&chain);
+    received(&chain, 1);
+    let State::Review { why, over } = state(&chain) else {
+        panic!("{:?}", state(&chain));
+    };
+    let says = format!("It waits for your review. {why}");
+    ends(&chain, State::Review { why, over }, says);
+    go(&chain);
+    what_was_booked_runs(&chain);
+    is_scheduled(&chain);
+    the_set_ends(&chain, None);
+    ends(&chain, State::Landed, "It runs now".to_owned());
+}
+
+fn the_set_ends(chain: &MockChain, unlanded: Option<Why>) {
+    let (at, code, _) = WAITING.replace(None).expect("a Set programs took");
+    let subscriptions = Origin::Program(SUBSCRIPTIONS.into());
+    let ended = chat_ended((at, code), unlanded);
+    chain.submit(subscriptions, PROGRAM, &ended).unwrap();
+    what_was_booked_runs(chain);
+}
+
+#[test]
+fn a_set_that_did_not_land_is_told_though_the_channel_was_put_by_hand_meanwhile() {
+    let chain = withdrawn(NEW);
+    go(&chain);
+    received(&chain, 1);
+    is_scheduled(&chain);
+    let channel = (LINK, STABLE.to_owned());
+    crate::state::AUTO.remove(&rows_of(&chain, PROGRAM), &channel);
+    the_set_ends(&chain, Some(trapped()));
+    let why = "its init trapped".to_owned();
+    let says = format!("It was scheduled and did not land: {why}");
+    ends(&chain, State::NotLanded { why }, says);
 }
 
 #[test]

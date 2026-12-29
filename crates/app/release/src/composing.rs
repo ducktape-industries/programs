@@ -42,6 +42,7 @@ enum Alone {
 pub(crate) struct Met {
     pub(crate) callee: Option<ProgramId>,
     pub(crate) now: Option<judge::Reason>,
+    pub(crate) ends_with_an_update: bool,
     pub(crate) then: Option<Option<judge::Reason>>,
 }
 

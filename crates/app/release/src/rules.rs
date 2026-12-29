@@ -14,7 +14,8 @@ use borsh::BorshDeserialize;
 use crosspond_contract::{Carried, Carrying, Delivery, LINKED_KIND, Link, LinkId, NetworkId};
 use identity_contract::RequireAccount as _;
 use notifications_contract::{
-    Actor, Change as Told, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
+    Actor, Change as Told, Filed, Noted, Object, Reason, Report, Strength, Words, WordsAsk,
+    for_the_seat,
 };
 use programs_contract::{
     Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, NOTICE, Pending as Due, SCHEDULED_KIND,
@@ -1726,8 +1727,24 @@ fn install_unasked(
 /// Why a release is held for review, each reason with the program whose word has it judged again, a
 /// callee it is about or the validators' own for newer rules, and over what code.
 struct Unfit {
-    reasons: Vec<(Option<ProgramId>, judge::Reason)>,
+    reasons: Vec<Holds>,
     over: crate::BlobId,
+}
+
+struct Holds {
+    whom: Option<ProgramId>,
+    why: judge::Reason,
+    ends_with_an_update: bool,
+}
+
+impl From<judge::Reason> for Holds {
+    fn from(why: judge::Reason) -> Self {
+        Holds {
+            whom: None,
+            why,
+            ends_with_an_update: false,
+        }
+    }
 }
 
 fn apply_unless_held(
@@ -1741,7 +1758,7 @@ fn apply_unless_held(
     let Some(Unfit { reasons, over }) = unfit else {
         return apply(ctx, codes, standing, arrived, None);
     };
-    let waits_only_for_others = reasons.iter().all(|(whom, _)| whom.is_some());
+    let waits_only_for_others = reasons.iter().all(|holds| holds.whom.is_some());
     let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
     let goes_by_the_vote =
         !is_releases_own && change_of(codes, standing, &arrived.released.what).is_some();
@@ -1758,21 +1775,23 @@ fn apply_unless_held(
     if waits_only_for_others {
         newer_rules::ask_to_begin(ctx, codes, &[&arrived])?;
     }
+    let goes_on_by_itself = reasons.iter().all(|holds| holds.ends_with_an_update);
     let mut why = Vec::new();
-    for (whom, reason) in reasons {
-        if let Some(whom) = whom {
+    for holds in reasons {
+        if let Some(whom) = holds.whom {
             HELD_FOR.insert(ctx, &(whom, arrived.n));
         }
-        why.push(reason.to_string());
+        why.push(holds.why.to_string());
     }
     let review = State::Review {
         why: why.join(" "),
         over,
     };
-    let is_told = arrived.state == review;
-    match is_told {
-        true => Ok(()),
-        false => move_to(ctx, &mut arrived, review),
+    let stands = arrived.state == review;
+    match (stands, goes_on_by_itself) {
+        (true, _) => Ok(()),
+        (false, true) => moves_untold(ctx, &mut arrived, review),
+        (false, false) => move_to(ctx, &mut arrived, review),
     }
 }
 
@@ -1785,16 +1804,26 @@ fn review(
     let Some(over) = code_under(codes.ctx, what, standing)? else {
         return Ok(None);
     };
-    let mut reasons: Vec<_> = doubts.into_iter().map(|why| (None, why)).collect();
+    let mut reasons: Vec<Holds> = doubts.into_iter().map(Holds::from).collect();
     if let What::Program { code, .. } = what {
         let breaks = codes.breaks(over, code.blob);
-        reasons.extend(breaks.into_iter().map(|why| (None, why)));
+        reasons.extend(breaks.into_iter().map(Holds::from));
         if let Some(why) = waits_for_rules(codes, what)? {
             let validators = codes.ctx.env().role(abi::role::VALIDATORS)?.clone();
-            reasons.push((Some(validators), why));
+            reasons.push(Holds {
+                whom: Some(validators),
+                why,
+                ends_with_an_update: true,
+            });
         }
         let met = met(codes, code.blob, &BTreeMap::new())?.into_iter();
-        reasons.extend(met.filter_map(|met| Some((met.callee, met.now?))));
+        reasons.extend(met.filter_map(|met| {
+            Some(Holds {
+                whom: met.callee,
+                why: met.now?,
+                ends_with_an_update: met.ends_with_an_update,
+            })
+        }));
     }
     Ok((!reasons.is_empty()).then_some(Unfit { reasons, over }))
 }
@@ -1826,6 +1855,7 @@ pub(crate) fn met(
     let unmet = |why| Met {
         callee: None,
         now: Some(why),
+        ends_with_an_update: false,
         then: None,
     };
     let unchecked = |why| Ok(vec![unmet(judge::Reason::unchecked(why))]);
@@ -1868,14 +1898,15 @@ pub(crate) fn met(
         if judged {
             let runs_as = standing.and_then(|standing| standing.names.first());
             let runs_as = runs_as.unwrap_or(&callee);
-            let meets = |code: Option<crate::BlobId>| {
-                let unmet = codes.meets(call, &callee, code);
-                unmet.map(|unmet| unmet.reason(runs_as))
-            };
+            let meets = |code: Option<crate::BlobId>| codes.meets(call, &callee, code);
+            let reason = |unmet: judge::Unmet| unmet.reason(runs_as);
+            let now = meets(runs.map(|entry| entry.code));
+            let then = brought.get(runs_as).map(|code| meets(Some(*code)));
             found.push(Met {
                 callee: Some(runs_as.clone()),
-                now: meets(runs.map(|entry| entry.code)),
-                then: brought.get(runs_as).map(|code| meets(Some(*code))),
+                ends_with_an_update: now.as_ref().is_some_and(judge::Unmet::ends_with_an_update),
+                now: now.map(reason),
+                then: then.map(|unmet| unmet.map(reason)),
             });
         }
     }
@@ -2336,12 +2367,28 @@ fn own_strength(arrived: &Arrival, is_automatic: bool) -> Option<Strength> {
 }
 
 pub(crate) fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Error> {
-    arrived.state = state;
-    arrived.revision += 1;
-    ARRIVALS.put(ctx, &arrived.n, arrived);
+    moves(ctx, arrived, state, own_strength)
+}
+
+fn moves_untold(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Error> {
+    moves(ctx, arrived, state, |_, _| None)
+}
+
+fn moves(
+    ctx: &ExecCtx,
+    arrived: &mut Arrival,
+    state: State,
+    strength: impl FnOnce(&Arrival, bool) -> Option<Strength>,
+) -> Result<(), Error> {
     let follow = follow_of(ctx, arrived)?;
     let is_automatic = follow.as_ref().is_some_and(|follow| follow.auto);
-    let strength = own_strength(arrived, is_automatic);
+    arrived.state = state;
+    let strength = strength(arrived, is_automatic);
+    if strength.is_some() {
+        ends_its_notice(ctx, arrived)?;
+    }
+    arrived.revision += 1;
+    ARRIVALS.put(ctx, &arrived.n, arrived);
     let ring = follow.and_then(|follow| follow.ring);
     let told = Telling {
         object: Object::new(OBJECT, arrived.n.to_string())?,
@@ -2353,6 +2400,18 @@ pub(crate) fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Res
     tell(ctx, told)?;
     over(ctx, arrived)?;
     coming::moved(ctx, arrived)
+}
+
+fn ends_its_notice(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
+    arrived.revision += 1;
+    let told = Telling {
+        object: Object::new(OBJECT, arrived.n.to_string())?,
+        revision: arrived.revision,
+        recipient: None,
+        reads: None,
+        strength: None,
+    };
+    tell(ctx, told)
 }
 
 struct Telling {
@@ -2431,30 +2490,37 @@ pub(crate) fn gather_kept(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Ve
     Ok(page.next)
 }
 
-/// Release shows its arrivals nowhere itself, so its notices open nothing and are filed nowhere.
 pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
-    let said = match object.kind() {
-        OBJECT => arrival_words(ctx, object.id())?,
+    let arrived = match (object.kind(), object.id().parse::<u64>()) {
+        (OBJECT, Ok(n)) => ARRIVALS.get(ctx, &n)?,
         _ => None,
     };
-    Ok(said.map(|(title, body)| Words {
+    let Some(arrived) = arrived else {
+        return Ok(None);
+    };
+    let app = app_of(&arrived.released.what);
+    Ok(reads(&arrived).map(|(title, body)| Words {
         title,
         body,
-        link: None,
-        filed: None,
+        link: app.and_then(|app| ducklink::path(app, &[])),
+        filed: app.map(|app| Filed {
+            program: app.to_owned(),
+            item: String::new(),
+            title: String::new(),
+            conversation: None,
+        }),
         leave: None,
         waits: false,
     }))
 }
 
-fn arrival_words(ctx: &QueryCtx, id: &str) -> Result<Option<(String, String)>, Error> {
-    let Ok(n) = id.parse::<u64>() else {
-        return Ok(None);
-    };
-    let arrived = ARRIVALS.get(ctx, &n)?;
-    Ok(arrived.as_ref().and_then(reads))
+fn app_of(what: &What) -> Option<&str> {
+    match what {
+        What::Program { name, .. } | What::View { name, .. } => Some(name),
+        What::Core { .. } | What::Web { .. } => None,
+    }
 }
 
 fn of_what(what: &What) -> String {

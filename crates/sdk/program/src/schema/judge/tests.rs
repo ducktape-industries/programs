@@ -278,14 +278,19 @@ fn a_callee_from_before_what_code_was_built_against_comes_first_and_one_from_aft
     assert_eq!(met(first(), grown()), None);
     let older = met(grown(), first()).unwrap();
     assert!(matches!(older, Unmet::Older(_)));
-    assert!(older.comes_first());
+    assert!(older.comes_first() & older.ends_with_an_update());
     let older = older.reason("Accounts");
     assert_eq!(older.says, "Accounts has to be updated first.");
     let newer = met(first(), speaks::<first::Op, MoreAnswers>()).unwrap();
     assert!(matches!(newer, Unmet::Newer(_)));
-    assert!(!newer.comes_first());
+    assert!(!newer.comes_first() & newer.ends_with_an_update());
     let unlike = met(first(), speaks::<apart::Op, Answers>()).unwrap();
     assert!(matches!(unlike, Unmet::Unlike(_)));
+    assert!(
+        ![unlike, Unmet::Absent]
+            .iter()
+            .any(Unmet::ends_with_an_update)
+    );
 }
 
 #[test]

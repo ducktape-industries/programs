@@ -1035,6 +1035,11 @@ fn set_over_live_with_no_review(host: &MockHost) {
         told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
         [(RING, Some(Strength::Present))]
     );
+    chat_ends(host, (at, NEW), None);
+    assert_eq!(
+        told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
+        [(RING, Some(Strength::Present))]
+    );
 }
 
 #[test]
@@ -1387,7 +1392,7 @@ fn a_release_whose_interface_breaks_the_live_codes_is_rung_for_review_and_not_se
 }
 
 #[test]
-fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no_page() {
+fn a_releases_notice_says_what_waits_and_opens_the_app_it_is_about() {
     let host = host();
     follow(&host, STABLE, false);
     let changed = released(STABLE, chat(NEW, Params::Changed));
@@ -1408,8 +1413,13 @@ fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no
         String::from_utf8_lossy(&report.relations[0].detail),
         format!("{}. {}", words.title, words.body)
     );
-    assert_eq!((words.link, words.filed, words.leave), (None, None, None));
-    assert_eq!(worded(&host, 2), None);
+    assert_eq!(words.link, ducklink::path(CHAT, &[]));
+    assert_eq!(words.filed.map(|filed| filed.program), Some(CHAT.into()));
+    arrive(&host, &peer(THEIRS), released(STABLE, web(OTHER))).unwrap();
+    fetched_at(&host, 2, OTHER);
+    let of_the_web_app = worded(&host, 2).unwrap();
+    assert_eq!((of_the_web_app.link, of_the_web_app.filed), (None, None));
+    assert_eq!(worded(&host, 3), None);
 }
 
 #[test]
@@ -2173,7 +2183,10 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
             panic!("{:?}", arrival(&host, 1).state);
         };
         assert!(why.contains(wanted), "{why}");
-        assert!(sent_to(&host.take_emitted(), "programs").is_empty());
+        let emitted = host.take_emitted();
+        assert!(sent_to(&emitted, "programs").is_empty());
+        let rung = told(&sent_to(&emitted, ATTRIBUTION));
+        assert_eq!(rung, [(RING, Some(Strength::Alert))]);
     }
 }
 

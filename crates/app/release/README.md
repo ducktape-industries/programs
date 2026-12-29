@@ -395,9 +395,10 @@ stateDiagram-v2
   programs lands no changes as one (`Query::LandAsOne`), under older rules or in a build that does not know the
   question, they stay held, and are judged again as newer rules begin and once as this code of release lands.
   A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
-  the code it was judged against) and rings the ring account, so naming an agent as the ring
-  account has an agent review it. Its account's `Go` is the review's answer: it Sets the release as
-  it is over `over`, so code that moved since ends `SetRefused` rather than land unjudged. One held
+  the code it was judged against). One that will not go in by itself alerts the ring account, so
+  naming an agent as the ring account has an agent review it. Its account's `Go` is the review's
+  answer: it Sets the release as it is over `over`, so code that moved since ends `SetRefused` rather
+  than land unjudged. One held
   for a program it calls, whose own release had not arrived yet, is judged again (`Judge`) as a
   change to that program is scheduled, lands or ends, whoever made it, so an
   `auto` channel's releases install whatever order they arrive in, and a person's `Go` that met such a
@@ -466,9 +467,17 @@ stateDiagram-v2
   asks for something else: `Failed`, `SetRefused`, `NotLanded`, `Review`, and the `ReadyToSet` of a
   program whose publisher changed its params, which no request holds, alert; `Scheduled` and `Landed` are
   present where the channel is `auto`, since otherwise whoever voted knows. None rings: nobody is
-  waiting on the other end. `Words { change }` words each for the role by where things stand now; it
-  opens nothing, since release shows its arrivals nowhere itself. The report's detail is the same
-  words, as an agent hears them.
+  waiting on the other end. A `Review` tells nobody where each of its reasons ends with an update: newer
+  rules, a program it calls that runs an older version, or a newer version of its own
+  (`judge::Unmet::ends_with_an_update`). It alerts for any other: a program that runs nowhere here, which a
+  person has to add, or one whose version here is not of the line the release was made for, as where
+  this network changed it for itself, so that no update of it is due.
+- The role tells a relation as it begins and never again while it stands. So before each state that is
+  told, release reports the arrival as concerning nobody. That ends whatever notice stands, and is no
+  change where none does.
+- `Words { change }` words each for the role by where things stand now. Release shows its arrivals
+  nowhere itself, so a notice is filed under the app it is about and opens that; one of the core or the
+  web app opens nothing. The report's detail is the same words, as an agent hears them.
 - Each state is reported before release sends the message whose answer moves the arrival on (a
   `Request`, a `ScheduleAfter`), since that answer runs before anything release emits after the
   message, reports run in the order they were booked, and attribution refuses a revision no later

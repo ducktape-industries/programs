@@ -225,6 +225,17 @@ fn installs_by_itself() -> MockHost {
 }
 
 #[test]
+fn a_release_held_only_for_what_an_update_ends_is_told_to_nobody() {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    for (n, needs) in [(1, CALLS_THIS_CHAT), (2, OF_NEWER_RULES)] {
+        arrives(&host, n, board(needs), needs);
+        assert!(matches!(stands(&host, n), State::Review { .. }));
+        assert_eq!(told(&sent_to(&host.take_emitted(), ATTRIBUTION)), []);
+    }
+}
+
+#[test]
 fn releases_that_need_each_other_install_all_or_none_where_the_channel_is_automatic() {
     let host = installs_by_itself();
     arrives(
