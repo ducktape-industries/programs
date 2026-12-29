@@ -306,6 +306,64 @@ fn who_signs_reads_who_manages_the_agent_and_another_manager_ends_the_right() {
 }
 
 #[test]
+fn an_agent_that_manages_itself_is_entrusted_and_so_is_one_under_it() {
+    let town = town();
+    let hand = |account: AccountNumber, manager: AccountNumber| Op::SetManager { account, manager };
+    let create = Op::CreateAgent {
+        name: "Second".into(),
+    };
+    let second: AccountNumber = abi::decode(&town.signs(ALICE, &create).unwrap()).unwrap();
+    town.signs(ALICE, &hand(second, town.agent)).unwrap();
+    town.signs(ALICE, &hand(town.agent, town.agent)).unwrap();
+    let entrust = |to: AccountNumber, managed_by: Option<AccountNumber>| {
+        let ops = vec![of_the_shop("sell_out")];
+        let to = Holder::Account(to);
+        town.signs(
+            ALICE,
+            &Op::Entrust {
+                to,
+                managed_by,
+                ops,
+            },
+        )
+    };
+    for nobody_above in [None, Some(town.alice)] {
+        let refused = entrust(town.agent, nobody_above).unwrap_err();
+        let says = refused.message;
+        assert!(says.contains("manages itself"), "{says}");
+    }
+    entrust(town.agent, Some(town.agent)).unwrap();
+    town.agent_sends(&town.as_alice(Sale::SellOut)).unwrap();
+    let refused = entrust(second, Some(second)).unwrap_err();
+    assert!(refused.message.contains("Helper"), "{}", refused.message);
+    entrust(second, Some(town.agent)).unwrap();
+    assert!(town.entrusted_by_alice().iter().all(|right| right.stands));
+}
+
+#[test]
+fn a_program_is_entrusted_with_nothing() {
+    let town = town();
+    let of_shop = Query::OfProgram {
+        program: SHOP.into(),
+    };
+    let Reply::Number(Some(shop)) = town.chain.query(crate::PROGRAM, &of_shop).unwrap() else {
+        panic!("the shop has an account");
+    };
+    for managed_by in [None, Some(shop), Some(town.alice)] {
+        let refused = town.signs(
+            ALICE,
+            &Op::Entrust {
+                to: Holder::Account(shop),
+                managed_by,
+                ops: vec![of_the_shop("sell_out")],
+            },
+        );
+        let says = refused.unwrap_err().message;
+        assert!(says.contains("neither a person nor an agent"), "{says}");
+    }
+}
+
+#[test]
 fn a_right_waits_while_either_account_is_suspended() {
     let town = town();
     town.signs(ALICE, &town.entrusts("sell_out")).unwrap();

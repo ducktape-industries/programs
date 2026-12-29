@@ -22,6 +22,7 @@ fn lines_of(told: &Field) -> Vec<String> {
                 Value::Text(text) => text.clone(),
                 Value::Account(account) => format!("#{account}"),
                 Value::Key(key) => format!("key {}", key.len()),
+                Value::Program(program) => program.clone(),
                 other => panic!("{other:?}"),
             })
             .collect(),
@@ -135,25 +136,36 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
         lines_of(english.expect("English is one of the languages"))
     };
     let agent = entrust(Holder::Account(21), Some(15), std::slice::from_ref(&merges));
-    let [head, decides, ends] = agent.as_slice() else {
-        panic!("who can, who decides, how it ends");
+    let [head, covers, decides, ends] = agent.as_slice() else {
+        panic!("who can, what it covers, who decides, how it ends");
     };
     assert!(
         head.starts_with("From now on #21 can do this as you"),
         "{head}"
     );
+    assert_eq!(
+        covers,
+        "This covers squash_merge (ducktape-industries/forge), and nothing else."
+    );
     assert!(decides.starts_with("#15 manages that account"), "{decides}");
     assert!(ends.contains("take it back at any time"), "{ends}");
+
+    let own_manager = entrust(Holder::Account(21), Some(21), std::slice::from_ref(&merges));
+    assert!(
+        own_manager[2].starts_with("Nobody else manages that account"),
+        "{own_manager:?}"
+    );
 
     let person = entrust(Holder::Account(18), None, std::slice::from_ref(&merges));
     assert_eq!(
         person.len(),
-        2,
+        3,
         "a person decides for themselves: {person:?}"
     );
     let votes = [merges, named("valset", "vote")];
     let everything = entrust(Holder::Owners, None, &votes);
-    assert_eq!(everything.len(), 4, "{everything:?}");
+    assert_eq!(everything.len(), 5, "{everything:?}");
     assert!(everything[0].contains("whoever owns this network"));
-    assert!(everything[1].contains("the whole network"));
+    assert!(everything[1].contains("(ducktape-industries/forge), vote (valset),"));
+    assert!(everything[2].contains("the whole network"));
 }

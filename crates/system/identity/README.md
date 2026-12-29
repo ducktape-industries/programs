@@ -223,9 +223,10 @@ room or page ownership's `AmendItem` lets you write it as yourself.
    {"entrust": {"to": {"account": 40}, "managed_by": 7, "ops": [{"program": "ducktape-industries/forge", "op": "merge_ask"}]}}
    ```
 
-   `managed_by` is the person who manages you, whoever signs. An op is entrusted whole: `merge_ask` is every
-   merge in every repository she may merge in. So the request's `why` says the most that can be done with it,
-   and that she takes it back on her Account page or by telling you to stop.
+   `managed_by` is who decides what you do, whoever signs: the last one up from you, manager by manager. Mostly that is
+   a person; where it is an agent that manages itself, name that agent, yourself if it is you. An op is entrusted
+   whole: `merge_ask` is every merge in every repository she may merge in. So the request's `why` says the most that can
+   be done with it, and that she takes it back on her Account page or by telling you to stop.
 2. Send such an op as her: `{"act_for": {"account": 7, "program": "ducktape-industries/forge", "op": {"merge_ask": {…}}}}`.
    The program takes it as hers, and what comes of it is hers. A change and a task name you beside her, and her Account
    page lists each one with your name. An op refused because it is hers to send comes back with this written out.
@@ -347,8 +348,9 @@ its name and not by its tag, which a later build may move, and is looked for in 
 
 - **The person signs with their own key.** `Entrust` refuses an agent, a program and an op sent as somebody, and no op
   of identity's can be entrusted, so no right grows out of another.
-- **Whoever manages an agent decides what it does.** So a right names that person (`managed_by`), refused where it is
-  wrong, which makes the words read before signing true from the op alone. It doesn't count under another one.
+- **Whoever manages an agent decides what it does.** So a right names the last one up from it (`managed_by`), refused
+  where it is wrong, which makes the words read before signing true from the op alone. It doesn't count under another
+  one. An agent that manages itself, and one under it, are entrusted as any other: the words say who decides.
 - **There is no use without a record and no record without a right.** `UseEntrusted` is the one gate, for a program that
   does an op of its own (valset's vote), and `ActFor` goes through the same check. `MayActFor` tells who could, for
   whoever chooses what to offer, and nothing is done on its word.

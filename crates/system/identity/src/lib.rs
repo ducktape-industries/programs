@@ -64,9 +64,7 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     let named = |ops: &[NamedOp]| {
         let ops = ops.iter();
-        let ops = ops.flat_map(|NamedOp { program, op }| {
-            [Value::text(op.as_str()), Value::Program(program.clone())]
-        });
+        let ops = ops.map(|NamedOp { program, op }| Value::text(format!("{op} of {program}")));
         Value::List(ops.collect())
     };
     let picture_shown = |picture: &Option<BlobId>| match picture {

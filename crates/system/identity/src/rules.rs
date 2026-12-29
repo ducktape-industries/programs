@@ -150,6 +150,15 @@ fn stopped_with(ctx: &QueryCtx, account: &Account) -> Result<Vec<(AccountNumber,
     Ok(stopping)
 }
 
+/// The last one up from an account, manager by manager: itself where nobody else manages it.
+pub(crate) fn last_manager_of(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<AccountNumber, Error> {
+    let up = and_its_managers(ctx, &account(ctx, number)?)?;
+    Ok(up.last().map_or(number, |(last, _)| *last))
+}
+
 pub(crate) fn person_of(
     ctx: &QueryCtx,
     number: AccountNumber,

@@ -17,7 +17,7 @@ use ownership_contract::network_owners;
 use store::{Item, Map, Set};
 
 use crate::refusals::{called, sent_by};
-use crate::rules::{NAMES, account, acting, may_act, person_of};
+use crate::rules::{NAMES, account, acting, last_manager_of, may_act};
 use crate::{
     AccountNumber, Being, DoneFor, Entrusted, Holder, NamedOp, PageRequest, PageResponse, SentAt,
 };
@@ -29,8 +29,8 @@ type Right = (AccountNumber, Option<AccountNumber>, ProgramId, String);
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct Kept {
     since: u64,
-    /// The person who manages the agent entrusted, whom the person read as they signed. Whoever manages
-    /// an agent decides what it does, so under another person the right doesn't count.
+    /// Who decides what the agent entrusted does, whom the person read as they signed. Under another one
+    /// the right doesn't count.
     managed_by: Option<AccountNumber>,
 }
 
@@ -73,7 +73,11 @@ pub(crate) fn entrust(
     let manages_it = whoever_manages(ctx, me, to)?;
     if managed_by != manages_it {
         let who = match manages_it {
-            Some(person) => format!("{} manages it", called(ctx, person)?),
+            Some(itself) if to == Holder::Account(itself) => {
+                let itself = called(ctx, itself)?;
+                format!("{itself} manages itself, so managed_by is its own number")
+            }
+            Some(manager) => format!("{} manages it", called(ctx, manager)?),
             None => "nobody manages it, so managed_by is null".to_owned(),
         };
         return Err(invalid(format!(
@@ -96,7 +100,7 @@ pub(crate) fn entrust(
     Ok(())
 }
 
-/// Which person manages the one named, where it is an agent; refused for one that can hold no right.
+/// Who decides what the one named does, where it is an agent; refused for one that can hold no right.
 fn whoever_manages(
     ctx: &QueryCtx,
     me: AccountNumber,
@@ -120,7 +124,7 @@ fn whoever_manages(
     let manager = manager_of(ctx, number)?;
     if !answers_for_itself && manager.is_none() {
         return Err(invalid(format!(
-            "{} is no person of this network and no agent a person manages, and only one of those can be entrusted with an op",
+            "{} is neither a person nor an agent of this network, and only one of those can be entrusted with an op",
             called(ctx, number)?
         )));
     }
@@ -132,10 +136,11 @@ fn is_a_person(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
     Ok(matches!(being, Some(Being::Person)))
 }
 
-/// The person who manages an agent, directly or through agents between; nobody for a person.
+/// Who decides what an agent does: the last one up, manager by manager, which is the agent itself where
+/// it manages itself. Nobody for a person.
 fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
     match account(ctx, number)?.kind().being() {
-        Some(Being::Agent { .. }) => person_of(ctx, number),
+        Some(Being::Agent { .. }) => last_manager_of(ctx, number).map(Some),
         _ => Ok(None),
     }
 }

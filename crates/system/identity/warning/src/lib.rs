@@ -141,9 +141,12 @@ fn entrusted(to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]) -> 
     said(|| {
         let (head, decides) = match to {
             Holder::Account(who) => {
-                let decides = managed_by.map(|manager| {
-                    let says = say!(manager_decides_what_it_does, manager = DRAWN);
-                    around(says, &[Value::Account(manager)])
+                let decides = managed_by.map(|manager| match manager == who {
+                    true => vec![Value::text(say!(it_decides_itself_what_it_does))],
+                    false => {
+                        let says = say!(manager_decides_what_it_does, manager = DRAWN);
+                        around(says, &[Value::Account(manager)])
+                    }
                 });
                 let head = say!(who_can_do_this_as_you, who = DRAWN);
                 (around(head, &[Value::Account(who)]), decides)
@@ -154,9 +157,16 @@ fn entrusted(to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]) -> 
                 (vec![head], Some(vec![decides]))
             }
         };
+        let named = ops.iter().flat_map(|NamedOp { program, op }| {
+            let program = Value::Program(program.clone());
+            let of = [Value::text(", "), Value::text(op), Value::text(" (")];
+            of.into_iter().chain([program, Value::text(")")])
+        });
+        let named: Vec<Value> = named.skip(1).collect();
+        let covers = around(say!(this_covers_ops_and_nothing_else, ops = DRAWN), &named);
         let reaches = votes.then(|| vec![Value::text(say!(a_vote_reaches_everything))]);
         let ends = vec![Value::text(say!(it_stops_once_taken_back))];
-        let lines = [Some(head), reaches, decides, Some(ends)];
+        let lines = [Some(head), Some(covers), reaches, decides, Some(ends)];
         lines.into_iter().flatten().collect::<Vec<_>>()
     })
 }
