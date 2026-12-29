@@ -40,6 +40,7 @@ screen seals it to the computer that uses it. A document that only a few may rea
    | `taken_off` | they had this value and may not read it any more |
 
 To change it, they get a new one from the service it belongs to, press Replace on the same page and paste it.
+To be rid of it, they press Delete at the foot of that page: it is gone at once, for everyone it was shared with too.
 
 ## Let somebody else open it
 

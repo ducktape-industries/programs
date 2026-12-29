@@ -58,6 +58,7 @@ pub(crate) struct OpenSecret {
     pub(crate) stands: Reread<Option<Stands>>,
     pub(crate) taking_off: Option<u64>,
     pub(crate) picked: Option<AgentPicked>,
+    pub(crate) is_deleting: bool,
     pub(crate) put: Entity<Put>,
     pub(crate) shown: Option<Value>,
     pub(crate) unopened: Option<String>,
@@ -89,6 +90,7 @@ impl OpenSecret {
             stands: Reread::default(),
             taking_off: None,
             picked: None,
+            is_deleting: false,
             put: cx.new(|_| Put::default()),
             shown: None,
             unopened: None,
@@ -202,6 +204,11 @@ impl OpenSecret {
 
     pub(crate) fn asks_to_let_in(&mut self, agent: Option<AgentPicked>, cx: &mut Context<Self>) {
         self.picked = agent;
+        cx.notify();
+    }
+
+    pub(crate) fn asks_to_delete(&mut self, asks: bool, cx: &mut Context<Self>) {
+        self.is_deleting = asks;
         cx.notify();
     }
 

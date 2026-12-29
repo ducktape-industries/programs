@@ -8,7 +8,7 @@ use rig::{KeptMember, Network};
 use secrets::{Access, Op, PROGRAM, Query, Reply, SecretKind};
 use view::methods::{
     ClipboardWrite, HostNavigate, HostRandom, HostReturn, HostRoute, KeepDevice, KeyMls,
-    Navigation, Session, decode,
+    Method as _, Navigation, OpBulk, Session, decode,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
@@ -168,6 +168,16 @@ impl Screen {
         self.presses("secret-put");
     }
 
+    fn types_a_new(&mut self, name: &str, value: &str) {
+        self.cx.simulate_input("secret-new-name", name);
+        self.cx.simulate_input("secret-new-value", value);
+        self.runs();
+    }
+
+    fn may_press(&self, on: &str) -> bool {
+        self.cx.interactivity(on).on_click.is_some()
+    }
+
     /// What the program answers, as `change` makes it, or as it is again.
     fn hears(&mut self, change: impl Fn(Query, &Network) -> Result<Reply, Error> + 'static) {
         let net = self.net.clone();
@@ -188,6 +198,17 @@ impl Screen {
             });
         self.sits();
         self.cx.host().answer_held::<Submit<secrets::Secrets>>();
+        self.runs();
+    }
+
+    /// The network takes the ops of one press together again, and those it was slow to answer.
+    fn bulks_again(&mut self) {
+        let (host, net) = (self.cx.host(), self.net.clone());
+        host.answer_with(OpBulk::KIND, None, move |payload| {
+            net.answer(OpBulk::KIND, None, payload)
+        });
+        self.sits();
+        host.answer_held::<OpBulk>();
         self.runs();
     }
 
@@ -718,15 +739,17 @@ fn a_refusal_that_lands_on_another_secret_names_the_one_it_is_of() {
 fn a_secret_made_after_its_form_was_left_takes_no_form_opened_since() {
     let mut screen = Screen::at_the_list();
     screen.presses("secret-new");
-    screen.cx.simulate_input("secret-new-name", "npm");
-    screen.cx.host().never::<Submit<secrets::Secrets>>();
+    screen.types_a_new("npm", "npm_token");
+    screen.cx.host().never::<OpBulk>();
     screen.presses("secret-make");
     screen.presses("secret-aws");
     screen.presses("secret-new");
-    screen.cx.simulate_input("secret-new-name", "pypi");
-    screen.sends_again();
-    let typed = screen.cx.field_text("secret-new-name");
-    assert_eq!(typed.as_deref(), Some("pypi"));
+    screen.types_a_new("npm", "pypi_token");
+    screen.cx.simulate_submit("secret-new-value");
+    screen.bulks_again();
+    assert!(screen.has_a_value("npm"));
+    let typed = screen.cx.field_text("secret-new-value");
+    assert_eq!(typed.as_deref(), Some("pypi_token"));
     screen.sees(&["The aws token"]);
 }
 
@@ -789,15 +812,50 @@ fn with_none_open_the_pane_says_there_are_none_only_of_an_empty_list() {
 }
 
 #[test]
-fn each_field_of_a_new_secret_says_what_goes_in_it() {
+fn a_new_secret_is_its_name_its_value_and_what_it_is_for_made_by_one_press() {
     let mut screen = Screen::at_the_list();
     screen.presses("secret-new");
     let cx = &mut screen.cx;
     cx.simulate_input(say!(name_like_github), "npm");
     cx.simulate_input(say!(description_optional), "publishes the package");
-    assert_eq!(cx.field_text("secret-new-name").as_deref(), Some("npm"));
-    let label = cx.field_text("secret-new-label");
-    assert_eq!(label.as_deref(), Some("publishes the package"));
+    screen.runs();
+    assert!(!screen.may_press("secret-make"), "it has no value yet");
+    screen.cx.simulate_input(say!(paste_a_value), TOKEN);
+    screen.runs();
+    screen.presses("secret-make");
+    assert!(!screen.draws("secret-new-name"));
+    screen.sees(&["publishes the package", say!(only_you)]);
+    screen.presses("here-show");
+    assert_eq!(screen.value(), TOKEN);
+}
+
+#[test]
+fn what_is_typed_as_a_value_is_in_nothing_the_app_keeps_of_the_view() {
+    let mut screen = Screen::at_the_list();
+    screen.presses("secret-new");
+    screen.types_a_new("npm", TOKEN);
+    let kept = screen.cx.snapshot().unwrap();
+    let holds = |text: &str| kept.windows(text.len()).any(|at| at == text.as_bytes());
+    assert!(holds("npm"));
+    assert!(!holds(TOKEN));
+}
+
+#[test]
+fn a_new_secret_that_is_refused_is_not_made_and_keeps_what_was_typed() {
+    let mut screen = Screen::at_the_list();
+    let host = screen.cx.host();
+    host.refuse::<KeyMls>("unavailable", "the key store is locked");
+    screen.opens("");
+    screen.presses("secret-new");
+    screen.types_a_new("npm", TOKEN);
+    screen.presses("secret-make");
+    let told = screen.heard("secrets-refused-told");
+    let why = told.is_some_and(|(_, said)| said.contains("key store is locked"));
+    assert!(why, "{:?}", screen.cx.texts());
+    assert!(!screen.draws("secret-npm"));
+    let typed = screen.cx.field_text("secret-new-value");
+    assert_eq!(typed.as_deref(), Some(TOKEN));
+    assert!(screen.may_press("secret-make"));
 }
 
 #[test]
@@ -819,22 +877,26 @@ fn the_list_is_one_tab_stop_and_enter_opens_the_secret_the_arrows_are_at() {
 }
 
 #[test]
-fn a_secret_is_made_and_its_value_put_in_with_the_keys_alone() {
+fn a_secret_is_made_and_its_value_replaced_with_the_keys_alone() {
     let mut screen = Screen::at_the_list();
     screen.by_key("secret-new");
     assert_eq!(screen.focused(), "secret-new-name");
-    screen.cx.simulate_input("secret-new-name", "npm");
-    screen.by_key("secret-make");
+    screen.types_a_new("npm", "npm_token");
+    screen.sits();
+    screen.cx.simulate_submit("secret-new-value");
+    screen.runs();
+    assert!(screen.has_a_value("npm"));
     assert_eq!(screen.focused(), "secret-put-new");
     screen.by_key("secret-put-new");
     assert_eq!(screen.focused(), "secret-value");
     screen.by_key("secret-put-cancel");
     assert_eq!(screen.focused(), "secret-put-new");
     screen.by_key("secret-put-new");
-    screen.cx.simulate_input("secret-value", "npm_token");
+    screen.cx.simulate_input("secret-value", "npm_new");
     screen.by_key("secret-put");
     assert_eq!(screen.focused(), "secret-put-new");
-    assert!(screen.has_a_value("npm"));
+    screen.by_key("here-show");
+    assert_eq!(screen.value(), "npm_new");
 }
 
 #[test]
@@ -842,7 +904,7 @@ fn what_a_press_opens_to_be_typed_in_has_the_keys() {
     let mut screen = Screen::at_the_list();
     screen.presses("secret-new");
     assert_eq!(screen.focused(), "secret-new-name");
-    screen.cx.simulate_input("secret-new-name", "npm");
+    screen.types_a_new("npm", "npm_token");
     screen.presses("secret-make");
     screen.presses("secret-put-new");
     assert_eq!(screen.focused(), "secret-value");
@@ -854,13 +916,13 @@ fn a_secret_that_is_made_late_leaves_the_keys_where_the_person_went_on() {
     screen.cx.simulate_resize(1180., 760.);
     screen.runs();
     screen.by_key("secret-new");
-    screen.cx.simulate_input("secret-new-name", "npm");
-    screen.cx.host().never::<Submit<secrets::Secrets>>();
+    screen.types_a_new("npm", "npm_token");
+    screen.cx.host().never::<OpBulk>();
     screen.by_key("secret-make");
     let press = MouseDownEvent::default();
     screen.cx.simulate_mouse_down("secrets-rows", press);
     assert_eq!(screen.focused(), "secrets-rows");
-    screen.sends_again();
+    screen.bulks_again();
     assert!(screen.draws("secret-put-new"), "{:?}", screen.cx.texts());
     assert_eq!(screen.focused(), "secrets-rows");
 }
@@ -869,7 +931,7 @@ fn a_secret_that_is_made_late_leaves_the_keys_where_the_person_went_on() {
 fn a_name_the_reader_has_already_is_said_at_once_to_be_theirs() {
     let mut screen = Screen::at_the_list();
     screen.by_key("secret-new");
-    screen.cx.simulate_input("secret-new-name", "github");
+    screen.types_a_new("github", TOKEN);
     screen.by_key("secret-make");
     let told = screen.heard("secrets-refused-told");
     let why = "You already have a secret named github.".to_owned();
@@ -893,6 +955,70 @@ fn a_secret_is_drawn_once_with_how_its_value_stands() {
     screen.cx.host().answer_held::<Asked<secrets::Secrets>>();
     screen.runs();
     screen.sees(&[say!(no_value_yet), say!(add_value)]);
+}
+
+#[test]
+fn a_secret_is_deleted_only_once_its_owner_agreed_and_the_list_is_shown() {
+    for touch in [false, true] {
+        let mut screen = Screen::at_the_list();
+        screen.cx.simulate_touch(touch);
+        screen.runs();
+        screen.presses("secret-github");
+        screen.presses("secret-delete");
+        screen.sees(&["Delete github?", "This can't be undone."]);
+        screen.presses("secret-delete-no");
+        screen.sees_none_of(&["Delete github?"]);
+        screen.presses("secret-delete");
+        screen.presses("secret-delete-yes");
+        assert!(!screen.draws("secret-detail"), "touch {touch}");
+        assert!(!screen.draws("secret-github"), "touch {touch}");
+        assert!(screen.draws("secret-aws"), "touch {touch}");
+        assert_eq!(screen.last_visit(), Some(Navigation::Replace(Vec::new())));
+        let told = (Role::Status, "github deleted".to_owned());
+        assert_eq!(screen.heard("secrets-opened-told"), Some(told));
+        screen.presses("secret-aws");
+        let told = (Role::Status, "aws".to_owned());
+        assert_eq!(screen.heard("secrets-opened-told"), Some(told));
+    }
+}
+
+#[test]
+fn a_secret_is_deleted_with_the_keys_alone() {
+    let mut screen = Screen::at_the_list();
+    screen.presses("secret-github");
+    screen.by_key("secret-delete");
+    assert_eq!(screen.focused(), "secret-delete-yes");
+    screen.by_key("secret-delete-no");
+    assert_eq!(screen.focused(), "secret-delete");
+    screen.by_key("secret-delete");
+    screen.by_key("secret-delete-yes");
+    assert!(!screen.draws("secret-github"));
+    assert_eq!(screen.focused(), "secret-new");
+}
+
+#[test]
+fn a_deletion_that_is_refused_leaves_the_secret_and_its_question() {
+    let mut screen = Screen::at("github");
+    screen.refuses("no answer");
+    screen.presses("secret-delete");
+    screen.presses("secret-delete-yes");
+    let told = screen.heard("secrets-refused-told");
+    let why = told.is_some_and(|(_, said)| said.starts_with("Couldn't delete github: "));
+    assert!(why, "{:?}", screen.cx.texts());
+    assert!(screen.draws("secret-detail"));
+    assert!(screen.may_press("secret-delete-yes"));
+}
+
+#[test]
+fn a_deletion_that_lands_late_leaves_the_secret_opened_since() {
+    let mut screen = Screen::at("github");
+    screen.cx.host().never::<Submit<secrets::Secrets>>();
+    screen.presses("secret-delete");
+    screen.presses("secret-delete-yes");
+    screen.presses("secret-aws");
+    screen.sends_again();
+    assert!(!screen.draws("secret-github"));
+    screen.sees(&["The aws token"]);
 }
 
 #[test]

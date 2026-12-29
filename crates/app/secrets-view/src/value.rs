@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::open::{COPY, Here, OpenSecret, PUT_NEW, Put};
-use crate::ui::{Press, asks, field, framed, in_line, is_by_keys, refused, verb};
+use crate::ui::{Press, asks, field, framed, in_line, is_by_keys, refused};
 use crate::{Secrets, words};
 
 pub(crate) const TYPED: &str = "secret-value";
@@ -107,10 +107,7 @@ pub(crate) fn drawn(
         return column.children(verbs).child(typed).children(to_rotate);
     }
     let puts = starts_to_put(secret.open, ladder, theme, cx);
-    let row = match ladder.touch {
-        true => verb(ladder),
-        false => verb(ladder).flex_wrap().items_center(),
-    };
+    let row = div().flex().flex_wrap().items_center();
     let row = row.gap(design::space::XS).children(verbs).child(puts);
     column.child(row.children(to_rotate))
 }

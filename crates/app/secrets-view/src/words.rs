@@ -58,6 +58,26 @@ pub(crate) fn take_off_said(who: &str) -> String {
     say!(who_loses_access, who)
 }
 
+pub(crate) fn delete_ask(name: &str) -> String {
+    say!(ask_to_delete_name, name)
+}
+
+pub(crate) fn delete_said(is_shared: bool) -> String {
+    let undone = say!(this_cant_be_undone);
+    match is_shared {
+        true => format!("{undone} {}", say!(everyone_shared_with_loses_it)),
+        false => undone.to_owned(),
+    }
+}
+
+pub(crate) fn deleted(name: &str) -> String {
+    say!(name_deleted, name)
+}
+
+pub(crate) fn not_deleted(name: &str, why: &str) -> String {
+    say!(could_not_delete_name, name, why)
+}
+
 pub(crate) fn let_in_ask(who: &str) -> String {
     say!(ask_to_share_with_who, who)
 }

@@ -2,18 +2,20 @@
 //! and in a pane too narrow for both. It only reads.
 use view::design::{self, Ladder, Presses, Stand};
 use view::prelude::*;
-use view::{AnyElement, Div, Paged, Rems, Stateful};
+use view::{AnyElement, Div, FontWeight, Paged, Rems, Stateful};
 
 use crate::mine::Mine;
 use crate::open::OpenSecret;
 use crate::read::Listed;
 use crate::value::{self, Shown};
-use crate::{Making, Route, Secrets, whom, words};
+use crate::{Route, Secrets, delete, whom, words};
 
 const LIST: &str = "secrets-rows";
 const SHARED: &str = "shared-rows";
-const NEW: &str = "secret-new";
+pub(crate) const NEW: &str = "secret-new";
 const NEW_NAME: &str = "secret-new-name";
+const NEW_VALUE: &str = "secret-new-value";
+const NEW_LABEL: &str = "secret-new-label";
 const LIST_W: Rems = design::widths::SIDE;
 const DETAIL_KEEPS: Rems = design::rem(240.);
 
@@ -488,7 +490,7 @@ impl Listing<'_> {
 }
 
 fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> Div {
-    let Some(Making { name, label }) = &view.form else {
+    let Some(form) = &view.form else {
         let start = cx.listener(|view: &mut Secrets, _: &ClickEvent, window, cx| {
             view.start_form(cx);
             window.focus(NEW_NAME);
@@ -500,7 +502,7 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
     let make = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, _, cx| {
         view.make(is_by_keys(pressed), cx)
     });
-    let submit = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.make(true, cx));
+    let submits = || cx.listener(|view: &mut Secrets, _: &(), _, cx| view.make(true, cx));
     let leave = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, window, cx| {
         view.leave_form(cx);
         if is_by_keys(pressed) {
@@ -510,27 +512,30 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
     let busy = view.out.is_some();
     let make = design::button("secret-make", say!(create), ladder, theme, make)
         .kind(design::Kind::Primary)
-        .enabled(!name.text().trim().is_empty())
+        .enabled(form.is_whole())
         .busy(busy);
     let leave = design::button("secret-new-cancel", say!(cancel), ladder, theme, leave)
         .kind(design::Kind::Quiet)
         .enabled(!busy);
+    let fields = [
+        field(NEW_NAME, &form.name, say!(name_like_github), ladder, theme),
+        field(NEW_VALUE, &form.value, say!(paste_a_value), ladder, theme).secure(true),
+        field(
+            NEW_LABEL,
+            &form.label,
+            say!(description_optional),
+            ladder,
+            theme,
+        ),
+    ];
+    let is_out = busy & form.is_sent;
+    let fields = fields.map(|field| field.disabled(is_out).on_submit(submits()));
     div()
         .flex()
         .flex_col()
         .gap(design::space::XS)
         .p(design::space::BLOCK)
-        .child(field(NEW_NAME, name, say!(name_like_github), ladder, theme))
-        .child(
-            field(
-                "secret-new-label",
-                label,
-                say!(description_optional),
-                ladder,
-                theme,
-            )
-            .on_submit(submit),
-        )
+        .children(fields)
         .child(verb(ladder).gap(design::space::XS).child(make).child(leave))
 }
 
@@ -551,6 +556,7 @@ fn detail_pane(
             theme,
             cx,
         ))
+        .children(delete::drawn(view, secret, ladder, theme, cx))
 }
 
 fn shared_pane(
@@ -577,6 +583,7 @@ fn shared_pane(
 fn pane(id: &'static str, secret: &Shown, alone: bool, theme: &Theme) -> Stateful<Div> {
     let name = secret.open.name.clone();
     let heading = (!alone).then(|| design::heading("secret-name", name, 1, theme));
+    let label = (!secret.label.is_empty()).then(|| design::quiet(secret.label.to_owned(), theme));
     div()
         .id(id)
         .flex()
@@ -584,7 +591,7 @@ fn pane(id: &'static str, secret: &Shown, alone: bool, theme: &Theme) -> Statefu
         .gap(design::space::SM)
         .p(design::space::BLOCK)
         .children(heading)
-        .child(design::quiet(secret.label.to_owned(), theme))
+        .children(label)
 }
 
 pub(crate) fn verb(ladder: &Ladder) -> Div {
@@ -604,4 +611,30 @@ pub(crate) fn framed(theme: &Theme) -> Div {
         .border_1()
         .border_color(theme.border)
         .bg(theme.surface)
+}
+
+/// A question in place: what a press does, said before it, with the way back.
+pub(crate) struct Question {
+    pub(crate) id: &'static str,
+    pub(crate) asked: String,
+    pub(crate) said: String,
+}
+
+impl Question {
+    pub(crate) fn drawn(
+        self,
+        act: impl IntoElement,
+        leave: impl IntoElement,
+        ladder: &Ladder,
+        theme: &Theme,
+    ) -> Stateful<Div> {
+        let Question { id, asked, said } = self;
+        framed(theme)
+            .id(id)
+            .role(Role::Group)
+            .aria_label(design::heard([asked.clone(), said.clone()]))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(asked))
+            .child(said)
+            .child(verb(ladder).gap(design::space::XS).child(act).child(leave))
+    }
 }

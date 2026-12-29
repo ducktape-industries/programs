@@ -6,10 +6,10 @@ use secrets_contract::{CopyState, ReaderStanding};
 use view::accounts::{Found, Principal};
 use view::design::{Ladder, PickerList};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful, TextField};
+use view::{Div, Stateful, TextField};
 
 use crate::open::{AgentPicked, LET_IN, OpenSecret};
-use crate::ui::{framed, in_line, is_by_keys, verb};
+use crate::ui::{Question, in_line, is_by_keys};
 use crate::{Secrets, words};
 
 const TAKE_OFF: &str = "reader-take-off";
@@ -266,32 +266,6 @@ fn row(
         .child(design::face(face, ladder.avatar_inline, theme))
         .child(named)
         .child(cross)
-}
-
-/// A question in place: what a press does, said before it, with the way back.
-struct Question {
-    id: &'static str,
-    asked: String,
-    said: String,
-}
-
-impl Question {
-    fn drawn(
-        self,
-        act: impl IntoElement,
-        leave: impl IntoElement,
-        ladder: &Ladder,
-        theme: &Theme,
-    ) -> Stateful<Div> {
-        let Question { id, asked, said } = self;
-        framed(theme)
-            .id(id)
-            .role(Role::Group)
-            .aria_label(design::heard([asked.clone(), said.clone()]))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(asked))
-            .child(said)
-            .child(verb(ladder).gap(design::space::XS).child(act).child(leave))
-    }
 }
 
 fn taking_off(

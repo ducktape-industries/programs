@@ -8,6 +8,7 @@ extern crate view as _;
 
 mod act;
 mod aloud;
+mod delete;
 mod mine;
 mod notifier;
 mod open;
@@ -83,10 +84,21 @@ struct Reader {
     account: Option<u64>,
 }
 
+/// A new secret as it is typed. The app keeps what is typed in a view, but for the value.
 #[derive(Default, Serialize, Deserialize)]
 struct Making {
     name: TextField,
+    #[serde(skip)]
+    value: TextField,
     label: TextField,
+    #[serde(skip)]
+    is_sent: bool,
+}
+
+impl Making {
+    fn is_whole(&self) -> bool {
+        !self.name.text().trim().is_empty() & !self.value.text().is_empty()
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -119,6 +131,8 @@ pub struct Secrets {
     out: Option<Task<()>>,
     #[serde(skip)]
     refused: Option<String>,
+    #[serde(skip)]
+    deleted: Option<String>,
     #[serde(skip)]
     stand: design::Stand,
     #[serde(skip)]
@@ -323,6 +337,7 @@ impl Secrets {
 
     fn go(&mut self, route: Route, cx: &mut Context<Self>) {
         self.refused = None;
+        self.deleted = None;
         if let Route::Secret { owner, name } = &route {
             let stand = match self.is_another(*owner) {
                 true => &mut self.shared_stand,
@@ -433,9 +448,11 @@ impl Secrets {
         let Some(to) = self.keys.to() else {
             return;
         };
-        let draws = |open: &Entity<OpenSecret>| open.get().draws(to);
-        let has_landed = self.out.is_none() & self.open.as_ref().is_some_and(draws);
-        if has_landed {
+        let is_drawn = match &self.open {
+            Some(open) => open.get().draws(to),
+            None => (to == ui::NEW) & self.form.is_none(),
+        };
+        if self.out.is_none() & is_drawn {
             self.keys.end();
             window.focus(to);
         }
@@ -446,28 +463,48 @@ impl Secrets {
     }
 
     fn make(&mut self, by_keys: bool, cx: &mut Context<Self>) {
-        let (Some(form), Some(owner)) = (&self.form, self.account()) else {
+        let device = self.device(cx.host());
+        let form = self.form.as_mut().filter(|form| form.is_whole());
+        let (Some(device), Some(form), None) = (device, form, &self.out) else {
             return;
         };
+        form.is_sent = true;
         let name = form.name.text().trim().to_owned();
         let label = form.label.text().trim().to_owned();
-        if name.is_empty() {
-            return;
-        }
-        if by_keys & self.out.is_none() {
+        let value = form.value.text();
+        if by_keys {
             self.keys.owe(PUT_NEW);
         }
-        let work = act::make(cx.host(), owner, name.clone(), label);
-        let made = name.clone();
+        let (owner, made) = (device.me, name.clone());
+        let work = act::make(device, name.clone(), label, value);
+        self.act(
+            name,
+            work,
+            move |view, (), cx| match view.form.as_ref().is_some_and(|form| form.is_sent) {
+                true => view.select(owner, made, cx),
+                false => view.keys.end(),
+            },
+            cx,
+        );
+    }
+
+    fn delete(&mut self, open: Entity<OpenSecret>, by_keys: bool, cx: &mut Context<Self>) {
+        if by_keys & self.out.is_none() {
+            self.keys.owe(ui::NEW);
+        }
+        let name = open.get().name.clone();
+        let work = act::delete(cx.host(), name.clone());
+        let deleted = words::deleted(&name);
         self.act(
             name,
             work,
             move |view, (), cx| {
-                let form = view.form.as_ref();
-                match form.is_some_and(|form| form.name.text().trim() == made) {
-                    true => view.select(owner, made, cx),
-                    false => view.keys.end(),
+                if !view.is_open(&open) {
+                    return view.keys.end();
                 }
+                view.visits.replaces();
+                view.go(Route::List, cx);
+                view.deleted = Some(deleted);
             },
             cx,
         );

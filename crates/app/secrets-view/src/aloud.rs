@@ -53,6 +53,7 @@ impl Secrets {
         let refused = refused.or(secret.and_then(|open| open.unopened.clone()));
         let refused = refused.map(Said::alert);
         let opened = secret.and_then(|open| opened_said(open, owner));
+        let opened = opened.or_else(|| self.deleted.clone());
         let did = secret.and_then(|open| open.did);
         let did = did.map(|(times, words)| Said::polite(words).numbered(times));
 

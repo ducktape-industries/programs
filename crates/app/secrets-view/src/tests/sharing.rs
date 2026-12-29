@@ -137,6 +137,20 @@ fn a_person_picked_opens_the_value_on_their_device_until_they_are_taken_off() {
 }
 
 #[test]
+fn deleting_a_shared_secret_says_that_the_others_lose_it_too() {
+    let (mut owner, mut reader) = shared();
+    let row = format!("shared-{}-github", owner.who);
+    reader.presses(&row);
+    assert!(!reader.draws("secret-delete"), "its owner alone deletes it");
+    owner.presses("secret-delete");
+    owner.sees(&["This can't be undone. Everyone you shared it with loses it too."]);
+    owner.presses("secret-delete-yes");
+    reader.runs();
+    assert!(!reader.draws(&row));
+    reader.sees(&["github isn't shared with you"]);
+}
+
+#[test]
 fn before_an_agent_is_let_in_a_card_says_who_else_that_lets_in() {
     let mut owner = Screen::at("github");
     let keeper = owner.net.agent(owner.who, "keeper").unwrap();
