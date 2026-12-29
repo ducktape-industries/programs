@@ -1,0 +1,548 @@
+//! What whoever is woken is told: which things crossed which limits, who set them and why, how each went
+//! until then, what went live around that time, what else is met now, and what it was the last time. How
+//! long ago something was is said in place of when, since no reader's clock is known here.
+use std::collections::BTreeMap;
+
+use ::program::{Error, QueryCtx, unexpected_reply};
+use identity_contract::AsksAccount as _;
+use messaging_trait::{mentioned, parse_message};
+use programs_contract::{Landed, Query as Programs, Reply as Answered};
+
+use crate::figures::{self, DAY, Figure, MINUTE, Of, Series, Unit};
+use crate::state::{BEGAN, FIRINGS, TRIGGERS};
+use crate::talked::Words;
+use crate::{
+    Crossing, Firing, Is, MILLION, Over, PageRequest, Part, Span, Stood, Terms, Than, Trigger,
+    accounts, telling,
+};
+
+const WEEK: u64 = 7 * DAY;
+/// As many things that crossed as one message names, and as it draws the course of.
+const NAMED: usize = 10;
+const DRAWN: usize = 3;
+/// How far back it looks for what went live, and for what else is met.
+const LOOKED_AT: u64 = 20;
+
+type Figures = BTreeMap<String, Figure>;
+
+fn figures(ctx: &QueryCtx, terms: &Terms) -> Result<Figures, Error> {
+    let read = terms.figures().map(|id| {
+        let mut figure = figures::figure(ctx, id)?;
+        figure.title = quoted(ctx, &figure.title)?;
+        Ok((id.clone(), figure))
+    });
+    read.collect()
+}
+
+/// What somebody wrote, with whom it mentions named in place of mentioned: said again it calls nobody.
+fn quoted(ctx: &QueryCtx, text: &str) -> Result<String, Error> {
+    let mut said = text.trim().to_owned();
+    for account in mentioned(&parse_message(text)) {
+        let called = accounts::called(ctx, account)?;
+        said = said.replace(&format!("<@{account}>"), &called);
+    }
+    Ok(said)
+}
+
+/// A number of these with at most one decimal.
+fn tenths(value: u64, one: u64) -> String {
+    let tenths = (u128::from(value) * 10 + u128::from(one) / 2) / u128::from(one);
+    match tenths % 10 {
+        0 => (tenths / 10).to_string(),
+        tenth => format!("{}.{tenth}", tenths / 10),
+    }
+}
+
+fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut grouped = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        let is_apart = at > 0 && (digits.len() - at).is_multiple_of(3);
+        if is_apart {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
+/// Millionths as a share of a whole.
+pub(crate) fn share(millionths: u64) -> String {
+    format!("{}%", tenths(millionths, MILLION / 100))
+}
+
+/// The largest of these units there is at least one of, or the last.
+fn in_units(value: u64, units: &[(u64, &str)]) -> String {
+    let fits = units.iter().find(|(one, _)| value >= *one);
+    let (one, unit) = fits.or(units.last()).copied().unwrap_or((1, ""));
+    format!("{} {unit}", tenths(value, one))
+}
+
+fn amount(unit: Unit, value: u64) -> String {
+    const MICROS: &[(u64, &str)] = &[
+        (86_400_000_000, "d"),
+        (3_600_000_000, "h"),
+        (60_000_000, "min"),
+        (1_000_000, "s"),
+        (1_000, "ms"),
+        (1, "µs"),
+    ];
+    const BYTES: &[(u64, &str)] = &[
+        (1_000_000_000_000, "TB"),
+        (1_000_000_000, "GB"),
+        (1_000_000, "MB"),
+        (1_000, "kB"),
+        (1, "bytes"),
+    ];
+    match unit {
+        Unit::Count => grouped(value),
+        Unit::Millionths => share(value),
+        Unit::Microseconds => in_units(value, MICROS),
+        Unit::Bytes => in_units(value, BYTES),
+    }
+}
+
+/// How long so many milliseconds are.
+fn lasting(time: u64) -> String {
+    let (count, unit) = match time {
+        0..60_000 => return "less than a minute".to_owned(),
+        60_000..3_600_000 => (time / 60_000, "minute"),
+        3_600_000..86_400_000 => (time / 3_600_000, "hour"),
+        _ => (time / DAY, "day"),
+    };
+    match count {
+        1 => format!("1 {unit}"),
+        count => format!("{count} {unit}s"),
+    }
+}
+
+fn named(ctx: &QueryCtx, of: &Of, thing: &str) -> Result<String, Error> {
+    let account = match of {
+        Of::Accounts => thing.parse().ok(),
+        _ => None,
+    };
+    match account {
+        Some(account) => {
+            let called = accounts::called(ctx, account)?;
+            Ok(format!("{called} (account {account})"))
+        }
+        None => Ok(format!("`{thing}`")),
+    }
+}
+
+/// What a value is of: which figure, of which thing, over what time.
+fn value_of(ctx: &QueryCtx, part: &Part, figure: &Figure, thing: &str) -> Result<String, Error> {
+    let of = match thing {
+        "" => String::new(),
+        thing => format!(" of {}", named(ctx, &figure.of, thing)?),
+    };
+    let span = match part.span {
+        Span::Reading => "",
+        Span::Hour => " over the last hour",
+        Span::Day => " over the last day",
+    };
+    Ok(format!("{}{of}{span}", figure.title))
+}
+
+fn limit(figures: &Figures, part: &Part, stood: Stood) -> String {
+    let side = match part.is {
+        Is::Over(_) => "over",
+        Is::Under(_) => "under",
+    };
+    let unit = |figure: &str| {
+        figures
+            .get(figure)
+            .map_or(Unit::Count, |figure| figure.unit)
+    };
+    let limit = amount(unit(&part.figure), stood.limit);
+    match part.is.than() {
+        Than::Number(_) => format!("{side} {limit}"),
+        Than::WeekBefore(millionths) => format!(
+            "{side} {} of what it was a week before ({limit})",
+            share(*millionths)
+        ),
+        Than::ShareOf { figure, millionths } => {
+            let whole = figures.get(figure).map_or(figure, |whole| &whole.title);
+            format!("{side} {} of {whole} ({limit})", share(*millionths))
+        }
+    }
+}
+
+/// What stands against which limits for one thing: a value held against two of them is said once.
+fn crossed(
+    ctx: &QueryCtx,
+    terms: &Terms,
+    figures: &Figures,
+    crossing: &Crossing,
+) -> Result<String, Error> {
+    let mut said = String::new();
+    let mut before: Option<&Part> = None;
+    for (part, stood) in terms.when.iter().zip(&crossing.stood) {
+        let limit = limit(figures, part, *stood);
+        let is_the_same =
+            before.is_some_and(|before| before.figure == part.figure && before.span == part.span);
+        before = Some(part);
+        if is_the_same {
+            said.push_str(&format!(" and {limit}"));
+            continue;
+        }
+        let Some(figure) = figures.get(&part.figure) else {
+            continue;
+        };
+        let value = amount(figure.unit, stood.value);
+        let of = value_of(ctx, part, figure, &crossing.thing)?;
+        if !said.is_empty() {
+            said.push_str("; ");
+        }
+        said.push_str(&format!("{of}: {value}, {limit}"));
+    }
+    Ok(said)
+}
+
+fn listed(items: impl IntoIterator<Item = String>) -> String {
+    let lines = items.into_iter().map(|item| format!("- {item}"));
+    lines.collect::<Vec<String>>().join("\n")
+}
+
+/// Each thing that crossed, the first few by name.
+fn all_crossed(
+    ctx: &QueryCtx,
+    terms: &Terms,
+    figures: &Figures,
+    crossings: &[Crossing],
+) -> Result<Vec<String>, Error> {
+    let first = crossings.iter().take(NAMED);
+    let first = first.map(|crossing| crossed(ctx, terms, figures, crossing));
+    let mut said = first.collect::<Result<Vec<String>, Error>>()?;
+    let left = crossings.len().saturating_sub(NAMED);
+    if left > 0 {
+        said.push(format!("and {left} more, which triggers crossings lists"));
+    }
+    Ok(said)
+}
+
+/// The first of them, and how many more there are.
+fn at_a_glance(said: &[String], crossings: &[Crossing]) -> String {
+    let first = said.first().cloned().unwrap_or_default();
+    match crossings.len() {
+        0 | 1 => first,
+        many => format!("{first}, and {} more", many - 1),
+    }
+}
+
+/// How the first few went until now, and at the same time a week before.
+fn course(
+    ctx: &QueryCtx,
+    terms: &Terms,
+    figures: &Figures,
+    crossings: &[Crossing],
+) -> Result<Option<String>, Error> {
+    let part = terms.when.first();
+    let Some((part, figure)) = part.zip(part.and_then(|part| figures.get(&part.figure))) else {
+        return Ok(None);
+    };
+    let (step, steps, each) = match part.span {
+        Span::Reading | Span::Hour => (15 * MINUTE, 12, "15 minutes"),
+        Span::Day => (DAY, 8, "day"),
+    };
+    let now = ctx.env().time;
+    let from = now.saturating_sub(step * steps);
+    let series = crossings.iter().take(DRAWN).map(|crossing| Series {
+        figure: part.figure.clone(),
+        thing: crossing.thing.clone(),
+    });
+    let series: Vec<Series> = series.collect();
+    let drawn = |values: &[Option<u64>]| {
+        let values = values.iter().map(|value| match value {
+            Some(value) => amount(figure.unit, *value),
+            None => "not read".to_owned(),
+        });
+        values.collect::<Vec<String>>().join(" · ")
+    };
+    let went = figures::lines(ctx, series.clone(), (from, now), step)?;
+    let before = match part.span {
+        Span::Reading | Span::Hour => {
+            let a_week_before = (from.saturating_sub(WEEK), now.saturating_sub(WEEK));
+            figures::lines(ctx, series, a_week_before, step)?
+        }
+        Span::Day => Vec::new(),
+    };
+    let mut said = Vec::new();
+    for (at, line) in went.iter().enumerate() {
+        let mut one = drawn(&line.values);
+        if !line.series.thing.is_empty() {
+            let thing = named(ctx, &figure.of, &line.series.thing)?;
+            one = format!("{thing}: {one}");
+        }
+        let before = before.get(at).map(|line| &line.values);
+        let before = before.filter(|values| values.iter().any(Option::is_some));
+        if let Some(values) = before {
+            one.push_str(&format!("; a week before: {}", drawn(values)));
+        }
+        said.push(one);
+    }
+    Ok(Some(format!(
+        "How {} went, every {each} up to now:\n{}",
+        figure.title,
+        listed(said)
+    )))
+}
+
+fn landed(ctx: &QueryCtx) -> Result<Vec<Landed>, Error> {
+    const PROGRAMS: &str = programs_contract::PROGRAM;
+    let page = PageRequest::first(LOOKED_AT);
+    match ctx.query(PROGRAMS, &Programs::Landed { page })? {
+        Answered::Landed(landed) => Ok(landed.items),
+        other => Err(unexpected_reply(PROGRAMS, "Landed", &other)),
+    }
+}
+
+/// How long before it crossed the cause may lie.
+fn a_while(terms: &Terms) -> u64 {
+    match terms.when.first().map(|part| part.span) {
+        Some(Span::Day) => 2 * DAY,
+        Some(Span::Reading | Span::Hour) | None => 180 * MINUTE,
+    }
+}
+
+fn beside_it(firing: &Firing, time: u64) -> String {
+    match firing.since.checked_sub(time) {
+        Some(before) => format!("{} before it crossed", lasting(before)),
+        None => format!("{} after it crossed", lasting(time - firing.since)),
+    }
+}
+
+/// Which of its figures are read otherwise since then: what crossed may be the reading alone.
+fn read_otherwise(
+    ctx: &QueryCtx,
+    terms: &Terms,
+    figures: &Figures,
+    firing: &Firing,
+) -> Result<Option<String>, Error> {
+    let from = firing.since.saturating_sub(a_while(terms));
+    let mut said = Vec::new();
+    for figure in figures.values() {
+        let changed = figure.changed.filter(|changed| changed.at >= from);
+        let Some(changed) = changed else {
+            continue;
+        };
+        let by = match changed.by {
+            Some(by) => accounts::called(ctx, by)?,
+            None => "the program's own code".to_owned(),
+        };
+        let when = beside_it(firing, changed.at);
+        said.push(format!("{}, {when}, by {by}", figure.title));
+    }
+    Ok((!said.is_empty()).then(|| {
+        format!(
+            "How this is read was changed around then, so see first whether anything moved but the reading:\n{}",
+            listed(said)
+        )
+    }))
+}
+
+/// What went live from a while before it crossed until now.
+fn went_live(ctx: &QueryCtx, terms: &Terms, firing: &Firing) -> Result<Option<String>, Error> {
+    let a_while = a_while(terms);
+    let from = firing.since.saturating_sub(a_while);
+    let landed = landed(ctx)?.into_iter().filter(|one| one.time >= from);
+    let said = landed.map(|one| format!("`{}`, {}", one.program, beside_it(firing, one.time)));
+    let said: Vec<String> = said.collect();
+    Ok(match said.is_empty() {
+        true => Some(format!(
+            "No program changed in the {} before it crossed, nor since.",
+            lasting(a_while)
+        )),
+        false => Some(format!(
+            "What went live around then (programs landed says what each brought):\n{}",
+            listed(said)
+        )),
+    })
+}
+
+/// What else is met now: two at once most often have one cause.
+fn also_met(ctx: &QueryCtx, this: &Firing) -> Result<Option<String>, Error> {
+    let newest = BEGAN.prefix_of(&()).reverse().limit(LOOKED_AT);
+    let mut said = Vec::new();
+    for (_, trigger, n) in BEGAN.scan(ctx, newest)? {
+        let is_this = (trigger, n) == (this.trigger, this.n);
+        let firing = FIRINGS.get(ctx, &(trigger, n))?;
+        let is_met = firing.is_some_and(|firing| firing.over.is_none());
+        let is_another = is_met && !is_this;
+        if !is_another {
+            continue;
+        }
+        if let Some(trigger) = TRIGGERS.get(ctx, &trigger)? {
+            let words = quoted(ctx, &trigger.terms.words)?;
+            let words = match telling::link(ctx, trigger.id, n) {
+                Some(link) => format!("[{words}]({link})"),
+                None => words,
+            };
+            let set_by = accounts::called(ctx, trigger.set.by)?;
+            said.push(format!("{words}, a trigger {set_by} set"));
+        }
+    }
+    Ok((!said.is_empty()).then(|| {
+        format!(
+            "Met as well now, maybe of the same cause:\n{}",
+            listed(said)
+        )
+    }))
+}
+
+/// The time it was met before this one, or the last of the trigger it stands in the place of.
+fn time_before(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<Firing>, Error> {
+    if n > 1 {
+        return FIRINGS.get(ctx, &(trigger.id, n - 1));
+    }
+    let Some(before) = trigger.in_place_of else {
+        return Ok(None);
+    };
+    match TRIGGERS.get(ctx, &before)? {
+        Some(before) => FIRINGS.get(ctx, &(before.id, before.firings)),
+        None => Ok(None),
+    }
+}
+
+fn last_time(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<String>, Error> {
+    let Some(before) = time_before(ctx, trigger, n)? else {
+        return Ok(None);
+    };
+    let ago = lasting(ctx.env().time.saturating_sub(before.since));
+    Ok(Some(match before.found {
+        Some(found) => format!(
+            "The last time was {ago} ago, and {} wrote down what it was: {}",
+            accounts::called(ctx, found.at.by)?,
+            quoted(ctx, &found.what)?
+        ),
+        None => format!("The last time was {ago} ago, and nobody wrote down what it was."),
+    }))
+}
+
+fn set_by(ctx: &QueryCtx, trigger: &Trigger, firing: &Firing) -> Result<String, Error> {
+    let who = match trigger.set.by == firing.holder {
+        true => "You".to_owned(),
+        false => accounts::called(ctx, trigger.set.by)?,
+    };
+    let why = quoted(ctx, &trigger.terms.why)?;
+    Ok(match why.is_empty() {
+        true => format!("{who} set this trigger."),
+        false => format!("{who} set this trigger: {why}"),
+    })
+}
+
+/// The op that writes down what it was, ready to be sent.
+fn to_write_down(ctx: &QueryCtx, firing: &Firing) -> String {
+    format!(
+        "`{}` `{{\"found\": {{\"trigger\": {}, \"firing\": {}, \"what\": \"…\"}}}}`",
+        ctx.env().program,
+        firing.trigger,
+        firing.n
+    )
+}
+
+fn what_now(ctx: &QueryCtx, firing: &Firing) -> Result<String, Error> {
+    if !ctx.is_an_agent(firing.holder)? {
+        return Ok("See what causes it. You are told here once it is back, and whoever is told of it the next time is told what you write down on its page.".to_owned());
+    }
+    Ok(format!(
+        "Find what causes this and mend that. Do unasked what your own account may, what can be undone and what costs nothing more; ask once for the rest, of whoever decides it, with the cause and what you recommend. You are told here once it is back. When you know what it was, and as the last thing you do here, write it down for whoever is woken the next time: {}",
+        to_write_down(ctx, firing)
+    ))
+}
+
+/// What only helps to see to it: where it cannot be read, whoever is woken is woken without it.
+fn if_it_reads(helps: Result<Option<String>, Error>) -> Option<String> {
+    helps.unwrap_or_default()
+}
+
+/// Everything there is to know as somebody is woken.
+pub(crate) fn asked(
+    ctx: &QueryCtx,
+    trigger: &Trigger,
+    firing: &Firing,
+    crossings: &[Crossing],
+) -> Result<Words, Error> {
+    let terms = &trigger.terms;
+    let figures = figures(ctx, terms)?;
+    let crossed = all_crossed(ctx, terms, &figures, crossings)?;
+    let since = lasting(ctx.env().time.saturating_sub(firing.since));
+    let opening = format!(
+        "{}\n\nFor {since} now:\n{}",
+        quoted(ctx, &terms.words)?,
+        listed(crossed.iter().cloned())
+    );
+    let paragraphs = [
+        Some(opening),
+        Some(set_by(ctx, trigger, firing)?),
+        if_it_reads(course(ctx, terms, &figures, crossings)),
+        if_it_reads(read_otherwise(ctx, terms, &figures, firing)),
+        if_it_reads(went_live(ctx, terms, firing)),
+        if_it_reads(also_met(ctx, firing)),
+        last_time(ctx, trigger, firing.n)?,
+        Some(what_now(ctx, firing)?),
+    ];
+    let paragraphs: Vec<String> = paragraphs.into_iter().flatten().collect();
+    Ok(Words {
+        glance: at_a_glance(&crossed, crossings),
+        whole: paragraphs.join("\n\n"),
+    })
+}
+
+/// More things crossed it while it is met.
+pub(crate) fn more(
+    ctx: &QueryCtx,
+    trigger: &Trigger,
+    crossings: &[Crossing],
+) -> Result<Words, Error> {
+    let figures = figures(ctx, &trigger.terms)?;
+    let crossed = all_crossed(ctx, &trigger.terms, &figures, crossings)?;
+    Ok(Words {
+        glance: at_a_glance(&crossed, crossings),
+        whole: format!(
+            "More has crossed it since:\n{}",
+            listed(crossed.iter().cloned())
+        ),
+    })
+}
+
+/// It is over, and what it was is not written down yet.
+pub(crate) fn over(ctx: &QueryCtx, firing: &Firing, how: Over) -> Words {
+    let glance = match how {
+        Over::Back { time } => {
+            let lasted = lasting(time.saturating_sub(firing.since));
+            format!("Everything is back, after {lasted}")
+        }
+        Over::Ended { .. } => "The trigger was ended, so this is over".to_owned(),
+    };
+    let whole = format!(
+        "{glance}. If you were still at it, finish what keeps it from coming again. Then write down what it was, or that you could not find it: {}",
+        to_write_down(ctx, firing)
+    );
+    Words { glance, whole }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_amount_reads_in_its_unit() {
+        assert_eq!(amount(Unit::Count, 41_203), "41,203");
+        assert_eq!(amount(Unit::Count, 203), "203");
+        assert_eq!(amount(Unit::Millionths, 126_000), "12.6%");
+        assert_eq!(amount(Unit::Microseconds, 1_250_000), "1.3 s");
+        assert_eq!(amount(Unit::Microseconds, 640), "640 µs");
+        assert_eq!(amount(Unit::Microseconds, 0), "0 µs");
+        assert_eq!(amount(Unit::Bytes, 18_400_000_000), "18.4 GB");
+        assert_eq!(share(2 * MILLION), "200%");
+    }
+
+    #[test]
+    fn a_time_is_as_long_as_it_is_said() {
+        assert_eq!(lasting(59_999), "less than a minute");
+        assert_eq!(lasting(60_000), "1 minute");
+        assert_eq!(lasting(35 * MINUTE), "35 minutes");
+        assert_eq!(lasting(17 * DAY), "17 days");
+    }
+}

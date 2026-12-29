@@ -90,6 +90,7 @@ subscriptions = { path = "../../app/subscriptions" }
 task = { path = "../../app/task" }
 transcripts = { path = "../../halo-extension-transcripts/chain" }
 town = { path = "../../app/town" }
+triggers = { path = "../../app/triggers" }
 updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }
 workspace = { path = "../../halo-extension-workspace/chain" }

@@ -1,0 +1,232 @@
+//! What happens once a trigger is met: who is woken and with what, that it is said once, how it is over,
+//! and what the next one woken is told.
+use messaging_trait::is_named_by;
+use resource_trait::Posting;
+
+use super::*;
+
+fn found(what: &str) -> Op {
+    Op::Found {
+        trigger: 1,
+        firing: 1,
+        what: what.into(),
+    }
+}
+
+/// Orders piled up at the Quay for three readings.
+fn piled_up() -> World {
+    let world = world();
+    world.sets(world.terms());
+    world.shop("Quay", 23, 100);
+    world.readings(3);
+    world
+}
+
+fn posting(world: &World, step: &str) -> Posting {
+    let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    let access = talked::access(&ctx, FIRING, step).unwrap();
+    access.expect("a firing is talked about").posting
+}
+
+#[test]
+fn whoever_can_mend_it_is_woken_once_with_all_there_is_to_know() {
+    let world = world();
+    world.sets(world.terms());
+    world.shop("Quay", 23, 100);
+    world.readings(2);
+    assert_eq!(world.posts(), [], "twice in a row is not three times");
+    world.readings(1);
+    let posts = world.posts();
+    let [post] = posts.as_slice() else {
+        panic!("one is told once: {posts:?}");
+    };
+    assert!(is_named_by(&post.message_id, PROGRAM));
+    assert_eq!(post.at.resource.program, PROGRAM);
+    assert_eq!(post.author, None);
+    let (at, status, text) = world.said().remove(0);
+    assert_eq!((at.as_str(), status), ("1-1", Status::Running));
+    assert!(text.starts_with(&format!("<@{}> Orders pile up at a shop", world.ada)));
+    for told in [
+        "For 10 minutes now",
+        "- Orders waiting of `Quay`: 23, over 20",
+        "Mina set this trigger: People call theirs off after half an hour.",
+        "How Orders waiting went, every 15 minutes up to now",
+        "`acme/orders`, ",
+        r#"{"found": {"trigger": 1, "firing": 1, "what": "…"}}"#,
+    ] {
+        assert!(text.contains(told), "{told} is not in: {text}");
+    }
+    let firing = world.firing(1, 1).unwrap();
+    assert_eq!((firing.crossed, firing.still), (1, 1));
+    assert_eq!((firing.holder, firing.over), (world.ada, None));
+    assert_eq!(world.stands_as("1-1"), Some(Stage::UnderWay));
+    assert!(is("crossed")(world.stands_as("1")));
+    world.readings(6);
+    assert_eq!(world.posts().len(), 1, "it is still so, and that is known");
+}
+
+#[test]
+fn what_crosses_beside_it_is_said_in_the_same_conversation_and_one_back_is_not() {
+    let world = piled_up();
+    world.shop("Mill", 40, 100);
+    world.readings(3);
+    let (at, status, text) = world.said().pop().unwrap();
+    assert_eq!((at.as_str(), status), ("1-1", Status::Note));
+    assert!(text.contains("- Orders waiting of `Mill`: 40, over 20"));
+    assert_eq!(world.posts().len(), 2);
+    world.shop("Quay", 3, 100);
+    world.readings(3);
+    let crossed = world.crossed(1, 1);
+    assert_eq!(crossed, [("Mill".into(), false), ("Quay".into(), true)]);
+    assert_eq!(world.posts().len(), 2, "one of two is back");
+    assert_eq!(world.firing(1, 1).unwrap().over, None);
+    world.shop("Quay", 50, 100);
+    world.readings(3);
+    let firing = world.firing(1, 1).unwrap();
+    assert_eq!(
+        (firing.crossed, firing.still),
+        (2, 2),
+        "the Quay is counted once"
+    );
+}
+
+#[test]
+fn it_is_over_as_the_last_is_back_and_closes_once_what_it_was_is_written_down() {
+    let world = piled_up();
+    world.shop("Quay", 3, 100);
+    world.readings(2);
+    assert_eq!(
+        world.firing(1, 1).unwrap().over,
+        None,
+        "twice is not three times"
+    );
+    world.readings(1);
+    let firing = world.firing(1, 1).unwrap();
+    assert!(matches!(firing.over, Some(Over::Back { .. })));
+    let (_, status, text) = world.said().pop().unwrap();
+    assert_eq!(status, Status::Note);
+    assert!(text.starts_with(&format!("<@{}> Everything is back", world.ada)));
+    assert_eq!(
+        posting(&world, "1-1"),
+        Posting::Anyone,
+        "Ada may still be at it"
+    );
+    assert!(matches!(
+        world.stands_as("1-1"),
+        Some(Stage::Waiting { .. })
+    ));
+    assert!(matches!(world.ends_with("1-1"), Some(WaitEnd::Came { .. })));
+    world.submit(MAKER, &found("The courier was ill.")).unwrap();
+    assert_eq!(posting(&world, "1-1"), Posting::Closed);
+    assert!(is("back")(world.stands_as("1-1")));
+    assert!(is("watching")(world.stands_as("1")));
+    let told = other_messaging::took(&world.chain, ROOMS).pop();
+    let is_told = matches!(told, Some(messaging_trait::Op::Changed { .. }));
+    assert!(
+        is_told,
+        "whoever keeps the conversations hears that it closed: {told:?}"
+    );
+}
+
+#[test]
+fn what_it_was_may_be_known_before_it_is_back_and_then_nobody_is_asked() {
+    let world = piled_up();
+    world.submit(OTHER, &found("The courier was ill.")).unwrap();
+    assert_eq!(posting(&world, "1-1"), Posting::Anyone);
+    world.shop("Quay", 3, 100);
+    world.readings(3);
+    assert_eq!(world.posts().len(), 1);
+    assert_eq!(posting(&world, "1-1"), Posting::Closed);
+}
+
+#[test]
+fn met_again_it_is_a_new_time_and_says_what_it_was_the_last() {
+    let world = piled_up();
+    let what = format!("The courier was ill, <@{}> called another.", world.maker);
+    world.submit(MAKER, &found(&what)).unwrap();
+    world.shop("Quay", 3, 100);
+    world.readings(3);
+    world.shop("Quay", 30, 100);
+    world.readings(3);
+    let (at, status, text) = world.said().pop().unwrap();
+    assert_eq!((at.as_str(), status), ("1-2", Status::Running));
+    let last = "ago, and Mina wrote down what it was: The courier was ill, Mina called another.";
+    assert!(text.contains(last), "nobody is called by it anew: {text}");
+    world.shop("Quay", 3, 100);
+    world.readings(3);
+    world.shop("Quay", 30, 100);
+    world.readings(3);
+    let (at, _, text) = world.said().pop().unwrap();
+    assert_eq!(at, "1-3", "that nobody wrote what it was holds up nothing");
+    assert!(text.contains("nobody wrote down what it was"), "{text}");
+}
+
+#[test]
+fn it_goes_to_the_next_who_acts_as_who_has_it_stops() {
+    let world = piled_up();
+    world.identity(&identity::Op::Suspend { account: world.ada });
+    world.readings(1);
+    assert_eq!(world.firing(1, 1).unwrap().holder, world.bo);
+    let (at, status, text) = world.said().pop().unwrap();
+    assert_eq!((at.as_str(), status), ("1-1", Status::Running));
+    assert!(text.starts_with(&format!("<@{}> ", world.bo)));
+    assert!(text.contains("- Orders waiting of `Quay`: 23, over 20"));
+    world.identity(&identity::Op::Resume { account: world.ada });
+    world.readings(2);
+    assert_eq!(world.firing(1, 1).unwrap().holder, world.bo);
+    world.identity(&identity::Op::Suspend { account: world.ada });
+    world.identity(&identity::Op::Suspend { account: world.bo });
+    world.readings(1);
+    let holder = world.firing(1, 1).unwrap().holder;
+    assert_eq!(
+        holder, world.maker,
+        "nobody it names acts, so who set it is told"
+    );
+}
+
+#[test]
+fn one_that_no_longer_hears_who_set_it_is_passed_over_for_the_next() {
+    let world = world();
+    world.sets_as(OTHER, world.terms());
+    world.narrows(world.ada, identity::Party::Program(PROGRAM.into()));
+    world.shop("Quay", 23, 100);
+    world.readings(3);
+    assert_eq!(world.firing(1, 1).unwrap().holder, world.bo);
+    world.narrows(world.bo, identity::Party::Program(PROGRAM.into()));
+    world.identity(&identity::Op::SetOwnership {
+        account: world.ada,
+        ownership: identity::Ownership::Anyone,
+    });
+    world.readings(1);
+    let holder = world.firing(1, 1).unwrap().holder;
+    assert_eq!(holder, world.ada, "Bo hears it no more, and Ada does again");
+}
+
+#[test]
+fn every_time_any_trigger_was_met_is_listed_the_last_first() {
+    let world = piled_up();
+    let mill = Terms {
+        when: vec![over(3)],
+        things: vec!["Mill".into()],
+        readings: 1,
+        ..world.terms()
+    };
+    world.sets(mill);
+    world.readings(1);
+    let asked = |trigger| Query::Firings {
+        trigger,
+        page: PageRequest::first(10),
+    };
+    let listed = |trigger| match world.ask(&asked(trigger)) {
+        Reply::Firings(page) => {
+            let firings = page.items.into_iter().map(|one| one.read().unwrap());
+            firings.map(|one| (one.trigger, one.n)).collect::<Vec<_>>()
+        }
+        other => panic!("Firings answers firings: {other:?}"),
+    };
+    assert_eq!(listed(None), [(2, 1), (1, 1)]);
+    assert_eq!(listed(Some(1)), [(1, 1)]);
+    let (_, _, text) = world.said().pop().unwrap();
+    assert!(text.contains("Met as well now"), "{text}");
+    assert!(text.contains("a trigger Mina set"), "{text}");
+}

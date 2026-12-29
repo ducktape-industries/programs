@@ -4699,6 +4699,7 @@ dependencies = [
  "toml 0.9.12+spec-1.1.0",
  "town",
  "transcripts",
+ "triggers",
  "updates",
  "valset",
  "wasm-encoder 0.251.0",
@@ -9504,6 +9505,7 @@ dependencies = [
  "toml 0.9.12+spec-1.1.0",
  "town",
  "transcripts",
+ "triggers",
  "updates",
  "valset",
  "workspace",
@@ -13311,6 +13313,87 @@ dependencies = [
  "pack",
  "program",
  "records",
+]
+
+[[package]]
+name = "triggers"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits",
+ "borsh",
+ "crosspond-trait",
+ "describe",
+ "ducklink",
+ "figures-trait",
+ "identity",
+ "identity-contract",
+ "messaging-trait",
+ "metrics",
+ "metrics-contract",
+ "notifications-trait",
+ "notifier-trait",
+ "other-messaging",
+ "ownership",
+ "ownership-contract",
+ "program",
+ "programs-contract",
+ "resource-trait",
+ "scheduler",
+ "scheduler-contract",
+ "sentence",
+ "sentences",
+ "store",
+ "subscriber-trait",
+ "subscriptions",
+ "subscriptions-trait",
+ "triggers-contract",
+]
+
+[[package]]
+name = "triggers-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "ducklink",
+ "program",
+ "resource-trait",
+ "scheduler-contract",
+ "store",
+]
+
+[[package]]
+name = "triggers-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "triggers",
+]
+
+[[package]]
+name = "triggers-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "triggers",
+]
+
+[[package]]
+name = "triggers-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "conversations-contract",
+ "ducklink",
+ "identity-contract",
+ "metrics-contract",
+ "ownership-contract",
+ "sentences",
+ "serde",
+ "triggers-contract",
+ "view",
 ]
 
 [[package]]

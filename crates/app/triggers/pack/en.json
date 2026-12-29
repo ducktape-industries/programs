@@ -1,0 +1,7 @@
+{
+  "a_network_may_word": {
+    "unjudged_for": "Longest a trigger went unjudged",
+    "unjudged_for_means": "How long ago the trigger that waited the longest was judged. A few minutes is as it should be. One that goes on growing means that some trigger watches nothing: its figure ended or is not read, or its judging is refused. The query longest_unjudged of triggers names it, and trigger says why."
+  },
+  "no_network_may_word": {}
+}

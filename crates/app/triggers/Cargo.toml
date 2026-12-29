@@ -1,0 +1,49 @@
+[package]
+name = "triggers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+triggers-contract = { path = "contract" }
+abi = { workspace = true }
+borsh = { workspace = true }
+crosspond-trait = { path = "../../traits/crosspond" }
+describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
+# how long the trigger that waited the longest was not judged, as a figure
+figures-trait = { path = "../../traits/figures" }
+# who acts, and whom an agent hears
+identity-contract = { path = "../../system/identity/contract" }
+# where whoever is woken is told what crossed, and asked back
+messaging-trait = { path = "../../traits/messaging" }
+# the figures
+metrics-contract = { path = "../metrics/contract" }
+# saying who has a time a trigger was met
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+# the network's owners, who may end any trigger
+ownership-contract = { path = "../../system/ownership/contract" }
+program = { path = "../../sdk/program" }
+# what went live as a figure moved
+programs-contract = { path = "../../system/programs/contract" }
+resource-trait = { path = "../../traits/resource" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+sentence = { path = "../../sdk/sentence" }
+store = { path = "../../sdk/store" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+scheduler = { path = "../../system/scheduler" }
+subscriptions = { path = "../subscriptions" }
+awaits = { path = "../../system/awaits" }
+# the figures as they are read, of a program that knows nothing of them
+metrics = { path = "../metrics" }
+# whoever keeps the conversations, with each post as it came
+other-messaging = { path = "../../lib/other-messaging" }

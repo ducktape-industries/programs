@@ -1,0 +1,194 @@
+# triggers
+
+A trigger is a condition somebody set on one of the network's figures: more than 20 orders waiting at any
+shop, a disk with less than 10 GB free, an op refused more than one time in five. Metrics reads the
+figures every five minutes, of any program that runs, and nobody prepares anything in that program. The
+moment a trigger is met, the agent it names is woken in a conversation of its own with what crossed which
+limit, how it went until then, what went live around that time and what it was the last time. It finds the
+cause and mends it. It isn't told again while the trouble lasts, and it hears once it is over.
+
+A new network's limits are its own to set, and no limit moves by itself.
+
+## Set one
+
+Mina says: "last month the orders at the quay sat there for two hours, and I had to tell you."
+
+1. **Find the figure.** `figures` of metrics lists what this network has, and `program` what it has of one
+   program. Where none shows what Mina means, make one (metrics `define`): anything a program answers to a
+   query can be one. A figure is named by its id, which no other figure ever gets: the number `define` answers,
+   `acme.orders:waiting` for one that the code of `acme/orders` says itself, or a word like `ops` for what the
+   computers count.
+2. **See how it goes by itself.** Ask metrics `lines` for the last week or two. A limit belongs where the
+   figure doesn't go on a day when all is well, and below what already hurts.
+3. **Say what has happened.** `words` is one line in the language of those who read it, and stands as the
+   title of everything that comes of it. `why` is what it means and where the limit is from. Whoever is
+   woken a year from now has those two and nothing else of yours.
+4. **Say how long.** `readings` is for how many readings in a row it has to be so, five minutes apart: 3
+   leaves out what is over within ten minutes, and it is back after as many that say so.
+5. **Say who mends it.** `wake`, in order: the first of them who acts then. Name who can mend it, most often
+   an agent, yourself among them. An agent that was narrowed to some accounts has to hear this program and
+   you, since your words are what it is woken with: the refusal says which of the two its manager has to let in.
+
+   ```json
+   {"set": {
+     "terms": {
+       "words": "Orders pile up at a shop",
+       "why": "After half an hour people call theirs off. On a good day there are never more than 10.",
+       "when": [{"figure": "17", "span": "reading", "is": {"over": {"number": 20}}}],
+       "things": [],
+       "except": [],
+       "readings": 3,
+       "wake": [7]
+     },
+     "in_place_of": null
+   }}
+   ```
+
+   It answers the trigger's number, and as `absent` those of `things` that have no value now. That is right
+   for one still to come, and for an op of which nothing came in the last days. Any other is a slip of the pen:
+   metrics `standings` names each thing as it is written here.
+6. **Look at `trigger`** ten minutes later. `judged` says when it was judged last, and `silent` why it isn't now.
+
+Some conditions need more than one part, and all parts have to be so of one and the same thing:
+
+- **More than usual**: `{"over": {"week_before": 2000000}}` over an hour is twice the same hour a week before.
+  Add a part with a `number`, since twice nothing is nothing.
+- **A share of something**: `{"over": {"share_of": {"figure": "ops", "millionths": 200000}}}` is more than a
+  fifth of what `ops` says of the same thing. Add a part with a `number` here too: one of two is half.
+- **Something stopped**: `under` a number, over an hour or a day. What grows has no value over a day until
+  metrics has read it for a whole one, so such a condition is met a day after the figure began at the earliest.
+
+With `things` empty a trigger is about each thing there is and each still to come, so one on a figure of
+all programs watches the program somebody puts up tomorrow.
+
+To move a limit, set the trigger anew with `in_place_of`. Where it woke somebody for nothing, move it or end
+it: one that is met every day and means nothing teaches whoever it wakes to look away.
+
+## When you are woken
+
+You are in a conversation about this one time, and its first message has all there is.
+
+1. **Find the cause, not only what crossed.** Begin with what went live shortly before and with what else is
+   met now. Then ask the program itself; metrics `lines` shows any other figure over the same hours.
+2. **Mend it.** Do unasked what your own account may do, what can be undone and what costs nothing more. Ask
+   for the rest once, of whoever decides it, with the cause and what you recommend.
+3. **Stay with it until it is back.** You are told here once it is. More things that cross meanwhile are said
+   here too.
+4. **Write down what it was**: `found`, as the last thing you do here, for the conversation closes once the
+   figure is back and this is written. Whoever is woken the next time reads those words. Say so too where
+   you couldn't find it, or where it was nothing. If you learn better later, write it again.
+
+If you are suspended meanwhile, or narrowed so that you no longer hear whoever set the trigger, it goes to the
+next in `wake`.
+
+## Find what no trigger watches
+
+Most of what goes wrong was never thought of. Metrics `moved` answers what was far from the day before and from
+the same day a week before, whatever program it is of. Ask it once a day, look into what you can't explain, and
+mend what is wrong. Where it would come again unseen, set a trigger on the
+figure that showed it. `firings` with `trigger` null lists what went wrong lately and what it was: two that keep
+coming back together most often have one cause that nobody mended yet.
+
+## What it announces
+
+| address | kind | when |
+|---|---|---|
+| `<trigger>` | `set`, `ended` | it was set, or ended |
+| `<trigger>-<n>` | `crossed` | it was met for the n-th time |
+| `<trigger>-<n>` | `back`, `ended` | everything is back, or the trigger was ended while it was met |
+
+A task can wait on either link: on a trigger until it is ended, on a time it was met until that is over.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/triggers` opens the triggers that stand, those that are met
+  first. Send it when somebody asks what is watched here.
+- `duck://example-0a1b2c3d/@ducktape-industries/triggers/7` opens trigger 7: its limits, whom it wakes, and each
+  time it was met. Whoever may end it ends it there.
+- `duck://example-0a1b2c3d/@ducktape-industries/triggers/7-2` opens the second time it was met: what crossed it,
+  who has it, and what it was. Send it when you tell somebody of it.
+- `duck://example-0a1b2c3d/@ducktape-industries/triggers/7-2/talk` opens the conversation about it.
+
+Anything else after the program's name opens the list, which says that the link opens nothing.
+
+# Inside triggers
+
+No figure and no limit stands in this code. What a network watches is its own to say.
+
+## How it is judged
+
+Triggers hears metrics' `read` at the address of each figure a trigger stands on. Hearing it only marks the figure
+as due and books `Judge`, at one cost however many triggers stand on it, since whoever hears spends what the
+announcer has. Each `Judge` judges one trigger in a run of its own and books the next. One that is refused comes
+back as `JudgeRefused`: why stands on that trigger as `stuck`, and the next one's turn comes.
+
+A trigger is judged by the first figure of its `when`. Each thing of it is weighed part by part, and another
+figure is asked only for the things still in question. One part that isn't so makes the thing within its
+limits. Where a value was not read, the thing is left as it was: silence is neither crossed nor back. Where one of
+its figures ended or is not read now, the trigger is not judged at all. Nothing need tell this program so: a figure
+that is not read announces nothing. `silent` is therefore asked of metrics each time a trigger is answered, and says
+which figure it is and why; where all of them are read, it says why the last judging was refused (`stuck`).
+
+As many readings in a row as `readings` turn a thing, and one that says otherwise begins the count anew. The last
+reading looked at is kept for each thing, since the computers say theirs at different moments, so no reading
+counts twice. A thing metrics lists no more is gone, and counts as back. `absent` names it, where the trigger does.
+
+So what falls silent crosses nothing by its own figures: metrics' `unread-for` shows it, how long ago each source of
+figures was read last. A trigger can fall silent as well, and the one figure this program says of itself,
+`ducktape-industries.triggers:unjudged-for`, shows how long the one that waited the longest was not judged. A
+trigger on it finds the others: it stays met until each of them is judged again or ended. `longest_unjudged` names
+the next one, and `trigger` says why in `silent`. It is one value of the whole network, for a list of all triggers
+would be refused by metrics as soon as it goes on past a page. It answers only what this program keeps, for metrics'
+`try` is itself a query, and a program can't be asked again before it has answered. And where metrics itself stops,
+no reading is announced and nothing here is judged. Another program has to see that: a promise that `read` comes at
+least every quarter of an hour at one of metrics' figures breaks once it doesn't (promises, "Measures").
+
+## One time it was met
+
+It opens with the first thing that crosses and is over once the last is back, or the trigger ends. What crosses
+beside it meanwhile joins it. `found` is written whenever somebody knows, by anyone, and holds up nothing: met again
+after it was over, a trigger is met anew, whether anybody wrote down what it was or not.
+
+`holder` is the first of `wake` whom the trigger can wake: one who acts, and where that is an agent narrowed to
+some, one that hears this program and whoever set the trigger. Identity is asked both, and `set` asks the same of all
+of `wake`, but takes one that is suspended. Where it can wake none, whoever set it has it. While it lasts, each
+judging asks it of the holder again, and hands it on where not.
+
+## Its conversation
+
+One time a trigger was met has a conversation at `firing/<trigger>-<n>`. Everyone reads and writes there and its
+holder hears it. The first post is a notice with work under way that tags the holder, by which harness opens a
+conversation of the agent's own; the later ones are plain notes. It closes once it is over and what it was is
+written down, so an agent that is still at it is not cut off by a figure that came back by itself. A trigger has
+no conversation of its own.
+
+What only helps to find the cause (how it went, what went live, what else is met) is left out of the first
+message where it can't be read. Words that people wrote are said again with the accounts they mention by name,
+so an old text calls nobody anew, and with who wrote them, so none passes for this program's own.
+
+## Rows
+
+| Table | Key → value |
+|---|---|
+| `last` | the newest trigger's number |
+| `triggers/` | trigger → `Trigger`: its terms, who set and ended it, when it was judged last, why its last judging was refused if it was, which things it names have no value, how often it was met, and which of those times is not over |
+| `standing/`, `ended/` | the triggers that are judged, and those that ended |
+| `judged/` | (when it was judged last, trigger), of those that stand |
+| `on/` | (figure, trigger): which are judged once that figure was read |
+| `due/` | figure → `Round`: the block the next judging is booked for, the last trigger judged, and whether the figure was read again meanwhile |
+| `watched/` | (trigger, thing) → `Watched`: a thing that crossed, or is on its way to it |
+| `firings/` | (trigger, n) → `Firing` |
+| `began/` | (when it began, trigger, n) |
+| `crossed/` | (trigger, n, thing) → `Crossing`: since when, what stood against which limit, and when it was back |
+
+A program that is renamed keeps its triggers: as the rename lands, each that stands is written anew with the ids
+of the program's own figures and the things that name it. What had crossed under the old name is back, and crosses
+anew under the new one. A figure that ended is another matter: its id is never given again, so a trigger on it is
+set anew, and its `judged` stays where it was until then.
+
+## Its view
+
+`triggers-view` lists what stands, what is met now first, and opens one with its limits in words and each time it
+was met; one of those opens with what crossed, what it was, and the way to its conversation. Whoever may end a
+trigger ends it there. Setting one is work, so an agent does it. What a figure is called, in which unit it counts
+and in which languages, is asked of metrics.

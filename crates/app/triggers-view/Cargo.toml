@@ -1,0 +1,36 @@
+[package]
+name = "triggers-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+view = { path = "../../sdk/view" }
+triggers-contract = { path = "../triggers/contract" }
+# the conversation about one time a trigger was met, framed on its page
+conversations-contract = { path = "../conversations/contract" }
+# what the figures a trigger is set on are called, and what they count in
+metrics-contract = { path = "../metrics/contract" }
+# who owns this network, and so may end any trigger
+ownership-contract = { path = "../../system/ownership/contract" }
+ducklink = { workspace = true }
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+abi = { workspace = true }
+identity-contract = { path = "../../system/identity/contract" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "triggers"

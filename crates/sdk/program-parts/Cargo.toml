@@ -61,6 +61,7 @@ subscriptions = { path = "../../app/subscriptions", optional = true }
 task = { path = "../../app/task", optional = true }
 town = { path = "../../app/town", optional = true }
 transcripts = { path = "../../halo-extension-transcripts/chain", optional = true }
+triggers = { path = "../../app/triggers", optional = true }
 updates = { path = "../../app/updates", optional = true }
 valset = { path = "../../system/valset", optional = true }
 workspace = { path = "../../halo-extension-workspace/chain", optional = true }

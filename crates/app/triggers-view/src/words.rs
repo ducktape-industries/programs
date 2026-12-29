@@ -1,0 +1,282 @@
+//! What the triggers view says of a trigger and of a time one was met, beside the sentences of its
+//! `pack/`.
+use metrics_contract::{Figure, Of, Unit};
+use triggers_contract::{
+    Card, Crossing, Firing, Is, Over, Part, Silent, Span, Stood, Terms, Than, Trigger,
+};
+use view::{design, sentence};
+
+use crate::amount::{amount, share};
+use crate::open::Open;
+
+/// How something stands, and how it is drawn.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Said {
+    pub(crate) said: String,
+    pub(crate) tone: Tone,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Tone {
+    #[default]
+    Quiet,
+    /// What a row is there to say, so it is said whole however long it is.
+    Plain,
+    Bad,
+}
+
+fn said(tone: Tone, said: impl Into<String>) -> Said {
+    Said {
+        said: said.into(),
+        tone,
+    }
+}
+
+pub(crate) fn quiet(words: impl Into<String>) -> Said {
+    said(Tone::Quiet, words)
+}
+
+pub(crate) fn plain(words: impl Into<String>) -> Said {
+    said(Tone::Plain, words)
+}
+
+pub(crate) fn bad(words: impl Into<String>) -> Said {
+    said(Tone::Bad, words)
+}
+
+pub(crate) fn account(number: u64, name: Option<&str>) -> String {
+    name.map_or_else(|| say!(account_number, number), str::to_owned)
+}
+
+pub(crate) fn refused_of(what: &str, why: &str) -> String {
+    format!("{what}: {why}")
+}
+
+/// The time a trigger is met now.
+fn met(card: &Card) -> Option<&Firing> {
+    card.last.as_ref().filter(|last| last.over.is_none())
+}
+
+/// How a trigger stands: `holder` has the time it is met, and `ender` ended it.
+pub(crate) fn stands(card: &Card, holder: &str, ender: &str, now: u64) -> Said {
+    let trigger = &card.trigger;
+    if let Some(ended) = trigger.ended {
+        let when = design::moment(ended.at.time, now);
+        return quiet(say!(ended_by, who = ender, when));
+    }
+    if let Some(met) = met(card) {
+        return met_since(met.since, holder, now);
+    }
+    if card.silent.is_some() {
+        let since = design::moment(trigger.judged, now);
+        return bad(say!(not_judged_since, since));
+    }
+    let is_new = !was_judged(trigger);
+    match &card.last {
+        Some(last) => {
+            let when = design::moment(last.since, now);
+            quiet(say!(watching_last_met, when))
+        }
+        None if is_new => quiet(say!(judged_from_the_next_reading)),
+        None => quiet(say!(watching)),
+    }
+}
+
+fn was_judged(trigger: &Trigger) -> bool {
+    trigger.judged > trigger.set.time
+}
+
+/// When a trigger that stands was judged last, where how it stands does not say so already.
+pub(crate) fn judged(card: &Card, now: u64) -> Option<String> {
+    let trigger = &card.trigger;
+    let is_said = card.silent.is_some() && met(card).is_none();
+    let stands = trigger.ended.is_none() && !is_said;
+    let is_judged = stands && was_judged(trigger);
+    is_judged.then(|| say!(judged_last, when = design::moment(trigger.judged, now)))
+}
+
+fn met_since(since: u64, holder: &str, now: u64) -> Said {
+    let since = design::moment(since, now);
+    bad(say!(met_since_who, since, who = holder))
+}
+
+/// From when until when a trigger was met.
+pub(crate) fn from_to(firing: &Firing, now: u64) -> String {
+    let since = design::moment(firing.since, now);
+    match firing.over {
+        Some(Over::Back { time } | Over::Ended { time }) => {
+            let over = design::moment(time, firing.since);
+            say!(since_to, since, over)
+        }
+        None => say!(since_when, since),
+    }
+}
+
+/// How one time a trigger was met stands, over its own page.
+pub(crate) fn time_stands(firing: &Firing, holder: &str, now: u64) -> Said {
+    let when = from_to(firing, now);
+    match firing.over {
+        None => met_since(firing.since, holder, now),
+        Some(Over::Back { .. }) => plain(say!(everything_is_back, when)),
+        Some(Over::Ended { .. }) => plain(say!(its_trigger_ended, when)),
+    }
+}
+
+/// What came of one time it was met, in a line of a list.
+pub(crate) fn came_of_it(firing: &Firing, holder: &str) -> Said {
+    match (&firing.found, firing.over) {
+        (Some(found), _) => quiet(found.what.clone()),
+        (None, None) => bad(say!(who_is_on_it, who = holder)),
+        (None, Some(_)) => quiet(say!(nobody_wrote_down_what_it_was)),
+    }
+}
+
+/// What a figure is called in the reader's language, or in English where it was named in no other.
+pub(crate) fn title(figure: &Figure) -> &str {
+    let language = sentence::spoken().language();
+    let also = figure.also.iter().find(|also| also.tag == language);
+    also.map_or(&figure.title, |also| &also.title)
+}
+
+/// The figures of the open trigger, by their ids.
+pub(crate) struct Figures<'a>(pub(crate) &'a Open);
+
+impl Figures<'_> {
+    fn called(&self, id: &str) -> String {
+        let figure = self.0.figure(id);
+        figure.map_or_else(|| say!(figure_of_id, id), |figure| title(figure).to_owned())
+    }
+
+    fn unit(&self, id: &str) -> Unit {
+        let figure = self.0.figure(id);
+        figure.map_or(Unit::Count, |figure| figure.unit)
+    }
+
+    /// Why the open trigger is not judged now.
+    pub(crate) fn why_silent(&self, silent: &Silent) -> String {
+        match silent {
+            Silent::Ended { figure } => {
+                say!(its_figure_ended, figure = self.called(figure))
+            }
+            Silent::Unread { figure, why } => {
+                let figure = self.called(figure);
+                say!(its_figure_is_not_read, figure, why = design::clause(why))
+            }
+            Silent::Refused { why } => say!(its_judging_is_refused, why = design::clause(why)),
+        }
+    }
+
+    /// Which value a part of a trigger looks at.
+    pub(crate) fn value(&self, part: &Part) -> String {
+        let figure = self.called(&part.figure);
+        match part.span {
+            Span::Reading => figure,
+            Span::Hour => say!(over_an_hour, figure),
+            Span::Day => say!(over_a_day, figure),
+        }
+    }
+
+    /// What the value is held against.
+    pub(crate) fn limit(&self, part: &Part) -> String {
+        let than = match part.is.than() {
+            Than::Number(number) => amount(self.unit(&part.figure), *number),
+            Than::WeekBefore(millionths) => {
+                say!(share_of_a_week_before, share = share(*millionths))
+            }
+            Than::ShareOf { figure, millionths } => {
+                let whole = self.called(figure);
+                say!(share_of_another, share = share(*millionths), whole)
+            }
+        };
+        match part.is {
+            Is::Over(_) => say!(over_so_much, than),
+            Is::Under(_) => say!(under_so_much, than),
+        }
+    }
+
+    /// The limit as it was when something crossed it: a share says how much that came to.
+    fn limit_then(&self, part: &Part, stood: Stood) -> String {
+        let limit = self.limit(part);
+        match part.is.than() {
+            Than::Number(_) => limit,
+            Than::WeekBefore(_) | Than::ShareOf { .. } => {
+                let came_to = amount(self.unit(&part.figure), stood.limit);
+                format!("{limit} ({came_to})")
+            }
+        }
+    }
+
+    /// What stood against which limits as a thing crossed: a value held against two is said once.
+    pub(crate) fn stood(&self, terms: &Terms, crossing: &Crossing) -> Vec<String> {
+        let mut said: Vec<String> = Vec::new();
+        let mut before: Option<&Part> = None;
+        for (part, stood) in terms.when.iter().zip(&crossing.stood) {
+            let limit = self.limit_then(part, *stood);
+            let is_the_same = before
+                .is_some_and(|before| before.figure == part.figure && before.span == part.span);
+            before = Some(part);
+            match said.last_mut().filter(|_| is_the_same) {
+                Some(last) => last.push_str(&format!(", {limit}")),
+                None => {
+                    let value = amount(self.unit(&part.figure), stood.value);
+                    said.push(format!("{}: {value}, {limit}", self.value(part)));
+                }
+            }
+        }
+        said
+    }
+}
+
+/// A thing as its reader knows it. An account goes by its name, which `named` answers.
+pub(crate) fn thing(of: Option<&Of>, thing: &str, named: impl Fn(u64) -> String) -> String {
+    let account = thing.parse().ok();
+    match (of, account) {
+        _ if thing.is_empty() => say!(the_whole_network).to_owned(),
+        (Some(Of::Accounts), Some(account)) => named(account),
+        (Some(Of::Computers), _) => design::short_hex(thing),
+        _ => thing.to_owned(),
+    }
+}
+
+/// For how many readings in a row it has to be so.
+pub(crate) fn in_a_row(readings: u32) -> String {
+    match readings {
+        0 | 1 => say!(at_the_first_reading).to_owned(),
+        readings => say!(for_readings_in_a_row, readings),
+    }
+}
+
+/// What it is about, where that is more than the network as a whole.
+pub(crate) fn about(of: Option<&Of>, things: &[String], except: &[String]) -> Option<String> {
+    if matches!(of, Some(Of::Network)) {
+        return None;
+    }
+    let about = match things {
+        [] => say!(each_one_there_is).to_owned(),
+        [one] => say!(about_one, thing = one),
+        many => say!(each_of_these, things = many.join(", ")),
+    };
+    Some(match except {
+        [] => about,
+        except => say!(but_not, about, things = except.join(", ")),
+    })
+}
+
+/// Whom it wakes, the first who can act then.
+pub(crate) fn wakes(names: &[String]) -> String {
+    let names = names.iter().cloned();
+    let said = names.reduce(|before, next| say!(or_else, before, next));
+    said.unwrap_or_default()
+}
+
+pub(crate) fn set_by(who: &str, time: u64, now: u64) -> String {
+    say!(set_by, who, when = design::moment(time, now))
+}
+
+pub(crate) fn written_by(who: &str, time: u64, now: u64) -> String {
+    say!(written_by, who, when = design::moment(time, now))
+}
+
+pub(crate) fn back_since(time: u64, now: u64) -> String {
+    say!(back_since, when = design::moment(time, now))
+}

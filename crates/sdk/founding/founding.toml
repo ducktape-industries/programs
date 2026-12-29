@@ -127,6 +127,10 @@ id = "ducktape-industries/metrics"
 code = "metrics.wasm"
 
 [[programs]]
+id = "ducktape-industries/triggers"
+code = "triggers.wasm"
+
+[[programs]]
 id = "ducktape-industries/harness"
 code = "harness.wasm"
 

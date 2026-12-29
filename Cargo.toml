@@ -279,6 +279,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.promises-view]
 opt-level = 3
+[profile.release.package.triggers-view]
+opt-level = 3
 [profile.release.package.metrics-view]
 opt-level = 3
 [profile.release.package.sidebar-view]

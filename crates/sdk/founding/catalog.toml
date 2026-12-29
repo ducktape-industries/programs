@@ -169,6 +169,11 @@ title = "Figures"
 summary = "how every program and computer is doing, read every five minutes and kept"
 
 [[programs]]
+id = "ducktape-industries/triggers"
+title = "Triggers"
+summary = "wakes an agent the moment a figure crosses a limit somebody set"
+
+[[programs]]
 id = "ducktape-industries/harness"
 title = "Agents"
 summary = "runs agents and their turns"

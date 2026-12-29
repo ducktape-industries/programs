@@ -1,0 +1,274 @@
+{
+  "about_one": [
+    "Of {thing}",
+    "{thing}에 대해"
+  ],
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "at_the_first_reading": [
+    "At the first reading that says so.",
+    "한 번이라도 그렇게 읽히면 걸립니다."
+  ],
+  "back_since": [
+    "Back since {when}",
+    "{when}에 돌아옴"
+  ],
+  "but_not": [
+    "{about}, but not {things}",
+    "{about}, {things} 제외"
+  ],
+  "conversation": [
+    "Conversation",
+    "대화"
+  ],
+  "days": [
+    "{amount} d",
+    "{amount}일"
+  ],
+  "each_of_these": [
+    "Each by itself: {things}",
+    "각각 따로: {things}"
+  ],
+  "each_one_there_is": [
+    "Each one there is, by itself",
+    "있는 것마다 각각 따로"
+  ],
+  "each_time_it_was_met": [
+    "Each time it was met",
+    "걸렸던 때"
+  ],
+  "end_this_trigger": [
+    "End this trigger",
+    "트리거 끝내기"
+  ],
+  "ended_by": [
+    "Ended by {who}, {when}",
+    "{who, particle, 이/가} 끝냄, {when}"
+  ],
+  "everything_is_back": [
+    "{when}, everything is back",
+    "{when}, 모두 돌아옴"
+  ],
+  "figure_of_id": [
+    "Figure {id}",
+    "{id}번 숫자"
+  ],
+  "for_readings_in_a_row": [
+    "For {readings, plural, one {# reading} other {# readings}} in a row, five minutes apart.",
+    "5분 간격으로 {readings, plural, other {#번}} 이어서 그렇게 읽히면 걸립니다."
+  ],
+  "hours": [
+    "{amount} h",
+    "{amount}시간"
+  ],
+  "how_it_stands_shows_here": [
+    "How it stands shows here.",
+    "지금 어떤지 여기에 보입니다."
+  ],
+  "it_was_never_met": [
+    "It was never met.",
+    "아직 걸린 적이 없습니다."
+  ],
+  "its_figure_ended": [
+    "{figure} ended, so nothing is judged by it any more. Set the trigger anew on another figure.",
+    "{figure, particle, 이/가} 끝나서 더는 볼 수 없습니다. 다른 숫자로 트리거를 새로 거세요."
+  ],
+  "its_figure_is_not_read": [
+    "{figure} is not read now, so nothing is judged by it: {why}.",
+    "{figure, particle, 이/가} 지금 읽히지 않아 살필 수 없습니다: {why}."
+  ],
+  "its_judging_is_refused": [
+    "Its judging is refused: {why}.",
+    "살피는 일이 거절됩니다: {why}."
+  ],
+  "its_trigger_ended": [
+    "{when}, when the trigger was ended",
+    "{when}, 트리거를 끝내 함께 끝남"
+  ],
+  "judged_from_the_next_reading": [
+    "Judged from the next reading on",
+    "다음에 읽을 때부터 봄"
+  ],
+  "judged_last": [
+    "Judged last {when}",
+    "마지막으로 살핌: {when}"
+  ],
+  "leave_it_as_it_is": [
+    "Leave it as it is",
+    "그대로 두기"
+  ],
+  "met_since_who": [
+    "Since {since}, {who} is on it",
+    "{since}부터 걸림, {who, particle, 이/가} 맡음"
+  ],
+  "met_when": [
+    "Met when",
+    "이럴 때 걸립니다"
+  ],
+  "milliseconds": [
+    "{amount} ms",
+    "{amount}밀리초"
+  ],
+  "minutes": [
+    "{amount} min",
+    "{amount}분"
+  ],
+  "no_value_now": [
+    "There is no value for {things} now.",
+    "지금 {things}에 대한 값은 없습니다."
+  ],
+  "nobody_wrote_down_what_it_was": [
+    "Nobody wrote down what it was",
+    "무엇이었는지 적은 이가 없음"
+  ],
+  "not_judged_since": [
+    "Not judged since {since}",
+    "{since}부터 살피지 못함"
+  ],
+  "nothing_has_this_number": [
+    "Nothing has this number.",
+    "이 번호로 된 것이 없습니다."
+  ],
+  "nothing_is_here": [
+    "Nothing is here",
+    "여기에는 아무것도 없습니다"
+  ],
+  "nothing_is_watched_yet": [
+    "No trigger is set yet",
+    "아직 걸어 둔 트리거가 없습니다"
+  ],
+  "open_conversation": [
+    "Open the conversation",
+    "대화 열기"
+  ],
+  "or_else": [
+    "{before}, or else {next}",
+    "{before}, 없으면 {next}"
+  ],
+  "over_a_day": [
+    "{figure}, over a day",
+    "{figure}, 하루 동안"
+  ],
+  "over_an_hour": [
+    "{figure}, over an hour",
+    "{figure}, 한 시간 동안"
+  ],
+  "over_so_much": [
+    "over {than}",
+    "{than} 초과"
+  ],
+  "pick_trigger": [
+    "Pick a trigger",
+    "트리거 고르기"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "seconds": [
+    "{amount} s",
+    "{amount}초"
+  ],
+  "see_old_one": [
+    "See the old one",
+    "이전 트리거 보기"
+  ],
+  "see_what_replaced_it": [
+    "See what replaced it",
+    "대신 걸린 것 보기"
+  ],
+  "set_by": [
+    "Set by {who}, {when}",
+    "{who, particle, 이/가} 걺, {when}"
+  ],
+  "share_of_a_week_before": [
+    "{share} of a week before",
+    "한 주 전의 {share}"
+  ],
+  "share_of_another": [
+    "{share} of {whole}",
+    "{whole}의 {share}"
+  ],
+  "since_to": [
+    "{since} to {over}",
+    "{since}부터 {over}까지"
+  ],
+  "since_when": [
+    "Since {since}",
+    "{since}부터"
+  ],
+  "tell_an_agent_to_notice": [
+    "Tell an agent what it should notice by itself. It picks the figure and the limit and sets it here.",
+    "스스로 알아차렸으면 하는 것을 에이전트에게 말하면, 볼 숫자와 한도를 정해 여기에 겁니다."
+  ],
+  "the_whole_network": [
+    "The whole network",
+    "네트워크 전체"
+  ],
+  "this_did_not_read": [
+    "This did not read: {why}.",
+    "읽을 수 없습니다: {why}."
+  ],
+  "time_it_was_met": [
+    "Time it was met",
+    "걸린 때"
+  ],
+  "trigger": [
+    "Trigger",
+    "트리거"
+  ],
+  "triggers": [
+    "Triggers",
+    "트리거"
+  ],
+  "triggers_did_not_read": [
+    "Triggers did not read: {why}.",
+    "트리거를 읽을 수 없습니다: {why}."
+  ],
+  "under_so_much": [
+    "under {than}",
+    "{than} 미만"
+  ],
+  "watching": [
+    "Watching",
+    "지켜보는 중"
+  ],
+  "watching_last_met": [
+    "Watching, last met {when}",
+    "지켜보는 중, 마지막은 {when}"
+  ],
+  "what_crossed": [
+    "What crossed",
+    "넘은 것"
+  ],
+  "what_ending_takes": [
+    "It wakes nobody any more. Each time it was met stays here.",
+    "더는 아무도 깨우지 않습니다. 걸렸던 때는 여기에 남습니다."
+  ],
+  "what_it_is": [
+    "The limits set on this network's figures: how each stands, whom it wakes, and what it was each time one was met.",
+    "이 네트워크의 숫자에 걸어 둔 한도입니다. 지금 어떤지, 누구를 깨우는지, 걸릴 때마다 무엇이었는지 보여 줍니다."
+  ],
+  "what_it_was": [
+    "What it was",
+    "무엇이었나"
+  ],
+  "who_is_on_it": [
+    "{who} is on it",
+    "{who, particle, 이/가} 맡음"
+  ],
+  "who_writes_it_down": [
+    "{who} writes it down once it is known.",
+    "알게 되면 {who, particle, 이/가} 여기에 적습니다."
+  ],
+  "whom_it_wakes": [
+    "Whom it wakes",
+    "깨우는 이"
+  ],
+  "written_by": [
+    "Written by {who}, {when}",
+    "{who, particle, 이/가} 적음, {when}"
+  ]
+}
