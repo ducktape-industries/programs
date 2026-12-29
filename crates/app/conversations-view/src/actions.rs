@@ -24,24 +24,7 @@ pub(crate) const COPIED: &str = "chat-copied";
 impl Conversation {
     // ---------- menus ----------
 
-    pub(crate) fn press_row(
-        &mut self,
-        pane: Pane,
-        seq: u64,
-        press: &ClickEvent,
-        cx: &mut Context<Self>,
-    ) {
-        let takes_more = press.modifiers().shift;
-        match self.topic_pressed(pane, seq).filter(|_| !takes_more) {
-            Some(at) => {
-                self.let_go();
-                self.open_thread(at, cx);
-            }
-            None => self.press_message(pane, seq, press),
-        }
-    }
-
-    fn press_message(&mut self, pane: Pane, seq: u64, press: &ClickEvent) {
+    pub(crate) fn press_message(&mut self, pane: Pane, seq: u64, press: &ClickEvent) {
         if seq == 0 {
             return;
         }

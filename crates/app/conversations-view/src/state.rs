@@ -53,8 +53,6 @@ pub struct Conversation {
     pub(crate) full_width: bool,
     #[serde(default)]
     pub(crate) asked_full_width: bool,
-    #[serde(default)]
-    pub(crate) topics: crate::topics::Listed,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]

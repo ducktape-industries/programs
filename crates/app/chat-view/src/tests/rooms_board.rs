@@ -427,19 +427,6 @@ fn a_header_with_no_room_for_every_name_counts_the_rest_and_drops_them() {
 }
 
 #[test]
-fn over_a_rooms_topics_the_board_is_as_wide_as_the_view_and_one_unread_room_is_named() {
-    let (mut cx, _view) = in_general_at_full_width();
-    cx.simulate_resize(1388., 900.);
-    cx.simulate_bounds("chat-room-header-place", (0., 0.), (360., 56.));
-    unread(&mut cx, &["infra", "qa"]);
-    assert!(cx.find("chat-room-unread-infra").is_some());
-    assert!(cx.has_text("+1"), "{:?}", cx.texts());
-    press(&mut cx, NAME);
-    let wide = view::testing::drawn_px(cx.style(BOARD).size.width);
-    assert_eq!(wide, Some(1388.));
-}
-
-#[test]
 fn a_room_that_came_while_another_is_open_is_on_the_board() {
     let (mut cx, _view) = in_general_at_full_width();
     let came = channel("release", "release", 0);

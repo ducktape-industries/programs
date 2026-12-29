@@ -136,7 +136,7 @@ pub(super) fn edited(
     };
     (edited.flex_none().relative())
         .bottom(inset)
-        .bg(chat.grounds(pane, theme).0)
+        .bg(theme.background)
 }
 
 /// What stands under the rows of `pane`, in the column their words run down.
@@ -216,7 +216,7 @@ fn older(
     let label = div()
         .id("chat-load-older")
         .px(design::space::SM)
-        .bg(chat.grounds(Pane::Timeline, theme).0)
+        .bg(theme.background)
         .text_color(theme.muted)
         .flex()
         .items_center()
@@ -239,7 +239,7 @@ fn older_unread(
         .id("chat-older-failed")
         .max_w_full()
         .pl(design::space::SM)
-        .bg(chat.grounds(Pane::Timeline, theme).0)
+        .bg(theme.background)
         .text_color(theme.muted)
         .flex()
         .items_center()
@@ -341,17 +341,13 @@ pub(super) fn grid(
         };
         cx.notify();
         match control {
-            None => chat.press_row(pane, seq, &press.click, cx),
+            None => chat.press_message(pane, seq, &press.click),
             Some(Some(control)) => chat.act((pane, seq), control, from, window, cx),
             Some(None) => {}
         }
     }));
     let items = composite.items();
-    let enter = match chat.draws_topics(pane) {
-        true => words::OPENS_ITS_TOPIC,
-        false => words::SHOWS_ITS_ACTIONS,
-    };
-    let grid = (composite.build()).aria_description(enter);
+    let grid = (composite.build()).aria_description(words::SHOWS_ITS_ACTIONS);
     let grid = chat.holding(pane, messages.len(), grid);
     let asked = messages
         .get(at)
@@ -532,8 +528,7 @@ fn rows(
             false => day_marker(&message.id, day, edge, &theme).into_any_element(),
         });
         let marks = marks(&message, day, unread, edge, &theme);
-        let parts = marks.is_empty() && !chat.draws_topics(pane);
-        let over = match parts {
+        let over = match marks.is_empty() {
             true => full::parting(chat, &message, pane, &theme)
                 .into_iter()
                 .collect(),
@@ -578,23 +573,12 @@ fn rows(
         };
         let id = message.id.clone();
         let shown = message.clone();
-        let body = match chat.topic(pane, &message) {
-            Some(topic) => {
-                let row = format!("chat-message-{id}-topic");
-                cx.memo(row, (deps, topic.clone()), move |chat, _, cx| {
-                    let of = (active, heard.clone());
-                    message::topic::card(chat, &message, topic.clone(), of, cx, &theme, &ladder)
-                })
-            }
-            None => {
-                let row = format!("chat-message-{id}-drawn");
-                cx.memo(row, deps, move |chat, _, cx| {
-                    let worn = crate::worn::worn(chat, pane, &message, cx);
-                    let of = (active, worn, heard.clone());
-                    message::card(chat, message.clone(), pane, of, cx, &theme, &ladder)
-                })
-            }
-        };
+        let row = format!("chat-message-{id}-drawn");
+        let body = cx.memo(row, deps, move |chat, _, cx| {
+            let worn = crate::worn::worn(chat, pane, &message, cx);
+            let of = (active, worn, heard.clone());
+            message::card(chat, message.clone(), pane, of, cx, &theme, &ladder)
+        });
         let body = body.by_deps_of(chat.files_held()).into_any_element();
         let row = message::row(chat, &shown, pane, at, body, cx);
         let seq = shown.seq;

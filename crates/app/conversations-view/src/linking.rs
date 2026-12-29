@@ -1,6 +1,5 @@
 //! What links the open conversation's messages itself (conversations' `Linking`), as a task does the message
-//! it was asked for in: a card under that message, unless a message shown of its thread already draws one. In a
-//! list of topics (`topics.rs`) a topic's row says how all that links its thread stands.
+//! it was asked for in: a card under that message, unless a message shown of its thread already draws one.
 use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::{Between, Linking, MsgRow};
@@ -45,11 +44,11 @@ impl Drawing {
         self.told.insert(link);
     }
 
-    fn wants(&self, linking: &Linking, under: u64, link: &str) -> bool {
+    fn wants(&self, linking: &Linking, link: &str) -> bool {
         let of_its_thread = self.drawn.get(&linking.root);
         let is_drawn =
             of_its_thread.is_some_and(|drawn| drawn.contains(link)) || self.told.contains(link);
-        self.shown.contains(&under) && !is_drawn
+        self.shown.contains(&linking.seq) && !is_drawn
     }
 }
 
@@ -61,17 +60,12 @@ impl Conversation {
     pub(crate) fn settle_linking(&mut self, drawing: &Drawing, cx: &mut Context<Self>) {
         self.follow_linking(cx);
         let mut cards: BTreeMap<u64, Vec<String>> = BTreeMap::new();
-        let lists_topics = self.draws_topics(Pane::Timeline);
-        let is_said = self.host_draws_embeds || lists_topics;
-        for linking in self.linking().iter().filter(|_| is_said) {
-            let under = match lists_topics {
-                true => linking.root,
-                false => linking.seq,
-            };
-            if !drawing.wants(linking, under, &self.as_named_now(&linking.link)) {
+        let linking = self.linking().iter().filter(|_| self.host_draws_embeds);
+        for linking in linking {
+            if !drawing.wants(linking, &self.as_named_now(&linking.link)) {
                 continue;
             }
-            let under = cards.entry(under).or_default();
+            let under = cards.entry(linking.seq).or_default();
             if !under.contains(&linking.link) {
                 under.push(linking.link.clone());
             }

@@ -10,7 +10,7 @@ use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Doing, Hold, Line, SaysWaits, Stands, Stood, There, Turns, Waits};
 
-use crate::{Conversation, Thread, links, place, words};
+use crate::{Conversation, Thread, links, place};
 
 /// How what the conversation's shown links name stands: each linked program's own word, the agents
 /// bound there and what their turns do, with what their lines are said by. It moves as any of them
@@ -81,54 +81,6 @@ pub(crate) struct Unfinished {
     pub(crate) line: Line,
     /// The agent its line names, and the conversation that agent is at work in.
     pub(crate) at_work: Option<(u64, u64)>,
-}
-
-/// How several things stand in one word, and how it is read.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Together {
-    pub(crate) word: String,
-    is: Standing,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Standing {
-    AtWork,
-    Held,
-    AtRest,
-}
-
-impl Together {
-    pub(crate) fn at_work() -> Self {
-        Together {
-            word: words::WORKING.to_owned(),
-            is: Standing::AtWork,
-        }
-    }
-
-    pub(crate) fn held() -> Self {
-        Together {
-            word: words::WAITING.to_owned(),
-            is: Standing::Held,
-        }
-    }
-
-    fn of(stood: Stood) -> Self {
-        let (word, is) = match stood.stands {
-            Stands::Working { .. } => return Self::at_work(),
-            Stands::Held(_) => return Self::held(),
-            Stands::Stopped => (words::STOPPED.to_owned(), Standing::AtRest),
-            Stands::Said { word, .. } => (word, Standing::AtRest),
-        };
-        Together { word, is }
-    }
-
-    pub(crate) fn colour(&self, theme: &Theme) -> Hsla {
-        match self.is {
-            Standing::AtWork => theme.highlight,
-            Standing::Held => theme.warning,
-            Standing::AtRest => theme.muted,
-        }
-    }
 }
 
 impl Linked {
@@ -240,21 +192,6 @@ impl Linked {
 
     fn line(&self, link: &str, faces: &Faces) -> Option<Line> {
         self.stood(link).map(|stood| self.said(&stood, faces))
-    }
-
-    /// One word for all of `links`: that of the one an agent is at work on, else of those not over yet the
-    /// one that moved last, else of those over.
-    pub(crate) fn together(&self, links: &[String]) -> Option<Together> {
-        let stood = links.iter().filter_map(|link| {
-            let owner = self.owners.answer(link);
-            let is_over = owner.is_some_and(|owner| owner.stage.is_over());
-            Some((is_over, self.stood(link)?))
-        });
-        let told = stood.max_by_key(|(is_over, stood)| {
-            let is_at_work = matches!(stood.stands, Stands::Working { .. });
-            (is_at_work, !is_over, stood.since)
-        });
-        told.map(|(_, stood)| Together::of(stood))
     }
 
     fn stands_unfinished(&self, link: &str) -> Option<Stood> {

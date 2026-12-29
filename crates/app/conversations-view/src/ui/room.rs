@@ -36,7 +36,7 @@ pub fn render(
         .min_w(px(0.))
         .flex()
         .flex_col()
-        .bg(chat.grounds(Pane::Timeline, theme).0)
+        .bg(theme.background)
         .text_color(theme.foreground);
     if chat.inline_post().is_some() {
         let post = timeline::list(Pane::Timeline, Rems(0.), cx, theme, ladder);
@@ -77,8 +77,8 @@ pub fn render(
         .child(above)
         .child(body)
         .child(foot);
-    let ground = chat.grounds(Pane::Timeline, theme).0;
-    let comes = (room.is_first_read()).then(|| design::comes_whole("chat-room-comes", ground));
+    let comes =
+        (room.is_first_read()).then(|| design::comes_whole("chat-room-comes", theme.background));
     pane.children(lit(chat, Pane::Timeline, theme))
         .children(comes)
 }
@@ -203,7 +203,7 @@ fn foot(
     let foot = div().id("chat-room-foot").children(unanswered);
     let foot = match under_way {
         Some(under_way) => {
-            let foot = foot.bg(chat.grounds(Pane::Timeline, theme).0);
+            let foot = foot.bg(theme.background);
             keeps_the_pointer(chat, foot, Pane::Timeline, cx).child(under_way)
         }
         None => foot,

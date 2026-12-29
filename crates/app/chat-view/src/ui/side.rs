@@ -24,10 +24,9 @@ pub(super) enum Beside {
 }
 
 impl Beside {
-    /// The pane beside the room, and past its thread where that stands beside the room's topics.
     pub(super) fn of(chat: &Chat, cx: &App) -> Option<Self> {
         let details = chat.details.is_some() && chat.room.is_some();
-        let thread = chat.thread_beside(cx).is_some() && !chat.lists_topics(cx);
+        let thread = chat.thread_beside(cx).is_some();
         match (details, thread, chat.widget_side_shown()) {
             (true, _, _) => Some(Self::Details),
             (false, true, _) => Some(Self::Thread),
@@ -47,7 +46,7 @@ impl Chat {
                 window.focus(room::DETAILS);
             }
             Beside::Thread => {
-                self.shut_thread(cx);
+                self.close_thread_beside(cx);
                 self.write_at(None);
             }
             Beside::Widget => {
@@ -117,10 +116,6 @@ pub fn thread(
             cx,
             (theme, ladder),
         )),
-        None if chat.lists_topics(cx) => {
-            let kept = chat.thread_frame_kept(cx);
-            pane.children(kept.map(|frame| out_of_sight(frame.size_full())))
-        }
         None => pane.child(empty_state(
             "chat-thread-empty",
             "messages-square",
@@ -139,7 +134,7 @@ pub(super) fn thread_kept(
     let Some(pane) = chat.thread_kept(THREAD_PANE, cx) else {
         return (None, None);
     };
-    let side = chat.layout.thread_pane();
+    let side = chat.thread_pane(cx);
     let kept = Some(out_of_sight(side.pane(pane)));
     match cx.measure(move |size| side.docks(size.width)) {
         true => (kept, None),

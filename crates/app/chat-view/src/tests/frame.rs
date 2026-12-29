@@ -20,7 +20,7 @@ pub(super) fn given(cx: &TestAppContext) -> Given {
     given_to(cx, ROOM)
 }
 
-fn given_to(cx: &TestAppContext, frame: &str) -> Given {
+pub(super) fn given_to(cx: &TestAppContext, frame: &str) -> Given {
     let wire::Node::Embed {
         given, body: true, ..
     } = cx.node(frame)
@@ -88,14 +88,6 @@ fn opens(root: u64) -> ThreadOpen {
         root_row: Vec::new(),
         unasked: false,
     }
-}
-
-pub(super) fn topic_offered(cx: &mut TestAppContext, root: u64) {
-    let unasked = ThreadOpen {
-        unasked: true,
-        ..opens(root)
-    };
-    ask_thread(cx, unasked);
 }
 
 fn ask_thread(cx: &mut TestAppContext, open: ThreadOpen) {
@@ -323,7 +315,7 @@ fn the_room_is_told_which_thread_its_reader_follows_beside_it_until_they_close_i
     assert_eq!(given(&cx).followed_beside, None);
 }
 
-pub(super) fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
+fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
     cx.focused().and_then(wire::Node::key)
 }
 

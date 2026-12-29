@@ -6,7 +6,7 @@ use super::*;
 use conversations::Posting;
 use view::sentence::Speech;
 
-const GIVEN: [&str; 13] = [
+const GIVEN: [&str; 12] = [
     "hello",
     "hi there",
     "a third",
@@ -15,7 +15,6 @@ const GIVEN: [&str; 13] = [
     "eddy",
     "ada",
     "bo",
-    "on it",
     "testnet",
     "Enter",
     "Anthropic",

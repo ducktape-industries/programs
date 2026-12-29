@@ -89,9 +89,8 @@ pub enum FilesHere {
     Refused(String),
 }
 
-/// A room laid out as the list of its topics, with room for the one its reader reads beside it: each message
-/// says in a row what it is about, what was answered last and how what links it stands. `open` is the message
-/// whose thread stands beside; without one the frame asks for one of its own accord (`ThreadOpen::unasked`).
+/// What an earlier embedder laid a room out as the list of its topics by. No view reads it now, and it is
+/// always handed as none: what follows it in `Given` is read past it.
 #[derive(
     BorshSerialize,
     BorshDeserialize,
@@ -357,8 +356,8 @@ pub enum Posted {
 /// The thread a press opens, or a route's message stands in (`landing`), the reply it lands on,
 /// whether the press asked to write one (`reply`), and the message the thread stands under as the
 /// asker shows it (`root_row`): bytes of conversations' own, which the embedder reads nothing of and
-/// hands to that thread's frame as they are (`Given::root_row`), empty where the asker shows none. One
-/// `unasked` follows no press, so it takes no keys.
+/// hands to that thread's frame as they are (`Given::root_row`), empty where the asker shows none.
+/// `unasked` was said of a topic an earlier view opened by itself (`Topics`), and is never so now.
 #[derive(BorshSerialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadOpen {
     pub at: Address,

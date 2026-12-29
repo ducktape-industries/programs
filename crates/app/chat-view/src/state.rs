@@ -185,9 +185,6 @@ pub struct Room {
     pub(crate) thread_root: Vec<u8>,
     #[serde(default)]
     pub(crate) thread_followed: bool,
-    /// Its reader closed the thread that stood beside its topics (`topics.rs`).
-    #[serde(default)]
-    pub(crate) stands_whole: bool,
     /// the message a link opened the room on: conversations-view lands on it
     #[serde(default)]
     pub(crate) landing: Option<u64>,
@@ -324,7 +321,7 @@ impl Chat {
         }
         match self.pages(cx).top() {
             Page::Details => self.details = None,
-            Page::Thread => self.shut_thread(cx),
+            Page::Thread => self.close_thread_beside(cx),
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             Page::Inbox => self.close_inbox(),
@@ -513,7 +510,9 @@ pub enum DetailsSheet {
 pub struct Layout {
     pub(crate) details: f32,
     pub(crate) thread: f32,
-    pub(crate) topics: f32,
+    /// a thread whose words take their whole width, once its reader dragged it: it has its share of the
+    /// window until then
+    pub(crate) wide_thread: Option<f32>,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
 }
@@ -523,7 +522,7 @@ impl Default for Layout {
         Self {
             details: 320.,
             thread: 330.,
-            topics: crate::topics::LIST_W,
+            wide_thread: None,
             press: (0., 0.),
         }
     }
@@ -532,24 +531,35 @@ impl Default for Layout {
 /// The details pane's width bounds.
 const DETAILS_W: (f32, f32) = (260., 520.);
 const THREAD_MIN_W: f32 = 280.;
+/// The room keeps the lesser half: in a window of 1400 a thread has its whole column, and a message of the
+/// room some fifty letters a line.
+const WIDE_THREAD_SHARE: f32 = 0.57;
 pub(crate) const ROOM_LEAST_W: f32 = 320.;
 /// What a side pane keeps for the room: its narrowest column and the divider.
 const ROOM_KEEPS_W: f32 = ROOM_LEAST_W + 20.;
 
 impl Layout {
-    pub(crate) fn details_pane(&self, lists_topics: bool) -> SidePane {
+    pub(crate) fn details_pane(&self) -> SidePane {
         let (least, most) = DETAILS_W;
-        let keeps = match lists_topics {
-            true => crate::topics::BOTH_KEEP_W,
-            false => ROOM_KEEPS_W,
-        };
-        SidePane::after(least, keeps)
+        SidePane::after(least, ROOM_KEEPS_W)
             .at_most(most)
             .wants(self.details)
     }
 
-    pub(crate) fn thread_pane(&self) -> SidePane {
-        SidePane::after(THREAD_MIN_W, ROOM_KEEPS_W).wants(self.thread)
+    pub(crate) fn thread_pane(&self, is_wide: bool) -> SidePane {
+        let pane = SidePane::after(THREAD_MIN_W, ROOM_KEEPS_W);
+        match (is_wide, self.wide_thread) {
+            (false, _) => pane.wants(self.thread),
+            (true, Some(width)) => pane.wants(width),
+            (true, None) => pane.wants_share(WIDE_THREAD_SHARE),
+        }
+    }
+
+    pub(crate) fn thread_dragged(&mut self, is_wide: bool, width: f32) {
+        match is_wide {
+            true => self.wide_thread = Some(width),
+            false => self.thread = width,
+        }
     }
 }
 

@@ -219,7 +219,6 @@ impl Conversation {
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
         self.asked_full_width = given.full_width;
-        self.lists_topics(given.topics, cx);
         self.lays(self.layout.ladder);
         self.tag = given.tag;
         self.offered.given = given.accessories;

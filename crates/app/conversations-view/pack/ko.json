@@ -431,10 +431,6 @@
     "Enter a new key",
     "새 키 입력"
   ],
-  "enter_opens_topic_beside_list": [
-    "Enter opens a topic beside the list",
-    "Enter를 누르면 주제가 목록 옆에 열립니다"
-  ],
   "enter_shows_messages_actions": [
     "Enter shows a message’s actions",
     "Enter를 누르면 메시지 메뉴가 열립니다"
@@ -798,10 +794,6 @@
   "new_since_you_read": [
     "New",
     "새 메시지"
-  ],
-  "new_topic": [
-    "New",
-    "새 글"
   ],
   "next": [
     "Next",
@@ -1562,10 +1554,6 @@
   "words_could_not_be_written": [
     "The words could not be written down.",
     "글로 옮기지 못했습니다."
-  ],
-  "working": [
-    "Working",
-    "작업 중"
   ],
   "working_since_time": [
     "Working since {time}",

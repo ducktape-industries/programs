@@ -136,6 +136,8 @@ pub(crate) const FULL_WIDTH_MESSAGES: Words = crate::sentences::full_width_messa
 pub(crate) const FULL_WIDTH_MESSAGES_ABOUT: Words = crate::sentences::words_take_whole_width_and;
 pub(crate) const FULL_WIDTH_MESSAGES_ABOUT_ON_DESKTOPS: Words =
     crate::sentences::words_take_whole_width_and_yours;
+pub(crate) const FULL_WIDTH_THREADS_ABOUT: Words =
+    crate::sentences::thread_opens_wide_beside_its_room;
 pub(crate) const THREADS_BELOW: Words = crate::sentences::open_threads_below_their_message;
 pub(crate) const THREADS_BELOW_ABOUT: Words = crate::sentences::thread_unfolds_under_its_message;
 

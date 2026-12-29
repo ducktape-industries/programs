@@ -350,7 +350,6 @@ impl Conversation {
         else {
             return;
         };
-        let began = row.message_id.clone();
         room.pending.push(row);
         room.settle();
         // the reader's own post follows, wherever they had scrolled: the
@@ -369,9 +368,6 @@ impl Conversation {
                 self.read_newest_replies(root, aim, cx)
             }
             None | Some(_) => self.drawn(pane).borrow_mut().aim = Some(aim),
-        }
-        if pane == crate::Pane::Timeline {
-            self.begins_a_topic(&began);
         }
         cx.notify();
     }

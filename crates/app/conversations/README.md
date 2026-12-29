@@ -1560,9 +1560,8 @@ and a view that owns a place embeds it there. What the two hand each other is `f
 `Given { entry }` is how far the reader had read on entry, and the unread line stands over the first
 message after it that they did not write; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked
-(`ThreadOpen { at, root, seq, landing, reply, root_row, unasked }`, `landing` where no press asked and the message the
-route named stands in that thread, `reply` where the press asked to write one, `unasked` where the view asks of its own
-accord for a topic to stand beside its list (`Given { topics }`), `root_row` the message
+(`ThreadOpen { at, root, seq, landing, reply, root_row, .. }`, `landing` where no press asked and the message the
+route named stands in that thread, `reply` where the press asked to write one, `root_row` the message
 the thread stands under as the view draws it, with who it names and the day it is, in bytes the embedder reads nothing of and hands to that
 thread's frame as `Given { root_row }`, which shows it while it reads the replies), answered
 `ThreadOpened::Opened` when it did and `Below` when the view should open it under its message; `Given { visit }` numbers the visit shown,
@@ -1586,8 +1585,6 @@ long as the host has it on the screen, as in a page that slides off, and once `h
 stands no question and draws nothing until it is shown again. So the embedder keeps such a frame laid out at its size
 where the host finds it off the screen, as past the edge of a box that clips it. In a box of no display the host never
 lays it out and tells it nothing, and the conversation stays live there; `Given { full_width }` gives words the whole width of its pane;
-`Given { topics }` (`Topics { open }`) lays a room out as the list of its topics, a row each, `open` the root of the
-thread the embedder shows beside it, or none, where the view then asks for one (`ThreadOpen::unasked`);
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
 that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
 to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's

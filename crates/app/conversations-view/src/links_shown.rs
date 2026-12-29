@@ -62,17 +62,13 @@ impl Conversation {
     pub(crate) fn links_shown(&self) -> LinksShown {
         let mut found = LinksShown::default();
         let unsealed = self.room_unsealed();
-        let lists_topics = self.draws_topics(Pane::Timeline);
         let shown = self.on_screen();
         for row in shown.iter().flat_map(|shown| shown.rows()) {
             let embeds = markup::embedded_in(self, &row.blocks, Some(&row.author));
             let named_now = embeds.iter().map(|link| self.as_named_now(link));
             found.drawing.of(row, named_now);
             if unsealed {
-                match lists_topics && row.thread.is_none() {
-                    true => self.links_of_a_topic(row, embeds, &mut found),
-                    false => self.links_of_a_row(row, embeds, &mut found),
-                }
+                self.links_of_a_row(row, embeds, &mut found);
             }
         }
         for message in self.fold(Pane::Timeline).iter() {
@@ -104,23 +100,6 @@ impl Conversation {
             .filter_map(|block| links::quoted_reference(chain, &self.stored, block))
             .map(|(_, source)| source);
         found.quoted.extend(quoted);
-    }
-
-    /// What a topic's row says of its links (`topics.rs`): how the things they name stand, its newest answer,
-    /// and in the words of both what each address leads to. It draws no card, so none is read for one.
-    fn links_of_a_topic(&self, row: &MsgRow, embeds: Vec<String>, found: &mut LinksShown) {
-        let things = embeds.into_iter();
-        let things = things.filter(|link| self.message_linked(link).is_none());
-        found.embedded.extend(things);
-        let newest = self.newest_answer_at(row.last_reply_seq, row.reply_count);
-        let answer = newest.as_ref().and_then(|at| self.quotes.row(at)).flatten();
-        let here: Option<ChainId> = self.session.chain_id.parse().ok();
-        for said in std::iter::once(row).chain(answer) {
-            for link in bare_links_here(&said.blocks, here.as_ref()) {
-                found.labels(link);
-            }
-        }
-        found.quoted.extend(newest);
     }
 
     fn links_of_a_row(&self, row: &MsgRow, embeds: Vec<String>, found: &mut LinksShown) {

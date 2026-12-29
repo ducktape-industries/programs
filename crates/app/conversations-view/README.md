@@ -282,8 +282,6 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   conversation by its title.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
   width, below), on a phone or on a desktop.
-- `Given { topics: Some(Topics { open }), .. }`: the embedder shows the thread under `open` beside this room, which
-  draws as the list of its topics (A room as the list of its topics, below).
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
   timeline's end as the message it is about to write: its face with a ring round it, since when it
@@ -625,8 +623,8 @@ on the state of the one that was shut. Its rows and open threads are in the view
 where the reader stands in each list (`Drawn`). So the first picture, drawn before the host says a word, is
 the last one of the code before: a reader far up is at their row, and a field within a row, as the reply
 field of a thread below its message, keeps the keyboard and what is being composed in it. With the rows
-goes all they are laid out by until the host and the embedder say it again: how the room is framed, whether
-it is the list of its topics, whom its field writes to, that its card is open, the rows supplied to it, how
+goes all they are laid out by until the host and the embedder say it again: how the room is framed, whom
+its field writes to, that its card is open, the rows supplied to it, how
 tall its long messages are, the pictures drawn. A message a link named whose rows were being read is asked for
 again (`Room::lands`), since no route is told twice.
 Nothing is entered anew, so the newest rows, read again, join those held. Where more came meanwhile than
@@ -916,35 +914,6 @@ as they were:
   (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
   holds the keyboard or something to send.
 
-## A room as the list of its topics
-
-`Given::topics` lays the timeline out as a list to scan, a row for each message, while the embedder shows
-the thread of the one that is open beside it (`topics.rs`, `ui/message/topic.rs`). The messages, their
-order, the pages, the days, the unread line and the folded runs are the timeline's own; only what a row
-draws and what a press on it does are the list's.
-
-- A row says whose the topic is and when it began, its first words in at most two lines, and its newest
-  answer in one, by whom and without whom it is addressed to, with how many there are at its end. The
-  newest answer is read as a quote is (`quotes`), so one the reader may not read, or a deleted one, leaves
-  the count in words.
-- At its top right stands how what links the topic stands, in one word (`linked::Together`): `Working`
-  while an agent answers in it or is at work on a thing it links, `Waiting` while no AI account answers what
-  is asked in it, else the word of the unfinished thing that moved last, else the last one's that ended.
-- `New` stands where the count does, or at the top right of a topic nobody answered, while a notice is
-  unread in its thread or the topic itself came since the reader's place in the room. The one that is open
-  is read beside the list, so it never says it.
-- The whole row is one press, which opens its thread (`Conversation::press_row`); what else can be done with
-  a message stands in that thread and in the row's menu. Shift and a press still pick a range to copy.
-- With none open the room asks for one of its own accord (`Conversation::settle_topics`): the message its
-  route named, else the newest said in it, once until the embedder says one is open. What comes later
-  opens nothing, so the reader stays where they read. Their own post is the exception: its thread opens as
-  the network lists it, since that is where its answer comes, unless they went to another topic since.
-- A reply said in the room too is a row for the thread it is in: that thread is what a press opens, and
-  whether the row is the open one or `New` is asked of it.
-- A frame told it is hidden keeps the list it last drew, and new code the one the code before drew, with
-  the topics that stood beside it and the post that begins one. It asks for none before it hears its
-  embedder.
-
 ## By ear and by the keys
 
 `heard.rs` holds what a person who does not see the screen is told, and each fact has one place there:
@@ -1011,8 +980,8 @@ why and holds the one press that ends it (`standstill.rs`, `ui/standstill.rs`), 
 It names the reader's own account first, for nobody else can put it back in use; then the limit that ends by itself,
 with a time only where the provider gave one; then whose account it is; then that the network has none. The press
 opens Models beside the conversation, at that account's sign-in or key or at the form that adds one, so the answer is
-seen as it comes. The line stands once a provider however many questions wait: in the thread that fills its pane or
-stands beside a list of topics, else in the room, whose line is in sight of a thread open below its message, and
+seen as it comes. The line stands once a provider however many questions wait: in the thread that fills its pane, else in
+the room, whose line is in sight of a thread open below its message, and
 never in a card of one message.
 It is no message, so it keeps its room rather than lie over one, and it goes as an account answers: as the first
 words of the answer are heard, or as some of it lands where none are.

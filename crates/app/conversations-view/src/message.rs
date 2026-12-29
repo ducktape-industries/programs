@@ -35,7 +35,6 @@ pub struct ChatMessage {
     pub edited: bool,
     pub deleted: bool,
     pub reply_count: u64,
-    pub newest_reply: Option<u64>,
     pub thread: Option<u64>,
     /// Opens a run: the first message, one whose author differs from the
     /// one above, the first unread, or one after a long quiet (see
@@ -242,7 +241,6 @@ pub fn chat_message(
         edited,
         deleted: row.deleted,
         reply_count: row.reply_count,
-        newest_reply: row.last_reply_seq,
         thread: row.thread,
         show_author: true,
         newest_face: false,

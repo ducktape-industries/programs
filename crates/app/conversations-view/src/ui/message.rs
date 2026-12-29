@@ -20,7 +20,6 @@ use view::accounts::Names;
 mod cells;
 mod controls;
 pub(crate) mod rich;
-pub(crate) mod topic;
 use crate::copy_picture::Holder;
 use crate::fences::message_key;
 use crate::find::Found;
@@ -310,7 +309,7 @@ pub fn card(
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
-    let (rest, lit) = chat.grounds(pane, theme);
+    let (rest, lit) = (theme.background, theme.surface_raised);
     let on_the_row = theme.on_any_ground();
     let theme = &on_the_row;
     let row_group = format!("chat-message-{id}-row");
@@ -554,7 +553,7 @@ fn press(
 ) -> impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static {
     cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.press_row(pane, seq, event, cx);
+        chat.press_message(pane, seq, event);
     })
 }
 

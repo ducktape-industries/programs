@@ -27,8 +27,6 @@ pub(crate) const EDITED: Words = crate::sentences::edited;
 pub(crate) const NEW_MESSAGES: Words = crate::sentences::new_messages;
 pub(crate) const LATEST: Words = crate::sentences::latest;
 pub(crate) const SHOWS_ITS_ACTIONS: Words = crate::sentences::enter_shows_messages_actions;
-pub(crate) const NEW_TOPIC: Words = crate::sentences::new_topic;
-pub(crate) const OPENS_ITS_TOPIC: Words = crate::sentences::enter_opens_topic_beside_list;
 pub(crate) const SENT: Words = crate::sentences::sent;
 const AGENT: Words = crate::sentences::agent;
 
@@ -741,7 +739,6 @@ pub(crate) fn what_the_delete_does(network: &str, name: &str) -> String {
 }
 
 pub(crate) const WRITING: Words = crate::sentences::writing;
-pub(crate) const WORKING: Words = crate::sentences::working;
 pub(crate) const WAITING: Words = crate::sentences::waiting;
 pub(crate) const STOPPED: Words = crate::sentences::stopped;
 pub(crate) const MODEL_DID_NOT_ANSWER: Words = crate::sentences::model_did_not_answer;

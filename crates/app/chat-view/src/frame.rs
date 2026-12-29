@@ -169,13 +169,9 @@ impl Chat {
         pane: &'static str,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        Some(kept(pane, self.thread_frame_kept(cx)?))
-    }
-
-    /// The frame the last thread stood in, kept for the next one.
-    pub(crate) fn thread_frame_kept(&self, cx: &mut Context<Self>) -> Option<view::Embed> {
         let (id, root) = self.frames.thread_stood.as_ref()?;
-        self.frame_hidden("chat-thread-frame", id, Some(*root), cx)
+        let frame = self.frame_hidden("chat-thread-frame", id, Some(*root), cx)?;
+        Some(kept(pane, frame))
     }
 
     pub(crate) fn frame_link(
@@ -219,7 +215,7 @@ impl Chat {
             compose: false,
             latest: false,
             hidden: false,
-            full_width: self.draws_full_width(cx),
+            full_width: self.words_take_the_whole_width(id, root, cx),
             story: false,
             visit: self.visit.shown(),
             said_alone: false,
@@ -231,7 +227,7 @@ impl Chat {
             files: files_here(id),
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside(cx)),
-            topics: (root.is_none()).then(|| self.topics(cx)).flatten(),
+            topics: None,
         }
     }
 
@@ -411,10 +407,6 @@ impl Chat {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Vec<u8>> {
-        if open.unasked {
-            self.topic_offered(open, cx);
-            return Some(frame::encode(&ThreadOpened::Opened));
-        }
         let opened = match self.threads_below(cx) || open.at.thread().is_some() {
             true => {
                 if open.seq.is_some() {

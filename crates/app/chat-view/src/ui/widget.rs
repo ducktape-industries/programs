@@ -219,15 +219,8 @@ pub(crate) fn side_button(
         }
         cx.notify();
     });
-    let title = title.to_owned();
-    Some(match chat.lists_topics(cx) {
-        true => {
-            let look = (theme, ladder);
-            super::room::icon(SIDE_BUTTON, "layout-dashboard", title, look, toggle)
-                .into_any_element()
-        }
-        false => design::button(SIDE_BUTTON, title, ladder, theme, toggle).into_any_element(),
-    })
+    let button = design::button(SIDE_BUTTON, title.to_owned(), ladder, theme, toggle);
+    Some(button.into_any_element())
 }
 
 pub(crate) fn side_title(chat: &Chat) -> &str {

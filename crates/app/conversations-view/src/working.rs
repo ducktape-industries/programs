@@ -2,7 +2,6 @@
 //! the whole conversation, each mark beside the message it answers or at the end of its pane,
 //! saying what its turn is doing. A step an agent takes draws the marks that say it, and nothing
 //! around them.
-use crate::linked::Together;
 use crate::message::ChatMessage;
 use crate::{Control, Conversation, Pane};
 use harness_contract::{Mark, PageRequest, PageResponse};
@@ -279,20 +278,6 @@ pub(crate) fn who_is_beside(
     })
 }
 
-/// How the agents asked by a message or in its thread stand, in one word: at work where one is, else
-/// waiting where no AI account answers.
-pub(crate) fn stands_under(chat: &Conversation, message: &ChatMessage) -> Option<Together> {
-    let seq = message.seq;
-    chat.work().tells(move |work| {
-        let marks = work.marks().iter().filter(|mark| stands_beside(mark, seq));
-        let doings: Vec<Doing> = marks.map(|mark| work.doing(mark)).collect();
-        match doings.iter().any(Doing::under_way) {
-            true => Some(Together::at_work()),
-            false => doings.contains(&Doing::Unanswered).then(Together::held),
-        }
-    })
-}
-
 /// One mark as a message's row draws it: the message it is under and the control the arrows are on.
 pub(crate) struct Under<'a> {
     pub(crate) id: String,
@@ -343,17 +328,15 @@ pub(crate) fn marks(
     }))
 }
 
-/// Why no AI account answers what is asked in the pane. A thread that stands in a pane of its own, or as a
-/// topic beside the list, says it of its own work; one folded open under its message has the room's line
-/// in sight.
+/// Why no AI account answers what is asked in the pane. A thread that stands in a pane of its own says it
+/// of its own work; one folded open under its message has the room's line in sight.
 pub(crate) fn standstills(chat: &Conversation, pane: Pane) -> Vec<Standstill> {
     if chat.inline_post().is_some() {
         return Vec::new();
     }
     let panes = chat.panes().into_iter();
     let beside = panes.filter(|pane| !chat.hangs(*pane));
-    let open = beside.filter_map(Pane::root).chain(chat.topic_beside());
-    let open: Vec<u64> = open.collect();
+    let open: Vec<u64> = beside.filter_map(Pane::root).collect();
     let root = pane.root();
     chat.work().tells(move |work| work.standstills(root, &open))
 }

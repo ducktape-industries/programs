@@ -22,7 +22,7 @@ pub(super) fn read_in(cx: &mut TestAppContext, language: &str) {
     cx.run_until_parked();
 }
 
-pub(super) fn is_korean(cx: &TestAppContext) {
+fn is_korean(cx: &TestAppContext) {
     assert_eq!(cx.left_in_english(&GIVEN), [""; 0]);
 }
 

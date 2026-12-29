@@ -29,10 +29,7 @@ pub fn render(
         .when(!chat.inline, |pane| pane.h_full())
         .flex()
         .flex_col()
-        .bg(match chat.lists_topics(cx) {
-            true => theme.sidebar,
-            false => theme.background,
-        })
+        .bg(theme.background)
         .text_color(theme.foreground);
     let conversation = conversation(chat, room, cx, theme, ladder);
     if chat.inline {
@@ -371,37 +368,22 @@ fn header(
         .children(seal_line)
         .children(huddle_line)
         .children(super::widget::line(chat, cx, theme, ladder));
-    let (lists_topics, look) = (chat.lists_topics(cx), (theme, ladder));
     let buttons = div()
         .flex()
         .items_center()
-        .gap(match lists_topics {
-            true => design::space::HAIR,
-            false => design::space::SM,
-        })
+        .gap(design::space::SM)
         .children(super::widget::side_button(chat, cx, theme, ladder))
         .children(chat.offers_huddle(chat.huddles.room.as_ref()).then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
             let label = crate::huddles::label(chat.huddles.room.as_ref());
-            let is_opening = chat.opens_huddles_room();
-            match lists_topics {
-                true => icon("chat-room-huddle", "headphones", label, look, open)
-                    .busy(is_opening)
-                    .into_any_element(),
-                false => button("chat-room-huddle", label, ladder, theme, open)
-                    .busy(is_opening)
-                    .into_any_element(),
-            }
+            button("chat-room-huddle", label, ladder, theme, open).busy(chat.opens_huddles_room())
         }))
         .children((!chat.leads_nowhere()).then(|| {
             let label = match direct {
                 true => words::CONVERSATION_DETAILS,
                 false => words::CHANNEL_DETAILS,
             };
-            match lists_topics {
-                true => icon(DETAILS, "info", label, look, details).into_any_element(),
-                false => button(DETAILS, label, ladder, theme, details).into_any_element(),
-            }
+            button(DETAILS, label, ladder, theme, details)
         }));
     let header = design::section(theme).id("chat-room-header");
     let header = match drops_rooms {
@@ -409,21 +391,6 @@ fn header(
         false => header,
     };
     header.child(design::section_bar(named, buttons))
-}
-
-/// A button of the header over a room's topics, which has no width for its words.
-pub(super) fn icon<F>(
-    id: &'static str,
-    glyph: &'static str,
-    name: impl Into<SharedString>,
-    (theme, ladder): (&Theme, &Ladder),
-    press: F,
-) -> design::IconButton<F>
-where
-    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
-    let glyph = design::icon(glyph, ladder.icon);
-    design::icon_button(id, glyph, name, ladder, theme, press).told_on_hover()
 }
 
 fn place_header(chat: &Chat, room: &Room, theme: &Theme, ladder: &Ladder) -> impl IntoElement {

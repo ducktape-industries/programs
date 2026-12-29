@@ -138,12 +138,9 @@ fn connected(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let lists_topics = chat.lists_topics(cx);
     let beside = Beside::of(chat, cx);
     let docked = docked(chat, cx);
-    let list = chat.layout.topics_pane(0.);
     let main = |main: Stateful<Div>| match docked {
-        _ if lists_topics => list.pane(main),
         Some(side) => side.rest(main),
         None => main,
     };
@@ -170,20 +167,11 @@ fn connected(
         true => None,
         false => chat.room_out_of_sight("chat-room", cx),
     };
-    let thread = lists_topics.then(|| {
-        let thread = list.rest(side::thread(chat, cx, theme, ladder));
-        thread.role(Role::Group).aria_label(words::THREAD)
-    });
     let (kept_beside, kept_over) = match beside {
         Some(Beside::Thread) => (None, None),
-        _ if lists_topics => (None, None),
         _ => side::thread_kept(chat, cx),
     };
-    let panes = panes
-        .children(room_kept)
-        .children(lists_topics.then(|| topics_divider(docked, cx, theme)))
-        .children(thread)
-        .children(kept_beside);
+    let panes = panes.children(room_kept).children(kept_beside);
     let title = match beside {
         Some(Beside::Details) => side::details_title(chat),
         Some(Beside::Thread) => words::THREAD.said(),
@@ -212,7 +200,7 @@ fn connected(
                 .pane(pane)
                 .on_key_down(escape)
                 .consumes_keys(["escape"]);
-            let divider = divider(beside, lists_topics, cx, theme);
+            let divider = divider(chat, beside, cx, theme);
             (panes.child(divider).child(pane), None)
         }
     };
@@ -228,8 +216,8 @@ fn connected(
 /// The pane beside the room, where the view is wide enough to dock it.
 fn docked(chat: &Chat, cx: &App) -> Option<design::SidePane> {
     let side = match Beside::of(chat, cx)? {
-        Beside::Details | Beside::Widget => chat.layout.details_pane(chat.lists_topics(cx)),
-        Beside::Thread => chat.layout.thread_pane(),
+        Beside::Details | Beside::Widget => chat.layout.details_pane(),
+        Beside::Thread => chat.thread_pane(cx),
     };
     Some(side).filter(|&side| cx.measure(move |size| side.docks(size.width)))
 }
@@ -248,35 +236,18 @@ fn drawn(
     }
 }
 
-fn topics_divider(
-    docked: Option<design::SidePane>,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-) -> view::ResizeHandle {
-    design::divider(
-        "chat-topics-resize",
-        say!(resize_list_of_topics),
-        move |chat: &Chat, size| {
-            let beside = docked.map_or(0., |side| side.width(size.width));
-            chat.layout.topics_pane(beside).held(size)
-        },
-        theme,
-        cx,
-        |chat: &mut Chat, width| chat.layout.topics = width,
-    )
-}
-
 fn divider(
+    chat: &Chat,
     beside: Beside,
-    lists_topics: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> view::ResizeHandle {
+    let is_wide = chat.draws_full_width(cx);
     match beside {
         Beside::Widget => design::divider(
             "chat-widget-resize",
             say!(resize_widget),
-            move |chat: &Chat, size| chat.layout.details_pane(lists_topics).held(size),
+            |chat: &Chat, size| chat.layout.details_pane().held(size),
             theme,
             cx,
             |chat: &mut Chat, width| chat.layout.details = width,
@@ -284,7 +255,7 @@ fn divider(
         Beside::Details => design::divider(
             "chat-details-resize",
             say!(resize_channel_details),
-            move |chat: &Chat, size| chat.layout.details_pane(lists_topics).held(size),
+            |chat: &Chat, size| chat.layout.details_pane().held(size),
             theme,
             cx,
             |chat: &mut Chat, width| chat.layout.details = width,
@@ -292,10 +263,10 @@ fn divider(
         Beside::Thread => design::divider(
             "chat-thread-resize",
             say!(resize_thread),
-            |chat: &Chat, size| chat.layout.thread_pane().held(size),
+            move |chat: &Chat, size| chat.layout.thread_pane(is_wide).held(size),
             theme,
             cx,
-            |chat: &mut Chat, width| chat.layout.thread = width,
+            move |chat: &mut Chat, width| chat.layout.thread_dragged(is_wide, width),
         ),
     }
 }

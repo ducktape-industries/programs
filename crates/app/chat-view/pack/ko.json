@@ -783,10 +783,6 @@
     "Resize channel details",
     "채널 정보 창 크기 조절"
   ],
-  "resize_list_of_topics": [
-    "Resize the list of topics",
-    "주제 목록 크기 조절"
-  ],
   "resize_thread": [
     "Resize the thread",
     "스레드 크기 조절"
@@ -966,6 +962,10 @@
   "thread": [
     "Thread",
     "스레드"
+  ],
+  "thread_opens_wide_beside_its_room": [
+    "A thread opens wide beside its room, its words at their whole width and yours in a box on the right. A room’s name lists your rooms.",
+    "스레드가 방 옆에 넓게 열리고, 그 안의 글은 너비에 맞게 펼쳐지며 내 메시지는 오른쪽 말풍선에 표시됩니다. 방 이름을 누르면 내 방 목록이 열립니다."
   ],
   "thread_unfolds_under_its_message": [
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.",
