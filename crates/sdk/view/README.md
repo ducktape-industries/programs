@@ -602,7 +602,9 @@ app that refuses the former name too is held old only where it is older than tha
   which grows (providers, nodes, accounts), is `design::picker`: a field-like control naming the
   picked one that opens `design::picker_list` over the page at its place (its bounds from a
   `sensor`), a search field above every choice, each word typed narrowing them; ↑ ↓ walk them,
-  Enter picks, Escape or a press outside closes. `design::picker_with(control, list)` draws the two,
+  Enter picks, Escape or a press outside closes. The list opens in its control's place; `out_from(corner,
+  wide)` stands it clear of one it may not cover, over or under that. A choice that is an account wears its
+  `face`. `design::picker_with(control, list)` draws the two,
   so that a list that goes leaves the keys to its control, or to what a press outside gave them to:
   write no focus call for it. The view keeps whether it is open, where, the active choice, the
   search field and the list's scroll handle. Where a network finds the choices by the text typed

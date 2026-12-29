@@ -96,7 +96,6 @@ fn drawn(
             theme,
             retry,
         );
-        let refused = floating::on_its_ground(chat, pane, refused, theme);
         return frame.child(refused).into_any_element();
     }
     let is_gone = is_a_card
@@ -350,6 +349,7 @@ fn rows(
         }),
     )
     .map(|list| match pane {
+        Pane::Timeline if chat.floats => list.pt(design::space::SM).pb(floating::UNDER),
         Pane::Timeline => list.py(design::space::SM),
         Pane::Thread(_) => list.pb(design::space::LG),
     })

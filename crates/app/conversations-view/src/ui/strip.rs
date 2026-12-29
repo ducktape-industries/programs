@@ -1,7 +1,7 @@
 //! What is under way in a conversation whose words take the whole width: one quiet line over its
 //! field that says who answers here, then the work a thread's messages link that is not finished.
 //! A press opens the one it says, or unfolds them all where there are more.
-use view::design::{Afloat, Ladder, space};
+use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful, relative};
 
@@ -144,8 +144,8 @@ fn drawn(
         ))
 }
 
-/// Over a screen that is not the conversation's own, each answer under way stands in a slab where the
-/// answer will: what is being done, and for how long.
+/// Over a screen that is not the conversation's own, each answer under way stands where the answer
+/// will: what is being done, and for how long.
 fn over_a_screen(
     chat: &Conversation,
     answers: Vec<Item>,
@@ -153,12 +153,11 @@ fn over_a_screen(
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
-    let afloat = Afloat::over(theme);
-    let slabs = answers.into_iter().map(|item| {
+    let lines = answers.into_iter().map(|item| {
         let link = item.opens.link(chat);
-        slab(item, link, &afloat, cx, ladder)
+        doing_now(item, link, cx, theme, ladder)
     });
-    let slabs: Vec<_> = slabs.collect();
+    let lines: Vec<_> = lines.collect();
     full::inset(div(), chat, pane)
         .id(id(pane))
         .w_full()
@@ -166,24 +165,23 @@ fn over_a_screen(
         .flex()
         .flex_col()
         .items_start()
-        .gap(floating::BETWEEN)
-        .pt(floating::BETWEEN)
+        .pb(floating::UNDER)
         .role(Role::Group)
         .aria_label(words::UNDER_WAY)
-        .children(slabs)
+        .children(lines)
 }
 
-fn slab(
+fn doing_now(
     item: Item,
     link: Option<String>,
-    afloat: &Afloat,
     cx: &mut Context<Conversation>,
+    theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let lit = Theme {
-        faint: afloat.theme.highlight.opacity(DOTS_REST),
-        foreground: afloat.theme.highlight,
-        ..afloat.theme
+        faint: theme.highlight.opacity(DOTS_REST),
+        foreground: theme.highlight,
+        ..*theme
     };
     let does = item.does.unwrap_or(item.what);
     let says = format!("{}, {does}", item.who);
@@ -195,23 +193,26 @@ fn slab(
     };
     let since = item.since.map(|since| {
         let id = format!("{}-lasts", item.id);
-        lasts(id, since, ladder.caption, afloat.theme.muted)
+        lasts(id, since, ladder.caption, theme.muted)
     });
-    let slab = floating::in_a_slab(item.id, afloat)
+    let line = div()
+        .id(item.id)
+        .min_w_0()
         .max_w_full()
         .min_h(ladder.hit)
+        .flex()
         .items_center()
         .gap(space::SM)
         .text_type(ladder.body)
-        .text_color(afloat.theme.highlight)
+        .text_color(theme.highlight)
         .role(Role::Button)
         .aria_label(say!(open_says, says))
         .focusable()
-        .when_some(link, |slab, link| slab.resource(link))
+        .when_some(link, |line, link| line.resource(link))
         .on_click(item.opens.press(cx))
         .child(doing)
         .children(since);
-    design::pressed(slab, ladder)
+    design::pressed(line, ladder)
 }
 
 fn lasts(id: String, since: Since, size: design::Type, ink: Hsla) -> Memo {

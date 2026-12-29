@@ -37,7 +37,7 @@ pub(crate) fn linking(
 ) -> Vec<AnyElement> {
     let under = Under {
         arrives: chat.arrives(pane, &message.id),
-        at_the_right: super::full::hands_over_at_the_right(chat, message),
+        at_the_right: super::full::is_own(chat, message),
     };
     (chat.linking_under(message.seq).iter())
         .map(|link| {

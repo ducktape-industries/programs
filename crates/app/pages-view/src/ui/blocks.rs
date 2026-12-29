@@ -4530,7 +4530,7 @@ mod row_tests {
         let mut row = div().flex_wrap().max_w_full().flex_1().min_w_0();
         let row = row.style().clone();
         let words = Some(words_in(720.).into());
-        let (the_comments_mark, a_face, gap) = (30., 27., 6.);
+        let (the_comments_mark, a_face, gap) = (30., 26., 6.);
         let kept = the_comments_mark + 2. * (gap + a_face);
         for (width, shows_faces) in [(864., true), (2000., true), (863., false), (600., false)] {
             let (mut cx, pages) = paged(width, false, |view| {

@@ -54,9 +54,32 @@ pub fn render(
     let runs_to_the_field = !fits && !chat.linear() && chat.writes_here();
     let beneath = match runs_to_the_field {
         true => OVER_THE_FIELD,
+        false if chat.floats => floating::UNDER,
         false => Rems(0.),
     };
+    let find = super::find::bar(chat, cx, theme, ladder).map(IntoElement::into_any_element);
+    let over_the_words = find.into_iter().chain(above(chat, cx, theme, ladder));
     let body = timeline::list(Pane::Timeline, beneath, cx, theme, ladder);
+    if chat.floats {
+        let words = over_the_words
+            .chain([body.into_any_element()])
+            .chain(super::standstill::lines(
+                chat,
+                Pane::Timeline,
+                cx,
+                theme,
+                ladder,
+            ))
+            .chain(super::strip::strip(chat, Pane::Timeline, cx, theme, ladder));
+        let words = words.collect();
+        let field = compose(chat, room, false, cx, theme, ladder);
+        let pane = takes_files(chat, pane, Pane::Timeline, cx);
+        return floating::stacked(chat, pane, words, field).children(lit(
+            chat,
+            Pane::Timeline,
+            theme,
+        ));
+    }
     let foot = super::full::beside_the_bar(chat, Pane::Timeline, ladder)
         .id("chat-room-composer")
         .flex_none()
@@ -65,11 +88,7 @@ pub fn render(
             under.mt(-OVER_THE_FIELD).mr(design::bar_room(ladder.touch))
         })
         .child(foot(chat, room, cx, theme, ladder));
-    let above = div()
-        .flex()
-        .flex_col()
-        .children(super::find::bar(chat, cx, theme, ladder))
-        .children(above(chat, cx, theme, ladder));
+    let above = div().flex().flex_col().children(over_the_words);
     let pane = takes_files(chat, pane, Pane::Timeline, cx)
         .when(!chat.framed, |pane| {
             pane.child(place_header(chat, room, theme, ladder))
@@ -203,7 +222,7 @@ fn foot(
     let foot = div().id("chat-room-foot").children(unanswered);
     let foot = match under_way {
         Some(under_way) => {
-            let foot = foot.when(!chat.floats, |foot| foot.bg(theme.background));
+            let foot = foot.bg(theme.background);
             keeps_the_pointer(chat, foot, Pane::Timeline, cx).child(under_way)
         }
         None => foot,
@@ -223,19 +242,20 @@ fn compose(
     if let Some(gate) = chat.write_gate() {
         let notice = write_gate(&gate, Pane::Timeline, cx, theme, ladder);
         let notice = over_what_is_written(chat, &target, notice, cx, theme, ladder);
-        return chat.with_close(notice, cx, ladder);
+        let notice = chat.with_close(notice, cx, ladder);
+        return match chat.floats {
+            true => floating::notices_row(chat, notice, cx, theme).into_any_element(),
+            false => notice,
+        };
     }
     let editable = chat.session.connected;
     let field = composer(target, &chat.composer_hint(room), editable, cx);
     if chat.floats {
         let field = chat.with_close(field, cx, ladder);
-        let compose = super::full::inset(div(), chat, Pane::Timeline)
-            .id("chat-room-compose")
-            .pt(floating::BETWEEN)
-            .pb(floating::CLEAR);
-        return keeps_the_pointer(chat, compose, Pane::Timeline, cx)
-            .child(floating::beside_the_embedders(chat, field, cx))
-            .into_any_element();
+        let around = (design::size::CONTROL, Some(floating::CLEAR));
+        let row = floating::fields_row(chat, field, around, cx, theme);
+        let row = row.id("chat-room-compose");
+        return keeps_the_pointer(chat, row, Pane::Timeline, cx).into_any_element();
     }
     let field = div().shadow_md().bg(theme.background).child(field);
     let compose = div()
@@ -420,7 +440,7 @@ fn composed(
         tools: mic.into_iter().collect(),
         tokens: super::pill::pills(chat, draft, &theme, ladder),
         seen: chat.picture_up().map(|up| up.place()),
-        afloat: chat.floats.then(|| design::Afloat::over(&theme)),
+        is_bare: chat.floats,
     };
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,

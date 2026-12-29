@@ -60,6 +60,9 @@ pub(crate) struct Circle {
     /// How tall the conversation says its field stands.
     #[serde(skip)]
     field: Option<u16>,
+    /// How tall the conversation stood last, so that it opens as tall again.
+    #[serde(skip)]
+    stood: Option<f32>,
     #[serde(skip)]
     takes_the_keys: bool,
     /// Whether the reader has seen, where it was asked, how the question asked last ended.
@@ -109,6 +112,7 @@ impl Circle {
             self.shown = None;
             self.asked = None;
             self.field = None;
+            self.stood = None;
         }
     }
 }
@@ -311,14 +315,23 @@ impl Quickchats {
         cx.notify();
     }
 
+    /// Whose picture the circle is: the agent's of the talk in front, else of whom a question goes to.
+    fn agent_in_front(&self) -> Option<u64> {
+        match self.circle.front {
+            Some(_) => (self.circle.front_talk()).and_then(|talk| talk.tells(Talk::agent)),
+            None => self.asks_whom(),
+        }
+    }
+
     /// Opens on this talk, or on a question yet to be asked.
-    fn bring_forward(&mut self, quickchat: Option<QuickchatId>, cx: &mut Context<Self>) {
+    pub(crate) fn bring_forward(&mut self, quickchat: Option<QuickchatId>, cx: &mut Context<Self>) {
         self.circle.turns_to(quickchat);
         self.unfold(cx);
     }
 
     fn unfold(&mut self, cx: &mut Context<Self>) {
         self.circle.is_open = true;
+        self.picking = None;
         self.circle.opened += 1;
         self.circle.takes_the_keys = true;
         if self.circle.is_hidden {
@@ -334,11 +347,21 @@ impl Quickchats {
         self.look_at_the_talks(cx);
     }
 
+    /// A press on the closed circle opens it, and one on the picture in the open one lists the agents to
+    /// ask in place of that one. Where there is none to pick it folds.
     fn press_the_circle(&mut self, cx: &mut Context<Self>) {
         match self.circle.is_open {
-            true => self.fold(cx),
             false => self.unfold(cx),
+            true if self.lists_the_agents() => self.toggle_the_agents(cx),
+            true => self.fold(cx),
         }
+    }
+
+    /// Whether a press on the picture lists the agents. While a question has no conversation yet, whom it
+    /// went to is settled.
+    fn lists_the_agents(&self) -> bool {
+        let is_settled = self.asking().sending() | self.agent_asked().is_some();
+        self.circle.is_open & self.offered.is_a_choice() & !is_settled
     }
 
     /// Lets the talk in it go: it is found in the history from here on.
@@ -435,6 +458,9 @@ impl Quickchats {
         if held.is_near_the_drop(&screen) & !was_near {
             cx.haptic(Haptic::Catch);
         }
+        if held.is_lifted {
+            self.picking = None;
+        }
         self.circle.held = Some(held);
         cx.notify();
     }
@@ -472,6 +498,13 @@ impl Quickchats {
             self.circle.shown = Some(quickchat);
             self.circle.asked = None;
             cx.notify();
+        }
+    }
+
+    fn frame_stands(&mut self, quickchat: QuickchatId, height: f32, cx: &mut Context<Self>) {
+        if self.circle.front == Some(quickchat) {
+            self.circle.stood = Some(height);
+            self.frame_is_there(quickchat, cx);
         }
     }
 

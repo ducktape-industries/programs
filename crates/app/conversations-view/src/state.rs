@@ -56,7 +56,7 @@ pub struct Conversation {
     #[serde(default)]
     pub(crate) floats: bool,
     #[serde(skip)]
-    pub(crate) room_left: conversations_contract::frame::RoomLeft,
+    pub(crate) ground: conversations_contract::frame::Ground,
     /// How tall the field stands, as its embedder was last told.
     #[serde(skip)]
     pub(crate) field_told: Option<u16>,

@@ -21,7 +21,7 @@ pub(crate) fn cards(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let embeds = crate::markup::embeds_links(Some(&message.from), chat.host_draws_embeds);
-    let at_the_right = super::full::hands_over_at_the_right(chat, message);
+    let at_the_right = super::full::is_own(chat, message);
     chat.bare_links(&message.blocks)
         .into_iter()
         .enumerate()

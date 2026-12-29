@@ -228,8 +228,8 @@ impl Conversation {
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
         self.asked_full_width = given.full_width;
-        self.floats = given.floats.is_some();
-        self.room_left = given.floats.unwrap_or_default();
+        self.floats = given.floats_on.is_some();
+        self.ground = given.floats_on.unwrap_or_default();
         self.lays(self.layout.ladder);
         self.tag = given.tag;
         self.offered.given = given.accessories;

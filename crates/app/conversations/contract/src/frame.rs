@@ -79,16 +79,17 @@ pub struct Given {
     /// asks for a message to them. Empty while their name is being read.
     pub writes_to: Option<String>,
     pub files: FilesHere,
-    /// Drawn over a screen that is not its own: each message, what is under way and the field stand
-    /// on a ground of their own and nothing is drawn around them, `CLEAR_OF_THE_EDGES` from the
-    /// frame's sides and foot. Its embedder gives it a frame as tall as its words, which stands at
-    /// least as tall as the field once its first messages are read, and until then holds nothing
-    /// but what the app draws of a view that loads.
+    // what an earlier embedder said it draws beside words that each brought a ground: no view reads it
+    // now, and it is kept for the fields after it
     pub floats: Option<RoomLeft>,
+    /// It floats over a screen that is not its own, on a ground its embedder draws: the messages, what
+    /// is under way and the field stand on that one and draw none behind or around them. Its embedder
+    /// gives it a frame as tall as its words, which stands at least as tall as the field once its first
+    /// messages are read, and until then holds nothing but what the app draws of a view that loads.
+    pub floats_on: Option<Ground>,
 }
 
-/// How many pixels a conversation that floats leaves at each side of its field and over it, for what
-/// its embedder draws there itself.
+/// What an earlier embedder drew beside and over the field of a conversation that floats.
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RoomLeft {
     pub left: u16,
@@ -96,16 +97,26 @@ pub struct RoomLeft {
     pub over: u16,
 }
 
+/// Where the field of a conversation stands on the ground its embedder draws, in pixels, and what it
+/// leaves clear there for what else its embedder draws.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ground {
+    /// It stands at the top with the words under it, for a ground that hangs down from the field.
+    pub is_field_first: bool,
+    /// How tall it stands with one line in it, the line that parts it from the words among that.
+    pub field: u16,
+    pub left: u16,
+    pub right: u16,
+    /// Left clear between it and the words.
+    pub between: u16,
+}
+
 /// How many pixels tall the field of a conversation that floats stands, told as that moves where its
-/// embedder has it leave room over the field.
+/// embedder has it leave room between the field and the words.
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FieldStands {
     pub height: u16,
 }
-
-/// What floats stands this many pixels clear of its frame's left, right and foot, for its shadow and
-/// the bar its rows scroll by.
-pub const CLEAR_OF_THE_EDGES: f32 = 16.;
 
 /// Whether the embedder sends the files a post in a sealed place attaches (`PostAsk::files`): `Untold`
 /// by one that seals words alone, and `Refused` with why none go from this place, in its words.
@@ -181,6 +192,7 @@ impl BorshDeserialize for Given {
         let writes_to = Option::<String>::deserialize(&mut rest).unwrap_or_default();
         let files = FilesHere::deserialize(&mut rest).unwrap_or_default();
         let floats = Option::<RoomLeft>::deserialize(&mut rest).unwrap_or_default();
+        let floats_on = Option::<Ground>::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -210,6 +222,7 @@ impl BorshDeserialize for Given {
             writes_to,
             files,
             floats,
+            floats_on,
         })
     }
 }
@@ -623,6 +636,7 @@ mod tests {
             writes_to: None,
             files: FilesHere::Untold,
             floats: None,
+            floats_on: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -636,12 +650,19 @@ mod tests {
                 right: 62,
                 over: 54,
             }),
+            floats_on: Some(Ground {
+                is_field_first: true,
+                field: 55,
+                left: 60,
+                right: 0,
+                between: 36,
+            }),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
-        for _floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
-            0..6
+        for _floats_on_then_floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
+            0..7
         {
             previous.pop();
             assert_eq!(decode::<Given>(&previous), Some(now.clone()));
@@ -743,6 +764,7 @@ mod tests {
             writes_to: Some("ada".into()),
             files: FilesHere::Sent,
             floats: Some(RoomLeft::default()),
+            floats_on: Some(Ground::default()),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

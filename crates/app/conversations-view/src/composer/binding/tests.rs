@@ -95,7 +95,7 @@ fn nothing_beside() -> Pieces<'static> {
         tools: Vec::new(),
         tokens: Vec::new(),
         seen: None,
-        afloat: None,
+        is_bare: false,
     }
 }
 

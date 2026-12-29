@@ -30,25 +30,6 @@ impl Afloat {
         }
     }
 
-    /// In the other ink: the reader's own words among others', dark over a light screen and light
-    /// over a dark one.
-    pub fn in_the_other_ink(screen: &Theme) -> Self {
-        let other = match screen.dark {
-            true => Theme::light(),
-            false => Theme::dark(),
-        };
-        let theme = Theme {
-            background: screen.foreground,
-            foreground: screen.background,
-            border_strong: screen.foreground,
-            ..other
-        };
-        Self {
-            theme,
-            over_a_dark_screen: screen.dark,
-        }
-    }
-
     pub fn slab<E: Styled>(&self, element: E) -> E {
         element
             .bg(self.theme.background)

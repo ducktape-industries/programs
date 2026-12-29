@@ -32,19 +32,17 @@ pub(super) fn content(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    if chat.floats {
-        let afloat = floating::ground(chat, message, theme);
-        let theme = &afloat.theme.on_any_ground();
-        let drawn = floating::Drawn {
-            said: said(chat, message, pane, cx, theme, ladder),
-            under: under(chat, message, pane, cx, theme, ladder),
-            pressed_by: None,
-        };
-        return floating::message(chat, (message, pane), &afloat, drawn, cx, ladder);
-    }
     let is_own = is_own(chat, message);
     let said = said(chat, message, pane, cx, theme, ladder);
     let under = under(chat, message, pane, cx, theme, ladder);
+    if chat.floats {
+        let drawn = floating::Drawn {
+            said,
+            under,
+            pressed_by: None,
+        };
+        return floating::message(chat, message, drawn, cx, (theme, ladder));
+    }
     let column = div().flex_1().min_w(px(0.)).flex().flex_col().gap(BETWEEN);
     if !is_own {
         let byline = message.show_author.then(|| {

@@ -14,6 +14,7 @@
     "fold_quickchat": "Fold the quickchat",
     "name_at_time": "{name} · {time}",
     "name_choose_agent": "{name}, Choose an agent",
+    "new_question_to": "New question to…",
     "new_quickchat": "New quickchat",
     "no_agent_answers_you_here": "No agent answers you here yet. Set one up in Agents.",
     "no_quickchat_holds_these_words": "No quickchat holds these words.",

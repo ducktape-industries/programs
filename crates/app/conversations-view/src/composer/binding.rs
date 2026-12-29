@@ -59,8 +59,8 @@ pub struct Pieces<'a> {
     pub tools: Vec<AnyElement>,
     pub tokens: Vec<(String, Div)>,
     pub(crate) seen: Option<PicturePlace<'a>>,
-    /// The ground it stands on by itself, over a screen that is not its own.
-    pub(crate) afloat: Option<design::Afloat>,
+    /// The ground under it is another's, and so is the room round it.
+    pub(crate) is_bare: bool,
 }
 
 pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
@@ -552,16 +552,14 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         let shown = refusal(key, &draft.note, dismiss, cx.global::<Theme>());
         design::goes_once_read(draft.note.clone(), shown, note_goes(&handle, cx))
     });
-    let theme = (pieces.afloat).map_or_else(|| *cx.global::<Theme>(), |afloat| afloat.theme);
-    let edge = match pieces.afloat {
-        Some(_) => theme.border_strong,
-        None => theme.faint,
+    let theme = *cx.global::<Theme>();
+    let column = match pieces.is_bare {
+        true => bare_box(draft, key, label),
+        false => field_box(draft, key, label, theme.faint, &theme).p(design::space::SM),
     };
-    let column = field_box(draft, key, label, edge, &theme)
-        .when_some(pieces.afloat, |field, afloat| field.shadow(afloat.lift()))
+    let column = column
         .relative()
         .gap(design::space::XXS)
-        .p(design::space::SM)
         .children(rows)
         .children(formats)
         .children(crate::heard::told_of_the_draft(draft, key, cx));
@@ -631,14 +629,8 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Div 
     div().flex().pb(design::space::XXS).child(notice)
 }
 
-pub(crate) fn field_box(
-    draft: &Draft,
-    key: &str,
-    label: &str,
-    edge: Hsla,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let theme = *theme;
+/// What a field stands in where the ground under it is another's.
+pub(crate) fn bare_box(draft: &Draft, key: &str, label: &str) -> Stateful<Div> {
     let focused = key.to_owned();
     div()
         .id(ElementId::Name(format!("{key}/box").into()))
@@ -646,14 +638,27 @@ pub(crate) fn field_box(
         .aria_label(label.to_owned())
         .flex()
         .flex_col()
-        .border_1()
-        .border_color(edge)
-        .bg(theme.background)
         .on_mouse_down(MouseButton::Left, move |_, window, _| {
             super::draft::focus(window, &focused)
         })
         .when_some(draft.box_focus.as_ref(), |within, focus| {
-            design::field_focus_within(within.track_focus(focus), &theme, |lit| lit)
+            within.track_focus(focus).tab_stop(false)
+        })
+}
+
+pub(crate) fn field_box(
+    draft: &Draft,
+    key: &str,
+    label: &str,
+    edge: Hsla,
+    theme: &Theme,
+) -> Stateful<Div> {
+    bare_box(draft, key, label)
+        .border_1()
+        .border_color(edge)
+        .bg(theme.background)
+        .when(draft.box_focus.is_some(), |within| {
+            design::field_focus_within(within, theme, |lit| lit)
         })
 }
 

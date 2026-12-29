@@ -309,22 +309,22 @@ pub fn card(
         true => with_its_menu(message_cell, pane, seq, cx),
         false => message_cell,
     };
+    let is_current_find = seq > 0 && chat.find_current() == Some(seq);
+    let raised = ranged || is_current_find;
     if chat.floats {
-        let afloat = floating::ground(chat, &message, theme);
-        let theme = &afloat.theme.on_any_ground();
+        let theme = &theme.on_any_ground();
         let drawn = floating::Drawn {
             said: said(chat, &message, pane, &cells, cx, theme, ladder),
             under: under(chat, &message, pane, &cells, cx, theme, ladder),
             pressed_by: Some(message_cell),
         };
-        let slab = floating::message(chat, (&message, pane), &afloat, drawn, cx, ladder);
-        let body = full::inset(slab, chat, pane).pt(floating::BETWEEN);
+        let body = floating::message(chat, &message, drawn, cx, (theme, ladder));
+        let body = full::inset(body, chat, pane).pt(floating::BETWEEN);
         return body
             .id(format!("chat-message-{id}-body"))
+            .when(accented || raised, |body| body.bg(theme.accent_soft))
             .into_any_element();
     }
-    let is_current_find = seq > 0 && chat.find_current() == Some(seq);
-    let raised = ranged || is_current_find;
     let rests = !accented && !raised;
     let (rest, lit) = (theme.background, theme.surface_raised);
     let on_the_row = theme.on_any_ground();
@@ -1087,7 +1087,7 @@ impl<'a> Whose<'a> {
             rising: message.rising(),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
-            at_the_right: full::hands_over_at_the_right(chat, message),
+            at_the_right: full::is_own(chat, message),
             unfolds_links: chat.host_draws_embeds,
         }
     }

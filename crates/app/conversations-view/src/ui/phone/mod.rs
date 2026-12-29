@@ -28,7 +28,7 @@ pub(crate) fn render(
     chat: &Conversation,
     cx: &mut Context<Conversation>,
 ) -> (AnyElement, Option<Back>) {
-    let theme = *cx.global::<Theme>();
+    let theme = crate::ui::floating::theme(chat, cx.global::<Theme>());
     let ladder = &chat.layout.ladder;
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))

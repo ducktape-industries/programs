@@ -4,7 +4,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Rems, Stateful};
 
-use super::full;
+use super::{floating, full};
 use crate::standstill::{Told, told};
 use crate::{Conversation, Pane};
 
@@ -33,6 +33,7 @@ pub(crate) fn lines(
         .pl(edge)
         .pr(far_edge)
         .pt(space::SM)
+        .when(chat.floats, |lines| lines.pt_0().pb(floating::UNDER))
         .flex()
         .flex_col()
         .gap(space::XS)

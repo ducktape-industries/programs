@@ -287,7 +287,7 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   conversation by its title.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
   width, below), on a phone or on a desktop.
-- `Given { floats: Some(RoomLeft { .. }), .. }`: the frame stands over a screen that is not the
+- `Given { floats_on: Some(Ground { .. }), .. }`: the frame stands over a screen that is not the
   conversation's (Words over another screen, below).
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
@@ -364,8 +364,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   A route that then names that room or thread alone, as the embedder's address does once it drops
   the landing, leaves the view where it stands.
 - `FIELD` (`FieldStands { height }`): how many pixels tall the field stands, told as that moves by a
-  conversation that floats and leaves room over its field (`RoomLeft::over`), so what the embedder draws there
-  stays over a field that grows with its lines. It is never answered.
+  conversation that floats and leaves room between its field and the words (`Ground::between`), so what the
+  embedder draws there stays beside a field that grows with its lines. It is never answered.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
   `Rows { items, next, reached, time, said_to }`): an embedder that supplies rows of its own names their
   revision, and the view asks them in pages, newest first, each row whole under a key that stays
@@ -837,15 +837,19 @@ buttons, and so does an agent's in the largest letters.
 
 ## Words over another screen
 
-`Given::floats` is for an embedder that stands the conversation over whatever screen the reader is on
-(`ui/floating.rs`), so nothing is known of what is under it. Each message stands whole in one slab with its
-own ground, edge and lift (`design::Afloat`): its words, its cards, its reactions and what it says of being
-sent, the reader's own at the right in the other ink. An answer under way is a slab too, which says what is
-done now and opens that work at a press, and so is the field. No ground is drawn behind or between them, and
-no name, face, time, day or unread line beside them, nor the hover's actions: a press on a message, and its
-menu, reach those. Who hears the conversation is told all of it. The slabs stand `frame::CLEAR_OF_THE_EDGES`
-from the frame's sides and foot, for their shadow and the bar the rows scroll by, and the field leaves what
-`RoomLeft` says beside and over it.
+`Given::floats_on` is for an embedder that stands the conversation over whatever screen the reader is on
+(`ui/floating.rs`), on one ground that the embedder draws and gives its outline. So the conversation draws no
+ground of its own: an answer stands bare on it, the reader's own words in a soft box at the right, and an
+answer under way is a line that says what is done now and opens that work at a press. The field has a row of
+its own with no box, parted from the words by a line. No name, face, time, day or unread line is drawn beside
+them, nor the hover's actions: a press on a message, and its menu, reach those. Who hears the conversation is
+told all of it. Its colours are those `design::Afloat` gives a ground over another screen, which the embedder's
+is drawn in too.
+
+`Ground` says where the field's row stands. It is `field` pixels tall while it holds one line, so what the
+embedder draws beside it, clear by `left` or `right`, stands level with it. It is at the foot, or at the top
+with the words under it (`is_field_first`) for a ground that hangs down, and `between` pixels are left clear
+between the two for a row of the embedder's own.
 
 The view draws nothing at all, and takes no keyboard, before the first messages are read
 (`Conversation::is_yet_to_float`), and from then on its field, or a notice in its place with the messages over it.
@@ -874,7 +878,7 @@ as they were:
   (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
   card, a quote, a picture and a file at the box's edge, as wide as they are (`full::own`,
-  `full::hands_over_at_the_right`). A quote that shows a table or code, one in a
+  `full::is_own`). A quote that shows a table or code, one in a
   part unfolded in it too, is as wide as the pane (`markup::shows_a_figure`), and what a quote holds begins
   where the words it quotes do. Anyone else's run from edge to
   edge under its head: a face, the name and the time.

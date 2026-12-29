@@ -201,8 +201,7 @@ fn composed(
         });
         let edge = super::full::edge(chat, pane);
         let stacks = chat.layout.narrow() && !chat.floats;
-        let afloat = chat.floats.then(|| design::Afloat::over(theme));
-        (edge, stacks, corners, afloat)
+        (edge, stacks, corners, chat.floats)
     });
     let held = div()
         .id(ElementId::Name(format!("{key}/band").into()))
@@ -448,9 +447,9 @@ fn edit_bar(
         ))
 }
 
-/// The field's edges, whether its parts stack, the corners that take files, and what it stands on
-/// where it is over a screen that is not its own.
-type FullWidth = (Rems, bool, [Stateful<Div>; 2], Option<design::Afloat>);
+/// The field's edges, whether its parts stack, the corners that take files, and whether the ground
+/// under it is another's.
+type FullWidth = (Rems, bool, [Stateful<Div>; 2], bool);
 
 #[allow(clippy::too_many_arguments)]
 fn field_row(
@@ -503,7 +502,7 @@ fn field_row(
     let send = design::icon_button("send", glyph, name, ladder, theme, click)
         .filled(woken)
         .enabled(live);
-    if let Some((edge, stacked, corners, afloat)) = full_width {
+    if let Some((edge, stacked, corners, is_bare)) = full_width {
         let parts = Parts {
             field,
             strip,
@@ -514,7 +513,7 @@ fn field_row(
             share,
             stacked,
             corners,
-            afloat,
+            is_bare,
         };
         return field::soft(draft, key, label, parts, edge, theme, ladder);
     }

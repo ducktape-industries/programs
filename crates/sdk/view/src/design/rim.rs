@@ -18,8 +18,10 @@ pub enum Rim {
     Stopped,
 }
 
+// Whole pixels, each of them: the app puts a box's edge on one and a line's where it falls, so by half a
+// pixel the line would stand nearer the face on one side than on the other.
 const LINE: f32 = 2.;
-const CLEAR_OF_THE_FACE: f32 = 2.5;
+const CLEAR_OF_THE_FACE: f32 = 2.;
 const BREATHES_OUT: f32 = 1.;
 const UNDER_THE_ARC: f32 = 0.18;
 pub(super) const ARC: Arc = Arc { from: 0., to: 0.3 };
@@ -27,7 +29,7 @@ const RIM_REACHES: f32 = CLEAR_OF_THE_FACE + LINE;
 const DASHES: f32 = 9.;
 const DASH_SHARE: f32 = 0.6;
 const BADGE: f32 = 14.;
-const BADGE_EDGE: f32 = 1.5;
+const BADGE_EDGE: f32 = 2.;
 const BADGE_REACHES: f32 = BADGE / 2.;
 
 const ONCE_THE_RIM_CLOSES_MS: u32 = 200;
@@ -183,6 +185,28 @@ mod tests {
             .filter_map(crate::testing::drawn_px)
             .map(|inset| -inset);
         past_the_face.fold(0., f32::max)
+    }
+
+    #[test]
+    fn what_goes_round_a_face_is_whole_pixels_from_it() {
+        let theme = Theme::light();
+        for rim in [Rim::Runs, Rim::Stopped, Rim::AsksAPerson, Rim::Finished(1)] {
+            let drawn = |_: &mut Context<()>| rimmed("face", div(), px(32.), Some(rim), &theme);
+            let (node, styles, _) = crate::testing::lower(drawn);
+            let round_it = node.children().iter().filter_map(wire::Node::style);
+            let lengths = round_it.flat_map(|id| {
+                let (inset, padding) = (&styles[id].inset, &styles[id].padding);
+                let insets = [inset.top, inset.right, inset.bottom, inset.left];
+                let paddings = [padding.top, padding.left].map(|length| length.map(Into::into));
+                insets.into_iter().chain(paddings)
+            });
+            let lengths: Vec<f32> = lengths.filter_map(crate::testing::drawn_px).collect();
+            assert!(!lengths.is_empty(), "{rim:?}");
+            assert!(
+                lengths.iter().all(|px| px.fract() == 0.),
+                "{rim:?}: {lengths:?}"
+            );
+        }
     }
 
     #[test]

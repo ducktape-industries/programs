@@ -156,7 +156,7 @@ impl Conversation {
 /// The desktop's conversation: a window under a pointer (a phone draws
 /// [`phone::render`] instead).
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoElement {
-    let theme = *cx.global::<Theme>();
+    let theme = floating::theme(chat, cx.global::<Theme>());
     let ladder = &chat.layout.ladder;
     let escape = cx.listener(|chat, event: &KeyDownEvent, _window, cx| {
         let is_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();

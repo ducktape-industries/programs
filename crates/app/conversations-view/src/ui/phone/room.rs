@@ -53,19 +53,23 @@ pub(super) fn screen(
         .map(|room| chat.frame_box(room))
         .flex()
         .flex_col();
-    let place = takes_files(chat, place, Pane::Timeline, cx)
-        .children(parts::above(chat, cx, theme, ladder))
-        .child(timeline::list(Pane::Timeline, cx, theme, ladder))
-        .children(unanswered)
-        .children(under_way)
-        .children(match chat.floats {
-            true => band.map(|band| {
-                let band = band.into_any_element();
-                let band = floating::beside_the_embedders(chat, band, cx);
-                band.pb(floating::CLEAR).into_any_element()
-            }),
-            false => band.map(IntoElement::into_any_element),
-        })
+    let place = takes_files(chat, place, Pane::Timeline, cx);
+    let words = parts::above(chat, cx, theme, ladder)
+        .into_iter()
+        .chain([timeline::list(Pane::Timeline, cx, theme, ladder)])
+        .chain(unanswered)
+        .chain(under_way);
+    let place = match band {
+        Some(band) if chat.floats => {
+            let row = match chat.write_gate().is_some() {
+                true => floating::notices_row(chat, band, cx, theme),
+                false => floating::fields_row(chat, band, (ladder.hit, None), cx, theme),
+            };
+            floating::stacked(chat, place, words.collect(), row.into_any_element())
+        }
+        band => place.children(words).children(band),
+    };
+    let place = place
         .children(lit(chat, Pane::Timeline, theme))
         .into_any_element();
     if chat.framed {

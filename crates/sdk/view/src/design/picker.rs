@@ -11,12 +11,13 @@ use crate::prelude::*;
 use crate::wire::keyboard::{Key, Named};
 use crate::wire::{self, TextChange};
 use crate::{
-    App, Bounds, Deferred, Div, ElementId, FontWeight, Input, KeyDownEvent, Pixels, Rems, Stateful,
-    TextField, UniformListScrollHandle, Window,
+    Anchor, App, Bounds, Deferred, Div, ElementId, FontWeight, Input, KeyDownEvent, Pixels, Rems,
+    Stateful, TextField, UniformListScrollHandle, Window,
 };
 
 const SHOWN_ROWS: usize = 12;
 const CAPTION_ROOM: Rems = rem(96.);
+const OFF_ITS_CONTROL: Rems = rem(6.);
 const FRAME_LINES: Rems = rem(3.);
 const SEARCHING: Words = crate::sentences::searching;
 const NOTHING_MATCHES: Words = crate::sentences::nothing_matches;
@@ -24,6 +25,7 @@ const NOTHING_MATCHES: Words = crate::sentences::nothing_matches;
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 type Moved = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type Pressed = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type Drawn = Rc<dyn Fn() -> AnyElement>;
 
 /// A [`picker`] being built.
 pub struct Picker {
@@ -134,6 +136,7 @@ pub struct PickerChoice {
     id: ElementId,
     label: SharedString,
     caption: Option<SharedString>,
+    face: Option<Drawn>,
     picked: bool,
     click: Act,
 }
@@ -147,6 +150,7 @@ pub fn picker_choice(
         id: id.into(),
         label: label.into(),
         caption: None,
+        face: None,
         picked: false,
         click: Rc::new(click),
     }
@@ -155,6 +159,12 @@ pub fn picker_choice(
 impl PickerChoice {
     pub fn caption(mut self, caption: impl Into<SharedString>) -> Self {
         self.caption = Some(caption.into());
+        self
+    }
+
+    /// What its words stand beside, drawn as often as its row is: the face of whom it names.
+    pub fn face(mut self, face: impl Fn() -> AnyElement + 'static) -> Self {
+        self.face = Some(Rc::new(face));
         self
     }
 
@@ -211,6 +221,7 @@ impl PickerChoice {
                 row.aria_description(caption)
             })
             .child(div().w(ladder.icon_row).flex_none().children(mark))
+            .children(self.face.as_ref().map(|face| face()))
             .child(words)
             .children(caption)
     }
@@ -235,6 +246,7 @@ pub struct PickerList {
     id: SharedString,
     label: SharedString,
     over: Bounds<Pixels>,
+    out_from: Option<(Anchor, Rems)>,
     search: TextField,
     scroll: UniformListScrollHandle,
     placeholder: Option<SharedString>,
@@ -261,6 +273,7 @@ pub fn picker_list(
         id: id.into(),
         label: label.into(),
         over,
+        out_from: None,
         search: search.clone(),
         scroll: scroll.clone(),
         placeholder: None,
@@ -282,6 +295,13 @@ pub fn picker_search(id: &str) -> SharedString {
 impl PickerList {
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// It stands clear of its control, not over it, and as wide as this: over the control or under it as
+    /// `corner` of that is an upper or a lower one, and out from that corner along it.
+    pub fn out_from(mut self, corner: Anchor, wide: Rems) -> Self {
+        self.out_from = Some((corner, wide));
         self
     }
 
@@ -353,6 +373,7 @@ impl PickerList {
             id,
             label,
             over,
+            out_from,
             search,
             scroll,
             placeholder,
@@ -508,9 +529,21 @@ impl PickerList {
                 Some(list.into_any_element())
             }
         };
+        let (wide, held_by, off): (gpui::Length, _, _) = match out_from {
+            None => (over.size.width.into(), Anchor::TopLeft, Rems(0.)),
+            Some((corner, wide)) => {
+                let (held_by, off) = match corner {
+                    Anchor::TopLeft => (Anchor::BottomLeft, -OFF_ITS_CONTROL),
+                    Anchor::TopRight => (Anchor::BottomRight, -OFF_ITS_CONTROL),
+                    Anchor::BottomRight => (Anchor::TopRight, OFF_ITS_CONTROL),
+                    _ => (Anchor::TopLeft, OFF_ITS_CONTROL),
+                };
+                (wide.into(), held_by, off)
+            }
+        };
         let frame = div()
             .id(SharedString::from(format!("{id}-frame")))
-            .w(over.size.width)
+            .w(wide)
             .flex()
             .flex_col()
             .border_1()
@@ -536,7 +569,9 @@ impl PickerList {
             .child(frame);
         crate::deferred(
             crate::anchored()
-                .position(over.origin)
+                .anchor(held_by)
+                .position(over.corner(out_from.map_or(Anchor::TopLeft, |(corner, _)| corner)))
+                .offset(gpui::point(Rems(0.), off))
                 .snap_to_window_with_margin(gpui::Edges::all(space::SM))
                 .child(held),
         )

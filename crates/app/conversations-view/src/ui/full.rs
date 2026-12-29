@@ -27,10 +27,6 @@ pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
     chat.full_width && message.is_said_by(chat.me().as_ref())
 }
 
-pub(crate) fn hands_over_at_the_right(chat: &Conversation, message: &ChatMessage) -> bool {
-    is_own(chat, message) && !chat.floats
-}
-
 pub(crate) fn on_its_side(thing: Stateful<Div>, at_the_right: bool) -> Stateful<Div> {
     thing.when(at_the_right, Styled::ml_auto)
 }

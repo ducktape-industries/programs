@@ -1,6 +1,10 @@
-//! The circle and what stands round it, over whatever screen the reader is on: nothing here has a
-//! ground but what stands for itself, and each thing takes the presses on it from what is under it.
-use conversations_contract::frame::{FIELD, FieldStands, Given, ToWrite, decode, encode};
+//! The circle and what it opens, over whatever screen the reader is on. All that is open is one shape on
+//! one ground: the agent's picture stands in its corner and its outline goes round that, and it takes the
+//! presses on it from what is under it. The picture is drawn last and apart from the shape, so a hand that
+//! drags it keeps hold of it while the shape turns to another side of it.
+use conversations_contract::frame::{
+    FIELD as FIELD_STANDS, FieldStands, Given, ToWrite, decode, encode,
+};
 use conversations_contract::{Block, document};
 use quickchat_contract::QuickchatId;
 use view::accounts::Names;
@@ -11,22 +15,22 @@ use view::{CursorStyle, Div, FrameAsked, FrameStopped, Rems, Stateful, relative}
 
 use super::Unposted;
 use super::place::{
-    BESIDE, DROP, DROP_FOOT, FACE, Held, PEEK_AT_MOST, Screen, Stands, TALKS_FIELD, px_of,
+    DROP, DROP_FOOT, FACE, FIELD, LINE, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
+    in_design, px_of,
 };
 use crate::talk::{self, Talk};
 use crate::{Quickchats, words};
 
 const CIRCLE: &str = "quickchat-circle";
 const NOT_SENT: &str = "quickchat-circle-not-sent";
+const OPEN: &str = "quickchat-circle-open";
 const TALK: &str = "quickchat-circle-talk";
-const GROUND: f32 = 52.;
-const GROUND_ROUND_A_RIM: f32 = 61.;
-const GLOW: (f32, f32) = (11., 3.);
-const GLOWS: f32 = 0.45;
 const OWN_AT_MOST: f32 = 0.84;
-const OVER_AND_UNDER: f32 = 9.;
 const COMES_FROM: f32 = 6.;
 const WORDS_FOOT: f32 = 20.;
+const LIST_WIDE: f32 = 240.;
+const LISTS_MARK: f32 = 16.;
+const LISTS_MARK_STANDS_IN: f32 = 5.;
 
 /// What stands small by the closed circle: a talk, or the question that has none yet.
 #[derive(Clone, PartialEq)]
@@ -42,13 +46,6 @@ struct Look<'a> {
     theme: &'a Theme,
     afloat: Afloat,
     stands: Stands,
-}
-
-impl Look<'_> {
-    fn slab(&self, id: impl Into<ElementId>) -> Stateful<Div> {
-        let slab = div().id(id).px(space::LG).py(px_of(OVER_AND_UNDER));
-        self.afloat.slab(slab)
-    }
 }
 
 impl Quickchats {
@@ -72,69 +69,57 @@ impl Quickchats {
         }
         let (rem, touch) = (cx.rem_size(), ladder.touch);
         let place = self.place(touch);
+        let held = self.circle.held.filter(|held| held.is_lifted);
+        let (stands, is_near) = cx.measure(move |size| {
+            let screen = Screen::of(size, rem, touch);
+            match held {
+                Some(held) => (held.stands_in(&screen), held.is_near_the_drop(&screen)),
+                None => (place.stands_in(&screen), false),
+            }
+        });
         let look = Look {
             ladder,
             theme,
             afloat: Afloat::over(theme),
-            stands: cx.measure(move |size| place.stands_in(&Screen::of(size, rem, touch))),
+            stands,
         };
-        if let Some(held) = self.circle.held.filter(|held| held.is_lifted) {
-            let dragged = self.dragged(held, &look, cx);
-            return root.children(dragged).into_any_element();
-        }
-        let about = match self.circle.is_open {
-            true => self.opened_talk(&look, cx),
+        let (shape, others) = match self.circle.is_open {
+            true => (Some(self.opened(&look, cx)), Vec::new()),
             false => self.folded(&look, cx),
         };
-        let circle = self.the_circle(&look, cx);
-        root.children(about).child(circle).into_any_element()
+        let drop = held.map(|_| drop_target(is_near, &look));
+        let picture = self.picture(shape.is_none(), &look, cx);
+        root.children(others)
+            .children(shape)
+            .children(drop)
+            .child(picture)
+            .into_any_element()
     }
 
-    fn dragged(&self, held: Held, look: &Look, cx: &mut Context<Self>) -> [AnyElement; 2] {
-        let (rem, touch) = (cx.rem_size(), look.ladder.touch);
-        let (at, is_near) = cx.measure(move |size| {
-            let screen = Screen::of(size, rem, touch);
-            (held.at(&screen), held.is_near_the_drop(&screen))
-        });
-        let (circle, side) = self.round(look, cx);
-        let circle = circle
-            .absolute()
-            .left(px_of(at.0 - side / 2.))
-            .top(px_of(at.1 - side / 2.));
-        [drop_target(is_near, look), circle.into_any_element()]
-    }
-
-    fn the_circle(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let (circle, side) = self.round(look, cx);
-        look.stands.round(circle, side).into_any_element()
-    }
-
-    /// The circle, and the side of the ground it stands on.
-    fn round(&self, look: &Look, cx: &mut Context<Self>) -> (Div, f32) {
-        let front = self.circle.front_talk();
-        let front = front.map(|talk| talk.tells(|talk| (talk.agent(), talk.rim())));
-        let (agent, rim) = match self.circle.front {
-            Some(_) => front.unwrap_or_default(),
-            None => (self.asks_whom(), self.unposted().map(|asked| asked.rim)),
+    /// The agent's picture, which a press opens the circle by and a hand drags it by, with a ground of its
+    /// own where it `stands_alone`.
+    fn picture(&self, stands_alone: bool, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let theme = &look.afloat.theme;
+        let agent = self.agent_in_front();
+        let rim = match self.circle.front {
+            Some(_) => (self.circle.front_talk()).and_then(|talk| talk.tells(Talk::rim)),
+            None => self.unposted().map(|asked| asked.rim),
         };
-        let face = self.face(agent, rim, FACE, look);
-        let side = match rim {
-            Some(_) => GROUND_ROUND_A_RIM,
-            None => GROUND,
-        };
-        let mut lift = look.afloat.lift();
-        if matches!(rim, Some(Rim::Thinks | Rim::Runs)) {
-            lift.push(glow(look.theme));
-        }
-        let ground = div()
-            .size(px_of(side))
+        let lists = self.lists_the_agents();
+        let marks_the_list = lists & !matches!(rim, Some(Rim::AsksAPerson | Rim::Finished(_)));
+        let zone = div()
+            .relative()
+            .size(px_of(ZONE))
             .flex()
             .items_center()
             .justify_center()
             .rounded_full()
-            .bg(look.afloat.theme.background)
-            .shadow(lift)
-            .child(face);
+            .child(self.face(agent, rim, FACE, look))
+            .children(marks_the_list.then(|| lists_mark(look)));
+        let zone = match stands_alone {
+            true => look.afloat.slab(zone),
+            false => zone,
+        };
         let dragged = cx.listener(|view: &mut Quickchats, by: &(Pixels, Pixels), window, cx| {
             view.drag(*by, window, cx)
         });
@@ -151,24 +136,41 @@ impl Quickchats {
             }
         });
         let name = match (self.circle.is_open, agent) {
+            (true, Some(agent)) if lists => words::chooses(&self.agent_named(agent)),
             (true, _) => say!(fold_quickchat).to_owned(),
             (false, Some(agent)) => words::opens_on(&self.agent_named(agent)),
             (false, None) => say!(open_quickchat).to_owned(),
         };
-        let handle = view::resize_handle(CIRCLE, ground)
+        let is_expanded = match lists {
+            true => self.picking.is_some(),
+            false => self.circle.is_open,
+        };
+        let handle = view::resize_handle(CIRCLE, zone)
             .cursor(CursorStyle::OpenHand)
             .on_drag(dragged)
             .on_release(released)
             .role(Role::Button)
             .aria_label(name)
-            .aria_expanded(self.circle.is_open)
+            .aria_expanded(is_expanded)
             .focusable()
             .tab_stop(true)
             .on_click(pressed)
             .consumes_keys(["delete", "backspace"])
             .on_key_down(keyed);
         let handle = design::focus_shown(handle.rounded_full(), look.theme, |style| style);
-        (div().occlude().rounded_full().child(handle), side)
+        let agents = self.agents(agent, look.ladder, theme, cx).map(|agents| {
+            let agents = agents.out_from(look.stands.list_corner(), px_of(LIST_WIDE));
+            match self.circle.front {
+                Some(_) => agents.placeholder(say!(new_question_to)),
+                None => agents,
+            }
+        });
+        let picture = div()
+            .occlude()
+            .rounded_full()
+            .children(self.anchor(cx))
+            .child(design::picker_with(handle, agents));
+        look.stands.picture(picture).into_any_element()
     }
 
     fn face(&self, agent: Option<u64>, rim: Option<Rim>, side: f32, look: &Look) -> AnyElement {
@@ -183,9 +185,9 @@ impl Quickchats {
         design::rimmed(id, face, Face::of(side), rim, theme).into_any_element()
     }
 
-    /// What is beside the closed circle: why the question in it did not go or the first line of an
-    /// answer that came, and what else goes on, a question first.
-    fn folded(&self, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The closed circle drawn out to a line that says why the question in it did not go, or how an answer
+    /// that came begins, and what else goes on, a question first.
+    fn folded(&self, look: &Look, cx: &mut Context<Self>) -> (Option<AnyElement>, Vec<AnyElement>) {
         let theme = &look.afloat.theme;
         let (question, front) = (self.unposted(), self.circle.front_talk());
         let answer = front.and_then(|talk| talk.tells(Talk::unseen_answer));
@@ -200,7 +202,7 @@ impl Quickchats {
                 (line, None)
             }
         };
-        let line = line.map(|(id, line, tone)| self.line_beside(id, line, tone, look, cx));
+        let line = line.map(|(id, line, tone)| line_beside(id, line, tone, look, cx));
         let question = aside.map(|asked| Beside {
             opens: None,
             agent: self.asks_whom(),
@@ -217,42 +219,17 @@ impl Quickchats {
         });
         let talks = talks.filter(|talk| talk.opens != self.circle.front);
         let others = question.into_iter().chain(talks).enumerate();
-        let others = others.map(|(nth, other)| {
-            let other = self.stands_beside(other, look, cx);
-            look.stands.other(other, nth).into_any_element()
-        });
-        others.chain(line).collect()
+        let others = others.map(|(nth, other)| self.stands_beside(other, nth, look, cx));
+        (line, others.collect())
     }
 
-    fn line_beside(
+    fn stands_beside(
         &self,
-        id: &'static str,
-        line: String,
-        tone: Hsla,
+        other: Beside,
+        nth: usize,
         look: &Look,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let open = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.unfold(cx));
-        let line = look
-            .slab(id)
-            .occlude()
-            .min_w_0()
-            .max_w(px_of(PEEK_AT_MOST))
-            .role(Role::Button)
-            .aria_label(line.clone())
-            .focusable()
-            .on_click(open)
-            .motion(design::arrives_from(0.))
-            .child(div().truncate().text_color(tone).child(line));
-        let place = div().flex().items_center();
-        let place = match look.stands.at_left {
-            true => place.justify_start(),
-            false => place.justify_end(),
-        };
-        look.stands.beside(place.child(line)).into_any_element()
-    }
-
-    fn stands_beside(&self, other: Beside, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let Beside {
             opens,
             agent,
@@ -266,10 +243,11 @@ impl Quickchats {
         let theme = &look.afloat.theme;
         let face = div()
             .flex_none()
-            .rounded_full()
-            .bg(theme.background)
-            .shadow(look.afloat.lift())
-            .child(self.face(agent, rim, BESIDE, look));
+            .size(px_of(SMALL_ZONE - 2. * LINE))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(self.face(agent, rim, SMALL_FACE, look));
         let heard = match (says.is_empty(), agent) {
             (false, _) => says.clone(),
             (true, Some(agent)) => words::opens_on(&self.agent_named(agent)),
@@ -279,11 +257,8 @@ impl Quickchats {
             true => theme.danger,
             false => theme.foreground,
         };
-        let named = (!says.is_empty()).then(|| {
-            let slab = look.slab(format!("quickchat-circle-title-{id}"));
-            let words = div().truncate().text_color(tone).child(says);
-            slab.max_w(px_of(look.stands.title_at_most())).child(words)
-        });
+        let is_named = !says.is_empty();
+        let named = is_named.then(|| div().min_w_0().truncate().text_color(tone).child(says));
         let other = div()
             .id(format!("quickchat-circle-other-{id}"))
             .occlude()
@@ -291,83 +266,184 @@ impl Quickchats {
             .aria_label(heard)
             .focusable()
             .on_click(open)
-            .h(px_of(BESIDE))
             .flex()
             .items_center()
-            .gap(space::LG)
+            .gap(space::XS)
             .child(face)
             .children(named);
-        let other = match look.stands.at_left {
-            true => other,
-            false => other.flex_row_reverse(),
+        let other = match (look.stands.at_left, is_named) {
+            (true, true) => other.pr(space::BLOCK),
+            (true, false) => other,
+            (false, true) => other.flex_row_reverse().pl(space::BLOCK),
+            (false, false) => other.flex_row_reverse(),
         };
-        design::focus_shown(other, look.theme, |style| style)
+        let other = look.stands.other(look.afloat.slab(other), nth);
+        let other = other.when(!is_named, |other| other.rounded_full());
+        design::focus_shown(other, look.theme, |style| style).into_any_element()
     }
 
-    fn opened_talk(&self, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let Some(front) = self.circle.front else {
-            let sent = self.asking().sending().then(|| self.words_asked());
-            return vec![match sent {
-                Some(question) => self.stands_in(Some(question), look),
-                None => self.asks(look, cx),
-            }];
-        };
-        let agent = self.circle.front_talk();
-        let agent = agent.and_then(|talk| talk.tells(Talk::agent));
-        let is_shown = self.circle.shown == Some(front);
-        let stands_in = (!is_shown).then(|| self.stands_in(self.circle.asked.clone(), look));
-        let frame = self.frame(front, agent, look, cx);
-        let frame = frame.map(|frame| frame.when(!is_shown, |frame| frame.invisible()));
-        let tools = self.tools(look, cx);
-        (frame.map(IntoElement::into_any_element).into_iter())
-            .chain(stands_in)
-            .chain([tools])
-            .collect()
+    /// All that is open, in the shape the picture stands in the corner of.
+    fn opened(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        match (self.circle.front, self.asking().sending()) {
+            (Some(front), _) => self.talks(front, look, cx),
+            (None, true) => {
+                let asked = Some(self.words_asked());
+                self.shape(self.coming(asked, None, look).into(), false, look, cx)
+            }
+            (None, false) => self.asks(look, cx),
+        }
     }
 
-    fn column(&self, id: &'static str, field: f32, look: &Look) -> Stateful<Div> {
-        let column = div().id(id).occlude().flex().flex_col().gap(space::SM);
-        look.stands.talk(column, field)
-    }
-
-    /// Where a question is written, and what is in its way.
-    fn asks(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let theme = &look.afloat.theme;
-        let says = look.slab("quickchat-circle-says");
-        let says = self.says_what_is_in_the_way(says, look.ladder, theme, cx);
-        let field = self.has_whom_to_ask().then(|| {
-            let field = self.asking_field(look.ladder, theme, cx);
-            look.afloat.slab(field)
-        });
+    /// The shape, with what it holds from its top down. The two corners at the picture's side are round
+    /// where it `is_one_row`, else the one the picture stands in.
+    fn shape(
+        &self,
+        holds: Vec<AnyElement>,
+        is_one_row: bool,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let folds = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" {
                 view.fold(cx);
             }
         });
-        self.column("quickchat-circle-asks", look.stands.asking_field(), look)
+        let shape = div()
+            .id(OPEN)
+            .occlude()
+            .flex()
+            .flex_col()
             .role(Role::Group)
             .aria_label(say!(quickchat))
-            .motion(design::arrives_from(COMES_FROM))
             .consumes_keys(["escape"])
             .on_key_down(folds)
-            .children(says)
-            .children(field)
-            .into_any_element()
+            .children(holds);
+        let shape = look.afloat.slab(shape);
+        look.stands.opened(shape, is_one_row).into_any_element()
     }
 
-    /// The talk until its conversation is there: what was asked, and where its field will stand.
-    fn stands_in(&self, asked: Option<String>, look: &Look) -> AnyElement {
+    /// Where a question is written, and what is in its way: beside it, or in its place where there is
+    /// nobody to ask.
+    fn asks(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let Look {
+            ladder,
+            afloat,
+            stands,
+            ..
+        } = look;
+        let theme = &afloat.theme;
+        let says = div().id("quickchat-circle-says");
+        let says = self.says_what_is_in_the_way(says, ladder, theme, cx);
+        if !self.has_whom_to_ask() {
+            let row = says.unwrap_or_else(|| div().id("quickchat-circle-says"));
+            let row = stands.beside_the_picture(row.min_h(px_of(ROW)), space::BLOCK);
+            return self.shape(vec![row.into_any_element()], true, look, cx);
+        }
+        let row = self.asked_beside_a_picture(px_of(ROW), ladder, theme, cx);
+        let around = Rems((px_of(ROW).0 - ladder.control.0) / 2.);
+        let far = if stands.at_left { around } else { space::BLOCK };
+        let row = stands.beside_the_picture(row, far).into_any_element();
+        let Some(says) = says else {
+            return self.shape(vec![row], true, look, cx);
+        };
+        let says = says.px(space::BLOCK).py(space::MD);
+        let says = parted_from_the_row(says, look).into_any_element();
+        let holds = match stands.at_top {
+            true => vec![row, says],
+            false => vec![says, row],
+        };
+        self.shape(holds, false, look, cx)
+    }
+
+    /// The talk in front, in its conversation's own frame. Until that is there it is laid out unseen, and
+    /// what was asked and the room its field takes stand in its place.
+    fn talks(&self, front: QuickchatId, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let agent = self.agent_in_front();
+        let frame = self.frame(front, agent, look, cx);
+        let strip = self.strip(look, cx);
+        let hangs = look.stands.at_top;
+        let holds = match self.circle.shown == Some(front) {
+            true => {
+                let frame = frame.map(IntoElement::into_any_element);
+                let strip = match hangs {
+                    true => {
+                        let field = self.circle.field.map_or(FIELD, f32::from);
+                        strip.absolute().top(px_of(field)).left_0().right_0()
+                    }
+                    false => strip,
+                };
+                let strip = Some(strip.into_any_element());
+                let holds = match hangs {
+                    true => [frame, strip],
+                    false => [strip, frame],
+                };
+                holds.into_iter().flatten().collect()
+            }
+            false => {
+                let frame = frame.map(|frame| {
+                    let frame = frame.absolute().left_0().right_0().invisible();
+                    let frame = if hangs {
+                        frame.top_0()
+                    } else {
+                        frame.bottom_0()
+                    };
+                    frame.into_any_element()
+                });
+                let coming = self.coming(self.circle.asked.clone(), Some(strip), look);
+                coming.into_iter().chain(frame).collect()
+            }
+        };
+        self.shape(holds, false, look, cx)
+    }
+
+    /// What stands in the shape until the conversation does, from the top down: the strip, what was asked,
+    /// and where the field will stand.
+    fn coming(
+        &self,
+        asked: Option<String>,
+        strip: Option<Stateful<Div>>,
+        look: &Look,
+    ) -> [AnyElement; 3] {
+        let stands = &look.stands;
         let asked = asked.map(|asked| {
-            let own = Afloat::in_the_other_ink(look.theme);
-            let slab = div().px(space::LG).py(px_of(OVER_AND_UNDER)).self_end();
-            let slab = own.slab(slab.max_w(relative(OWN_AT_MOST)));
-            slab.whitespace_normal().child(asked)
+            div()
+                .max_w(relative(OWN_AT_MOST))
+                .px(space::LG)
+                .py(space::SM)
+                .bg(look.afloat.theme.surface_raised)
+                .whitespace_normal()
+                .child(asked)
         });
-        let field = div().w_full().h(px_of(TALKS_FIELD));
-        self.column("quickchat-circle-coming", TALKS_FIELD, look)
+        let ground = stands.ground();
+        let beside_the_words = f32::from(ground.field) + f32::from(ground.between);
+        let stood = self.circle.stood.unwrap_or_default() - beside_the_words;
+        let at_most = stands.words_at_most();
+        let words = div()
+            .id("quickchat-circle-coming")
+            .min_h(px_of(stood.clamp(0., at_most)))
+            .max_h(px_of(at_most))
+            .overflow_hidden()
+            .px(space::BLOCK)
+            .pt(space::BLOCK)
+            .pb(space::LG)
+            .flex()
+            .flex_col()
+            .items_end()
             .children(asked)
-            .child(look.afloat.slab(field))
-            .into_any_element()
+            .into_any_element();
+        let strip = strip.map(IntoElement::into_any_element);
+        let strip = strip.unwrap_or_else(|| {
+            let room = div().flex_none().h(px_of(stands.strip()));
+            room.into_any_element()
+        });
+        let field = div()
+            .flex_none()
+            .h(px_of(FIELD))
+            .border_color(look.afloat.theme.border);
+        match stands.at_top {
+            true => [field.border_b_1().into_any_element(), strip, words],
+            false => [strip, words, field.border_t_1().into_any_element()],
+        }
     }
 
     /// The talk's conversation. It is there once its frame is as tall as the field every conversation
@@ -383,7 +459,7 @@ impl Quickchats {
         let stands = look.stands;
         let was_opened = (self.circle.opened > 0) & !look.ladder.touch;
         let given = Given {
-            floats: Some(stands.room_left()),
+            floats_on: Some(stands.ground()),
             writes_to: agent.map(|agent| self.answers(agent).unwrap_or_default()),
             write: was_opened.then(|| ToWrite {
                 press: self.circle.opened,
@@ -392,7 +468,7 @@ impl Quickchats {
             ..Given::default()
         };
         let told = cx.listener(move |view: &mut Quickchats, asked: &FrameAsked, _, cx| {
-            let field = Some(&asked.body).filter(|_| asked.kind == FIELD);
+            let field = Some(&asked.body).filter(|_| asked.kind == FIELD_STANDS);
             if let Some(field) = field.and_then(|body| decode::<FieldStands>(body)) {
                 view.field_stands(id, field.height, cx);
             }
@@ -400,58 +476,56 @@ impl Quickchats {
         let stopped = cx.listener(move |view: &mut Quickchats, _: &FrameStopped, _, cx| {
             view.frame_is_there(id, cx)
         });
-        let (rem, touch) = (cx.rem_size(), look.ladder.touch);
-        let its_field = px_of(TALKS_FIELD).to_pixels(rem);
         let there = cx.listener(
-            move |view: &mut Quickchats, frame: &Bounds<Pixels>, _, cx| {
-                if frame.size.height >= its_field {
-                    view.frame_is_there(id, cx);
+            move |view: &mut Quickchats, frame: &Bounds<Pixels>, window, cx| {
+                let height = in_design(frame.size.height, window.rem_size());
+                if height.round() >= FIELD {
+                    view.frame_stands(id, height, cx);
                 }
             },
         );
-        let folds = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, _, cx| {
-            if event.keystroke.key == "escape" {
-                view.fold(cx);
-            }
-        });
         let talk = view::embed(format!("quickchat-circle-talk-{id}"), link)
             .body()
             .given(encode(&given))
             .on_ask(told)
             .on_stopped(stopped)
             .w_full()
+            .max_h(px_of(stands.frame_at_most()))
             .fits();
-        let talk = view::fitted(talk, move |size, style| {
-            style.max_h(px_of(stands.tallest(&Screen::of(size, rem, touch))))
-        });
         let room = view::sensor("quickchat-circle-room", div().size_full());
         let frame = div()
             .id(TALK)
-            .occlude()
-            .role(Role::Group)
-            .aria_label(say!(quickchat))
-            .consumes_keys(["escape"])
-            .on_key_down(folds)
+            .relative()
             .child(room.absolute().inset_0().on_bounds(there))
             .child(talk);
-        Some(stands.frame(frame))
+        Some(frame)
     }
 
-    fn tools(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+    /// What can be done with the talk, over its words: another question at one end, and at the other what
+    /// a window has there, whose marks end where the words do.
+    fn strip(&self, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let Look { ladder, afloat, .. } = look;
         let theme = &afloat.theme;
         let new = cx
             .listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.bring_forward(None, cx));
+        let fold = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.fold(cx));
         let whole = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open_whole(cx));
         let close = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.let_go(cx));
         let glyph = |name: &'static str| design::icon(name, ladder.icon);
-        let side = px_of(look.stands.tool());
         let stopped = self.unposted().filter(Unposted::is_stopped);
         let (mark, leads_to) = match stopped {
             Some(asked) => (glyph("circle-alert").text_color(theme.danger), asked.says),
-            None => (glyph("plus"), say!(ask_something_else).to_owned()),
+            None => (glyph("square-pen"), say!(ask_something_else).to_owned()),
         };
         let new = design::icon_button("quickchat-circle-new", mark, leads_to, ladder, theme, new);
+        let fold = design::icon_button(
+            "quickchat-circle-fold",
+            glyph("minus"),
+            say!(fold_quickchat),
+            ladder,
+            theme,
+            fold,
+        );
         let whole = design::icon_button(
             "quickchat-circle-whole",
             glyph("maximize-2"),
@@ -462,27 +536,84 @@ impl Quickchats {
         );
         let close = design::icon_button(
             "quickchat-circle-close",
-            glyph("x").text_color(theme.foreground),
+            glyph("x"),
             say!(close_it),
             ladder,
             theme,
             close,
         );
-        let tools = div()
+        let side = ladder.control;
+        let round_a_mark = Rems((side.0 - ladder.icon.0) / 2.);
+        div()
             .id("quickchat-circle-tools")
-            .occlude()
             .role(Role::Group)
             .aria_label(say!(what_to_do_with_this_quickchat))
-            .motion(design::fades_in())
+            .flex_none()
+            .h(px_of(look.stands.strip()))
+            .px(Rems(space::BLOCK.0 - round_a_mark.0))
             .flex()
+            .items_center()
             .child(new.told_on_hover().size(side))
-            .child(parting(look))
+            .child(div().flex_1())
+            .child(fold.told_on_hover().size(side))
             .child(whole.told_on_hover().size(side))
-            .child(parting(look))
-            .child(close.told_on_hover().size(side));
-        let field = self.circle.field.map_or(TALKS_FIELD, f32::from);
-        let tools = look.stands.tools(afloat.slab(tools), field);
-        tools.into_any_element()
+            .child(close.told_on_hover().size(side))
+    }
+}
+
+fn line_beside(
+    id: &'static str,
+    line: String,
+    tone: Hsla,
+    look: &Look,
+    cx: &mut Context<Quickchats>,
+) -> AnyElement {
+    let open = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.unfold(cx));
+    let shape = div()
+        .id(id)
+        .occlude()
+        .role(Role::Button)
+        .aria_label(line.clone())
+        .focusable()
+        .on_click(open)
+        .flex()
+        .items_center()
+        .child(div().min_w_0().truncate().text_color(tone).child(line));
+    let shape = look.stands.beside_the_picture(shape, space::BLOCK);
+    let shape = look.stands.line(look.afloat.slab(shape));
+    design::focus_shown(shape, look.theme, |style| style).into_any_element()
+}
+
+/// With the line that parts it from the row the picture stands in.
+fn parted_from_the_row(says: Stateful<Div>, look: &Look) -> Stateful<Div> {
+    let says = says.border_color(look.afloat.theme.border);
+    match look.stands.at_top {
+        true => says.border_t_1(),
+        false => says.border_b_1(),
+    }
+}
+
+/// Says of the picture that a press lists others, at the side the words are on: at the other it would
+/// break the outline that goes round the picture.
+fn lists_mark(look: &Look) -> Div {
+    let theme = &look.afloat.theme;
+    let stands_in = px_of(LISTS_MARK_STANDS_IN);
+    let mark = div()
+        .absolute()
+        .bottom(stands_in)
+        .size(px_of(LISTS_MARK))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(theme.border_strong)
+        .bg(theme.background)
+        .text_color(theme.foreground)
+        .child(design::icon("chevrons-up-down", px_of(10.)));
+    match look.stands.at_left {
+        true => mark.right(stands_in),
+        false => mark.left(stands_in),
     }
 }
 
@@ -490,25 +621,6 @@ fn first_line(answer: &[Block], names: &Names) -> String {
     let said = document::read(answer, names, document::Mentions::NameOnly);
     let mut lines = (said.chunks(1)).map(document::on_one_line);
     lines.find(|line| !line.is_empty()).unwrap_or_default()
-}
-
-fn parting(look: &Look) -> Div {
-    let line = div().flex_none().bg(look.afloat.theme.border);
-    match look.stands.is_narrow {
-        true => line.w(px(1.)),
-        false => line.h(px(1.)),
-    }
-}
-
-fn glow(theme: &Theme) -> view::BoxShadow {
-    let (blur, spread) = GLOW;
-    view::BoxShadow {
-        color: theme.highlight.opacity(GLOWS),
-        offset: Default::default(),
-        blur_radius: px(blur),
-        spread_radius: px(spread),
-        inset: false,
-    }
 }
 
 fn drop_target(is_near: bool, look: &Look) -> AnyElement {

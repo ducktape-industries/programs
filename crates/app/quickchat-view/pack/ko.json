@@ -55,6 +55,10 @@
     "{name}, Choose an agent",
     "{name}, 에이전트 고르기"
   ],
+  "new_question_to": [
+    "New question to…",
+    "새로 물어볼 에이전트…"
+  ],
   "new_quickchat": [
     "New quickchat",
     "새 퀵챗"

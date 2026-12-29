@@ -14,7 +14,7 @@ use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::room::selection_bar;
-use crate::ui::{floating, full, message, quiet};
+use crate::ui::{full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
@@ -182,7 +182,7 @@ fn nothing_yet(
         });
         let why = design::sentence(refusal);
         let refused = design::refused("chat-messages", why, ladder, theme, retry);
-        return Some(floating::on_its_ground(chat, pane, refused, theme));
+        return Some(refused.into_any_element());
     }
     match pane {
         Pane::Thread(_) => Some(no_replies(chat, pane, theme).into_any_element()),

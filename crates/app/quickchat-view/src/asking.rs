@@ -1,17 +1,19 @@
-//! The question a new quickchat opens with: the field it is written in, the agent it goes to and what
-//! is in its way. The circle draws it, and so does the page where a host keeps no place for a circle.
+//! The question a new quickchat opens with: the words, the agent they go to and what is in their way. The
+//! circle draws it beside that agent's picture, whose press lists the others, and so does the page where a
+//! host keeps no place for a circle, with a chip that names the agent in the picture's place.
 use quickchat_ask::Asking;
 use view::design::{Face, Ladder, PickerList, space};
 use view::prelude::*;
 use view::wire::KeyClaim;
 use view::wire::keyboard::{Key, Named};
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use crate::offered::Listed;
 use crate::{Quickchats, words};
 
 pub(crate) const DRAFT: &str = "quickchat-draft";
 pub(crate) const AGENT: &str = "quickchat-agent";
+const ASKING: &str = "quickchat-asking";
 
 const LINE: f64 = 20.;
 const LINES_AT_MOST: f64 = 8.;
@@ -19,8 +21,10 @@ const WORDS_AT_LEAST: f64 = 104.;
 const CHIP_UNDER_A_FINGER: f64 = 36.;
 const CHIPS_FACE: f64 = 18.;
 const CHIPS_CHEVRON: f64 = 12.;
+const FACE_LISTED: f32 = 20.;
+const FACE_LISTED_UNDER_A_FINGER: f32 = 28.;
 
-/// The agents to pick from, open over the field from when that says where it stands.
+/// The agents to pick from, open from when what they open by says where it stands.
 #[derive(Default)]
 pub(crate) struct Picking {
     over: Option<Bounds<Pixels>>,
@@ -29,7 +33,7 @@ pub(crate) struct Picking {
 }
 
 impl Quickchats {
-    fn toggle_the_agents(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_the_agents(&mut self, cx: &mut Context<Self>) {
         self.offered.finder.reset("");
         self.picking = match self.picking {
             Some(_) => None,
@@ -49,10 +53,14 @@ impl Quickchats {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let unplaced = self.picking.as_mut().filter(|open| open.over.is_none());
-        if let Some(open) = unplaced {
-            open.over = Some(over);
+        let Some(open) = self.picking.as_mut() else {
+            return;
+        };
+        let stood = open.over.replace(over);
+        if stood.is_none() {
             window.focus(design::picker_search(AGENT));
+        }
+        if stood != Some(over) {
             cx.notify();
         }
     }
@@ -67,6 +75,9 @@ impl Quickchats {
     fn choose(&mut self, agent: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.picking = None;
         self.pick(agent, cx);
+        if self.circle.front.is_some() {
+            self.bring_forward(None, cx);
+        }
         if !window.touch() {
             window.focus(DRAFT);
         }
@@ -84,7 +95,14 @@ impl Quickchats {
         }
     }
 
-    fn agents(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<PickerList> {
+    /// The agents the reader may ask, `picked` checked among them, while they are listed.
+    pub(crate) fn agents(
+        &self,
+        picked: Option<u64>,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<PickerList> {
         let open = self.picking.as_ref()?;
         let over = open.over?;
         let walked = cx.processor(|view: &mut Quickchats, index: usize, _, cx| {
@@ -117,7 +135,11 @@ impl Quickchats {
             Listed::Refused(refused) => return Some(list.refused(Some(refused), again)),
             Listed::Agents(agents) => agents,
         };
-        let chosen = self.chosen();
+        let side = match ladder.touch {
+            true => FACE_LISTED_UNDER_A_FINGER,
+            false => FACE_LISTED,
+        };
+        let theme = *theme;
         let list = agents.into_iter().fold(list, |list, agent| {
             let number = agent.agent;
             let pick = cx.listener(move |view: &mut Quickchats, _: &(), window, cx| {
@@ -126,7 +148,12 @@ impl Quickchats {
             let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
             let choice =
                 design::picker_choice(format!("{AGENT}-{number}"), agent.name.clone(), pressed);
-            list.choice(choice.picked(chosen == Some(number)))
+            let wearer = self.accounts.faces().of(number);
+            let face = move || {
+                let face = design::face(wearer.clone(), Face::of(side), &theme);
+                face.flex_none().into_any_element()
+            };
+            list.choice(choice.face(face).picked(picked == Some(number)))
         });
         Some(list)
     }
@@ -175,18 +202,18 @@ impl Quickchats {
             .on_key_down(keyed)
             .child(chevron.flex_none().text_color(theme.muted));
         let chip = design::focus_shown(chip, theme, |style| style);
-        let agents = self.agents(ladder, theme, cx);
+        let agents = self.agents(Some(agent), ladder, theme, cx);
         let chip = design::picker_with(chip, agents).min_w_0();
         Some(chip.into_any_element())
     }
 
-    /// What is told where the field stands, for the agents to open over it.
-    fn anchor(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let open = self.picking.as_ref()?;
+    /// What is told where the agents open, as long as they are open: under a finger the keyboard that
+    /// comes for their search moves it.
+    pub(crate) fn anchor(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let placed = cx.listener(|view: &mut Quickchats, over: &Bounds<Pixels>, window, cx| {
             view.place_the_agents(*over, window, cx)
         });
-        open.over.is_none().then(|| {
+        self.picking.is_some().then(|| {
             sensor("quickchat-agent-anchor", div().size_full())
                 .absolute()
                 .inset_0()
@@ -195,14 +222,15 @@ impl Quickchats {
         })
     }
 
-    /// Whom it goes to, the words, and Send, on no ground of their own. The words keep a width of their
-    /// own, which a long name gives way to, and scroll once they are as tall as the field grows.
-    pub(crate) fn asking_field(
+    /// The words, which keep a width of their own and scroll once they are as tall as the field grows, and
+    /// Send, on no ground of their own.
+    fn words_and_send(
         &self,
+        hint: Option<&'static str>,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> (Div, AnyElement) {
         let sending = self.asking().sending();
         let in_doubt = matches!(self.asking(), Asking::InDoubt { .. });
         let chosen = self.chosen();
@@ -210,9 +238,10 @@ impl Quickchats {
             Some(agent) => words::ask(&self.agent_named(agent)),
             None => say!(ask).to_owned(),
         };
+        let hint = hint.map_or_else(|| label.clone(), str::to_owned);
         let text = Textarea::new(DRAFT, &self.draft, label)
             .caret_only()
-            .placeholder(say!(ask_anything))
+            .placeholder(hint)
             .disabled(sending);
         let entered = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, _, cx| {
             if (event.keystroke.key == "enter") & !event.is_held {
@@ -247,10 +276,47 @@ impl Quickchats {
         let words = div()
             .flex_1()
             .min_w(design::rem(WORDS_AT_LEAST))
-            .pl(space::XS)
             .child(text);
+        (words, send.into_any_element())
+    }
+
+    /// The words beside the picture of whom they go to, what folds the circle, and Send, in a row this
+    /// tall.
+    pub(crate) fn asked_beside_a_picture(
+        &self,
+        row: Rems,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (words, send) = self.words_and_send(None, ladder, theme, cx);
+        let fold = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.fold(cx));
+        let mark = design::icon("x", ladder.icon);
+        let label = say!(fold_quickchat);
+        let fold = design::icon_button("quickchat-asking-fold", mark, label, ladder, theme, fold);
+        let fold = fold.told_on_hover().size(ladder.control).flex_none();
         div()
-            .id("quickchat-asking")
+            .id(ASKING)
+            .min_h(row)
+            .py(Rems((row.0 - ladder.control.0) / 2.))
+            .flex()
+            .items_end()
+            .gap(space::HAIR)
+            .child(words)
+            .child(fold)
+            .child(send)
+    }
+
+    /// The words beside a chip that names whom they go to, and which a long name gives way to.
+    fn asked_beside_a_chip(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (words, send) = self.words_and_send(Some(say!(ask_anything)), ladder, theme, cx);
+        div()
+            .id(ASKING)
             .relative()
             .w_full()
             .flex()
@@ -260,10 +326,10 @@ impl Quickchats {
                 true => design::rem(5.),
                 false => space::XS,
             })
-            .children(self.chip(ladder, theme, cx))
-            .child(words)
-            .child(send)
             .children(self.anchor(cx))
+            .children(self.chip(ladder, theme, cx))
+            .child(words.pl(space::XS))
+            .child(send)
     }
 
     /// The field on a page, where a host keeps no place for a circle.
@@ -279,7 +345,7 @@ impl Quickchats {
             .text_color(theme.muted);
         let says = self.says_what_is_in_the_way(says, ladder, theme, cx);
         let field = self.has_whom_to_ask().then(|| {
-            let field = self.asking_field(ladder, theme, cx);
+            let field = self.asked_beside_a_chip(ladder, theme, cx);
             field
                 .border_1()
                 .border_color(theme.faint)

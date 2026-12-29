@@ -1,11 +1,11 @@
 //! The composer's field where words take the whole width: one line on a soft ground, what attaches
 //! at its left and the microphone or Send at its right, growing with what is written. A thread's
 //! offers its share to the channel once it holds the keyboard or something to send.
-use view::design::{Afloat, Ladder, space};
+use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::composer::{Around, Draft, field_box, text_and_files};
+use crate::composer::{Around, Draft, bare_box, field_box, text_and_files};
 use crate::threads_open::Share;
 
 const LINES: f32 = 5.;
@@ -21,7 +21,8 @@ pub(super) struct Parts {
     pub(super) send: AnyElement,
     pub(super) share: Share,
     pub(super) stacked: bool,
-    pub(super) afloat: Option<Afloat>,
+    /// The ground under it is another's, and so is the room round it.
+    pub(super) is_bare: bool,
     pub(super) corners: [Stateful<Div>; 2],
 }
 
@@ -34,17 +35,15 @@ pub(super) fn soft(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let (ground, rests) = match &parts.afloat {
-        Some(afloat) => (afloat.theme.background, afloat.theme.border_strong),
-        None => (theme.surface_raised, theme.surface_raised),
-    };
+    let ground = theme.surface_raised;
     let border = match draft.note.is_empty() {
-        true => rests,
+        true => ground,
         false => theme.danger,
     };
-    let card = field_box(draft, key, label, border, theme)
-        .bg(ground)
-        .when_some(parts.afloat, |card, afloat| card.shadow(afloat.lift()));
+    let card = match parts.is_bare {
+        true => bare_box(draft, key, label),
+        false => field_box(draft, key, label, border, theme).bg(ground),
+    };
     let line = ladder.body.line.unwrap_or(ladder.body.size);
     let around = Rems((ladder.hit.0 - line.0) / 2.);
     let field = parts
@@ -94,7 +93,10 @@ pub(super) fn soft(
                 .child(text.flex_1().min_w_0())
                 .child(parts.send),
         );
-        return placed(card, edge, space::BLOCK);
+        return match parts.is_bare {
+            true => div().child(card),
+            false => placed(card, edge, space::BLOCK),
+        };
     };
     let holds = [
         draft.holds_something(),
