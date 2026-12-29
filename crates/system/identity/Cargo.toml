@@ -16,6 +16,8 @@ ducklink = { workspace = true }
 ed25519-dalek = { workspace = true }
 borsh = { workspace = true }
 halo-contract = { path = "../halo/contract" }
+# what the network's own link says of its validators (`src/line.rs`)
+light = { workspace = true }
 valset-contract = { path = "../valset/contract" }
 mls-groups = { path = "../../lib/mls-groups" }
 # `Group`, `InGroup` and `Members`: who the network's operators are
@@ -24,11 +26,12 @@ abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
-program = { path = "../../sdk/program" }
+program = { path = "../../sdk/program", features = ["light"] }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 access = { path = "../access" }
+light = { workspace = true, features = ["local"] }
 # `mock::Renamer`: the programs role a founded store asks
 programs-contract = { path = "../programs/contract" }
 design = { path = "../../sdk/design" }

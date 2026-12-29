@@ -2,7 +2,9 @@
 //! stand there as they are, and its worked example comes out here.
 use conversations_contract::{Block, SealedPost};
 use devices_sealed::{ARCHIVE_LABEL, NONCE, chain_label, share_label};
+use mls_keys::computers::Beside;
 use mls_member::form;
+use mls_view::recovery::Opened;
 
 use super::*;
 
@@ -28,6 +30,20 @@ fn the_guide_names_every_label_a_seal_is_bound_by() {
     for label in labels {
         says(&format!("| `{}` |", label.replace('7', "<epoch>")));
     }
+    let beside = Beside {
+        chain: b"<chain>",
+        account: 7,
+        program: "<program>",
+        archive: &Opened {
+            generation: 7,
+            epoch: 7,
+            key: [0; KEY],
+        },
+    };
+    let named = "computers <chain> devices/<program>/7/7 7";
+    let name = mls_member::share_name(named.as_bytes()).unwrap();
+    assert_eq!(beside.name().unwrap(), name);
+    says("`computers <chain> <devices> <epoch>`");
     says(&format!("`MLS-Exporter(\"{ARCHIVE_LABEL}\", \"\", {KEY})`"));
     says(&format!("`{}`", SealedPost::FORM));
     says(&format!("`{}`", across::there("")));

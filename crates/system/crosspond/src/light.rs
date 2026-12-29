@@ -2,7 +2,7 @@
 //! program asks its host for, held to what a link trusts; a row's bytes proven under the crosspond
 //! root a header gave; and a network's genesis id.
 use ::light::{Refused, Trust};
-use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
+use ::program::{Error, QueryCtx, code, invalid, stale};
 
 use crate::state::{Accepted, LinkRow, Trusted};
 use crate::{
@@ -15,21 +15,7 @@ pub(crate) fn genesis(
     time: u64,
     beginning: Option<&Beginning>,
 ) -> NetworkId {
-    ::light::genesis(&Host(ctx), name.as_bytes(), time, beginning)
-}
-
-struct Host<'a>(&'a QueryCtx);
-
-impl ::light::Checks for Host<'_> {
-    fn sha256(&self, bytes: &[u8]) -> [u8; 32] {
-        self.0.sha256(bytes.to_vec())
-    }
-
-    fn ed25519(&self, key: &[u8], namespace: &[u8], message: &[u8], signature: &[u8]) -> bool {
-        self.0
-            .verify(Scheme::Ed25519, key, namespace, message, signature)
-            .unwrap_or_default()
-    }
+    ::light::genesis(ctx, name.as_bytes(), time, beginning)
 }
 
 fn refused(refused: Refused) -> Error {
@@ -59,7 +45,7 @@ pub(crate) fn check(ctx: &QueryCtx, link: &LinkRow, header: &Header) -> Result<C
         epoch: link.trusted.epoch,
         validators: link.trusted.validators.clone(),
     };
-    let (trust, accepted) = held.accept_by(&Host(ctx), header).map_err(refused)?;
+    let (trust, accepted) = held.accept_by(ctx, header).map_err(refused)?;
     Ok(Checked {
         trusted: Trusted {
             epoch: trust.epoch,
@@ -85,10 +71,7 @@ pub(crate) fn led(
         epoch: 0,
         validators: seated(&beginning.validators)?,
     };
-    began
-        .accept_by(&Host(ctx), header)
-        .map(drop)
-        .map_err(refused)
+    began.accept_by(ctx, header).map(drop).map_err(refused)
 }
 
 pub(crate) fn held(

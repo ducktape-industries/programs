@@ -7,8 +7,8 @@ publish = false
 
 # A device's MLS member behind one interface, whoever holds it: kept by the one who asks it, or by
 # a host asked over the wire (an app holding one member per program for every view that may use it).
-# What an account's recovery words open stands here too (`recovery`), read by the views that keep a
-# group and by the app that takes the words.
+# What an account's recovery words open stands here too (`recovery`), and what tells the network they are
+# for from another (`computers`), read by the views that keep a group and by the app that takes the words.
 # `view` makes a view's host the store a member is kept in.
 [features]
 view = ["dep:view"]

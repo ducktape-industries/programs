@@ -1,5 +1,6 @@
 //! A device's MLS member behind one interface, `Keys`, whoever holds it: kept by its holder (`Kept`)
 //! or asked of a host over the wire (`Asked`), each operation one `Call` that `answer` serves.
+pub mod computers;
 #[cfg(feature = "view")]
 mod in_view;
 mod kept;
@@ -21,6 +22,11 @@ pub fn network(chain_id: &str) -> String {
     chain_id
         .parse::<ducklink::ChainId>()
         .map_or_else(|_| chain_id.to_owned(), |chain| chain.label)
+}
+
+/// What one secret the account's devices share is sealed for, under the archive key of `epoch`.
+pub fn share_label(devices: &str, epoch: u64, name: &[u8; 32]) -> String {
+    format!("shared secret {devices} {epoch} {}", abi::hex(name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

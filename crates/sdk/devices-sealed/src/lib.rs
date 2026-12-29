@@ -21,6 +21,7 @@ mod tests;
 pub use entering::{KeptBy, alone, devices, enroll, kept_by, turns};
 #[cfg(feature = "view")]
 pub use in_view::{Entering, Press};
+pub use mls_keys::share_label;
 pub use recovery::keep as keep_recovery;
 
 pub const ARCHIVE_LABEL: &str = "conversations archive";
@@ -655,10 +656,6 @@ pub async fn opened_form<P: Groups>(
 
 pub fn account_key_label(devices: &str, epoch: u64) -> String {
     format!("account key {devices} {epoch}")
-}
-
-pub fn share_label(devices: &str, epoch: u64, name: &[u8; KEY]) -> String {
-    format!("shared secret {devices} {epoch} {}", hex(name))
 }
 
 pub fn hex(bytes: &[u8]) -> String {

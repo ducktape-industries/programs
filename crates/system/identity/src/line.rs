@@ -1,12 +1,18 @@
 //! The line that adds a computer: the command each begins with, which names the validators at a web
-//! address, and, for whoever sends one op, the text after it with the invite's secret, which everyone
-//! can read here: core's `node_seal::reach`, unsigned, since a program has no node's key.
+//! address, and, for whoever sends one op, what follows it with the invite's secret, which everyone
+//! can read here: the network's own link (`ducklink::NetworkLink`), or, until a validator says that the
+//! link finds the network, the text of core's `node_seal::reach`, unsigned, since a program has no
+//! node's key.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
+use abi::carrier::valset::FOUND_BY_LINK;
 use abi::open::Open;
+use abi::protocol::Founding;
 use abi::role;
-use abi::role::halo::Coordinators;
+use abi::role::halo::{Coordinator, Coordinators};
 use borsh::BorshSerialize;
+use ducklink::{Brings, ChainId, Lets, NetworkLink};
 use ed25519_dalek::SigningKey;
+use light::Trust;
 use store::Item;
 
 use crate::{ComputerInvite, JOIN};
@@ -65,11 +71,15 @@ pub(crate) fn by_a_secret_of_its_makers(
 }
 
 pub(crate) fn made(ctx: &ExecCtx, maker: AccountNumber) -> Result<ComputerInvite, Error> {
-    let secret = secret(ctx, maker)?;
     let chain = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     let seated = seated(ctx)?;
+    let listed = coordinators(ctx)?;
+    let secret = secret(ctx, maker)?;
     let join = command(&seated);
-    let text = text(chain, seated, coordinators(ctx)?, secret)?;
+    let text = match link(ctx, &chain, &listed.list, secret)? {
+        Some(link) => link.to_string(),
+        None => text(chain, seated, listed, secret)?,
+    };
     let key = SigningKey::from_bytes(&secret).verifying_key();
     Ok(ComputerInvite {
         key: key.to_bytes().to_vec(),
@@ -139,8 +149,83 @@ fn coordinators(ctx: &QueryCtx) -> Result<Coordinators, Error> {
     let env = ctx.env();
     let halo = env.role(role::HALO)?;
     match ctx.query(halo, &halo_contract::Query::Coordinators)? {
+        halo_contract::Reply::Coordinators(listed) if listed.list.is_empty() => Err(wrong_state(
+            "this network names no coordinator, so no line leads a computer to it from elsewhere: the validators' vote names one (halo's ChangeCoordinators)",
+        )),
         halo_contract::Reply::Coordinators(listed) => Ok(listed),
         other => Err(unexpected_reply(halo, "Coordinators", &other)),
+    }
+}
+
+/// The network's own link, or none where it would lead nowhere: no validator says that an introducer
+/// takes the network's card.
+fn link(
+    ctx: &QueryCtx,
+    chain: &str,
+    introducers: &[Coordinator],
+    secret: Key,
+) -> Result<Option<NetworkLink>, Error> {
+    let validators = whose_signatures_its_blocks_carry(ctx)?;
+    if !is_found_by_link(ctx, &validators)? {
+        return Ok(None);
+    }
+    let Some(founding) = founding(ctx)? else {
+        return Ok(None);
+    };
+    let Some(network) = ChainId::of(chain, &founding.genesis) else {
+        return Ok(None);
+    };
+    let trust = Trust {
+        network: chain.to_owned(),
+        epoch_length: founding.epoch_length,
+        epoch: 0,
+        validators,
+    };
+    let brings = Brings {
+        lets: Lets::Invited(secret),
+        genesis: founding.genesis,
+        set: trust.set_by(ctx),
+        introducers: introducers.to_vec(),
+    };
+    Ok(Some(NetworkLink {
+        network,
+        brings: Some(brings),
+    }))
+}
+
+fn whose_signatures_its_blocks_carry(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+    let env = ctx.env();
+    let validators = env.role(role::VALIDATORS)?;
+    match ctx.query(validators, &valset_contract::Query::EpochValidators)? {
+        valset_contract::Reply::EpochValidators(signing) => Ok(signing),
+        other => Err(unexpected_reply(validators, "EpochValidators", &other)),
+    }
+}
+
+fn is_found_by_link(ctx: &QueryCtx, signing: &[Vec<u8>]) -> Result<bool, Error> {
+    let env = ctx.env();
+    let validators = env.role(role::VALIDATORS)?;
+    for key in signing {
+        let asked = valset_contract::Query::Speaks { key: key.clone() };
+        let speaks = match ctx.query(validators, &asked)? {
+            valset_contract::Reply::Speaks(speaks) => speaks,
+            other => return Err(unexpected_reply(validators, "Speaks", &other)),
+        };
+        if speaks.iter().any(|name| name == FOUND_BY_LINK) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn founding(ctx: &QueryCtx) -> Result<Option<Founding>, Error> {
+    let env = ctx.env();
+    let validators = env.role(role::VALIDATORS)?;
+    match ctx.query(validators, &valset_contract::Query::ProtocolStart)? {
+        valset_contract::Reply::ProtocolStart(start) => {
+            Ok(start.map(|start| start.founding().clone()))
+        }
+        other => Err(unexpected_reply(validators, "ProtocolStart", &other)),
     }
 }
 
@@ -162,11 +247,6 @@ fn text(
             }))
         })
         .collect();
-    if coordinators.is_empty() {
-        return Err(wrong_state(
-            "this network names no coordinator, so no line leads a computer to it from elsewhere: the validators' vote names one (halo's ChangeCoordinators)",
-        ));
-    }
     let told = Told {
         node,
         chain,

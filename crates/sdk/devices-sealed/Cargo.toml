@@ -19,4 +19,6 @@ identity-contract = { path = "../../system/identity/contract" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
+# `ask::Validators`: which computers run the network, left beside what recovery words open
+valset-contract = { path = "../../system/valset/contract" }
 view = { path = "../view", optional = true }

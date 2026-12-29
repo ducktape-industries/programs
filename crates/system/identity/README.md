@@ -113,6 +113,9 @@ screen; `Invites` lists those of an account that were neither used nor withdrawn
 by whoever made it. An invite lets nobody in while its maker is suspended or revoked. Whoever comes in makes an account
 of their own, in no team and in few rooms: seat them in the rooms (chat) and teams (ownership) they need.
 
+Nobody who has an account here needs one, and on a network anyone may join nobody does: the network's link,
+`duck://example-0a1b2c3d`, is enough (valset's guide, `## Opening the network to the public`).
+
 Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
 ## Add a computer
@@ -135,8 +138,8 @@ says how one is named. An unused line is withdrawn as any invite is.
 
 ## Add a device, or take a lost one off
 
-To use an account on one more device, its person opens the app there, chooses to add it to an account they have, and
-gets a code of 8 letters. On a device already in, they type the code under Add a device… (in the menu of their own name;
+To use an account on one more device, its person opens the app there, puts in the network's link,
+`duck://example-0a1b2c3d`, chooses to add the device to an account they have, and gets a code of 8 letters. On a device already in, they type the code under Add a device… (in the menu of their own name;
 on a phone in Settings) and press yes when both show the same fingerprint. No agent can do either half.
 
 A lost device is one key: `Get { number }` lists the keys by the name each device was added under, and `RemoveKey` takes
@@ -197,20 +200,30 @@ On a network that answers its own accounts and computers alone (valset's `QueryP
 refused: a key that could make itself an account would read everything. What a device needs before it has an account
 (`OfKey`, `Generation`, `ReadsAs`, `Invite`, `Asking`, `AskingAnswers`) is answered to anyone.
 
-`Invite { key }` keeps the public key of a secret a device made. The secret travels with the node's access text to the
-device invited, which proves it over the node's key and its own (`node_seal::reach`). The node reads the invite through
-the carrier (`Read::Invite`) and takes the device while it stands. `CreateInvited` and `AddKeyInvited` remove it in the
+`Invite { key }` keeps the public key of a secret a device made. The secret travels to the device invited in the
+network's own link, which also says by what that device knows this network from another of its name. Where the link
+leads nobody here yet, it travels in the node's access text instead: the device invited proves it over the node's key
+and its own (`node_seal::reach`), and the node reads the invite through the carrier (`Read::Invite`) and takes the
+device while it stands. `CreateInvited` and `AddKeyInvited` remove it in the
 same op, with the secret's signature over the key that joins (`INVITE_NAMESPACE`, `InviteUse`), so it serves once.
 
 An invite is its maker's word, so it stands while its maker acts (`invites::maker`). While they are paused, suspended or
 revoked, `Invite`, `NodeInvite` and `Read::Invite` answer none and every use is refused; resumed, their invites stand
 again. Otherwise somebody the network put out would come back by an invite they made before, which they alone withdraw.
 
-`InviteNode` with no key draws the secret here (`src/line.rs`) and answers the whole line, in which `node_seal::reach`
-reads the secret, the network's name, its coordinators as halo keeps them and every seated validator, any of which lets
-the computer in. No node signed that text, so the computer believes it as it believes whoever handed it over.
+`InviteNode` with no key draws the secret here (`src/line.rs`) and answers the whole line. What the computer reads in it
+is the network's own link (`ducklink::NetworkLink`): the secret, the digest of the network's first block and that of the
+computers whose signatures its blocks carry now (`light::Trust::set_by` over valset's `EpochValidators`, which is what
+every proof of a later set starts from), and its coordinators as halo keeps them, each of which introduces the computer
+to the network. The computer believes that text as it believes whoever handed it over,
+and nobody else's word: a network of the same name that others run does not pass for this one.
 
-The answer's `join` is the command every such line begins with. The text after it names a validator by its key alone, by
+The link leads somewhere for as long as an introducer takes the network's card, which the node of a validator then
+declares (`found-by-link`, valset's `Speaks`). Where none does, on a network whose computers run an older core or that no
+coordinator knows by its link, the line holds the text `node_seal::reach` reads in its place: the secret, the network's
+name, its coordinators and every seated validator, any of which lets the computer in.
+
+The answer's `join` is the command every such line begins with. That older text names a validator by its key alone, by
 which only a coordinator leads there, and a coordinator need know no web address. So the command names, as
 `--through=<key>@<address>`, each seated validator whose address, as valset has it when the line is made, is a web address
 (`ws://` or `wss://`), and `halo join` calls those first. The key stands beside the address because it alone proves the
@@ -556,7 +569,8 @@ as one `$bulk`, whose sender is fixed before its first step: the words' key acts
 5. Show the words, once, and only then forget them.
 6. The account's devices leave the words what opens its messages, each as it next keeps its device group: they seal to
    whatever `RecoveryKeysToSeal` names. A client that is such a device does it now. While `RecoverySeals { key }` holds
-   nothing, the words bring a device back and open no message.
+   nothing, the words bring a device back and open no message. Beside the seals they leave which computers run
+   the network (`ShareSecret`), which is how the words tell it from a copy of it.
 
 Either op sent again changes nothing. So a client whose answer was lost, or that was cut off, takes the words it kept and
 sends both again, and never draws others. What it finds says how far it came:

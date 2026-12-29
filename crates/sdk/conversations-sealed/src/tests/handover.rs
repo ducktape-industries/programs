@@ -10,6 +10,7 @@ use conversations::{Address, Block, KeptFile, SealedPost};
 use futures::executor::block_on;
 use futures::future::{join_all, poll_fn};
 use futures::lock::{Mutex, OwnedMutexGuard};
+use mls_keys::computers::Beside;
 use mls_keys::{Kept, KeptAt, Names};
 use mls_view::{Slot, recovery};
 use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
@@ -33,6 +34,7 @@ const PAPER: &[u8] = &[0xa9; 32];
 const SPOILED: &[u8] = &[0xa8; 32];
 const UNKNOWN: &[u8] = &[0xa7; 32];
 const DESK: &[u8] = &[0xb1; 32];
+const COMPUTER: &[u8] = &[0xc1; 32];
 const ADA: u64 = 1;
 const BO: u64 = 2;
 const DM: &str = "dm-1-2";
@@ -602,6 +604,19 @@ fn network() -> Rc<MockChain> {
     network_where(false)
 }
 
+fn run_by_one_computer() -> valset::Genesis {
+    let computer = valset::Member {
+        key: COMPUTER.to_vec(),
+        address: None,
+        halo: "home.example.org:9100".into(),
+    };
+    valset::Genesis {
+        validators: vec![computer],
+        member_cap: 8,
+        queries: valset_contract::QueryPolicy::Signed,
+    }
+}
+
 fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
     let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
     let mut chain = MockChain::founded(roles);
@@ -611,6 +626,8 @@ fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
     chain.seat::<access::Access>("access");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat::<valset::Valset>(valset::PROGRAM);
+    chain.init(valset::PROGRAM, &run_by_one_computer()).unwrap();
     for program in [identity::PROGRAM, conversations::PROGRAM] {
         let host = chain.host(program);
         host.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
@@ -711,6 +728,26 @@ fn opened_by_the_words(chain: &MockChain) -> Vec<recovery::Opened> {
     };
     let mut opened = recovery::Words::of(&WORDS).open("net", ADA, &seals.items);
     opened.remove(chat::PROGRAM).unwrap_or_default()
+}
+
+/// The computers a device left beside the seals that hold `archive`, as the words' holder reads them.
+fn left_beside(chain: &MockChain, archive: &recovery::Opened) -> Option<Vec<Vec<u8>>> {
+    let beside = Beside {
+        chain: b"net",
+        account: ADA,
+        program: chat::PROGRAM,
+        archive,
+    };
+    let asked = identity::Query::SharedSecret {
+        program: chat::PROGRAM.into(),
+        account: ADA,
+        name: beside.name().unwrap(),
+    };
+    let answered = chain.query_as(signed(PAPER), identity::PROGRAM, &asked);
+    let identity::Reply::SharedSecret(left) = answered.unwrap() else {
+        panic!("another question was answered");
+    };
+    beside.open(&left?.sealed)
 }
 
 fn joined_by_the_words(chain: &Rc<MockChain>, key: &'static [u8]) -> Hand {
@@ -1361,6 +1398,43 @@ fn a_person_who_lost_every_device_reads_every_old_message_and_writes_on_by_their
     let tablet = joined_by_the_words(&chain, TABLET);
     assert!(tablet.press());
     assert_eq!(tablet.reads(), all, "the words go on opening what is new");
+}
+
+#[test]
+fn the_words_open_beside_each_archive_key_which_computers_run_the_network() {
+    let (chain, laptop, _desk) = talking();
+    let ops = laptop.machine.sent.clone();
+    let shares = || {
+        let sent = ops.take();
+        sent.iter().filter(|sent| *sent == "ShareSecret").count()
+    };
+    ops.take();
+    assert!(laptop.open_chat());
+    assert_eq!(shares(), 0, "an account with no words is left none");
+
+    write_words_down(&chain);
+    assert!(laptop.open_chat());
+    assert!(laptop.open_chat());
+    assert_eq!(shares(), 1, "it stands from the first pass on");
+    let known = opened_by_the_words(&chain);
+    assert_eq!(
+        left_beside(&chain, &known[0]),
+        Some(vec![COMPUTER.to_vec()])
+    );
+
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    phone.open_chat();
+    assert!(laptop.open_chat());
+    let moved = opened_by_the_words(&chain);
+    assert!(
+        moved[0].epoch > known[0].epoch,
+        "letting the phone in moved it on"
+    );
+    assert_eq!(
+        left_beside(&chain, &moved[0]),
+        Some(vec![COMPUTER.to_vec()])
+    );
 }
 
 #[test]

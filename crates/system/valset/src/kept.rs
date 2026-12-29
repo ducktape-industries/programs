@@ -3,7 +3,7 @@
 use crate::notices::{REPORTS, TOLD};
 use crate::rules::{
     BLOCK_TIME, CAP, DECIDED, DOOR, DROPPED, HALOLESS, MEMBERS, MOVED, PREPARATION, QUERIES, RUNS,
-    SENT, SPEAKS, SPENDING, SPENT, VOTES,
+    SENT, SPEAKS, SPENDING, SPENT, STOOD, VOTES,
 };
 use crate::schedule::{DECISIONS, RULES_DECIDED, UPDATED};
 use ::program::schema::Table;
@@ -20,6 +20,7 @@ pub(crate) const TABLES: &[Table] = &[
     DECISIONS.table(),
     RULES_DECIDED.table(),
     MEMBERS.table(),
+    STOOD.table(),
     CAP.table(),
     DOOR.table(),
     QUERIES.table(),

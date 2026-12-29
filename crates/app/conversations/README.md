@@ -1283,6 +1283,15 @@ the words' own key signs (identity's `PublishRecoveryKey`).
   words cannot reach, and a seal one device missed the next one leaves. Words made while no client of
   the account runs are covered the next time one does, and a device lost before then leaves nothing for
   them.
+- Beside those seals it leaves, once for each epoch, which computers run the network: the keys valset's
+  `EpochValidators` answers, shared among the account's devices under the archive key the seals hold
+  (`ShareSecret`; Every form, below). Anyone may copy a network's seals and show them at a network of
+  their own, and whoever types the words there would hand it the old messages' keys, since the next
+  device in the account is given them. Only a device of the account can have written this, so a client
+  that was led to a network by its name alone keeps an opened archive key only where the network's
+  validators are the ones named beside it, or follow on from them step by step. One with nothing named beside it is let go: the
+  newest one opens those of earlier epochs and generations, and a seal says nothing of who made it. A client that already knows
+  which computers run the network has no need of it.
 - As the words are typed on a new device, its client adds the device's key to the account by the words'
   consent where it isn't on it yet, reads the rows left for the words' key (`RecoverySeals`) and opens
   them, a program's under the id `KeptAs` answers. It keeps neither the words nor their secret.
@@ -1504,7 +1513,9 @@ epoch:
   sealed, so a reader tries every id the program has had.
 - A shared secret's name is the SHA-256 of what it is of: an emulation epoch's id for its state, a reusable
   KeyPackage for its private keys, an account's earlier MLS key for its signing key, and an earlier device
-  group's place for that generation's last archive key, as it is carried over.
+  group's place for that generation's last archive key, as it is carried over. What a device leaves beside
+  the seals of an epoch is of `computers <chain> <devices> <epoch>`, and is the one that is not versioned: the
+  list of the validators' keys, each `bytes`, and whatever a later version adds after it.
 
 A room sealed before MLS keeps a key an epoch, wrapped to each device's agreement key by HPKE (RFC 9180, base
 mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305): the 32-byte encapsulation, then the

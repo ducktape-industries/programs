@@ -3861,6 +3861,11 @@
               34,
               "Candidates",
               "Query__Candidates"
+            ],
+            [
+              35,
+              "EpochValidators",
+              "Query__EpochValidators"
             ]
           ]
         }
@@ -4016,6 +4021,14 @@
     ],
     [
       "Query__Door",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__EpochValidators",
       {
         "struct": {
           "fields": "empty"
@@ -4501,6 +4514,11 @@
               33,
               "Candidates",
               "Reply__Candidates"
+            ],
+            [
+              34,
+              "EpochValidators",
+              "Reply__EpochValidators"
             ]
           ]
         }
@@ -4607,6 +4625,18 @@
                 "open",
                 "bool"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__EpochValidators",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
             ]
           }
         }
@@ -5406,6 +5436,25 @@
       }
     ],
     [
+      "Stood",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "until",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -5463,6 +5512,10 @@
               [
                 "m/",
                 "Membership"
+              ],
+              [
+                "stood",
+                "Stood"
               ],
               [
                 "cap",

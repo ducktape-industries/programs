@@ -644,8 +644,9 @@ or who manages the active program account it sits on.
   gone, so a vote never enacts it again. A motion passes at `n - (n-1)/3`
   of the current validators, and a `Promote` then waits for the computer's own node to say that it
   follows the network (`Runs`, `caught_up`), answering `Counted` with the votes in; `Seating { key }`
-  says how a resident stands (valset's README, "Who takes a validator's seat"), and `Candidates` whether
-  a network should seat one at all yet (its "When a computer should validate"). The output is
+  says how a resident stands (valset's README, "Who takes a validator's seat"), `Candidates` whether
+  a network should seat one at all yet (its "When a computer should validate"), and `EpochValidators` whose
+  signatures the blocks of this epoch carry, which a vote changes only as the next epoch opens. The output is
   `Voted::Counted { votes, needed }` or
   `Voted::Enacted`. For `Role`, enactment means dispatch, not that the role's program
   accepted the operation: valset keeps what became of it, and `Decision { motion }` answers it

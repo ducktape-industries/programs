@@ -20,12 +20,16 @@ path = "tests/main.rs"
 [features]
 # `Principal` as serde: the rows programs serve carry it.
 serde = ["dep:serde"]
+# `light::Checks` over the host's hash and signature checks: a program that checks another network's
+# headers or makes a network's own link.
+light = ["dep:light"]
 
 [dependencies]
 abi = { workspace = true }
 error = { path = "../error", features = ["schema"] }
 program-derive = { path = "../program-derive" }
 borsh = { workspace = true }
+light = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

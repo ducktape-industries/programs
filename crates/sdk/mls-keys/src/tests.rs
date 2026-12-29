@@ -5,6 +5,7 @@ use std::rc::Rc;
 use futures::executor::block_on;
 
 use super::*;
+use crate::computers::Beside;
 
 const NAMES: Names = Names {
     device_secret: "seal/device",
@@ -352,4 +353,49 @@ fn the_calls_made_after_lend_are_numbered_past_it() {
     };
     assert_eq!(borsh::to_vec(&lends).unwrap()[0], lend + 5);
     assert!(!lends.changes());
+}
+
+#[test]
+fn what_stands_beside_a_seal_opens_only_where_it_was_left_and_with_the_key_the_seal_holds() {
+    let archive = recovery::Opened {
+        generation: 1,
+        epoch: 4,
+        key: [9; 32],
+    };
+    let left = Beside {
+        chain: b"pond",
+        account: 7,
+        program: "chat",
+        archive: &archive,
+    };
+    let computers = vec![vec![1; 32], vec![2; 32]];
+    let sealed = left.seal(computers.clone(), [3; computers::NONCE]).unwrap();
+    assert_eq!(left.open(&sealed), Some(computers));
+    let others = [
+        recovery::Opened {
+            epoch: 5,
+            ..archive
+        },
+        recovery::Opened {
+            generation: 2,
+            ..archive
+        },
+        recovery::Opened {
+            key: [8; 32],
+            ..archive
+        },
+    ];
+    let elsewhere = Beside {
+        chain: b"home",
+        ..left
+    };
+    let of_mail = Beside {
+        program: "email",
+        ..left
+    };
+    let of_another = Beside { account: 8, ..left };
+    let of_others = others.iter().map(|archive| Beside { archive, ..left });
+    for beside in of_others.chain([elsewhere, of_mail, of_another]) {
+        assert_eq!(beside.open(&sealed), None, "{beside:?}");
+    }
 }

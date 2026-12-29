@@ -1,12 +1,14 @@
 //! What the account's recovery words reach. Each pass of a device in its account's group leaves the
 //! group's current archive key, sealed, to every recovery key that holds none of this epoch, before
-//! anything is archived under it; and a device that joined by the words takes the archive keys they
-//! opened as if it had been in those groups.
+//! anything is archived under it, and once an epoch, beside those, which computers run the network
+//! (`mls_keys::computers`); and a device that joined by the words takes the archive keys they opened as
+//! if it had been in those groups.
 use error::Error;
 use identity_contract::{PageRequest, RecoveryKey};
-use mls_keys::Store as _;
+use mls_keys::computers::{Beside, NONCE};
+use mls_keys::{Ending as _, Keys as _, Store as _};
 use mls_view::recovery::{Opened, RANDOM, SCHEME, seal};
-use mls_view::{Device, fault, mls_member};
+use mls_view::{Device, fault, mls_member, refused};
 
 use crate::{Archive, Groups, Held, PAGE, sealing_at};
 
@@ -17,11 +19,78 @@ pub async fn keep<P: Groups>(host: &P::Host, held: &Held<P>) {
     if !host.seals_to_recovery_keys().await {
         return;
     }
+    let place = (devices.as_str(), generation);
+    if let Err(fault) = leave_the_computers::<P>(host, held, place).await {
+        host.log(&format!(
+            "recovery: what computers run the network is not left beside {devices}: {fault:?}"
+        ));
+    }
     if let Err(fault) = seal_to_each::<P>(host, held, &devices, generation).await {
         host.log(&format!(
             "recovery: nothing says which recovery keys wait for {devices}: {fault:?}"
         ));
     }
+}
+
+/// Leaves them once for each epoch of an account that has recovery words. The first device to do so is
+/// heard, and the network keeps nothing a later one leaves in its place.
+async fn leave_the_computers<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    (devices, generation): (&str, u64),
+) -> Result<(), Error> {
+    let keys = held.keys(host);
+    let (epoch, key) = sealing_at::<P>(host, held, devices).await?;
+    let cursor = format!("computers left/{devices}");
+    let is_left = keys.cursor(cursor.clone()).await? > epoch;
+    if is_left {
+        return Ok(());
+    }
+    let asked = identity_contract::ask::RecoveryKeys {
+        account: held.account,
+        page: PageRequest::first(1),
+    };
+    if host.query(asked).await?.items.is_empty() {
+        return Ok(());
+    }
+    let program = P::named(host, held).await?;
+    let beside = Beside {
+        chain: &held.chain,
+        account: held.account,
+        program: &program,
+        archive: &Opened {
+            generation,
+            epoch,
+            key,
+        },
+    };
+    let name = beside.name().map_err(refused)?;
+    let asked = identity_contract::ask::SharedSecret {
+        program: program.clone(),
+        account: held.account,
+        name,
+    };
+    if host.query(asked).await?.is_none() {
+        if !P::shared(&held.local).may_write() {
+            return Ok(());
+        }
+        let computers = host.query(valset_contract::ask::EpochValidators).await?;
+        let nonce =
+            mls_member::random::bytes::<NONCE>().ok_or_else(|| fault("no randomness seeded"))?;
+        let sealed = beside.seal(computers, nonce);
+        let op = identity_contract::Op::ShareSecret {
+            program: program.clone(),
+            name,
+            generation,
+            epoch,
+            sealed: sealed.ok_or_else(|| fault("could not seal"))?,
+        };
+        host.submit(op).await?;
+    }
+    let turn = keys.turn().await?;
+    let marked = keys.read_to(cursor, epoch + 1).await;
+    turn.end().await?;
+    marked
 }
 
 async fn seal_to_each<P: Groups>(

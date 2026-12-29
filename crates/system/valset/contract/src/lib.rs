@@ -398,7 +398,7 @@ pub enum Query {
     #[tool_query(description = "Kept for readers older than Waiting: read that. Motions, with protocol imports, upgrades, binaries and web apps besides.", example = crate::tools::ballots)]
     Ballots { page: PageRequest },
     #[ask(Reply::Speaks(Vec<String>))]
-    #[tool_query(description = "For another node: the node-wire extensions one member's node declares it reads, such as stated (stated fetch), in name order. Empty for a key that declares none.", example = crate::tools::speaks)]
+    #[tool_query(description = "What one member's node declares it can do, in name order: found-by-link, for as long as a coordinator the network lists takes the network's card from it, so the network's link leads there; and, for another node, the node-wire extensions it reads, such as stated (stated fetch). Empty for a key that declares none.", example = crate::tools::speaks)]
     Speaks { key: Vec<u8> },
     #[ask(Reply::Core(Option<Core>))]
     #[tool_query(description = "The program the network's computers run, as a vote chose it for a protocol version: its node and halo binary for each platform, each a blob held here by sha256 and length. Null where a vote chose none for that version. Running says which computers run it.", example = crate::tools::core)]
@@ -471,6 +471,9 @@ pub enum Query {
     #[ask(Reply::Candidates(Open<Candidates>))]
     #[tool_query(description = "Whether more of the network's computers should validate, for whoever adds a computer, is asked about validators, or wants the network to outlive the loss of one. A computer that joins follows the network and keeps a full copy of it, and that needs no vote. enough is how many validators the network is better run by; validators, how many it has; caught_up, how many residents a vote could seat, by what their own nodes said. While validators and caught_up together are under enough, propose no Promote by yourself: with two or three validators a network stops whenever one is off. A node says once that it has caught up, so caught_up counts computers that have been off for months: have all of them on before the first vote. refused says why nobody can be voted in here yet, such as a memory limit nobody voted, or null.", example = crate::tools::candidates)]
     Candidates,
+    #[ask(Reply::EpochValidators(Vec<Vec<u8>>))]
+    #[tool_query(description = "Whose signatures the blocks of this epoch carry, by node key, in key order: the validators as they stood when the epoch opened. A computer a vote seats or unseats is in Validators, or gone from it, at once, and here as the next epoch opens. Read this one for whatever is held against a proof of a block later, such as which computers a link to this network goes by, since two votes in one epoch can leave a list in Validators that no block was ever signed by. For who votes now, read Validators.", example = crate::tools::epoch_validators)]
+    EpochValidators,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -528,6 +531,7 @@ pub enum Reply {
     RulesAsked(Option<Open<Asked>>),
     Seating(Option<Open<Seating>>),
     Candidates(Open<Candidates>),
+    EpochValidators(Vec<Vec<u8>>),
 }
 
 /// How a resident stands before a vote that would seat it.

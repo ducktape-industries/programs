@@ -7,9 +7,9 @@ use abi::{carrier, kernel};
 
 use crate::notices::tell;
 use crate::rules::{
-    MEMBERS, Moving, RUNS, answered, block_time, carry, decision, door_open, execute, halo_cleared,
-    lapse, member_cap, memberships, preparation_memory, query_policy, runs, settings, speaking,
-    speaks, spending, validators, voices, waiting,
+    MEMBERS, Moving, RUNS, answered, block_time, carry, decision, door_open, epoch_validators,
+    execute, halo_cleared, lapse, member_cap, memberships, preparation_memory, query_policy, runs,
+    settings, speaking, speaks, spending, validators, voices, waiting,
 };
 use crate::voters::account_of;
 use crate::{
@@ -131,6 +131,7 @@ impl Program for Valset {
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
             Query::Validators => Reply::Validators(validators(ctx)?),
+            Query::EpochValidators => Reply::EpochValidators(epoch_validators(ctx)?),
             Query::Members => {
                 Reply::Members(memberships(ctx)?.iter().map(Membership::member).collect())
             }

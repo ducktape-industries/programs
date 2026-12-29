@@ -49,12 +49,7 @@ fn a_line_names_every_validator_every_coordinator_and_the_secret() {
 }
 
 #[test]
-fn a_network_no_line_leads_to_says_what_it_lacks() {
-    let validators = vec![at(NODE, "wss://member.example")];
-    let nowhere = text("pond".into(), validators, coordinators(Vec::new()), SECRET);
-    let refusal = nowhere.unwrap_err();
-    assert_eq!(refusal.code, code::WRONG_STATE);
-    assert!(refusal.message.contains("no coordinator"), "{refusal:?}");
+fn a_network_with_no_validator_seated_leads_nobody_in() {
     let nobody = text(
         "pond".into(),
         Vec::new(),

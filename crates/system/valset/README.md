@@ -12,13 +12,13 @@ People mean different things by this, and each shows outsiders more than the one
 |---|---|---|---|
 | to use the network away from home, or bring in invited people from anywhere | a coordinator on halo's list, which most new networks have | nothing | the validators' vote, and only where the list is empty |
 | to open it in a browser, or let an outside service call in | a web address | the network's name, that people come in by invite, the keys of its computers, the addresses of its coordinators and of the computers that carry its links, the programs it runs and how its blocks come; no other computer's address, and nothing anyone wrote | the owner of the computer it leads to |
-| anyone to read it, or anyone to join | `signed`, one setting for both, and a web address | everything that is not sealed, and they can make an account | the validators' vote |
+| anyone to read it, or anyone to join | `signed`, one setting for both, and the network's link to hand out | everything that is not sealed, and they can make an account | the validators' vote |
 
-A family needs the first row alone. So does a team, with a web address if somebody works in a browser. An open community needs all three, best on a network founded for it, where nothing private was ever written.
+A family needs the first row alone. So does a team, with a web address if somebody works in a browser. An open community needs the first and the last, and a web address for whoever comes without the app, best on a network founded for it, where nothing private was ever written.
 
 ### Reach it from outside
 
-This takes no Tailscale, no web address and no port opened by hand. A *coordinator* is a small server that tells a phone and the network's computer where the other one is, and the two then connect directly. It learns their keys and internet addresses, and none of what they say to each other. It brings in nobody who has neither an account nor an invite.
+This takes no Tailscale, no web address and no port opened by hand. Every network has a link of its own, `duck://example-0a1b2c3d`: the start of every link to something on it, short enough to read out. A *coordinator* is a small server that knows which computer keeps the network of that link. It tells a phone and that computer where the other one is, and the two then connect directly. Until somebody is in, it passes on what their app and the computer say to each other, sealed between the two, and tells them no address of the computer. So it learns their keys and internet addresses, and none of what is said. The link lets nobody in by itself: that takes an account or an invite.
 
 1. Ask halo `"coordinators"`. If `list` names one, go on to step 2. Networks founded by an older release have an empty list, and then no invite leads anybody in. Ask for the coordinator new networks start with, which the makers of ducktape run:
 
@@ -28,21 +28,24 @@ This takes no Tailscale, no web address and no port opened by hand. A *coordinat
 
    A network that would rather depend on nobody names its own: the command `halo coordinate`, on a computer with an internet address.
 2. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
-3. How each person comes in:
-   - **Somebody whose app opens the network now** opens it once more the way they always did. The app keeps what it needs, and connects from anywhere after that.
-   - **Somebody with an account whose app no longer finds the network** opens a new invite, and is in with the account they have. That uses nothing up, so have its maker withdraw the invite afterwards.
-   - **A new phone of somebody here** opens an invite too, and chooses Add this phone from another device, not Create an account.
-   - **Somebody new** opens an invite and makes an account. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/programs/invites). An invite made while the list was empty never leads in: withdraw it and make another.
-4. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
+3. See that the link leads there. A coordinator takes it for as long as the computer declares `found-by-link`: ask `"validators"` for its key, then `{"speaks": {"key": "<that key>"}}`. Without that word its ducktape is older, and an update brings it (`## Change what the network runs on`). A network of an early release does not say in its first block which computers keep it, and `ducktape link` on one of them then says so: a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
+4. How each person comes in. All of them open the app, and under Join a network put in what they have:
+   - **Somebody with an account** puts in the network's link and is in, on any device they used here before. It stands on the network's page under Settings, Networks, to copy or read out.
+   - **A new phone of somebody here** takes the same link, and there they choose Add this phone from another device.
+   - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/programs/invites). An invite made while the list was empty never leads in: withdraw it and make another.
+5. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
 
-If it fails, that page says why:
+If it fails, the app says why:
 
 | It says | What to do |
 |---|---|
-| the node is off, or its computer is not on the internet | Have that computer switched on and kept from sleeping. |
+| no network was found for this link | The letters and numbers after the name are mistyped, or no coordinator has taken the link: step 3. |
+| the computer is asleep, off or not on the internet | Have it switched on and kept from sleeping. |
+| the link leads to a different network than the one this phone knows | Other computers keep a network under this link now. Where that is right, since the old computer is gone for good, have somebody here make an invite, which says which computers are the right ones. Where nobody here knows of it, do not go on. |
+| the link could not be looked up | The phone's own connection blocks it, or the coordinator is down. Try mobile data or another Wi-Fi. |
+| new people come in by invite | They have no account on that device. Add the device from another one of theirs, or make them an invite. |
 | the node turned this device down | The invite was used or withdrawn. Make a new one. |
-| it could not reach the coordinator's address | The phone's own connection blocks it, or that server is down. Try mobile data or another Wi-Fi. |
-| no way in opened | Neither router let the direct link through, and nothing carries the traffic instead. Try another connection. If most of them fail, the app on the network's computer names one UDP port under Settings, Networks, This computer's node: have the person forward it in their router. Or give the network a web address. |
+| no way in opened | They are let in, and neither router lets the direct link through; the coordinator carries nobody who is in. Try another connection. If most of them fail, the app on the network's computer names one UDP port under Settings, Networks, This computer's node: have the person forward it in their router. Or give the network a web address. |
 
 ### Let anyone read it, or anyone join
 
@@ -60,11 +63,11 @@ Nothing lies between them: a network strangers can read is one they can join. To
 - A newcomer can do what a member can: write in open rooms, change shared pages, ask your agents and make agents of their own. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
 - Every agent here runs on the network's AI accounts, a newcomer's agents too, and nothing keeps those off them. The bill stays with whoever added the account (model), so ask them before you open.
 
-Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers find the network by a web address alone, so give it one. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
+Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers need nothing more than the network's link, so hand out that; the coordinator from `### Reach it from outside` has to know it. Whoever comes without the app needs a web address. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
 
 ### Give it a web address
 
-The app needs none. A browser needs one, because it can't connect directly to a computer behind a home router, and so do strangers. A service that signs in to an agent account needs a single path: connect's guide, `## Give a cloud product an https address`.
+The app needs none. A browser needs one, because it can't connect directly to a computer behind a home router. A service that signs in to an agent account needs a single path: connect's guide, `## Give a cloud product an https address`.
 
 The person whose computer it is does this, as it takes a domain name and an account with whoever carries the address. Tell them what to get, and stay with them:
 
@@ -182,12 +185,16 @@ empty `halo` in genesis or in `Enroll` puts a member there, as a computer behind
 supplied address is checked. `ClearHalo` puts it there later and keeps the address registered. `SetHalo`,
 enrolling again with an address, leaving and removal take it off. Nothing else moves the mark.
 
-`Declare { speaks }` records the node-wire extensions a member's node reads, replacing what it declared
-before; an empty list clears it, and leaving or removal drops it. A name is 1 to `MAX_EXTENSION` (halo's
-lane-name bound, 64) bytes of `a-z`, `0-9` and `-`, and one declaration names at most `MAX_SPOKEN` (halo's
-page bound, 100), so `Speaking` stays bounded by the member cap times one declaration (`spoken`). Nodes sign
-it through `$carrier`, read every member's with the carrier read `Speaking`, and use an extension (such as
-`stated`, stated fetch) only with a peer that declares it. No vote or switch height decides what a node speaks.
+`Declare { speaks }` records what a member's node can do that others must know before they count on it,
+replacing what it declared before; an empty list clears it, and leaving or removal drops it. Most names are
+node-wire extensions the node reads. `found-by-link` says that a coordinator the network lists takes the
+network's card from it, so the network's link leads there: while a validator says so, identity writes a
+computer's line as that link.
+A name is 1 to `MAX_EXTENSION` (halo's lane-name bound, 64) bytes of `a-z`, `0-9` and `-`, and one declaration
+names at most `MAX_SPOKEN` (halo's page bound, 100), so `Speaking` stays bounded by the member cap times one
+declaration (`spoken`). Nodes sign it through `$carrier`, read every member's with the carrier read
+`Speaking`, and use a node-wire extension (such as `stated`, stated fetch) only with a peer that declares it.
+No vote or switch height decides what a node speaks.
 
 A member's node also tells what it runs through `$carrier` (`Runs`): the commit it was built
 from (none where the build names none), the voted core it became (none for a binary a person
@@ -265,6 +272,13 @@ other key a computer has is halo's to know, so nothing is said before a `TakeOut
 request and the notice say it in this program's words, the pages in vote-view's, before the vote. Taking one
 out waits for nothing: the vote may be what removes a computer that harms the network, and it must not hang on
 what others answer.
+
+`Validators` answers who sits now, which a vote changes at once. Whose signatures the blocks carry changes only as
+the next epoch opens, and `EpochValidators` answers that: the row `stood` keeps the seats from before the first
+change in an epoch until the epoch ends (`rules::before_a_seat_changes`). Two votes in one epoch can leave a list in
+`Validators` that never signs a block, so whatever is held against a proof later reads `EpochValidators`: identity's
+line for a computer, and what an account's devices note beside their recovery words. A network that kept no word of
+its epochs (`ProtocolStart` null) keeps no `stood` either.
 
 ## How votes are counted
 

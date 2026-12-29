@@ -46,6 +46,15 @@ pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
 pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("runs/");
 
+/// Whose signatures the blocks before `until` carry, kept as the first seat of that epoch changes.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Stood {
+    validators: Vec<Vec<u8>>,
+    until: u64,
+}
+
+pub(crate) const STOOD: Item<Stood> = Item::new("stood");
+
 /// What a vote moves as an epoch opens, `next` over `now` from the block it begins at.
 #[derive(Default, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct Moving<T> {
@@ -242,6 +251,23 @@ pub(crate) fn validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
         .filter(|membership| membership.role == Role::Validator)
         .map(|membership| membership.key)
         .collect())
+}
+
+pub(crate) fn epoch_validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+    let height = ctx.env().height;
+    match STOOD.get(ctx)?.filter(|stood| height < stood.until) {
+        Some(stood) => Ok(stood.validators),
+        None => validators(ctx),
+    }
+}
+
+fn before_a_seat_changes(ctx: &ExecCtx) -> Result<(), Error> {
+    let Some(until) = crate::schedule::next_opening(ctx)? else {
+        return Ok(());
+    };
+    let validators = epoch_validators(ctx)?;
+    STOOD.put(ctx, &Stood { validators, until });
+    Ok(())
 }
 
 fn enroll(
@@ -1140,6 +1166,7 @@ pub(crate) fn validators_run(ctx: &QueryCtx) -> Result<Vec<Option<Runs>>, Error>
 
 fn reseat(ctx: &ExecCtx, key: Vec<u8>, role: Role) -> Result<(), Error> {
     let held = member(ctx, &key)?;
+    before_a_seat_changes(ctx)?;
     MEMBERS.put(ctx, &key, &Membership { role, ..held });
     match role {
         Role::Validator => Ok(()),
@@ -1160,6 +1187,7 @@ fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     HALOLESS.remove(ctx, &key);
     SPEAKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
+    before_a_seat_changes(ctx)?;
     MEMBERS.remove(ctx, &key);
     turns::unseated(ctx, &key)
 }

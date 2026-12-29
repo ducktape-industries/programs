@@ -61,6 +61,11 @@ pub(crate) fn begun(ctx: &QueryCtx, needed: Version) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn next_opening(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
+    let start = START.get(ctx)?;
+    Ok(start.and_then(|start| opening(ctx.env().height, start.founding().epoch_length)))
+}
+
 pub(crate) fn next_epoch(ctx: &QueryCtx, needed: Version) -> Result<u64, Error> {
     let Schedule::Recorded { epoch_length, .. } = Schedule::read(ctx)? else {
         return Err(wrong_state("the ledger has no initial protocol"));

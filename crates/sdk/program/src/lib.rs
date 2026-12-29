@@ -11,6 +11,8 @@ pub mod ends;
 mod events;
 pub mod kernel;
 pub mod lane_follow;
+#[cfg(feature = "light")]
+mod light;
 pub mod live;
 #[cfg(not(target_arch = "wasm32"))]
 mod mock;

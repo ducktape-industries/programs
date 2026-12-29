@@ -1,6 +1,11 @@
 //! A listed node's key: the account halo manages for it, made the first time, by an invite too, and
 //! stopped or let act again at halo's word.
 
+use abi::carrier::valset::FOUND_BY_LINK;
+use abi::protocol::Founding;
+use abi::role::halo::Coordinator;
+use ducklink::{ChainId, Lets, NetworkLink};
+
 use super::invites::{INVITE, used_by};
 use super::*;
 use crate::{ComputerInvite, JOIN};
@@ -9,6 +14,7 @@ const HALO: &str = "halo";
 pub(super) const NODE: [u8; 32] = [0x35; 32];
 const OTHER_NODE: [u8; 32] = [0x36; 32];
 const REMOVED: [u8; 32] = [0x37; 32];
+const SEATED_THIS_EPOCH: [u8; 32] = [0x3d; 32];
 const READER: [u8; 32] = [0x38; 32];
 const FRESH: [u8; 32] = [0x39; 32];
 const NOT_ED25519: [u8; 33] = [0x3a; 33];
@@ -222,7 +228,11 @@ fn node_invited(key: &[u8], name: &str, proof: Vec<u8>) -> Op {
 }
 
 fn invites(store: &MockHost, maker: &[u8], op: Op) -> ComputerInvite {
-    leads_somewhere(store);
+    leads_by(store, vec![relay()], &["stated-frames"]);
+    answered(store, maker, op)
+}
+
+fn answered(store: &MockHost, maker: &[u8], op: Op) -> ComputerInvite {
     Identity::execute(&store.exec(signed(store, maker)), op).unwrap();
     abi::decode(&store.take_output()).unwrap()
 }
@@ -390,34 +400,59 @@ fn a_persons_own_line_makes_the_computer_theirs_and_any_other_asks_whoever_it_is
     assert_eq!(whose_computer(&store), None);
 }
 
-fn leads_somewhere(store: &MockHost) {
+fn relay() -> Coordinator {
+    Coordinator {
+        key: REMOVED.to_vec(),
+        at: "relay.example:9100".into(),
+    }
+}
+
+fn founding() -> Founding {
+    Founding {
+        genesis: [7; 32],
+        epoch_length: 64,
+        version: 21,
+    }
+}
+
+/// A network whose one validator is at the web and declares `speaks`, and which names `coordinators`.
+fn leads_by(store: &MockHost, coordinators: Vec<Coordinator>, speaks: &'static [&'static str]) {
     use halo_contract as halo;
     use valset_contract as validators;
-    let seated = |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
+    let seated = move |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
         validators::Query::Validators => {
-            let seated = vec![OTHER_NODE.to_vec()];
+            let seated = vec![OTHER_NODE.to_vec(), SEATED_THIS_EPOCH.to_vec()];
             Ok(abi::encode(&validators::Reply::Validators(seated)))
         }
+        validators::Query::EpochValidators => {
+            let signing = vec![OTHER_NODE.to_vec()];
+            Ok(abi::encode(&validators::Reply::EpochValidators(signing)))
+        }
         validators::Query::Membership { key } => {
+            let address = (key == OTHER_NODE).then(|| AT_THE_WEB.to_owned());
             let seated = validators::Membership {
                 key,
-                address: Some(AT_THE_WEB.to_owned()),
+                address,
                 halo: String::new(),
                 role: validators::Role::Validator,
             };
             Ok(abi::encode(&validators::Reply::Membership(Some(seated))))
         }
+        validators::Query::Speaks { .. } => {
+            let speaks = speaks.iter().map(|&name| name.to_owned()).collect();
+            Ok(abi::encode(&validators::Reply::Speaks(speaks)))
+        }
+        validators::Query::ProtocolStart => {
+            let start = validators::protocol::Start::Created(founding());
+            Ok(abi::encode(&validators::Reply::ProtocolStart(Some(start))))
+        }
         other => panic!("a line names the validators, and asks no {other:?}"),
     };
-    let listed = |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
+    let listed = move |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
         halo::Query::Coordinators => {
-            let relay = halo::Coordinator {
-                key: REMOVED.to_vec(),
-                at: "relay.example:9100".into(),
-            };
             let listed = halo::Coordinators {
                 sequence: 1,
-                list: vec![relay],
+                list: coordinators.clone(),
             };
             Ok(abi::encode(&halo::Reply::Coordinators(listed)))
         }
@@ -466,6 +501,57 @@ fn whoever_sends_one_op_is_answered_the_whole_line_and_its_computer_asks_its_own
     };
     run(&store, &signed(&store, &FRESH), withdraw).unwrap();
     assert_eq!(brings_in(&store, &first.key), None);
+}
+
+#[test]
+fn a_line_holds_the_networks_own_link_once_a_validator_says_that_it_finds_the_network() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    leads_by(&store, vec![relay()], &[FOUND_BY_LINK, "stated-frames"]);
+    let her_line = Op::InviteNode {
+        key: None,
+        owner: None,
+    };
+    let made = answered(&store, ALICE, her_line);
+    let line = made.line.expect("the network writes the line it made");
+    let text = line.strip_prefix(&format!("{} '", made.join)).unwrap();
+    let link = NetworkLink::read(text.strip_suffix('\'').unwrap()).unwrap();
+    let chain = String::from_utf8(signed(&store, ALICE).chain_id).unwrap();
+    let Founding {
+        genesis,
+        epoch_length,
+        ..
+    } = founding();
+    assert_eq!(Some(link.network), ChainId::of(&chain, &genesis));
+    let brings = link.brings.unwrap();
+    let Lets::Invited(secret) = brings.lets else {
+        panic!("a line lets in whoever holds its secret");
+    };
+    let key = ed25519_dalek::SigningKey::from_bytes(&secret).verifying_key();
+    assert_eq!(key.to_bytes().to_vec(), made.key);
+    assert_eq!(brings.genesis, genesis);
+    let signing = light::Trust {
+        network: chain,
+        epoch_length,
+        epoch: 9,
+        validators: vec![OTHER_NODE.to_vec()],
+    };
+    assert_eq!(brings.set, signing.set());
+    assert_eq!(brings.introducers, [relay()]);
+}
+
+#[test]
+fn a_network_that_names_no_coordinator_is_written_no_line() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    leads_by(&store, Vec::new(), &[FOUND_BY_LINK]);
+    let to_nowhere = Op::InviteNode {
+        key: None,
+        owner: None,
+    };
+    let refusal = refused(&store, &signed(&store, ALICE), to_nowhere);
+    assert_eq!(refusal.code, code::WRONG_STATE);
+    assert!(refusal.message.contains("no coordinator"), "{refusal:?}");
 }
 
 #[test]

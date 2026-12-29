@@ -69,7 +69,7 @@ impl Described for Ops {
             ),
             told(
                 "Declare",
-                "A node's own, signed by its node key without anybody asking: the node-wire extensions it reads (such as stated, stated fetch), in place of what it declared before; an empty list clears it. Its peers use an extension only with a node that declares it, so none declares what its code can't read. At most 100 names of 1 to 64 bytes of a-z, 0-9 and -.",
+                "A node's own, signed by its node key without anybody asking: what it can do that others wait for, in place of what it declared before; an empty list clears it. found-by-link says that a coordinator the network lists takes the network's card from it, so the network's link leads there. The others are node-wire extensions it reads (such as stated, stated fetch), which its peers use only with a node that declares them, so none declares what its code can't read. At most 100 names of 1 to 64 bytes of a-z, 0-9 and -.",
                 Op::Declare {
                     speaks: vec!["stated".into()],
                 },
@@ -317,6 +317,10 @@ pub(crate) fn candidates() -> Query {
 
 pub(crate) fn seating() -> Query {
     Query::Seating { key: KEY.to_vec() }
+}
+
+pub(crate) fn epoch_validators() -> Query {
+    Query::EpochValidators
 }
 
 pub(crate) fn asked() -> Query {

@@ -124,6 +124,40 @@ fn a_computer_is_seated_by_the_word_it_says_after_its_votes() {
     assert_eq!(seating(&store, 2), None);
 }
 
+fn signs_at(store: &MockHost, height: u64) -> Vec<Vec<u8>> {
+    match Valset::query(&store.query(at(height, 1)), Query::EpochValidators).unwrap() {
+        Reply::EpochValidators(validators) => validators,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn two_votes_in_one_epoch_change_whose_signatures_its_blocks_carry_only_as_the_next_one_opens() {
+    let store = network(&[1, 2]);
+    joins(&store, 3);
+    assert_eq!(signs_at(&store, 7), [key(1), key(2)]);
+    for voter in [1, 2] {
+        votes(&store, voter, 8, seats(3));
+    }
+    follows(&store, 3, 9, 8);
+    assert_eq!(validators(&store), [key(1), key(2), key(3)]);
+    assert_eq!(signs_at(&store, 9), [key(1), key(2)]);
+    let unseats = Motion::Demote { key: key(1) };
+    for voter in [1, 2, 3] {
+        votes(&store, voter, 10, unseats.clone());
+    }
+    assert_eq!(validators(&store), [key(2), key(3)]);
+    assert_eq!(signs_at(&store, 11), [key(1), key(2)]);
+    assert_eq!(signs_at(&store, 12), [key(2), key(3)]);
+    let removes = Motion::Remove { key: key(3) };
+    for voter in [2, 3] {
+        votes(&store, voter, 13, removes.clone());
+    }
+    assert_eq!(validators(&store), [key(2)]);
+    assert_eq!(signs_at(&store, 15), [key(2), key(3)]);
+    assert_eq!(signs_at(&store, 16), [key(2)]);
+}
+
 #[test]
 fn a_network_goes_on_while_the_computer_it_voted_for_is_off() {
     let store = network(&[1]);
