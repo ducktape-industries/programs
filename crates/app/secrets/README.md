@@ -218,7 +218,9 @@ A device that finds the account's group and is not in it, with other devices the
 press alone, and opening Secrets in the app is one press, used once. Whoever starts the group lets the account's other
 devices in again, so a device that was in it before waits for that: two open devices that each started it as often as they
 waited would put each other out without end. What is put in from then on opens on it at once, and what was sealed before as
-soon as an older device comes by. A program that runs with nobody at it starts none, and waits for that device.
+soon as an older device comes by. An older device that was just letting it in has its commit in the group before the new one.
+It moves on to the epoch that this commit made all the same, since the key of a group's last epoch is the one it shares. A
+program that runs with nobody at it starts none, and waits for that device.
 
 ## The bytes
 

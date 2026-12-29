@@ -468,10 +468,7 @@ pub async fn keep<P: Groups>(
         chain,
     };
     host.submit(op).await?;
-    if let Some(now) = device_group(host, kept, held.account).await? {
-        let group = as_group(held.account, now);
-        mls_view::follow(host, held, &place, &group).await?;
-    }
+    mls_view::reach(host, held, &place, group.epoch + 1).await?;
     Ok(true)
 }
 

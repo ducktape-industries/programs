@@ -576,13 +576,37 @@ async fn followed<G: Program>(
     if !join(host, held, place, group).await? {
         return Ok(false);
     }
+    let reached = reached(host, held, place, group.epoch).await?;
+    let epoch = held.keys(host).epoch(place.to_owned()).await?;
+    Ok(reached && epoch == Some(group.epoch))
+}
+
+/// Brings this device's state of the group at a place up to an epoch, by the commits that made it. A
+/// commit of this device's own stands there whatever took the group's place since.
+pub async fn reach<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    epoch: u64,
+) -> Result<bool, Error> {
     let keys = held.keys(host);
-    let reached = match keys.epoch(place.to_owned()).await? {
-        Some(mine) if mine < group.epoch => apply(host, held, place, mine, group.epoch).await?,
-        Some(_) => true,
-        None => false,
-    };
-    Ok(reached && keys.epoch(place.to_owned()).await? == Some(group.epoch))
+    let turn = keys.turn().await?;
+    let reached = reached(host, held, place, epoch).await;
+    turn.end().await?;
+    reached
+}
+
+async fn reached<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    epoch: u64,
+) -> Result<bool, Error> {
+    match held.keys(host).epoch(place.to_owned()).await? {
+        Some(mine) if mine < epoch => apply(host, held, place, mine, epoch).await,
+        Some(_) => Ok(true),
+        None => Ok(false),
+    }
 }
 
 pub async fn seal<G: Program, T>(

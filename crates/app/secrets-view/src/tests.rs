@@ -195,14 +195,40 @@ impl Screen {
         host.handle::<Submit<identity::Identity>>(submits);
     }
 
+    /// This device's ops on its account's group stay on their way, those `waits` names.
+    fn sends_slowly(&self, waits: impl Fn(&identity::Op) -> bool + 'static) {
+        let net = self.net.clone();
+        let submits = move |op: identity::Op| {
+            let submitted = || net.submit(net.me(), identity::PROGRAM, &op);
+            (!waits(&op)).then(|| submitted().map(view::testing::applied))
+        };
+        let host = self.cx.host();
+        host.handle_or_hold::<Submit<identity::Identity>>(submits);
+    }
+
+    /// Those ops land, before anything on this device hears that they did.
+    fn lands(&self) {
+        self.sends_slowly(|_| false);
+        self.sits();
+        let host = self.cx.host();
+        host.answer_held::<Submit<identity::Identity>>();
+    }
+
     /// How often the group of the account's devices was started anew.
     fn starts(&self) -> u64 {
+        self.devices_in().0
+    }
+
+    /// How often the group of the account's devices was started anew, and how many stand in it.
+    fn devices_in(&self) -> (u64, usize) {
         let asked = identity::Query::DeviceGroup {
             program: PROGRAM.into(),
             account: self.who,
         };
         match self.net.query(identity::PROGRAM, &asked).unwrap() {
-            identity::Reply::DeviceGroup(Some(group)) => group.generation,
+            identity::Reply::DeviceGroup(Some(group)) => {
+                (group.generation, group.leaves.iter().flatten().count())
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -365,6 +391,35 @@ fn a_device_another_one_put_out_waits_for_it_and_never_puts_that_one_out() {
     laptop.runs();
     phone.runs();
     assert_eq!(laptop.starts(), 1);
+    for mut device in [laptop, phone] {
+        device.presses("here-show");
+        assert_eq!(device.value(), TOKEN);
+    }
+}
+
+#[test]
+fn a_device_that_starts_the_group_anew_as_the_other_lets_it_in_leaves_both_their_values() {
+    let mut laptop = Screen::at("github");
+    laptop.puts(TOKEN);
+    let net = laptop.net.clone();
+    let key = net.another_key(net.me());
+    net.sign_with(&key);
+    let mut phone = Screen::unopened(&net, net.me());
+    phone.sends_slowly(|op| matches!(op, identity::Op::FoundDeviceGroup { .. }));
+    phone.opens("");
+    laptop.sends_slowly(|op| matches!(op, identity::Op::CommitDeviceGroup { .. }));
+    laptop.runs();
+    assert_eq!(laptop.devices_in(), (0, 1), "both ops are on their way");
+    laptop.lands();
+    assert_eq!(laptop.devices_in(), (0, 2), "the laptop let the phone in");
+    phone.lands();
+    assert_eq!(laptop.devices_in(), (1, 1), "the phone started anew");
+
+    laptop.runs();
+    phone.goes(&format!("secret/{}/github", net.me()));
+    laptop.runs();
+    phone.runs();
+    assert_eq!(laptop.devices_in(), (1, 2));
     for mut device in [laptop, phone] {
         device.presses("here-show");
         assert_eq!(device.value(), TOKEN);
