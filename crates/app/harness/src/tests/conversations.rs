@@ -570,6 +570,7 @@ fn the_guides_have_each_heading_the_manual_sends_an_agent_to() {
     let own = include_str!("../../README.md");
     let halo = include_str!("../../../../system/halo/README.md");
     for (guide, heading) in [
+        (own, "## What an agent is told, and what it remembers"),
         (own, "## An agent that does not answer"),
         (own, "## Later, and when something happens"),
         (halo, "## When a computer is in trouble"),
@@ -577,6 +578,24 @@ fn the_guides_have_each_heading_the_manual_sends_an_agent_to() {
         assert!(told.contains(heading), "the manual names no {heading}");
         assert!(guide.lines().any(|line| line == heading), "{heading}");
     }
+}
+
+#[test]
+fn an_agent_reads_before_it_writes_a_rule_that_one_says_what_it_is_for() {
+    let world = world();
+    world.opened("m1", "no sales figures in #orders", Some(WINDOW));
+    let told = manual(&world.chain);
+    let guide: Vec<&str> = include_str!("../../README.md").split_whitespace().collect();
+    let example = "\"customers read #orders, so what we earn stays out of it\"";
+    assert!(
+        told.contains("Write what it is for, and it decides the case nobody thought of too"),
+        "{told}"
+    );
+    assert!(told.contains(example), "{told}");
+    assert!(
+        guide.join(" ").contains(example),
+        "the guide shows it by another example"
+    );
 }
 
 #[test]

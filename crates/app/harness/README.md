@@ -114,14 +114,14 @@ is read again. So what has to last goes where its reader looks:
 | what every agent has to keep to | "Rules every agent is told", below |
 | where a piece of work stands | the task it is done in |
 
-- **What it is for, and why, comes before what to do.** "Whoever writes to the shop hears back within
-  the hour, because the ones who wait cancel" also decides the case nobody wrote down. A rule without
-  its reason is obeyed in the wrong place and ignored in the right one.
-- **Rewrite, don't append.** When somebody corrects an agent, find the sentence that should have
-  prevented it, make that one clearer and take out what it makes stale. A line added for each mistake
-  makes every other line weigh less, and the file grows until nobody follows it. `Revise` does this
-  with fresh eyes: a model that saw none of the conversation writes the file whole again, from the message that
-  corrected the agent and your reason.
+- **A rule says what it is for, so that it also decides the case nobody thought of.** "No sales figures in
+  #orders" stops one number; "customers read #orders, so what we earn stays out of it" stops a supplier's
+  invoice as well. Ask why if you weren't told. What a program can keep (who may, how much, until when) is
+  set there and needs no rule.
+- **Rewrite, don't append.** When somebody corrects an agent, find the sentence that should have covered it,
+  make that one clearer and take out what it makes stale. A line added for each mistake makes every other
+  line weigh less. `Revise` does this with fresh eyes: a model that saw none of the conversation writes the
+  file whole again, from the message that corrected the agent and your reason.
 - **A fact carries where it came from**, in a few words ("Mina in #orders, 3 March"), so that it can be
   checked, and goes once it no longer holds. What changes by itself, such as a version or a count, is
   read when it is needed and never remembered.
@@ -958,8 +958,8 @@ conversation keeps its model. A model call then sends each paragraph of the syst
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, that a message's `from=` is whom its "me" means, that what a message asks is done by calls
-and not by a post that promises it, the conversation, the agent's own settings file, how writes,
-tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so
+and not by a post that promises it, the conversation, the agent's own settings file, how a rule is
+written, how writes, tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so
 harness goes by its own copy (`copies.rs`), of this file and of every other it runs an agent by (the
 files that open the prompt, the network's context, a room's rules, tool files): the turn waits while
 a file as it is now is read outside the block, once until it changes again, and one that does not

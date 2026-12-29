@@ -92,8 +92,9 @@ without losing what somebody else wrote meanwhile, and a direct room has none. T
 | `widget.header`, `widget.pinned`, `widget.side` | the path of a widget's file | draws it over, in or beside the room |
 | `listed` | `involved` | the room is listed only for whoever sits in it, and each poster and each account a message names is seated. For a program that makes a room for every one of its things |
 
-Write rules as you would tell a colleague on their first day: a few lines, each with its reason where
-the reason isn't plain. An agent that harness doesn't run reads them with `Channel`.
+Write a few rules, each as what it is for: harness's guide shows how, under
+`## What an agent is told, and what it remembers`. An agent that harness doesn't run reads them with
+`Channel`.
 
 The room each new person starts in is one for the whole network, `SetNewcomersRoom`.
 
