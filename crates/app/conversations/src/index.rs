@@ -73,8 +73,8 @@ pub(crate) fn rewrite(
     let is_new = before.is_none();
     let was = before.map(|blocks| words_of(&blocks)).unwrap_or_default();
     let at = place(row.time, row.seq, &row.root_key);
-    waiting::rewrite(ctx, &at, &was, &words_of(&now))?;
-    if is_new & waiting::asks_for_a_run(row.seq) {
+    let asks_for_a_run = waiting::rewrite(ctx, &at, &was, &words_of(&now))?;
+    if asks_for_a_run | (is_new & waiting::asks_for_a_run(row.seq)) {
         moves::book_apart(ctx, &Op::CarryOn)?;
     }
     Ok(())
@@ -83,7 +83,11 @@ pub(crate) fn rewrite(
 pub(crate) fn reworded(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let now = crate::voices::worded(ctx, &row.root_key, row.seq, &row.blocks)?;
     let at = place(row.time, row.seq, &row.root_key);
-    waiting::rewrite(ctx, &at, &words_of(&row.blocks), &words_of(&now))
+    let asks_for_a_run = waiting::rewrite(ctx, &at, &words_of(&row.blocks), &words_of(&now))?;
+    if asks_for_a_run {
+        moves::book_apart(ctx, &Op::CarryOn)?;
+    }
+    Ok(())
 }
 
 struct Scope {

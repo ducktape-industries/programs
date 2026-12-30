@@ -1,7 +1,6 @@
-//! The words of new messages, which wait for the search index. A message writes its words in one row
-//! here and nothing in the packs, whatever it says. `bring` takes the oldest of the waiting messages
-//! into the packs together, a part a run, so that a word many of them say is written once. A search
-//! reads the packs and, beside them, what waits.
+//! The words the search index has yet to take in: those of new messages, each in one row, and what an
+//! edit or a delete changed of a message the packs hold. Neither writes a pack, whatever it says: a run
+//! (`bring`) writes a few of them. A search reads the packs and, beside them, what waits.
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
@@ -10,22 +9,30 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use words::{Budget, Lists};
 
 use crate::index::Place;
-use crate::state::{BROUGHT, ROOM_WORDS, RootKey, WAITING, WORDS};
+use crate::state::{BROUGHT, CHANGED, ROOM_WORDS, RootKey, WAITING, WORDS};
 
 /// How many messages a batch brings in: half as many cost each message half as many packs more.
 const AT_ONCE: u64 = 1024;
+const BYTES_AT_ONCE: usize = 1 << 20;
 /// So many that a run a block keeps up with a hundred times the messages duckpond took in
 /// December 2026: twelve a second, some eighteen packs each.
 const PACKS_A_RUN: u64 = 256;
 const ROWS_A_RUN: u64 = 256;
+const WORDS_A_RUN: usize = PACKS_A_RUN as usize / 2;
 const MESSAGES_A_LOOK: u64 = 64;
-/// The bytes of words a message may leave waiting: every search and every run reads all that waits.
-/// One that says more goes into the packs at once and pays for that itself.
-pub(crate) const LONGEST: usize = 4096;
+const LONG: usize = 4096;
 
 /// What one message says, each word once, in order and ended by a line break.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Words(String);
+
+/// Some of the words that went from a message the packs hold, and of those that came to it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Changed {
+    pub(crate) at: Place,
+    gone: Words,
+    came: Words,
+}
 
 /// How far the messages have come into the packs, which lie by place, the newest first.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -49,12 +56,30 @@ pub type Next = (Option<RootKey>, String, Place);
 type Word<'w> = (Option<&'w str>, &'w str, &'w Place);
 
 impl Words {
-    fn of(words: &BTreeSet<String>) -> Words {
-        Words(words.iter().flat_map(|word| [word, "\n"]).collect())
+    fn of<'w>(words: impl IntoIterator<Item = &'w String>) -> Words {
+        Words(words.into_iter().flat_map(|word| [word, "\n"]).collect())
     }
 
     fn each(&self) -> impl Iterator<Item = &str> {
         self.0.split_terminator('\n')
+    }
+}
+
+impl Changed {
+    pub(crate) fn words(&self) -> impl Iterator<Item = &str> {
+        self.gone.each().chain(self.came.each())
+    }
+
+    fn come_in(&self, ctx: &ExecCtx) {
+        for gone in self.gone.each() {
+            WORDS.remove(ctx, &everywhere(gone, &self.at));
+            ROOM_WORDS.remove(ctx, &in_its_room(gone, &self.at));
+        }
+        let came = || self.came.each();
+        let all: Vec<_> = came().map(|word| everywhere(word, &self.at)).collect();
+        let here: Vec<_> = came().map(|word| in_its_room(word, &self.at)).collect();
+        WORDS.insert_all(ctx, &all);
+        ROOM_WORDS.insert_all(ctx, &here);
     }
 }
 
@@ -72,45 +97,40 @@ impl Brought {
     }
 }
 
-/// Keeps what the message at `at` says now, `is`, in place of what it said, `was`: in its row where it
-/// waits, else in the packs. A batch under way may be past any word, so a change to one of its
-/// messages goes to the packs as well as to its row, which the next run reads. A message that comes
-/// to say too much for a row leaves its row for the packs, with every word.
 pub(crate) fn rewrite(
     ctx: &ExecCtx,
     at: &Place,
     was: &BTreeSet<String>,
     is: &BTreeSet<String>,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     if was == is {
-        return Ok(());
+        return Ok(false);
     }
-    let waits = BROUGHT.get(ctx)?.is_none_or(|brought| *at < brought.from);
+    let brought = BROUGHT.get(ctx)?;
+    let runs_go_on = brought.as_ref().is_some_and(|it| it.batch.is_some());
+    let waits = brought.is_none_or(|brought| *at < brought.from);
     let says_its_first = waits & was.is_empty();
-    let has_a_row = WAITING.has(ctx, at);
-    let row = Words::of(is);
-    let is_short = row.0.len() <= LONGEST;
-    if is_short & (has_a_row | says_its_first) {
-        WAITING.put(ctx, at, &row);
+    let has_a_row = says_its_first || WAITING.has(ctx, at);
+    if has_a_row {
+        let words = Words::of(is);
+        let is_long = words.0.len() > LONG;
+        WAITING.put(ctx, at, &words);
         if waits {
-            return Ok(());
+            return Ok(is_long & !runs_go_on);
         }
     }
-    let leaves_its_row = has_a_row & !is_short;
-    if leaves_its_row {
-        WAITING.remove(ctx, at);
+    let newest = CHANGED.scan(ctx, CHANGED.prefix_of(&()).reverse().limit(1))?;
+    let next = newest.first().map_or(0, |(newest, _)| newest + 1);
+    let gone = was.difference(is).map(|word| (word, false));
+    let came = is.difference(was).map(|word| (word, true));
+    let changed: Vec<(&String, bool)> = gone.chain(came).collect();
+    for (n, some) in (next..).zip(changed.chunks(WORDS_A_RUN)) {
+        let (came, gone): (Vec<_>, Vec<_>) = some.iter().partition(|(_, came)| *came);
+        let [gone, came] = [gone, came].map(|words| Words::of(words.iter().map(|(word, _)| *word)));
+        let at = at.clone();
+        CHANGED.put(ctx, &n, &Changed { at, gone, came });
     }
-    for gone in was.difference(is) {
-        WORDS.remove(ctx, &everywhere(gone, at));
-        ROOM_WORDS.remove(ctx, &in_its_room(gone, at));
-    }
-    let came = |word: &&String| leaves_its_row || !was.contains(*word);
-    let came: Vec<&String> = is.iter().filter(came).collect();
-    let all: Vec<_> = came.iter().map(|word| everywhere(word, at)).collect();
-    let here: Vec<_> = came.iter().map(|word| in_its_room(word, at)).collect();
-    WORDS.insert_all(ctx, &all);
-    ROOM_WORDS.insert_all(ctx, &here);
-    Ok(())
+    Ok(!runs_go_on)
 }
 
 fn everywhere(word: &str, (time, seq, room): &Place) -> (String, u64, u64, RootKey) {
@@ -127,9 +147,14 @@ pub(crate) fn asks_for_a_run(seq: u64) -> bool {
     seq % MESSAGES_A_LOOK == 1
 }
 
-/// One run's part of bringing the waiting words in, and whether there was any.
 pub(crate) fn bring(ctx: &ExecCtx) -> Result<bool, Error> {
-    let brought = match BROUGHT.get(ctx)? {
+    let before = BROUGHT.get(ctx)?;
+    let is_under_way = before.as_ref().is_some_and(|it| it.batch.is_some());
+    let has_brought_changes = !is_under_way && bring_changes(ctx)?;
+    if has_brought_changes {
+        return Ok(true);
+    }
+    let brought = match before {
         Some(Brought {
             from,
             batch: Some(batch),
@@ -147,11 +172,30 @@ pub(crate) fn bring(ctx: &ExecCtx) -> Result<bool, Error> {
     Ok(true)
 }
 
+fn bring_changes(ctx: &ExecCtx) -> Result<bool, Error> {
+    let oldest = CHANGED.scan(ctx, CHANGED.prefix_of(&()).limit(ROWS_A_RUN))?;
+    let is_any = !oldest.is_empty();
+    let mut words = 0;
+    for (n, changed) in oldest {
+        words += changed.words().count();
+        if words > WORDS_A_RUN {
+            break;
+        }
+        changed.come_in(ctx);
+        CHANGED.remove(ctx, &n);
+    }
+    Ok(is_any)
+}
+
 fn a_batch(ctx: &ExecCtx, until: Option<Place>) -> Result<Option<Brought>, Error> {
     let oldest = between(None, until.as_ref()).reverse().limit(AT_ONCE);
     let messages = WAITING.entries(ctx, oldest)?;
-    let is_whole = messages.len() as u64 == AT_ONCE;
-    let Some(newest) = messages.last().filter(|_| is_whole) else {
+    let mut bytes = 0;
+    let fills_it = messages.iter().position(|message| {
+        bytes += message.value.len();
+        bytes >= BYTES_AT_ONCE
+    });
+    let Some(newest) = messages.get(fills_it.unwrap_or(AT_ONCE as usize - 1)) else {
         return Ok(None);
     };
     let from = WAITING.key_of(&newest.key)?;
@@ -235,7 +279,10 @@ pub(crate) fn asked_for(
 ) -> Result<BTreeSet<Vec<u8>>, Error> {
     let until = BROUGHT.get(ctx)?.and_then(Brought::waits_until);
     let mut found = BTreeSet::new();
-    for (at, words) in WAITING.scan(ctx, between(None, until.as_ref()))? {
+    let waiting = WAITING.scan(ctx, between(None, until.as_ref()))?;
+    let changed = CHANGED.all(ctx)?.into_iter();
+    let came = changed.map(|(_, changed)| (changed.at, changed.came));
+    for (at, words) in waiting.into_iter().chain(came) {
         budget.waited(&words.0);
         let is_there = room.is_none_or(|room| *room == at.2);
         if !is_there {

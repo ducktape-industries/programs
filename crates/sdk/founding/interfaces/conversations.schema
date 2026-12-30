@@ -1040,6 +1040,29 @@
       }
     ],
     [
+      "Changed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "(u64, u64, String)"
+              ],
+              [
+                "gone",
+                "Words"
+              ],
+              [
+                "came",
+                "Words"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Citation",
       {
         "struct": {
@@ -12460,6 +12483,10 @@
               [
                 "words-waiting/",
                 "Words"
+              ],
+              [
+                "words-changed/",
+                "Changed"
               ],
               [
                 "words-brought",

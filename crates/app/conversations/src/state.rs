@@ -14,7 +14,7 @@ pub use crate::seats::{DOORS, INDEXING, SEATS};
 
 use store::{Item, Map, Owned, Renamed, Set};
 
-use crate::waiting::{Brought, Words};
+use crate::waiting::{Brought, Changed, Words};
 use crate::{
     AccountNumber, Block, Emoji, KeptDraft, MsgRow, Notices, Principal, Reaction, plain_text, tags,
 };
@@ -65,6 +65,7 @@ pub const WORDS: Set<(String, u64, Seq, RootKey)> =
 pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> =
     Set::packed("room-word/", "room-words/").brought_by("words of a room in packs");
 pub const WAITING: Map<Place, Words> = Map::new("words-waiting/");
+pub const CHANGED: Map<u64, Changed> = Map::new("words-changed/");
 pub const BROUGHT: Item<Brought> = Item::new("words-brought");
 pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
 pub const WRAPS: Map<(RootKey, [u8; 32], u64), Wrapping> = Map::new("wrap/");
@@ -181,6 +182,7 @@ const OWN: &[Table] = &[
     ROOM_WORDS.table(),
     ROOM_WORDS.packs_table(),
     WAITING.table(),
+    CHANGED.table(),
     BROUGHT.table(),
     SAVED.table(),
     REPORTS.table(),

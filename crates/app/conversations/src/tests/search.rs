@@ -9,7 +9,7 @@ use words::{Budget, Lists};
 
 use super::{BO, CY, Talk, open, post};
 use crate::index::Place;
-use crate::state::{ROOM_WORDS, RootKey, WAITING, WORDS};
+use crate::state::{CHANGED, ROOM_WORDS, RootKey, WAITING, WORDS};
 use crate::waiting::{asked_for, beside};
 use crate::{Op, PageRequest, Posting, Query, Reply};
 
@@ -346,8 +346,10 @@ pub(super) fn everywhere(ctx: &QueryCtx) -> Indexed {
 /// The same, as the index of each room finds it.
 pub(super) fn in_rooms(ctx: &QueryCtx) -> Indexed {
     let waiting = WAITING.all(ctx).unwrap().into_iter();
+    let changed = CHANGED.all(ctx).unwrap().into_iter();
     let packed = ROOM_WORDS.all(ctx).unwrap().into_iter();
     let rooms: BTreeSet<RootKey> = (waiting.map(|((_, _, room), _)| room))
+        .chain(changed.map(|(_, changed)| changed.at.2))
         .chain(packed.map(|(room, ..)| room))
         .collect();
     let mut found = Indexed::new();

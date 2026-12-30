@@ -1,6 +1,6 @@
 //! The words that wait for the index. A message writes them in one row, which no other room's message
-//! writes, and whatever is said, changed, taken back and brought in, the index finds what the messages
-//! say now.
+//! writes, and no pack, however much it says. Whatever is said, changed, taken back and brought in, the
+//! index finds what the messages say now.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{ExecCtx, MockHost, QueryCtx};
@@ -8,8 +8,8 @@ use ::program::{ExecCtx, MockHost, QueryCtx};
 use super::search::{BO_KEY, Indexed, chain, everywhere, in_rooms, send};
 use super::*;
 use crate::index::{Place, place};
-use crate::state::{BROUGHT, ROOM_WORDS, WAITING, WORDS};
-use crate::waiting::{LONGEST, bring, rewrite};
+use crate::state::{BROUGHT, CHANGED, ROOM_WORDS, WAITING, WORDS};
+use crate::waiting::{bring, rewrite};
 
 const A_BATCH: u64 = 1024;
 const ROOMS: [&str; 3] = ["a", "a room", "b"];
@@ -24,7 +24,6 @@ impl Rng {
         self.0 % end
     }
 
-    /// What one message says; one in forty says more than may wait.
     fn words(&mut self) -> BTreeSet<String> {
         let (many, end) = match self.below(40) {
             0 => (200, "s".repeat(30)),
@@ -76,15 +75,19 @@ impl Said {
 
     fn is_found_by(&self, finds: fn(&QueryCtx) -> Indexed) {
         let found = finds(&self.ctx);
-        if found != self.words {
-            let missing = self.words.difference(&found).next();
-            let gone = found.difference(&self.words).next();
-            panic!("said and not found: {missing:?}, found and not said: {gone:?}");
+        let missing = self.words.difference(&found).next();
+        assert!(missing.is_none(), "said and not found: {missing:?}");
+        let mut changing = Indexed::new();
+        for (_, changed) in CHANGED.all(&self.ctx).unwrap() {
+            changing.extend(
+                changed
+                    .words()
+                    .map(|word| (word.to_owned(), changed.at.clone())),
+            );
         }
-        for (at, words) in WAITING.all(&self.ctx).unwrap() {
-            let takes = borsh::to_vec(&words).unwrap().len();
-            assert!(takes <= LONGEST + 4, "{takes} bytes wait at {at:?}");
-        }
+        let mut not_said = found.difference(&self.words);
+        let gone = not_said.find(|word| !changing.contains(*word));
+        assert!(gone.is_none(), "found and not said: {gone:?}");
     }
 }
 
@@ -108,12 +111,20 @@ fn every_word_is_found_as_batches_come_in(finds: fn(&QueryCtx) -> Indexed) {
         let mut runs = 0;
         while bring(&said.ctx).unwrap() {
             runs += 1;
-            said.says_a_new_one(clock);
-            said.says_a_new_one(clock - 500_000 - runs);
-            (0..4).for_each(|_| said.changes_one());
-            said.is_found_by(finds);
+            let brought = BROUGHT.get(&said.ctx).unwrap();
+            let is_under_way = brought.is_some_and(|it| it.batch.is_some());
+            if is_under_way {
+                said.says_a_new_one(clock);
+                said.says_a_new_one(clock - 500_000 - runs);
+                (0..4).for_each(|_| said.changes_one());
+            }
+            if is_under_way | (runs % 8 == 0) {
+                said.is_found_by(finds);
+            }
         }
         assert!(runs > 8, "{runs} runs brought a batch in");
+        assert!(CHANGED.all(&said.ctx).unwrap().is_empty());
+        said.is_found_by(finds);
         let from = BROUGHT.get(&said.ctx).unwrap().unwrap().from;
         let waiting = WAITING.all(&said.ctx).unwrap();
         assert!(waiting.len() < A_BATCH as usize, "{}", waiting.len());
@@ -140,10 +151,82 @@ fn a_message_whose_words_came_in_before_any_waited_is_changed_where_they_are() {
     WORDS.insert(&ctx, &("gone".to_owned(), time, seq, room.clone()));
     ROOM_WORDS.insert(&ctx, &(room, "gone".to_owned(), time, seq));
     let [was, is] = ["gone", "here"].map(|word| BTreeSet::from([word.to_owned()]));
-    rewrite(&ctx, &at, &was, &is).unwrap();
+    assert!(rewrite(&ctx, &at, &was, &is).unwrap(), "asks for a run");
     let found = BTreeSet::from([("here".to_owned(), at)]);
+    assert!(everywhere(&ctx).is_superset(&found));
+    assert!(in_rooms(&ctx).is_superset(&found));
+    assert!(bring(&ctx).unwrap());
     assert_eq!(everywhere(&ctx), found);
     assert_eq!(in_rooms(&ctx), found);
+}
+
+fn packs_written(chat: &Talk) -> usize {
+    let host = chat.store.borrow();
+    let is_a_pack = |key: &&Vec<u8>| key.starts_with(b"words/") || key.starts_with(b"room-words/");
+    host.touched.keys().filter(is_a_pack).count()
+}
+
+#[track_caller]
+fn writes_no_pack(chat: &mut Talk, op: Op) {
+    chat.store.borrow_mut().touched.clear();
+    chat.ok(&BO, op);
+    assert_eq!(packs_written(chat), 0);
+}
+
+fn all_comes_in(chat: &mut Talk) {
+    let mut is_any = true;
+    while is_any {
+        chat.store.borrow_mut().touched.clear();
+        is_any = bring(&chat.next(&BO)).unwrap();
+        let packs = packs_written(chat);
+        assert!(packs <= 512, "a run wrote {packs} packs");
+    }
+}
+
+#[test]
+fn no_message_edit_or_delete_writes_a_pack_however_much_it_says() {
+    let long = |word: &str| -> String { (0..2000).map(|n| format!("{word}{n} ")).collect() };
+    let none = Vec::<u64>::new();
+    let mut chat = Talk::with_room(Posting::Anyone);
+    writes_no_pack(&mut chat, post("general", "long", &long("ferry"), None));
+    assert_eq!(chat.search("ferry1999"), [1]);
+    for n in 1..A_BATCH {
+        chat.post(&BO, &format!("m{n}"), "short", None);
+    }
+    all_comes_in(&mut chat);
+    assert_eq!(WAITING.all(&chat.reads()).unwrap().len(), 0);
+    writes_no_pack(&mut chat, edit(1, &long("boat")));
+    assert_eq!(chat.search("boat1999"), [1]);
+    assert_eq!(chat.search("ferry1999"), none);
+    all_comes_in(&mut chat);
+    assert_eq!(chat.search("boat1999"), [1]);
+    writes_no_pack(&mut chat, delete(1));
+    assert_eq!(chat.search("boat1999"), none);
+    all_comes_in(&mut chat);
+    let left = WORDS.all(&chat.reads()).unwrap();
+    assert_eq!(left.len() as u64, A_BATCH - 1);
+}
+
+#[test]
+fn a_batch_ends_at_the_message_that_brings_it_to_a_mebibyte() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let much: BTreeSet<String> = (0..700).map(|n| format!("{n:0>100}")).collect();
+    for seq in 1..=20 {
+        let asks_for_a_run = rewrite(&ctx, &place(5, seq, "a"), &BTreeSet::new(), &much).unwrap();
+        assert!(asks_for_a_run);
+    }
+    assert!(bring(&ctx).unwrap());
+    let is_less = much.iter().skip(1).cloned().collect();
+    let asks_for_a_run = rewrite(&ctx, &place(5, 1, "a"), &much, &is_less).unwrap();
+    assert!(!asks_for_a_run, "the batch's runs go on to it");
+    while bring(&ctx).unwrap() {}
+    assert!(CHANGED.all(&ctx).unwrap().is_empty());
+    let waiting = WAITING.all(&ctx).unwrap().into_iter();
+    let left: Vec<Place> = waiting.map(|(at, _)| at).collect();
+    let newest_first = [20, 19, 18, 17, 16].map(|seq| place(5, seq, "a"));
+    assert_eq!(left, newest_first);
+    assert_eq!(WORDS.all(&ctx).unwrap().len(), 15 * much.len() - 1);
 }
 
 #[test]
@@ -226,10 +309,21 @@ fn messages_have_the_scheduler_bring_their_words_in() {
     }
     let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
     assert_eq!(WAITING.all(&ctx).unwrap().len(), 40);
+    assert!(everywhere(&ctx).iter().all(|(word, _)| word != "there"));
     let is_over = BROUGHT
         .get(&ctx)
         .unwrap()
         .is_some_and(|b| b.batch.is_none());
     assert!(is_over);
+    assert_eq!(WORDS.all(&ctx).unwrap().len() as u64, 2 * A_BATCH);
+    send(&chain, BO_KEY, &edit(1, "words there"));
+    for height in 40..43 {
+        chain.at(height, height * 1000);
+    }
+    let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
+    assert!(CHANGED.all(&ctx).unwrap().is_empty());
+    let words = WORDS.all(&ctx).unwrap().into_iter();
+    let there: Vec<_> = words.filter(|(word, ..)| word == "there").collect();
+    assert_eq!(there.len(), 1);
     assert_eq!(WORDS.all(&ctx).unwrap().len() as u64, 2 * A_BATCH);
 }

@@ -346,8 +346,8 @@ Three ticks or more open code, and as many or more close it, so code may hold sh
 the line they open, with nothing beside them, they are one line of code; with words beside them they
 are code in a sentence. Otherwise the code is the lines under them, up to a line of closing ticks or
 the text's end: one word after the opening ticks is the language, and more than one are the code's
-first line. Ticks with nothing after them are words. `contract/src/message/fence.rs` alone reads
-these edges, for `parse_message` and for `markup`, which a composer draws the draft by, so a message is
+first line. Ticks with nothing after them are words. `crates/traits/messaging/src/message/fence.rs`
+alone reads these edges, for `parse_message` and for `markup`, which a composer draws the draft by, so a message is
 written as it will be sent.
 
 ## Editing
@@ -657,25 +657,31 @@ words begin so (none: no message holds them, whatever the whole words hold); whe
 whole words are joined alone, newest first, and each message they find is read for the start.
 
 A new message's words wait before they come into the packs (`src/waiting.rs`). If each were written there with
-its message, every word would rewrite a pack in both indexes, some 100 rows a message as it was measured in December 2026. Two messages that share a common word would also share its pack, whatever their rooms.
+its message, every word would rewrite a pack in both indexes, some 100 rows a message as it was measured in
+December 2026, and a long message would hold its block for as long as it is: 676 words took 0.6 s. Two messages
+that share a common word would also share its pack, whatever their rooms. So no post, edit or delete writes a pack:
 
-- *A message writes one row*, in `words-waiting/`, with all its words, keyed newest first as the packs are. A
-  message with more than 4 KiB of them goes into the packs at once and pays for that itself, since every search
-  and every run below reads all that waits, and nothing else bounds how much one message says.
+- *A message writes one row*, in `words-waiting/`, with all its words however many, keyed newest first as the
+  packs are.
 - *The oldest 1,024 come in together*, so that a word many of them say rewrites its pack once. That is about 18
-  packs a message, 8 of the index over all rooms and 10 of the rooms'. A whole batch is more than a block should
-  carry, so each run of `CarryOn` writes some 256 packs and asks for the next run. The runs write every word for all
-  rooms in the order of the packs, then every word again room by room, and last they remove the rows.
-  `words-brought` keeps from which place on no message waits, and where the next run goes on.
-- *The first message of each room and every 64th after it* asks for a run, which begins a batch once 1,024 wait.
+  packs a message, 8 of the index over all rooms and 10 of the rooms'. Each run reads the words of
+  the whole batch, so a batch ends sooner at the message that brings them to 1 MiB, twice what 1,024 messages
+  said as it was measured in December 2026. A whole batch is more than a block should carry, so each run of
+  `CarryOn` writes some 256 packs and asks for the next run. The runs write every word for all rooms in the
+  order of the packs, then every word again room by room, and last they remove the rows. `words-brought` keeps
+  from which place on no message waits, and where the next run goes on.
+- *The first message of each room and every 64th after it* asks for a run, which begins a batch once enough wait.
   In rooms of any size one message in 64 or more asks that way, and no count is kept that messages of
-  two rooms would both write.
+  two rooms would both write. A message with more than 4 KiB of words asks for one whatever its number, or 64 such
+  could come to wait first.
 - *A search reads what waits beside the packs*, so it finds a message as soon as it is posted. For that it reads
   every waiting row, up to some 1,100 as a rule, also when it searches one room, and it is charged for them.
 - *An edit or a delete* changes the message's own row while it waits. Once a batch has begun with the message, or
-  brought it in, the edit changes the packs, one or two for each word that came or went. So does an
-  edit of a message that never waited: one that said too much, or one older than `words-waiting/`. An edit that
-  makes a row too long moves the message into the packs with all its words.
+  brought it in, it leaves the words that went and those that came in `words-changed/`, at most 128 to a row, in
+  the order they were written. A run brings in 128 of them, each in a pack of either index. It takes them after the
+  batch under way and before the next one, so what a message says last is written last. The edit asks for that
+  run itself unless a batch is under way, whose runs go on to it. Until then a search reads the new words in these
+  rows too. A word that went still finds its message in the packs, but a search reads a message before it shows it.
 
 `CarryOn` brings words in ahead of the walks an upgrade left, since every search reads what waits.
 
