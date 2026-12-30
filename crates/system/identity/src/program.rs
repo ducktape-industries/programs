@@ -11,13 +11,13 @@ use abi::{carrier, kernel};
 use crate::announced::telling_who_stops;
 use crate::devices::{device, devices_of, publish, retire};
 use crate::rules::{
-    ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
-    add_reader_key, answer_party, answers, as_now, create_agent, create_uninvited, foreign,
-    foreign_named, generation, hears, narrow_to, narrowed, needs, of_key, profiles, reader_keys,
-    reads_as, register_program, removal_agreements, remove_key, rename_program, resolve, resource,
-    resource_account, resume, revoke, revoke_many, runs, set_avatar, set_bio, set_look,
-    set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown, suspend,
-    told,
+    ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_guard,
+    add_key, add_reader_key, answer_party, answers, as_now, create_agent, create_uninvited,
+    foreign, foreign_named, generation, hears, narrow_to, narrowed, needs, of_key, profiles,
+    reader_keys, reads_as, register_program, removal_agreements, remove_key, rename_program,
+    resolve, resource, resource_account, resume, revoke, revoke_many, runs, set_avatar, set_bio,
+    set_look, set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown,
+    suspend, told,
 };
 use crate::{Op, Query, Reply};
 
@@ -91,6 +91,7 @@ impl Program for Identity {
         );
         if !joins {
             ctx.signed_by_an_account()?;
+            crate::guards::wanted(ctx, &op)?;
         }
         match op {
             Op::Create { name, scheme } => create_uninvited(ctx, name, scheme),
@@ -101,6 +102,13 @@ impl Program for Identity {
                 consent,
             } => add_key(ctx, scheme, label, consent),
             Op::RemoveKey { account, key } => remove_key(ctx, account, &key),
+            Op::AddGuard {
+                scheme,
+                label,
+                consent,
+                beside,
+            } => add_guard(ctx, scheme, label, consent, beside),
+            Op::SetGuards { keys, guards } => crate::guards::set(ctx, keys, guards),
             Op::SetName { account, name } => set_name(ctx, account, name),
             Op::SetProfile {
                 account,
@@ -580,6 +588,12 @@ impl Program for Identity {
             Query::KeysGone { accounts } => {
                 Reply::KeysGone(crate::devices::keys_gone(ctx, &accounts)?)
             }
+            Query::Guards { account, page } => {
+                Reply::Guards(crate::guards::of(ctx, account, &page)?)
+            }
+            Query::MayCount { account, key } => {
+                Reply::MayCount(crate::guards::may_count(ctx, account, &key)?)
+            }
         })
     }
 }
@@ -593,6 +607,7 @@ impl Awaiting for Identity {
                 op,
             } => {
                 ctx.signed_by_an_account()?;
+                crate::guards::by_one(&ctx)?;
                 crate::entrusted::act_for(&ctx, account, program, op).await
             }
             Op::DoAgreed { account, by, ops } => {

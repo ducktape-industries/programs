@@ -130,7 +130,7 @@ fn people(silent: &[(AccountNumber, Vec<u8>)]) -> Vec<AccountNumber> {
 }
 
 /// A validator's word that its own node executes a version is its person's to give.
-fn vouches(motion: &Motion) -> bool {
+pub(crate) fn vouches(motion: &Motion) -> bool {
     matches!(motion, Motion::UpgradeVouched(_))
 }
 

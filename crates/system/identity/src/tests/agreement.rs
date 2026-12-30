@@ -45,11 +45,17 @@ fn agreements_read_by(store: &MockHost, key: &[u8]) -> Vec<crate::RemovalAgreeme
     }
 }
 
-fn a_press_does(store: &MockHost, signer: &[u8], removed: &[u8]) -> crate::view::Removal {
+pub(super) fn a_press_does(
+    store: &MockHost,
+    signer: &[u8],
+    removed: &[u8],
+) -> crate::view::Removal {
     let account = get(store, 1);
     let keys = account.keys();
     let removed = keys.iter().find(|held| held.key == removed).unwrap();
-    crate::view::removal(keys, &agreements_read_by(store, signer), signer, removed)
+    let guards = super::guards::of(store, 1);
+    let agreements = agreements_read_by(store, signer);
+    crate::view::removal(keys, &guards, &agreements, signer, removed)
 }
 
 fn lets_in(store: &MockHost, consenting: &[u8], key: &[u8], generation: u64, time: u64) {
@@ -57,7 +63,7 @@ fn lets_in(store: &MockHost, consenting: &[u8], key: &[u8], generation: u64, tim
     run(store, &at(store, key, time), joins).unwrap();
 }
 
-fn puts_its_words_on(store: &MockHost, generation: u64, time: u64) {
+pub(super) fn puts_its_words_on(store: &MockHost, generation: u64, time: u64) {
     lets_in(store, ALICE, PAPER, generation, time);
     let publish = Op::PublishRecoveryKey {
         scheme: "scheme".into(),
@@ -67,6 +73,10 @@ fn puts_its_words_on(store: &MockHost, generation: u64, time: u64) {
 }
 
 fn puts_a_passkey_on(store: &MockHost, time: u64) {
+    puts_a_p256_key_on(store, "Passkey", time);
+}
+
+fn puts_a_p256_key_on(store: &MockHost, label: &str, time: u64) {
     let scheme = Scheme::Secp256r1;
     let admission = Admission {
         network: b"net".to_vec(),
@@ -78,7 +88,7 @@ fn puts_a_passkey_on(store: &MockHost, time: u64) {
     };
     let joins = Op::AddKey {
         scheme,
-        label: Some("Passkey".into()),
+        label: Some(label.into()),
         consent: Consent {
             key: ALICE.to_vec(),
             account: 1,
@@ -121,6 +131,20 @@ fn a_device_a_passkey_let_in_takes_the_lost_one_off_with_one_press() {
         keys_of(&get(&store, 1)),
         [PASSKEY.to_vec(), SECOND.to_vec()]
     );
+}
+
+#[test]
+fn the_key_of_an_older_phones_chip_agrees_to_nothing_by_itself() {
+    use crate::view::Removal;
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    puts_a_p256_key_on(&store, "Alice's iPhone (Face ID)", 150);
+    lets_in(&store, PASSKEY, SECOND, 0, 160);
+    let first_of_two = Removal::Agrees {
+        agreed: 1,
+        needed: 2,
+    };
+    assert_eq!(a_press_does(&store, SECOND, ALICE), first_of_two);
 }
 
 #[test]
@@ -251,36 +275,42 @@ fn a_view_reads_what_each_keys_remove_does() {
     };
     let three = [old.clone(), second.clone(), third.clone()];
     assert_eq!(
-        removal(std::slice::from_ref(&old), &[], ALICE, &old),
+        removal(std::slice::from_ref(&old), &[], &[], ALICE, &old),
         Removal::Kept
     );
-    assert_eq!(removal(&three, &[], ALICE, &third), Removal::Now);
-    assert_eq!(removal(&three, &[], THIRD, &third), Removal::Now);
+    assert_eq!(removal(&three, &[], &[], ALICE, &third), Removal::Now);
+    assert_eq!(removal(&three, &[], &[], THIRD, &third), Removal::Now);
     assert_eq!(
-        removal(&[old.clone(), third.clone()], &[], THIRD, &old),
+        removal(&[old.clone(), third.clone()], &[], &[], THIRD, &old),
         Removal::Now
     );
     assert_eq!(
-        removal(&three, &[], THIRD, &old),
+        removal(&three, &[], &[], THIRD, &old),
         Removal::Agrees {
             agreed: 1,
             needed: 2
         }
     );
     assert_eq!(
-        removal(&three, &[agreed(SECOND)], THIRD, &old),
+        removal(&three, &[], &[agreed(SECOND)], THIRD, &old),
         Removal::Now
     );
     assert_eq!(
-        removal(&three, &[agreed(THIRD)], THIRD, &old),
+        removal(&three, &[], &[agreed(THIRD)], THIRD, &old),
         Removal::Agreed {
             agreed: 1,
             needed: 2
         }
     );
-    assert_eq!(removal(&three, &[], BOB, &old), Removal::Kept);
+    assert_eq!(removal(&three, &[], &[], BOB, &old), Removal::Kept);
     assert_eq!(
-        removal(&[old.clone(), third.clone()], &[agreed(THIRD)], THIRD, &old),
+        removal(
+            &[old.clone(), third.clone()],
+            &[],
+            &[agreed(THIRD)],
+            THIRD,
+            &old
+        ),
         Removal::Now
     );
 }

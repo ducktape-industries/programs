@@ -90,12 +90,7 @@ pub(super) fn town_whose_programs_run(code: Vec<u8>) -> Town {
     }
     let host = chain.host(crate::PROGRAM).clone();
     computers::has_computers(&host, &[], &[]);
-    let code = Blob {
-        kind: "program".into(),
-        body: code,
-    };
-    let everyones = BlobId::Sha256([0; 32]);
-    host.borrow_mut().blobs.insert(everyones, code);
+    every_program_runs(&host, code);
     let account = |key: &[u8], name: &str| {
         let create = Op::Create {
             name: name.into(),
@@ -119,6 +114,19 @@ pub(super) fn town_whose_programs_run(code: Vec<u8>) -> Town {
     };
     town.signs(ALICE, &run_by(agent, Some(HARNESS))).unwrap();
     town
+}
+
+fn every_program_runs(host: &MockHost, code: Vec<u8>) {
+    let code = Blob {
+        kind: "program".into(),
+        body: code,
+    };
+    let everyones = BlobId::Sha256([0; 32]);
+    host.borrow_mut().blobs.insert(everyones, code);
+}
+
+pub(super) fn every_program_runs_the_shop(host: &MockHost) {
+    every_program_runs(host, interface_code::<Shop>());
 }
 
 pub(super) fn of_the_shop(op: &str) -> NamedOp {

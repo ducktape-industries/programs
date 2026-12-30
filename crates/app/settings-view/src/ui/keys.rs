@@ -64,7 +64,7 @@ pub(crate) fn row(
             theme.accent_soft,
         )
     });
-    let pending = words::removal_pending(key.removal).map(|pending| {
+    let pending = words::removal_pending(view.removal_of(key)).map(|pending| {
         design::badge(
             format!("settings/key/{hex}/pending"),
             pending,
@@ -150,7 +150,7 @@ pub(crate) fn sheet(
     let this = key.key == mine;
     let hex = abi::hex(&key.key);
     let label = words::key_label(key.label.as_deref(), index);
-    let (verb, said) = words::removal(key.removal, this);
+    let (verb, said) = words::removal(view.removal_of(key), this);
     let form = view.remove_key.get(&key.key);
     let busy = form.is_some_and(|form| form.busy());
     let line = |id: &str, text: String, color: Hsla| {

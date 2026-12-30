@@ -1,12 +1,13 @@
 //! A request whose signer agreed ahead to whatever its asker asks (identity's `AgreeAhead`): nobody is
 //! asked. identity does it as them (`DoAgreed`), and what came of it is their answer here, so the request
 //! says afterwards what was done, as whom and who asked. What still wants their own signature comes back
-//! as unauthorized, and then it waits for the signers as any other.
+//! as unauthorized, and then it waits for the signers as any other. So does one whose asker has a guard
+//! and asked with another key, to whomever it is passed on: a yes given ahead is to that person's word.
 use ::program::{Error, ExecCtx, MessageId, Outcome, code};
 use identity_contract::{WholeOp, agreed_to};
 
 use crate::rules::{answer, ask_again, found, sent_op};
-use crate::state::{AHEAD, WAITING};
+use crate::state::{AHEAD, WAITING, WITHOUT_GUARD};
 use crate::{AccountNumber, Answered, Approval, ProgramOp, State, Target};
 
 /// Lists the request as waiting for each of `signers`, but for whoever agreed ahead, whom this returns:
@@ -16,7 +17,10 @@ pub(crate) fn put_to(
     approval: &Approval,
     signers: &[AccountNumber],
 ) -> Result<Vec<AccountNumber>, Error> {
-    let agreed = || agreed_to(ctx, signers, approval.asker);
+    let agreed = || match WITHOUT_GUARD.has(ctx, &approval.n) {
+        true => Ok(Vec::new()),
+        false => agreed_to(ctx, signers, approval.asker),
+    };
     let (is_done_once, ahead) = match approval.target {
         Target::Choice { .. } => (false, Vec::new()),
         Target::Vote { .. } => (false, agreed()?),

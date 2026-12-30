@@ -3,11 +3,12 @@
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
 use abi::bulk::Bulk;
 use approvals_contract::{Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State};
+use futures::future::join_all;
 use program::{Ending, Unsigned};
 use view::accounts::{Names, Principal};
 use view::bulk;
 use view::host::{Ended, did_not_go, is_declined};
-use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
+use view::methods::{BulkStep, Bulked, Call, NamedSubmit, OpSubmitEach, Submitted, refusal};
 use view::prelude::*;
 
 use crate::words;
@@ -189,18 +190,80 @@ pub(crate) async fn answer(host: &Host, signing: &Signing, verb: Verb) -> Sent {
     }
 }
 
+/// Approves each by itself, all of them at one card, and says how each ended.
+pub(crate) async fn approve_together(host: &Host, turns: &[Signing]) -> Vec<Sent> {
+    let offered = join_all(turns.iter().map(|signing| approves(host, signing))).await;
+    let acts = offered.iter().flatten().map(|(_, steps)| steps.clone());
+    let acts: Vec<Vec<BulkStep>> = acts.collect();
+    let host = &host.unfelt();
+    let mut answers = match acts.is_empty() {
+        true => Ok(Vec::new().into_iter()),
+        false => host.ask::<OpSubmitEach>(acts).await.map(Vec::into_iter),
+    };
+    let mut sent = Vec::new();
+    for (signing, offered) in turns.iter().zip(offered) {
+        let action = match offered {
+            Ok((action, _)) => action,
+            Err(ended) => {
+                sent.push(ended);
+                continue;
+            }
+        };
+        let answered = match &mut answers {
+            Ok(ends) => ends.next().and_then(|end| end.answer),
+            Err(refused) => Some(Err(refused.clone())),
+        };
+        let is_whole = action.sends.len() > 1 && !signing.has_run();
+        let ended = match answered {
+            Some(Ok(Bulked::Refused { refusal, .. })) if is_whole && waits_on_another(&refusal) => {
+                in_turn(host, &action.sends).await
+            }
+            Some(answered) => told(host, answered).await,
+            None => stood(Ended::Unknown),
+        };
+        let ended = match signing.has_run() {
+            true => ended.map_err(Stop::unrecorded),
+            false => ended,
+        };
+        sent.push(match ended {
+            Ok(()) => Ok(Came::InTime),
+            Err(stop) => unless_over(host, signing, signing.stays_as_read(stop)).await,
+        });
+    }
+    sent
+}
+
+/// What approving one sends, and as the steps of one frame.
+async fn approves(host: &Host, signing: &Signing) -> Result<(LinkAction, Vec<BulkStep>), Sent> {
+    let offered = offers(host, signing, approvals_contract::APPROVE).await?;
+    let action = signing.signs(&offered);
+    match steps(&action, signing.held.as_ref()) {
+        Ok(steps) => Ok((action, steps)),
+        Err(stop) => Err(Err(signing.stays_as_read(stop))),
+    }
+}
+
 /// Sends what the request offers under this label now.
 async fn offered(host: &Host, signing: &Signing, label: &str) -> Sent {
+    match offers(host, signing, label).await {
+        Ok(action) => sends(host, signing, &action).await,
+        Err(ended) => ended,
+    }
+}
+
+/// What the request offers under this label now, or how it ended without it.
+async fn offers(host: &Host, signing: &Signing, label: &str) -> Result<LinkAction, Sent> {
     let (reader, path) = (signing.reader, vec![signing.n.to_string()]);
     let offered = host.query(approvals_contract::ask::LinkActions { path, reader });
     let offered = offered.await;
     let unread = |refused| signing.stays(Stop::at(Stands::Refused, design::sentence(&refused)));
-    let offered = offered.map_err(unread)?;
-    let Some(action) = offered.iter().find(|action| action.label == label) else {
+    let offered = offered.map_err(|refused| Err(unread(refused)))?;
+    let action = offered.into_iter().find(|action| action.label == label);
+    let Some(action) = action else {
         let gone = signing.stays(Stop::at(Stands::Refused, say!(it_no_longer_waits_for)));
-        return unless_over(host, signing, gone).await;
+        return Err(unless_over(host, signing, gone).await);
     };
-    sends(host, signing, action).await
+    Ok(action)
 }
 
 /// The request to those its op needs. Refused itself, it leaves the reader where they stood, with why.
@@ -356,32 +419,40 @@ async fn send(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Result<(
         return record(host, action.sends.get(1..).unwrap_or_default()).await;
     }
     match action.sends.as_slice() {
-        [one] if one.program == abi::bulk::PROGRAM => match abi::decode::<Bulk>(&one.op) {
-            Ok(held) => {
-                let steps = held.steps.into_iter().map(|step| BulkStep {
-                    target: step.target,
-                    body: step.payload,
-                    fills: Vec::new(),
-                });
-                told(host, bulk::send(host, steps.collect()).await).await
-            }
-            Err(unread) => Err(Stop::at(Stands::Refused, unread.sentence)),
-        },
+        [one] if one.program == abi::bulk::PROGRAM => {
+            told(host, bulk::send(host, steps(action, held)?).await).await
+        }
         [_] => in_turn(host, &action.sends).await,
         several if held.is_some_and(|held| held.in_turn) => in_turn(host, several).await,
-        several => {
-            let steps = several.iter().map(|send| BulkStep {
-                target: send.program.clone(),
-                body: send.op.clone(),
-                fills: Vec::new(),
-            });
-            match bulk::send(host, steps.collect()).await {
-                Ok(Bulked::Refused { refusal, .. }) if waits_on_another(&refusal) => {
-                    in_turn(host, several).await
-                }
-                Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(host, several).await,
-                answered => told(host, answered).await,
+        several => match bulk::send(host, steps(action, held)?).await {
+            Ok(Bulked::Refused { refusal, .. }) if waits_on_another(&refusal) => {
+                in_turn(host, several).await
             }
+            Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(host, several).await,
+            answered => told(host, answered).await,
+        },
+    }
+}
+
+/// What one frame of the action holds: its op and the record of it, or the record alone where the op
+/// ran already.
+fn steps(action: &LinkAction, held: Option<&Stop>) -> Result<Vec<BulkStep>, Stop> {
+    let step = |target: &str, body: &[u8]| BulkStep {
+        target: target.to_owned(),
+        body: body.to_vec(),
+        fills: Vec::new(),
+    };
+    let from = usize::from(held.is_some_and(Stop::has_run));
+    match action.sends.as_slice() {
+        [one] if one.program == abi::bulk::PROGRAM => {
+            let whole = abi::decode::<Bulk>(&one.op)
+                .map_err(|unread| Stop::at(Stands::Refused, unread.sentence))?;
+            let steps = whole.steps.iter();
+            Ok(steps.map(|one| step(&one.target, &one.payload)).collect())
+        }
+        several => {
+            let sends = several.iter().skip(from);
+            Ok(sends.map(|send| step(&send.program, &send.op)).collect())
         }
     }
 }

@@ -11,8 +11,8 @@ use super::passed_on::PASS_ON;
 use super::titled::is_told_of_the_card;
 use super::{
     Book, CHIEF, Description, EDDY, ORTHORY, ProgramDescribe, TECH, Target, Value, account,
-    answered, archive, asked, builds, field, hosting, in_another_view, one, opened, press, rename,
-    seen_in, seen_under, shows, sign_in,
+    answered, archive, asked, builds, field, hosting, in_another_view, one, opened, page, press,
+    rename, seen_in, seen_under, shows, sign_in,
 };
 use crate::Requests;
 
@@ -127,6 +127,7 @@ fn a_card_says_who_asked_and_who_signed_once_they_are_named() {
     assert_eq!(is_told(&cx), (false, false));
     cx.host()
         .handle::<Asks<identity::Identity>>(|query| match query {
+            identity::Query::Guards { .. } => Ok(identity::Reply::Guards(page(Vec::new()))),
             identity::Query::Faces { accounts } => {
                 let accounts = accounts.into_iter().map(account);
                 let faces = accounts.map(|account| account.map(|account| account.face().into()));

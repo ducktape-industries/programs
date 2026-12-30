@@ -213,6 +213,9 @@ one off. Which device may do it follows the order they were added in. A key take
 it, at once. An older one goes when two of the other keys ask for it, or the one other where there are only two. The
 last key stays. The person signs it, on `duck://example-0a1b2c3d/programs/account`.
 
+Where the account has a guard (next section), only a guard lets a device in or takes another one off, and every guard
+counts as older than every key that is none. A device still takes itself off by its own key.
+
 Somebody whose devices are all gone comes back only with a key that needs none of them: the recovery words they kept on
 paper, or a passkey. They use it on a new device and then take each lost one off from there, with one press. Words and a
 passkey have no device to ask from, so the one that let the new device in counts as the second key, as long as it is
@@ -220,6 +223,39 @@ still on the account. So the lost devices go first. Words that somebody else may
 down. Where the new device shows `Agree to remove`, as one does that came on before the network had this rule, they sign
 it out and let it in once more by the words or the passkey. Without either the account cannot be opened by anybody, and
 they are invited as a new one.
+
+A passkey is told from the key of a phone's own chip, which signs under the same scheme, by its label alone. So whoever
+writes another client adds one with `label: "Passkey"` (`PASSKEY_LABEL`) and nothing else under that name: a passkey
+called anything else is a device's key here, which agrees with no other key's removal and is asked for in no browser.
+
+## Let nobody approve or vote without my face
+
+"Even with my phone in their hand, nobody should approve something as me" is a guard: a key on the person's account
+that signs only once they were checked, by a face, a fingerprint, a passkey or words on paper. Their app makes the key
+and puts it on, by the switch at the top of `duck://example-0a1b2c3d/programs/approvals`: give them that link, since it
+isn't yours to send. The switch wants recovery words or a passkey first, and makes those guards too. Another device of
+theirs asks there to be one as well, as a request that a guard they have already signs. From an account's first guard
+on, the network refuses this from every other key of it, whichever computer or program sent it:
+
+| What | Ops |
+|---|---|
+| which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, `SetScript` that names a program |
+| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `ActFor` |
+| a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
+| a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Ask`, `AskFrom` |
+
+Messages and other work go on with any key, and so does what only gives something up: a no, a vote or a right taken back,
+an agent paused or ended. What an agent does as itself changes in nothing.
+
+- `{"guards": {"account": 7, "page": {"after": null, "limit": 20}}}` lists the guards of account 7, with the name each was
+  added under. An account with none is as accounts always were.
+- They tell you that something "does this only with your face": they sent it from a computer or a key that can't check
+  them. Give them the link of the request itself and name the device the refusal names.
+- Where another person agreed ahead to whatever they ask (`AgreeAhead`), that covers what they asked with the guard.
+  What another key of theirs asked waits for that person's own yes.
+- Say before they turn it on that it holds against them too: whoever loses every guard never approves, votes or adds a
+  device with that account again, and nobody can undo it. So they have two, one of them recovery words on paper.
+- To be asked for no face again they take every guard off, `SetGuards` with `guards` false, signed by one of them.
 
 ## Block or suspend somebody
 
@@ -486,6 +522,33 @@ holder is suspended it doesn't count, and counts again after.
   under whom of those listed it stands (`under`).
 - A program that wants a warning read (halo's `Place`, workspace's `Reach`) asks `in_person_or_agreed`: the
   warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`.
+- **An asker with a guard is agreed to only by its guard.** The yes given ahead is to that person's word, and a key
+  somebody copied is not their word. approvals knows which key asked and keeps it (its README, "What a signer agreed to
+  ahead").
+
+## Guards
+
+`GUARDS` (`src/guards.rs`) holds one row for each key of an account that signs only once its person was checked. An
+account without a row is judged as before there were guards.
+
+- **identity takes the account's word for it.** How a key is kept can't be seen from here, and nothing depends on it but
+  the account itself: whoever names a key that signs without a face has weakened their own account and nobody else's.
+  So any key names the first guard, and from then on a guard alone names or drops one.
+- **Each program says which of its ops count,** once, as `counts` in its contract, a `match` that names every op. The
+  program refuses by it (`identity_contract::by_guard`, before the op does anything) and answers it to the app in its
+  warning module, so that the app takes a guard for the signature without a list of its own. identity keeps no list of
+  other programs' ops: one of them would wait for identity's code with every op it gets.
+- **What signed the frame is judged, and nothing else.** A message a program sends passes, since no key of the account
+  signed it: identity's own, as it acts for a person, was signed for by a key judged there. A program whose own choice
+  is answered by one of its ops, as connect's `Approve`, therefore counts that op itself.
+- **Letting a key in is judged by whose yes lets it in** (`rules::add_key`): the key that consents, on a person's account;
+  the manager's that signs, on an agent's. Else whoever has the everyday key would put a key of their own on an agent
+  that holds the person's vote. For the same reason `SetManager` counts, and `SetScript` that names a program.
+- **Taking a key off** (`rules::remove_key`): any key takes itself off; a guard takes off any key that is none, at once;
+  among guards the order they came in decides, as it does for keys without them. A key that comes back is no guard
+  until it is made one again, since its row goes with it.
+- **Nothing here opens an account whose guards are all gone.** No operator, manager or vote adds a key to a person's
+  account, and a guard that could be passed over by one would be none.
 
 ## Blocks are kept once
 
@@ -825,7 +888,9 @@ as one `$bulk`, whose sender is fixed before its first step: the words' key acts
    from one whose paper lies in a drawer.
 2. Ask `Generation { key }` of the words' key, and have a key of the account sign the consent for it (below).
 3. Sign `AddKey { scheme: ml_dsa65, label: "Recovery key", consent }` with the words' key. The label is for people
-   who read the account's keys; no program reads it.
+   who read the account's keys; no program reads it. Where the account has a guard, have a guard sign
+   `AddGuard { scheme: ml_dsa65, label: "Recovery key", consent, beside: [] }` instead, whose consent is the words' own:
+   the words are a guard then too, and words that are none let no device in there.
 4. Sign `PublishRecoveryKey { scheme: "hpke-x-wing-06", sealing_key }` with the words' key. This is what makes the
    key a recovery key, and `RecoveryKeys` is where to look for one.
 5. Show the words, once, and only then forget them.

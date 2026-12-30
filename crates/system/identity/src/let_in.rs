@@ -1,7 +1,7 @@
 //! Which key let a key in, kept where nobody could press for that one: recovery words and a passkey let
 //! a device in and act through none. So they agree with whatever that device takes off, for as long as
 //! both are on the account.
-use ::program::{Error, ExecCtx, QueryCtx, Scheme};
+use ::program::{Error, ExecCtx, QueryCtx};
 use store::Map;
 
 use crate::{AccountNumber, Key};
@@ -9,8 +9,8 @@ use crate::{AccountNumber, Key};
 pub(crate) const LET_IN: Map<(AccountNumber, Vec<u8>), Vec<u8>> = Map::new("let-in-by/");
 
 fn acts_through_no_device(ctx: &QueryCtx, account: AccountNumber, held: &Key) -> bool {
-    let is_a_passkey = held.scheme == Scheme::Secp256r1;
-    is_a_passkey || crate::recovery::KEYS.has(ctx, &(account, held.key.clone()))
+    crate::is_a_passkey(held.scheme, held.label.as_deref())
+        || crate::recovery::KEYS.has(ctx, &(account, held.key.clone()))
 }
 
 pub(crate) fn note(ctx: &ExecCtx, account: AccountNumber, key: &[u8], consenting: &Key) {

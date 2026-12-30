@@ -4,6 +4,7 @@ mod acting;
 mod entrusted;
 mod ephemeral;
 pub mod examples;
+mod guards;
 mod invites;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
@@ -27,6 +28,10 @@ pub use entrusted::{
 };
 pub use ephemeral::{
     EPHEMERAL_NAMESPACE, EphemeralKey, EphemeralUse, ListedKey, Opens, Rights, ephemeral_proven,
+};
+pub use guards::{
+    PASSKEY_LABEL, RECOVERY_KEY_LABEL, by_guard, counts, guarded, is_a_passkey, is_by_guard,
+    may_count, unguarded,
 };
 pub use invites::invite_proven;
 use program::{BlobId, Scheme};
@@ -843,7 +848,7 @@ pub enum Op {
         label: Option<String>,
         consent: Consent,
     },
-    #[tool_op(ends = at_once, description = "Take a key off an account, as when the device that holds it is lost: Get lists the keys, each under the label its device was added with. On a person's account one of its own keys sends it: it removes itself or a key added after it at once, while a key added before it goes once two of the account's other keys asked, or one where the account has two keys in all (RemovalAgreements says who asked). Recovery words and a passkey (a key of scheme Secp256r1) have no device that could ask, so each counts as one of the two beside a device it let in, while it is on the account: somebody who came back by one takes the lost device off alone. A program account's manager removes any of its keys. Also takes away a reader key. Never the last key. A key that went before changes nothing.", example = examples::remove_key)]
+    #[tool_op(ends = at_once, description = "Take a key off an account, as when the device that holds it is lost: Get lists the keys, each under the label its device was added with. On a person's account one of its own keys sends it: it removes itself or a key added after it at once, while a key added before it goes once two of the account's other keys asked, or one where the account has two keys in all (RemovalAgreements says who asked). Recovery words and a passkey (a key of scheme Secp256r1 with the label Passkey) have no device that could ask, so each counts as one of the two beside a device it let in, while it is on the account: somebody who came back by one takes the lost device off alone. A program account's manager removes any of its keys. Also takes away a reader key. Never the last key. A key that went before changes nothing.", example = examples::remove_key)]
     RemoveKey {
         account: AccountNumber,
         key: Vec<u8>,
@@ -1112,6 +1117,15 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "End an ephemeral key before its day: from then on it opens nothing, and what somebody read or copied stays with them. The account that opened it, an operator of the network (Operators) or the validators' vote. It takes away the row of one that ended by itself too. Refused where there is none under the key: EphemeralKeys lists those of a thing.", example = examples::remove_ephemeral_key)]
     RemoveEphemeralKey { key: Vec<u8> },
+    #[tool_op(ends = at_once, description = "Put a new key on your own account as a guard: a key that signs only once its person was checked, by a face, a fingerprint, a passkey or words on paper. From an account's first guard on, an op that counts (a yes to a request, a vote, whatever changes which keys act for the person or for an agent of theirs) is refused unless a guard signed it, whatever other keys the account has; messages and other work go on as before. consent is the new key's own, signed by it for your account, as a manager adds an agent's key with AddKey. While the account has no guard any key of it sends this, after that a guard alone. identity can't see how a key is kept and takes the account's word. Whoever loses every guard keeps an account that never does anything that counts again, so have two, one of them recovery words. An agent has its person send this from their own app, which makes the key; there is nothing to ask for in a message. beside names keys the account has already, such as its recovery words or a passkey, that become guards in the same op: the first guard would refuse a second op by the key that signed this one. A new key that is on the account already becomes a guard too.", example = examples::add_guard)]
+    AddGuard {
+        scheme: Scheme,
+        label: Option<String>,
+        consent: Consent,
+        beside: Vec<Vec<u8>>,
+    },
+    #[tool_op(ends = at_once, description = "Say of keys that are on your own account whether they are guards (AddGuard says what one is), all of them or none: guards true makes them guards, as for the recovery words or a passkey an account has already, and false lets them stay as ordinary keys. While the account has no guard any key of it sends this, after that a guard alone. With the last guard gone the account is as it was before the first. A key that is so already changes nothing.", example = examples::set_guards)]
+    SetGuards { keys: Vec<Vec<u8>>, guards: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1487,6 +1501,18 @@ pub enum Query {
     #[ask(Reply::KeysGone(Vec<u64>))]
     #[tool_query(description = "For each of accounts, in their order, how many keys it had and has no more: signing keys that left it, removed or gone as it was revoked, and sealing keys its recovery words replaced (PublishRecoveryKey). The number rises in the very op that takes the key, and never falls. Keep it beside something that an account's keys can open, and compare it as you hand that out: a larger one now means that somebody who has it may be on the account no longer. A key that leaves and comes back counts too, and an account with none gone, or no such account, answers 0. key-gone is announced at the account as it rises.", example = examples::keys_gone)]
     KeysGone { accounts: Vec<AccountNumber> },
+    #[ask(Reply::Guards(PageResponse<Key>))]
+    #[tool_query(description = "The guards of an account, a page at a time: the keys of it that sign only once its person was checked (AddGuard), each with its label. Empty for an account that has none, whose every key signs whatever the account does.", example = examples::guards)]
+    Guards {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::MayCount(bool))]
+    #[tool_query(description = "Whether an op that counts goes through signed by key, a key of account: true where the account has no guard or the key is one. What a program asks before an op of its own that counts (identity_contract::by_guard).", example = examples::may_count)]
+    MayCount {
+        account: AccountNumber,
+        key: Vec<u8>,
+    },
 }
 
 /// An invite that adds a computer as it was made: its key; `join`, the command the computer runs
@@ -1589,6 +1615,8 @@ pub enum Reply {
     Opens(Option<Open<Opens>>),
     ShownOutside(bool),
     KeysGone(Vec<u64>),
+    Guards(PageResponse<Key>),
+    MayCount(bool),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -2050,6 +2078,8 @@ fn op_variants_only_append() {
             "DoAgreed",
             "AddEphemeralKey",
             "RemoveEphemeralKey",
+            "AddGuard",
+            "SetGuards",
         ]
     );
 }
@@ -2141,6 +2171,8 @@ fn query_and_reply_variants_only_append() {
             "Opens",
             "ShownOutside",
             "KeysGone",
+            "Guards",
+            "MayCount",
         ]
     );
     assert_eq!(
@@ -2209,6 +2241,8 @@ fn query_and_reply_variants_only_append() {
             "Opens",
             "ShownOutside",
             "KeysGone",
+            "Guards",
+            "MayCount",
         ]
     );
 }

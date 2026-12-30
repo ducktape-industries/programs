@@ -26,6 +26,7 @@ use view::wire::Node;
 use super::*;
 
 mod grown;
+mod guarded;
 mod items;
 mod linked;
 mod lists;
@@ -61,6 +62,7 @@ struct Book {
     passed: Rc<RefCell<BTreeMap<u64, Vec<PassedOn>>>>,
     // the program whose choices are asked runs no more, and only declining one is left
     is_stopped: Rc<Cell<bool>>,
+    guards: Rc<RefCell<Vec<identity::Key>>>,
 }
 
 fn archive(room: &str, archived: bool) -> ProgramOp {
@@ -473,8 +475,12 @@ fn hosting(book: &Book) -> TestAppContext {
     let read = book.clone();
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
+    let read = book.clone();
     cx.host()
-        .handle::<Asks<identity::Identity>>(|query| match query {
+        .handle::<Asks<identity::Identity>>(move |query| match query {
+            identity::Query::Guards { .. } => {
+                Ok(identity::Reply::Guards(page(read.guards.borrow().clone())))
+            }
             identity::Query::Faces { accounts } => Ok(identity::Reply::Faces(
                 (accounts.into_iter())
                     .map(|number| account(number).map(|account| account.face().into()))

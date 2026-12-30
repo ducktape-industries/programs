@@ -154,7 +154,7 @@ A computer claimed in halo first has its key on an account that halo manages and
 4. **Put changes that belong together in one ask** (`together`, "Several at once" below), and never one thing in many: a person who is asked ten times stops reading.
 5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which. A person who asked, in the app or by an op they signed, gets a notice instead, on their phone too, with who approved or declined. It opens the vote, or the place they asked from where the ask was `ask_from` with that place's link in `from`.
 
-Where the validators' people can't be asked, because no account votes for their validators, `ducktape vote` on each validator's own computer is the way.
+Where the validators' people can't be asked, because no account votes for their validators, `ducktape vote` on each validator's own computer is the way. It is refused for a person whose account votes only with their face (identity's guide, `## Let nobody approve or vote without my face`): they press Approve in their app.
 
 ## Vote without being asked each time
 
@@ -361,6 +361,13 @@ enough is enacted in the same op, or put off where it is a change of validators 
 on halo's `TakeOut` that has enough then is put off to the next block at least, and several are done one after
 another (`followed::waits_among_others`): each moves its seat only once halo took it, and the next is judged by
 what became of it, also where halo refused. That count walks the open motions, which only a validator can add.
+
+Once the person a validator votes for has a guard (identity's README, "Guards"), a guard casts the vote and nothing
+else does: neither another key of theirs nor the validator's own (`rules::not_by_the_nodes_key_alone`), which lies in a
+file on that computer. `Ask` and `AskFrom` want the guard too, since they cast what others entrusted to whoever asks. Three
+things stay as they were. `UpgradeVouched` is the node's word about itself, by the node's key. `Unvote`, `Decline` and
+`Leave` only give something up. And while identity answers nothing, a validator's own key votes as ever, because those
+votes are how a broken identity is replaced.
 
 Two who vote for one motion at once may each hold the vote that passes it. The later names the last
 block whose state they knew (`VoteSince { motion, since }`): where the motion passed in a later block,

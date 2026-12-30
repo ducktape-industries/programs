@@ -15,10 +15,10 @@ use abi::open::{Later, Open};
 use abi::version::Version;
 use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{agreed_to, had_it_sent};
+use identity_contract::{agreed_to, by_guard, guarded, had_it_sent, may_count};
 use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
-use valset_contract::{VoteCame, may_be_away};
+use valset_contract::{VoteCame, counts, may_be_away};
 
 use crate::askers::Came;
 use crate::schedule::next_epoch;
@@ -140,6 +140,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     if !by_a_members_node {
         ctx.signed_by_an_account()?;
     }
+    wants_a_guard(ctx, &op)?;
     let signer = ctx
         .env()
         .signer()
@@ -195,8 +196,20 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     Ok(())
 }
 
+/// Refuses an op that counts where whoever sends it has a guard and another key of theirs signed it. The vote of a
+/// validator's own key is judged by the person it votes for, where it is cast (`not_by_the_nodes_key_alone`).
+fn wants_a_guard(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
+    let is_a_vote = matches!(op, Op::Vote(_) | Op::VoteSince { .. });
+    let signer = ctx.env().signer().unwrap_or_default();
+    let is_a_nodes_vote = is_a_vote && validators(ctx)?.contains(&signer);
+    match counts(op) && !is_a_nodes_vote {
+        true => by_guard(ctx),
+        false => Ok(()),
+    }
+}
+
 /// By whose word a vote is cast.
-enum Word {
+pub(crate) enum Word {
     Signed(Vec<u8>),
     /// Of a person who signed nothing: they agreed ahead to whatever is asked by who had it sent.
     Ahead,
@@ -496,6 +509,7 @@ fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
 fn vote(ctx: &ExecCtx, word: &Word, motion: Motion) -> Result<(), Error> {
     admissible(ctx, &motion)?;
     let voices = own_voices(ctx, &validators(ctx)?, word, ask_for_the_vote)?;
+    not_by_the_nodes_key_alone(ctx, word, &motion)?;
     let voices = match word {
         Word::Signed(_) => {
             if matches!(motion, Motion::UpgradeVouched(_)) {
@@ -652,6 +666,30 @@ fn vote_since(ctx: &ExecCtx, word: &Word, motion: Motion, since: u64) -> Result<
     Unhindered(ctx).ending(ending)?;
     ctx.set_return_data(abi::encode(&Voted::Enacted));
     Ok(())
+}
+
+/// Refuses the vote of a validator's own key once the person it votes for has a guard: the key lies in a
+/// file on that computer, so whoever copied it would vote as them. That a node runs a version
+/// (`UpgradeVouched`) is its own to say. Where identity answers nothing the key votes as ever, since its
+/// votes are what mends identity then.
+pub(crate) fn not_by_the_nodes_key_alone(
+    ctx: &ExecCtx,
+    word: &Word,
+    motion: &Motion,
+) -> Result<(), Error> {
+    let (Word::Signed(key), false) = (word, crate::entrusted::vouches(motion)) else {
+        return Ok(());
+    };
+    if !validators(ctx)?.contains(key) {
+        return Ok(());
+    }
+    let Ok(Some(person)) = voter_for(ctx, key) else {
+        return Ok(());
+    };
+    match may_count(ctx, person, key) {
+        Ok(false) => guarded(ctx, person, key),
+        Ok(true) | Err(_) => Ok(()),
+    }
 }
 
 fn votes_for_someone(ctx: &ExecCtx, signer: Vec<u8>) -> Result<(), Error> {

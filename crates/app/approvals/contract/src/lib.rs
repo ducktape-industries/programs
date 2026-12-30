@@ -1,6 +1,7 @@
 //! The `approvals` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 pub mod examples;
+mod guards;
 
 use ::abi::bulk;
 use ::abi::open::{Later, Open};
@@ -8,6 +9,7 @@ pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 use awaits_contract::AwaitedCall;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use guards::counts;
 pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/approvals";

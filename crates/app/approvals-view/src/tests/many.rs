@@ -46,7 +46,7 @@ pub(super) fn three() -> Book {
     ])
 }
 
-fn frame(n: u64, op: ProgramOp) -> Vec<BulkStep> {
+pub(super) fn frame(n: u64, op: ProgramOp) -> Vec<BulkStep> {
     vec![step(op), ran(n)]
 }
 

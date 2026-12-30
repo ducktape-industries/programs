@@ -2160,6 +2160,11 @@ impl Hosted {
         self.has(SignForProgram::KIND)
     }
 
+    /// Whether this app has a key ask for its person each time it signs (`host.guard`, `op.guard`, `op.submit_each`).
+    pub fn checks_its_person(&self) -> bool {
+        self.level >= crate::GUARD_LEVEL
+    }
+
     pub fn signs_recovery_seals(&self) -> bool {
         self.level >= crate::RECOVERY_SEAL_LEVEL
     }
@@ -3166,6 +3171,59 @@ methods! {
     AnswerDevice, "device.answer", 134, DeviceAnswer, ();
     ConfirmDevice, "device.confirm", 134, DeviceConfirm, bool;
     SignForProgram, "device.sign", 134, Vec<u8>, Submitted, Submitted::refused;
+    /// `op.submit_each`: several acts of the person's at one press, each as `op.bulk` takes one and each a frame of its own: one card says them all, those that count are signed once the person was checked (once for all of them where the device's own key signs, once for each where a passkey does), and each is answered by itself in the order asked, so one that is refused holds up no other. Refused whole where the person says no.
+    OpSubmitEach, "op.submit_each", 136, Vec<Vec<BulkStep>>, Vec<EachEnd>;
+    /// `host.guard`: a subscription to how this device checks that its person is there, and to the key of its own that signs only then ([`GuardHere`]): the state at subscribe, then an item per change.
+    WatchGuard, "host.guard", 136, (), GuardHere;
+    /// `op.guard`: identity's `AddGuard` for the account in front, as the bytes of that op, with this device's key that signs only once its person was checked. The request is the op's `beside`: keys the account has already that become guards with it. The device makes the key where it has none, and checks the person to sign that it joins. The view sends it, by `op.submit` where the account has no guard yet and as a request to the person where another device of theirs has to sign it. At a press or key, else `needs_gesture`; refused `no_check` where this device has no such check of its own.
+    NewGuard, "op.guard", 136, Vec<Vec<u8>>, Vec<u8>;
+}
+
+/// How one act of `op.submit_each` ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct EachEnd {
+    /// What `op.bulk` answers for one act. `None` where the app says an end that this build doesn't know, so that
+    /// the answers to the other acts are read still.
+    #[serde(default)]
+    pub answer: Option<Result<Bulked, crate::Error>>,
+}
+
+/// An item of `host.guard`. Whether the account wants `key` for anything is identity's to say (`Guards`).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct GuardHere {
+    /// `None` where nothing here can check who is there.
+    pub check: Option<PersonCheck>,
+    /// The public key that signs only after the check, which this device made for `op.guard`.
+    pub key: Option<Vec<u8>>,
+}
+
+impl GuardHere {
+    /// Whether this device signs with a key of the account that asks for its person: the device's own, or any
+    /// passkey where passkeys are how it checks them.
+    pub fn signs_with(&self, key: &[u8], is_a_passkey: bool) -> bool {
+        match self.check {
+            Some(PersonCheck::Passkey) => is_a_passkey,
+            Some(PersonCheck::Face | PersonCheck::Finger) | None => {
+                self.key.as_deref() == Some(key)
+            }
+        }
+    }
+}
+
+/// How a device checks that its person is there.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum PersonCheck {
+    Face,
+    Finger,
+    /// By a passkey of the account, in a browser: such a device makes no key of its own.
+    Passkey,
 }
 
 /// The request of `device.ask` and of `device.wait`. `to` is a program of this network by its name, or the role it fills;
@@ -4987,6 +5045,11 @@ pub mod refusal {
         /// this view still waits, or there is nowhere to ask. They know nothing of it, so a view
         /// tells them. `consent_refused` before `op.out`.
         NOT_ASKED = "not_asked";
+        /// What was asked counts, and the account's keys that check their person first are all on
+        /// other devices (`Guards` of identity). The message names them.
+        GUARD_ELSEWHERE = "guard_elsewhere";
+        /// Nothing on this device checks that its person is there (`op.guard`).
+        NO_CHECK = "no_check";
     }
 }
 

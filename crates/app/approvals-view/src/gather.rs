@@ -81,6 +81,9 @@ pub(crate) fn chosen(
         (Verb::Approve, "approval-approve-all", design::Kind::Primary),
         (Verb::Decline, "approval-decline-all", design::Kind::Outline),
     ];
+    let elsewhere = ui::approves_elsewhere(view, ladder, theme);
+    let verbs = verbs.into_iter();
+    let verbs = verbs.filter(|(verb, ..)| elsewhere.is_none() || *verb != Verb::Approve);
     let verbs = verbs.map(|(verb, id, kind)| {
         let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
             view.answer_ticked(verb, cx)
@@ -102,7 +105,8 @@ pub(crate) fn chosen(
         ladder,
         theme,
     );
-    let verbs = ui::verb_row(verbs.into(), ladder);
+    let verbs = ui::verb_row(verbs.collect(), ladder);
+    let verbs = ui::under(elsewhere, verbs);
     page.child(laid(listed, verbs, theme))
 }
 

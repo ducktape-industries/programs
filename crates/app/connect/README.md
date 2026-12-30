@@ -135,6 +135,8 @@ Who sends each and what it does stands with the op. What its code reads beside t
 - `Request`: halo's `SlotOf` for the key that signs, and halo's word that the user owns that node. The client's id
   carries its registration, or its metadata document came with the request. A loopback redirect URI matches on any
   port (RFC 8252 7.3), since a product on the person's own computer opens a free one as it signs in.
+- `Approve`: the person's guard, where their account has one (`connect_contract::counts`), since the product may act from
+  then on as an agent of theirs, with whatever they entrusted to it. `Decline` and `Disconnect` take any key of theirs.
 - `Issue`, `Refresh`, `Send`, `Handed`, `Act`, `Reader`: only of the node that took the request, at the account's current
   generation, and while the node's owner manages the account. `Send`, `Act` and `Reader` also want the token's own resource
   address. `Act` is what a door built before `Send` sends: its op goes on as `Send`'s does, with the token's hash alone as the name, and it says nothing of an answer that comes in a later run.

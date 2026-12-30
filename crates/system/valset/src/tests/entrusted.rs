@@ -13,6 +13,7 @@ use super::*;
 use crate::Limits;
 
 const NOBODYS: u8 = 4;
+const ADAS_FACE: u8 = 30;
 const HARNESS: &str = "harness";
 const SETTLED: u64 = 3;
 
@@ -140,9 +141,37 @@ impl Town {
         tells(&self.chain, signer, &entrust);
     }
 
+    /// Ada's guard from now on, beside the everyday key she has.
+    fn ada_takes_a_guard(&self) {
+        let consent = Consent {
+            key: key(ADAS_FACE),
+            account: self.ada,
+            expires_at: self.chain.env(identity::PROGRAM).time + 100,
+            proof: vec![1],
+        };
+        let guard = Identity::AddGuard {
+            scheme: Scheme::Ed25519,
+            label: Some("My iPhone".into()),
+            consent,
+            beside: Vec::new(),
+        };
+        tells(&self.chain, ADAS, &guard);
+    }
+
     fn agrees(&self, signer: u8) {
         let others = vec![self.agent];
         tells(&self.chain, signer, &Identity::AgreeAhead { others });
+    }
+
+    fn upgrade(&self) -> crate::protocol::Upgrade {
+        let at = Query::ProtocolAt { height: 6 };
+        let Ok(Reply::ProtocolAt(Some(previous))) = self.chain.query(crate::PROGRAM, &at) else {
+            panic!("the network runs by some rules");
+        };
+        crate::protocol::Upgrade {
+            previous,
+            next: previous,
+        }
     }
 
     /// Asks Ada herself for a vote, in approvals, and not everyone at once as `Ask` does.
@@ -344,18 +373,45 @@ fn nobody_vouches_for_a_persons_own_computer_in_their_place() {
     let host = town.chain.host(crate::PROGRAM);
     let ctx = host.query(town.chain.env(crate::PROGRAM));
     let any_for = |motion: Motion| crate::entrusted::any_for(&ctx, &motion, town.agent).unwrap();
-    let Ok(Reply::ProtocolAt(Some(previous))) = town
-        .chain
-        .query(crate::PROGRAM, &Query::ProtocolAt { height: 6 })
-    else {
-        panic!("the network runs by some rules");
-    };
-    let upgrade = crate::protocol::Upgrade {
-        previous,
-        next: previous,
-    };
+    let upgrade = town.upgrade();
     assert!(any_for(Motion::Upgrade(upgrade)));
     assert!(!any_for(Motion::UpgradeVouched(upgrade)));
+}
+
+#[test]
+fn once_she_has_a_guard_neither_her_everyday_key_nor_her_computers_votes_for_her() {
+    let town = network();
+    town.entrusts(BOBS, town.ada, None);
+    town.ada_takes_a_guard();
+    let chain = &town.chain;
+    let vote = Op::Vote(opens());
+    for (by, op) in [(ADAS, &vote), (ADAS, &asks_for(&opens())), (1, &vote)] {
+        let refused = sends(chain, by, op).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        let names_it = refused.message.contains("with one of these: My iPhone");
+        assert!(names_it, "{}", refused.message);
+    }
+    assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
+    assert_eq!(asked(chain), []);
+
+    sends(chain, 2, &vote).unwrap();
+    assert_eq!(town.voters(), [key(2)], "Bob has no guard");
+    sends(chain, ADAS_FACE, &vote).unwrap();
+    assert_eq!(outcome(chain, &opens()), Some(Outcome::Applied));
+}
+
+#[test]
+fn a_computer_says_by_its_own_key_what_it_runs_whatever_its_person_votes_with() {
+    let town = network();
+    town.ada_takes_a_guard();
+    let vouched = Motion::UpgradeVouched(town.upgrade());
+    assert!(!crate::counts(&Op::Vote(vouched.clone())));
+    let host = town.chain.host(crate::PROGRAM);
+    let ctx = host.exec(town.chain.env(crate::PROGRAM));
+    let word = crate::rules::Word::Signed(key(1));
+    crate::rules::not_by_the_nodes_key_alone(&ctx, &word, &vouched).unwrap();
+    let refused = crate::rules::not_by_the_nodes_key_alone(&ctx, &word, &opens());
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
 }
 
 #[test]

@@ -58,6 +58,7 @@ impl Settings {
         self.read_account(cx);
         self.read_governed(cx);
         self.read_acting(cx);
+        self.read_guards(cx);
         self.read_device_invites(cx);
         meeting_view::read(self, cx);
     }
@@ -82,6 +83,7 @@ impl Settings {
             shows_add_device: self.shows_add_device,
             runs_agents: std::mem::take(&mut self.runs_agents),
             results: std::mem::take(&mut self.results),
+            guarding: self.guarding.kept(),
             ..Self::default()
         };
     }
@@ -254,7 +256,7 @@ impl Settings {
         let held = (account.keys.iter().enumerate()).find(|(_, held)| held.key == key);
         held.map_or_else(String::new, |(index, held)| {
             words::removed(
-                held.removal,
+                self.removal_of(held),
                 &words::key_label(held.label.as_deref(), index),
             )
         })

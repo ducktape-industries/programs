@@ -93,4 +93,5 @@ const OWN: &[Table] = &[
     ACTS.table(),
     AGREED.table(),
     WANTED.table(),
+    crate::guards::GUARDS.table(),
 ];

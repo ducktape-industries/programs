@@ -410,6 +410,7 @@ fn leaves(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) -> Result<(), Err
         FIRST_ACCOUNT.put(ctx, key, &number);
     }
     OF_KEY.remove(ctx, key);
+    crate::guards::GUARDS.remove(ctx, &(number, key.clone()));
     Ok(())
 }
 
@@ -1236,6 +1237,7 @@ pub(crate) fn add_key(
     let env = ctx.env();
     let mut account = account(ctx, consent.account)?;
     no_resources_account(&account)?;
+    let is_let_in_by_its_own_key = account.holds(&consent.key);
     let consenting = |keys: &[Key]| {
         keys.iter()
             .find(|key| key.key == consent.key)
@@ -1288,37 +1290,21 @@ pub(crate) fn add_key(
         }
         Control::Foreign { .. } => return Err(holds_no_keys()),
     };
+    match is_let_in_by_its_own_key {
+        true => crate::guards::signs(ctx, consent.account, &consent.key)?,
+        false => crate::guards::by_one(ctx)?,
+    }
     if keys.iter().any(|held| held.key == key) {
         return Ok(());
     }
-    if env.time > consent.expires_at {
-        return Err(unauthorized("the consent has expired"));
-    }
-    let admission = Admission {
-        network: env.chain_id.clone(),
-        scheme,
-        key: key.clone(),
-        generation: generation(ctx, &key)?,
-        account: consent.account,
-        expires_at: consent.expires_at,
-    };
     let sealed_to_the_consenting = crate::recovery::sealed_to(ctx, &consent.key)?;
-    let consented = ctx.verify(
-        consenting_scheme,
-        consent.key.clone(),
-        CONSENT_NAMESPACE,
-        admission.preimage(),
-        consent.proof,
-    )?;
-    if !consented {
-        return Err(unauthorized(
-            "the consent does not verify: obtain a new consent signed by the account's key",
-        ));
-    }
-    admit_key(ctx, &key, consent.account)?;
+    let number = consent.account;
+    let consenting = consent.key.clone();
+    consented(ctx, &key, scheme, consent, consenting_scheme)?;
+    admit_key(ctx, &key, number)?;
     crate::groups::let_in_by_words(ctx, &key, sealed_to_the_consenting);
-    if let Some(consenting) = keys.iter().find(|held| held.key == consent.key) {
-        crate::let_in::note(ctx, consent.account, &key, consenting);
+    if let Some(consenting) = keys.iter().find(|held| held.key == consenting) {
+        crate::let_in::note(ctx, number, &key, consenting);
     }
     keys.push(Key {
         scheme,
@@ -1329,6 +1315,86 @@ pub(crate) fn add_key(
     keys.sort_by(|a, b| a.key.cmp(&b.key));
     crate::computers::settle(ctx, &mut account)?;
     save(ctx, account)
+}
+
+/// Whether `consent` lets `key` on its account now: signed by the key it names, for this network, this
+/// key and the times it has joined an account so far.
+fn consented(
+    ctx: &ExecCtx,
+    key: &Vec<u8>,
+    scheme: Scheme,
+    consent: Consent,
+    consenting_scheme: Scheme,
+) -> Result<(), Error> {
+    let env = ctx.env();
+    if env.time > consent.expires_at {
+        return Err(unauthorized("the consent has expired"));
+    }
+    let admission = Admission {
+        network: env.chain_id.clone(),
+        scheme,
+        key: key.clone(),
+        generation: generation(ctx, key)?,
+        account: consent.account,
+        expires_at: consent.expires_at,
+    };
+    let verified = ctx.verify(
+        consenting_scheme,
+        consent.key,
+        CONSENT_NAMESPACE,
+        admission.preimage(),
+        consent.proof,
+    )?;
+    match verified {
+        true => Ok(()),
+        false => Err(unauthorized(
+            "the consent does not verify: obtain a new consent signed by the account's key",
+        )),
+    }
+}
+
+/// Puts a key on a person's own account by that key's own consent, and says that it is a guard, and so are
+/// those `beside` it, which the account holds already.
+pub(crate) fn add_guard(
+    ctx: &ExecCtx,
+    scheme: Scheme,
+    label: Option<String>,
+    consent: Consent,
+    beside: Vec<Vec<u8>>,
+) -> Result<(), Error> {
+    let number = crate::entrusted::a_person_signs(ctx)?;
+    if consent.account != number {
+        return Err(unauthorized(format!(
+            "a guard goes on the account that sends this, account {number}, and this key consents to join account {}",
+            consent.account
+        )));
+    }
+    let mut account = account(ctx, number)?;
+    crate::guards::all_on(&account, &beside)?;
+    let key = consent.key.clone();
+    let Control::User { keys } = &mut account.control else {
+        return Err(holds_no_keys());
+    };
+    if !keys.iter().any(|held| held.key == key) {
+        consented(ctx, &key, scheme, consent, scheme)?;
+        admit_key(ctx, &key, number)?;
+        let lets_it_in = ctx.env().signer()?;
+        if let Some(lets_it_in) = keys.iter().find(|held| held.key == lets_it_in) {
+            crate::let_in::note(ctx, number, &key, lets_it_in);
+        }
+        keys.push(Key {
+            scheme,
+            key: key.clone(),
+            label,
+            added_at: ctx.env().time,
+        });
+        keys.sort_by(|a, b| a.key.cmp(&b.key));
+        crate::computers::settle(ctx, &mut account)?;
+        save(ctx, account)?;
+    }
+    let guards = std::iter::once(key).chain(beside).collect();
+    crate::guards::mark(ctx, number, guards, true);
+    Ok(())
 }
 
 /// Whether a removal takes the key now, finds it taken already or waits for more of the account's
@@ -1374,8 +1440,15 @@ fn remove_own(
             "an account keeps its last key: add another key before removing this one",
         ));
     }
+    let takes_itself_off = signer == key;
+    if !takes_itself_off {
+        crate::guards::signs(ctx, number, &signer)?;
+    }
+    let is_guard = |key: &[u8]| crate::guards::is_one(ctx, number, key);
+    let guards = keys.iter().filter(|held| is_guard(&held.key)).count();
     let removes_a_senior_key = removed.added_at < remover.added_at;
-    if !removes_a_senior_key {
+    let is_of_the_removers_standing = guards == 0 || is_guard(key);
+    if !(removes_a_senior_key && is_of_the_removers_standing) {
         return Ok(Removal::Now);
     }
     let let_in_by = crate::let_in::agrees_with(ctx, number, &signer)?;
@@ -1384,8 +1457,16 @@ fn remove_own(
     }
     let agreeing =
         REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&(number, key.to_vec())))?;
-    let agreements_needed = crate::agreements_needed_to_remove_a_senior_key(keys.len());
-    match agreeing.len() >= agreements_needed {
+    let agreeing = agreeing
+        .iter()
+        .filter(|(_, _, by)| guards == 0 || is_guard(by))
+        .count();
+    let have_a_say = match guards {
+        0 => keys.len(),
+        guards => guards,
+    };
+    let agreements_needed = crate::agreements_needed_to_remove_a_senior_key(have_a_say);
+    match agreeing >= agreements_needed {
         true => Ok(Removal::Now),
         false => Ok(Removal::AwaitingAgreement),
     }
@@ -1453,6 +1534,7 @@ fn remove_managed(
     key: &[u8],
 ) -> Result<Removal, Error> {
     managing(ctx, manager, number)?;
+    crate::guards::by_one(ctx)?;
     match keys.iter().any(|held| held.key == key) {
         true => Ok(Removal::Now),
         false => gone_before(ctx, number, key),
@@ -1691,6 +1773,8 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AgreeAhead { .. }
         | Op::AskMeAgain
         | Op::DoAgreed { .. }
+        | Op::AddGuard { .. }
+        | Op::SetGuards { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }

@@ -2255,6 +2255,16 @@
               62,
               "RemoveEphemeralKey",
               "Op__RemoveEphemeralKey"
+            ],
+            [
+              63,
+              "AddGuard",
+              "Op__AddGuard"
+            ],
+            [
+              64,
+              "SetGuards",
+              "Op__SetGuards"
             ]
           ]
         }
@@ -2308,6 +2318,33 @@
               [
                 "proof",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AddGuard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "consent",
+                "Consent"
+              ],
+              [
+                "beside",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -3169,6 +3206,25 @@
               [
                 "bio",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetGuards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keys",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "guards",
+                "bool"
               ]
             ]
           }
@@ -4448,6 +4504,29 @@
       }
     ],
     [
+      "PageResponse<Key>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Key>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<DoneFor>>",
       {
         "struct": {
@@ -5200,6 +5279,16 @@
               81,
               "KeysGone",
               "Query__KeysGone"
+            ],
+            [
+              82,
+              "Guards",
+              "Query__Guards"
+            ],
+            [
+              83,
+              "MayCount",
+              "Query__MayCount"
             ]
           ]
         }
@@ -5886,6 +5975,25 @@
       }
     ],
     [
+      "Query__Guards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__HadSent",
       {
         "struct": {
@@ -6077,6 +6185,25 @@
               [
                 "accounts",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayCount",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -7087,6 +7214,16 @@
               62,
               "KeysGone",
               "Reply__KeysGone"
+            ],
+            [
+              63,
+              "Guards",
+              "Reply__Guards"
+            ],
+            [
+              64,
+              "MayCount",
+              "Reply__MayCount"
             ]
           ]
         }
@@ -7417,6 +7554,18 @@
       }
     ],
     [
+      "Reply__Guards",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Key>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Hears",
       {
         "struct": {
@@ -7519,6 +7668,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayCount",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -8621,6 +8782,10 @@
               [
                 "wanted/",
                 "bool"
+              ],
+              [
+                "guard/",
+                "()"
               ],
               [
                 "mls-group/",

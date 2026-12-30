@@ -38,6 +38,42 @@ pub(crate) fn add_key() -> Op {
     }
 }
 
+pub(crate) fn add_guard() -> Op {
+    let consent = Consent {
+        key: key(),
+        account: 21,
+        expires_at: u64::MAX,
+        proof: vec![0; 64],
+    };
+    Op::AddGuard {
+        scheme: Scheme::MlDsa65,
+        label: Some("Mina's iPhone".into()),
+        consent,
+        beside: Vec::new(),
+    }
+}
+
+pub(crate) fn set_guards() -> Op {
+    Op::SetGuards {
+        keys: vec![key()],
+        guards: true,
+    }
+}
+
+pub(crate) fn guards() -> Query {
+    Query::Guards {
+        account: 21,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn may_count() -> Query {
+    Query::MayCount {
+        account: 21,
+        key: key(),
+    }
+}
+
 pub(crate) fn invite() -> Op {
     Op::Invite { key: key() }
 }

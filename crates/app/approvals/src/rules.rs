@@ -10,7 +10,9 @@ use ::store::glance::{Glance, GlanceMark};
 use ::store::standings::{On, Stage, Standing};
 use abi::open::Later;
 use awaits_contract::{BringTo, Ending, Ends as _, WorkEnd};
-use identity_contract::{CallsAccount as _, Reading, ReadingAccount as _, account_of, in_person};
+use identity_contract::{
+    CallsAccount as _, Reading, ReadingAccount as _, account_of, in_person, is_by_guard,
+};
 use notifications_trait::{Relation, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 use subscriber_trait::Announcement;
@@ -21,6 +23,7 @@ use crate::ahead::{have_it_done, put_to};
 use crate::reads::{each_casts_a_vote, ops_read, somebody_signs};
 use crate::state::{
     ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES, WAITING,
+    WITHOUT_GUARD,
 };
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, Called, DECLINE,
@@ -109,6 +112,9 @@ fn open(
         state: State::Open,
         answers: Vec::new(),
     };
+    if !is_by_guard(ctx)? {
+        WITHOUT_GUARD.insert(ctx, &n);
+    }
     let ahead = put_to(ctx, &approval, &approval.signers)?;
     ASKED.insert(ctx, &(asker, n));
     if let Some(held) = choice {

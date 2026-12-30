@@ -24,6 +24,8 @@ view = { path = "../../sdk/view" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 identity-contract = { path = "../../system/identity/contract" }
+# a device that asks to approve too, where another one signs
+approvals-trait = { path = "../../traits/approvals" }
 # how many reports are new, to whoever runs the network, and why a message rings
 messaging-trait = { path = "../../traits/messaging" }
 # what rings the account
@@ -58,7 +60,6 @@ valset = { path = "../../system/valset" }
 # a network that names no server, one its links name, and the vote for it
 halo-contract = { path = "../../system/halo/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
-approvals-trait = { path = "../../traits/approvals" }
 vote-view = { path = "../../sdk/vote-view" }
 # `examples/settings-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }

@@ -423,6 +423,14 @@
     "taken back by {by}",
     "{by, particle, 이/가} 거둬들임"
   ],
+  "this_device_cant_check_you": [
+    "This device can't check that it's you, so it doesn't approve. Approve with one of these: {keys}.",
+    "이 기기는 본인인지 확인할 수 없어서 승인하지 않습니다. 다음 중 하나로 승인하세요: {keys}."
+  ],
+  "this_device_doesnt_approve_yet": [
+    "This device doesn't approve for you yet. Let it in Settings, under Approvals, or approve with one of these: {keys}.",
+    "이 기기는 아직 대신 승인하지 않습니다. 설정의 승인에서 켜거나, 다음 중 하나로 승인하세요: {keys}."
+  ],
   "this_network_holds_no_approval": [
     "This network holds no approval request by that number.",
     "이 네트워크에 그 번호의 승인 요청이 없습니다."

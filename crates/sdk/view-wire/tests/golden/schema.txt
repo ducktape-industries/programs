@@ -59,6 +59,7 @@ host.frame_ask None FrameAsking -> Vec<u8>
 host.frame_tell None FrameAsking -> ()
 host.framed None () -> Framed
 host.framing None () -> Framing
+host.guard None () -> GuardHere
 host.haptic None Haptic -> ()
 host.id None String -> String
 host.item None ItemIs -> ()
@@ -144,10 +145,12 @@ op.bulk None Vec<BulkStep> -> Bulked
 op.catalog_put None CatalogPut -> ()
 op.core_put None String -> ()
 op.farewell None Option<Call> -> ()
+op.guard None Vec<Vec<u8>> -> Vec<u8>
 op.held None () -> Held
 op.out None u64 -> bool
 op.put None PutBlobs -> Putting
 op.submit Some("P") ProgramOp -> Submitted
+op.submit_each None Vec<Vec<BulkStep>> -> Vec<EachEnd>
 perf.record None () -> bool
 perf.views None PerfAsk -> PerfPage
 program.changes Some("P") () -> Option<Change>
@@ -338,6 +341,7 @@ DeviceAsked__Open = Struct { fields: NamedFields([("ask", "u64"), ("from", "Stri
 DeviceConfirm = Struct { fields: NamedFields([("ask", "u64"), ("what", "String")]) }
 DeviceInvite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("text", "String")]) }
 Disk = Struct { fields: NamedFields([("total_bytes", "u64"), ("free_bytes", "u64"), ("available_bytes", "u64")]) }
+EachEnd = Struct { fields: NamedFields([("answer", "Option<Result<Bulked, Error>>")]) }
 EgressCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("completed", "u64"), ("failed", "u64"), ("cancelled", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("bytes_sent", "u64"), ("bytes_received", "u64")]) }
 EgressPage = Struct { fields: NamedFields([("total", "EgressCounts"), ("rows", "Vec<EgressRow>"), ("next", "Option<String>")]) }
 EgressRow = Struct { fields: NamedFields([("service", "String"), ("counts", "EgressCounts")]) }
@@ -377,6 +381,7 @@ FrameLayout__Fit = Struct { fields: Empty }
 FrameLayout__Flow = Struct { fields: Empty }
 Framed = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("flows", "bool")]) }
 Framing = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("layout", "FrameLayout")]) }
+GuardHere = Struct { fields: NamedFields([("check", "Option<PersonCheck>"), ("key", "Option<Vec<u8>>")]) }
 HaloAt = Enum { tag_width: 1, variants: [(0, "Node", "HaloAt__Node"), (1, "Computer", "HaloAt__Computer")] }
 HaloAt__Computer = Struct { fields: Empty }
 HaloAt__Node = Struct { fields: Empty }
@@ -516,8 +521,10 @@ Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Som
 Option<NetworkAway> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "NetworkAway")] }
 Option<NetworkSaid> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "NetworkSaid")] }
 Option<PagePicture> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "PagePicture")] }
+Option<PersonCheck> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "PersonCheck")] }
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
+Option<Result<Bulked, Error>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Result<Bulked, Error>")] }
 Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Seat")] }
 Option<Sectioned> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Sectioned")] }
 Option<SlowestCommitStep> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestCommitStep")] }
@@ -553,6 +560,10 @@ PeerPath__Direct = Struct { fields: Empty }
 PeerPath__Relayed = Struct { fields: Empty }
 PerfAsk = Struct { fields: NamedFields([("after", "Option<Seat>"), ("limit", "u32")]) }
 PerfPage = Struct { fields: NamedFields([("recording", "bool"), ("app_memory", "Option<u64>"), ("views", "Vec<ViewCost>"), ("next", "Option<Seat>")]) }
+PersonCheck = Enum { tag_width: 1, variants: [(0, "Face", "PersonCheck__Face"), (1, "Finger", "PersonCheck__Finger"), (2, "Passkey", "PersonCheck__Passkey")] }
+PersonCheck__Face = Struct { fields: Empty }
+PersonCheck__Finger = Struct { fields: Empty }
+PersonCheck__Passkey = Struct { fields: Empty }
 Pick = Struct { fields: NamedFields([("multiple", "bool")]) }
 Picked = Struct { fields: NamedFields([("name", "String"), ("size", "u64"), ("file", "u64")]) }
 Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings"), (3, "AddDevice", "Place__AddDevice"), (4, "Page", "Place__Page")] }
@@ -591,6 +602,7 @@ ReadStart = Struct { fields: NamedFields([("conversation", "String"), ("display_
 ReadsOwed = Struct { fields: NamedFields([("taken", "u64"), ("marks", "Vec<ReadMark>")]) }
 ReadsTaken = Struct { fields: NamedFields([("through", "u64"), ("marks", "Vec<ReadMark>")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
+Result<Bulked, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Bulked"), (0, "Err", "Error")] }
 Result<Submitted, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Submitted"), (0, "Err", "Error")] }
 Result<Vec<u8>, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Vec<u8>"), (0, "Err", "Error")] }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
@@ -741,6 +753,7 @@ Vec<CatalogCode> = Sequence { length_width: 4, length_range: 0..=4294967295, ele
 Vec<Choice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Choice" }
 Vec<CorePlatform> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "CorePlatform" }
 Vec<Creatable> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Creatable" }
+Vec<EachEnd> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "EachEnd" }
 Vec<EgressRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "EgressRow" }
 Vec<Error> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Error" }
 Vec<Facts> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Facts" }
@@ -799,6 +812,7 @@ Vec<Trail> = Sequence { length_width: 4, length_range: 0..=4294967295, elements:
 Vec<Tx> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Tx" }
 Vec<TxSummary> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TxSummary" }
 Vec<Value> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Value" }
+Vec<Vec<BulkStep>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Vec<BulkStep>" }
 Vec<Vec<String>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Vec<String>" }
 Vec<Vec<u8>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Vec<u8>" }
 Vec<ViewCost> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ViewCost" }
@@ -2760,3 +2774,5 @@ no_secret_store
 secret_store_refused
 unheard
 not_asked
+guard_elsewhere
+no_check

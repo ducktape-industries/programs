@@ -11,6 +11,7 @@ mod batch;
 mod card;
 mod describe;
 mod gather;
+mod guarded;
 mod items;
 mod lists;
 mod read;
@@ -160,6 +161,8 @@ pub struct Requests {
     #[serde(skip)]
     answering: Answering,
     #[serde(skip)]
+    guarded: guarded::Guarded,
+    #[serde(skip)]
     copied: design::Answers,
     #[serde(skip)]
     told: design::Told,
@@ -184,6 +187,7 @@ impl View for Requests {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.follow_guard(cx);
         let linked = |route: &str| words::route_of(route).map(Screen::Linked);
         view::Visits::follow_links(cx, |view| &mut view.visits, linked, Self::arrive);
         self.visits = view::Visits::follow(
@@ -274,6 +278,7 @@ impl Requests {
     fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
         self.reader = reader;
         self.names().want(reader);
+        self.read_guards(cx);
         if let Some(card) = &self.card {
             card.update(cx, |card, cx| card.read_as(reader, cx));
         }

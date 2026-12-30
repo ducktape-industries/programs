@@ -21,6 +21,7 @@ mod entrusted;
 mod ephemeral;
 mod finding;
 mod groups;
+mod guards;
 mod invites;
 mod kept;
 mod let_in;
@@ -48,6 +49,7 @@ use ::program::BlobId;
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{To, Value, field};
     let account = |number: &AccountNumber| field("account", Value::Account(*number));
+    let key = |key: &Vec<u8>| field("key", Value::Key(key.clone()));
     let optional = |text: &Option<String>| Value::Text(text.clone().unwrap_or_else(|| "—".into()));
     let party = |party: &Party| match party {
         Party::Account(number) => Value::Account(*number),
@@ -486,6 +488,29 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("until", Value::Time(*until)),
                 field("link", Value::Key(key.clone())),
             ],
+        ),
+        Op::AddGuard {
+            scheme: _,
+            label,
+            consent,
+            beside,
+        } => (
+            "Let a key approve for your account".into(),
+            [
+                key(&consent.key),
+                field("label", optional(label)),
+                account(&consent.account),
+            ]
+            .into_iter()
+            .chain(beside.iter().map(key))
+            .collect(),
+        ),
+        Op::SetGuards { keys, guards } => (
+            match guards {
+                true => "Let keys approve for your account".into(),
+                false => "Let keys approve for your account no longer".into(),
+            },
+            keys.iter().map(key).collect(),
         ),
         Op::RemoveEphemeralKey { key } => (
             "Close a link".into(),

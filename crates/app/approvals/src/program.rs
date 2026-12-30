@@ -11,7 +11,7 @@ use crate::rules::{
 };
 use crate::state::{
     AHEAD, ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES,
-    WAITING,
+    WAITING, WITHOUT_GUARD,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -54,6 +54,7 @@ impl Program for Approvals {
         CALLED.table(),
         PASSED.table(),
         AHEAD.table(),
+        WITHOUT_GUARD.table(),
     ];
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
@@ -84,6 +85,9 @@ impl Program for Approvals {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
+        if approvals_contract::counts(&op) {
+            identity_contract::by_guard(ctx)?;
+        }
         match op {
             Op::Ask {
                 target,

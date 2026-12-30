@@ -24,6 +24,7 @@ const STRANGER: [u8; 32] = [8; 32];
 const OTHER_DOOR: [u8; 32] = [9; 32];
 const EDDY: &[u8] = b"eddy-key";
 const ORTHORY: &[u8] = b"orthory-key";
+const EDDYS_FACE: &[u8] = b"eddy-face-key";
 const OWNERS: [([u8; 32], &[u8]); 2] = [(NODE, EDDY), (OTHER_DOOR, ORTHORY)];
 const PROBE: &str = "probe";
 const DESK: &str = "desk";
@@ -691,6 +692,42 @@ fn a_connection_shows_no_more_once_disconnected_or_handed_to_someone_else() {
     hand(&chain, agent, orthory);
     assert_eq!(shown(&chain, eddy), []);
     assert_eq!(shown(&chain, orthory), []);
+}
+
+#[test]
+fn whoever_has_a_guard_lets_a_product_in_by_it_alone_and_turns_one_away_by_any_key() {
+    let chain = chain();
+    let eddy = account_of(&chain, EDDY);
+    let mut identity = chain.host(identity_contract::PROGRAM).borrow_mut();
+    identity.verifier = Some(Box::new(|_, _, _, _, _| true));
+    drop(identity);
+    let consent = identity_contract::Consent {
+        key: EDDYS_FACE.to_vec(),
+        account: eddy,
+        expires_at: chain.env(identity_contract::PROGRAM).time + 100,
+        proof: vec![1],
+    };
+    let guard = identity_contract::Op::AddGuard {
+        scheme: Scheme::Ed25519,
+        label: None,
+        consent,
+        beside: Vec::new(),
+    };
+    let signed = Origin::Signed(EDDY.to_vec());
+    chain
+        .submit(signed, identity_contract::PROGRAM, &guard)
+        .unwrap();
+
+    let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    assert_eq!(refused(approve(&chain, EDDY, id)), code::UNAUTHORIZED);
+    assert_eq!(shown(&chain, eddy), []);
+    let agent = approve(&chain, EDDYS_FACE, id).unwrap();
+    issue(&chain, issuing(id, 1, 2, 3)).unwrap();
+    assert_eq!(shown(&chain, eddy).len(), 1);
+    done(&chain, EDDY, &Op::Disconnect { account: agent }).unwrap();
+
+    let again = request(&chain, signed_in(asking(eddy, duet(), 2), SECOND)).unwrap();
+    decline(&chain, EDDY, again).unwrap();
 }
 
 #[test]

@@ -233,6 +233,7 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
         Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
         Query::Count { sort } => Some(Reply::Count(sorted(accounts, *sort).count() as u64)),
         Query::HadSent { .. } => Some(Reply::Sent(Vec::new())),
+        Query::MayCount { .. } => Some(Reply::MayCount(true)),
         Query::MayActFor { .. } | Query::AgreedTo { .. } => Some(Reply::MayActFor(Vec::new())),
         _ => None,
     }
@@ -469,6 +470,12 @@ fn answer(
         Query::MayActFor { .. } | Query::AgreedTo { .. } | Query::ToName { .. } => {
             Reply::MayActFor(Vec::new())
         }
+        Query::MayCount { .. } => Reply::MayCount(true),
+        Query::Guards { .. } => Reply::Guards(PageResponse {
+            height: 0,
+            items: Vec::new(),
+            next: None,
+        }),
         Query::SentBy { .. } => Reply::Number(None),
         Query::HadSent { .. } => Reply::Sent(Vec::new()),
         Query::AgreedAhead { .. } => Reply::AgreedAhead(None),

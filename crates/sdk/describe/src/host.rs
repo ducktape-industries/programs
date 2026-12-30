@@ -5,7 +5,7 @@
 //! fresh instance per call, and its answer is strictly decoded. Every failure is `None`: the reader shows the op's bytes.
 use wasmtime::{Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder};
 
-use crate::Description;
+use crate::Said;
 
 /// Instructions one call may run: decoding a 16 MB push fits well inside.
 pub const FUEL: u64 = 250_000_000;
@@ -20,8 +20,8 @@ pub fn compile(engine: &Engine, section: &[u8]) -> Option<Module> {
     pure.then_some(module)
 }
 
-/// The module's description of `op`, in an instance of its own.
-pub fn run(engine: &Engine, module: &Module, op: &[u8]) -> Option<Description> {
+/// What the module says of `op`, in an instance of its own.
+pub fn run(engine: &Engine, module: &Module, op: &[u8]) -> Option<Said> {
     let limits = StoreLimitsBuilder::new()
         .memory_size(MEMORY)
         .memories(1)

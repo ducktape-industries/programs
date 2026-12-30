@@ -12,6 +12,7 @@ use view::design::{Ladder, Orientation};
 
 mod account;
 mod approvals;
+mod guarding;
 pub(crate) mod keys;
 pub(crate) mod name;
 pub(crate) mod phone;

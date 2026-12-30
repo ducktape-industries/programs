@@ -10,6 +10,7 @@ use crate::alike::Group;
 use crate::answering::Press;
 use crate::card::Card;
 use crate::describe::{Asks, Fact, Said};
+use crate::guarded::Approves;
 use crate::read::{Asked, Reply, Shown};
 use crate::send::{Stands, Stop};
 use crate::{Requests, Screen, gather, lists, signature, words};
@@ -1024,9 +1025,11 @@ fn verbs(
             .enabled(is_going || is_free)
             .into_any_element()
     };
+    let elsewhere = approves_elsewhere(view, ladder, theme);
     let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
         let approves = action.label == approvals_contract::APPROVE;
         match stands {
+            _ if approves && elsewhere.is_some() => false,
             Some(Stands::Unrecorded) => approves,
             Some(Stands::NeedsAnother) => !approves,
             _ => true,
@@ -1051,7 +1054,31 @@ fn verbs(
         let id = format!("approval-verb-{at}");
         buttons.push(button(Press::Offered(at), id, label, kind));
     }
-    Some(verb_row(buttons, ladder))
+    Some(under(elsewhere, verb_row(buttons, ladder)))
+}
+
+/// Why this device approves nothing for the reader, and which of their keys do.
+pub(crate) fn approves_elsewhere(
+    view: &Requests,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    match view.guarded.approves() {
+        Approves::Elsewhere { why } => Some(quiet("approval-elsewhere", why, ladder, theme)),
+        Approves::WithAnyKey | Approves::OnceChecked => None,
+    }
+}
+
+pub(crate) fn under(said: Option<AnyElement>, verbs: Div) -> Div {
+    match said {
+        Some(said) => div()
+            .flex()
+            .flex_col()
+            .gap(space::MD)
+            .child(said)
+            .child(verbs),
+        None => verbs,
+    }
 }
 
 pub(crate) fn verb_row(buttons: Vec<AnyElement>, ladder: &Ladder) -> Div {

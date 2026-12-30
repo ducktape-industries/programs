@@ -719,6 +719,7 @@ impl Network {
             "program.query",
             "op.submit",
             "op.bulk",
+            "op.submit_each",
             "key.keep",
             "chain.status",
             "chain.blocks",
@@ -798,6 +799,31 @@ impl Network {
         self.answer_as(self.key_of(self.me()), kind, target, payload)
     }
 
+    fn bulked(&self, signer: Vec<u8>, steps: Vec<methods::BulkStep>) -> methods::Bulked {
+        let bulk = abi::bulk::Bulk {
+            steps: steps.into_iter().map(bulk_step).collect(),
+        };
+        let target = abi::bulk::PROGRAM.to_owned();
+        let receipt = self.run(Origin::Signed(signer), target, methods::encode(&bulk));
+        let (frame, until) = self.landed();
+        match receipt.outcome {
+            methods::Outcome::Applied { output } => methods::Bulked::Applied {
+                frame,
+                until,
+                outputs: methods::decode(&output).expect("each step's output"),
+            },
+            methods::Outcome::Rejected(refusal) => {
+                let (step, refusal) = refused_step(refusal);
+                methods::Bulked::Refused {
+                    frame,
+                    until,
+                    step,
+                    refusal,
+                }
+            }
+        }
+    }
+
     pub(crate) fn answer_as(
         &self,
         signer: Vec<u8>,
@@ -858,28 +884,18 @@ impl Network {
             "op.bulk" => {
                 let steps: Vec<methods::BulkStep> =
                     view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
-                let bulk = abi::bulk::Bulk {
-                    steps: steps.into_iter().map(bulk_step).collect(),
-                };
-                let target = abi::bulk::PROGRAM.to_owned();
-                let receipt = self.run(Origin::Signed(signer), target, methods::encode(&bulk));
-                let (frame, until) = self.landed();
-                Ok(view::wire::encode(&match receipt.outcome {
-                    methods::Outcome::Applied { output } => methods::Bulked::Applied {
-                        frame,
-                        until,
-                        outputs: methods::decode(&output).expect("each step's output"),
-                    },
-                    methods::Outcome::Rejected(refusal) => {
-                        let (step, refusal) = refused_step(refusal);
-                        methods::Bulked::Refused {
-                            frame,
-                            until,
-                            step,
-                            refusal,
-                        }
-                    }
-                }))
+                Ok(view::wire::encode(&self.bulked(signer, steps)))
+            }
+            "op.submit_each" => {
+                let acts: Vec<Vec<methods::BulkStep>> =
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
+                let each = acts.into_iter();
+                let answers: Vec<methods::EachEnd> = each
+                    .map(|steps| methods::EachEnd {
+                        answer: Some(Ok(self.bulked(signer.clone(), steps))),
+                    })
+                    .collect();
+                Ok(view::wire::encode(&answers))
             }
             "chain.status" => Ok(view::wire::encode(&self.status())),
             TELLS if target == Some(Members::NAME) => {

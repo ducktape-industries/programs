@@ -39,10 +39,14 @@ fn by_trait(op: &[u8]) -> Option<Description> {
     })
 }
 
+fn counts(op: &Op) -> bool {
+    matches!(op, Op::Pay { .. })
+}
+
 #[test]
 fn an_op_a_program_takes_by_a_trait_is_told_too() {
-    let told = answer(&[0xff], describe, by_trait, Description::tell).unwrap();
-    assert_eq!(Description::told(&told), by_trait(&[0xff]));
+    let told = answer(&[0xff], describe, counts, by_trait, Said::tell).unwrap();
+    assert_eq!(Said::told(&told), by_trait(&[0xff]).map(Said::from));
 }
 
 #[test]
@@ -52,14 +56,35 @@ fn an_op_round_trips_to_its_description() {
         amount: 1250,
     };
     let said = borsh::to_vec(&op).unwrap();
-    let told = answer(&said, describe, by_trait, Description::tell).unwrap();
-    assert_eq!(Description::told(&told), Some(describe(&op)));
-    let first = answer(&said, describe, by_trait, exports::first).unwrap();
+    let told = answer(&said, describe, exports::none_counts, by_trait, Said::tell).unwrap();
+    assert_eq!(Said::told(&told), Some(describe(&op).into()));
+    let first = answer(&said, describe, counts, by_trait, exports::first).unwrap();
     assert_eq!(Description::decode(&first), Some(describe(&op)));
-    assert_eq!(answer(&[9], describe, by_trait, Description::tell), None);
+    assert_eq!(answer(&[9], describe, counts, by_trait, Said::tell), None);
     let mut long = borsh::to_vec(&Op::Say("hi".into())).unwrap();
     long.push(0);
-    assert_eq!(answer(&long, describe, by_trait, Description::tell), None);
+    assert_eq!(answer(&long, describe, counts, by_trait, Said::tell), None);
+}
+
+#[test]
+fn an_op_counts_as_its_program_says_and_a_module_built_before_that_says_none_does() {
+    #[derive(BorshSerialize)]
+    struct ToldBefore {
+        title: String,
+        fields: Vec<Vec<u8>>,
+    }
+    let tell = |op: Op| {
+        let op = borsh::to_vec(&op).unwrap();
+        let told = answer(&op, describe, counts, by_trait, Said::tell).unwrap();
+        Said::told(&told).unwrap().counts
+    };
+    assert!(tell(Op::Pay { to: 3, amount: 1 }));
+    assert!(!tell(Op::Say("hi".into())));
+    let before = abi::encode(&ToldBefore {
+        title: "Pay".into(),
+        fields: Vec::new(),
+    });
+    assert!(!Said::told(&before).unwrap().counts);
 }
 
 #[test]
@@ -75,6 +100,7 @@ fn a_reader_shows_a_later_kind_as_the_first_kinds_say_it_beside_the_fields_aroun
     struct LaterTold {
         title: String,
         fields: Vec<Vec<u8>>,
+        counts: bool,
         note: u64,
     }
     let field_of = |label: &str, value: Value, later: Option<Vec<u8>>| {
@@ -94,6 +120,7 @@ fn a_reader_shows_a_later_kind_as_the_first_kinds_say_it_beside_the_fields_aroun
             field_of("runs", runs.clone(), Some(vec![200, 1, 2, 3])),
             field_of("by", Value::text("ada"), known),
         ],
+        counts: true,
         note: 9,
     });
     let expected = Description {
@@ -104,7 +131,11 @@ fn a_reader_shows_a_later_kind_as_the_first_kinds_say_it_beside_the_fields_aroun
             field("by", Value::Account(4)),
         ],
     };
-    assert_eq!(Description::told(&told), Some(expected));
+    let expected = Said {
+        description: expected,
+        counts: true,
+    };
+    assert_eq!(Said::told(&told), Some(expected));
 }
 
 #[test]
@@ -243,8 +274,8 @@ fn a_section_is_read_out_of_a_program_and_run() {
     assert_eq!(crate::section(b"not wasm", SECTION), None);
 
     let compiled = host::compile(&engine, &section).unwrap();
-    let description = host::run(&engine, &compiled, &[1, 2, 3]).unwrap();
-    assert_eq!(description.title, "hi");
+    let said = host::run(&engine, &compiled, &[1, 2, 3]).unwrap();
+    assert_eq!(said.description.title, "hi");
 }
 
 #[test]
@@ -259,8 +290,8 @@ fn a_module_is_asked_to_tell_and_only_one_built_before_that_to_describe() {
             (func (export "describe") (param i32 i32) (result i64) i64.const 0))"#,
     );
     let compiled = host::compile(&engine, &told).unwrap();
-    let description = host::run(&engine, &compiled, &[1, 2, 3]).unwrap();
-    assert_eq!(description.title, "hi");
+    let said = host::run(&engine, &compiled, &[1, 2, 3]).unwrap();
+    assert_eq!(said.description.title, "hi");
 }
 
 #[test]
@@ -297,7 +328,8 @@ fn a_warning_says_what_happens_then_what_follows_in_each_language_by_its_tag() {
     );
     let sent = borsh::to_vec(&warned).unwrap();
     assert_eq!(borsh::from_slice::<Description>(&sent).unwrap(), warned);
-    assert_eq!(Description::told(&warned.clone().tell()), Some(warned));
+    let said = Said::from(warned);
+    assert_eq!(Said::told(&said.clone().tell()), Some(said));
 }
 
 #[test]
@@ -388,10 +420,8 @@ fn a_carried_op_is_read_in_its_programs_words_in_the_fields_place() {
 #[test]
 fn a_reader_that_does_not_know_a_carried_op_shows_its_bytes() {
     let asked = carrying(vec![field("op", close(To::Role("halo".into())))]);
-    assert_eq!(
-        Description::told(&asked.clone().tell()),
-        Some(asked.clone())
-    );
+    let said = Said::from(asked.clone());
+    assert_eq!(Said::told(&said.clone().tell()), Some(said));
     let bytes = carrying(vec![field("op", Value::bytes(&[7]))]);
     assert_eq!(Description::decode(&abi::encode(&asked)), Some(bytes));
 }
@@ -405,10 +435,8 @@ fn a_reader_that_does_not_know_an_item_shows_what_the_op_says_of_it() {
     };
     let rooms = || Value::List(vec![item("#9f2c"), Value::text("DM")]);
     let asked = carrying(vec![field("in", item("#9f2c")), field("rooms", rooms())]);
-    assert_eq!(
-        Description::told(&asked.clone().tell()),
-        Some(asked.clone())
-    );
+    let said = Said::from(asked.clone());
+    assert_eq!(Said::told(&said.clone().tell()), Some(said));
     let first = Description::decode(&abi::encode(&asked)).unwrap();
     assert_eq!(
         first.fields,

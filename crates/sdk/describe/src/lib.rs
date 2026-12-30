@@ -1,7 +1,7 @@
 //! What an op means to a person, as the program that runs it says: a standalone wasm module in
 //! the code blob's [`SECTION`] reads op bytes and answers a [`Description`]. README.md has the
 //! module's exports, how [`Value`] gains a kind, and the version rule [`variants`] holds.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::schema::{BorshSchemaContainer, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -69,11 +69,29 @@ impl From<Crossed> for Field {
     }
 }
 
-/// A [`Description`] as the module's `tell` answers it.
+/// What a module says of an op: its words, and whether it counts, which its program takes from an
+/// account with a guard only signed by one (identity's `by_guard`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub description: Description,
+    pub counts: bool,
+}
+
+impl From<Description> for Said {
+    fn from(description: Description) -> Self {
+        Self {
+            description,
+            counts: false,
+        }
+    }
+}
+
+/// A [`Said`] as the module's `tell` answers it.
 #[derive(BorshSerialize, BorshDeserialize)]
 struct Told {
     title: String,
     fields: Vec<Open<ToldField>>,
+    counts: Later<bool>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize)]
@@ -344,8 +362,10 @@ impl Description {
             fields: fields.collect(),
         }
     }
+}
 
-    pub fn told(bytes: &[u8]) -> Option<Description> {
+impl Said {
+    pub fn told(bytes: &[u8]) -> Option<Said> {
         let told: Told = abi::open::read(bytes)?;
         let fields = told.fields.iter().map(|field| {
             let field = field.read()?;
@@ -355,14 +375,18 @@ impl Description {
                 value: later.unwrap_or(field.value),
             })
         });
-        Some(Description {
-            title: told.title,
-            fields: fields.collect::<Option<_>>()?,
+        Some(Said {
+            description: Description {
+                title: told.title,
+                fields: fields.collect::<Option<_>>()?,
+            },
+            counts: told.counts.0,
         })
     }
 
     pub fn tell(self) -> Vec<u8> {
-        let fields = self.fields.into_iter().map(|field| {
+        let Description { title, fields } = self.description;
+        let fields = fields.into_iter().map(|field| {
             let (value, later) = field.value.told();
             Open::from(ToldField {
                 label: field.label,
@@ -371,19 +395,21 @@ impl Description {
             })
         });
         abi::encode(&Told {
-            title: self.title,
+            title,
             fields: fields.collect(),
+            counts: Later(self.counts),
         })
+    }
+
+    fn first(bytes: &[u8]) -> Option<Said> {
+        Description::decode(bytes).map(Said::from)
     }
 }
 
 /// Reads what an export of the module answered.
-pub type Read = fn(&[u8]) -> Option<Description>;
+pub type Read = fn(&[u8]) -> Option<Said>;
 
-pub const ANSWERS: [(&str, Read); 2] = [
-    ("tell", Description::told),
-    ("describe", Description::decode),
-];
+pub const ANSWERS: [(&str, Read); 2] = [("tell", Said::told), ("describe", Said::first)];
 
 /// Reads an op a program takes by a trait, which is none of its own [`export!`]'s first argument names.
 pub type ByTrait = fn(&[u8]) -> Option<Description>;
@@ -391,12 +417,16 @@ pub type ByTrait = fn(&[u8]) -> Option<Description>;
 pub fn answer<T: BorshDeserialize>(
     op: &[u8],
     describe: fn(&T) -> Description,
+    counts: fn(&T) -> bool,
     by_trait: ByTrait,
-    written: fn(Description) -> Vec<u8>,
+    written: fn(Said) -> Vec<u8>,
 ) -> Option<Vec<u8>> {
     let said = match borsh::from_slice::<T>(op) {
-        Ok(op) => describe(&op),
-        Err(_) => by_trait(op)?,
+        Ok(op) => Said {
+            description: describe(&op),
+            counts: counts(&op),
+        },
+        Err(_) => by_trait(op)?.into(),
     };
     Some(written(said))
 }
@@ -417,8 +447,12 @@ pub mod exports {
         None
     }
 
-    pub fn first(description: Description) -> Vec<u8> {
-        abi::encode(&description)
+    pub fn none_counts<T>(_: &T) -> bool {
+        false
+    }
+
+    pub fn first(said: Said) -> Vec<u8> {
+        abi::encode(&said.description)
     }
 
     /// # Safety
@@ -427,12 +461,13 @@ pub mod exports {
         ptr: u32,
         len: u32,
         describe: fn(&T) -> Description,
+        counts: fn(&T) -> bool,
         by_trait: ByTrait,
-        written: fn(Description) -> Vec<u8>,
+        written: fn(Said) -> Vec<u8>,
     ) -> u64 {
         // SAFETY: the caller's contract
         let op = unsafe { std::slice::from_raw_parts(ptr as usize as *const u8, len as usize) };
-        match super::answer(op, describe, by_trait, written) {
+        match super::answer(op, describe, counts, by_trait, written) {
             Some(answer) => {
                 let answer = answer.leak();
                 ((answer.as_ptr() as usize as u64) << 32) | answer.len() as u64
@@ -444,8 +479,8 @@ pub mod exports {
 
 /// The module's `alloc`, `tell` and `describe` exports over `describe(&Op) ->
 /// Description`, and over a [`ByTrait`] for a program people send ops by a trait, in a wasm build. A program's describe crate holds this one
-/// line, and its warning crate the same line over `warning(&Op)`, so no wasm that has an `alloc`
-/// of its own links them.
+/// line, and its warning crate the same line over `warning(&Op)`, with `counts = ` the function that says
+/// which ops count where any does, so no wasm that has an `alloc` of its own links them.
 #[macro_export]
 macro_rules! export {
     ($op:ty) => {
@@ -454,7 +489,23 @@ macro_rules! export {
     ($op:ty, $describe:expr) => {
         $crate::export!($op, $describe, $crate::exports::takes_none);
     };
+    ($op:ty, $describe:expr, counts = $counts:expr) => {
+        $crate::export!(
+            $op,
+            $describe,
+            $crate::exports::takes_none,
+            counts = $counts
+        );
+    };
     ($op:ty, $describe:expr, $by_trait:expr) => {
+        $crate::export!(
+            $op,
+            $describe,
+            $by_trait,
+            counts = $crate::exports::none_counts
+        );
+    };
+    ($op:ty, $describe:expr, $by_trait:expr, counts = $counts:expr) => {
         #[cfg(target_family = "wasm")]
         const _: () = {
             #[unsafe(export_name = "alloc")]
@@ -469,6 +520,7 @@ macro_rules! export {
                         ptr,
                         len,
                         $describe,
+                        $counts,
                         $by_trait,
                         $crate::exports::first,
                     )
@@ -482,8 +534,9 @@ macro_rules! export {
                         ptr,
                         len,
                         $describe,
+                        $counts,
                         $by_trait,
-                        $crate::Description::tell,
+                        $crate::Said::tell,
                     )
                 }
             }

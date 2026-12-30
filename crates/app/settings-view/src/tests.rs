@@ -10,6 +10,7 @@ use view::{Theme, wire};
 
 mod agents;
 mod approvals;
+mod guarding;
 mod heard;
 mod invites;
 mod keys;
@@ -61,6 +62,18 @@ fn ungoverned(query: identity::Query) -> identity::Reply {
             next: None,
         }),
         identity::Query::AgreedAhead { .. } => identity::Reply::AgreedAhead(None),
+        identity::Query::Guards { .. } => identity::Reply::Guards(identity::PageResponse {
+            height: 42,
+            items: Vec::new(),
+            next: None,
+        }),
+        identity::Query::RecoveryKeys { .. } => {
+            identity::Reply::RecoveryKeys(identity::PageResponse {
+                height: 42,
+                items: Vec::new(),
+                next: None,
+            })
+        }
         query => panic!("unexpected query: {query:?}"),
     }
 }

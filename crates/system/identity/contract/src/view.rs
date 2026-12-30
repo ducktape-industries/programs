@@ -17,26 +17,33 @@ pub enum Removal {
     Agreed { agreed: usize, needed: usize },
 }
 
+/// `guards` are those of the account; where it has any, one of them is the `signer`.
 pub fn removal(
     keys: &[Key],
+    guards: &[Key],
     agreements: &[RemovalAgreement],
     signer: &[u8],
     removed: &Key,
 ) -> Removal {
-    let Some(remover) = keys.iter().find(|held| held.key == signer) else {
+    let judging = match guards.is_empty() {
+        true => keys,
+        false => guards,
+    };
+    let judges = |key: &[u8]| judging.iter().any(|held| held.key == key);
+    let Some(remover) = judging.iter().find(|held| held.key == signer) else {
         return Removal::Kept;
     };
     if keys.len() == 1 {
         return Removal::Kept;
     }
-    let removes_a_senior_key = removed.added_at < remover.added_at;
+    let removes_a_senior_key = judges(&removed.key) && removed.added_at < remover.added_at;
     if !removes_a_senior_key {
         return Removal::Now;
     }
-    let needed = crate::agreements_needed_to_remove_a_senior_key(keys.len());
+    let needed = crate::agreements_needed_to_remove_a_senior_key(judging.len());
     let agreeing: Vec<&[u8]> = agreements
         .iter()
-        .filter(|agreement| agreement.removed == removed.key)
+        .filter(|agreement| agreement.removed == removed.key && judges(&agreement.agreeing))
         .map(|agreement| agreement.agreeing.as_slice())
         .collect();
     let agreed = agreeing.len();

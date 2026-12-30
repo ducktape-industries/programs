@@ -641,7 +641,10 @@ impl FakeHost {
                     None => kept(&mut state, request),
                 },
                 Shape::Ask => {
-                    let sends = matches!(kind, "op.submit" | methods::OpBulk::KIND);
+                    let sends = matches!(
+                        kind,
+                        "op.submit" | methods::OpBulk::KIND | methods::OpSubmitEach::KIND
+                    );
                     let is_refused = sends && std::mem::take(&mut state.press_is_spent);
                     if is_refused {
                         Some(Event::Response {
@@ -1013,6 +1016,7 @@ fn writes(kind: &str) -> bool {
         kind,
         "op.submit"
             | methods::OpBulk::KIND
+            | methods::OpSubmitEach::KIND
             | methods::KeepDevice::KIND
             | methods::SignForProgram::KIND
     )

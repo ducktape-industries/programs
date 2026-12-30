@@ -48,17 +48,21 @@ pub(crate) fn voted(ctx: &QueryCtx, why: String) -> Error {
 }
 
 pub(crate) fn sent_by(ctx: &QueryCtx, signer: AccountNumber, why: String) -> Error {
-    let held = match ACCOUNTS.get(ctx, &signer) {
-        Ok(held) => held,
-        Err(unread) => return unread,
-    };
+    match how_to_ask(ctx, signer) {
+        Ok(asked) => unauthorized(format!("{why}. {asked}")),
+        Err(unread) => unread,
+    }
+}
+
+/// How whoever was refused gets the signature of `signer`, or that nobody signs for that account.
+pub(crate) fn how_to_ask(ctx: &QueryCtx, signer: AccountNumber) -> Result<String, Error> {
+    let held = ACCOUNTS.get(ctx, &signer)?;
     let nobody = held
         .as_ref()
         .and_then(|held| nobody_signs_for(signer, &held.kind()));
-    let asked = nobody.unwrap_or_else(|| {
+    Ok(nobody.unwrap_or_else(|| {
         let name = held.map(|held| held.card.name).unwrap_or_default();
         let signer = name_and_number(&name, signer);
         ctx.env().ask_to_sign(&signer, "this op")
-    });
-    unauthorized(format!("{why}. {asked}"))
+    }))
 }

@@ -123,6 +123,8 @@
     "refused_without_asking_by": "refused, and {by} was not asked: {why}",
     "request_someone_asks_you_to": "A request someone asks you to approve shows here.",
     "sent_by_by": "sent by {by}",
+    "this_device_cant_check_you": "This device can't check that it's you, so it doesn't approve. Approve with one of these: {keys}.",
+    "this_device_doesnt_approve_yet": "This device doesn't approve for you yet. Let it in Settings, under Approvals, or approve with one of these: {keys}.",
     "withdraw": "Withdraw",
     "withdrawn": "Withdrawn",
     "your_vote": "Network change"

@@ -16,7 +16,7 @@ use crate::Requests;
 
 const BUILDS: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/builds";
 
-fn archiving(n: u64, room: &str) -> Approval {
+pub(super) fn archiving(n: u64, room: &str) -> Approval {
     asked(n, "Archive a quiet room", one(archive(room, true)))
 }
 
@@ -24,7 +24,7 @@ fn said(room: &str) -> String {
     format!("#{room}")
 }
 
-fn told(bytes: &[u8]) -> Option<Description> {
+pub(super) fn told(bytes: &[u8]) -> Option<Description> {
     let ::chat::Op::SetChannelArchived { channel_id, .. } = abi::decode(bytes).ok()? else {
         return None;
     };
@@ -42,7 +42,7 @@ fn told(bytes: &[u8]) -> Option<Description> {
     })
 }
 
-fn named_by_chat(cx: &TestAppContext, name: fn(&str) -> Option<String>) {
+pub(super) fn named_by_chat(cx: &TestAppContext, name: fn(&str) -> Option<String>) {
     cx.host().handle::<Asks<::chat::Chat>>(move |query| {
         let ::chat::Query::LinkPreviews(asked) = query else {
             panic!("unexpected chat query: {query:?}");
@@ -145,7 +145,7 @@ fn room_called(name: &str) -> Vec<Called> {
     }]
 }
 
-fn recorded(body: &[u8]) -> Op {
+pub(super) fn recorded(body: &[u8]) -> Op {
     abi::decode(body).expect("an op of approvals")
 }
 
@@ -219,6 +219,7 @@ fn naming_eddy(book: &Book, name: &'static str) -> TestAppContext {
     });
     cx.host()
         .handle::<Asks<identity::Identity>>(move |query| match query {
+            identity::Query::Guards { .. } => Ok(identity::Reply::Guards(page(Vec::new()))),
             identity::Query::Faces { accounts } => Ok(identity::Reply::Faces(
                 (accounts.into_iter())
                     .map(|number| eddy_as(number, name).map(|account| account.face().into()))

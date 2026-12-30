@@ -2,6 +2,7 @@
 //! it keeps, for whoever speaks to it without its code.
 #![allow(deprecated)]
 pub mod examples;
+mod guards;
 
 pub use ::program::AccountNumber;
 use abi::open::Open;
@@ -9,6 +10,7 @@ use awaits_contract::{Answer, CallBrought, WorkEnd};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use guards::counts;
 pub use store::{PageRequest, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/connect";

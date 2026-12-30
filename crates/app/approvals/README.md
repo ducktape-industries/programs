@@ -93,7 +93,9 @@ A person with a terminal answers with the `ducktape` command; an agent asked to 
 3. `ducktape op <program> '<that JSON>' --land` runs it. A vote is `ducktape vote role <role> <file with the bytes>`.
    Several sent one by one are not kept all or none, as the app does it.
 4. `ducktape op ducktape-industries/approvals '{"ran":{"n":12}}' --land` records it, only after it applied.
-   `{"decline":{"n":12}}` says no. Where step 3 was refused for want of somebody else's signature,
+   `{"decline":{"n":12}}` says no. On an account that approves only with a face (identity's guide, `## Let nobody
+   approve or vote without my face`) this step is refused to the command's key, as is step 3 where its program asks for
+   a guard too: the person presses Approve in their app. Where step 3 was refused for want of somebody else's signature,
    `{"pass_on":{"n":12,"to":[9]}}` hands the request to those the refusal names.
 
 ## Find a request again
@@ -167,6 +169,10 @@ asker can't take it back. Who asks is what the signer agreed to, so `AskFrom` is
 (`in_person`): somebody entrusted with one person's `ask_from` would otherwise be done as everyone who agreed to that
 person's requests. A request asked before they agreed stays theirs to answer.
 
+An asker who has a guard is taken at their word only where a guard signed the ask. A request that another key of theirs
+asked is marked (`without-guard/`) as it opens, and nobody who agreed ahead has it done unasked, neither then nor once it
+is handed on to them: else a key somebody copied would act as everyone who trusts that person.
+
 ## An op a program needs signed
 
 A program that needs an op of another program sent, which only a person's own key may send, asks for
@@ -212,7 +218,9 @@ given before approvals kept that list, and the vote requests open before it list
 (`src/upgrade.rs`).
 
 `Ran` is the signer's own record that their op applied: approvals does not see the op, so the
-asker checks the signer's frame before relying on it. The request's view sends the op and its
+asker checks the signer's frame before relying on it. `Ran` and `RanAs` count (`approvals_contract::counts`): from an
+account with a guard only the guard records a yes, and any key a no. The op itself is refused without the guard only where
+its own program says that it counts. The request's view sends the op and its
 `Ran` as one, so there either both land or neither does. Sent apart, as the command line sends
 them, and the view where the network takes no bulk of the two, the op may run and its record never
 land: the request then stays open though the op ran.

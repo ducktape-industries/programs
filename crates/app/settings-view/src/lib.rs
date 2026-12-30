@@ -1,13 +1,14 @@
 //! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
-//! (`trust`), what is done as it without its yes (`approvals`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
+//! (`trust`), what is done as it without its yes (`approvals`) and what takes its face (`guarding`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod actions;
 mod approvals;
 mod avatar;
+mod guarding;
 mod photo;
 mod policies;
 mod queries;
@@ -56,6 +57,7 @@ impl View for Settings {
         })
         .detach();
         self.ask_hosted(cx);
+        self.follow_guarding(cx);
         self.watch(cx);
         let agents = agents_trait::NAME;
         cx.follow_seat(self, agents, |view| &mut view.runs_agents, |_, _| {});

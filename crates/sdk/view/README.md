@@ -757,6 +757,11 @@ the ops in turn instead only where each state a refusal could leave between them
 already carries on from: approvals-view's op and its record, pages-view's sub-page and its
 link. An act that must land whole is never sent apart.
 
+One press over several things that don't depend on each other, such as approving five requests, goes out by
+`host.ask::<OpSubmitEach>(acts)`: each act a frame of its own with its own answer, said on one card. Where their
+account wants the person checked, a device's own key signs them all after one face or finger, and a passkey asks for each
+(`Hosted::checks_its_person` says whether the app takes it). Sent apart, each would have a card and a check of its own.
+
 A node program is addressed by its contract crate's `Contract`, the type that
 implements `program::Interface`, so a view links no program's code:
 `Query<P>`, `Submit<P>` and `Changes<P>` are its three methods, and

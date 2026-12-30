@@ -4,7 +4,7 @@ use ::program::{Blob, BlobId, Env, ExecCtx, Scheme, interface_code, invalid};
 use abi::kernel::identity::Ask::RegisterProgram;
 use attribution::Reason;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity::{Holder, NamedOp, Op as Identity, Script, had_it_sent};
+use identity::{Consent, Holder, NamedOp, Op as Identity, Script, had_it_sent};
 use store::Item;
 
 use super::*;
@@ -12,6 +12,7 @@ use crate::ProgramOp;
 
 const ADAS: u8 = 1;
 const BOBS: u8 = 2;
+const ADAS_FACE: u8 = 3;
 const HARNESS: &str = "harness";
 const SHOP: &str = "shop";
 const SOLD: Item<Vec<Sold>> = Item::new("sold");
@@ -72,6 +73,7 @@ fn town_running(code: Vec<u8>) -> Town {
     let lists_no_computer = |_: Env, _: &[u8]| Ok(abi::encode(&halo_contract::Reply::Node(None)));
     let halo = MockHost::role(abi::role::HALO);
     host.siblings.insert(halo, Box::new(lists_no_computer));
+    host.verifier = Some(Box::new(|_, _, _, _, _| true));
     let code = Blob {
         kind: "program".into(),
         body: code,
@@ -135,6 +137,23 @@ impl Town {
     fn agrees(&self, by: u8) {
         let others = vec![self.agent];
         self.signs(by, &Identity::AgreeAhead { others });
+    }
+
+    /// Ada's guard from now on, beside the everyday key she has.
+    fn ada_takes_a_guard(&self) {
+        let consent = Consent {
+            key: vec![ADAS_FACE; 32],
+            account: self.ada,
+            expires_at: self.chain.env(identity::PROGRAM).time + 100,
+            proof: vec![1],
+        };
+        let guard = Identity::AddGuard {
+            scheme: Scheme::Ed25519,
+            label: None,
+            consent,
+            beside: Vec::new(),
+        };
+        self.signs(ADAS, &guard);
     }
 
     fn agent_asks(&self, target: Target, signers: &[AccountNumber]) -> u64 {
@@ -306,4 +325,59 @@ fn nobody_asks_as_a_person_whose_requests_somebody_agreed_to() {
     assert_eq!(refused.code, code::UNAUTHORIZED);
     assert!(refused.message.contains("in person"), "{}", refused.message);
     assert_eq!(town.sold(), []);
+}
+
+#[test]
+fn what_was_agreed_to_for_a_person_with_a_guard_is_done_only_as_that_guard_asks() {
+    let town = town();
+    let others = vec![town.ada];
+    town.signs(BOBS, &Identity::AgreeAhead { others });
+    town.ada_takes_a_guard();
+    let chain = &town.chain;
+    let asks = |by: u8, signer| {
+        let ask = Op::AskFrom {
+            target: of_shop(Sale::Sell),
+            why: "The shop sells out".into(),
+            signers: vec![signer],
+            from: TASK.into(),
+        };
+        let signed = Origin::Signed(vec![by; 32]);
+        abi::decode::<u64>(&chain.submit(signed, PROGRAM, &ask).unwrap()).unwrap()
+    };
+    let by_her_everyday_key = asks(ADAS, town.bob);
+    assert_eq!(town.waits(by_her_everyday_key), [town.bob]);
+
+    let handed_on = asks(ADAS, town.ada);
+    let to_bob = Op::PassOn {
+        n: handed_on,
+        to: vec![town.bob],
+    };
+    let signed = Origin::Signed(vec![ADAS; 32]);
+    chain.submit(signed, PROGRAM, &to_bob).unwrap();
+    assert_eq!(town.waits(handed_on), [town.bob]);
+    assert_eq!(town.sold(), []);
+
+    asks(ADAS_FACE, town.bob);
+    assert_eq!(town.sold(), [(town.bob, Some(town.ada))]);
+}
+
+#[test]
+fn a_person_with_a_guard_says_yes_by_it_and_no_by_any_key() {
+    let town = town();
+    town.ada_takes_a_guard();
+    let n = town.agent_asks(of_shop(Sale::Sell), &[town.ada, town.bob]);
+    let says = |by: u8, op: &Op| {
+        let signed = Origin::Signed(vec![by; 32]);
+        town.chain.submit(signed, PROGRAM, op)
+    };
+    let refused = says(ADAS, &Op::Ran { n }).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(refused.message.contains("your face"), "{}", refused.message);
+    assert_eq!(answered(&town.chain, n), []);
+    says(ADAS_FACE, &Op::Ran { n }).unwrap();
+    assert_eq!(answered(&town.chain, n), [(town.ada, Answered::Ran)]);
+
+    let n = town.agent_asks(of_shop(Sale::Sell), &[town.ada]);
+    says(ADAS, &Op::Decline { n }).unwrap();
+    assert_eq!(answered(&town.chain, n), [(town.ada, Answered::Declined)]);
 }

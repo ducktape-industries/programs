@@ -246,6 +246,8 @@ fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         // who holds the account: its keys and devices, the words that bring it back, its end
         Op::AddKey { .. }
         | Op::AddKeyInvited { .. }
+        | Op::AddGuard { .. }
+        | Op::SetGuards { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
         | Op::FoundDeviceGroup { .. }

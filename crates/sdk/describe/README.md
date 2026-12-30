@@ -56,7 +56,7 @@ The module reads nothing but the op, so it knows no name: a view asks the progra
 for it now (`view::labels::of_paths`), and shows the op's words where there is none.
 What does not exist until the op has run is no item yet.
 
-## What an op takes away, or opens
+## What an op takes away, or opens, and whether it counts
 
 A program whose ops can take something away from a person (a key, an agent, a
 document), or let a program or an agent do something on a computer of theirs, says
@@ -70,6 +70,16 @@ that say what follows from it. An account, a key or a program in a line is a
 part of its own (`say!`), and the app shows it by the name it knows it by. The
 lines of a program of ours stand in that crate's `pack/`, so a language is added
 by its file (`crates/system/identity/warning`).
+
+The same module says whether an op counts: whether it says a person's yes, casts their vote or
+changes who acts as them, so that an account with a guard (identity's `AddGuard`, a key that signs only
+after a face, a fingerprint, a passkey or words on paper) does it only signed by one. The program
+keeps that once, as `counts(&Op) -> bool` in its contract crate, a match with no `_` arm, and gives it
+to both who need it: its entry point refuses by it (`identity_contract::by_guard(ctx)?` before an op
+that counts), and its warning crate's line names it, `describe::export!(Op, warning, counts =
+poll_contract::counts)`, which `tell` answers after the words (`Said::counts`). So the app knows before
+it signs which key to sign with, and keeps no list of any program's ops. The answer comes from the op's
+bytes alone. A module that names no such function, and one built before this, says that none counts.
 
 The app shows the lines as a key signs, so nobody reads them where a person let
 somebody else send the op as them (identity's `ActFor`). An op that opens a person's

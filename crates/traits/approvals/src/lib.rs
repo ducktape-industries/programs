@@ -73,7 +73,10 @@ pub enum Settled {
     TakenBack = 2,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
+)]
+#[act(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {

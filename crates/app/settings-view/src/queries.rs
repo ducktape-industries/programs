@@ -3,7 +3,9 @@
 //! what the programs said; they are worded only when drawn.
 use futures::future::try_join_all;
 use identity_contract::view::Removal;
-use identity_contract::{Kind, Ownership, Party, Reference, Script, Sort, Standing};
+use identity_contract::{
+    Kind, Ownership, Party, Reference, RemovalAgreement, Script, Sort, Standing,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
@@ -42,6 +44,8 @@ pub struct Account {
     pub computers: Vec<u64>,
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
+    #[serde(default, with = "view::borsh_bytes")]
+    pub agreements: Vec<RemovalAgreement>,
 }
 
 /// An agent the account manages.
@@ -106,11 +110,40 @@ pub struct Key {
     pub key: Vec<u8>,
     pub validator: bool,
     #[serde(default, with = "view::borsh_bytes")]
-    pub removal: Removal,
-    #[serde(default, with = "view::borsh_bytes")]
     pub scheme: Option<abi::Scheme>,
     #[serde(default)]
     pub added_at: Option<u64>,
+}
+
+impl Key {
+    fn held(&self) -> Option<identity_contract::Key> {
+        Some(identity_contract::Key {
+            scheme: self.scheme?,
+            key: self.key.clone(),
+            label: self.label.clone(),
+            added_at: self.added_at?,
+        })
+    }
+
+    pub(crate) fn is_a_passkey(&self) -> bool {
+        let label = self.label.as_deref();
+        (self.scheme).is_some_and(|scheme| identity_contract::is_a_passkey(scheme, label))
+    }
+}
+
+impl Account {
+    /// What Remove does to a key of it, signed by `signer`, a guard where it has `guards`.
+    pub(crate) fn removal(
+        &self,
+        guards: &[identity_contract::Key],
+        signer: &[u8],
+        removed: &Key,
+    ) -> Removal {
+        let keys: Vec<identity_contract::Key> = self.keys.iter().filter_map(Key::held).collect();
+        removed.held().map_or(Removal::Kept, |removed| {
+            identity_contract::view::removal(&keys, guards, &self.agreements, signer, &removed)
+        })
+    }
 }
 
 /// Who the seated `signer` (hex) is: its account as the host resolved it
@@ -130,7 +163,7 @@ pub(crate) async fn account(
         // identity still holds (and so refuses to create an account with)
         let held = held_by(&host, &key).await?;
         let validators = validating(&host, &[&key]).await?;
-        let key = key_of(&validators, key, None, Removal::Kept);
+        let key = key_of(&validators, key, None);
         return Ok(Some(match held {
             Some((agent, note)) => Seat::Stopped(Stopped {
                 key,
@@ -162,10 +195,7 @@ pub(crate) async fn account(
     let (validators, agreements) = futures::try_join!(validating(&host, &keys), agreements)?;
     let keys = held
         .iter()
-        .map(|held_key| {
-            let removal = identity_contract::view::removal(held, &agreements, &key, held_key);
-            key_of(&validators, held_key.key.clone(), Some(held_key), removal)
-        })
+        .map(|held| key_of(&validators, held.key.clone(), Some(held)))
         .collect();
     Ok(Some(Seat::Account(Account {
         number,
@@ -175,6 +205,7 @@ pub(crate) async fn account(
         keys,
         agents,
         computers,
+        agreements,
     })))
 }
 
@@ -290,7 +321,6 @@ fn key_of(
     validators: &BTreeSet<Vec<u8>>,
     key: Vec<u8>,
     held: Option<&identity_contract::Key>,
-    removal: Removal,
 ) -> Key {
     Key {
         label: held.and_then(|held| held.label.clone()),
@@ -298,6 +328,5 @@ fn key_of(
         added_at: held.map(|held| held.added_at),
         validator: validators.contains(&key),
         key,
-        removal,
     }
 }

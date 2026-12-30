@@ -1,4 +1,4 @@
-//! The Approvals pane, as both designs draw it: whose requests go through without the reader's yes, with
+//! The Approvals pane, as both designs draw it: what has each approval ask for the reader (`guarding`), whose requests go through without the reader's yes, with
 //! the switch that ends that for all of them and the list that adds one more, whom ops are entrusted to
 //! with the press that takes them back, and what was done as the reader without asking them.
 use identity_contract::{AgreedWith, DoneFor, Holder};
@@ -37,7 +37,8 @@ pub(super) fn pane(
     };
     let network = design::network_called(&view.session.chain_id);
     let is_unasked = !unasked.is_empty();
-    let mut lines = auto(view, unasked, cx, ladder, theme);
+    let mut lines = super::guarding::section(view, cx, ladder, theme);
+    lines.extend(auto(view, unasked, cx, ladder, theme));
     if !(holders.is_empty() && is_unasked) {
         let count = (!holders.is_empty()).then(|| holders.len().to_string());
         let title = say!(always_allowed).into();

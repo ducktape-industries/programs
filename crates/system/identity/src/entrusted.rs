@@ -103,7 +103,7 @@ pub(crate) fn a_person_signs(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     match is_a_person(ctx, me)? {
         true => Ok(me),
         false => Err(unauthorized(
-            "only a person lets others act as them, for themselves and with their own key",
+            "only a person sends this, for themselves and by their own key: ask them to, from their app",
         )),
     }
 }

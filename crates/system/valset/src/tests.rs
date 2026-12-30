@@ -1057,7 +1057,7 @@ fn schedule(height: u64) -> Motion {
 }
 
 #[test]
-fn a_validator_votes_as_itself_and_asks_identity_nothing() {
+fn a_validator_votes_as_itself_where_identity_answers_nothing() {
     let store = founded();
     let open = Motion::Door { open: true };
     let one = Voted::Counted {
@@ -1067,6 +1067,25 @@ fn a_validator_votes_as_itself_and_asks_identity_nothing() {
     assert_eq!(vote(&store, 1, open.clone()).unwrap(), one);
     assert_eq!(vote(&store, 2, open).unwrap(), Voted::Enacted);
     assert_eq!(voices(&store, 1), [key(1)]);
+}
+
+#[test]
+fn a_validators_key_votes_where_identity_says_whose_it_is_and_nothing_of_guards() {
+    let store = found(&[1, 2, 3, 4], 8).unwrap();
+    let people = roster(&[(1, 11)], vec![agent(11, Standing::Active)]);
+    store.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::IDENTITY),
+        Box::new(move |_, request| match abi::decode(request) {
+            Ok(identity_contract::Query::MayCount { .. }) => {
+                Err(Error::new(code::UNSUPPORTED, "no guards here"))
+            }
+            _ => identity_contract::mock::identity_role(&people, request),
+        }),
+    );
+    let open = Motion::Door { open: true };
+    let anothers = device(&store, 20, ADA, open.clone()).unwrap_err();
+    assert_eq!(anothers.code, code::UNSUPPORTED);
+    assert_eq!(device(&store, 1, 11, open).unwrap(), counted(1));
 }
 
 #[test]
@@ -1185,7 +1204,6 @@ fn a_role_motion_is_counted_unread_and_refused_only_for_an_unbound_role() {
         refused(&store, 1, Op::Vote(unbound.clone())),
         code::UNSUPPORTED
     );
-    let store = founded();
     let unread = device(&store, 20, ADA, unbound).unwrap_err();
     assert_eq!(unread.code, code::UNSUPPORTED);
 }

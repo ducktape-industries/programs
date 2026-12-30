@@ -4,10 +4,10 @@
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
 use identity_contract::view::Removal;
-use identity_contract::{Category, Holder, Kind, NamedOp, Ownership, Party, Standing};
+use identity_contract::{Category, Holder, Kind, NamedOp, Op, Ownership, Party, Standing};
 use view::accounts::{Names, Principal};
 use view::design::capital;
-use view::methods::Session;
+use view::methods::{PersonCheck, Session};
 use view::{HelpSection, Words};
 
 use crate::queries::Key;
@@ -262,6 +262,43 @@ pub(crate) fn removal(
             Some(say!(this_device_agreed_to_remove, agreed, needed)),
         ),
     }
+}
+
+fn check(check: PersonCheck) -> &'static str {
+    match check {
+        PersonCheck::Face => as_is!("Face ID"),
+        PersonCheck::Finger => as_is!("Touch ID"),
+        PersonCheck::Passkey => say!(passkey),
+    }
+}
+
+pub(crate) fn approve_with(by: PersonCheck) -> String {
+    say!(approve_with_check, check = check(by))
+}
+
+pub(crate) fn use_here(by: PersonCheck) -> String {
+    say!(use_check_on_this_device, check = check(by))
+}
+
+pub(crate) fn what_takes(by: PersonCheck, on: bool) -> String {
+    match on {
+        true => say!(approving_takes_your_check, check = check(by)),
+        false => say!(approving_would_take_your_check, check = check(by)),
+    }
+}
+
+/// Why the reader is asked to sign `op`, which gives their account the key of a device, or makes a key
+/// that it has already one that approves.
+pub(crate) fn let_this_device_approve(op: &[u8]) -> String {
+    let label = match abi::decode::<Op>(op) {
+        Ok(Op::AddGuard { label, .. }) => label,
+        _ => None,
+    };
+    let what = match label {
+        Some(device) => say!(let_device_approve_as_you, device),
+        None => say!(let_another_device_approve).to_owned(),
+    };
+    format!("{what}\n{}", say!(it_asks_for_your_face_each_time))
 }
 
 pub(crate) fn key_label(label: Option<&str>, index: usize) -> String {

@@ -1,6 +1,7 @@
 //! The validators program's interface: its members and queries, its ops and votes.
 pub mod candidates;
 mod followed;
+mod guards;
 mod passed;
 pub mod protocol;
 pub mod spending;
@@ -17,6 +18,7 @@ use awaits_contract::AwaitedCall;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use candidates::{Candidates, Few};
 pub use followed::{follows, may_be_away};
+pub use guards::counts;
 pub use passed::{Done, Passed, programs_changed, programs_op, taken_out};
 use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
 use scheduler_contract::RunRefused;
@@ -440,7 +442,7 @@ pub enum Query {
     #[tool_query(description = "Kept for readers older than Waiting: read that. The waiting motions of the first six kinds (promote, demote, remove, door, role, queries), with who voted for each and how many votes pass one.", example = crate::tools::motions)]
     Motions { page: PageRequest },
     #[ask(Reply::Voices(Vec<Vec<u8>>))]
-    #[tool_query(description = "Which validators somebody votes for, by the key they sign with: key itself where it is one, else the validators whose node keys sit on key's own account, where that is a person's, or on active accounts it manages. Empty for a key that has no vote.", example = crate::tools::voices)]
+    #[tool_query(description = "Which validators somebody votes for, by the key they sign with: key itself where it is one, else the validators whose node keys sit on key's own account, where that is a person's, or on active accounts it manages. Empty for a key that has no vote. A person whose account has a guard (identity's Guards) casts them by that key alone.", example = crate::tools::voices)]
     Voices { key: Vec<u8> },
     #[ask(Reply::QueryPolicy(QueryPolicy))]
     #[tool_query(description = "Who may read this network. signed: anyone whose key signs the question. open: unsigned questions too. closed: its own accounts and computers alone, and nobody new gets in without an invite, here or at identity. Under signed and open anyone who reaches the network can make an account too. To change it, read the guide's ## Opening the network to the public, then Ask for the motion queries.", example = crate::tools::query_policy)]

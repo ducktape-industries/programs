@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
 use crate::batch::{Batch, Stood};
+use crate::guarded::Approves;
 use crate::lists::Waited;
 use crate::read::Asked;
 use crate::send::{self, Came, Sent, Signing, Stands, Stop, Verb};
@@ -320,8 +321,29 @@ impl Requests {
             return;
         };
         batch.turns = turns.clone();
+        let mut verbs = turns.iter().filter_map(|at| batch.each.get(*at));
+        let approves = verbs.all(|each| each.verb == Verb::Approve);
+        let asks_once =
+            approves && turns.len() > 1 && self.guarded.approves() == Approves::OnceChecked;
         let host = cx.host();
         let sent = cx.spawn(async move |this, cx| {
+            if asks_once {
+                let signing = this.update(cx, |view, cx| {
+                    let signing = turns.iter().map(|at| view.turn(*at, reader, cx));
+                    signing.map(|turn| Some(turn?.0)).collect()
+                });
+                let Ok(Some(signing)): Result<Option<Vec<Signing>>, _> = signing else {
+                    return;
+                };
+                let sent = send::approve_together(&host, &signing).await;
+                let _ = this.update(cx, |view, cx| {
+                    for (at, sent) in turns.into_iter().zip(sent) {
+                        view.stood(at, sent, cx);
+                    }
+                    view.all_sent(cx);
+                });
+                return;
+            }
             for at in turns {
                 let turn = this.update(cx, |view, cx| view.turn(at, reader, cx));
                 let Ok(Some((signing, verb))) = turn else {

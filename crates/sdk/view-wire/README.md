@@ -106,6 +106,7 @@ first.
 |---|---|
 | `op.submit` | One op, signed by the person. |
 | `op.bulk` | Several ops kept all or none, confirmed at once. |
+| `op.submit_each` | Several acts confirmed at once, each kept and answered by itself. |
 | `op.put` | Blobs put on the network: bytes the view has, a file the person picked, as it is or sealed, or one the node offers. |
 | `op.allow` | The person's one yes to this view's ops on a role's program while it is open. |
 | `op.held` | What was sent and has no outcome yet, what waits for the network to come back included. |
@@ -114,6 +115,8 @@ first.
 | `invite.create` | An invite to the network. |
 | `invite.device` | An invite for another device of the person's. |
 | `host.key` | This device's key for the network, and whether it can sign. |
+| `host.guard` | How this device checks that its person is there, and the key of its own that signs only then. |
+| `op.guard` | The op that gives the person's account such a key of this device, for the view to send. |
 | `key.sign` | The person's signature on a message of the view's, under the purpose it names. |
 | `key.mls` | One call on this device's member of a program's encrypted groups. |
 | `key.mls_turn` | This view's turn on that member, against every other view of the device. |
@@ -177,6 +180,22 @@ fills the network's role `mls` or `encryption`: it takes one op's bytes, answers
 other program `unauthorized`. Those two hand keys from one device to another, which a device does while its person is
 elsewhere, and their ops do nothing else. Which code fills the roles is the network's to say, and the app signs for no
 program because of its name.
+
+At wire level 136 an op that counts is signed by a key that checks its person first. Which ops count each program says in
+its warning module (`describe::Told`), and which keys of an account sign only after a face, a fingerprint, a passkey or
+words on paper identity says (`Guards`). Where the account has such keys, the host signs what counts by one of them that
+is on this device, whichever of `op.submit`, `op.bulk` and `op.submit_each` asked: its own card says first what is signed
+and for which program, `op.allow` doesn't stand in for it, and the frame is signed once and not held for later (`op.held`).
+Where none of them is here, the refusal says on which devices the person can do it. A view does nothing for any of this.
+
+What a view does ask: `op.submit_each` where one press answers several things that don't depend on each other, so that
+one card says them all, a device's own key checks the person once for them, and one refusal leaves the rest alone. A
+passkey checks the person once for each act, since a browser signs one thing at a time. Its answers come together, one
+for each act in the order asked; an end that a later app says and the view doesn't know is `None` there, and costs none
+of the others. A network's program refuses one act as it would refuse it sent alone. `host.guard` says how this
+device checks its person, for the words of a screen that offers it, and `op.guard` makes this device's key for that and
+answers identity's `AddGuard`, which the view sends. A host before level 136 refuses all three `unknown_request` and
+signs with the everyday key, so there an account with a guard is told by the program where to do it.
 
 ### Links
 

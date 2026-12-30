@@ -2215,6 +2215,52 @@ fn every_method() -> Vec<Sampled> {
                 output: Vec::new(),
             },
         ),
+        exchange::<methods::OpSubmitEach>(
+            vec![
+                vec![methods::BulkStep {
+                    target: "approvals".into(),
+                    body: vec![1, 2],
+                    fills: Vec::new(),
+                }],
+                Vec::new(),
+            ],
+            vec![
+                methods::EachEnd {
+                    answer: Some(Ok(methods::Bulked::Applied {
+                        frame: [4; 32],
+                        until: 9,
+                        outputs: vec![vec![5; 8]],
+                    })),
+                },
+                methods::EachEnd {
+                    answer: Some(Err(Error::new("invalid_input", "no step"))),
+                },
+                methods::EachEnd { answer: None },
+            ],
+        ),
+        exchange::<methods::WatchGuard>((), methods::GuardHere::default()),
+        exchange::<methods::WatchGuard>(
+            (),
+            methods::GuardHere {
+                check: Some(methods::PersonCheck::Face),
+                key: Some(vec![6; 4]),
+            },
+        ),
+        exchange::<methods::WatchGuard>(
+            (),
+            methods::GuardHere {
+                check: Some(methods::PersonCheck::Finger),
+                key: None,
+            },
+        ),
+        exchange::<methods::WatchGuard>(
+            (),
+            methods::GuardHere {
+                check: Some(methods::PersonCheck::Passkey),
+                key: None,
+            },
+        ),
+        exchange::<methods::NewGuard>(vec![vec![6; 2]], vec![7, 1]),
         exchange::<HostNavigate>(Navigation::Visit(b"general/9".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Replace(b"general".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Back, ()),

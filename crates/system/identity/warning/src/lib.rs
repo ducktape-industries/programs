@@ -16,7 +16,7 @@ use crate::sentences::PACK;
 /// The op that casts a validator's vote, as a person entrusts it.
 const VOTE: (&str, &str) = (valset_contract::PROGRAM, "vote");
 
-describe::export!(Op, warning);
+describe::export!(Op, warning, counts = identity_contract::counts);
 
 pub fn warning(op: &Op) -> Description {
     match op {
@@ -63,6 +63,22 @@ pub fn warning(op: &Op) -> Description {
             [
                 vec![Value::text(does)],
                 vec![Value::text(say!(nobody_here_sees_who_read))],
+            ]
+        }),
+        Op::AddGuard {
+            consent, beside, ..
+        } => guards(std::iter::once(&consent.key).chain(beside)),
+        Op::SetGuards { keys, guards: true } => guards(keys.iter()),
+        Op::SetGuards {
+            keys,
+            guards: false,
+        } => said(|| {
+            [
+                around(
+                    say!(keys_can_no_longer_approve_as_you, keys = DRAWN),
+                    &by_key(keys.iter()),
+                ),
+                vec![Value::text(say!(after_the_last_any_key_does))],
             ]
         }),
         Op::Entrust {
@@ -127,6 +143,17 @@ pub fn warning(op: &Op) -> Description {
     }
 }
 
+fn guards<'a>(keys: impl Iterator<Item = &'a Vec<u8>>) -> Description {
+    let keys = by_key(keys);
+    said(|| {
+        [
+            around(say!(keys_can_approve_as_you, keys = DRAWN), &keys),
+            vec![Value::text(say!(only_keys_like_this_do_from_now_on))],
+            vec![Value::text(say!(losing_them_all_is_for_good))],
+        ]
+    })
+}
+
 fn revoked(accounts: &[AccountNumber]) -> Description {
     let count = accounts.len();
     let who = by_name(accounts);
@@ -144,6 +171,10 @@ fn revoked(accounts: &[AccountNumber]) -> Description {
 
 fn by_name(accounts: &[AccountNumber]) -> Vec<Value> {
     one_by_one(accounts.iter().map(|account| Value::Account(*account)))
+}
+
+fn by_key<'a>(keys: impl Iterator<Item = &'a Vec<u8>>) -> Vec<Value> {
+    one_by_one(keys.map(|key| Value::Key(key.clone())))
 }
 
 /// Each a part of its line, since an app cuts a part that is long and never leaves one out.
