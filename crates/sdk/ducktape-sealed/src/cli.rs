@@ -25,6 +25,7 @@ use crate::rooms::{Asked, Attaching, Line, Said};
 use crate::shelf::{self, Shelf};
 use crate::stop::{Stop, typed};
 
+pub mod key;
 pub mod mail;
 pub mod secrets;
 
@@ -60,6 +61,7 @@ use self::secrets::Handing;
         "  ducktape-sealed mail list ADDRESS       what came to one\n",
         "  ducktape-sealed secret put github       keep a password, a key or a token\n",
         "  ducktape-sealed secret share github 12  let account 12 read it\n",
+        "  ducktape-sealed key list                which of your devices have your encryption key\n",
         "  ducktape-sealed recovery-words          words on paper that bring you back\n\n",
         "A path with no / before it is in your own encrypted folder.\n",
         "The wallet's password is asked for, or read from $DUCKTAPE_PASSWORD."
@@ -114,6 +116,14 @@ enum Command {
     Secret {
         #[command(subcommand)]
         verb: secrets::Verb,
+    },
+    #[command(
+        about = "see which of your devices have your encryption key, which opens what is encrypted \
+                 for you"
+    )]
+    Key {
+        #[command(subcommand)]
+        verb: key::Verb,
     },
 }
 
@@ -311,6 +321,11 @@ async fn done(place: &Place, command: Command) -> Result<Option<Handing>, Stop> 
         Command::Recover => {
             let desk = Desk::of(place).await?;
             return desk.recovers().await.map(|()| None);
+        }
+        Command::Key { verb } => {
+            let desk = Desk::of(place).await?;
+            let done = verb.done(&desk.person_or_agent().await?).await;
+            return done.map(|()| None);
         }
     };
     let lent = match place.wallet() {
@@ -515,8 +530,9 @@ fn show_words(words: &str, open_all: bool) -> io::Result<()> {
     if !open_all {
         eprintln!(
             "They do not open all of those yet. They do once a device that reads them has opened \
-             the app, with Email and Secrets in it, or run `ducktape-sealed read`, \
-             `ducktape-sealed mail keys` and `ducktape-sealed secret list`, after this."
+             the app, with Email, Secrets and Encryption key in it, or run `ducktape-sealed read`, \
+             `ducktape-sealed mail keys`, `ducktape-sealed secret list` and `ducktape-sealed key \
+             list`, after this."
         );
     }
     printed_whole(format!("{words}\n").as_bytes())

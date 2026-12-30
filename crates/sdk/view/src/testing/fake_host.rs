@@ -1005,7 +1005,10 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
 fn writes(kind: &str) -> bool {
     matches!(
         kind,
-        "op.submit" | methods::OpBulk::KIND | methods::KeepDevice::KIND
+        "op.submit"
+            | methods::OpBulk::KIND
+            | methods::KeepDevice::KIND
+            | methods::SignForProgram::KIND
     )
 }
 

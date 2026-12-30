@@ -572,6 +572,9 @@ impl Program for Identity {
             Query::ShownOutside { place } => {
                 Reply::ShownOutside(crate::ephemeral::shown_outside(ctx, place)?)
             }
+            Query::KeysGone { accounts } => {
+                Reply::KeysGone(crate::devices::keys_gone(ctx, &accounts)?)
+            }
         })
     }
 }

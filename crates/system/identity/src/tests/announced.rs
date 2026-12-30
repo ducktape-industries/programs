@@ -9,27 +9,27 @@ use super::groups::{CHAT, Pair, two_devices};
 use super::invites::{INVITE, used_by};
 use super::*;
 use crate::{
-    HANDED_OVER_KIND, HandedOver, OPENERS_LEFT_KIND, OpenersLeft, StandingMoved, USER_CREATED_KIND,
-    UserCreated,
+    HANDED_OVER_KIND, HandedOver, KEY_GONE_KIND, OPENERS_LEFT_KIND, OpenersLeft, StandingMoved,
+    USER_CREATED_KIND, UserCreated,
 };
 
 const LISTENER: &str = "acme/subscriptions";
 const CROSSPOND: &str = "crosspond";
 const HALO: &str = "halo";
 
-fn with_a_listener(env: Env) -> Env {
+pub(super) fn with_a_listener(env: Env) -> Env {
     let roles = MockHost::roles_with(subscriptions_trait::NAME, LISTENER);
     let roles = MockHost::roles_and(roles, abi::role::CROSSPOND, CROSSPOND);
     Env { roles, ..env }
 }
 
-fn heard(store: &MockHost, env: Env, op: Op) -> Vec<Announced> {
+pub(super) fn heard(store: &MockHost, env: Env, op: Op) -> Vec<Announced> {
     Identity::execute(&store.exec(with_a_listener(env)), op).unwrap();
     store.take_output();
     announced(store)
 }
 
-fn announced(store: &MockHost) -> Vec<Announced> {
+pub(super) fn announced(store: &MockHost) -> Vec<Announced> {
     let sent = store.take_emissions().into_iter();
     let apart = sent.filter(|message| message.target == MockHost::role(abi::role::SCHEDULER));
     let read = apart.map(|message| {
@@ -240,9 +240,14 @@ fn a_key_that_could_open_what_the_devices_share_is_announced_as_it_leaves_and_no
         account: alice,
         key: key.to_vec(),
     };
-    assert_eq!(heard(&store, signed(&store, ALICE), removal(SPARE)), []);
+    let openers = |key: &[u8]| {
+        let mut told = heard(&store, signed(&store, ALICE), removal(key));
+        told.retain(|told| told.kind != KEY_GONE_KIND);
+        told
+    };
+    assert_eq!(openers(SPARE), []);
 
-    let told = heard(&store, signed(&store, ALICE), removal(SECOND));
+    let told = openers(SECOND);
     let [told] = told.as_slice() else {
         panic!("one key left: {told:?}");
     };

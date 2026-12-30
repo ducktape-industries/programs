@@ -2,8 +2,9 @@
 """Check a built view against `crates/sdk/view-abi`: its import and function
 exports, signatures included, the wasm features it uses and the shapes the app
 refuses; that it doesn't hold the list of all a view can ask, which a deploy would
-take for asking it all; and, for a module carrying its notifier's manifest, the
-notifier's two exports (`crates/sdk/view-wire/src/notifier.rs`).
+take for asking it all; and, for a module carrying the manifest of its notifier or
+of the part that answers other programs, that part's two exports
+(`crates/sdk/view-wire/src/notifier.rs`).
    check-view-abi.py <artifact>..."""
 import pathlib
 import re
@@ -18,11 +19,16 @@ VIEW_EXPORTS = {
     "snapshot": ("", "i64"),
     "restore": ("i32 i32", "i64"),
 }
-NOTIFIER_EXPORTS = {
-    "notify_init": ("", ""),
-    "notify_tick": ("i32 i32", "i64"),
+PARTS = {
+    "notifier": (b"ducktape.notify.manifest", {
+        "notify_init": ("", ""),
+        "notify_tick": ("i32 i32", "i64"),
+    }),
+    "answers": (b"ducktape.answers.manifest", {
+        "answers_init": ("", ""),
+        "answers_tick": ("i32 i32", "i64"),
+    }),
 }
-NOTIFIER_MANIFEST_SECTION = b"ducktape.notify.manifest"
 SDK = pathlib.Path(__file__).resolve().parent.parent / "crates/sdk"
 VIEW_ABI = SDK / "view-abi/src/lib.rs"
 WIRE_GOLDEN = SDK / "view-wire/tests/golden/schema.txt"
@@ -103,10 +109,11 @@ for argument in sys.argv[1:]:
         continue
     expected_exports = dict(VIEW_EXPORTS)
     code = path.read_bytes()
-    carries_a_notifier = NOTIFIER_MANIFEST_SECTION in custom_sections(code)
+    sections = custom_sections(code)
+    parts = [part for part, (section, _) in PARTS.items() if section in sections]
     names_every_kind = all(kind in code for kind in wire_kinds())
-    if carries_a_notifier:
-        expected_exports.update(NOTIFIER_EXPORTS)
+    for part in parts:
+        expected_exports.update(PARTS[part][1])
     valid = subprocess.run(
         ["wasm-tools", "validate", f"--features={accepted_features()}", str(path)],
         capture_output=True, text=True,
@@ -118,7 +125,7 @@ for argument in sys.argv[1:]:
     exports = signatures(result.stdout)
     keeps_the_abi = imports == [("ducktape_view", "panicked")] and exports == expected_exports and not refused
     good = keeps_the_abi and not names_every_kind
-    carried = ", notifier" if carries_a_notifier else ""
+    carried = "".join(f", {part}" for part in parts)
     print(f"{path.name}: {'PASS' if good else 'FAIL'}; imports={len(imports)}, function_exports={len(exports)}{carried}")
     if not good:
         for why in refused:

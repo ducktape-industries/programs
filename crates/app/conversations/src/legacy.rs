@@ -5,7 +5,7 @@ use ::program::{Error, ProgramId, QueryCtx};
 pub(crate) use conversations_contract::AccountKey;
 use std::collections::BTreeMap;
 
-use mls_groups::{Asked, Group, Offers, Registry};
+use mls_groups::{Asked, Entered, Group, Offers, Registry};
 
 use store::Map;
 
@@ -21,8 +21,8 @@ pub(crate) struct Legacy;
 impl Registry for Legacy {
     const OFFERS: Offers = Offers::OneProgram;
 
-    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<::identity_contract::Device>, Error> {
-        Asked::device(ctx, key)
+    fn entered(ctx: &QueryCtx, program: &ProgramId, key: &[u8]) -> Result<Option<Entered>, Error> {
+        Asked::entered(ctx, program, key)
     }
 
     fn acts_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {

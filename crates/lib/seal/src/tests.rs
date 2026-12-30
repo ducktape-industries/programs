@@ -335,3 +335,72 @@ mod recovery {
         }
     }
 }
+
+mod account {
+    use sha2::Digest as _;
+
+    use crate::account::{At, Opening, RANDOM, SCHEME, earlier, seal};
+    use crate::{KEY, Refused};
+
+    const SECRET: [u8; KEY] = [7; KEY];
+    const HERE: At = At {
+        network: b"net",
+        account: 15,
+        version: 4,
+        label: b"a mailbox",
+    };
+
+    #[test]
+    fn a_versions_secret_alone_opens_what_was_sealed_to_it_and_only_where_it_was_sealed() {
+        let opening = Opening::of(&SECRET);
+        let sealed = seal(&opening.sealing_key(), &HERE, b"a key", [3; RANDOM]).unwrap();
+        assert_eq!(opening.open(&sealed, &HERE).unwrap(), b"a key");
+        let another = Opening::of(&[8; KEY]);
+        assert_eq!(another.open(&sealed, &HERE), Err(Refused::Unopenable));
+        let elsewhere = [
+            At {
+                network: b"other",
+                ..HERE
+            },
+            At {
+                account: 16,
+                ..HERE
+            },
+            At { version: 5, ..HERE },
+            At {
+                label: b"another",
+                ..HERE
+            },
+        ];
+        for at in elsewhere {
+            assert_eq!(
+                opening.open(&sealed, &at),
+                Err(Refused::Unopenable),
+                "{at:?}"
+            );
+        }
+        let nowhere = seal(b"no key", &HERE, b"a key", [3; RANDOM]);
+        assert_eq!(nowhere, Err(Refused::NoSealingKey));
+    }
+
+    #[test]
+    fn what_a_seal_is_bound_to_is_the_borsh_of_its_label_and_place() {
+        let label = "ducktape-seal/account/v1";
+        let place = (label, HERE.network, HERE.account, HERE.version, HERE.label);
+        assert_eq!(HERE.info(), borsh::to_vec(&place).unwrap());
+        assert_eq!(SCHEME, "hpke-x-wing-06");
+    }
+
+    #[test]
+    fn a_secret_makes_the_same_keys_for_good_and_two_that_are_not_one() {
+        let public = Opening::of(&SECRET).sealing_key();
+        assert_eq!(
+            super::shown(&sha2::Sha256::digest(&public)),
+            "f9b14fee318b676565766b1596400a696b4a5ef526868a1e6bced4dcdd59ae04"
+        );
+        assert_eq!(
+            super::shown(&earlier(&SECRET)),
+            "9d90e1109ec1fc82850987dd4a2615cc3518c3933e02c2fa3cd275986d0e029f"
+        );
+    }
+}

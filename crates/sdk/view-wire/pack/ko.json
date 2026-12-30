@@ -31,6 +31,10 @@
     "hands the app texts to colour as code, a line at a time",
     "코드로 색을 입힐 글을 한 줄씩 앱에 건넵니다"
   ],
+  "allows_device": [
+    "asks the code of other programs on this device and answers theirs: what one of them gets of its program's it gets by that program's rules, or because you said yes; where its program hands out keys, it signs that with nobody looking",
+    "이 기기에 있는 다른 프로그램의 코드에 묻고 그 물음에 답합니다. 다른 프로그램은 이 프로그램이 정한 규칙에 맞거나 내가 허락했을 때만 이 프로그램의 것을 받습니다. 열쇠를 나누어 주는 프로그램이면 그 일에는 보는 사람이 없어도 서명합니다"
+  ],
   "allows_file": [
     "reads the files on this device you pick for it, never where they are, and saves one where you choose",
     "내가 고른 이 기기의 파일을 읽지만 어디에 있는지는 모르고, 내가 정한 곳에 파일을 저장합니다"

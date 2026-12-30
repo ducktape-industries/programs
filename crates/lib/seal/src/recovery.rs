@@ -50,6 +50,11 @@ impl Opening {
     pub fn open(&self, sealed: &[u8], at: &At) -> Result<[u8; KEY], Refused> {
         self.0.open(sealed, &at.info())
     }
+
+    /// Opens what a program sealed to the words by `hybrid::seal`, bound to what that program writes.
+    pub fn open_bound(&self, sealed: &[u8], bound_to: &[u8]) -> Result<Vec<u8>, Refused> {
+        self.0.open_bytes(sealed, bound_to)
+    }
 }
 
 pub fn seal(

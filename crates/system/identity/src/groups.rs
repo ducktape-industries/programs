@@ -5,12 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::crosspond::is_protocol_role;
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, unauthorized, wrong_state};
-use mls_groups::{Admits, Group, Leaf, Offered, Offers, Registry, group_of};
+use mls_groups::{
+    Admits, Entered, Group, Leaf, Offered, Offers, Registry, entered_in_identity, group_of,
+};
 use store::{Map, Set};
 
 use crate::rules::{ACCOUNTS, CROSSINGS, DEPARTED};
 use crate::{
-    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, FOREIGN, RoleKey,
+    AccountLeaf, AccountMlsKey, AccountNumber, DeviceGroup, DeviceLeaf, FOREIGN, RoleKey,
     SharedSecret, device_group_id, device_group_key, device_group_of,
 };
 
@@ -30,8 +32,11 @@ pub(crate) struct Own;
 impl Registry for Own {
     const OFFERS: Offers = Offers::EveryProgram;
 
-    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {
-        crate::devices::device(ctx, key)
+    fn entered(ctx: &QueryCtx, program: &ProgramId, key: &[u8]) -> Result<Option<Entered>, Error> {
+        match crate::devices::device(ctx, key)? {
+            Some(record) => entered_in_identity(ctx, program, record),
+            None => Ok(None),
+        }
     }
 
     fn acts_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {

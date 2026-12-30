@@ -5195,6 +5195,11 @@
               80,
               "ShownOutside",
               "Query__ShownOutside"
+            ],
+            [
+              81,
+              "KeysGone",
+              "Query__KeysGone"
             ]
           ]
         }
@@ -5957,6 +5962,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KeysGone",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -7062,6 +7082,11 @@
               61,
               "ShownOutside",
               "Reply__ShownOutside"
+            ],
+            [
+              62,
+              "KeysGone",
+              "Reply__KeysGone"
             ]
           ]
         }
@@ -7434,6 +7459,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(Vec<u8>, Option<Vec<u8>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeysGone",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -8379,6 +8416,10 @@
               ],
               [
                 "stopped/",
+                "u64"
+              ],
+              [
+                "keys-gone/",
                 "u64"
               ],
               [

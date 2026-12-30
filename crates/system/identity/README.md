@@ -748,6 +748,13 @@ key and comes with any key that leaves an account with recovery words.
   could open none of the earlier ones, and one that changed its signing key and stayed leaves its old key behind: both
   are answered as if they could.
 
+`KeysGone { accounts }` is the plain count that needs no device group: how many keys each account had and has no more. A
+signing key counts as it leaves the account, whether or not it held a device record, and a sealing key as recovery words
+publish another in its place. A program that keeps a key for an account, as the one in the role `mls` does, writes the
+number down as that key is made and compares it each time it hands the key out, so whoever is gone counts from the op
+that took their key, with nothing to wait for. `Departed` can't say that: it rises too as a device publishes another
+entry, which an app installed anew does with nobody gone.
+
 ## Reader keys
 
 `AddReaderKey` gives an account a key that reads as it (`ReadsAs`) and signs nothing for it: a frame
@@ -1058,6 +1065,10 @@ halo stops as its node leaves, is not announced.
 A key that leaves an account and could open what its devices share (`LastLeft`) is announced there too, of kind
 `openers-left` (`OPENERS_LEFT_KIND`) with `OpenersLeft { account, height, programs }` as its event: each program
 whose device group it could open, with the newest generation. It wakes whoever tells people; `LastLeft` is what says so.
+
+Any key that is gone from an account is announced there, of kind `key-gone` (`KEY_GONE_KIND`) with `KeyGone { account }`
+as its event, each time the number `KeysGone` answers for the account rises. The announcement comes in the next block and
+the number has risen by then, so whoever hears it asks `KeysGone` and takes nothing from the message.
 
 ## Link previews
 

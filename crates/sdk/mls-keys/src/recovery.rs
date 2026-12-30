@@ -46,6 +46,11 @@ impl Words {
         self.0.sealing_key()
     }
 
+    /// Opens what a program sealed to the words under what that program writes, or nothing.
+    pub fn open_bound(&self, sealed: &[u8], bound_to: &[u8]) -> Option<Vec<u8>> {
+        self.0.open_bound(sealed, bound_to).ok()
+    }
+
     pub fn open(
         &self,
         chain_id: &str,

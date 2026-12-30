@@ -678,6 +678,7 @@ pub fn assert_fits(
 }
 
 mod alike;
+mod answers;
 mod beside;
 mod called;
 mod context;
@@ -696,6 +697,7 @@ mod seen;
 mod sensed;
 mod wheel;
 pub(crate) use alike::assert_rows_alike;
+pub use answers::TestAnswers;
 pub(crate) use beside::assert_widths_stand_in_rows;
 pub(crate) use called::assert_controls_show_their_names;
 pub use context::{TestAppContext, TickReport, VIEWPORT};

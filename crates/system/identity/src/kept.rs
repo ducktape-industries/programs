@@ -2,7 +2,7 @@
 
 use crate::agreed::AGREED;
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
-use crate::devices::{DEVICES_OF, STOPPED};
+use crate::devices::{DEVICES_OF, KEYS_GONE, STOPPED};
 use crate::entrusted::{ACTS, CARRIED, DONE, DONE_AT, ENTRUSTED, ENTRUSTED_TO};
 use crate::ephemeral::{EPHEMERAL, EPHEMERAL_OF};
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
@@ -41,6 +41,7 @@ const OWN: &[Table] = &[
     DEVICES.table(),
     DEVICES_OF.table(),
     STOPPED.table(),
+    KEYS_GONE.table(),
     SUSPENDED.table(),
     BLOCKS.table(),
     SHARES.table(),

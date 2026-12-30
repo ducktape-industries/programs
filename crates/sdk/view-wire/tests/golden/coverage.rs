@@ -51,6 +51,7 @@ const NEVER_IN_BORSH: &[(&str, &str)] = &[
     ("Value", "Item"),
     ("Capability", "Recording"),
     ("Capability", "Spotlight"),
+    ("Capability", "Device"),
 ];
 
 fn written_now(mut registry: Registry) -> Registry {

@@ -11,7 +11,7 @@ use crate::shortcuts::is_one_line;
 #[cfg(feature = "manifest")]
 use crate::shortcuts::{Act, Declared};
 
-pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
+pub use program::view::{ANSWERS_MANIFEST_SECTION, MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
@@ -642,6 +642,11 @@ pub fn read_notifier_manifest(bytes: &[u8]) -> Option<Manifest> {
 }
 
 #[cfg(feature = "manifest")]
+pub fn read_answers_manifest(bytes: &[u8]) -> Option<Manifest> {
+    Manifest::parse(section_text(bytes, ANSWERS_MANIFEST_SECTION)?)
+}
+
+#[cfg(feature = "manifest")]
 pub fn read_creates(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes)
         .map(creates)
@@ -841,7 +846,7 @@ mod tests {
 
     #[cfg(feature = "manifest")]
     #[test]
-    fn a_view_module_carries_its_notifiers_manifest_in_a_section_of_its_own() {
+    fn a_view_module_carries_the_manifest_of_each_part_in_a_section_of_its_own() {
         let custom = |name: &str, text: &[u8]| {
             let mut section = vec![0, (1 + name.len() + text.len()) as u8, name.len() as u8];
             section.extend_from_slice(name.as_bytes());
@@ -850,12 +855,16 @@ mod tests {
         };
         let view = b"ducktape.view.manifest\nSized\n\n\n640\n0123abcd\n\n\nnone\n";
         let notifier = b"ducktape.view.manifest\nNotices\n\n\n640\n0123abcd\n\n\nnone\n";
+        let answers = b"ducktape.view.manifest\nAnswers\n\n\n640\n0123abcd\n\n\nnone\n";
         let mut bytes = b"\0asm\x01\0\0\0".to_vec();
         bytes.extend_from_slice(&custom(MANIFEST_SECTION, view));
         assert!(read_notifier_manifest(&bytes).is_none());
+        assert!(read_answers_manifest(&bytes).is_none());
         bytes.extend_from_slice(&custom(NOTIFIER_MANIFEST_SECTION, notifier));
+        bytes.extend_from_slice(&custom(ANSWERS_MANIFEST_SECTION, answers));
         assert_eq!(read_manifest(&bytes).unwrap().name, "Sized");
         assert_eq!(read_notifier_manifest(&bytes).unwrap().name, "Notices");
+        assert_eq!(read_answers_manifest(&bytes).unwrap().name, "Answers");
         let alone = [
             &b"\0asm\x01\0\0\0"[..],
             &custom(NOTIFIER_MANIFEST_SECTION, notifier),

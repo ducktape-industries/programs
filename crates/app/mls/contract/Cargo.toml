@@ -1,0 +1,14 @@
+[package]
+name = "mls-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+
+[dev-dependencies]
+abi = { workspace = true }
+describe = { path = "../../../sdk/describe" }

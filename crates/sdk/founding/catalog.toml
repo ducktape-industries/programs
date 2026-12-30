@@ -222,6 +222,11 @@ title = "Subscriptions"
 summary = "lets one app hear what happens in another"
 
 [[programs]]
+id = "ducktape-industries/mls"
+title = "Encryption key"
+summary = "one key for each person, which only their own devices have, for whatever is encrypted for them"
+
+[[programs]]
 id = "ducktape-industries/metrics"
 title = "Figures"
 summary = "how every program and computer is doing, read every five minutes and kept"

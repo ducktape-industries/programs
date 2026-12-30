@@ -1,0 +1,49 @@
+[package]
+name = "mls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+# the address an account's key is announced at
+ducklink = { workspace = true }
+# which keys are an account's, how many it has no more, and its recovery words' sealing keys
+identity-contract = { path = "../../system/identity/contract" }
+mls-contract = { path = "contract" }
+# the group of an account's devices, its commits checked on chain
+mls-groups = { path = "../../lib/mls-groups" }
+# hears identity once the subscriptions role is there
+moves = { path = "../../sdk/moves" }
+program = { path = "../../sdk/program" }
+# announces in a run of its own
+scheduler-contract = { path = "../../system/scheduler/contract" }
+store = { path = "../../sdk/store" }
+# hears from identity that a key is gone from an account
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+
+[dev-dependencies]
+# an op somebody else had sent waits for its answer
+awaits = { path = "../../system/awaits" }
+futures = { workspace = true }
+# lists the one computer of the tests
+halo-contract = { path = "../../system/halo/contract" }
+# the keys an account has, judged as they are on a network
+identity = { path = "../../system/identity" }
+# what a device does by itself, run here over the program
+mls-client = { path = "../../sdk/mls-client" }
+mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
+mls-keys = { path = "../../sdk/mls-keys" }
+mls-view = { path = "../../sdk/mls-view" }
+# `mock::Rostered`, the programs role a subscription asks which id a program runs under
+programs-contract = { path = "../../system/programs/contract" }
+# runs what is announced in the next block
+scheduler = { path = "../../system/scheduler" }
+seal = { path = "../../lib/seal" }
+sha2 = { workspace = true }
+# carries identity's word to mls, and that of mls to whoever subscribed
+subscriptions = { path = "../subscriptions" }
+valset-contract = { path = "../../system/valset/contract" }

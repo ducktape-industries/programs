@@ -146,6 +146,15 @@ pub struct OpenersLeft {
     pub programs: Vec<(ProgramId, u64)>,
 }
 
+/// The kind of activity announced at an account each time what `Query::KeysGone` answers for it rises.
+pub const KEY_GONE_KIND: &str = "key-gone";
+
+/// The event of a `key-gone` activity.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeyGone {
+    pub account: AccountNumber,
+}
+
 /// What an account is, told to whoever meets it on its own network or another. It may gain kinds,
 /// so it stands in an [`Open`], which a reader without the kind still carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1475,6 +1484,9 @@ pub enum Query {
     #[ask(Reply::ShownOutside(bool))]
     #[tool_query(description = "Whether an ephemeral key opens this thing now, so that somebody with no account reads it: what a screen that shows the thing says to everyone here. EphemeralKeys lists the keys, those that open nothing now too.", example = examples::shown_outside)]
     ShownOutside { place: ResourceAddress },
+    #[ask(Reply::KeysGone(Vec<u64>))]
+    #[tool_query(description = "For each of accounts, in their order, how many keys it had and has no more: signing keys that left it, removed or gone as it was revoked, and sealing keys its recovery words replaced (PublishRecoveryKey). The number rises in the very op that takes the key, and never falls. Keep it beside something that an account's keys can open, and compare it as you hand that out: a larger one now means that somebody who has it may be on the account no longer. A key that leaves and comes back counts too, and an account with none gone, or no such account, answers 0. key-gone is announced at the account as it rises.", example = examples::keys_gone)]
+    KeysGone { accounts: Vec<AccountNumber> },
 }
 
 /// What somebody pastes on a computer to add it, before the text that says to which network.
@@ -1578,6 +1590,7 @@ pub enum Reply {
     EphemeralKeys(PageRows<Open<ListedKey>>),
     Opens(Option<Open<Opens>>),
     ShownOutside(bool),
+    KeysGone(Vec<u64>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -2129,6 +2142,7 @@ fn query_and_reply_variants_only_append() {
             "EphemeralKeys",
             "Opens",
             "ShownOutside",
+            "KeysGone",
         ]
     );
     assert_eq!(
@@ -2196,6 +2210,7 @@ fn query_and_reply_variants_only_append() {
             "EphemeralKeys",
             "Opens",
             "ShownOutside",
+            "KeysGone",
         ]
     );
 }

@@ -2468,7 +2468,8 @@ The packer (`pack::embed`) lifts a view's manifests out of its module and puts
 them beside `ducktape.view` in its program's code, under the same names. An app reads
 the programs role's section index and lists a program from its manifest alone: it
 fetches the view's code for a program opened on this device, or whose index names a
-`ducktape.notify.manifest`, since its notifier runs from the view's module.
+`ducktape.notify.manifest`, since its notifier runs from the view's module. One whose index names a
+`ducktape.answers.manifest` has it fetched when another program first asks it.
 
 `export_view!(View)` (`src/lib.rs`) writes the five wasm exports and the
 manifest section `ducktape.view.manifest` from the trait's consts
@@ -2834,12 +2835,32 @@ One thing a notifier may have signed, by `key.keep`: what keeps the person's own
 `devices_sealed::Devices`, as email's and chat's do, so that a new device of a person opens what an older one reads
 with the program closed on that one.
 
+A program that hands keys out on its network has its own ops signed the same way (`device.sign`, view-wire's README),
+once `Hosted::signs_for_program` says the app does.
+
 `store.changes` is its signal from the program's panes: a key one of them
 set in the store they share, as a read cursor moved. `testing::TestNotifier` drives one against a `FakeHost`.
 A view names its place with `host.showing` whether or not it is on screen:
 the host pairs it with `host.visible` itself, and the app keeps it as the
 place the pane reopens at, so a view that blanks it off screen reopens at
 its root.
+
+## Answering another program
+
+What a program's code knows on a device alone, the code of another program there asks it for (`device.ask`): a text
+it decrypted, a key it holds. The program that answers has an `Answers` (`NAME`, `CAPABILITIES`, `PACK`, `new`,
+`answer`; `src/answers.rs`) and calls `export_answers!(A)` beside `export_view!`, which writes its two exports
+(`answers_init`/`answers_tick`) and its manifest (`ducktape.answers.manifest`) into the view's module. It is a
+notifier in all but what starts it: the app runs it from the first ask on, with no view open too.
+
+`answer` hears who asks (`Asked::from`, from the app) and reads the body (`Asked::read`). It gives bytes, or an
+`Error` that reaches the asker as it stands. It gives another program nothing of a person's by itself: where no rule
+of its own says yes, it asks them (`Asked::confirm`), and the app shows who asks and the words it was given. An ask
+that has to wait for something waits in its `answer`, which is dropped where the asker lets go.
+
+The asking side is `cx.host().ask::<AskDevice>(..)`, or `cx.follow::<WaitDevice>(..)` for an answer that may be long in
+coming, each dropped to let go; the code `refusal::UNHEARD` says that the program asked has nothing that answers. `testing::TestAnswers` drives an `Answers` against a `FakeHost`: `ask(from, &body)`,
+`let_go(ask)`, `answer(ask)`.
 
 ## Testing
 

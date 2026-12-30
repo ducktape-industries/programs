@@ -6,6 +6,7 @@ use clap::Parser as _;
 mod cli;
 mod folders;
 mod hand;
+mod key;
 mod lent;
 mod mail;
 mod net;

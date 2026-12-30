@@ -14,6 +14,7 @@
     "allows_clipboard": "reads and writes the clipboard",
     "allows_clock": "wakes on a timer",
     "allows_code": "hands the app texts to colour as code, a line at a time",
+    "allows_device": "asks the code of other programs on this device and answers theirs: what one of them gets of its program's it gets by that program's rules, or because you said yes; where its program hands out keys, it signs that with nobody looking",
     "allows_file": "reads the files on this device you pick for it, never where they are, and saves one where you choose",
     "allows_host": "knows the session: who you are, which chain, when it is on screen",
     "allows_invite": "mints invites with the node's key",

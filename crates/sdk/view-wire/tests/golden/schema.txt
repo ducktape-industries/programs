@@ -28,6 +28,12 @@ clipboard.write None String -> ()
 clock.ticks None i64 -> ()
 code.close None u32 -> ()
 code.open None CodeSource -> u32
+device.answer None DeviceAnswer -> ()
+device.ask None DeviceAsk -> Vec<u8>
+device.asks None () -> DeviceAsked
+device.confirm None DeviceConfirm -> bool
+device.sign None Vec<u8> -> Submitted
+device.wait None DeviceAsk -> Vec<u8>
 file.pick None Pick -> Vec<Picked>
 file.preview None PreviewFiles -> bool
 file.read None ReadFile -> Vec<u8>
@@ -263,7 +269,7 @@ Bulked__InDoubt = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until",
 Bulked__Refused = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("step", "u32"), ("refusal", "Error")]) }
 Call = Struct { fields: NamedFields([("target", "String"), ("body", "Vec<u8>")]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text"), (30, "Recording", "Capability__Recording"), (31, "Spotlight", "Capability__Spotlight")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text"), (30, "Recording", "Capability__Recording"), (31, "Spotlight", "Capability__Spotlight"), (32, "Device", "Capability__Device")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -272,6 +278,7 @@ Capability__Chain = Struct { fields: Empty }
 Capability__Clipboard = Struct { fields: Empty }
 Capability__Clock = Struct { fields: Empty }
 Capability__Code = Struct { fields: Empty }
+Capability__Device = Struct { fields: Empty }
 Capability__File = Struct { fields: Empty }
 Capability__Host = Struct { fields: Empty }
 Capability__Invite = Struct { fields: Empty }
@@ -323,6 +330,12 @@ Delivery__Banner = Struct { fields: Empty }
 Delivery__Blocked = Struct { fields: Empty }
 Delivery__Logged = Struct { fields: Empty }
 Description = Struct { fields: NamedFields([("title", "String"), ("fields", "Vec<Field>")]) }
+DeviceAnswer = Struct { fields: NamedFields([("ask", "u64"), ("answer", "Result<Vec<u8>, Error>")]) }
+DeviceAsk = Struct { fields: NamedFields([("to", "String"), ("body", "Vec<u8>")]) }
+DeviceAsked = Enum { tag_width: 1, variants: [(0, "Open", "DeviceAsked__Open"), (1, "Closed", "DeviceAsked__Closed")] }
+DeviceAsked__Closed = Struct { fields: NamedFields([("ask", "u64")]) }
+DeviceAsked__Open = Struct { fields: NamedFields([("ask", "u64"), ("from", "String"), ("body", "Vec<u8>")]) }
+DeviceConfirm = Struct { fields: NamedFields([("ask", "u64"), ("what", "String")]) }
 DeviceInvite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("text", "String")]) }
 Disk = Struct { fields: NamedFields([("total_bytes", "u64"), ("free_bytes", "u64"), ("available_bytes", "u64")]) }
 EgressCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("completed", "u64"), ("failed", "u64"), ("cancelled", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("bytes_sent", "u64"), ("bytes_received", "u64")]) }
@@ -579,6 +592,7 @@ ReadsOwed = Struct { fields: NamedFields([("taken", "u64"), ("marks", "Vec<ReadM
 ReadsTaken = Struct { fields: NamedFields([("through", "u64"), ("marks", "Vec<ReadMark>")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
 Result<Submitted, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Submitted"), (0, "Err", "Error")] }
+Result<Vec<u8>, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Vec<u8>"), (0, "Err", "Error")] }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
 SaveBytes = Struct { fields: NamedFields([("name", "String"), ("bytes", "Vec<u8>")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }

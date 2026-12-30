@@ -1,6 +1,8 @@
 //! Sealing for chat's rooms: a key wrapped to each device with HPKE base mode (RFC 9180), and each
-//! body under XChaCha20-Poly1305; `hybrid`, sealing to an X-Wing key; and `recovery`, to the one an
-//! account's recovery words hold. The caller brings the random bytes and holds the keys.
+//! body under XChaCha20-Poly1305; `hybrid`, sealing to an X-Wing key; `account`, to the one an account's
+//! devices share; and `recovery`, to the one its recovery words hold. The caller brings the random
+//! bytes and holds the keys.
+pub mod account;
 mod hpke;
 pub mod hybrid;
 pub mod recovery;

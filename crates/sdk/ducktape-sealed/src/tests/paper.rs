@@ -82,8 +82,8 @@ fn words_open_everything_where_chat_ran_under_another_name_before() {
 }
 
 #[test]
-fn words_open_everything_on_a_network_that_runs_neither_email_nor_secrets() {
-    comes_back_on(network_founded(Founded::WithoutEmailAndSecrets));
+fn words_open_everything_on_a_network_that_seals_rooms_and_folders_alone() {
+    comes_back_on(network_founded(Founded::WithRoomsAndFoldersAlone));
 }
 
 fn comes_back_on(chain: Rc<MockChain>) {
@@ -166,7 +166,7 @@ fn words_made_outside_the_rooms_open_them_once_a_device_within_came_by() {
 
 #[test]
 fn words_nothing_was_sealed_to_still_bring_their_person_back() {
-    let chain = network();
+    let chain = network_founded(Founded::WithRoomsAndFoldersAlone);
     let ada = Computer::new(&chain, LAPTOP);
     let (paper, opens) = makes_words(&ada).unwrap();
     assert!(!opens);

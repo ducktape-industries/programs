@@ -285,6 +285,7 @@ fn a_put_whose_answer_was_lost_is_looked_for() {
 fn recovery_words_open_the_secrets_before_them_where_no_device_is_left() {
     let (chain, ada, _bo) = talking();
     ada.keeps("github", TOKEN, &[]).unwrap();
+    ada.looks_at_its_key();
     joins(&chain, (ADA, LAPTOP), TABLET);
     let (_, opens) = makes_words(&Computer::new(&chain, TABLET)).unwrap();
     assert!(!opens, "that computer is not in her secrets yet");
@@ -453,7 +454,7 @@ fn an_agent_with_no_key_puts_a_value_it_made_for_a_person_who_opened_secrets() {
 
 #[test]
 fn a_network_that_runs_no_secrets_says_so() {
-    let chain = network_founded(Founded::WithoutEmailAndSecrets);
+    let chain = network_founded(Founded::WithRoomsAndFoldersAlone);
     let ada = Computer::new(&chain, LAPTOP);
     let kept = ada.keeps("github", TOKEN, &[]);
     assert!(matches!(kept, Err(Stop::NoSecrets)));

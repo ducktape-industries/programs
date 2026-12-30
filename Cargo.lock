@@ -3862,6 +3862,9 @@ dependencies = [
  "keyscheme",
  "keystore",
  "mail",
+ "mls",
+ "mls-client",
+ "mls-contract",
  "mls-keys",
  "mls-member",
  "mls-view",
@@ -5131,6 +5134,7 @@ dependencies = [
  "light",
  "mash",
  "metrics",
+ "mls",
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",
@@ -8263,6 +8267,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "mls"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits",
+ "borsh",
+ "describe",
+ "ducklink",
+ "futures",
+ "halo-contract",
+ "identity",
+ "identity-contract",
+ "mls-client",
+ "mls-contract",
+ "mls-groups",
+ "mls-keys",
+ "mls-view",
+ "moves",
+ "program",
+ "programs-contract",
+ "scheduler",
+ "scheduler-contract",
+ "seal",
+ "sha2 0.10.9",
+ "store",
+ "subscriber-trait",
+ "subscriptions",
+ "subscriptions-trait",
+ "valset-contract",
+]
+
+[[package]]
 name = "mls-check"
 version = "0.1.0"
 dependencies = [
@@ -8270,6 +8306,64 @@ dependencies = [
  "openmls_basic_credential",
  "openmls_rust_crypto",
  "openmls_traits",
+]
+
+[[package]]
+name = "mls-client"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "error",
+ "futures",
+ "identity-contract",
+ "mls-contract",
+ "mls-groups",
+ "mls-keys",
+ "mls-member",
+ "mls-view",
+ "program",
+ "programs-contract",
+ "seal",
+ "store",
+ "valset-contract",
+ "view",
+]
+
+[[package]]
+name = "mls-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "mls-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "mls",
+]
+
+[[package]]
+name = "mls-devices-view"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "identity-contract",
+ "mls",
+ "mls-client",
+ "mls-contract",
+ "mls-keys",
+ "rig",
+ "scheduler",
+ "seal",
+ "sentences",
+ "serde",
+ "view",
 ]
 
 [[package]]
@@ -8323,6 +8417,14 @@ dependencies = [
  "rand_core 0.10.1",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mls-program"
+version = "0.1.0"
+dependencies = [
+ "mls",
+ "program",
 ]
 
 [[package]]
@@ -10244,6 +10346,7 @@ dependencies = [
  "languages",
  "mash",
  "metrics",
+ "mls",
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",

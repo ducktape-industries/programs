@@ -2163,6 +2163,58 @@ fn every_method() -> Vec<Sampled> {
                 output: Vec::new(),
             },
         ),
+        exchange::<methods::AskDevice>(
+            methods::DeviceAsk {
+                to: "encryption".into(),
+                body: vec![1, 6],
+            },
+            vec![2, 7],
+        ),
+        exchange::<methods::WaitDevice>(
+            methods::DeviceAsk {
+                to: "encryption".into(),
+                body: vec![4, 6],
+            },
+            vec![2, 7],
+        ),
+        exchange::<methods::WatchDeviceAsks>(
+            (),
+            methods::DeviceAsked::Open {
+                ask: 4,
+                from: "acme/letters".into(),
+                body: vec![1, 6],
+            },
+        ),
+        exchange::<methods::WatchDeviceAsks>((), methods::DeviceAsked::Closed { ask: 4 }),
+        exchange::<methods::AnswerDevice>(
+            methods::DeviceAnswer {
+                ask: 4,
+                answer: Ok(vec![2, 7]),
+            },
+            (),
+        ),
+        exchange::<methods::AnswerDevice>(
+            methods::DeviceAnswer {
+                ask: 5,
+                answer: Err(view_wire::Error::new("not_allowed", "the person said no")),
+            },
+            (),
+        ),
+        exchange::<methods::ConfirmDevice>(
+            methods::DeviceConfirm {
+                ask: 4,
+                what: "the letter from Ada about Friday".into(),
+            },
+            true,
+        ),
+        exchange::<methods::SignForProgram>(
+            vec![24, 4, 5],
+            methods::Submitted::Applied {
+                frame: [7; 32],
+                until: 9,
+                output: Vec::new(),
+            },
+        ),
         exchange::<HostNavigate>(Navigation::Visit(b"general/9".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Replace(b"general".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Back, ()),

@@ -118,6 +118,7 @@ first.
 | `key.mls` | One call on this device's member of a program's encrypted groups. |
 | `key.mls_turn` | This view's turn on that member, against every other view of the device. |
 | `key.keep` | Signs an op that keeps the person's devices together for the view's own program, with nobody looking. |
+| `device.sign` | Signs an op of the view's own program with nobody looking, for the program that hands keys out on this network. |
 
 The node's pack names every blob it holds with its kind (`node_wire::tells::Pack`), and `op.put` puts
 one under the kind the view hands back with it (`NewBlob::kind`), so a press asks the node nothing it
@@ -170,6 +171,12 @@ keys, and only the app holds the key that signs that. A notifier may not declare
 These ops change nothing but which of the person's own devices open what is theirs, so it asks them here, and an older
 device lets the new one in while its program is closed. A host before level 133 refuses it `unknown_request`: there a
 view sends the same ops by `op.submit`, and an older device does its part only while the program is open on it.
+
+At wire level 134 a host signs an op of the view's own program with nobody looking (`device.sign`), where that program
+fills the network's role `mls` or `encryption`: it takes one op's bytes, answers as `op.submit` does, and refuses any
+other program `unauthorized`. Those two hand keys from one device to another, which a device does while its person is
+elsewhere, and their ops do nothing else. Which code fills the roles is the network's to say, and the app signs for no
+program because of its name.
 
 ### Links
 
@@ -313,6 +320,42 @@ box. The embedder decides it frame by frame: a frame that is a column of its
 own screen shares; content it places in a document does not, so an embedded
 program never draws over its embedder. Hosts before level 80 skip the field
 and keep the frame's floating draws in its box.
+
+### Another program's code on this device
+
+A program's rows are open to every program, but what its code makes out on a device (a text it decrypted, a key it
+holds) is there alone. Only the app runs both, so one program's code asks another's through it, and the app says who
+asks.
+
+| Name | What it does |
+|---|---|
+| `device.ask` | Asks another program's code here, by its name or the role it fills, and answers what that code gives. |
+| `device.wait` | The same for an answer that may be long in coming, such as once another device has sent a key: its one item is the answer. |
+| `device.asks` | For the part of a module that answers: each ask as it comes, with the program that asks, and each its asker let go of. |
+| `device.answer` | That part's one answer to an ask, or its refusal. One for an ask that ended already is let go. |
+| `device.confirm` | That part asks the person, on the app's card, whether the asking program may have what it asked for. |
+
+All five came at wire level 134, and an app before refuses them `unknown_request`. The body is the two programs' own to
+agree on, and the app reads none of it. It passes an ask on for any program and names the asker from what it knows
+itself, so what may be had is the asked program's to decide: by who asks, or by the person. A refusal reaches the asker
+as the program wrote it.
+
+A view asks what is answered at once with `device.ask`: like every request it holds the view back, where new code of it
+came, until it is answered, and a new connection refuses it `stale_connection`. What it waits for goes by `device.wait`,
+a subscription, which holds nothing back and goes on over a new connection. The asked program answers both alike, and
+hears one it did not answer again where its part started anew meanwhile, so that part answers the same ask twice
+without harm.
+
+The person's card says who asks and `DeviceConfirm::what`, what they get. It rests on the press the ask came with, once:
+an ask no press made, or one with no screen in front of the person, is answered `false` and shows nothing, so no program
+brings a card up while a person does something else.
+
+What answers is a part of the program's view module of its own (`view::export_answers!`), a
+[notifier](src/notifier.rs) in every way but three. Its two exports are `answers_init()` and
+`answers_tick(ptr: u32, len: u32) -> u64`; its manifest is the custom section `ducktape.answers.manifest`; and the app
+starts it at the first ask, not as the network connects, and again after it stopped, at a new deployment, a new
+connection or another key of the person's. It alone hears `device.asks`, answers and confirms: to any other part those
+are `unknown_request`. A module without it refuses every ask `unheard`.
 
 ### Telling the person
 

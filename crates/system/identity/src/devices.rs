@@ -14,6 +14,7 @@ use crate::{
 
 pub(crate) const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
 pub(crate) const STOPPED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("stopped/");
+pub(crate) const KEYS_GONE: Map<AccountNumber, u64> = Map::new("keys-gone/");
 
 pub(crate) fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
     let key = ctx.env().signer()?;
@@ -173,7 +174,20 @@ pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Resul
         DEVICES_OF.remove(ctx, &(device.account, key.clone()));
     }
     departed(ctx, account, &key, &Gone::Key)?;
-    left(ctx, account, &key, sealed_to_it)
+    left(ctx, account, &key, sealed_to_it)?;
+    key_gone(ctx, account)
+}
+
+/// Counts a key the account has no more: one that signed for it, or one its recovery words sealed to.
+pub(crate) fn key_gone(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Error> {
+    let gone = KEYS_GONE.get(ctx, &account)?.unwrap_or(0);
+    KEYS_GONE.put(ctx, &account, &(gone + 1));
+    crate::announced::key_gone(ctx, account)
+}
+
+pub(crate) fn keys_gone(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<Vec<u64>, Error> {
+    let gone = |account| Ok(KEYS_GONE.get(ctx, account)?.unwrap_or(0));
+    accounts.iter().map(gone).collect()
 }
 
 pub(crate) fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {

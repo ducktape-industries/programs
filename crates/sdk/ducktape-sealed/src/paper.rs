@@ -9,11 +9,14 @@ use error::Error;
 use identity_contract::{Admission, CONSENT_NAMESPACE, Consent, Op, PageRequest, ask};
 use keyscheme::Signer;
 use keystore::kind::Kind;
+use mls_client::left_to;
+use mls_contract::ByWords;
 use mls_view::recovery::{LABEL_ON_THE_ACCOUNT, Opened, SCHEME, Words};
 use mls_view::{Device as _, Store as _, enrolled, ready};
 use zeroize::Zeroizing;
 
 use crate::hand::{Hand, asked};
+use crate::key::where_kept;
 use crate::net::{Landed, Net};
 use crate::person::{Person, only_a_person};
 use crate::rooms::PAGE;
@@ -144,6 +147,7 @@ struct Left {
     rooms: Vec<Opened>,
     mail: Vec<Opened>,
     secrets: Vec<Opened>,
+    key: Vec<ByWords>,
 }
 
 async fn left_of<N: Net>(
@@ -220,10 +224,12 @@ impl<N: Net> Person<N> {
             email_sealed::enter(mail, &self.mailboxes, me, &mail.key, false).await?;
         }
         self.goes_on_in_secrets().await?;
+        let keeps_keys = self.leaves_the_key().await?;
         let left = self.left_to(paper).await?;
         let opens_mail = !left.mail.is_empty() || !self.reads_mail().await?;
         let opens_secrets = !left.secrets.is_empty() || !self.keeps_secrets().await?;
-        Ok(!left.rooms.is_empty() && opens_mail && opens_secrets)
+        let opens_by_key = !left.key.is_empty() | !keeps_keys;
+        Ok(!left.rooms.is_empty() && opens_mail && opens_secrets && opens_by_key)
     }
 
     /// Leaves new words what opens the account's secrets, where this computer is in them already.
@@ -268,7 +274,9 @@ impl<N: Net> Person<N> {
         let mut opened = (paper.opens).open(self.hand.shelf.chain(), self.account, &seals);
         let of_secrets = self.secrets_kept_as().await?;
         let of_secrets = of_secrets.and_then(|kept_as| opened.remove(&kept_as));
+        let by_key = left_to(&self.for_key, self.account, (&key, &paper.opens)).await;
         Ok(Left {
+            key: where_kept(by_key)?.unwrap_or_default(),
             secrets: of_secrets.unwrap_or_default(),
             rooms: left_of(&self.hand, chat_contract::PROGRAM, &mut opened).await?,
             mail: left_of(&self.mail, email_contract::PROGRAM, &mut opened).await?,
@@ -286,6 +294,7 @@ impl<N: Net> Person<N> {
             rooms,
             mail,
             secrets,
+            key,
         } = left;
         if !rooms.is_empty() {
             self.hand.keep_recovered(&rooms)?;
@@ -295,6 +304,9 @@ impl<N: Net> Person<N> {
         }
         if !secrets.is_empty() {
             self.for_secrets.keep_recovered(&secrets)?;
+        }
+        if !key.is_empty() {
+            self.for_key.keep_by_words(&key)?;
         }
         if !rooms.is_empty() {
             self.enters_its_rooms(true).await?;
@@ -306,7 +318,11 @@ impl<N: Net> Person<N> {
         if !secrets.is_empty() {
             self.enters_its_secrets(true).await?;
         }
-        match rooms.is_empty() && mail.is_empty() && secrets.is_empty() {
+        if !key.is_empty() {
+            self.enters_for_its_key().await?;
+        }
+        let of_older = rooms.is_empty() && mail.is_empty() && secrets.is_empty();
+        match of_older && key.is_empty() {
             true => Err(Stop::WordsOpenNothing),
             false => Ok(()),
         }

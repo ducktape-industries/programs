@@ -726,6 +726,18 @@ impl Network {
         host.after_frame(move |_, _, _| net.tell_backed());
     }
 
+    pub fn signs_for(&self, program: &str, host: &FakeHost) {
+        let (net, target) = (self.clone(), program.to_owned());
+        host.handle::<methods::SignForProgram>(move |body| {
+            let submit = view::wire::encode(&methods::Call {
+                target: target.clone(),
+                body,
+            });
+            let submitted = net.answer("op.submit", Some(&target), &submit)?;
+            view::wire::decode(&submitted).map_err(view::host::malformed)
+        });
+    }
+
     /// Puts `body` as a blob of `kind`, as the node's blob upload does:
     /// held, so every program reads it.
     pub fn put_blob(&self, kind: &str, body: Vec<u8>) -> Result<abi::BlobId, Error> {

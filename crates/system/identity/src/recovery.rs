@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found};
 use store::{Map, PageRequest, PageResponse};
 
-use crate::devices::signing;
+use crate::devices::{key_gone, signing};
 use crate::{AccountNumber, RecoveryKey, RecoverySeal, groups};
 
 pub(crate) const KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
@@ -21,9 +21,12 @@ pub(crate) fn publish(ctx: &ExecCtx, scheme: String, sealing_key: Vec<u8>) -> Re
     let (key, account) = signing(ctx)?;
     let at = (account, key.clone());
     let published = KEYS.get(ctx, &at)?;
-    if published.is_some_and(|kept| kept.scheme == scheme && kept.sealing_key == sealing_key) {
+    let is_the_same_key = (published.as_ref())
+        .is_some_and(|kept| kept.scheme == scheme && kept.sealing_key == sealing_key);
+    if is_the_same_key {
         return Ok(());
     }
+    let replaces_another = published.is_some();
     drop_seals(ctx, account, &key)?;
     let row = RecoveryKey {
         key,
@@ -32,7 +35,10 @@ pub(crate) fn publish(ctx: &ExecCtx, scheme: String, sealing_key: Vec<u8>) -> Re
         published_at: ctx.env().time,
     };
     KEYS.put(ctx, &at, &row);
-    Ok(())
+    match replaces_another {
+        true => key_gone(ctx, account),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn seal(

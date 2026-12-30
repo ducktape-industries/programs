@@ -359,10 +359,35 @@ fn offer<R: Registry>(program: &::program::ProgramId, bytes: &[u8]) -> [u8; 32] 
     }
 }
 
+/// The MLS key a device signs with for one program, and whose device it says it is.
+pub struct Entered {
+    pub account: AccountNumber,
+    pub kind: role::DeviceKind,
+    pub mls_signature_key: [u8; 32],
+}
+
+/// What a device published in identity for a program.
+pub fn entered_in_identity(
+    ctx: &QueryCtx,
+    program: &::program::ProgramId,
+    record: role::Device,
+) -> Result<Option<Entered>, Error> {
+    let mls_key = (record.entry_for(ctx, program)?).map(|entry| entry.mls_signature_key);
+    Ok(mls_key.map(|mls_signature_key| Entered {
+        account: record.account,
+        kind: record.kind,
+        mls_signature_key,
+    }))
+}
+
 pub trait Registry {
     const OFFERS: Offers;
 
-    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<role::Device>, Error>;
+    fn entered(
+        ctx: &QueryCtx,
+        program: &::program::ProgramId,
+        key: &[u8],
+    ) -> Result<Option<Entered>, Error>;
     fn acts_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error>;
     /// Whether an account of this kind may hold the keys of a group kept here.
     fn holds_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error>;
@@ -381,8 +406,15 @@ pub struct Asked;
 impl Registry for Asked {
     const OFFERS: Offers = Offers::OneProgram;
 
-    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<role::Device>, Error> {
-        device(ctx, key)
+    fn entered(
+        ctx: &QueryCtx,
+        program: &::program::ProgramId,
+        key: &[u8],
+    ) -> Result<Option<Entered>, Error> {
+        match device(ctx, key)? {
+            Some(record) => entered_in_identity(ctx, program, record),
+            None => Ok(None),
+        }
     }
 
     fn acts_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
@@ -497,19 +529,15 @@ pub fn entry<R: Registry>(
         let key = leaf_of::<R>(ctx, &of, account, &[])?.and_then(|leaf| leaf.mls_signature_key);
         return Ok(key.map(|key| (account, key)));
     }
-    let Some(record) = R::device(ctx, device)? else {
+    let Some(entered) = R::entered(ctx, program, device)? else {
         return Ok(None);
     };
-    let kind_admitted = match record.kind {
-        ::identity::DeviceKind::Person => R::holds_keys(ctx, record.account)?,
+    let kind_admitted = match entered.kind {
+        ::identity::DeviceKind::Person => R::holds_keys(ctx, entered.account)?,
         ::identity::DeviceKind::Node => admits == Admits::PeopleAndNodes,
     };
-    let acts_for_its_account = kind_admitted && R::acts_as(ctx, device)? == Some(record.account);
-    if !acts_for_its_account {
-        return Ok(None);
-    }
-    let own_entry = record.entry_for(ctx, program)?;
-    Ok(own_entry.map(|entry| (record.account, entry.mls_signature_key)))
+    let acts_for_its_account = kind_admitted && R::acts_as(ctx, device)? == Some(entered.account);
+    Ok(acts_for_its_account.then_some((entered.account, entered.mls_signature_key)))
 }
 
 fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
@@ -659,7 +687,7 @@ fn checked_key_package(
     let signs_with_the_entry = read.leaf.signature_key == mls_signature_key.as_slice();
     if !signs_with_the_entry {
         return Err(invalid(
-            "a KeyPackage's leaf signature key is not this device's MLS key in its identity entry for this program",
+            "a KeyPackage's leaf signature key is not the MLS key this device published for this program",
         ));
     }
     let names_the_account = read.leaf.identity == identity;
@@ -823,7 +851,26 @@ pub fn keep_lent<R: Registry>(
     Ok(())
 }
 
-fn clear_key_packages<R: Registry>(
+/// The MLS key a KeyPackage's leaf signs with, read before anything says whose package it is.
+pub fn mls_key_of(key_package: &[u8]) -> Result<[u8; 32], Error> {
+    let read = mls_check::key_package(key_package)
+        .map_err(|refused| invalid(format!("a KeyPackage does not read: {refused}")))?;
+    <[u8; 32]>::try_from(read.leaf.signature_key.as_slice())
+        .map_err(|_| invalid("a KeyPackage's leaf signature key is not 32 bytes"))
+}
+
+pub fn has_one_time<R: Registry>(
+    ctx: &QueryCtx,
+    program: &::program::ProgramId,
+    device: &[u8],
+    mls_signature_key: &[u8; 32],
+) -> Result<bool, Error> {
+    let left = (offerer::<R>(program, device), *mls_signature_key, ONE_TIME);
+    let left = DEVICE_KEY_PACKAGES.prefix_of(&left).limit(1);
+    Ok(!DEVICE_KEY_PACKAGES.scan(ctx, left)?.is_empty())
+}
+
+pub fn clear_key_packages<R: Registry>(
     ctx: &ExecCtx,
     program: &::program::ProgramId,
     device: &[u8],
@@ -1044,11 +1091,7 @@ fn take_key_package<R: Registry>(
     }
     let by = offerer::<R>(program, &row.device);
     if row.last_resort {
-        let one_time = DEVICE_KEY_PACKAGES
-            .prefix_of(&(by, mls_signature_key, ONE_TIME))
-            .limit(1);
-        let one_time_left = !DEVICE_KEY_PACKAGES.scan(ctx, one_time)?.is_empty();
-        if one_time_left {
+        if has_one_time::<R>(ctx, program, &row.device, &mls_signature_key)? {
             return Err(invalid(
                 "an add takes a device's last-resort KeyPackage while it has one-time ones left",
             ));
@@ -1136,7 +1179,7 @@ pub fn commit<R: Registry>(
     };
     if committer_key != mls_signature_key.as_slice() {
         return Err(invalid(
-            "the committer's leaf signature key is not its device's MLS key in identity: commit with a path under the current key",
+            "the committer's leaf signature key is not the MLS key its device publishes now: commit with a path under that one",
         ));
     }
     if !read.adds.is_empty() && welcome.is_none() {

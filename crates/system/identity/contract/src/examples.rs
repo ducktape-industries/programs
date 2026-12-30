@@ -985,3 +985,9 @@ pub(crate) fn opens() -> Query {
 pub(crate) fn shown_outside() -> Query {
     Query::ShownOutside { place: a_page() }
 }
+
+pub(crate) fn keys_gone() -> Query {
+    Query::KeysGone {
+        accounts: vec![21, 15],
+    }
+}

@@ -7,7 +7,7 @@ publish = false
 
 # A person's encrypted rooms, folders, mail and secrets from a terminal, with no app: one more device
 # of their account, on the workspace's wallet key, which reads and writes by the libraries the views
-# use (chat-sealed, files-sealed, email-sealed, secrets-sealed). core's release ships it beside
+# use (chat-sealed, files-sealed, email-sealed, secrets-sealed, mls-client). core's release ships it beside
 # `ducktape`.
 [dependencies]
 abi.workspace = true
@@ -38,6 +38,8 @@ identity-contract = { path = "../../system/identity/contract" }
 keyscheme.workspace = true
 keystore.workspace = true
 mail = { path = "../../lib/mail" }
+mls-client = { path = "../mls-client" }
+mls-contract = { path = "../../app/mls/contract" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
@@ -65,6 +67,7 @@ email = { path = "../../app/email" }
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+mls = { path = "../../app/mls" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 secrets = { path = "../../app/secrets" }

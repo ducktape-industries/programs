@@ -6,17 +6,20 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use borsh::{BorshDeserialize, BorshSerialize};
 use chat_sealed::Rooms;
 use conversations_sealed::{Client, Holder, Sealed, Sent, Words};
 use email_sealed::{Mailboxes, Mailer};
 use error::Error;
 use files_contract::{BlobId, SealedState};
 use files_sealed::{FilesHost, Plain, SecretHost, WriteHost};
+use mls_contract::{BY_WORDS, ByWords};
 use mls_keys::{Kept, KeptAt, Names, Store};
 use mls_view::recovery::{self, Opened};
 use mls_view::{Device, Program};
 use program::{Ask, Interface};
 use secrets_sealed::{Secrets, Unlanded};
+use zeroize::Zeroizing;
 
 use crate::net::{Landed, Net, as_one, step};
 use crate::shelf::Shelf;
@@ -70,6 +73,10 @@ impl<N: Net> Hand<N> {
         self.that_keeps_under("secrets ")
     }
 
+    pub fn for_key(&self) -> Self {
+        self.that_keeps_under("key ")
+    }
+
     fn name(&self, kind: &str, name: &str) -> String {
         format!("{}{kind}{name}", self.keeps_under)
     }
@@ -103,8 +110,24 @@ impl<N: Net> Hand<N> {
     }
 
     pub fn keep_recovered(&self, opened: &[Opened]) -> Result<(), Error> {
-        let name = self.name("", recovery::SECRET);
-        self.shelf.keep(&name, &abi::encode(&opened))
+        self.keep_opened(recovery::SECRET, opened)
+    }
+
+    pub fn keep_by_words(&self, opened: &[ByWords]) -> Result<(), Error> {
+        self.keep_opened(BY_WORDS, opened)
+    }
+
+    fn keep_opened<T: BorshSerialize>(&self, name: &str, opened: &[T]) -> Result<(), Error> {
+        let opened = Zeroizing::new(abi::encode(&opened));
+        self.shelf.keep(&self.name("", name), &opened)
+    }
+
+    /// What recovery words opened here for the program this hand is of.
+    fn opened<T: BorshDeserialize>(&self, name: &str) -> Result<Vec<T>, Error> {
+        let Some(kept) = self.shelf.kept(&self.name("", name))? else {
+            return Ok(Vec::new());
+        };
+        abi::decode(&Zeroizing::new(kept)).map_err(program::kernel::error_from)
     }
 }
 
@@ -171,10 +194,7 @@ impl<N: Net> Device for Hand<N> {
     }
 
     async fn recovered(&self) -> Result<Vec<Opened>, Error> {
-        let Some(kept) = self.shelf.kept(&self.name("", recovery::SECRET))? else {
-            return Ok(Vec::new());
-        };
-        abi::decode(&kept).map_err(program::kernel::error_from)
+        self.opened(recovery::SECRET)
     }
 
     async fn seals_to_recovery_keys(&self) -> bool {
@@ -411,5 +431,33 @@ impl<N: Net> secrets_sealed::Client for Hand<N> {
 
     async fn blob(&self, copy: &BlobId) -> Result<Vec<u8>, Error> {
         self.net.get(*copy).await
+    }
+}
+
+/// This device's member of its account's group for the account's key, kept on the shelf.
+pub struct InKey<N>(PhantomData<N>);
+
+impl<N: Net> mls_client::Holder for InKey<N> {
+    type Host = Hand<N>;
+    type Kept = Kept;
+    type Keys<'a> = KeptAt<'a, Hand<N>>;
+
+    async fn open(host: &Hand<N>, chain: Vec<u8>, account: u64) -> Result<Kept, Error> {
+        Kept::open(host, MEMBER, chain, account, mls_keys::group_id).await
+    }
+
+    fn keys<'a>(host: &'a Hand<N>, kept: &'a Kept) -> KeptAt<'a, Hand<N>> {
+        kept.at(host)
+    }
+}
+
+impl<N: Net> mls_client::Client for Hand<N> {
+    async fn send(&self, op: mls_contract::Op) -> Result<(), Error> {
+        let sent = self.net.send(mls_contract::PROGRAM, abi::encode(&op));
+        sent.await.applied().map(drop)
+    }
+
+    async fn by_words(&self) -> Result<Vec<ByWords>, Error> {
+        self.opened(BY_WORDS)
     }
 }

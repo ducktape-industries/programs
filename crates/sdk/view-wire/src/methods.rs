@@ -2156,6 +2156,10 @@ impl Hosted {
         self.has(KeepDevice::KIND)
     }
 
+    pub fn signs_for_program(&self) -> bool {
+        self.has(SignForProgram::KIND)
+    }
+
     pub fn signs_recovery_seals(&self) -> bool {
         self.level >= crate::RECOVERY_SEAL_LEVEL
     }
@@ -3156,6 +3160,52 @@ methods! {
     WatchOverAll, "host.over_all", 128, (), OverAll;
     /// `notify.unseal`: what a notice says sealed, opened on this device with what the view that reads there lent it (`key.mls`), for its words; `None` where nothing lent here opens it. To the notifier that files notices (`notify.filed`) alone, which hears the words of them all as it is, else `unknown_request`. Refused `no_reader` for another account than the person's now. A device that keeps nothing it is lent leaves it out of `host.methods`.
     NotifyUnseal, "notify.unseal", 130, SealedNotice, Option<UnsealedNotice>;
+    AskDevice, "device.ask", 134, DeviceAsk, Vec<u8>;
+    WaitDevice, "device.wait", 134, DeviceAsk, Vec<u8>;
+    WatchDeviceAsks, "device.asks", 134, (), DeviceAsked;
+    AnswerDevice, "device.answer", 134, DeviceAnswer, ();
+    ConfirmDevice, "device.confirm", 134, DeviceConfirm, bool;
+    SignForProgram, "device.sign", 134, Vec<u8>, Submitted, Submitted::refused;
+}
+
+/// The request of `device.ask` and of `device.wait`. `to` is a program of this network by its name, or the role it fills;
+/// `body` is what the two programs agreed on, which the host does not read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct DeviceAsk {
+    pub to: String,
+    pub body: Vec<u8>,
+}
+
+/// An item of `device.asks`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum DeviceAsked {
+    /// `from` is the program whose code asks, by its name on this network, as the host knows it.
+    Open {
+        ask: u64,
+        from: String,
+        body: Vec<u8>,
+    },
+    /// An ask its asker let go of, or that ended with it.
+    Closed { ask: u64 },
+}
+
+/// The request of `device.answer`: what the ask gets, or why it is refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct DeviceAnswer {
+    pub ask: u64,
+    pub answer: Result<Vec<u8>, crate::Error>,
+}
+
+/// The request of `device.confirm`: `what` is what the asking program gets, in the person's language,
+/// as the thing is called where they know it ("the letter from Ada about Friday").
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct DeviceConfirm {
+    pub ask: u64,
+    pub what: String,
 }
 
 /// Where the view that stays over every screen is, as a view of the same program is told
@@ -4703,9 +4753,12 @@ pub enum Capability {
     /// the person can ask there, so it is the view's only capability, and such a view opens nowhere
     /// else.
     Spotlight,
+    /// The view asks the code of other programs on this device, answers theirs, and signs what hands
+    /// keys out where its program fills the role that does (`device.*`).
+    Device,
 }
 impl Capability {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -4737,6 +4790,7 @@ impl Capability {
         Self::Text,
         Self::Recording,
         Self::Spotlight,
+        Self::Device,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -4773,6 +4827,7 @@ impl Capability {
             Self::Text => "text",
             Self::Recording => "recording",
             Self::Spotlight => "spotlight",
+            Self::Device => "device",
         }
     }
 
@@ -4799,6 +4854,7 @@ impl Capability {
             Self::Microphone => says::allows_microphone,
             Self::Recording => says::allows_recording,
             Self::Spotlight => says::allows_spotlight,
+            Self::Device => says::allows_device,
             Self::File => says::allows_file,
             Self::Artifact => says::allows_artifact,
             Self::Key => says::allows_key,
@@ -4925,7 +4981,7 @@ pub mod refusal {
         UNDECLARED_HOST = "undeclared_host";
         NO_SECRET_STORE = "no_secret_store";
         SECRET_STORE_REFUSED = "secret_store_refused";
-        /// No view that embeds this one hears its asks (`host.frame_ask`): a view in a pane, or an embed with no `on_ask`.
+        /// Nobody hears the ask: no view embeds this one with an `on_ask` (`host.frame_ask`), or the program asked has no code that answers on a device (`device.ask`).
         UNHEARD = "unheard";
         /// The op needed the person's yes and they were never asked for it: another confirmation of
         /// this view still waits, or there is nowhere to ask. They know nothing of it, so a view
@@ -5270,6 +5326,7 @@ mod tests {
             "text",
             "recording",
             "spotlight",
+            "device",
         ];
         assert_eq!(Capability::ALL.map(Capability::as_str), places);
         for (place, capability) in (0u32..).zip(Capability::ALL) {

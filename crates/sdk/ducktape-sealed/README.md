@@ -13,19 +13,19 @@ them.
 
 - What a client owes the network, and every byte of it, is the programs' to say: conversations' guide (A sealed
   room's protocol), files' (A sealed folder, byte by byte), email's (A client of a mailbox), secrets' (A client of your
-  own) and identity's (Recovery keys).
+  own), mls' (A device of your own) and identity's (Recovery keys).
 - The steps themselves are libraries the views use too: `chat-sealed` and `conversations-sealed` for rooms,
   `files-sealed` for folders, `email-sealed` over `conversations-sealed` for mail, `secrets-sealed` for secrets,
-  `devices-sealed` for the account's own devices under rooms, mail and secrets, and `mls-view` and `mls-keys` under all of
-  them. Nothing of how a room, a folder, a mail or a secret is sealed is written here. A step that only one of the two clients
+  `devices-sealed` for the account's own devices under rooms, mail and secrets, `mls-client` for the account's encryption
+  key, and `mls-view` and `mls-keys` under all of them. Nothing of how a room, a folder, a mail or a secret is sealed is written here. A step that only one of the two clients
   has belongs in those libraries.
 - `paper.rs` is the account's recovery words: making them, and coming back by them. It sends what identity's guide
   asks of a client there (Making the words, Coming back by the words), since the keys that sign and consent in it are
   the client's own.
 - Here are the four things a client has of its own: what it asks, sends, puts and gets (`net.rs`, over the workspace's node), where
   it keeps its state (`shelf.rs`), how the libraries reach the two (`hand.rs`), and what a person types and
-  reads (`cli.rs`, `cli/mail.rs`, `cli/secrets.rs`, `stop.rs`). `person.rs` is the device on its account; `rooms.rs`,
-  `folders.rs`, `mail.rs` and `secrets.rs` are what the commands do.
+  reads (`cli.rs`, `cli/mail.rs`, `cli/secrets.rs`, `cli/key.rs`, `stop.rs`). `person.rs` is the device on its account;
+  `rooms.rs`, `folders.rs`, `mail.rs`, `secrets.rs` and `key.rs` are what the commands do.
 - `lent.rs` is for an agent with no signing key of its own, in a shell that the network lent it: it asks and sends by the
   `ducktape` found there. Such an agent opens nothing, so `secret put` with `--for` is all it can do here.
 
@@ -36,9 +36,10 @@ The keys and MLS state of this device lie beside the wallet key's file, in a fol
 each file's name is a hash that tells neither the room nor the folder. Losing the folder loses this device's keys and
 nothing of what the account's other devices read.
 
-The wallet key is a device of its own in each program that seals: rooms, folders, mail and secrets. Each has
-its own keys, device group and records here (`Hand::for_mail` and `Hand::for_secrets` name theirs apart), so a computer let
-into the rooms has still to be let into the mail and the secrets. No value of a secret is kept here: each command opens it
+The wallet key is a device of its own in each program that seals: rooms, folders, mail and secrets, and in the one that
+keeps the account's encryption key. Each has its own keys, device group and records here (`Hand::for_mail`,
+`Hand::for_secrets` and `Hand::for_key` name theirs apart), so a computer let into the rooms has still to be let into the
+mail and the secrets. No value of a secret is kept here: each command opens it
 anew.
 
 New recovery words lie there too, from before their key goes on the account until they were printed whole. A run that was
@@ -61,16 +62,19 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
   it answer first, where the app shows them at the press and adds them behind it. Neither asks for them back, and each
   shows them once. They go to stdout alone, so they can go to a printer, and what to do with them to stderr. This
   computer leaves them what opens the account's messages, mail and secrets where it is in each of them already; it takes
-  no place in any for that, and says so where the words do not open all of it yet.
+  no place in any for that, and says so where the words do not open all of it yet. The account's encryption key it goes
+  in for, since nothing is lost by that unless another app has the place of this wallet's key.
 - **Only some commands are the person's press.** `post`, `encrypt` and `recover` let this computer into the account's rooms
   by themselves, `mail answer`, `mail write`, `mail again`, `mail keys` and `recover` into its mail, and `secret put`,
   `secret start-again` and `recover` into its secrets. `read` does not, nor do `mail list`, `mail read`, `mail file` and the
   other `secret` commands: started so, a computer's first look would begin a new generation of the
   account's device group, and what was said before would open only once each older device came by. They say instead what to
-  run on another device, which then lets this one in with everything that came before.
+  run on another device, which then lets this one in with everything that came before. For the account's encryption key it
+  is `key start-again`: `key list` starts one only where no device is left that has one.
 - **It takes no other client's place.** One wallet key has one place in a room's group. Where another client has it, the
   command stops and says how this computer gets a key of its own; `--again` takes the place, for a computer whose data
-  was erased. An account's own folder opens on both once each holds its key, which any other device of the account
+  was erased. So it is with the account's encryption key, though the app itself takes that place where it is installed
+  anew. An account's own folder opens on both once each holds its key, which any other device of the account
   hands over. Where only the other client on this wallet key was given it, the command asks that client for it and stops,
   and `start-again` asks for `--again` before it starts another folder.
 - **It sends nothing in the clear.** `post` to a conversation that is not encrypted is refused, and so is `put` under a
@@ -110,5 +114,5 @@ one in its place. Either folder is on its maker's default policy, so its maker a
 
 ## Tests
 
-`src/tests` runs people at computers with no app, over the real identity, conversations, chat, files, email, secrets and
-ownership on one chain, where the test is the mail server outside. Every command opens its folder anew, as the program does.
+`src/tests` runs people at computers with no app, over the real identity, conversations, chat, files, email, secrets, mls
+and ownership on one chain, where the test is the mail server outside. Every command opens its folder anew, as the program does.

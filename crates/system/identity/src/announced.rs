@@ -1,7 +1,6 @@
-//! What identity announces at the subscriptions role, at the account's own address: that a person's
-//! account was made, that an account was suspended, acts again or was revoked, that another account
-//! manages one, and that something that could open what its devices seal left. Each goes in a run of
-//! its own in the next block, so whoever hears of it neither stops nor undoes it.
+//! What identity announces at an account's own address: that it was made, handed over, suspended or
+//! revoked, that a key of it is gone, and that something that could open what its devices seal left.
+//! Each goes in a run of its own in the next block, so whoever hears of it neither stops nor undoes it.
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, ProgramId};
@@ -11,8 +10,8 @@ use subscriptions_trait::{Announced, announcement};
 use crate::finding::called;
 use crate::rules::{shown, standing};
 use crate::{
-    Account, AccountNumber, HANDED_OVER_KIND, HandedOver, OPENERS_LEFT_KIND, OpenersLeft, Standing,
-    StandingMoved, USER_CREATED_KIND, UserCreated,
+    Account, AccountNumber, HANDED_OVER_KIND, HandedOver, KEY_GONE_KIND, KeyGone,
+    OPENERS_LEFT_KIND, OpenersLeft, Standing, StandingMoved, USER_CREATED_KIND, UserCreated,
 };
 
 pub(crate) fn user_created(ctx: &ExecCtx, account: &Account) {
@@ -116,6 +115,19 @@ pub(crate) fn openers_left(
         by: ctx.sender_account().ok(),
         text: format!("A key that could open what {name}'s devices share left the account"),
         event: abi::encode(&left),
+    };
+    announce(ctx, number, said);
+    Ok(())
+}
+
+pub(crate) fn key_gone(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
+    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
+    let name = name.transpose()?.unwrap_or_default();
+    let said = Said {
+        kind: KEY_GONE_KIND,
+        by: ctx.sender_account().ok(),
+        text: format!("A key of {name} is gone"),
+        event: abi::encode(&KeyGone { account: number }),
     };
     announce(ctx, number, said);
     Ok(())

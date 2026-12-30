@@ -1,8 +1,9 @@
-//! People at computers with no app, over the real identity, conversations, chat, files, email, secrets
-//! and ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
+//! People at computers with no app, over the real identity, conversations, chat, files, email, secrets,
+//! mls and ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
 //! No test starts a process: until it runs its program it holds a copy of every file open here, and
 //! with it the lock of a shelf that another test let go of.
 mod folders;
+mod key;
 mod mail;
 mod message_files;
 mod paper;
@@ -343,7 +344,7 @@ fn roots() -> Vec<Root> {
 enum Founded {
     Whole,
     WithChatRenamedSince,
-    WithoutEmailAndSecrets,
+    WithRoomsAndFoldersAlone,
 }
 
 fn network() -> Rc<MockChain> {
@@ -351,10 +352,10 @@ fn network() -> Rc<MockChain> {
 }
 
 fn network_founded(how: Founded) -> Rc<MockChain> {
-    let runs_email = how != Founded::WithoutEmailAndSecrets;
+    let runs_all = how != Founded::WithRoomsAndFoldersAlone;
     let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
     let mut chain = MockChain::founded(roles);
-    match runs_email {
+    match runs_all {
         true => chain.seat::<Roster<true>>(programs::PROGRAM),
         false => chain.seat::<Roster<false>>(programs::PROGRAM),
     };
@@ -378,10 +379,11 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
         egress::PROGRAM,
     ];
     let mut sealing = vec![conversations::PROGRAM, files::PROGRAM];
-    if runs_email {
+    if runs_all {
         chain.seat_awaiting::<email::Email>(email::PROGRAM);
         chain.seat::<Secrets>(::secrets::PROGRAM);
-        founded.extend([email::PROGRAM, ::secrets::PROGRAM]);
+        chain.seat::<mls::Mls>(mls::PROGRAM);
+        founded.extend([email::PROGRAM, ::secrets::PROGRAM, mls::PROGRAM]);
         sealing.push(email::PROGRAM);
     }
     for program in sealing {
@@ -390,7 +392,7 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
     }
     let checking = [
         Some(identity::PROGRAM),
-        runs_email.then_some(::secrets::PROGRAM),
+        runs_all.then_some(::secrets::PROGRAM),
     ];
     for program in checking.into_iter().flatten() {
         let host = chain.host(program);

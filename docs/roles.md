@@ -46,9 +46,9 @@ that fills it send a message as a user of a linked network, and
 The template fills more roles than these, and a program added later may bring one of its own. The
 kernel calls none of them: each is an interface other programs, views and nodes ask by its name
 (`notifications`, `subscriptions`, `approvals`, `sessions`, `transcripts`), or finds code by (`sidebar`,
-`languages`), or the port a linked network's packets
-arrive at (`crosspond/messaging`, `crosspond/profile`), and the contract crate of the program that
-fills it states it.
+`languages`), or that says which key a person is sealed to (`mls`), or the port a linked network's
+packets arrive at (`crosspond/messaging`, `crosspond/profile`), and the contract crate of the program
+that fills it states it.
 
 A program states the roles it fills in its own code, beside what it needs (`ducktape.requires`), so
 whoever holds the code knows them: a founding, an update from another network, a person adding it. A

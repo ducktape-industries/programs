@@ -15,6 +15,7 @@ mod ephemeral;
 mod finding;
 mod foreign;
 mod founder;
+mod gone;
 mod groups;
 mod invites;
 mod labels;

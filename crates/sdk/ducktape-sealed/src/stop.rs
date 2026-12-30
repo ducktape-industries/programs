@@ -103,6 +103,10 @@ pub enum Stop {
     /// An agent with no key of its own asked for more than to put a value.
     OnlyPuts,
     SaysNotWhose(String),
+    /// The network runs no program that keeps an account's key.
+    KeepsNoKeys,
+    /// A new key was asked for on a computer that has the account's.
+    HasItsKey,
 }
 
 impl From<Error> for Stop {
@@ -323,6 +327,13 @@ impl fmt::Display for Stop {
                 f,
                 "say whose {named} is, with this agent's own account number before it, like \
                  35/{named}"
+            ),
+            Stop::KeepsNoKeys => f.write_str(
+                "this network keeps no encryption keys for its accounts yet; whoever looks after the \
+                 network adds Encryption key on the Software page of the app",
+            ),
+            Stop::HasItsKey => f.write_str(
+                "this computer has your encryption key, so nothing was changed",
             ),
         }
     }
