@@ -3,8 +3,10 @@
 //! its own repository's, `packed` those its catalog says are packed elsewhere, and `released` those a
 //! release channel holds, named by id, each of which stands in place of the other two: a network
 //! founded with them can follow that channel, which replaces only code it numbered, so with `released`
-//! a founding that runs code from the first block which is not among them is refused. Each names the
-//! commit it was built from: a program founded without one could be replaced by code of any origin.
+//! a founding that runs code from the first block which is not among them is refused, and so is one
+//! that offers an app which is not among them and asks the codes beside it for what they do not know.
+//! Each names the commit it was built from: a program founded without one could be replaced by code of
+//! any origin.
 //! What a program needs beside it, what its node code is granted and the roles it fills, its own code
 //! states.
 use std::collections::BTreeMap;
@@ -14,6 +16,9 @@ use std::path::{Path, PathBuf};
 use borsh::BorshDeserialize;
 use halo_contract::{Capability, Genesis, Grants};
 use program::requires::{self, Stated};
+use program::schema::judge::{self, BuiltAgainst, Runs};
+use program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION};
+use program::{answers, asks};
 use toml::{Table, Value};
 
 use crate::catalog::{self, Offer, Said};
@@ -68,6 +73,9 @@ pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
         }
         held.insert(offer.id.clone(), (offer.code(), bytes));
     }
+    if let Some(channel) = codes.released {
+        met_as_it_is(&held, &stated, channel)?;
+    }
     let every = !codes.packed.is_empty();
     let here = |offer: &Offer| held.contains_key(&offer.id);
     let said = said(&stated);
@@ -109,6 +117,56 @@ fn numbered(founding: &str, offers: &[Offer], channel: &Path) -> Result<()> {
         "{} holds no code of {}: a network founded so would hold its releases until a person lets one in. Release it on that channel first, or take it out of {FOUNDING}",
         channel.display(),
         lacking.join(", ")
+    )
+    .into())
+}
+
+// No update of an app the channel holds no code of ever comes to a network that follows it, so what the
+// app asks of the codes beside it they have to know as they are. A released app they do not suit yet waits
+// for an update that comes.
+fn met_as_it_is(
+    held: &BTreeMap<String, (String, Vec<u8>)>,
+    stated: &[(String, Stated)],
+    channel: &Path,
+) -> Result<()> {
+    let read = |id: &str, name: &str| -> judge::Read {
+        section(&held[id].1, name).map_err(|why| why.to_string())
+    };
+    let filled_by = |role: &str| {
+        let mut stated = stated.iter();
+        let program = stated.find(|(_, stated)| stated.fills.iter().any(|fills| fills == role));
+        program.map(|(id, _)| id.clone())
+    };
+    let unreleased = held
+        .keys()
+        .filter(|id| !channel.join(format!("{id}.wasm")).is_file());
+    let mut unmet = Vec::new();
+    for id in unreleased {
+        let mut sent = judge::asks(read(id, asks::SECTION), id)?;
+        let is_program = read(id, SCHEMA_SECTION)?.is_some();
+        if is_program {
+            sent.extend(judge::calls(read(id, CALLS_SECTION), id)?);
+        }
+        for call in sent {
+            let callee = judge::callee(&call.callee, filled_by).ok();
+            let Some(callee) = callee.filter(|callee| held.contains_key(callee)) else {
+                continue;
+            };
+            let schema = read(&callee, SCHEMA_SECTION);
+            let runs = Runs::of(&callee, schema, read(&callee, answers::SECTION));
+            let built_against = BuiltAgainst::read(&call.built_against);
+            if let Some(why) = judge::meets(&callee, &built_against, Some(&runs)) {
+                unmet.push(format!("{id}: {}", why.reason(&callee)));
+            }
+        }
+    }
+    if unmet.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} holds no code of these, so no update of them ever comes to a network founded so, and they do not suit the codes beside them. Found from a commit whose contracts those codes answer, or take the app out of {CATALOG}:\n{}",
+        channel.display(),
+        unmet.join("\n")
     )
     .into())
 }

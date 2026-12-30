@@ -482,7 +482,10 @@ place of the one built from this checkout. A pack that recommends a network need
 channel replaces only code that channel numbered (`ducktape-industries/release`, Following): founded from
 codes nobody released, a network would hold each program's releases until a person lets one in. So one that founding.toml
 runs and `<dir>` lacks is refused by name: it goes out on that channel before a pack founds it. One that
-Software only offers is packed from this checkout where `<dir>` lacks it. Whoever releases the pack brings
+Software only offers is packed from this checkout where `<dir>` lacks it, and has to suit the released codes
+as they are, since no update of it ever comes to that network: a pack is refused whose app asks one of them
+for what it does not know, and names both. So choose a commit whose contracts those codes already answer; an
+op that lived on `main` for a day and was never released is enough to be refused. Whoever releases the pack brings
 the newest of the recommended network's `stable` there, so an op the founding procedure sends has to be
 released on that channel before a pack is made that sends it. `CONFIG` is this checkout's there too, so a
 program's params have to suit the code that channel carries as well as the one built here: a params file goes

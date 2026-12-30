@@ -1,6 +1,8 @@
 //! A program packs with every part its crate wrote, and a founding holds the packed programs its
 //! config names, wherever each was built.
+use std::fmt::Debug;
 use std::fs;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -12,10 +14,10 @@ use pack::{
 };
 use parts::{PARTS, SCHEMA};
 use program::requires::{Stated, StatedHalo, StatedOnAComputer};
-use program::schema::{Calls, Table};
+use program::schema::{self, Calls, Table};
 use program::since;
 use program::tools::Tools;
-use program::{Error, ExecCtx, Program, QueryCtx};
+use program::{Error, ExecCtx, Interface, Program, QueryCtx};
 use wasm_encoder::{CustomSection, Module};
 
 const COMMIT: &str = "4cd69803b2faa3996ce1ddadbbc9b1d6e7641133";
@@ -51,6 +53,52 @@ impl Program for Bell {
 
     fn calls() -> Option<Calls> {
         Some(Calls::new())
+    }
+
+    fn execute(_: &ExecCtx, _: Op) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, _: Query) -> Result<u64, Error> {
+        Ok(0)
+    }
+}
+
+// The bell as a caller knows it that sends it `O`.
+struct Known<O>(PhantomData<O>);
+
+impl<O: BorshSerialize + BorshDeserialize + Debug> Interface for Known<O> {
+    const NAME: &'static str = <Bell as Program>::NAME;
+    type Op = O;
+    type Query = Query;
+    type Reply = u64;
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Tolling {
+    Ring,
+    Toll,
+}
+
+struct Ringer<O>(PhantomData<O>);
+
+impl<O> Program for Ringer<O>
+where
+    O: BorshSerialize + BorshDeserialize + BorshSchema + Debug + 'static,
+{
+    const NAME: &'static str = "bells/ringer";
+    type Op = Op;
+    type Query = Query;
+    type Reply = u64;
+    const ENDS: &'static str = Op::ENDS;
+    const TABLES: &'static [Table] = &[];
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn calls() -> Option<Calls> {
+        schema::calls::<Self>(vec![schema::called::<Known<O>>()], Vec::new())
     }
 
     fn execute(_: &ExecCtx, _: Op) -> Result<(), Error> {
@@ -333,6 +381,63 @@ fn what_runs_from_the_first_block_has_to_be_among_the_released_codes() {
 
     fs::write(released.join("bells/bell.wasm"), &code).unwrap();
     found(Some(&released)).unwrap();
+}
+
+#[test]
+fn an_app_no_channel_holds_asks_the_codes_beside_it_for_nothing_they_do_not_know() {
+    let made = tempfile::tempdir().unwrap();
+    let [built_in, config, here, released, out] =
+        ["built", "config", "here", "released", "out"].map(|name| made.path().join(name));
+    for folder in [&built_in, &config, &here, &released.join("bells")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    built(&built_in);
+    let packed = |name: &str| {
+        let source = Source {
+            repo: "bells".into(),
+            commit: COMMIT.into(),
+        };
+        let built = Built::read(&built_in, name, None, false).unwrap();
+        built.pack(Some(&source)).unwrap()
+    };
+    let ringer = |written: Result<parts::Written, String>| {
+        for name in ["ringer", "ringer.describe"] {
+            fs::write(built_in.join(format!("{name}.wasm")), module(name)).unwrap();
+        }
+        parts::write(&built_in, "ringer", &written.unwrap()).unwrap();
+        packed("ringer")
+    };
+    fs::write(released.join("bells/bell.wasm"), packed("bell")).unwrap();
+    fs::write(config.join("founding.toml"), "").unwrap();
+    let offers = ["bell", "ringer"].map(|name| {
+        format!("[[programs]]\nid = \"bells/{name}\"\ntitle = \"{name}\"\nsummary = \"rings\"\n")
+    });
+    fs::write(config.join("catalog.toml"), offers.concat()).unwrap();
+    let found = || {
+        let codes = pack::Codes {
+            built: &here,
+            packed: &[],
+            released: Some(&released),
+        };
+        pack::found(&config, codes, &out)
+    };
+
+    let suits = ringer(parts::of::<Ringer<Op>>("How to have it rung."));
+    fs::write(here.join("ringer.wasm"), &suits).unwrap();
+    found().unwrap();
+    assert_eq!(fs::read(out.join("ringer.wasm")).unwrap(), suits);
+
+    let tolls = ringer(parts::of::<Ringer<Tolling>>("How to have it rung."));
+    fs::write(here.join("ringer.wasm"), &tolls).unwrap();
+    let refused = found().unwrap_err().to_string();
+    let says_which = ["bells/ringer", "bells/bell", "Toll"];
+    assert!(
+        says_which.iter().all(|name| refused.contains(name)),
+        "{refused}"
+    );
+
+    fs::write(released.join("bells/ringer.wasm"), &tolls).unwrap();
+    found().unwrap();
 }
 
 #[test]
