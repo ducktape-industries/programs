@@ -83,6 +83,9 @@ impl Program for Secrets {
     #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         halo_role::signed_by_an_account_or_node(ctx)?;
+        if secrets_contract::counts(&op) {
+            identity_role::by_guard(ctx)?;
+        }
         match op {
             Op::Create {
                 name,

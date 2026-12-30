@@ -3,8 +3,8 @@
 this checkout, in an empty folder: every block marked `sh run`, and each `diff run` applied, in the
 order the page has them, but for one word: what the page packs to ship is packed with `pack.sh --fast`
 here, since nothing ships from a check. Beside the page, `make new-program` and `make new-view` in a checkout of
-their own, whose crates must build and test. The page ends with a program packed twice, the second an
-update of the first; last, release's judge has to set the second over the first with nobody asked.
+their own, whose crates must build and test. The page packs a program and then its next versions, the
+second an update of the first; last, release's judge has to set the second over the first with nobody asked.
 Of the SDK it builds, a second run in the same FOLDER builds again only what changed since.
   tools/guide-check.py [FOLDER]   FOLDER (target/guide-check if omitted) is emptied first
 """

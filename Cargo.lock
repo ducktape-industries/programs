@@ -10177,6 +10177,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ownership-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "ownership-contract",
+]
+
+[[package]]
 name = "p256"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11186,6 +11194,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "programs-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "programs-contract",
+]
+
+[[package]]
 name = "prometheus-client"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12109,6 +12125,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "release-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "release-contract",
+]
+
+[[package]]
 name = "releaser"
 version = "0.1.0"
 dependencies = [
@@ -12847,6 +12871,14 @@ dependencies = [
  "sentences",
  "serde",
  "view",
+]
+
+[[package]]
+name = "secrets-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "secrets-contract",
 ]
 
 [[package]]

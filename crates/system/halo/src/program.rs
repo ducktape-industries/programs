@@ -103,6 +103,9 @@ impl Program for Halo {
         if !by_the_node_itself {
             ctx.signed_by_an_account()?;
         }
+        if halo_contract::counts(&op) {
+            identity_role::by_guard(ctx)?;
+        }
         match op {
             Op::Open { name, cap } => {
                 admit_lane_writer(ctx, &name)?;

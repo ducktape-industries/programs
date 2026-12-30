@@ -8,13 +8,13 @@ use super::*;
 use crate::NOTICE;
 use crate::rules::OWNERS;
 
-const TIP: u64 = 10;
-const ADA: AccountNumber = 7;
-const BEN: AccountNumber = 8;
+pub(super) const TIP: u64 = 10;
+pub(super) const ADA: AccountNumber = 7;
+pub(super) const BEN: AccountNumber = 8;
 const FOUNDER: [u8; 32] = [4; 32];
 const LAPTOP: [u8; 32] = [5; 32];
 
-fn founded(founder: Option<Founder>, namespaces: &[&str]) -> (MockHost, BlobId) {
+pub(super) fn founded(founder: Option<Founder>, namespaces: &[&str]) -> (MockHost, BlobId) {
     let store = MockHost::default();
     let mut genesis = genesis(
         vec![entry("chat", BlobId::Sha256([1; 32]))],
@@ -26,6 +26,7 @@ fn founded(founder: Option<Founder>, namespaces: &[&str]) -> (MockHost, BlobId) 
         namespaces: namespaces.iter().map(|name| (*name).to_owned()).collect(),
     });
     crate::rules::init(&store.exec(env(0, Origin::Root)), genesis).unwrap();
+    store.identity(Roster::default());
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");
@@ -49,7 +50,7 @@ fn created(identity: &MockHost, key: &[u8]) -> AccountNumber {
     abi::decode(&identity.take_output()).unwrap()
 }
 
-fn by(account: AccountNumber) -> Env {
+pub(super) fn by(account: AccountNumber) -> Env {
     Env {
         height: TIP + 1,
         ..MockHost::env(crate::PROGRAM)
@@ -57,11 +58,11 @@ fn by(account: AccountNumber) -> Env {
     .signed([account as u8; 32], Some(account))
 }
 
-fn vote() -> Env {
+pub(super) fn vote() -> Env {
     authority(TIP + 1)
 }
 
-fn set(program: &str, code: BlobId) -> Op {
+pub(super) fn set(program: &str, code: BlobId) -> Op {
     Op::ScheduleOverIn {
         blocks: NOTICE,
         change: Change::Set(entry(program, code)),
@@ -69,14 +70,14 @@ fn set(program: &str, code: BlobId) -> Op {
     }
 }
 
-fn hand(namespace: &str, holder: Holder) -> Op {
+pub(super) fn hand(namespace: &str, holder: Holder) -> Op {
     Op::OwnNamespace {
         namespace: namespace.into(),
         holder,
     }
 }
 
-fn run(store: &MockHost, env: Env, op: Op) -> Result<(), Error> {
+pub(super) fn run(store: &MockHost, env: Env, op: Op) -> Result<(), Error> {
     store.attempt(|| Programs::execute(&store.exec(env), op))
 }
 

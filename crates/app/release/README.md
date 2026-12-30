@@ -83,7 +83,8 @@ Read in this order, and stop at the first that explains it:
 | `superseded` | a newer one took its place | look at that one |
 
 `go` is for the account the channel rings, or release's holder or the vote. Where that is a person, say in plain words what the
-version brings and what could go wrong, and ask them for the `go` in one request of approvals. No `go` puts in a version of
+version brings and what could go wrong, and ask them for the `go` in one request of approvals. One who has a guard (identity's
+`AddGuard`) signs a `go` with it, and withdraws one with any key. No `go` puts in a version of
 the nodes' core that is in review: Software offers the newest one your network's own node knows of. **Never say `go` to one in
 review to be done with it:** it was held because the app here may not be able to read its own rows afterwards, and the code before it cannot
 bring those back.

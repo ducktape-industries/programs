@@ -1,6 +1,7 @@
 //! The `workspace` program's `ducktape.warning` module: what an op opens to an agent on a person's computer,
 //! in the words the app asks them with before their key signs it. It names the agent and each folder,
-//! whichever app or agent wants it.
+//! whichever app or agent wants it. And which of its ops count, and so take the guard of an account that has
+//! one.
 #[macro_use(say)]
 extern crate sentence as _;
 
@@ -13,7 +14,7 @@ use workspace_contract::{Op, Opened, Reach};
 
 use crate::sentences::PACK;
 
-describe::export!(Op, warning);
+describe::export!(Op, warning, counts = workspace_contract::counts);
 
 pub fn warning(op: &Op) -> Description {
     match op {

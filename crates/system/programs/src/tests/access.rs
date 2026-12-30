@@ -3,7 +3,6 @@
 // and what the vote's word does to the changes accounts made.
 
 use ::program::{AccountNumber, Error, Principal};
-use identity_role::mock::HostIdentity;
 use identity_role::{Kind, Profile};
 use ownership_role::GroupId;
 use ownership_role::mock::{NETWORK_OWNERS, Owns};
@@ -812,6 +811,7 @@ fn a_program_that_sends_as_other_accounts_changes_by_the_vote_alone() {
     );
     founded.roles = MockHost::roles_with(abi::role::CROSSPOND, "chat");
     crate::rules::init(&store.exec(env(0, Origin::Root)), founded).unwrap();
+    store.identity(Roster::default());
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");
@@ -853,6 +853,7 @@ fn the_approvals_role_is_held_like_any_other_role() {
     );
     founded.roles = MockHost::roles_with(abi::role::APPROVALS, "chat");
     crate::rules::init(&store.exec(env(0, Origin::Root)), founded).unwrap();
+    store.identity(Roster::default());
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");

@@ -5,6 +5,7 @@ mod access;
 mod as_one;
 mod confirming;
 mod followed;
+mod guards;
 mod held;
 mod labels;
 mod laid;
@@ -25,6 +26,7 @@ mod together;
 
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{BlobId, Env, HashKind, MockHost, Origin, Program, code};
+use identity_role::mock::{HostIdentity as _, Roster};
 use store::PageRequest;
 
 use crate::{
@@ -195,6 +197,7 @@ fn founded_with_blobs() -> (MockHost, MockHost) {
         ),
     )
     .unwrap();
+    store.identity(Roster::default());
     let blobs = blobs_role(&store);
     fold_to(&store, 1);
     (store, blobs)

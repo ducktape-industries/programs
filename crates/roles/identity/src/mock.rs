@@ -330,9 +330,23 @@ struct Moderated {
     homes: BTreeMap<LinkId, String>,
     ephemeral: BTreeMap<Vec<u8>, ResourceAddress>,
     departures: BTreeMap<AccountNumber, u64>,
+    guards: BTreeMap<AccountNumber, Vec<u8>>,
 }
 
 impl Moderated {
+    fn guards(&self, account: AccountNumber) -> PageResponse<Key> {
+        let guard = |key: &Vec<u8>| Key {
+            scheme: abi::Scheme::Ed25519,
+            key: key.clone(),
+            label: None,
+            added_at: 0,
+        };
+        PageResponse {
+            items: self.guards.get(&account).map(guard).into_iter().collect(),
+            ..no_guards()
+        }
+    }
+
     fn ephemeral(&self, key: &[u8]) -> Option<EphemeralKey> {
         let place = self.ephemeral.get(key)?;
         Some(EphemeralKey {
@@ -453,7 +467,7 @@ fn answer(
         }
         Query::ActsAs { .. } => Reply::MayActFor(Vec::new()),
         Query::DoneBy { .. } => Reply::Sent(Vec::new()),
-        Query::Guards { .. } => Reply::Guards(no_guards()),
+        Query::Guards { account, .. } => Reply::Guards(moderated.guards(account)),
         other => {
             return Err(Error::new(
                 program::code::UNSUPPORTED,
@@ -483,15 +497,24 @@ impl IdentityAnswers for Profiled {
 }
 
 fn profiled(chain: &MockChain) -> Rc<Profiled> {
-    if let Some(answers) = chain.identity_answers() {
-        let any: Rc<dyn std::any::Any> = answers;
-        if let Ok(profiled) = any.downcast::<Profiled>() {
-            return profiled;
-        }
+    if let Some(profiled) = chain.identity_answers().and_then(mocked) {
+        return profiled;
     }
     let profiled = Rc::new(Profiled::default());
     chain.answer_identity_with(profiled.clone());
     profiled
+}
+
+fn mocked(answers: Rc<dyn IdentityAnswers>) -> Option<Rc<Profiled>> {
+    let any: Rc<dyn std::any::Any> = answers;
+    any.downcast::<Profiled>().ok()
+}
+
+/// `key` is a guard of `account` from now on, in what [`answer_identity`] has a chain told.
+pub fn guard(answers: Rc<dyn IdentityAnswers>, account: AccountNumber, key: &[u8]) {
+    let profiled = mocked(answers).expect("the answers of answer_identity");
+    let guards = &mut profiled.moderated.borrow_mut().guards;
+    guards.insert(account, key.to_vec());
 }
 
 /// The identity program's profiles on a [`MockChain`] with no identity program seated: what
@@ -568,6 +591,9 @@ pub trait HostIdentity {
         blocks: &[(AccountNumber, AccountNumber)],
     );
 
+    /// Beside the roster, a guard `key` of `account`'s.
+    fn guarded_identity(&self, roster: impl Into<Roster>, account: AccountNumber, key: &[u8]);
+
     /// The frame of an op that `by` had done as `account` (`ActAs`), on a host whose identity says so.
     fn sent_for(&self, account: AccountNumber, by: AccountNumber, env: Env) -> Env;
 
@@ -599,6 +625,14 @@ impl HostIdentity for program::MockHost {
     ) {
         let moderated = Moderated {
             ephemeral: keys.into_iter().collect(),
+            ..Moderated::default()
+        };
+        seat(self, roster.into(), moderated);
+    }
+
+    fn guarded_identity(&self, roster: impl Into<Roster>, account: AccountNumber, key: &[u8]) {
+        let moderated = Moderated {
+            guards: BTreeMap::from([(account, key.to_vec())]),
             ..Moderated::default()
         };
         seat(self, roster.into(), moderated);

@@ -52,6 +52,9 @@ impl Program for Ownership {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
+        if ownership_contract::counts(&op) {
+            identity_role::by_guard(ctx)?;
+        }
         match op {
             Op::Create { name, write } => create(ctx, name, writers_now(ctx, write)?),
             Op::Edit {

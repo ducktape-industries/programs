@@ -8,7 +8,7 @@ use super::route::{
 use super::{AccountNumber, HARNESS, OTHER_KEY, OWNER_KEY};
 use crate::*;
 
-const AGENT: AccountNumber = 66;
+pub(super) const AGENT: AccountNumber = 66;
 
 fn reach_of(chain: &MockChain) -> Reach {
     let asked = Query::Reach {

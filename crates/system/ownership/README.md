@@ -115,8 +115,9 @@ before it, in one request in approvals.
 
 It counts at once. Nobody asks the new owner, and only they can hand it back, so have the owner's own word for
 that very thing before you send it. Whoever was let in is out: the item now follows the new owner's policy for
-new things, and it is they who let the others in again. A repository goes whole only with both its keys, its own
-and its settings'. `rule` shows that it went.
+new things, and it is they who let the others in again. An owner who has a guard (identity's `AddGuard`)
+signs it with that, as they do `set_members` and handing on a team (`counts` of the contract). A repository goes
+whole only with both its keys, its own and its settings'. `rule` shows that it went.
 
 ## Add an owner of the network
 

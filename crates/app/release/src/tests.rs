@@ -40,6 +40,7 @@ use crate::{
 
 mod chain;
 mod checksums;
+mod guards;
 mod linked;
 mod telling;
 mod together;

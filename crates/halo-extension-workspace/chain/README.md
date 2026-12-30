@@ -159,6 +159,8 @@ A halo that stops between the two leaves that one bundle held.
 
 Whoever is refused closing paths is told that the agent goes on running there and whose guide says how it comes off, and the request at the refusal's end is for the op that was sent: a person may have meant either, and this program cannot tell which.
 
+An owner who has a guard (identity's `AddGuard`) opens a path, a port or everything by that guard alone, and closes by any key (`counts` of the contract).
+
 A reach counts while the account that set it owns the node, so a node's next owner starts with nothing given. An open call runs with the reach it was claimed with; once its agent has less, it ends and its node stops it.
 
 ## What a command asks

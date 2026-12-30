@@ -3,9 +3,11 @@
 #![allow(deprecated)]
 
 mod examples;
+mod guards;
 
 pub use ::program::{AccountNumber, BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use guards::counts;
 pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/secrets";

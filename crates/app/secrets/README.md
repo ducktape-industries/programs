@@ -50,6 +50,8 @@ Its maker does this on the secret's page, under Share. An op signed through appr
 {"offer": {"name": "github", "accounts": [18]}}
 ```
 
+A maker who has a guard (identity's `AddGuard`) lets somebody read a secret by that alone, and withdraws by any key.
+
 Account 18 is told, finds it under Shared with you on the same screen, and opens it on a device of theirs whenever
 they like. The maker is not asked again. After the op alone, a device of the maker's still has to seal the value to
 them, which it does by itself the next time Secrets is open on it: say so, or they wait and nobody knows why.

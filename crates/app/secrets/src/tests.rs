@@ -19,6 +19,7 @@ use subscriptions_trait::{Announced, Hears, Place};
 use crate::*;
 
 mod copies;
+mod guards;
 mod keys;
 mod moving;
 mod standing;

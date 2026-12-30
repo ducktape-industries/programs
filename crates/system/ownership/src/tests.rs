@@ -13,6 +13,7 @@ mod confirming;
 mod deeds;
 mod describes;
 mod groups;
+mod guards;
 mod handing;
 mod links;
 mod refusals;

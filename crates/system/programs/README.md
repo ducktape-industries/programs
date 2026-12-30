@@ -278,6 +278,155 @@ gone: stop there and add beside it instead. Then put it up as above, with `expec
   app with it, by the same vote, held by whoever holds this one and with empty params. Unsaid, the new version goes in alone there and what
   moved is gone. Leave the name in the versions after it: only one the version before did not name yet brings anything.
 
+### Have an act take the person's face
+
+A person can have their account sign what matters only once they were checked, by a face, a fingerprint, a passkey or words on
+paper: a key that signs so is a guard (identity's guide, `## Let nobody approve or vote without my face`). What your app lets them
+give away and never get back, money above all, belongs to that. Say which ops do, once, as `counts`, and hand it to both who go by
+it. Your program refuses such an op where an account that has a guard signed it with another key. The app reads the answer out of
+your code before it signs, says on a card of its own what is signed, and asks for the face. It takes both: without the refusal
+somebody with a copy of the everyday key sends the op past the app, and without the answer the app signs with that very key and
+the person's press is refused.
+
+Here an add of more than 100 takes it:
+
+```diff run
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [workspace]
+ resolver = "2"
+-members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally-view"]
++members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally/warning", "tally-view"]
+
+ [workspace.package]
+ edition = "2024"
+--- a/tally/Cargo.toml
++++ b/tally/Cargo.toml
+@@ -6,6 +6,7 @@
+ publish = false
+
+ [dependencies]
++identity-role = { workspace = true }
+ program = { workspace = true }
+ store = { workspace = true }
+ tally-contract = { workspace = true }
+--- a/tally/README.md
++++ b/tally/README.md
+@@ -4,7 +4,8 @@
+ its ops, two queries, two tables and the view that rides it (`tally-view`).
+
+ - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
+-  would overflow is refused `invalid_input` and changes nothing.
++  would overflow is refused `invalid_input` and changes nothing. More than 100 takes the person's
++  face, fingerprint or passkey, where their account asks for it.
+ - `Take { by }` takes back what the signing account added, and returns the new total. More than it
+   added is refused `invalid_input` and changes nothing.
+ - `Total` answers the count; `Added { account }` answers what one account has added.
+--- a/tally/contract/src/lib.rs
++++ b/tally/contract/src/lib.rs
+@@ -33,6 +33,14 @@
+     Take { by: u64 },
+ }
+
++/// Which ops an account that has a guard does only signed by it.
++pub fn counts(op: &Op) -> bool {
++    match op {
++        Op::Add { by } => *by > 100,
++        Op::Take { .. } => false,
++    }
++}
++
+ #[derive(
+     Clone,
+     Debug,
+--- a/tally/src/lib.rs
++++ b/tally/src/lib.rs
+@@ -28,6 +28,9 @@
+
+     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+         let account = ctx.sender_account()?;
++        if tally_contract::counts(&op) {
++            identity_role::by_guard(ctx)?;
++        }
+         match op {
+             Op::Add { by } => add(ctx, account, by),
+             Op::Take { by } => take(ctx, account, by),
+--- a/tally/src/tests.rs
++++ b/tally/src/tests.rs
+@@ -61,6 +61,22 @@
+ }
+
+ #[test]
++fn more_than_a_hundred_takes_the_guard_of_an_account_that_has_one() {
++    let chain = chain();
++    add(&chain, ADA, 101).unwrap();
++    let face = vec![70; 32];
++    chain.hold(face.clone(), ADA);
++    identity_role::mock::answer_identity(&chain);
++    identity_role::mock::guard(chain.identity_answers().unwrap(), ADA, &face);
++    assert_eq!(add(&chain, ADA, 101).unwrap_err().code, code::UNAUTHORIZED);
++    add(&chain, ADA, 100).unwrap();
++    let by_her_face = Origin::Signed(face);
++    chain
++        .submit(by_her_face, PROGRAM, &Op::Add { by: 101 })
++        .unwrap();
++}
++
++#[test]
+ fn a_key_that_holds_no_account_adds_nothing() {
+     let chain = chain();
+     let refused = chain
+--- /dev/null
++++ b/tally/warning/Cargo.toml
+@@ -0,0 +1,14 @@
++[package]
++name = "tally-warning"
++edition.workspace = true
++version.workspace = true
++license.workspace = true
++publish = false
++
++[lib]
++crate-type = ["cdylib"]
++test = false
++
++[dependencies]
++describe = { workspace = true }
++tally-contract = { workspace = true }
+--- /dev/null
++++ b/tally/warning/src/lib.rs
+@@ -0,0 +1,10 @@
++//! What the app reads out of tally's code before it signs an op: whether the op counts, and what it
++//! takes away for good, which none does.
++use describe::Description;
++use tally_contract::Op;
++
++describe::export!(Op, warning, counts = tally_contract::counts);
++
++pub fn warning(_: &Op) -> Description {
++    Description::default()
++}
+```
+
+```sh run
+cargo test --workspace
+git add --all
+git commit --quiet --message "tally: more than 100 takes the person's face"
+REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-3.wasm
+```
+
+The first command writes the new crate into `Cargo.lock`, and packing finds `tally/warning` by itself. Put this up as the version
+before.
+
+- **It holds for whoever turned it on,** which each person does for themselves at `duck://example-0a1b2c3d/identity/approvals`.
+  Everybody else adds as before, and no app can ask it of them.
+- **An op takes it or doesn't.** There is one step, and `counts` sees the op alone, since the app asks it before anything is sent. A
+  limit over what stands in your rows, such as so much a day, is a rule of your program beside it.
+- **What takes something back never counts,** so that a person can stop a thing from whatever device is at hand.
+- **What nobody signs at that moment passes:** what an agent does as itself, what somebody agreed to ahead, what your own program
+  sends.
+
 ## Change an app that runs here
 
 An app the network came with can be changed too, by the same steps, and then this network looks after it: the next version from
@@ -351,7 +500,8 @@ them. `own_namespace` does it for all names still to come under one `owner/`, an
 go under, as `yourteam`: while nobody holds that, anybody may put an app up as `yourteam/…`, and its first holder is the validators' vote's
 to name. `ducktape-industries` is not yours but the name of whoever makes Ducktape and the apps that came with the network.
 
-What a program may send and who may use it is not changed by that; it is only about who changes the code.
+What a program may send and who may use it is not changed by that; it is only about who changes the code. Whoever has a guard
+(identity's `AddGuard`) changes code, hands a name on and shares it by that guard alone, and takes a change back by any key.
 
 ## Links
 
@@ -802,9 +952,9 @@ Each wasm the program ships is a crate of its own beside the `poll` crate:
 - `describe/` (`poll-describe`) is the `ducktape.describe` module: the
   `describe` export alone, no program, no imports (section 7).
 - `warning/` (`poll-warning`) is the `ducktape.warning` module and what it says, for
-  a program whose ops can take something away, or let a program or an agent do something on a
-  person's computer; a program without one leaves it out
-  (section 7).
+  a program whose ops can take something away, let a program or an agent do something on a
+  person's computer, or take the person's face ("Have an act take the person's face"); a program
+  without one leaves it out (section 7).
 
 The exports are global symbols and a wasm crate has one `export!`, so they sit
 in a crate no other crate links. `make wasm-programs` builds every program's two wasm

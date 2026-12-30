@@ -11,6 +11,8 @@ license = "Apache-2.0"
 program = { path = "../crates/sdk/program" }
 store = { path = "../crates/sdk/store" }
 describe = { path = "../crates/sdk/describe" }
+# whose account it is, and whether its person was checked: a program that asks it takes it from here
+identity-role = { path = "../crates/roles/identity" }
 view = { path = "../crates/sdk/view" }
 parts = { path = "../crates/sdk/parts" }
 tally = { path = "tally" }

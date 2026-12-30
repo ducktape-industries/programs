@@ -1,10 +1,12 @@
 //! The ownership program's interface: what the ownership role is asked (`ownership_role`), at the role's
 //! tags, and beside it what its own screen and programs built before the role send and read.
 pub mod examples;
+mod guards;
 
 pub use abi::kernel::ownership::{Guard, Write, follows_key, record_key};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use guards::counts;
 #[cfg(not(target_arch = "wasm32"))]
 pub use ownership_role::mock;
 pub use ownership_role::{

@@ -262,9 +262,17 @@ sent it:
 | who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
 | a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Propose` |
+| what runs on a computer of theirs and who may use it there | halo's `Place`, `ApproveCommand`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
+| handing over what is theirs, and who is in a team or manages it | ownership's `Transfer`, `SetMembers`, `EditGroup`, `AmendGroup` that names a manager |
+| letting somebody read a secret | secrets' `Offer` |
+| the code of an app, and who changes it | programs' `Schedule`, `ScheduleOver`, `ScheduleOverIn`, `ScheduleAfter`, `ScheduleTogether`, `Own`, `OwnNamespace`, `LetUpdate` that lets; release's `Go` and `GoLatest` |
+
+Another app may ask for the person too: its own guide says of what. The app they sign in reads each program's answer
+before it signs, so nobody has to know this table.
 
 Messages and other work go on with any key, and so does what only gives something up: a no, a vote or a right taken back,
-an agent paused or ended. What an agent does as itself changes in nothing.
+an agent paused or ended, a program taken off a computer, a folder closed, a secret no longer shared, a change of an app
+taken back. What an agent does as itself changes in nothing.
 
 - `{"guards": {"account": 7, "page": {"after": null, "limit": 20}}}` lists the guards of account 7, with the name each was
   added under. An account with none is as accounts always were.

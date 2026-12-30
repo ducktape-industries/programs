@@ -11,9 +11,11 @@ pub use halo_queue::{Answer, Delivery, End, Event, Row, stream};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
+mod guards;
 mod told;
 mod tool;
 
+pub use guards::counts;
 pub use told::{Begun, Edited, Fault, Long, Note, Ran, Refused, Stopped, Told, Written};
 pub use tool::{Button, NO_SCREEN, Tool};
 pub use workspace_trait::{

@@ -1,6 +1,7 @@
 //! The `release` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 pub mod examples;
+mod guards;
 
 use std::collections::BTreeSet;
 
@@ -8,6 +9,7 @@ pub use ::program::{AccountNumber, ProgramId};
 pub use abi::{BlobId, NetworkId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_trait::{Carried, Delivery, LinkId, Request};
+pub use guards::counts;
 pub use release_protocol::{Checksum, Code, Issued, Params, Platform, Released, What};
 pub use store::{PageRequest, PageResponse};
 

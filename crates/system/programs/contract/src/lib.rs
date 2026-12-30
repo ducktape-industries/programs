@@ -1,10 +1,12 @@
 //! The programs program's interface: what the programs role is asked (`programs_role`), at the role's
 //! tags, and beside it what its own screen, founding and older callers send and read.
 pub mod examples;
+mod guards;
 
 use abi::ProgramId;
 pub use abi::kernel::programs::{Genesis, Stored};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use guards::counts;
 use program::{AccountNumber, Error, QueryCtx, unexpected_reply};
 #[cfg(not(target_arch = "wasm32"))]
 pub use programs_role::mock;

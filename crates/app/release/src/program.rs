@@ -170,6 +170,9 @@ impl Program for Release {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
+        if release_contract::counts(&op) {
+            identity_role::by_guard(ctx)?;
+        }
         let begins_to_hear = matches!(op, Op::Hear { .. });
         if !begins_to_hear {
             rules::hear(ctx)?;

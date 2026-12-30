@@ -55,6 +55,9 @@ impl Program for Programs {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
+        if programs_contract::counts(&op) {
+            identity_role::by_guard(ctx)?;
+        }
         settle(ctx)?;
         fold(ctx, ctx.env().height)?;
         match op {
