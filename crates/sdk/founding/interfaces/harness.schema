@@ -5804,16 +5804,6 @@
       }
     ],
     [
-      "Later<Option<Reads>>",
-      {
-        "tuple": {
-          "elements": [
-            "Option<Reads>"
-          ]
-        }
-      }
-    ],
-    [
       "Later<Option<String>>",
       {
         "tuple": {
@@ -9562,26 +9552,6 @@
       }
     ],
     [
-      "Option<Reads>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Reads"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Resource>",
       {
         "enum": {
@@ -12882,10 +12852,6 @@
               [
                 "parts",
                 "Vec<BlobId>"
-              ],
-              [
-                "reads",
-                "Later<Option<Reads>>"
               ]
             ]
           }
@@ -20648,6 +20614,10 @@
               [
                 "prepared/",
                 "Prepared"
+              ],
+              [
+                "prepared-reads/",
+                "Reads"
               ],
               [
                 "asked-with/",

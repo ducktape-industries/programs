@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx};
-use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::Reads;
 use store::Map;
@@ -25,6 +24,9 @@ use crate::wire::{self, Header};
 use crate::{Frame, PART, Place, Thinking, ThreadRow, kept_system, kept_tools};
 
 pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared/");
+/// What the provider's models read beside images, which `image_view` was offered with in those parts; no row
+/// where it says nothing. It stands beside `Prepared` because a harness that is put back reads that row whole.
+pub(crate) const PREPARED_READS: Map<u64, Reads> = Map::new("prepared-reads/");
 
 /// The parts, and what they were made of; the row stands while the lines under `header` hold just these.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -32,8 +34,6 @@ pub(crate) struct Prepared {
     sources: Sources,
     asks: Asks,
     pub parts: Vec<BlobId>,
-    /// What the provider's models read beside images, which `image_view` is offered with.
-    reads: Later<Option<Reads>>,
 }
 
 /// Each thing the words are made of as it stands: a file or a folder by the id of what it holds, the
@@ -88,6 +88,7 @@ pub(crate) struct Opening {
 
 struct Made {
     row: Prepared,
+    reads: Option<Reads>,
     system: kept_system::Planned,
     tools: kept_tools::Planned,
     read_whole: bool,
@@ -153,13 +154,14 @@ pub(crate) fn opening(
     whole: Option<Known>,
     tried: &BTreeSet<Unread>,
 ) -> Result<Opens, Error> {
-    let reads = Later(crate::model_program::reads(ctx, provider));
+    let reads = crate::model_program::reads(ctx, provider);
     let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
     let asks = Asks::of(config);
     if let Some(tools_since) = kept_tools::since(ctx, thread)? {
         let kept = PREPARED.get(ctx, &thread.id)?;
+        let reads_the_same = PREPARED_READS.get(ctx, &thread.id)? == reads;
         let stands =
-            |kept: &Prepared| kept.sources == sources && kept.asks == asks && kept.reads == reads;
+            |kept: &Prepared| kept.sources == sources && kept.asks == asks && reads_the_same;
         if let Some(kept) = kept.filter(stands) {
             return Ok(Opens::With(Opening {
                 parts: kept.parts,
@@ -205,7 +207,7 @@ pub(crate) fn opening(
     if whole.is_some() {
         offers.iter_mut().for_each(within_a_whole_turn);
     }
-    if let Some(reads) = &reads.0 {
+    if let Some(reads) = &reads {
         let views = offers.iter_mut().filter(|offer| offer.name == View::NAME);
         views.for_each(|view| view.description.push_str(&shows_too(reads)));
     }
@@ -220,8 +222,8 @@ pub(crate) fn opening(
                 sources,
                 asks,
                 parts,
-                reads,
             },
+            reads,
             system,
             tools,
             read_whole,
@@ -297,11 +299,16 @@ pub(crate) fn delivered(
     let settled = told_the_tools && made.read_whole;
     if settled {
         PREPARED.put(ctx, &thread.id, &made.row);
+        match &made.reads {
+            Some(reads) => PREPARED_READS.put(ctx, &thread.id, reads),
+            None => PREPARED_READS.remove(ctx, &thread.id),
+        }
     }
     Ok(())
 }
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     PREPARED.remove(ctx, &thread);
+    PREPARED_READS.remove(ctx, &thread);
     ctx.blob_release_lines(held_on(thread, LINE));
 }

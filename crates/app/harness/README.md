@@ -755,7 +755,9 @@ their code, and by value the agent, the conversation's title and places, the net
 asked of the model. The same answers mean the same words, and one that differs has all of it made
 again there and then. Asking is what makes a stale prompt impossible: nothing here waits to be told of
 a change, so no notice can be missed. The making is handed those sources and nothing else, so what a
-later prompt is to say goes in `Sources` first. What was made while one of those files
+later prompt is to say goes in `Sources` first. What the provider's models read beside images, which
+`image_view` is offered with, is the one source with a row of its own (`prepared-reads/`): a field more in
+`prepared/` is a row that the harness before can't read, so it could not be put back. What was made while one of those files
 was not read as it now is, by a storage that did not answer or a copy of another version, is sent and
 not kept, and neither is what was made while a change of the tools still waits for an input to be told
 beside.

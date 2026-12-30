@@ -11,7 +11,7 @@ use super::forge_commit::tool_files;
 use super::listen::Heard;
 use super::*;
 use crate::config::ServerTool;
-use crate::prepared::{Opens, PREPARED, Prepared};
+use crate::prepared::{Opens, PREPARED, PREPARED_READS, Prepared};
 use crate::schema::tests::{listed, packed, tooled};
 use crate::state::FRAMES;
 use crate::tools::file::{BROUGHT, FOLDERS, SHARED};
@@ -298,6 +298,33 @@ fn a_call_opens_with_what_is_kept_until_something_it_is_made_of_moves() {
     commit(chain, ADA, CONFIG, &md(&edited));
     world.mention("m3", "once more");
     assert_eq!(opening(chain), first, "made anew of the words first sent");
+}
+
+#[test]
+fn a_call_opens_with_words_made_anew_once_its_provider_reads_other_files() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let first = opening(chain);
+    let mut row = kept(chain, thread).expect("what a call opened with is kept");
+    let marked = first.replacen("Keep notes in /shared.", "Kept as it was.", 1);
+    let part = chain.put_blob(PART, marked.into_bytes()).unwrap();
+    row.parts = vec![part];
+    let films = harness_provider_trait::Reads {
+        media: vec!["video/mp4".into()],
+        most: 4096,
+        how: None,
+    };
+    {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        PREPARED.put(&ctx, &thread, &row);
+        PREPARED_READS.put(&ctx, &thread, &films);
+    }
+    said_hi(chain, 3);
+    world.mention("m2", "again");
+    assert_eq!(opening(chain), first, "it reads no films any more");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert_eq!(PREPARED_READS.get(&ctx, &thread).unwrap(), None);
 }
 
 #[test]
