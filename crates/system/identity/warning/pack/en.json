@@ -4,6 +4,7 @@
     "a_key_of_who_stops_signing": "A key of {who} stops signing for it",
     "a_vote_reaches_everything": "A vote can change the code of any program here. Where yours alone is enough, this hands over control of the whole network.",
     "accounts_stop_for_good": "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
+    "any_other_agent_still_asks": "Nobody else is covered. Any other agent, theirs or yours, still asks you first.",
     "every_key_is_dropped": "Every key is dropped, and nothing brings it back.",
     "exact_names_of_programs": "Exact names: {programs}.",
     "it_decides_itself_what_it_does": "Nobody else manages that account. It decides itself what it does and whom it listens to.",
@@ -15,15 +16,14 @@
     "no_program_acts_for_it": "No program acts for it until it is given one again.",
     "op_in_program": "{op} in {program}",
     "owners_can_do_this_as_you": "From now on whoever owns this network can do this as you, without asking you each time",
-    "some_of_it_stays_done": "Some of it can't be undone. And whoever talks one of these agents into something gets it done as you.",
-    "the_same_for_who": "The same goes for {who}, and for every agent under them.",
+    "requests_from_who_need_no_yes": "With auto approvals on, every request from {who} is done as you, without asking you first",
+    "some_of_it_stays_done": "Some of it can't be undone. And whoever talks one of those named above into something gets it done as you.",
     "this_covers_ops_and_nothing_else": "This covers {ops}, and nothing else.",
     "who_can_do_this_as_you": "From now on {who} can do this as you, without asking you each time",
     "who_changes_the_owners_decides": "Whoever adds people to the network's owners decides who can.",
     "who_stops_for_good": "{who} stops for good",
     "who_stops_running": "{who} stops running",
     "who_stops_until_resumed": "{who} stops until it is resumed",
-    "your_agents_need_no_yes": "From now on whatever your agents ask of you is done as you, without asking you first",
     "your_keys_stay_yours": "Your keys, your recovery words and this switch stay yours. You can turn it off at any time, and it stops at once."
   }
 }

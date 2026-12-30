@@ -205,7 +205,11 @@ fn names_of(interface: &Interface) -> Vec<String> {
 }
 
 pub(crate) fn take_back(ctx: &ExecCtx, to: Holder, ops: Vec<NamedOp>) -> Result<(), Error> {
-    end(ctx, acting(ctx)?, to, ops)
+    let person = acting(ctx)?;
+    if let (Holder::Account(account), []) = (to, ops.as_slice()) {
+        crate::agreed::ask_again_about(ctx, person, account)?;
+    }
+    end(ctx, person, to, ops)
 }
 
 pub(crate) fn give_back(

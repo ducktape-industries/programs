@@ -1,13 +1,13 @@
 //! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
-//! (`trust`), who can act as it (`entrusted`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
+//! (`trust`), what is done as it without its yes (`approvals`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
 
 #[macro_use(say)]
 extern crate view as _;
 
 mod actions;
+mod approvals;
 mod avatar;
-mod entrusted;
 mod photo;
 mod policies;
 mod queries;
@@ -48,6 +48,8 @@ impl View for Settings {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        cx.observe_self(|view, _, cx| view.look_for_whom_to_add(cx))
+            .detach();
         cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.route_to(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),

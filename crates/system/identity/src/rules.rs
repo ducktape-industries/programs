@@ -185,24 +185,6 @@ pub(crate) fn acts_for(
     number: AccountNumber,
     any_of: &[AccountNumber],
 ) -> Result<bool, Error> {
-    is_under(ctx, number, any_of, |wanted| wanted != Some(false))
-}
-
-/// As `acts_for`, where each manager on the way is known to want the agent under them.
-pub(crate) fn surely_acts_for(
-    ctx: &QueryCtx,
-    number: AccountNumber,
-    any_of: &[AccountNumber],
-) -> Result<bool, Error> {
-    is_under(ctx, number, any_of, |wanted| wanted == Some(true))
-}
-
-fn is_under(
-    ctx: &QueryCtx,
-    number: AccountNumber,
-    any_of: &[AccountNumber],
-    counts: fn(Option<bool>) -> bool,
-) -> Result<bool, Error> {
     let Some(held) = kept(ctx, number)? else {
         return Ok(false);
     };
@@ -213,34 +195,30 @@ fn is_under(
         if any_of.contains(&at) {
             return Ok(true);
         }
-        if !counts(WANTED.get(ctx, &at)?) {
+        if WANTED.get(ctx, &at)? == Some(false) {
             return Ok(false);
         }
     }
     Ok(false)
 }
 
-/// The agents under `whose`, through however many managers, that act for them although nothing is known of
-/// whether each one's manager wants it: `surely_acts_for` says no of one until it is named itself.
-pub(crate) fn unsure_under(
+/// The agents under `whose`, through however many managers, that act for them (`acts_for`).
+pub(crate) fn agents_under(
     ctx: &QueryCtx,
     whose: &[AccountNumber],
 ) -> Result<BTreeSet<AccountNumber>, Error> {
     let mut met = BTreeSet::new();
-    let mut unsure = BTreeSet::new();
+    let mut agents = BTreeSet::new();
     let mut left = whose.to_vec();
     while let Some(at) = left.pop() {
         if !met.insert(at) || !may_act(ctx, at)? {
             continue;
         }
         if !whose.contains(&at) {
-            match WANTED.get(ctx, &at)? {
-                Some(true) => {}
-                Some(false) => continue,
-                None => {
-                    unsure.insert(at);
-                }
+            if WANTED.get(ctx, &at)? == Some(false) {
+                continue;
             }
+            agents.insert(at);
         }
         for (_, managed) in MANAGED.scan(ctx, MANAGED.prefix_of(&at))? {
             let is_an_agent = |held: Account| match held.control {
@@ -252,7 +230,7 @@ pub(crate) fn unsure_under(
             }
         }
     }
-    Ok(unsure)
+    Ok(agents)
 }
 
 /// The last one up from an account among `any_of`, itself aside, that it acts for (`acts_for`).

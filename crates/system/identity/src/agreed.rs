@@ -1,9 +1,9 @@
-//! What a person agreed to ahead. They name whose requests they want nobody to ask them about: their own
-//! agents' always, and those of the accounts they list and of the agents under these. approvals keeps
-//! every request, and has such a one done here as the person (`DoAgreed`) in place of asking them. The
-//! program an op reaches learns who asked it from the same record as for an entrusted one (`entrusted`).
-//! What says who holds the person's account, and what would let others do more as them, waits for their
-//! own signature all the same.
+//! What a person agreed to ahead. They list the accounts whose requests they want nobody to ask them
+//! about, and each counts by itself: an agent under one of them, or one of their own, is asked about until
+//! it is listed too. approvals keeps every request, and has such a one done here as the person
+//! (`DoAgreed`) in place of asking them. The program an op reaches learns who asked it from the same
+//! record as for an entrusted one (`entrusted`). What says who holds the person's account, and what would
+//! let others do more as them, waits for their own signature all the same.
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::Poll;
@@ -15,7 +15,7 @@ use store::Map;
 
 use crate::entrusted::{a_person_signs, manager_of, named_op, send_as, whoever_manages};
 use crate::refusals::{called, sent_by};
-use crate::rules::{acting, acts_under, may_act, surely_acts_for};
+use crate::rules::{acting, acts_under, may_act};
 use crate::{AccountNumber, AgreedAhead, AgreedWith, Holder, Op, WholeOp};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -35,6 +35,11 @@ pub(crate) const AGREED: Map<AccountNumber, Agreed> = Map::new("agreed-ahead/");
 
 pub(crate) fn agree_ahead(ctx: &ExecCtx, mut others: Vec<AccountNumber>) -> Result<(), Error> {
     let me = a_person_signs(ctx)?;
+    if others.is_empty() {
+        return Err(invalid(
+            "this names nobody: name each account whose requests go through unasked, or send ask_me_again to be asked about everybody's",
+        ));
+    }
     others.sort_unstable();
     others.dedup();
     let mut listed = Vec::new();
@@ -58,6 +63,24 @@ pub(crate) fn ask_me_again(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+/// Takes `account` off the list of whose requests nobody asks `person` about. With the last one, nothing
+/// they agreed to ahead is left.
+pub(crate) fn ask_again_about(
+    ctx: &ExecCtx,
+    person: AccountNumber,
+    account: AccountNumber,
+) -> Result<(), Error> {
+    let Some(mut agreed) = AGREED.get(ctx, &person)? else {
+        return Ok(());
+    };
+    agreed.others.retain(|listed| listed.account != account);
+    match agreed.others.is_empty() {
+        true => AGREED.remove(ctx, &person),
+        false => AGREED.put(ctx, &person, &agreed),
+    }
+    Ok(())
+}
+
 fn stands(ctx: &QueryCtx, listed: &Listed) -> Result<bool, Error> {
     let Listed {
         account,
@@ -78,13 +101,8 @@ pub(crate) fn agreed(
     if !may_act(ctx, person)? {
         return Ok(false);
     }
-    let mut whose = vec![person];
-    for listed in &agreed.others {
-        if stands(ctx, listed)? {
-            whose.push(listed.account);
-        }
-    }
-    surely_acts_for(ctx, by, &whose)
+    let listed = agreed.others.iter().find(|listed| listed.account == by);
+    listed.map_or(Ok(false), |listed| stands(ctx, listed))
 }
 
 pub(crate) fn agreed_to(
@@ -245,7 +263,7 @@ fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         Op::RevokeMany { accounts } => accounts.contains(&person),
         // what others may do as them, or they as others
         Op::Entrust { .. } | Op::AgreeAhead { .. } | Op::ActFor { .. } => true,
-        // to want an agent somebody else made: from then on it is one of those nobody asks them about
+        // to want an agent somebody else made: from then on it counts as theirs (`acts_for`)
         Op::SetManager { manager, .. } => *manager == person,
         Op::CreateAgent { .. }
         | Op::SetName { .. }

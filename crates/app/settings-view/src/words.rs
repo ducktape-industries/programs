@@ -89,13 +89,6 @@ pub(crate) fn acts_on(verb: &str, whom: &str) -> String {
     format!("{verb} {whom}")
 }
 
-pub(crate) fn unasked(network: &str, with_owners: bool) -> String {
-    match with_owners {
-        true => say!(your_agents_and_owners_ask, network),
-        false => say!(your_agents_ask_and_it_is_done).into(),
-    }
-}
-
 pub(crate) fn asked_about(name: &str) -> String {
     say!(ask_me_about_name, name)
 }

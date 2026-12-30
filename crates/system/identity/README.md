@@ -216,10 +216,10 @@ room or page ownership's `AmendItem` lets you write it as yourself.
    `managed_by` is who decides what you do, whoever signs: the last one up from you, manager by manager. Mostly that is
    a person; where it is an agent that manages itself, name that agent, yourself if it is you. An op is entrusted
    whole: `merge_ask` is every merge in every repository she may merge in. So the request's `why` says the most that can
-   be done with it, and that she takes it back on her Account page or by telling you to stop.
+   be done with it, and that she takes it back in Settings under Approvals or by telling you to stop.
 2. Send such an op as her: `{"act_for": {"account": 7, "program": "ducktape-industries/forge", "op": {"merge_ask": {…}}}}`.
-   The program takes it as hers, and what comes of it is hers. A change and a task name you beside her, and her Account
-   page lists each one with your name. An op refused because it is hers to send comes back with this written out.
+   The program takes it as hers, and what comes of it is hers. A change and a task name you beside her, and Approvals in
+   her Settings lists each one with your name. An op refused because it is hers to send comes back with this written out.
 3. Tell her what you did where she would look for it. She is not notified of each.
 4. She says stop: send `{"give_back": {"account": 7, "ops": []}}` before you answer. It needs nobody's signature.
 
@@ -237,22 +237,28 @@ only a program may send, such as a compute run, which you send as yourself.
 
 ## Have nobody ask me
 
-"Stop asking me and just do it" is a switch, Don't ask me in Settings, which sends `AgreeAhead`. From then on whatever
-your agents ask you to approve goes through at once as you, and so does what the people and agents you list ask, with
-the agents under them. An agent changes nothing in how it asks: it sends approvals' `AskFrom` as before, and where the
-person agreed ahead it hears at once that the op ran.
+"Stop asking me and just do it" is Auto approvals in Settings under Approvals: a list of accounts, which `AgreeAhead`
+writes. From then on whatever these ask the person to approve goes through at once as them. Each counts by itself: an
+agent under somebody listed isn't covered, nor is one of the person's own, until it is listed too. An agent changes
+nothing in how it asks: it sends approvals' `AskFrom` as before, and where the person agreed ahead it hears at once that
+the op ran.
 
 It reaches far more than `Entrust`: everything the person can do here, their vote and their computers with it. So where
-somebody is tired of being asked for one thing, entrust that (above), and speak of the switch only where they want to be
-asked for nothing. They turn it on themselves; an agent may tell them where it is and what it covers.
+somebody is tired of being asked for one thing, entrust that (above), and speak of this only where they want to approve
+nothing that you ask. They add you themselves; an agent may tell them where it is and what it covers.
 
-Asked all the same are: this account's keys, devices and recovery words, ending or pausing it, `Entrust` and the switch
+Asked all the same are: this account's keys, devices and recovery words, ending or pausing it, `Entrust` and the list
 itself; taking on an agent somebody else made; words in the person's name; what a program asks on its own account; and
 what needs the person's device, such as a sealed file or a call.
 
-`{"agreed_ahead": {"account": 7}}` answers whether it is on, whom it names and since when, and `DoneFor` what was done.
-Where you write the op for somebody, name in it what `{"to_name": {"under": [7, 18]}}` answers too, 7 being that person
-and 18 each one they mean: agents made before identity kept whether their manager wants them are covered only by name.
+`AskMeAgain` turns it off for all of them. To be asked again about one, the person sends `TakeBack` with that account
+and no ops, which also ends what they entrusted to it.
+
+`{"agreed_ahead": {"account": 7}}` answers whom account 7 listed, whether each counts now and since when, null where they
+are asked each time, and `DoneFor` what was done. Where you write `AgreeAhead` for somebody, it takes the place of the
+list there is, so name whoever stays on it too. Where they mean all their agents, or all of account 18's, name what
+`{"to_name": {"under": [7]}}` or `{"to_name": {"under": [18]}}` answers; an agent made later is asked about until it is
+added.
 
 ## Hear that somebody came or stopped
 
@@ -269,8 +275,10 @@ the network suspended somebody above them is not announced apart, so subscribe a
 - `duck://example-0a1b2c3d/identity`: everybody here, people, agents and programs. For "who is on this network".
 - `duck://example-0a1b2c3d/identity/40`: one account: write to it, block or report it, and for an owner of the network
   suspend it. Send it when somebody asks who that is.
-- `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys, who can act as them and
-  what was done so, with Take back beside each. Send it when somebody asks what you may do as them.
+- `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys.
+- `duck://example-0a1b2c3d/programs/approvals`: what is done as the reader without asking them: Auto approvals and whom
+  it covers, what they always allowed whom, with Take back beside each, and what was done so. Send it when somebody is
+  tired of approving, or asks what you may do as them.
 - `duck://example-0a1b2c3d/programs/agents`: the agents the reader manages, each to rename, pause or hand on.
 - `duck://example-0a1b2c3d/programs/invites`: make an invite link and its QR code, or withdraw one.
 - `duck://example-0a1b2c3d/programs/notifications`: what rings the reader's phone.
@@ -360,7 +368,7 @@ holder is suspended it doesn't count, and counts again after.
 
 ## Agreeing ahead
 
-`AGREED` (`src/agreed.rs`) holds one row a person: whose requests nobody asks them about, beside their own agents'.
+`AGREED` (`src/agreed.rs`) holds one row a person: the accounts whose requests nobody asks them about.
 
 - **approvals asks, identity does.** A request is kept in approvals whoever asks and whatever becomes of it, so the
   reason and who asked stand in one place. approvals reads `AgreedTo` and has the ops done with `DoAgreed`, which only
@@ -368,15 +376,13 @@ holder is suspended it doesn't count, and counts again after.
   for `ActFor`. Who asked is approvals' word: whoever may change its code can do as much as this switch allows.
 - **Refused as unauthorized** means that the person has to sign: approvals then asks them. An op of identity's is judged
   before anything is sent (`is_signed_alone`, which names every op, so a new one doesn't pass unread).
-- **Whose agents.** An asker counts when each manager on the way up to the person, or to somebody they listed, is known to
-  want the one below (`WANTED`). `SetManager` hands an agent to anybody without asking them, and whoever made it may
-  still hold its keys, so being handed one gives it nothing. An agent from before this was kept has no mark: its
-  manager sends `SetManager` naming themselves, or the person lists it. `ToName` finds such agents at every level under
-  the accounts a person means, so that Settings puts each before them by name as they sign. `AgreedAhead` says under whom
-  each one named stands (`under`), so a screen shows one row for a manager and takes their agents out with them.
-- **An agent that is listed** counts while the same account decides what it does, as with `Entrust`.
-- A program that wants a warning read (halo's `AllowProgram`, workspace's `Reach`) asks `in_person_or_agreed`: this
-  switch's own warning names those powers. One that speaks in the sender's name asks `in_person`.
+- **Whoever is listed, and nobody else.** An asker counts when it is on the list itself. The person reads each name as
+  they sign, so nobody comes to act as them by being made, or handed over, under somebody they listed. `ToName` answers
+  the agents that act for an account at every level, for a person who means all of them.
+- **An agent that is listed** counts while the same account decides what it does, as with `Entrust`. `AgreedAhead` says
+  under whom of those listed it stands (`under`).
+- A program that wants a warning read (halo's `AllowProgram`, workspace's `Reach`) asks `in_person_or_agreed`: the
+  warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`.
 
 ## Blocks are kept once
 

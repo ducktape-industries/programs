@@ -11,6 +11,10 @@
     "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
     "계정 {count}개가 영구히 멈춥니다: {who}"
   ],
+  "any_other_agent_still_asks": [
+    "Nobody else is covered. Any other agent, theirs or yours, still asks you first.",
+    "다른 계정에는 해당하지 않습니다. 이들의 에이전트든 내 에이전트든, 여기 없는 에이전트는 지금처럼 나에게 먼저 묻습니다."
+  ],
   "every_key_is_dropped": [
     "Every key is dropped, and nothing brings it back.",
     "키가 모두 지워지고, 되돌릴 수 없습니다."
@@ -55,13 +59,13 @@
     "From now on whoever owns this network can do this as you, without asking you each time",
     "이제부터 이 네트워크의 소유자는 누구나 매번 묻지 않고 내 이름으로 이 일을 할 수 있습니다"
   ],
-  "some_of_it_stays_done": [
-    "Some of it can't be undone. And whoever talks one of these agents into something gets it done as you.",
-    "되돌릴 수 없는 일도 있습니다. 누군가 이 에이전트 가운데 하나를 설득하면, 그 일도 내 이름으로 이루어집니다."
+  "requests_from_who_need_no_yes": [
+    "With auto approvals on, every request from {who} is done as you, without asking you first",
+    "자동 승인을 켜면 {who} 계정이 부탁하는 일은 나에게 먼저 묻지 않고 내 이름으로 이루어집니다"
   ],
-  "the_same_for_who": [
-    "The same goes for {who}, and for every agent under them.",
-    "{who}, 그리고 그 아래 모든 에이전트가 부탁하는 일도 마찬가지입니다."
+  "some_of_it_stays_done": [
+    "Some of it can't be undone. And whoever talks one of those named above into something gets it done as you.",
+    "되돌릴 수 없는 일도 있습니다. 누군가 위에 적힌 계정 가운데 하나를 설득하면, 그 일도 내 이름으로 이루어집니다."
   ],
   "this_covers_ops_and_nothing_else": [
     "This covers {ops}, and nothing else.",
@@ -86,10 +90,6 @@
   "who_stops_until_resumed": [
     "{who} stops until it is resumed",
     "{who} 계정이 다시 켤 때까지 멈춥니다"
-  ],
-  "your_agents_need_no_yes": [
-    "From now on whatever your agents ask of you is done as you, without asking you first",
-    "이제부터 내 에이전트가 부탁하는 일은 나에게 먼저 묻지 않고 내 이름으로 이루어집니다"
   ],
   "your_keys_stay_yours": [
     "Your keys, your recovery words and this switch stay yours. You can turn it off at any time, and it stops at once.",

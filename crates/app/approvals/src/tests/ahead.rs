@@ -1,5 +1,5 @@
-//! Requests to somebody who agreed ahead to whatever their agents ask, with identity itself seated: Ada
-//! manages Helper, who asks; Bob is a person beside her, asked each time.
+//! Requests to somebody who agreed ahead to whatever Helper asks, with identity itself seated: Ada
+//! manages it; Bob is a person beside her, asked each time.
 use ::program::{Blob, BlobId, Env, ExecCtx, Scheme, interface_code, invalid};
 use abi::kernel::identity::Ask::RegisterProgram;
 use attribution::Reason;
@@ -133,7 +133,8 @@ impl Town {
     }
 
     fn agrees(&self, by: u8) {
-        self.signs(by, &Identity::AgreeAhead { others: Vec::new() });
+        let others = vec![self.agent];
+        self.signs(by, &Identity::AgreeAhead { others });
     }
 
     fn agent_asks(&self, target: Target, signers: &[AccountNumber]) -> u64 {
@@ -244,12 +245,7 @@ fn several_ops_are_done_all_or_none() {
 #[test]
 fn it_is_done_once_as_the_signer_who_agreed_and_the_others_are_not_asked() {
     let town = town();
-    town.signs(
-        BOBS,
-        &Identity::AgreeAhead {
-            others: vec![town.agent],
-        },
-    );
+    town.agrees(BOBS);
     let n = town.agent_asks(of_shop(Sale::Sell), &[town.ada, town.bob]);
     assert_eq!(town.sold(), [(town.bob, Some(town.agent))]);
     assert!(town.waits(n).is_empty());

@@ -9,7 +9,7 @@ use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
 mod agents;
-mod entrusted;
+mod approvals;
 mod heard;
 mod invites;
 mod keys;
@@ -34,8 +34,8 @@ fn press(cx: &TestAppContext, key: &str) -> wire::Event {
     }
 }
 
-// What identity answers an account that blocks nobody, lets nobody act as it, is asked about whatever
-// its agents ask, and runs no network.
+// What identity answers an account that blocks nobody, lets nobody act as it, is asked about every
+// request, and runs no network.
 fn ungoverned(query: identity::Query) -> identity::Reply {
     match query {
         identity::Query::Blocked { .. } => identity::Reply::Blocked(identity::PageResponse {
@@ -59,7 +59,6 @@ fn ungoverned(query: identity::Query) -> identity::Reply {
             next: None,
         }),
         identity::Query::AgreedAhead { .. } => identity::Reply::AgreedAhead(None),
-        identity::Query::ToName { .. } => identity::Reply::MayActFor(Vec::new()),
         query => panic!("unexpected query: {query:?}"),
     }
 }
@@ -427,6 +426,9 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     );
     cx.simulate_focus("settings/nav");
     cx.simulate_key_down("settings/nav", "down");
+    cx.run_until_parked();
+    assert!(cx.find("settings/approvals/auto").is_some());
+    cx.simulate_key_down("settings/nav", "down");
     cx.simulate_key_down("settings/nav", "down");
     cx.run_until_parked();
     assert!(cx.find("settings/agents/12/suspend").is_some());
@@ -436,8 +438,9 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     cx.simulate_key_down("settings/nav", "up");
     cx.run_until_parked();
     assert!(cx.find("settings/notifications/answers").is_some());
-    cx.simulate_key_down("settings/nav", "up");
-    cx.simulate_key_down("settings/nav", "up");
+    for _ in 0..3 {
+        cx.simulate_key_down("settings/nav", "up");
+    }
     cx.run_until_parked();
     assert!(cx.find("settings/computer/add").is_some());
     let make = cx.interactivity("settings/device-invite/button");
@@ -471,7 +474,7 @@ fn larger_letters_stand_the_menu_over_its_pane_and_the_arrows_across_walk_it() {
     cx.simulate_focus("settings/nav");
     cx.simulate_key_down("settings/nav", "right");
     cx.run_until_parked();
-    assert!(cx.find("settings/notifications/answers").is_some());
+    assert!(cx.find("settings/approvals/auto").is_some());
 }
 
 #[test]

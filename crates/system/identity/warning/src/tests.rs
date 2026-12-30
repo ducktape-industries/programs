@@ -188,7 +188,7 @@ fn every_op_somebody_entrusts_stays_on_the_card_however_many_there_are() {
 }
 
 #[test]
-fn who_wants_nobody_to_ask_them_reads_whose_requests_and_how_far_it_goes() {
+fn who_turns_on_auto_approvals_reads_whose_requests_and_how_far_it_goes() {
     let agree = |others: &[AccountNumber]| {
         let told = warning(&Op::AgreeAhead {
             others: others.to_vec(),
@@ -196,16 +196,16 @@ fn who_wants_nobody_to_ask_them_reads_whose_requests_and_how_far_it_goes() {
         let english = told.fields.iter().find(|field| field.label == "en");
         lines_of(english.expect("English is one of the languages"))
     };
-    let alone = agree(&[]);
-    let [whose, reach, risk, ends] = alone.as_slice() else {
-        panic!("whose requests, how far, the risk, how it ends: {alone:?}");
+    let lines = agree(&[17, 18]);
+    let [whose, others, reach, risk, ends] = lines.as_slice() else {
+        panic!("whose requests, whose not, how far, the risk, how it ends: {lines:?}");
     };
-    assert!(whose.contains("whatever your agents ask"), "{whose}");
+    assert!(whose.contains("every request from #17, #18 is"), "{whose}");
+    assert!(
+        others.contains("Any other agent, theirs or yours"),
+        "{others}"
+    );
     assert!(reach.contains("run commands on your computers"), "{reach}");
     assert!(risk.contains("can't be undone"), "{risk}");
     assert!(ends.contains("Your keys"), "{ends}");
-    assert_eq!(
-        agree(&[17, 18])[1],
-        "The same goes for #17, #18, and for every agent under them."
-    );
 }

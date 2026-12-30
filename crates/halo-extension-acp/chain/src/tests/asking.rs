@@ -77,7 +77,8 @@ fn a_step_is_allowed_in_person_and_refused_by_whoever_was_entrusted_too() {
 fn a_step_is_allowed_at_once_while_its_person_wants_nobody_to_ask_them() {
     let world = world();
     let id = world.begun();
-    let agree = identity::Op::AgreeAhead { others: Vec::new() };
+    let others = vec![world.agent];
+    let agree = identity::Op::AgreeAhead { others };
     identity_op(&world.chain, OWNER_KEY, &agree);
     asks(&world, id).unwrap();
     assert_eq!(world.waiting_for_ada(), []);

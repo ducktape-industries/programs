@@ -60,7 +60,7 @@ pub fn warning(op: &Op) -> Description {
             managed_by,
             ops,
         } => entrusted(*to, *managed_by, ops),
-        Op::AgreeAhead { others } => agreed_ahead(others),
+        Op::AgreeAhead { others } if !others.is_empty() => agreed_ahead(others),
         Op::SetScript {
             script: Some(_), ..
         }
@@ -109,6 +109,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::GiveBack { .. }
         | Op::ActFor { .. }
         | Op::UseEntrusted { .. }
+        | Op::AgreeAhead { .. }
         | Op::AskMeAgain
         | Op::DoAgreed { .. }
         | Op::Block { .. } => Description::default(),
@@ -143,15 +144,13 @@ fn one_by_one(named: impl Iterator<Item = Value>) -> Vec<Value> {
 fn agreed_ahead(others: &[AccountNumber]) -> Description {
     let who = by_name(others);
     said(|| {
-        let more = around(say!(the_same_for_who, who = DRAWN), &who);
-        let lines = [
-            Some(vec![Value::text(say!(your_agents_need_no_yes))]),
-            (!who.is_empty()).then_some(more),
-            Some(vec![Value::text(say!(it_is_whatever_you_can_do))]),
-            Some(vec![Value::text(say!(some_of_it_stays_done))]),
-            Some(vec![Value::text(say!(your_keys_stay_yours))]),
-        ];
-        lines.into_iter().flatten().collect::<Vec<_>>()
+        [
+            around(say!(requests_from_who_need_no_yes, who = DRAWN), &who),
+            vec![Value::text(say!(any_other_agent_still_asks))],
+            vec![Value::text(say!(it_is_whatever_you_can_do))],
+            vec![Value::text(say!(some_of_it_stays_done))],
+            vec![Value::text(say!(your_keys_stay_yours))],
+        ]
     })
 }
 

@@ -78,7 +78,8 @@ fn an_agent_has_a_command_approved_and_itself_tied_while_its_person_wants_nobody
         command: "fern".into(),
         questions_allowed: false,
     };
-    let agree = identity::Op::AgreeAhead { others: Vec::new() };
+    let others = vec![world.agent];
+    let agree = identity::Op::AgreeAhead { others };
     identity_op(&world.chain, OWNER_KEY, &agree);
     reads_ops_of::<halo::Halo>(&world.chain);
     world

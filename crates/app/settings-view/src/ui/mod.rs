@@ -1,4 +1,4 @@
-//! The Account screen: a menu (Account, Notifications, My agents, Policies, Invites) at the left, or on
+//! The Account screen: a menu (Account, Approvals, Notifications, My agents, Policies, Invites) at the left, or on
 //! top where the body is narrow, and the one pane it has open. `render` reads the state and changes
 //! nothing; presses land in `actions.rs`.
 use view::prelude::*;
@@ -11,7 +11,7 @@ use crate::words;
 use view::design::{Ladder, Orientation};
 
 mod account;
-mod entrusted;
+mod approvals;
 pub(crate) mod keys;
 pub(crate) mod name;
 pub(crate) mod phone;
@@ -26,6 +26,7 @@ pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings
     let section = view.shown();
     let body = match section {
         Section::Account => account::account(view, cx, &theme, ladder),
+        Section::Approvals => approvals::pane(view, cx, ladder, &theme),
         Section::Notifications => div()
             .mx(-design::space::BLOCK)
             .child(rings::pane(view, cx, ladder, &theme))

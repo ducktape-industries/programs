@@ -1059,7 +1059,7 @@ pub enum Op {
         managed_by: Option<AccountNumber>,
         ops: Vec<NamedOp>,
     },
-    #[tool_op(ends = at_once, description = "Take back ops you entrusted (Entrust) to an account or to owners; with no ops, all you entrusted to it. It counts from this op on, and what was done as you before stays done. Entrusted by you answers what there is. The person who entrusted them.", example = examples::take_back)]
+    #[tool_op(ends = at_once, description = "Take back ops you entrusted (Entrust) to an account or to owners; with no ops, all you entrusted to it, and what AgreeAhead lets through because you listed it there waits for your yes again. It counts from this op on, and what was done as you before stays done. Entrusted by you answers what there is. The person who entrusted them.", example = examples::take_back)]
     TakeBack { to: Holder, ops: Vec<NamedOp> },
     #[tool_op(ends = at_once, description = "Give back ops account entrusted you with (Entrust), at once and with nobody asked; with no ops, all of them. Send it when that person tells you to stop doing something as them. What everyone who owns the network may do as them is not yours to give back. The one entrusted.", example = examples::give_back)]
     GiveBack {
@@ -1079,7 +1079,7 @@ pub enum Op {
         op: String,
     },
     // 56 and 57 opened and closed links on duckpond for a day (task 2604).
-    #[tool_op(ends = at_once, description = "Stop being asked: from now on whatever your own agents ask you to approve goes through at once as you, and so does what the accounts in others ask, and the agents under those. approvals has each done (DoAgreed) and keeps it with its reason, so History there says afterwards what went through and who asked it. A person signs it for themselves with their own key; the switch Don't ask me in Settings sends it. It covers whatever they can do here, their vote and their computers with it, so it hands over far more than Entrust does: never ask for it to get one thing done. What still waits for the person: their keys, devices and recovery words, ending or pausing their own account, Entrust and this op, words in their name, and whatever needs their device. What a program asks on its own account waits too. others names people and agents of this network, never the sender, and takes the place of the list before; an agent made before identity kept whether its manager wants it is covered only where it is named itself, and ToName lists those. An agent named counts while whoever decides what it does is the same as now. AskMeAgain ends it.", example = examples::agree_ahead)]
+    #[tool_op(ends = at_once, description = "Stop being asked: from now on whatever the accounts in others ask you to approve goes through at once as you. Each counts by itself: what an agent under one of them asks waits for your yes as ever, and so does what your own agents ask, until you list them too. approvals has each done (DoAgreed) and keeps it with its reason, so History there says afterwards what went through and who asked it. A person signs it for themselves with their own key; the switch Auto approvals in Settings, under Approvals, sends it. It covers whatever they can do here, their vote and their computers with it, so it hands over far more than Entrust does: never ask for it to get one thing done. What still waits for the person: their keys, devices and recovery words, ending or pausing their own account, Entrust and this op, words in their name, and whatever needs their device. What a program asks on its own account waits too. others names people and agents of this network, at least one and never the sender, and takes the place of the list before, so whoever stays on it is named again (AgreedAhead answers it); where somebody means all agents of theirs, ToName lists them. An agent named counts while whoever decides what it does is the same as now. AskMeAgain ends it, and TakeBack with no ops takes one of others off.", example = examples::agree_ahead)]
     AgreeAhead { others: Vec<AccountNumber> } = 58,
     #[tool_op(ends = at_once, description = "Be asked again: what AgreeAhead let through waits for the sender's yes from this op on. What went through before stays done. Whoever sent AgreeAhead; where it isn't on, this changes nothing.", example = examples::ask_me_again)]
     AskMeAgain,
@@ -1435,16 +1435,16 @@ pub enum Query {
     HadSent { ops: Vec<SentAt> },
     // 72 and 73 answered those links.
     #[ask(Reply::AgreedAhead(Option<Open<AgreedAhead>>))]
-    #[tool_query(description = "Whose requests a person agreed to ahead (AgreeAhead), beside those of their own agents: the accounts they named, whether each counts now, which of those named it is an agent under, and since when. null where the person is asked each time.", example = examples::agreed_ahead)]
+    #[tool_query(description = "Whose requests a person agreed to ahead (AgreeAhead): the accounts they named, which alone are covered, whether each counts now, which of those named it is an agent under, and since when. null where the person is asked each time.", example = examples::agreed_ahead)]
     AgreedAhead { account: AccountNumber } = 74,
     #[ask(Reply::MayActFor(Vec<AccountNumber>))]
-    #[tool_query(description = "Those of accounts who agreed ahead to whatever by asks of them (AgreeAhead): by is an agent under them, or an account they named or an agent under one, and nobody between is stopped.", example = examples::agreed_to)]
+    #[tool_query(description = "Those of accounts who agreed ahead to whatever by asks of them (AgreeAhead): those who named by itself, where it is not stopped and the same account still decides what it does.", example = examples::agreed_to)]
     AgreedTo {
         by: AccountNumber,
         accounts: Vec<AccountNumber>,
     },
     #[ask(Reply::MayActFor(Vec<AccountNumber>))]
-    #[tool_query(description = "Which agents a person names in AgreeAhead for it to reach every agent under those accounts, their own among them: those that act for them, through however many managers, though they were made before identity kept whether a manager wants an agent. One handed over unasked is not among them, and whoever is named there is covered with those under them that are known to be wanted. Ask it with the person and everyone they mean to name.", example = examples::to_name)]
+    #[tool_query(description = "The agents under those accounts that act for them now, through however many managers; one that was handed over unasked is not among them. AgreeAhead covers only whom it names, so ask this where a person means all their agents, or all of somebody else's, and name what it answers.", example = examples::to_name)]
     ToName { under: Vec<AccountNumber> },
 }
 

@@ -80,14 +80,14 @@ pub struct WholeOp {
     pub op: Vec<u8>,
 }
 
-/// Whose requests a person agreed to ahead, beside those of their own agents.
+/// Whose requests a person agreed to ahead: those they named, and nobody else's.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AgreedAhead {
     pub others: Vec<AgreedWith>,
     pub since: u64,
 }
 
-/// An account whose requests, and those of the agents under it, a person agreed to ahead.
+/// An account whose requests a person agreed to ahead.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AgreedWith {
     pub account: AccountNumber,

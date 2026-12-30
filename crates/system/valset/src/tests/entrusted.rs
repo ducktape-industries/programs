@@ -141,7 +141,7 @@ impl Town {
     }
 
     fn agrees(&self, signer: u8) {
-        let others = Vec::new();
+        let others = vec![self.agent];
         tells(&self.chain, signer, &Identity::AgreeAhead { others });
     }
 

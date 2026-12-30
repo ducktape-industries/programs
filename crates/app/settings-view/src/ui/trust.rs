@@ -1,5 +1,4 @@
-//! The Account pane's sections under the keys, as both designs draw them: who can act as the reader
-//! (`entrusted.rs`), running the network, whom the reader blocks, and deleting the account, with the dialog that asks for its name.
+//! The Account pane's sections under the keys, as both designs draw them: running the network, whom the reader blocks, and deleting the account, with the dialog that asks for its name.
 use trust_view::Dialog;
 use view::accounts::Principal;
 use view::design::{Kind, Ladder, space};
@@ -21,11 +20,7 @@ pub(crate) fn sections(
     let a_person = view
         .person()
         .is_some_and(|person| person.number == account.number);
-    let mut sections = match a_person {
-        true => super::entrusted::sections(view, network, cx, ladder, theme),
-        false => Vec::new(),
-    };
-    sections.extend(running(view, network, cx, ladder, theme));
+    let mut sections = running(view, network, cx, ladder, theme);
     sections.extend(blocked(view, cx, ladder, theme));
     if a_person {
         sections.extend(deleting(network, cx, ladder, theme));
@@ -74,6 +69,7 @@ pub(super) fn row(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 
 pub(super) fn said(line: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
+        .min_w_0()
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(line)
@@ -205,7 +201,7 @@ fn deleting(
             theme,
         ),
         row("settings/delete/row".into(), ladder, theme)
-            .child(ends.flex_1().min_w_0())
+            .child(ends.flex_1())
             .child(
                 design::button(
                     "settings/delete/begin",

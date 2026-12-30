@@ -131,9 +131,9 @@
     "Also every message in the rooms I set to All, and every @here",
     "‘모두’로 해 둔 방의 모든 메시지와 모든 @here도"
   ],
-  "and_what_their_agents_ask": [
-    "What they ask is done unasked, and what their agents ask",
-    "이 계정과 그 에이전트가 부탁하는 일도 묻지 않고 합니다"
+  "always_allowed": [
+    "Always allowed",
+    "늘 허락한 일"
   ],
   "answers_too": [
     "Answers too",
@@ -151,6 +151,10 @@
     "Anyone on the network can tell this agent what to do.",
     "네트워크의 누구나 이 에이전트에게 일을 시킬 수 있습니다."
   ],
+  "approvals": [
+    "Approvals",
+    "승인"
+  ],
   "arrow_keys_move_picture": [
     "The arrow keys move the picture.",
     "화살표 키로 사진을 움직입니다."
@@ -162,6 +166,10 @@
   "ask_me_again": [
     "Ask me again",
     "다시 묻기"
+  ],
+  "auto_approvals": [
+    "Auto approvals",
+    "자동 승인"
   ],
   "blocked_accounts": [
     "Blocked accounts",
@@ -283,13 +291,9 @@
     "Done",
     "완료"
   ],
-  "done_as_you": [
-    "Done as you",
-    "나를 대신해 한 일"
-  ],
-  "dont_ask_me": [
-    "Don't ask me",
-    "나에게 묻지 않기"
+  "done_without_asking_you": [
+    "Done without asking you",
+    "묻지 않고 한 일"
   ],
   "drag_picture_to_place_it": [
     "Drag the picture to place it in the circle.",
@@ -667,6 +671,10 @@
     "Reading your account",
     "계정 불러오는 중"
   ],
+  "reading_your_approvals": [
+    "Reading your approvals",
+    "승인 설정 불러오는 중"
+  ],
   "reading_your_policies": [
     "Reading your policies",
     "정책 불러오는 중"
@@ -786,6 +794,10 @@
   "scheme_key_letters": [
     "{scheme}, key {letters}",
     "{scheme}, 키 {letters}"
+  ],
+  "search_by_name": [
+    "Search by name",
+    "이름으로 찾기"
   ],
   "send_link_when_phone_is": [
     "Send the link when the phone is not beside you. A press on it opens Ducktape the same way. Where it can't be pressed, paste it into Ducktape.",
@@ -911,9 +923,13 @@
     "What each new item of yours links to. A row left on Inherit takes the wider one's.",
     "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
   ],
+  "what_is_done_without_asking": [
+    "What is done without asking you.",
+    "나에게 묻지 않고 할 일을 정합니다."
+  ],
   "what_it_is": [
-    "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites.",
-    "내 계정과 키, 차단한 계정, 소리로 받을 알림, 내가 관리하는 에이전트, 정책과 초대."
+    "Your account, its keys, whom it blocks, what is done without asking you, what rings you, the agents it manages, your policies, and invites.",
+    "내 계정과 키, 차단한 계정, 묻지 않고 할 일, 소리로 받을 알림, 내가 관리하는 에이전트, 정책과 초대."
   ],
   "what_rings_your_phone_and": [
     "What rings your phone and raises a banner on your computers. The rest waits for you in the app.",
@@ -923,17 +939,13 @@
     "What rings your phone and raises a banner.",
     "무엇이 휴대폰을 울리고 배너로 뜰지 정합니다."
   ],
-  "what_was_done_as_you": [
-    "things done as you",
-    "나를 대신해 한 일"
+  "what_was_done_without_asking": [
+    "things done without asking you",
+    "묻지 않고 한 일"
   ],
   "who_agent_answers": [
     "Who {agent} answers",
     "{agent, particle, 이/가} 답하는 상대"
-  ],
-  "who_can_act_as_you": [
-    "Who can act as you",
-    "나를 대신할 수 있는 계정"
   ],
   "who_it_answers": [
     "Who it answers",
@@ -954,6 +966,10 @@
   "who_removed_its_items_keep": [
     "{who} · removed, its items keep it",
     "{who} · 없앴지만 항목은 계속 따름"
+  ],
+  "whom_you_add_is_approved": [
+    "What the people and agents you add here ask you to approve is done at once, as you. Only those you add count, not the agents under them.",
+    "여기에 추가한 사람이나 에이전트가 승인을 부탁하면 묻지 않고 바로 내 이름으로 합니다. 추가한 계정만 해당하고, 그 아래 에이전트는 해당하지 않습니다."
   ],
   "with_one_line": [
     "With one line",
@@ -990,14 +1006,6 @@
   "your_agents": [
     "Your agents",
     "내 에이전트"
-  ],
-  "your_agents_and_owners_ask": [
-    "Whatever your agents ask you to approve is done at once, as you. So is what the other owners of {network} ask, and their agents.",
-    "내 에이전트가 승인을 부탁하는 일을 묻지 않고 바로 내 이름으로 합니다. {network}의 다른 소유자와 그 에이전트가 부탁하는 일도 마찬가지입니다."
-  ],
-  "your_agents_ask_and_it_is_done": [
-    "Whatever your agents ask you to approve is done at once, as you.",
-    "내 에이전트가 승인을 부탁하는 일을 묻지 않고 바로 내 이름으로 합니다."
   ],
   "your_key_isnt_linked_to": [
     "Your key isn't linked to an account yet. An account gives you a name others see.",

@@ -546,13 +546,12 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::AgreeAhead { others } => {
             let others = others.iter().copied().map(Value::Account);
-            let whose = std::iter::once(Value::text("your own agents")).chain(others);
             (
-                "Stop asking you to approve".into(),
-                vec![field("what comes from", Value::List(whose.collect()))],
+                "Turn on auto approvals".into(),
+                vec![field("what comes from", Value::List(others.collect()))],
             )
         }
-        Op::AskMeAgain => ("Ask you to approve again".into(), Vec::new()),
+        Op::AskMeAgain => ("Turn off auto approvals".into(), Vec::new()),
         Op::DoAgreed {
             account: person,
             by,

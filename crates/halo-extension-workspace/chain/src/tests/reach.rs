@@ -192,7 +192,8 @@ fn nobody_opens_more_as_the_owner_and_whoever_they_entrusted_closes() {
     as_the_owner(whole(None)).unwrap();
     assert_eq!(listed(chain), []);
 
-    let agrees = identity::Op::AgreeAhead { others: Vec::new() };
+    let others = vec![helper];
+    let agrees = identity::Op::AgreeAhead { others };
     let signed = Origin::Signed(OWNER_KEY.to_vec());
     chain.submit(signed, identity::PROGRAM, &agrees).unwrap();
     as_the_owner(change(&["/notes"], &[])).unwrap();

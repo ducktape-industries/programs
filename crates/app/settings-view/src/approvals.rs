@@ -1,15 +1,18 @@
-//! Who can act as the person here: whose requests nobody asks them about and the switch for that, what
-//! they entrusted and to whom, the press that takes it back, and what was done as them.
+//! What is done as the person here without their yes: whose requests nobody asks them about, with the
+//! list that finds one more by name, what they entrusted and to whom, and what was done.
 use identity_contract::{
-    AccountNumber, AgreedAhead, AgreedWith, DoneFor, Entrusted, Face, Holder, NamedOp, Op,
-    PageRequest, Sort, ask,
+    AccountNumber, AgreedAhead, AgreedWith, DoneFor, Entrusted, Holder, NamedOp, Op, PageRequest,
+    Sort, ask,
 };
 use std::collections::BTreeMap;
+use view::accounts::Found;
 use view::prelude::*;
-use view::{Paged, Task};
+use view::{Paged, Task, TextField};
 
 use crate::Settings;
 use crate::actions::ended;
+
+pub(crate) const ADD: &str = "settings/approvals/auto/add";
 
 const DONE: u64 = 10;
 
@@ -21,31 +24,30 @@ pub(crate) enum Press {
     TakesBack(Holder),
 }
 
+/// The list of whom the person may add, while it is open.
+#[derive(Default)]
+pub(crate) struct Picking {
+    pub(crate) over: Option<Bounds<Pixels>>,
+    pub(crate) active: usize,
+    pub(crate) search: TextField,
+    pub(crate) scroll: UniformListScrollHandle,
+}
+
+impl Picking {
+    pub(crate) fn typed(&self) -> String {
+        self.search.text().trim().to_owned()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Acting {
     agreed: Reread<Option<AgreedAhead>>,
-    near: Reread<Near>,
+    pub(crate) picking: Option<Picking>,
+    pub(crate) people: Found,
     entrusted: Reread<Vec<Entrusted>>,
     done: Option<Paged<DoneFor, Settings>>,
     out: BTreeMap<Press, Task<()>>,
     refused: BTreeMap<Press, String>,
-}
-
-/// Whom the switch names as it is turned on: beside an owner of the network the other owners, and the
-/// agents under them and under the person that count only by name (`ToName`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Near {
-    owners: Vec<AccountNumber>,
-    agents: Vec<AccountNumber>,
-}
-
-/// The switch as it stands, and whom it covers or would.
-pub(crate) struct Unasked {
-    pub(crate) on: bool,
-    /// Off: whether it would cover the network's other owners.
-    pub(crate) with_owners: bool,
-    /// On: whom the person named, save the agents under them or under somebody else named.
-    pub(crate) others: Vec<AgreedWith>,
 }
 
 /// Whom ops are entrusted to, which, and whether they may be used now.
@@ -57,6 +59,11 @@ pub(crate) struct Held {
 }
 
 impl Acting {
+    /// Why one of the reads the section shows was refused.
+    pub(crate) fn failed(&self) -> Option<&Error> {
+        self.agreed.failed().or_else(|| self.entrusted.failed())
+    }
+
     pub(crate) fn holders(&self) -> Option<Vec<Held>> {
         let mut holders = BTreeMap::<Holder, Held>::new();
         let entrusted = self.entrusted.ready()?.iter();
@@ -72,17 +79,11 @@ impl Acting {
         Some(holders.into_values().collect())
     }
 
-    pub(crate) fn unasked(&self) -> Option<Unasked> {
-        let near = self.near.ready()?;
+    /// Whose requests go through without the person's yes.
+    pub(crate) fn unasked(&self) -> Option<&[AgreedWith]> {
         let agreed = self.agreed.ready()?.as_ref();
-        let others = agreed.map(|agreed| agreed.others.clone());
-        let mut others = others.unwrap_or_default();
-        others.retain(|other| other.under.is_none());
-        Some(Unasked {
-            on: agreed.is_some(),
-            with_owners: !near.owners.is_empty(),
-            others,
-        })
+        let others = agreed.map(|agreed| agreed.others.as_slice());
+        Some(others.unwrap_or_default())
     }
 
     pub(crate) fn done(&self) -> Option<&Paged<DoneFor, Settings>> {
@@ -100,7 +101,10 @@ impl Acting {
 
 impl Settings {
     pub(crate) fn read_acting(&mut self, cx: &mut Context<Self>) {
-        self.acting = Acting::default();
+        self.acting = Acting {
+            people: Found::who_answer(),
+            ..Acting::default()
+        };
         let Some(account) = self.session.account else {
             return;
         };
@@ -123,7 +127,6 @@ impl Settings {
         ));
         self.read_entrusted(cx);
         self.read_agreed(cx);
-        self.read_near(cx);
     }
 
     fn read_entrusted(&mut self, cx: &mut Context<Self>) {
@@ -159,48 +162,115 @@ impl Settings {
         );
     }
 
-    fn read_near(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.session.account else {
-            return;
-        };
-        cx.reread(
-            self,
-            |view| &mut view.acting.near,
-            move |_, reading| {
-                let host = reading.host();
-                async move { near(host, account).await }
-            },
-            Self::read_near,
-        );
-    }
-
     pub(crate) fn take_back(&mut self, held: Held, cx: &mut Context<Self>) {
         let Held { to, ops, .. } = held;
         self.send_acting(Press::TakesBack(to), Op::TakeBack { to, ops }, cx);
     }
 
-    pub(crate) fn be_unasked(&mut self, on: bool, cx: &mut Context<Self>) {
-        let Some(near) = self.acting.near.ready() else {
-            return;
-        };
-        let op = match on {
-            true => Op::AgreeAhead {
-                others: [near.owners.as_slice(), &near.agents].concat(),
-            },
-            false => Op::AskMeAgain,
-        };
-        self.send_acting(Press::Unasked, op, cx);
+    pub(crate) fn ask_about_everyone(&mut self, cx: &mut Context<Self>) {
+        self.send_acting(Press::Unasked, Op::AskMeAgain, cx);
+    }
+
+    /// Adds `account` to those who count now. One that doesn't, since it stopped or somebody else decides
+    /// what it does, would count again if it were named once more.
+    pub(crate) fn add_unasked(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
+        self.acting.picking = None;
+        let listed = self.acting.unasked().unwrap_or_default().iter();
+        let stay = listed.filter(|other| other.stands);
+        let others = stay.map(|other| other.account).chain([account]).collect();
+        self.send_acting(Press::Unasked, Op::AgreeAhead { others }, cx);
     }
 
     pub(crate) fn ask_about(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
-        let Some(Some(agreed)) = self.acting.agreed.ready() else {
+        let all = Op::TakeBack {
+            to: Holder::Account(account),
+            ops: Vec::new(),
+        };
+        self.send_acting(Press::Unasked, all, cx);
+    }
+
+    /// Who may be added: a person or an agent of this network that isn't listed, by the name typed.
+    pub(crate) fn may_be_added(&self) -> Vec<AccountNumber> {
+        let listed = self.acting.unasked().unwrap_or_default();
+        let me = self.session.account;
+        let faces = self.acting.people.faces().iter();
+        let of_here =
+            faces.filter(|face| matches!(Sort::of(&face.kind), Sort::Person | Sort::Agent));
+        let numbers = of_here.map(|face| face.number);
+        let others = numbers.filter(|number| Some(*number) != me);
+        others
+            .filter(|number| listed.iter().all(|other| other.account != *number))
+            .collect()
+    }
+
+    pub(crate) fn toggle_adding(&mut self, cx: &mut Context<Self>) {
+        self.acting.picking = match self.acting.picking {
+            Some(_) => None,
+            None => Some(Picking::default()),
+        };
+        cx.notify();
+    }
+
+    pub(crate) fn place_adding(
+        &mut self,
+        over: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let unplaced = self.acting.picking.as_mut();
+        let Some(open) = unplaced.filter(|open| open.over.is_none()) else {
             return;
         };
-        let others = agreed.others.iter();
-        let others = others.filter(|other| other.under != Some(account));
-        let others = others.map(|other| other.account);
-        let others = others.filter(|other| *other != account).collect();
-        self.send_acting(Press::Unasked, Op::AgreeAhead { others }, cx);
+        open.over = Some(over);
+        window.focus(design::picker_search(ADD));
+        cx.notify();
+    }
+
+    pub(crate) fn move_in_adding(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.acting.picking {
+            open.active = index;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn enter_adding(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = &self.acting.picking else {
+            return;
+        };
+        let (on, typed) = (open.active, open.typed());
+        let is_told = !typed.is_empty() && self.acting.people.is_of(&typed);
+        let picks_somebody_unseen = on == 0 && !is_told;
+        if picks_somebody_unseen {
+            return;
+        }
+        if let Some(account) = self.may_be_added().get(on).copied() {
+            self.add_unasked(account, cx);
+        }
+    }
+
+    pub(crate) fn look_for_whom_to_add(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = &self.acting.picking else {
+            self.acting.people.close();
+            return;
+        };
+        let typed = open.typed();
+        Found::look(
+            self,
+            &typed,
+            cx,
+            |view| &mut view.acting.people,
+            |view| &mut view.accounts,
+        );
+    }
+
+    pub(crate) fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(design::picker_search(ADD));
+        Found::show_more(
+            self,
+            cx,
+            |view| &mut view.acting.people,
+            |view| &mut view.accounts,
+        );
     }
 
     fn send_acting(&mut self, press: Press, op: Op, cx: &mut Context<Self>) {
@@ -236,36 +306,4 @@ impl Settings {
             done.more(cx);
         }
     }
-}
-
-async fn near(host: Host, account: AccountNumber) -> Result<Near, Error> {
-    let mut owners = match host.query(ownership_contract::ask::Owners).await? {
-        Some(group) => {
-            host.query_all(move |page| ownership_contract::ask::Members { group, page })
-                .await?
-        }
-        None => Vec::new(),
-    };
-    if !owners.contains(&account) {
-        owners.clear();
-    }
-    let mut owners = who_ask(&host, owners).await?;
-    owners.retain(|owner| *owner != account);
-    let mut under = vec![account];
-    under.extend(&owners);
-    let agents = host.query(ask::ToName { under }).await?;
-    Ok(Near { owners, agents })
-}
-
-/// Which of these can ask a person for something: the people and the agents, not a computer's account
-/// or a program's own.
-async fn who_ask(host: &Host, accounts: Vec<AccountNumber>) -> Result<Vec<AccountNumber>, Error> {
-    if accounts.is_empty() {
-        return Ok(accounts);
-    }
-    let faces = host.query(ask::Faces { accounts }).await?;
-    let faces = faces.iter().flatten().filter_map(|face| face.read());
-    let asks =
-        |face: &Face| !face.revoked && matches!(Sort::of(&face.kind), Sort::Person | Sort::Agent);
-    Ok(faces.filter(asks).map(|face| face.number).collect())
 }

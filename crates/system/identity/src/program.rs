@@ -552,8 +552,8 @@ impl Program for Identity {
                 Reply::MayActFor(crate::agreed::agreed_to(ctx, by, accounts)?)
             }
             Query::ToName { under } => {
-                let unsure = crate::rules::unsure_under(ctx, &under)?;
-                Reply::MayActFor(unsure.into_iter().collect())
+                let agents = crate::rules::agents_under(ctx, &under)?;
+                Reply::MayActFor(agents.into_iter().collect())
             }
         })
     }

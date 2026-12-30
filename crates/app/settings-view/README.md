@@ -1,7 +1,7 @@
 # settings-view
 
 What every view shares is in [Writing a view](../../sdk/view/README.md). Its routes are `account`,
-`notifications`, `agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`);
+`approvals`, `notifications`, `agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`);
 any other leaves the open section as it is and is said over it.
 Each is a row the view puts in the app's account menu (`state::MENUS`), so a section added here gets its
 row here too.
@@ -26,20 +26,20 @@ with the way to them. A person deletes their own account there: one `RevokeMany`
 they manage that still stand, the computers' accounts they manage, whose votes they cast, then the
 person. The dialog says how many of each and takes it only once their name is typed.
 
-A person sees there who can act as them, and turns on that nobody asks them any more (identity's
-`AgreeAhead`): whatever their agents ask of them is then done at once, as them. The op names the agents
-that act for the person as it is sent (`Managed`, `ActsFor`), since one handed to them long ago may
-bear no mark that they want it, and the app says each by name before they sign; one handed to them
-unasked is left out. Beside a person who is one of the network's owners (ownership's `Owners`) it names
-the other owners too, and for nobody else, since the owners' agents could otherwise do as they like on
-that person's computers. While it is on, everybody it covers beside the person's own agents has a row
-to be asked about again. Turning it off is one press and asks nothing.
+Approvals is what is done as a person without their yes, so an agent's account has none. Auto approvals, its first
+part, is identity's `AgreeAhead`: whatever those on its list ask of the person is done at once, as them. The person
+adds people and agents one at a time, found by name, and each counts by itself, their own agents too: an agent under
+somebody listed is covered only once it is added. Adding one sends the list with that account on it, and the app says
+each by name before they sign; one that doesn't count now, since it stopped or somebody else decides what it does, is
+left out, so that no press for another brings it back. The switch says whether anybody is listed. Off, it opens the list
+to add from; on, it sends `AskMeAgain`. "Ask me again" beside one sends `TakeBack` with no ops: they are off the list,
+and what was entrusted to them ends too. Either is one press and asks nothing.
 
-Under it stands whom they entrusted single ops to (`Entrusted`): an account a row, with the ops it may
-send as them and one press that takes them all back, sent with no question asked, since taking back
-harms nothing. What was done as them comes last, newest first (`DoneFor`), entrusted or agreed ahead.
-Nobody is entrusted here: an agent asked to do something as its person from now on sends them a request
-for identity's `Entrust`, and the app says what it allows before they sign.
+Under "Always allowed" stands whom they entrusted single ops to (`Entrusted`): an account a row, with the ops it
+may send as them and one press that takes them all back, sent with no question asked, since taking back
+harms nothing. Nobody is entrusted here: an agent asked to do something as its person from now on sends them a
+request for identity's `Entrust`, and the app says what it allows before they sign. What was done without asking
+them comes last, newest first (`DoneFor`), entrusted or agreed ahead.
 
 Notifications is what rings the account beside what calls it, one of three steps: nothing more, the
 answers in threads it is in too, or every message of the rooms it listens to and every `@here` as

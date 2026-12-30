@@ -63,7 +63,7 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) governed: crate::trust::Governed,
     #[serde(skip)]
-    pub(crate) acting: crate::entrusted::Acting,
+    pub(crate) acting: crate::approvals::Acting,
     #[serde(skip)]
     pub(crate) rings: crate::rings::Rings,
     /// The route of a link that names no section, until the reader goes on.
@@ -176,10 +176,15 @@ impl Settings {
             Some(seat) => (matches!(seat, Some(Seat::Account(_))), seat.is_some()),
             None => (self.session.account.is_some(), true),
         };
+        let is_a_person = match self.account.ready() {
+            Some(_) => self.person().is_some(),
+            None => has_account,
+        };
         Section::ALL
             .into_iter()
             .filter(|section| match section {
                 Section::Account => true,
+                Section::Approvals => is_a_person,
                 Section::Invites => has_a_key,
                 Section::Notifications | Section::Agents | Section::Policies => has_account,
             })
@@ -366,9 +371,12 @@ pub(crate) enum Section {
     Agents,
     Policies,
     Invites,
+    // last: a view that is open through an update reads its section back by its place here
+    Approvals,
 }
 
 pub(crate) const PLACES: &[view::Place] = &[
+    Section::Approvals.place("icons/circle-check.svg"),
     Section::Notifications.place("icons/bell.svg"),
     Section::Agents.place("icons/bot.svg"),
     Section::Policies.place("icons/shield.svg"),
@@ -386,6 +394,11 @@ pub(crate) const MENUS: &[MenuRow] = &[
         "icons/key-round.svg",
         crate::sentences::profile_and_keys,
         crate::sentences::your_picture_name_and_keys,
+    ),
+    Section::Approvals.row(
+        "icons/circle-check.svg",
+        Section::Approvals.words(),
+        crate::sentences::what_is_done_without_asking,
     ),
     Section::Notifications.row(
         "icons/bell.svg",
@@ -405,8 +418,9 @@ pub(crate) const MENUS: &[MenuRow] = &[
 ];
 
 impl Section {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Account,
+        Self::Approvals,
         Self::Notifications,
         Self::Agents,
         Self::Policies,
@@ -432,6 +446,7 @@ impl Section {
     const fn words(self) -> Words {
         match self {
             Self::Account => crate::sentences::account,
+            Self::Approvals => crate::sentences::approvals,
             Self::Notifications => crate::sentences::notifications,
             Self::Agents => crate::sentences::my_agents,
             Self::Policies => crate::sentences::policies,
@@ -447,6 +462,7 @@ impl Section {
     pub(crate) const fn slug(self) -> &'static str {
         match self {
             Self::Account => "account",
+            Self::Approvals => "approvals",
             Self::Notifications => "notifications",
             Self::Agents => "agents",
             Self::Policies => "policies",

@@ -162,11 +162,11 @@ A person whose computer votes can stop being asked, by letting valset cast their
 | They want | What it takes |
 |---|---|
 | to vote yes on whatever you ask | they say so to you, and you ask them in approvals for `{"entrust": {"to": {"account": 40}, "managed_by": 7, "ops": [{"program": "valset", "op": "vote"}]}}` |
-| to be asked for nothing at all, votes among it | "Don't ask me" on their Account page, `duck://example-0a1b2c3d/programs/account`, which they turn on themselves (identity's guide, `## Have nobody ask me`) |
+| to approve nothing that you ask, votes among it | "Auto approvals" in their Settings under Approvals, `duck://example-0a1b2c3d/programs/approvals`, where they add you themselves (identity's guide, `## Have nobody ask me`) |
 
-The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back on their Account page or tell you to stop (`give_back`).
+The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back in Settings under Approvals or tell you to stop (`give_back`).
 
-From then on send `Ask` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. `act_for` a vote is refused: `Ask` is the way, sent as yourself, since an `Ask` sent as somebody else is refused too. Of somebody who wants to be asked for nothing, a vote asked in approvals is cast as well.
+From then on send `Ask` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. `act_for` a vote is refused: `Ask` is the way, sent as yourself, since an `Ask` sent as somebody else is refused too. Of somebody who added you to their auto approvals, a vote asked in approvals is cast as well.
 
 ## Change what the network runs on
 
