@@ -3,7 +3,8 @@
 //! of its own, or that a tool runs by name, is a `[[test]]` of the manifest. Cargo builds only what a
 //! manifest names there, so a file named nowhere, and a doc test of a crate that says it has none,
 //! would never run and nobody would hear. A library that says `test = false` over tests in its source has
-//! them built by another crate, whose `[[test]]` is that library's source.
+//! them built by another crate, whose `[[test]]` is that library's source. founding links every program,
+//! so no other crate's tests link it: they would be built again for a change to any of them.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -104,6 +105,14 @@ fn leaves_its_tests_out(folder: &Path) -> bool {
     test == Some(&Value::Boolean(false)) && sources_under(&folder.join("src")).iter().any(holds_one)
 }
 
+fn builds_its_tests_with_founding(folder: &Path) -> bool {
+    let manifest = manifest_of(folder);
+    let link = |section: &str| manifest.get(section)?.get("founding");
+    let is_optional = |link: &Value| link.get("optional") == Some(&Value::Boolean(true));
+    let links = ["dependencies", "dev-dependencies", "build-dependencies"].map(link);
+    links.into_iter().flatten().any(|link| !is_optional(link))
+}
+
 fn every_crate() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates");
     let crates = crates_under(&root);
@@ -142,5 +151,18 @@ fn a_library_that_leaves_its_tests_out_has_them_built_by_another_crate() {
     assert_eq!(
         unrun, none,
         "its `[lib]` says `test = false` and its source holds tests"
+    );
+}
+
+#[test]
+fn no_crates_tests_are_built_with_every_program() {
+    let crates = every_crate().into_iter();
+    let built_with_all: Vec<PathBuf> = crates
+        .filter(|it| builds_its_tests_with_founding(it))
+        .collect();
+    let none: Vec<PathBuf> = Vec::new();
+    assert_eq!(
+        built_with_all, none,
+        "it links founding: what an example needs of it is an optional dependency its feature `examples` takes"
     );
 }

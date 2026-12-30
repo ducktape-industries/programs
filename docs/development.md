@@ -204,7 +204,9 @@ merge that touches any of it. `crates/sdk/founding/tests/test_files.rs` names a 
 
 An example a person runs by hand, as a view's `<name>-live`, asks for its crate's feature `examples`
 (`required-features` in its `[[example]]`): otherwise every merge that touches the view builds it, and the
-view's library for it, though no test runs it. `lint` alone checks it.
+view's library for it, though no test runs it. `lint` alone checks it. What only the example links, and changes
+often, is an optional dependency that feature takes, as forge-view's `founding` is: founding links every
+program, so tests that link it are built again for a change to any.
 
 ## A view
 

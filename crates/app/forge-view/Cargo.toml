@@ -15,7 +15,7 @@ doctest = false
 
 [features]
 # Builds the examples, which a person runs by hand: a test run builds none of them.
-examples = []
+examples = ["dep:founding"]
 
 [[example]]
 name = "forge-live"
@@ -49,6 +49,9 @@ schema-view = { path = "../../sdk/schema-view" }
 symbols = { path = "../../sdk/symbols" }
 # an edit's blob, trees, commit and pack, built in the view and pushed
 gitcore = { workspace = true }
+# the bounds a founding gives forge, for `examples/forge-live.rs` alone: it links every program, so the
+# tests would be built again whichever changed
+founding = { path = "../../sdk/founding", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 
@@ -67,7 +70,6 @@ ownership = { path = "../../system/ownership" }
 access-contract = { path = "../../system/access/contract" }
 # `examples/forge-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
-founding = { path = "../../sdk/founding" }
 program = { path = "../../sdk/program" }
 # the roster's roles a test answers: whether access still gates
 programs = { path = "../../system/programs" }
