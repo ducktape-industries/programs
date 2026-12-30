@@ -697,6 +697,7 @@ mod replay;
 mod screens;
 mod seen;
 mod sensed;
+mod twice;
 mod wheel;
 pub(crate) use alike::assert_rows_alike;
 pub use answers::TestAnswers;
@@ -706,6 +707,7 @@ pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
 pub(crate) use seen::assert_words_seen;
 pub(crate) use sensed::assert_sensors_have_a_height;
+pub(crate) use twice::assert_one_more_in_a_title_row;
 pub(crate) use wheel::assert_boxes_leave_the_wheel;
 
 /// What a test host answers an `op.submit` it took: [`Submitted::Applied`]

@@ -380,9 +380,9 @@ impl crate::Render for Gallery {
         page("kit", "Kit", Nav::Child, l, t)
             .caption("Every component as design.rs draws it")
             .trailing(icon_button(
-                "kit-more",
-                icon("ellipsis", l.icon),
-                "More",
+                "kit-new",
+                icon("plus", l.icon),
+                "New",
                 l,
                 t,
                 none,

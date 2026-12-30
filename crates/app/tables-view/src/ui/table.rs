@@ -1,10 +1,12 @@
 //! The table that is open: its name and what is done with the whole of it, the saved views as tabs, what
 //! is asked of the rows, the rows themselves, and what stands beside them.
+use tables_contract::Drawn;
 use view::design::Orientation;
 use view::design::{self, space};
 use view::prelude::*;
 
-use super::{Look, bar, grid, page_alone, phone, side, side_pane};
+use super::{Look, bar, board, calendar, grid, page_alone, phone, side, side_pane};
+use crate::asks::Drawing;
 use crate::held::{Shows, Side};
 use crate::offers::Menu;
 use crate::{Route, Tables};
@@ -176,13 +178,19 @@ fn actions(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
 }
 
 fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
+    let body = match view.open.asks.now.drawn {
+        Drawing::Rows => grid::grid(view, look, cx),
+        Drawing::Board => board::board(view, look, cx),
+        Drawing::Calendar(by) => calendar::calendar(view, by, look, cx),
+    };
     div()
         .size_full()
         .flex()
         .flex_col()
         .child(tabs(view, look, cx))
         .child(bar::asked(view, look, cx))
-        .child(grid::grid(view, look, cx))
+        .child(body)
+        .children(grid::under_way(view, look, cx))
         .into_any_element()
 }
 
@@ -193,15 +201,21 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
         return div().into_any_element();
     };
     let open = view.open.asks.view;
-    let whole = (None, say!(all_rows).to_owned());
-    let views = table.views.iter();
-    let views = views.map(|saved| (Some(saved.view), saved.name.clone()));
-    let tabs: Vec<(Option<u64>, String)> = std::iter::once(whole).chain(views).collect();
-    let at = tabs.iter().position(|(view, _)| *view == open);
+    let whole = (None, say!(all_rows).to_owned(), "table");
+    let views = table.views.iter().map(|saved| {
+        let icon = match saved.drawn.read() {
+            Some(Drawn::Board) => "square-kanban",
+            Some(Drawn::Calendar { .. }) => "calendar",
+            Some(Drawn::Rows) | None => "table",
+        };
+        (Some(saved.view), saved.name.clone(), icon)
+    });
+    let tabs: Vec<(Option<u64>, String, &str)> = std::iter::once(whole).chain(views).collect();
+    let at = tabs.iter().position(|(view, ..)| *view == open);
     let at = at.unwrap_or_default();
     let number = table.table;
     let routes: Vec<Route> = (tabs.iter())
-        .map(|(view, _)| view.map_or(Route::Table(number), |view| Route::View(number, view)))
+        .map(|(view, ..)| view.map_or(Route::Table(number), |view| Route::View(number, view)))
         .collect();
     let pressed = routes.clone();
     let menu = view.menu_of_the_view();
@@ -225,33 +239,55 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
         }));
     let items = bar.items();
     let is_counted = view.open.is_whole();
-    let tabs = tabs.into_iter().enumerate().map(|(place, (saved, name))| {
-        let is_open = place == at;
-        let count = match (saved, is_open & is_counted) {
-            (None, _) => Some(table.rows),
-            (Some(_), true) => Some(view.open.arranged.found as u64),
-            (Some(_), false) => None,
-        };
-        let label = match count {
-            Some(count) => format!("{name}  {}", design::grouped(count)),
-            None => name,
-        };
-        let id = saved.map_or("table-view-all".to_owned(), |saved| {
-            format!("table-view-{saved}")
+    let tabs = tabs
+        .into_iter()
+        .enumerate()
+        .map(|(place, (saved, name, icon))| {
+            let is_open = place == at;
+            let count = match (saved, is_open & is_counted) {
+                (None, _) => Some(table.rows),
+                (Some(_), true) => Some(view.open.arranged.found as u64),
+                (Some(_), false) => None,
+            };
+            let label = match count {
+                Some(count) => format!("{name}  {}", design::grouped(count)),
+                None => name,
+            };
+            let id = saved.map_or("table-view-all".to_owned(), |saved| {
+                format!("table-view-{saved}")
+            });
+            let click = items.click(place);
+            let drops = menu.filter(|_| is_open).map(|menu| view.has_open(menu));
+            let mark = drops.map(|is_dropped| {
+                let mark = design::drop_mark(is_dropped, ladder.icon_row);
+                mark.text_color(theme.muted)
+            });
+            let icon = design::icon(icon, ladder.icon_row).text_color(theme.muted);
+            let words = div()
+                .flex()
+                .items_center()
+                .gap(space::XS)
+                .child(icon)
+                .child(label)
+                .children(mark);
+            let tab = design::tab(SharedString::from(id), "", is_open, ladder, theme, click)
+                .child(words)
+                .when_some(drops, |tab, is_dropped| {
+                    tab.aria_has_popup(view::accesskit::HasPopup::Menu)
+                        .aria_expanded(is_dropped)
+                });
+            items.placed(place, tab, Role::Tab)
         });
-        let click = items.click(place);
-        let tab = design::tab(SharedString::from(id), label, is_open, ladder, theme, click);
-        let drops = menu.filter(|_| is_open).map(|menu| view.has_open(menu));
-        let tab = tab.when_some(drops, |tab, is_dropped| {
-            let mark = design::drop_mark(is_dropped, ladder.icon_row);
-            tab.gap(space::XS)
-                .child(mark.text_color(theme.muted))
-                .aria_has_popup(view::accesskit::HasPopup::Menu)
-                .aria_expanded(is_dropped)
+    let adds = view.may_write().then(|| {
+        let opens = cx.listener(|view: &mut Tables, click: &ClickEvent, window, cx| {
+            view.opens_menu(Menu::NewView, click, window, cx);
         });
-        items.placed(place, tab, Role::Tab)
+        let plus = design::icon("plus", ladder.icon);
+        design::icon_button("table-add-view", plus, say!(new_view), ladder, theme, opens)
     });
     design::strip(bar.build(), ladder, theme)
+        .items_center()
         .children(tabs)
+        .children(adds)
         .into_any_element()
 }

@@ -27,14 +27,18 @@ pub(crate) struct Head {
     pub(crate) rows: usize,
     pub(crate) totals: Vec<String>,
     pub(crate) is_folded: bool,
+    /// Where its rows stand among all that are found.
+    pub(crate) of: Range<usize>,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Arranged {
+    /// Every row found, those under a closed head too, and at the end those begun here.
+    pub(crate) order: Vec<u64>,
     pub(crate) lines: Vec<Line>,
     pub(crate) heads: Vec<Head>,
     pub(crate) found: usize,
-    /// What each column shown comes to over all rows found, empty for one without a total.
+    /// What each column shown comes to over all of them, empty for one without a total.
     pub(crate) totals: Vec<String>,
     /// Why nothing can be picked, such as a filter whose words are none its column takes.
     pub(crate) refused: Option<String>,
@@ -53,13 +57,40 @@ impl Arranged {
         let is_it = |line: &Line| matches!(line, Line::Row { row: at, .. } if *at == row);
         self.lines.iter().position(is_it)
     }
+
+    /// Works out what each column shown comes to over the rows as they stand, whose `cells` are given in
+    /// their order.
+    pub(crate) fn adds_up(&mut self, sheet: &Sheet, shown: &[&Column], cells: &[Cow<'_, [Cell]>]) {
+        let lines: Vec<_> = cells.iter().map(|cells| sheet.line(cells)).collect();
+        let counted = shown.iter().map(|column| {
+            let counts = column.total != Total::None;
+            let of_each = lines.iter().map(|line| line.settled(column.column));
+            counts.then(|| of_each.collect::<Vec<Cow<Cell>>>())
+        });
+        let counted: Vec<Option<Vec<Cow<Cell>>>> = counted.collect();
+        let over = |rows: Range<usize>| -> Vec<String> {
+            let total = |(column, counted): (&&Column, &Option<Vec<Cow<Cell>>>)| {
+                let Some(counted) = counted else {
+                    return String::new();
+                };
+                let cells = counted[rows.clone()].iter();
+                let cells = cells.map(|cell| Cow::Borrowed(cell.as_ref()));
+                let comes_to = sheet.total(column.column, column.total, cells);
+                sheet.total_shown(column.column, column.total, &comes_to)
+            };
+            shown.iter().zip(&counted).map(total).collect()
+        };
+        self.totals = over(0..lines.len());
+        for head in &mut self.heads {
+            head.totals = over(head.of.clone());
+        }
+    }
 }
 
 /// What is asked of the rows.
 pub(crate) struct Asked<'a> {
     pub(crate) columns: &'a [Column],
     pub(crate) gone: &'a [Column],
-    pub(crate) shown: &'a [&'a Column],
     pub(crate) pick: &'a Pick,
     pub(crate) search: &'a str,
     pub(crate) group: Option<&'a Group>,
@@ -71,7 +102,6 @@ struct Taken {
     row: u64,
     keys: Vec<Cell>,
     under: Cell,
-    counted: Vec<Cell>,
 }
 
 pub(crate) fn arranged<'r>(
@@ -101,12 +131,6 @@ pub(crate) fn arranged<'r>(
             };
         }
     };
-    let counts: Vec<&Column> = asked
-        .shown
-        .iter()
-        .copied()
-        .filter(|column| column.total != Total::None)
-        .collect();
     let mut taken = Vec::new();
     for (row, cells) in rows {
         let line = sheet.line(&cells);
@@ -114,12 +138,10 @@ pub(crate) fn arranged<'r>(
             continue;
         }
         let under = grouped.map(|(column, every)| sheet.under(column.column, every, &line));
-        let counted = counts.iter().map(|column| line.settled(column.column));
         taken.push(Taken {
             row,
             keys: sheet.keys(&picked, &line),
             under: under.unwrap_or_default(),
-            counted: counted.map(Cow::into_owned).collect(),
         });
     }
     taken.sort_by(|left, right| {
@@ -128,10 +150,9 @@ pub(crate) fn arranged<'r>(
             .unwrap_or(std::cmp::Ordering::Equal);
         heads.then_with(|| sheet.sorted(&picked, &left.keys, &right.keys))
     });
-    let totals = |taken: &[Taken]| totals_of(&sheet, asked.shown, &counts, taken);
     let mut arranged = Arranged {
+        order: taken.iter().map(|taken| taken.row).collect(),
         found: taken.len(),
-        totals: totals(&taken),
         ..Arranged::default()
     };
     let Some((column, every)) = grouped else {
@@ -145,7 +166,7 @@ pub(crate) fn arranged<'r>(
         return arranged;
     };
     for of in runs(&taken) {
-        let taken = &taken[of];
+        let taken = &taken[of.clone()];
         let said = group_said(column, every, &taken[0].under);
         let is_folded = asked.folded.contains(&said);
         arranged.lines.push(Line::Head(arranged.heads.len()));
@@ -153,8 +174,9 @@ pub(crate) fn arranged<'r>(
             is: taken[0].under.clone(),
             said,
             rows: taken.len(),
-            totals: totals(taken),
+            totals: Vec::new(),
             is_folded,
+            of,
         });
         if is_folded {
             continue;
@@ -180,18 +202,6 @@ fn runs(taken: &[Taken]) -> Vec<Range<usize>> {
         }
     }
     runs
-}
-
-fn totals_of(sheet: &Sheet, shown: &[&Column], counts: &[&Column], taken: &[Taken]) -> Vec<String> {
-    let total = |column: &&Column| {
-        let Some(at) = counts.iter().position(|of| of.column == column.column) else {
-            return String::new();
-        };
-        let cells = taken.iter().map(|taken| Cow::Borrowed(&taken.counted[at]));
-        let comes_to = sheet.total(column.column, column.total, cells);
-        sheet.total_shown(column.column, column.total, &comes_to)
-    };
-    shown.iter().map(total).collect()
 }
 
 /// A cell as a reader sees it: a day by the reader's own calendar words, everything else as it is typed.

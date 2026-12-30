@@ -5,6 +5,7 @@ use view::prelude::*;
 use view::{ClickEvent, Div};
 
 use super::Look;
+use crate::asks::Drawing;
 use crate::form::{self, Form, Naming};
 use crate::offers::Menu;
 use crate::{Tables, words};
@@ -106,31 +107,33 @@ pub(super) fn orders(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<Any
     let hidden = (hidden > 0).then(|| {
         let label = say!(columns_hidden, columns = hidden as u64);
         let id = "table-hidden".to_owned();
-        chip(id, "eye-off", label, look, opens(Menu::Hidden), None).into_any_element()
+        chip(id, "eye-off", label, look, opens(Menu::Hidden), None)
     });
-    let groups = grouped.unwrap_or_else(|| say!(group).to_owned());
-    let sorts = sorted.unwrap_or_else(|| say!(sort).to_owned());
-    let orders = [
+    let is_a_calendar = matches!(now.drawn, Drawing::Calendar(_));
+    let groups = (!is_a_calendar).then(|| {
+        let groups = grouped.unwrap_or_else(|| say!(group).to_owned());
+        let opens = opens(Menu::GroupBy);
         chip(
             "table-group".to_owned(),
             "rows-3",
             groups,
             look,
-            opens(Menu::GroupBy),
+            opens,
             None,
         )
-        .into_any_element(),
-        chip(
-            "table-sort".to_owned(),
-            "arrow-down-up",
-            sorts,
-            look,
-            opens(Menu::SortBy),
-            None,
-        )
-        .into_any_element(),
-    ];
-    hidden.into_iter().chain(orders).collect()
+    });
+    let sorts = sorted.unwrap_or_else(|| say!(sort).to_owned());
+    let opens = opens(Menu::SortBy);
+    let sorts = chip(
+        "table-sort".to_owned(),
+        "arrow-down-up",
+        sorts,
+        look,
+        opens,
+        None,
+    );
+    let chips = hidden.into_iter().chain(groups).chain([sorts]);
+    chips.map(IntoElement::into_any_element).collect()
 }
 
 pub(super) fn adds_a_filter(look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {

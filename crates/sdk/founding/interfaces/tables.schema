@@ -605,8 +605,41 @@
               0,
               "Rows",
               "Drawn__Rows"
+            ],
+            [
+              1,
+              "Board",
+              "Drawn__Board"
+            ],
+            [
+              2,
+              "Calendar",
+              "Drawn__Calendar"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Drawn__Board",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Drawn__Calendar",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -145,7 +145,10 @@ screen that marks none stands under a row of the phone's own with the
 program's name, which has neither the screen's title nor its buttons, so
 every screen a view can fill a phone with has one: the list, what a row of it
 opens, what a link lands on, what stands while either is read or could not
-be, and a game or a web page (the row sits over it). What is drawn inside
+be, and a game or a web page (the row sits over it). What is done with the whole
+of a page opens from its title there (`design::page(..).drops(..)`): an
+`ellipsis` of the row's own would be the second one beside the phone's, and a
+test that draws one fails (`src/testing/twice.rs`). What is drawn inside
 another view, which `cx.follow_framing` tells, is part of that view's page
 and has no row of its own. In a link's card (`Given::inline`) it draws only what
 the link names: the card's own lines say what that is called and how it stands,

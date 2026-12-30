@@ -3,10 +3,11 @@
 //! and then only the ones that changed.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use tables_contract::pick::Names;
-use tables_contract::sheet;
+use tables_contract::sheet::{self, Sheet};
 use tables_contract::{Cell, Column, Kind, PageRequest, PageRows, Row, Table, ask};
 use tables_contract::{Change, News, Read};
 use view::host::Error;
@@ -14,8 +15,11 @@ use view::prelude::*;
 
 use crate::Tables;
 use crate::arranged::{Arranged, Asked, Line, arranged};
-use crate::asks::Asks;
+use crate::asks::{Asks, Drawing};
 use crate::at::At;
+use crate::board::{Stack, stacks};
+use crate::carry::Carry;
+use crate::sends::renumber;
 
 /// How many rows one answer brings.
 const ROWS_AT_ONCE: u64 = 1_000;
@@ -87,10 +91,27 @@ pub(crate) struct Open {
     pub(crate) asks: Asks,
     #[serde(skip)]
     pub(crate) arranged: Arranged,
+    /// The columns of a board.
+    #[serde(skip)]
+    pub(crate) stacks: Vec<Stack>,
+    /// Those of them that are drawn. None where it was not heard yet how many there is room for.
+    #[serde(skip)]
+    pub(crate) in_sight: Range<usize>,
+    /// A day of the month a calendar was turned to. This month's where it was turned to none.
+    #[serde(skip)]
+    pub(crate) turned_to: Option<i32>,
+    #[serde(skip)]
+    pub(crate) carry: Carry,
+    /// Other rows are asked for, which are shown from the first.
+    #[serde(skip)]
+    starts_anew: bool,
     #[serde(skip)]
     is_behind: bool,
     #[serde(skip)]
     pub(crate) at: Option<At>,
+    /// It was made here just now, so the keyboard goes into its first cell once that is there.
+    #[serde(skip)]
+    pub(crate) begins_in_a_cell: bool,
     /// The line and the cell of it that the arrows are on where no cell is being written.
     #[serde(skip)]
     pub(crate) lit: (usize, usize),
@@ -124,6 +145,11 @@ impl Open {
         let shown: BTreeSet<u32> = self.shown().into_iter().map(|of| of.column).collect();
         let columns = self.columns.iter();
         columns.filter(|of| !shown.contains(&of.column)).collect()
+    }
+
+    /// Whether a row is open beside the others.
+    pub(crate) fn is_beside(&self, row: u64) -> bool {
+        self.side.is_some_and(|side| side.row == Some(row))
     }
 
     /// What a row's elements are named by, the same before and after it got its number.
@@ -184,7 +210,6 @@ impl Open {
 
     /// What was typed there landed in `change`, or changed nothing, unless something else was typed since.
     pub(crate) fn landed(&mut self, row: u64, column: u32, to: &str, change: u64) {
-        let row = self.numbered(row);
         let Some(typed) = self.typed.get_mut(&(row, column)) else {
             return;
         };
@@ -215,37 +240,21 @@ impl Open {
         self.asks.search = TextField::default();
     }
 
-    fn numbered(&self, row: u64) -> u64 {
-        let named = self.begun_as.iter().find(|(_, draft)| **draft == row);
-        named.map_or(row, |(row, _)| *row)
-    }
-
-    /// A row begun here got its number.
-    pub(crate) fn row_is(&mut self, draft: u64, row: u64) {
-        self.begun_as.insert(row, draft);
-        let columns: Vec<u32> = (self.typed.range((draft, 0)..=(draft, u32::MAX)))
-            .map(|((_, column), _)| *column)
-            .collect();
-        for column in columns {
-            if let Some(typed) = self.typed.remove(&(draft, column)) {
-                self.typed.insert((row, column), typed);
-            }
-        }
-        for of in &mut self.drafts {
-            if *of == draft {
-                *of = row;
-            }
-        }
-        let mut lines = self.arranged.lines.iter_mut();
-        let begun = lines.find_map(|line| match line {
-            Line::Row { row: of, .. } => Some(of).filter(|of| **of == draft),
-            _ => None,
+    /// Rows begun here got their numbers.
+    pub(crate) fn rows_are(&mut self, numbers: &BTreeMap<u64, u64>) {
+        let named = numbers.iter().map(|(draft, row)| (*row, *draft));
+        self.begun_as.extend(named);
+        renumber(&mut self.typed, numbers);
+        let lines = self.arranged.lines.iter_mut();
+        let in_lines = lines.filter_map(|line| match line {
+            Line::Row { row, .. } => Some(row),
+            Line::Head(_) | Line::New => None,
         });
-        if let Some(of) = begun {
-            *of = row;
-        }
-        if let Some(at) = self.at.as_mut().filter(|at| at.row == draft) {
-            at.row = row;
+        let written = self.at.as_mut().map(|at| &mut at.row);
+        let in_order = self.arranged.order.iter_mut();
+        let named = self.drafts.iter_mut().chain(in_lines).chain(in_order);
+        for row in named.chain(written) {
+            *row = numbers.get(row).copied().unwrap_or(*row);
         }
     }
 
@@ -253,6 +262,7 @@ impl Open {
     /// places until whoever writes in it has left it.
     pub(crate) fn begins(&mut self, draft: u64) {
         self.drafts.push(draft);
+        self.arranged.order.push(draft);
         self.arranged.found += 1;
         let n = self.arranged.found;
         self.arranged.lines.pop();
@@ -260,9 +270,9 @@ impl Open {
         self.arranged.lines.push(Line::New);
     }
 
-    pub(crate) fn drops_draft(&mut self, draft: u64) {
-        self.drafts.retain(|of| *of != draft);
-        self.typed.retain(|(row, _), _| *row != draft);
+    pub(crate) fn drops_drafts(&mut self, drafts: &BTreeSet<u64>) {
+        self.drafts.retain(|of| !drafts.contains(of));
+        self.typed.retain(|(row, _), _| !drafts.contains(row));
     }
 
     fn news(&mut self, news: News) {
@@ -287,20 +297,50 @@ impl Open {
     }
 
     pub(crate) fn starts_at_the_top(&mut self) {
-        self.lit.0 = 0;
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.starts_anew = true;
+    }
+
+    /// The line a list begins at: a calendar that stands as one at the day it is, or the next that has any.
+    fn first_line(&self, today: i32) -> usize {
+        let is_to_come = |head: &usize| match self.arranged.heads.get(*head).map(|head| &head.is) {
+            Some(Cell::Day(day)) => day.day >= today,
+            _ => false,
+        };
+        let is_first = |line: &Line| matches!(line, Line::Head(head) if is_to_come(head));
+        match self.asks.now.drawn {
+            Drawing::Calendar(_) => self.arranged.lines.iter().position(is_first),
+            Drawing::Rows | Drawing::Board => None,
+        }
+        .unwrap_or_default()
+    }
+
+    /// The card of a row, for the arrows to go on from and for its reader to see where it went.
+    pub(crate) fn lights_card(&mut self, row: u64) {
+        let Some(at) = self.arranged.order.iter().position(|of| *of == row) else {
+            return;
+        };
+        if let Some(stack) = (self.stacks.iter_mut()).find(|stack| stack.of.contains(&at)) {
+            stack.lit = at - stack.of.start;
+            (stack.scroll).scroll_to_item(stack.lit, ScrollStrategy::Nearest);
+        }
+    }
+
+    /// The row of a card, by the column of the board it is in and its place there.
+    pub(crate) fn card(&self, stack: usize, at: usize) -> Option<u64> {
+        let stack = self.stacks.get(stack)?;
+        self.arranged.order[stack.of.clone()].get(at).copied()
     }
 
     pub(crate) fn arrange(&mut self, today: i32) {
         self.is_behind = false;
         let folded = &self.asks.folded;
+        let (pick, heads) = (self.asks.now.picks(), self.asks.now.heads());
         let asked = Asked {
             columns: &self.columns,
             gone: &self.gone,
-            shown: &self.shown(),
-            pick: &self.asks.now.pick,
+            pick: &pick,
             search: &self.asks.search.text(),
-            group: self.asks.now.group.as_ref(),
+            group: heads.as_ref(),
             folded,
             today,
         };
@@ -311,10 +351,43 @@ impl Open {
             row: *row,
             n: arranged.found + at + 1,
         }));
+        arranged.order.extend(&self.drafts);
         arranged.found += self.drafts.len();
         arranged.lines.push(Line::New);
         self.lit.0 = self.lit.0.min(arranged.lines.len() - 1);
         self.arranged = arranged;
+        self.adds_up(today);
+        self.stack();
+        if self.starts_anew {
+            let line = self.first_line(today);
+            self.lit.0 = line;
+            self.scroll.scroll_to_item(line, ScrollStrategy::Top);
+            let waits_for_its_day = matches!(self.asks.now.drawn, Drawing::Calendar(_));
+            self.starts_anew = waits_for_its_day & !self.is_whole();
+        }
+    }
+
+    /// Works out anew what the columns come to, over the rows where they stand.
+    fn adds_up(&mut self, today: i32) {
+        let mut arranged = std::mem::take(&mut self.arranged);
+        let sheet = Sheet::of(self.columns.iter().chain(&self.gone), today);
+        let cells: Vec<Cow<[Cell]>> = arranged.order.iter().map(|row| self.cells(*row)).collect();
+        arranged.adds_up(&sheet, &self.shown(), &cells);
+        self.arranged = arranged;
+    }
+
+    fn stack(&mut self) {
+        let stood = std::mem::take(&mut self.stacks);
+        let by = self.asks.now.grouped_by();
+        let Some((number, every)) = by.filter(|_| self.asks.now.drawn == Drawing::Board) else {
+            return;
+        };
+        let stands = self.column(number);
+        let gone = || self.gone.iter().find(|column| column.column == number);
+        if let Some(column) = stands.or_else(gone) {
+            let of = (column, every);
+            self.stacks = stacks(of, stands.is_some(), &self.arranged, stood);
+        }
     }
 }
 
@@ -459,10 +532,13 @@ impl Tables {
     }
 
     /// Puts the rows in order anew, or once whoever writes in one has left it: a row that moves as it
-    /// is typed takes the cell away from under them.
+    /// is typed takes the cell away from under them. What the columns come to is worked out at once.
     pub(crate) fn rearrange(&mut self, cx: &mut Context<Self>) {
         match self.open.at.is_some() {
-            true => self.open.is_behind = true,
+            true => {
+                self.open.is_behind = true;
+                self.open.adds_up(self.today);
+            }
             false => self.open.arrange(self.today),
         }
         cx.notify();
@@ -490,7 +566,7 @@ impl Tables {
     }
 
     pub(crate) fn shows_row(&mut self, row: u64, cx: &mut Context<Self>) {
-        let is_open = self.open.side.is_some_and(|side| side.row == Some(row));
+        let is_open = self.open.is_beside(row);
         if !is_open {
             let shows = Shows::Fields;
             let row = Some(row);

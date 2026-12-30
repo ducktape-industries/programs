@@ -192,6 +192,54 @@ fn a_view_is_saved_over_removed_and_brought_back() {
     assert_eq!(table(&host).views[0].name, "All that are quiet");
 }
 
+fn drawn_as(name: &str, view: Option<u64>, group: Option<&str>, drawn: Option<Drawn>) -> Op {
+    Op::SaveView {
+        table: 1,
+        view,
+        name: name.into(),
+        pick: None,
+        group: group.map(|column| Group {
+            column: column.into(),
+            every: None,
+        }),
+        columns: None,
+        drawn,
+        from: None,
+    }
+}
+
+#[test]
+fn a_board_needs_what_its_columns_are_and_stays_one_as_it_is_saved_again() {
+    let host = started();
+    let board = |group| drawn_as("By stage", None, group, Some(Drawn::Board));
+    assert!(refusal(&host, ADA, board(None)).contains("group says which"));
+    let view = send(&host, ADA, board(Some("Stage"))).made;
+    send(&host, GRACE, drawn_as("Whose", view, Some("Owner"), None));
+    let saved = &table(&host).views[0];
+    assert_eq!(saved.drawn.read(), Some(Drawn::Board));
+    assert_eq!(saved.group.as_ref().unwrap().column, "Owner");
+    let without = drawn_as("Whose", view, None, None);
+    assert!(refusal(&host, GRACE, without).contains("group says which"));
+    send(
+        &host,
+        GRACE,
+        drawn_as("Whose", view, None, Some(Drawn::Rows)),
+    );
+    assert_eq!(table(&host).views[0].drawn.read(), Some(Drawn::Rows));
+}
+
+#[test]
+fn a_calendar_goes_by_its_column_whatever_that_is_called() {
+    let host = started();
+    let by = |by: &str| Some(Drawn::Calendar { by: by.into() });
+    let nowhere = drawn_as("Visits", None, None, by("Next visit"));
+    assert!(refusal(&host, ADA, nowhere).contains("there is no column Next visit"));
+    send(&host, ADA, drawn_as("Orders", None, None, by("last order")));
+    let named = ColumnEdit::Name("Latest".into());
+    send(&host, GRACE, edit("Last order", named));
+    assert_eq!(table(&host).views[0].drawn.read(), by("Latest"));
+}
+
 #[test]
 fn what_would_make_a_name_mean_two_things_or_a_formula_mean_nothing_is_refused() {
     let host = started();

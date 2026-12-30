@@ -7,6 +7,10 @@
     "A day, a month such as 2026-08, or one that moves with the calendar: today-30, week, month-1",
     "날짜, 2026-08 같은 달, 또는 달력을 따라 움직이는 말: today-30, week, month-1"
   ],
+  "a_list": [
+    "A list of these rows",
+    "이 행들의 목록"
+  ],
   "a_to_z": [
     "A to Z",
     "가나다순"
@@ -55,9 +59,25 @@
     "{first} or {last}",
     "{first} 또는 {last}"
   ],
+  "april_of": [
+    "April {year}",
+    "{year}년 4월"
+  ],
+  "august_of": [
+    "August {year}",
+    "{year}년 8월"
+  ],
+  "board_by": [
+    "Board by {column}",
+    "{column}별 보드"
+  ],
   "bring_back": [
     "Take it back: {name}",
     "되돌리기: {name}"
+  ],
+  "by_column": [
+    "By {column}",
+    "{column}별"
   ],
   "by_day": [
     "By day",
@@ -78,6 +98,10 @@
   "by_year": [
     "By year",
     "연도별"
+  ],
+  "calendar_by": [
+    "Calendar by {column}",
+    "{column} 달력"
   ],
   "cancel": [
     "Cancel",
@@ -163,6 +187,10 @@
     "Day first, as 28/08",
     "일 먼저, 28/08"
   ],
+  "december_of": [
+    "December {year}",
+    "{year}년 12월"
+  ],
   "delete_row": [
     "Delete the row",
     "행 삭제"
@@ -182,6 +210,10 @@
   "excel_whole_table": [
     "Excel, the whole table",
     "엑셀, 표 전체"
+  ],
+  "february_of": [
+    "February {year}",
+    "{year}년 2월"
   ],
   "fields": [
     "Fields",
@@ -210,6 +242,10 @@
   "found_of": [
     "{found} of {of}",
     "{of}개 중 {found}개"
+  ],
+  "friday": [
+    "Fri",
+    "금"
   ],
   "go_on": [
     "Go on",
@@ -258,6 +294,18 @@
   "it_is_taken_back": [
     "It’s taken back.",
     "되돌렸습니다."
+  ],
+  "january_of": [
+    "January {year}",
+    "{year}년 1월"
+  ],
+  "july_of": [
+    "July {year}",
+    "{year}년 7월"
+  ],
+  "june_of": [
+    "June {year}",
+    "{year}년 6월"
   ],
   "kind": [
     "What it holds",
@@ -327,6 +375,26 @@
     "made the table",
     "표를 만듦"
   ],
+  "march_of": [
+    "March {year}",
+    "{year}년 3월"
+  ],
+  "may_of": [
+    "May {year}",
+    "{year}년 5월"
+  ],
+  "monday": [
+    "Mon",
+    "월"
+  ],
+  "month_after": [
+    "The month after",
+    "다음 달"
+  ],
+  "month_before": [
+    "The month before",
+    "이전 달"
+  ],
   "month_first": [
     "Month first, as 08/28",
     "월 먼저, 08/28"
@@ -334,6 +402,14 @@
   "more": [
     "More",
     "더 보기"
+  ],
+  "more_here": [
+    "{count, plural, one {# more} other {# more}}",
+    "{count, number}개 더"
+  ],
+  "more_on": [
+    "{count, plural, one {# more} other {# more}} on {day}",
+    "{day}, {count, number}개 더"
   ],
   "more_rows": [
     "{rows, plural, one {and # more row} other {and # more rows}}",
@@ -383,9 +459,17 @@
     "New row",
     "새 행"
   ],
+  "new_row_in": [
+    "New row, {name}",
+    "새 행, {name}"
+  ],
   "new_table": [
     "New table",
     "새 표"
+  ],
+  "new_view": [
+    "New view",
+    "새 보기"
   ],
   "newest_first": [
     "Newest first",
@@ -442,6 +526,14 @@
   "nothing_to_pick": [
     "This column has nothing to pick from yet.",
     "이 열에는 아직 고를 값이 없습니다."
+  ],
+  "november_of": [
+    "November {year}",
+    "{year}년 11월"
+  ],
+  "october_of": [
+    "October {year}",
+    "{year}년 10월"
   ],
   "old_or_locked_file": [
     "{file} is of Excel’s older kind or has a password. Save it as .xlsx without a password and open that.",
@@ -535,6 +627,22 @@
     "{name} is up to {values}",
     "{name} {values}까지"
   ],
+  "pasted_left_out": [
+    "{cells, plural, one {# cell} other {# cells}} had no column to go in and stayed out.",
+    "셀 {cells, number}개는 들어갈 열이 없어 빠졌습니다."
+  ],
+  "pasted_new": [
+    "Added {rows, plural, one {# row} other {# rows}}.",
+    "행 {rows, number}개를 추가했습니다."
+  ],
+  "pasted_over": [
+    "Pasted over {rows, plural, one {# row} other {# rows}}.",
+    "행 {rows, number}개에 붙여 넣었습니다."
+  ],
+  "pasted_unread": [
+    "{cells, plural, one {# cell doesn’t fit its column and stays as it was typed, marked.} other {# cells don’t fit their columns and stay as they were typed, marked.}}",
+    "셀 {cells, number}개는 열에 맞지 않아 적힌 그대로 표시해 두었습니다."
+  ],
   "put_away": [
     "Put this away",
     "치우기"
@@ -542,6 +650,10 @@
   "put_back": [
     "Put it back",
     "원래대로"
+  ],
+  "quarter_of": [
+    "Q{quarter, number} {year}",
+    "{year}년 {quarter, number}분기"
   ],
   "read_as": [
     "Read it as",
@@ -619,6 +731,10 @@
     "{read} of {of} rows are read",
     "{of}개 행 중 {read}개를 읽음"
   ],
+  "saturday": [
+    "Sat",
+    "토"
+  ],
   "save": [
     "Save",
     "저장"
@@ -650,6 +766,10 @@
   "search_rows": [
     "Search",
     "검색"
+  ],
+  "september_of": [
+    "September {year}",
+    "{year}년 9월"
   ],
   "sheets": [
     "Sheets",
@@ -706,6 +826,10 @@
   "sorted_z_to_a": [
     "{column}, Z to A",
     "{column}, 가나다 역순"
+  ],
+  "sunday": [
+    "Sun",
+    "일"
   ],
   "table": [
     "Table",
@@ -819,6 +943,14 @@
     "up to",
     "까지"
   ],
+  "this_month": [
+    "This month",
+    "이번 달"
+  ],
+  "thursday": [
+    "Thu",
+    "목"
+  ],
   "took_column_off": [
     "removed the column {name}",
     "{name} 열을 없앰"
@@ -867,6 +999,10 @@
     "Total under it",
     "아래에 합계"
   ],
+  "tuesday": [
+    "Tue",
+    "화"
+  ],
   "value": [
     "Value",
     "값"
@@ -874,6 +1010,14 @@
   "views": [
     "Views",
     "보기"
+  ],
+  "wednesday": [
+    "Wed",
+    "수"
+  ],
+  "week_from": [
+    "Week from {day}",
+    "{day}부터 한 주"
   ],
   "what_asked_for_it": [
     "What asked for it",
@@ -910,6 +1054,10 @@
   "width_of": [
     "Width of {column}",
     "{column} 열 너비"
+  ],
+  "without_a_day": [
+    "{rows, plural, one {# row has no day} other {# rows have no day}}",
+    "날짜 없는 행 {rows, number}개"
   ],
   "written_by_when": [
     "{by}, {when}",

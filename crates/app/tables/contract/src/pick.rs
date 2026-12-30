@@ -4,7 +4,9 @@ use std::cmp::Ordering;
 
 use crate::day::{Date, Day, Span};
 use crate::formula::{Formula, holds};
-use crate::model::{Cell, Column, Every, Filter, Group, Kind, Pick, Sort, Test, Total, View};
+use crate::model::{
+    Cell, Column, Drawn, Every, Filter, Group, Kind, Pick, Sort, Test, Total, View,
+};
 use crate::number::Number;
 use crate::sheet::{Line, Sheet, column_of, is_unread, read, shown_number, text};
 
@@ -119,7 +121,23 @@ impl<'c> Names<'c> {
         }
     }
 
+    pub fn drawn_numbered(&self, drawn: Drawn) -> Result<Drawn, String> {
+        Ok(match drawn {
+            Drawn::Calendar { by } => Drawn::Calendar {
+                by: self.numbered(&by)?,
+            },
+            drawn => drawn,
+        })
+    }
+
     pub fn view_named(&self, view: &View) -> View {
+        let drawn = match view.drawn.read() {
+            Some(Drawn::Calendar { by }) => Drawn::Calendar {
+                by: self.named(&by),
+            }
+            .into(),
+            _ => view.drawn.clone(),
+        };
         View {
             pick: self.pick_named(&view.pick),
             group: view.group.as_ref().map(|group| Group {
@@ -127,6 +145,7 @@ impl<'c> Names<'c> {
                 every: group.every,
             }),
             columns: view.columns.iter().map(|one| self.named(one)).collect(),
+            drawn,
             ..view.clone()
         }
     }

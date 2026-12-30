@@ -1,12 +1,12 @@
 //! Cells copied from a sheet, written as the table a message draws.
-//!
-//! A sheet copies its cells as words, a line for each row and a tab between two cells, and puts a
-//! cell that holds a line break, a tab or a quote in quotes, each of its own doubled.
+use table_files::copied;
 
 /// `text` as a table with its first row for a header, where it is two rows or more of as many
 /// cells, two or more. Lines that all begin with a tab are indented words.
 pub(crate) fn table(text: &str) -> Option<String> {
-    let rows = rows(text.strip_suffix('\n').unwrap_or(text));
+    let rows: Vec<Vec<String>> = (copied(text).iter())
+        .map(|row| row.iter().map(|cell| on_one_line(cell)).collect())
+        .collect();
     let columns = rows[0].len();
     let are_cells = (rows.len() > 1) & (columns > 1) & rows.iter().all(|row| row.len() == columns);
     let is_indented = rows.iter().all(|row| row[0].is_empty());
@@ -24,48 +24,10 @@ fn line(cells: &[String]) -> String {
     format!("| {} |", cells.join(" | "))
 }
 
-fn rows(text: &str) -> Vec<Vec<String>> {
-    let mut rows = vec![Vec::new()];
-    let mut rest = text;
-    loop {
-        let (cell, after) = quoted(rest).unwrap_or_else(|| {
-            let end = rest.find(['\t', '\n']).unwrap_or(rest.len());
-            (rest[..end].to_owned(), &rest[end..])
-        });
-        let words: Vec<&str> = cell.lines().map(str::trim).collect();
-        let cell = words.join(" ").trim().replace('|', "\\|");
-        if let Some(row) = rows.last_mut() {
-            row.push(cell);
-        }
-        rest = match after.strip_prefix('\n') {
-            Some(next) => {
-                rows.push(Vec::new());
-                next
-            }
-            None => match after.strip_prefix('\t') {
-                Some(next) => next,
-                None => return rows,
-            },
-        };
-    }
-}
-
-// The cell in quotes that `text` begins with, and what comes after it. Quotes round words that needed
-// none are the cell's own.
-fn quoted(text: &str) -> Option<(String, &str)> {
-    let mut rest = text.strip_prefix('"')?;
-    let mut cell = String::new();
-    loop {
-        let (words, after) = rest.split_once('"')?;
-        cell.push_str(words);
-        let Some(more) = after.strip_prefix('"') else {
-            let is_whole = after.is_empty() | after.starts_with(['\t', '\n']);
-            let is_needed = cell.contains(['\t', '\n', '"']);
-            return (is_whole & is_needed).then_some((cell, after));
-        };
-        cell.push('"');
-        rest = more;
-    }
+/// The words of a cell on one line, as a cell of a written table has them.
+fn on_one_line(cell: &str) -> String {
+    let words: Vec<&str> = cell.lines().map(str::trim).collect();
+    words.join(" ").trim().replace('|', "\\|")
 }
 
 #[cfg(test)]

@@ -16,7 +16,9 @@ mod asked;
 mod beside;
 mod brought;
 mod cells;
+mod pasted;
 mod small;
+mod ways;
 
 const ADA: u64 = 21;
 const BO: u64 = 30;
@@ -412,6 +414,13 @@ fn a_link_to_a_table_that_is_not_there_says_so_and_leads_to_the_list() {
 #[test]
 fn a_reader_of_korean_reads_no_english() {
     let net = Net::started();
+    let calendar = tables_contract::Drawn::Calendar { by: "#5".into() };
+    for (name, drawn) in [
+        ("Paid", tables_contract::Drawn::Board),
+        ("Orders", calendar),
+    ] {
+        net.does(ADA, ways::save(name, Some("Stage"), drawn));
+    }
     let given = [
         "Customers",
         "Name",
@@ -425,7 +434,7 @@ fn a_reader_of_korean_reads_no_english() {
     let mut words: Vec<&str> = given.to_vec();
     words.extend(ROWS.iter().flatten());
     words.extend(["Ada", "Bo Rangi"]);
-    for route in ["", "1", "1/row/1"] {
+    for route in ["", "1", "1/row/1", "1/view/1", "1/view/2"] {
         let mut cx = handled(&net);
         cx.simulate_locale(&["ko-KR"]);
         seated(&mut cx, Some(ADA), route);

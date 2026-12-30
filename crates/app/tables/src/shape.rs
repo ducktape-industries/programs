@@ -411,8 +411,18 @@ pub(crate) fn save_view(
             every: group.every,
         })
     });
-    let stands = was.and_then(|was| was.drawn.read());
-    let drawn = asked.drawn.or(stands);
+    let group = group.transpose().map_err(|why: String| invalid(why))?;
+    let drawn: Open<Drawn> = match (asked.drawn, was) {
+        (Some(drawn), _) => names.drawn_numbered(drawn).map_err(invalid)?.into(),
+        (None, Some(was)) => was.drawn.clone(),
+        (None, None) => Drawn::Rows.into(),
+    };
+    let is_a_board = drawn.read() == Some(Drawn::Board);
+    if is_a_board & group.is_none() {
+        return Err(invalid(
+            "a board has a column for each thing its rows say in one column of the table: group says which",
+        ));
+    }
     let name = match asked.name.trim() {
         "" => format!("View {view}"),
         name => name.to_owned(),
@@ -421,10 +431,10 @@ pub(crate) fn save_view(
         view,
         name: name.clone(),
         pick: names.pick_numbered(&pick).map_err(invalid)?,
-        group: group.transpose().map_err(|why: String| invalid(why))?,
+        group,
         columns: columns.map_err(invalid)?,
         by: was.map_or(turn.by, |was| was.by),
-        drawn: drawn.unwrap_or_default().into(),
+        drawn,
     };
     turn.landed.made = Some(view);
     if was == Some(&now) {

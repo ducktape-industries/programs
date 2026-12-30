@@ -57,6 +57,10 @@ const A_DAY_TOO_MANY: i64 = 61;
 /// Formats below this number are Excel's own.
 const OUR_FORMATS: usize = 164;
 const LONGEST_NAME: usize = 31;
+/// How many letters wide a column is at least, and at most.
+const WIDE: (usize, usize) = (9, 48);
+/// How many digits after the point a plain number is given room for.
+const PLAIN_PLACES: usize = 8;
 
 fn letters(mut column: usize) -> String {
     let mut out = Vec::new();
@@ -101,6 +105,47 @@ fn sheet_name(name: &str) -> String {
         true => "Table".to_owned(),
         false => bare,
     }
+}
+
+/// How many letters wide words stand. The wide ones, as of Korean, take the room of two.
+fn across(text: &str) -> usize {
+    let lines = text.lines().map(|line| {
+        let letters = line.chars();
+        letters
+            .map(|letter| 2 - usize::from(letter.is_ascii()))
+            .sum()
+    });
+    lines.max().unwrap_or_default()
+}
+
+/// How many letters wide a cell stands as its column draws it.
+fn drawn(holds: &Holds, wears: &Wears) -> usize {
+    let number = match holds {
+        Holds::Nothing => return 0,
+        Holds::Text(text) => return across(text),
+        Holds::Number(number) => number,
+        Holds::Day(_, None) => return 10,
+        Holds::Day(_, Some(_)) => return 16,
+        Holds::Time(_) | Holds::Yes(_) => return 5,
+    };
+    let whole = number.split('.').next().unwrap_or_default().len();
+    let has = (number.len() - whole).min(PLAIN_PLACES + 1);
+    let (sign, places) = match wears {
+        Wears::Money(currency, places) => (currency.len() + 1, Some(*places)),
+        Wears::Number(places) => (0, *places),
+        Wears::Percent(places) => (3, *places),
+        _ => (0, None),
+    };
+    let point = places.map_or(has, |places| usize::from(places) + 1);
+    sign + whole + whole / 3 + point
+}
+
+/// How wide a column stands: a number or a day without room for all of it comes out as `####`.
+fn width(at: usize, column: &Column, rows: &[Vec<Said>]) -> usize {
+    let cells = rows.iter().filter_map(|row| row.get(at));
+    let cells = cells.map(|said| drawn(&said.holds, &column.wears));
+    let widest = cells.chain([across(&column.name)]).max();
+    (widest.unwrap_or_default() + 2).clamp(WIDE.0, WIDE.1)
 }
 
 /// Which row a formula stands in, put to the columns it reads.
@@ -160,8 +205,20 @@ fn cell(out: &mut String, place: &str, style: usize, said: &Said, row: usize) {
 pub fn excel(name: &str, columns: &[Column], rows: &[Vec<Said>]) -> Vec<u8> {
     let name = kept(&sheet_name(name));
     let mut sheet = format!(
-        "{HEAD}<worksheet xmlns=\"{SPREADSHEET}\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetData><row r=\"1\">"
+        "{HEAD}<worksheet xmlns=\"{SPREADSHEET}\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>"
     );
+    let mut widths = String::new();
+    for (at, column) in columns.iter().enumerate() {
+        let (place, width) = (at + 1, width(at, column, rows));
+        let _ = write!(
+            widths,
+            "<col min=\"{place}\" max=\"{place}\" width=\"{width}\" customWidth=\"1\"/>"
+        );
+    }
+    if !widths.is_empty() {
+        let _ = write!(sheet, "<cols>{widths}</cols>");
+    }
+    sheet.push_str("<sheetData><row r=\"1\">");
     for (at, column) in columns.iter().enumerate() {
         let head = Said {
             holds: Holds::Text(column.name.clone()),
@@ -210,7 +267,7 @@ pub fn excel(name: &str, columns: &[Column], rows: &[Vec<Said>]) -> Vec<u8> {
         _ => format!("<numFmts count=\"{count}\">{formats}</numFmts>"),
     };
     let styles = format!(
-        "{HEAD}<styleSheet xmlns=\"{SPREADSHEET}\">{formats}<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>{styles}</cellXfs></styleSheet>",
+        "{HEAD}<styleSheet xmlns=\"{SPREADSHEET}\">{formats}<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>{styles}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
         count + 2
     );
     let named = |id: &str, kind: &str, target: &str| {
@@ -262,4 +319,35 @@ pub fn csv(rows: impl IntoIterator<Item = Vec<String>>) -> Vec<u8> {
         out.push_str("\r\n");
     }
     out.into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Column, Holds, Said, Wears, width};
+
+    #[test]
+    fn a_column_has_room_for_the_widest_of_its_cells_as_they_are_drawn() {
+        let wide = |wears: Wears, holds: &[Holds]| {
+            let column = Column {
+                name: "Spent".into(),
+                wears,
+            };
+            let row = |holds: &Holds| {
+                vec![Said {
+                    holds: holds.clone(),
+                    formula: None,
+                }]
+            };
+            let rows: Vec<Vec<Said>> = holds.iter().map(row).collect();
+            width(0, &column, &rows)
+        };
+        let number = |digits: &str| Holds::Number(digits.into());
+        let money = Wears::Money("NZD".into(), 2);
+        assert!(wide(money, &[number("41737119.5"), Holds::Nothing]) > "NZD 41,737,119.50".len());
+        assert!(wide(Wears::Day, &[Holds::Day(20_808, None)]) > "2026-12-21".len());
+        let long = Holds::Text("so ".repeat(60));
+        assert_eq!(wide(Wears::Plain, &[long]), 48);
+        assert_eq!(wide(Wears::Plain, &[Holds::Text("서울 도매상".into())]), 13);
+        assert_eq!(wide(Wears::Plain, &[]), 9);
+    }
 }

@@ -6,13 +6,17 @@ extern crate view as _;
 mod arranged;
 mod asks;
 mod at;
+mod board;
 mod card;
+mod carry;
 mod file;
 mod form;
 mod held;
 mod leaves;
+mod month;
 mod offered;
 mod offers;
+mod pasted;
 mod sends;
 #[cfg(test)]
 mod tests;
@@ -99,8 +103,8 @@ pub(crate) fn route_of(path: &str) -> Option<Route> {
 pub(crate) struct Said {
     pub(crate) words: String,
     pub(crate) is_refusal: bool,
-    /// The table and the change of it that one press takes back.
-    pub(crate) back: Option<(u64, u64)>,
+    /// The table and the changes of it that one press takes back.
+    pub(crate) back: Option<(u64, Vec<u64>)>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -171,6 +175,8 @@ impl View for Tables {
         Capability::Blob,
         // a spreadsheet brought in and taken out
         Capability::File,
+        // cells copied from a sheet
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -202,6 +208,7 @@ impl View for Tables {
         .detach();
         cx.follow_seat(self, MESSAGING, |view| &mut view.talks, |_, _| {});
         cx.observe_self(|view, window, cx| {
+            view.begins_in_the_first_cell(window, cx);
             view.look_for_whom(window, cx);
             view.settle_card(cx);
         })
@@ -272,6 +279,19 @@ impl Tables {
         self.chain = Some(session.chain_id);
         self.account = session.account;
         cx.notify();
+    }
+
+    /// A day of the month a calendar shows.
+    pub(crate) fn day_shown(&self) -> i32 {
+        self.open.turned_to.unwrap_or(self.today)
+    }
+
+    /// The link of a row, which its card stands for.
+    pub(crate) fn row_link(&self, row: u64) -> Option<String> {
+        let table = self.route.table()?;
+        let path = Address::Row { table, row }.path();
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(self.chain.as_ref()?, &self.runs_as, &path)
     }
 
     /// The day it is here, as an op and a question say it.
@@ -391,7 +411,7 @@ impl Tables {
         self.said = Some(Said {
             words: words.into(),
             is_refusal: false,
-            back,
+            back: back.map(|(table, change)| (table, vec![change])),
         });
     }
 

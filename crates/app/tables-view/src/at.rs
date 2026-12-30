@@ -104,6 +104,15 @@ pub(crate) fn leads(event: &KeyDownEvent) -> Option<Way> {
     }
 }
 
+/// The key that pastes, taken from the field because more than one cell may have been copied.
+fn paste() -> KeyClaim {
+    KeyClaim {
+        key: Key::Character("v".into()),
+        modifiers: Default::default(),
+        command: true,
+    }
+}
+
 fn bare(key: Named) -> KeyClaim {
     KeyClaim {
         key: Key::Named(key),
@@ -113,6 +122,10 @@ fn bare(key: Named) -> KeyClaim {
 }
 
 impl At {
+    pub(crate) fn has_typed(&self) -> bool {
+        self.field.text() != self.was
+    }
+
     /// Whether what is typed next takes the place of all it says.
     fn is_all_picked_out(&self) -> bool {
         self.is_picked_out & (self.field.selection() == (0..self.field.text().len()))
@@ -125,6 +138,9 @@ impl At {
             bare(Named::ArrowDown),
             bare(Named::Escape),
         ];
+        if self.among == Among::Rows {
+            anywhere.push(paste());
+        }
         if gives_up_tab {
             let mut back = bare(Named::Tab);
             back.modifiers.shift = true;
@@ -215,6 +231,20 @@ impl Tables {
         cx.notify();
     }
 
+    /// A table that was made here just now is typed in at once, where its cells are typed in.
+    pub(crate) fn begins_in_the_first_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_there = self.open.begins_in_a_cell & self.open.is_whole();
+        let first = self.open.shown().first().map(|column| column.column);
+        let Some(first) = first.filter(|_| is_there) else {
+            return;
+        };
+        self.open.begins_in_a_cell = false;
+        if !crate::ui::stands_alone(window, cx) {
+            let cell = (self.sends.draft(), first);
+            self.enter(cell, Among::Rows, true, window, cx);
+        }
+    }
+
     /// What the cell a person is in says: the words to type, or what it shows where it takes none.
     fn words_in(&self, column: &Column, row: u64) -> String {
         let cell = self.open.cell(row, column.column);
@@ -236,7 +266,7 @@ impl Tables {
     }
 
     /// Says anew what the cell holds after one of a list was put into it.
-    fn says_anew(&mut self) {
+    pub(crate) fn says_anew(&mut self) {
         let at = self.open.at.as_ref().map(|at| (at.row, at.column));
         let Some((row, column)) = at else {
             return;
@@ -502,6 +532,7 @@ impl Tables {
         let is_looking = self.is_looking();
         match (event.keystroke.key.as_str(), takes) {
             ("escape", _) => self.gives_up(window, cx),
+            ("v", _) => self.pastes(cx),
             ("enter", Takes::One) if is_looking => self.takes_the_lit(None, window, cx),
             ("tab", Takes::One) if is_looking => self.takes_the_lit(leads(event), window, cx),
             ("enter" | "space", Takes::One) => self.opens_the_list(cx),

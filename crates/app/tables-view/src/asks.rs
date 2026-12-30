@@ -1,11 +1,12 @@
-//! What a reader asks of a table's rows: which of them, in which order, under which heads and with which
-//! columns. It begins as the saved view that is open says, and is the reader's own until it is saved.
+//! What a reader asks of a table's rows: which of them, in which order, under which heads, with which
+//! columns and how they are drawn. It begins as the saved view that is open says, and is the reader's
+//! own until it is saved.
 use std::collections::BTreeSet;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use tables_contract::pick::Names;
-use tables_contract::{Column, Every, Filter, Group, Pick, Sort, Table};
+use tables_contract::{Column, Drawn, Every, Filter, Group, Pick, Sort, Table};
 use view::TextField;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -14,13 +15,26 @@ pub(crate) struct Asks {
     /// The saved view it began as.
     pub(crate) view: Option<u64>,
     /// Columns are named by `#` and their number, so that a new name changes nothing here.
-    #[serde(with = "view::borsh_bytes")]
+    /// It and `saved` are kept under names of their own: under those of the fields older code kept them
+    /// without how the rows are drawn.
+    #[serde(with = "view::borsh_bytes", rename = "way")]
     pub(crate) now: Way,
     pub(crate) search: TextField,
     /// The heads that are closed, by what they say.
     pub(crate) folded: BTreeSet<String>,
-    #[serde(with = "view::borsh_bytes")]
+    #[serde(with = "view::borsh_bytes", rename = "saved_way")]
     saved: Option<Way>,
+}
+
+/// How the rows are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) enum Drawing {
+    #[default]
+    Rows,
+    /// As cards, in a column for each head.
+    Board,
+    /// On the days of a month, each where this column of dates says.
+    Calendar(u32),
 }
 
 /// What a saved view keeps.
@@ -30,6 +44,7 @@ pub(crate) struct Way {
     pub(crate) group: Option<Group>,
     /// All of them where it names none.
     pub(crate) columns: Vec<u32>,
+    pub(crate) drawn: Drawing,
 }
 
 pub(crate) fn hash(column: u32) -> String {
@@ -58,11 +73,56 @@ impl Way {
             })
         });
         let pick = names.pick_numbered(&view.pick).unwrap_or_default();
+        let drawn = match view.drawn.read() {
+            Some(Drawn::Board) if group.is_some() => Drawing::Board,
+            Some(Drawn::Calendar { by }) => number(&by).map_or(Drawing::Rows, Drawing::Calendar),
+            _ => Drawing::Rows,
+        };
         Way {
             pick: tidy(pick),
             group,
             columns: view.columns.iter().filter_map(number).collect(),
+            drawn,
         }
+    }
+
+    /// As a saved view keeps it.
+    pub(crate) fn drawn(&self) -> Drawn {
+        match self.drawn {
+            Drawing::Rows => Drawn::Rows,
+            Drawing::Board => Drawn::Board,
+            Drawing::Calendar(by) => Drawn::Calendar { by: hash(by) },
+        }
+    }
+
+    /// What the rows are put together by as they are drawn: on a calendar each day by itself.
+    pub(crate) fn headed_by(&self) -> Option<(u32, Option<Every>)> {
+        match self.drawn {
+            Drawing::Calendar(by) => Some((by, None)),
+            Drawing::Rows | Drawing::Board => self.grouped_by(),
+        }
+    }
+
+    pub(crate) fn heads(&self) -> Option<Group> {
+        let headed = self.headed_by()?;
+        Some(Group {
+            column: hash(headed.0),
+            every: headed.1,
+        })
+    }
+
+    /// Which rows and in which order: a day of a calendar goes by its times where nobody sorted it.
+    pub(crate) fn picks(&self) -> Pick {
+        let mut pick = self.pick.clone();
+        if let Drawing::Calendar(by) = self.drawn {
+            pick.sorts.get_or_insert_with(|| {
+                vec![Sort {
+                    column: hash(by),
+                    down: Some(false),
+                }]
+            });
+        }
+        pick
     }
 
     pub(crate) fn filters(&self) -> &[Filter] {
@@ -195,6 +255,11 @@ impl Asks {
 
     pub(crate) fn puts_back(&mut self) {
         self.now = self.saved.clone().unwrap_or_default();
+    }
+
+    /// Whether the rows are drawn in another way than the saved view says.
+    pub(crate) fn draws_otherwise(&self) -> bool {
+        (self.saved.as_ref()).is_none_or(|saved| saved.drawn != self.now.drawn)
     }
 
     /// Once it is saved, before the table says so.

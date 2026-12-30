@@ -3,15 +3,15 @@
 use std::ops::Range;
 
 use tables_contract::sheet::Sheet;
-use tables_contract::{Column, Kind};
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::{Look, bar, grid, in_words, table};
+use super::told::{Told, told};
+use super::{Look, bar, grid, table};
+use crate::Tables;
 use crate::arranged::Line;
 use crate::at::GRID;
-use crate::{Tables, words};
 
 const LINE_H: Rems = design::rem(60.);
 /// How many columns the second line has room for.
@@ -98,7 +98,7 @@ fn line_of(
             let totals: Vec<String> = totals.cloned().collect();
             div()
                 .id(SharedString::from(format!("table-group-{}", head.said)))
-                .aria_label(head.said.clone())
+                .aria_label(grid::head_name(view, &head.is, &head.said))
                 .aria_expanded(!head.is_folded)
                 .aria_selected(false)
                 .w_full()
@@ -109,7 +109,7 @@ fn line_of(
                 .px(space::MD)
                 .bg(theme.surface)
                 .child(design::icon(folds, ladder.icon_row).text_color(theme.muted))
-                .child(grid::head_words(view, head, look).flex_1())
+                .child(grid::head_words(view, &head.is, &head.said, look).flex_1())
                 .child(
                     div()
                         .flex_none()
@@ -130,45 +130,20 @@ fn line_of(
     items.item(at, line, Role::ListBoxOption).into_any_element()
 }
 
-/// The column whose amount stands beside what a row is called.
-fn amount<'c>(columns: &[&'c Column]) -> Option<&'c Column> {
-    let after = columns.iter().skip(1);
-    let money = after
-        .clone()
-        .find(|column| matches!(column.kind, Kind::Money { .. }));
-    let counts = after
-        .clone()
-        .find(|column| words::stands_right(&column.kind));
-    money.or(counts).copied()
-}
-
 fn row_line(view: &Tables, row: u64, sheet: &Sheet, look: Look) -> Stateful<Div> {
     let Look { ladder, theme, .. } = look;
     let cells = view.open.cells(row);
-    let line = sheet.line(&cells);
-    let columns = view.open.shown();
-    let beside = amount(&columns);
-    let says = |column: &Column| in_words(view, column, &line.settled(column.column));
-    let name = columns
-        .first()
-        .map(|column| says(column))
-        .unwrap_or_default();
-    let name = match name.trim().is_empty() {
-        true => say!(row_number, row),
-        false => name,
-    };
-    let amount = beside.map(&says).unwrap_or_default();
-    let rest = columns.iter().skip(1);
-    let rest = rest.filter(|column| beside.is_none_or(|of| of.column != column.column));
-    let rest = rest.map(|column| says(column));
-    let rest: Vec<String> = rest.filter(|said| !said.is_empty()).take(REST).collect();
+    let told = told(view, row, &sheet.line(&cells));
+    let aloud = told.aloud();
+    let Told { name, amount, rest } = told;
+    let rest: Vec<String> = rest.into_iter().take(REST).collect();
     let rest = rest.join(" · ");
     div()
         .id(SharedString::from(format!(
             "table-row-{}",
             view.open.named_by(row)
         )))
-        .aria_label(format!("{name}, {amount}, {rest}"))
+        .aria_label(aloud)
         .aria_selected(false)
         .w_full()
         .h(LINE_H)
@@ -217,7 +192,7 @@ fn foot(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + u
     )
     .toggled(has_asked);
     let add = view.may_write().then(|| {
-        let adds = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.adds_a_row(cx));
+        let adds = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.adds_a_row_here(cx));
         let glyph = design::icon("plus", ladder.icon);
         design::icon_button("table-add-row", glyph, say!(new_row), ladder, theme, adds)
             .busy(view.sends.is_out())

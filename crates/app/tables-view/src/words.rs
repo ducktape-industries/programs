@@ -196,9 +196,56 @@ pub(crate) fn note(note: &Note) -> String {
     }
 }
 
-fn day(day: i32) -> String {
+pub(crate) fn day(day: i32) -> String {
     let date = Date::of(day);
     design::day_of(date.year.into(), date.month.into(), date.day.into())
+}
+
+/// `February 2027`.
+pub(crate) fn month(year: i32, month: u32) -> String {
+    let year = year.to_string();
+    match month {
+        1 => say!(january_of, year),
+        2 => say!(february_of, year),
+        3 => say!(march_of, year),
+        4 => say!(april_of, year),
+        5 => say!(may_of, year),
+        6 => say!(june_of, year),
+        7 => say!(july_of, year),
+        8 => say!(august_of, year),
+        9 => say!(september_of, year),
+        10 => say!(october_of, year),
+        11 => say!(november_of, year),
+        _ => say!(december_of, year),
+    }
+}
+
+/// The days of a week over a calendar, from the Monday.
+pub(crate) fn weekdays() -> [&'static str; 7] {
+    [
+        say!(monday),
+        say!(tuesday),
+        say!(wednesday),
+        say!(thursday),
+        say!(friday),
+        say!(saturday),
+        say!(sunday),
+    ]
+}
+
+/// The span that rows put together by a date have in common, by its first day.
+pub(crate) fn days(first: i32, every: Option<Every>) -> String {
+    let Date { year, month, .. } = Date::of(first);
+    match every {
+        None | Some(Every::Day) => day(first),
+        Some(Every::Week) => say!(week_from, day = day(first)),
+        Some(Every::Month) => self::month(year, month),
+        Some(Every::Quarter) => {
+            let quarter = u64::from((month - 1) / 3 + 1);
+            say!(quarter_of, quarter, year = year.to_string())
+        }
+        Some(Every::Year) => year.to_string(),
+    }
 }
 
 /// The days a date of a filter stands for: `2026-08` is a month and `today-30` a day.

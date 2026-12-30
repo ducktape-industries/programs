@@ -59,6 +59,8 @@ fn menu_name(view: &Tables, menu: Menu) -> String {
         Menu::GroupBy => say!(group).to_owned(),
         Menu::ReadAs(_) => say!(read_as).to_owned(),
         Menu::Sheets => say!(sheets).to_owned(),
+        Menu::NewView => say!(new_view).to_owned(),
+        Menu::Day(day) => crate::words::day(day),
     }
 }
 

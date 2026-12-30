@@ -94,7 +94,7 @@ pub enum Op {
         changes: Vec<u64>,
         from: Option<String>,
     } = 9,
-    #[tool_op(ends = at_once, description = "Save a way of looking at a table for everyone, a tab beside its others: which rows (pick), in which order, put together by which column (group), and which columns it shows, all of them where columns is left out. view is null for a new one, and the number of one to save over it. The answer's made is its number, which its link ends in. Dates like today-30, month or 2026-08 are worked out whenever somebody looks. drawn is how the rows are drawn; left out, as the view was, and one under the other in a new one. Any account.", returns = Landed, example = crate::examples::save_view)]
+    #[tool_op(ends = at_once, description = "Save a way of looking at a table for everyone, a tab beside its others: which rows (pick), in which order, put together by which column (group), and which columns it shows, all of them where columns is left out. view is null for a new one, and the number of one to save over it. The answer's made is its number, which its link ends in. Dates like today-30, month or 2026-08 are worked out whenever somebody looks. drawn is how they are drawn: rows, one under the other; board, as cards in columns, one for each thing group puts them together by, so a board needs a group; or {\"calendar\": {\"by\": \"Next visit\"}}, on the day that a column of dates says. Left out, it stays as the view was, and is rows in a new one. Any account.", returns = Landed, example = crate::examples::save_view)]
     SaveView {
         table: u64,
         view: Option<u64>,

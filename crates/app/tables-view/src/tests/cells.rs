@@ -338,3 +338,17 @@ fn a_row_begun_in_one_table_is_never_taken_for_one_begun_in_another() {
     let nuts = net.says_of(2, &["What", "Where"]);
     assert_eq!(nuts[4..], ["Nut 5 | ", "Nut 6 | ", "Nails | Shelf 2"]);
 }
+
+#[test]
+fn a_new_table_is_typed_in_at_once() {
+    let net = Net::empty();
+    let mut cx = opened(&net, "");
+    press(&mut cx, "tables-new");
+    settled(&mut cx);
+    let first = format!("cell-{}-1", u64::MAX);
+    assert_eq!(has_the_keyboard(&cx).as_deref(), Some(&first[..]));
+    types(&mut cx, &first, "Tui Books");
+    enters(&mut cx, &first);
+    settled(&mut cx);
+    assert_eq!(net.says(&["#1"]), ["Tui Books"]);
+}

@@ -23,7 +23,7 @@ Ops and queries stand here as `network_call` and `network_query` take them.
 
    All filters hold, and of one filter's values any. What no filter says a formula does: `"formula": "{Spent} / {Orders} > 100"`. A saved view's rows come with `"view": 3`, and `pick` goes on top of it. People are found by their whole name or as `<@18>`. Words such as `today-90` and `month` go by `today`, the date where whoever asked you is: give it (`"today": "2026-12-31"`), since the day turns in New Zealand thirteen hours before it does in UTC, which it is where you leave it out.
 4. **Ask for sums rather than adding rows up**: `{"sums": {"table": 7, "group": {"column": "Stage"}, "sums": [{"column": "Spent", "total": "sum"}]}}` answers a line for each stage.
-5. **Answer with what it says and a link to it.** A row's link opens that row. For rows somebody will come back to, save the view (`save_view`) and link that.
+5. **Answer with what it says and a link to it.** A row's link opens that row. For rows somebody will come back to, save the view (`save_view`) and link that. A view can be drawn in other ways than as a list: `"drawn": "board"` puts the rows on cards in a column for each thing `group` says, such as a stage, and `"drawn": {"calendar": {"by": "Next visit"}}` on the days of a month. A card that somebody drags writes the cell it stands for.
 
 ## Change cells
 
@@ -36,8 +36,8 @@ Cells are written as somebody would type them, all of one call together or none:
 
 - Write a date with its year. `today` and `28 Aug` are read only by the `today` you give, the date where whoever asked you is, and stay as words without it: what is written is kept, so it is never guessed.
 - `since` is the `change` you read the table at. A cell somebody wrote after it is left as they wrote it, and the answer's `kept_cells` names it: tell whoever asked you, and write it again only if they want yours.
-- `from` is the link of the message that asked you. The row's history then leads there, and `{"changes": {"table": 7, "asked": "<that link>", "page": {}}}` finds all you did for it.
-- What a column can't take stays in the cell as words, marked, and `unread_cells` names it. For a choice the table doesn't have, ask before you add one with `edit_column`.
+- `from` is the link of the message that asked you. The row's history then leads there, and `{"changes": {"table": 7, "asked": "<that link>", "page": {}}}` finds all you did for it. Asked beside a table or a row, give the link of the message there, as under Links.
+- What a column can't take stays in the cell as words, marked, and `unread_cells` names it. For a choice the table doesn't have, ask before you add one with `edit_column`: `{"edit_column": {"table": 7, "column": "Stage", "edit": {"add_choice": "Regular"}}}`. Another kind for a column is `{"kind": {"kind": "choice", "choices": ["Lead", "Regular"]}}` there.
 - New rows go in with `add`, up to a few thousand a call.
 
 ## Fill in a column for somebody
@@ -77,7 +77,7 @@ A formula works out a cell from the others of its row, as in Excel: `{Spent} / {
 - `duck://example-0a1b2c3d/@ducktape-industries/tables/7/view/3`: table 7 in its saved view 3.
 - `duck://example-0a1b2c3d/@ducktape-industries/tables/7/row/12`: row 12 of table 7, opened. In a message it stands as a card with the row's cells as they are when somebody reads it.
 
-People talk about a table, or about one row of it, right beside it. For an agent those places are `{"resource": {"program": "ducktape-industries/tables", "kind": "table", "id": "7"}, "anchor": []}`, and for row 12 `"anchor": [{"kind": "row", "id": "12"}]`.
+People talk about a table, or about one row of it, right beside it. For an agent those places are `{"resource": {"program": "ducktape-industries/tables", "kind": "table", "id": "7"}, "anchor": []}`, and for row 12 `"anchor": [{"kind": "row", "id": "12"}]`. There are no threads in them: an answer stands under what it answers. Message 3 said about table 7 is `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/tables/table/7/3`, and message 3 about its row 12 `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/tables/table/7/row%3A12/3`.
 
 # Inside tables
 

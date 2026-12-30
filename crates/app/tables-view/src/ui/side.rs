@@ -20,7 +20,7 @@ pub(super) fn title(view: &Tables, side: Side) -> String {
 }
 
 /// A row by what its first column says.
-pub(super) fn row_name(view: &Tables, row: u64) -> String {
+pub(crate) fn row_name(view: &Tables, row: u64) -> String {
     let open = &view.open;
     let sheet = Sheet::of(open.columns.iter().chain(&open.gone), view.today);
     let cells = open.cells(row);

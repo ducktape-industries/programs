@@ -701,6 +701,7 @@ pub(crate) mod speech;
 mod style_table;
 mod tells;
 mod tick_alloc;
+mod twice;
 mod until_read;
 
 #[test]

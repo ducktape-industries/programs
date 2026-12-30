@@ -19,7 +19,7 @@ use crate::sends::{ended, landed};
 use crate::{Route, Tables};
 
 /// How many rows one op adds.
-const ROWS_AT_ONCE: usize = 2_000;
+pub(crate) const ROWS_AT_ONCE: usize = 2_000;
 /// How many different words a column of choices may hold.
 const CHOICES: usize = 30;
 const SAMPLES: usize = 3;

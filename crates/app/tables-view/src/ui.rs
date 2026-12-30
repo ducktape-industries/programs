@@ -1,6 +1,9 @@
 //! What the view draws: every table, or the one that is open with what stands beside it, or a file that
 //! is looked over before it is added, with menus and forms over any of them. It only reads.
 mod bar;
+mod board;
+mod calendar;
+mod carried;
 mod cell;
 mod file;
 mod grid;
@@ -9,7 +12,9 @@ mod over;
 mod phone;
 mod side;
 mod table;
+mod told;
 
+pub(crate) use side::row_name;
 use tables_contract::{Cell, Column};
 use view::design::{self, Ladder, SidePane};
 use view::prelude::*;
@@ -34,6 +39,15 @@ struct Look<'a> {
     alone: bool,
 }
 
+/// Whether rows are two lines each and one thing stands on the page, as under a finger and in a narrow
+/// pane.
+pub(crate) fn stands_alone(window: &Window, cx: &Context<Tables>) -> bool {
+    let one = cx.rem_size();
+    let is_narrow =
+        cx.measure(move |size| f32::from(size.width) < f32::from(TWO_LINES_BELOW.to_pixels(one)));
+    window.ladder().touch | is_narrow
+}
+
 pub(crate) fn render(
     view: &Tables,
     window: &mut Window,
@@ -44,13 +58,10 @@ pub(crate) fn render(
     if let Some(card) = view.in_its_card(ladder, cx) {
         return div().id("tables").w_full().child(card);
     }
-    let one = cx.rem_size();
-    let is_narrow =
-        cx.measure(move |size| f32::from(size.width) < f32::from(TWO_LINES_BELOW.to_pixels(one)));
     let look = Look {
         ladder,
         theme: &theme,
-        alone: ladder.touch | is_narrow,
+        alone: stands_alone(window, cx),
     };
     let body = match (&view.coming, view.route) {
         (Some(coming), _) => file::page(view, coming, look, cx),
@@ -105,9 +116,9 @@ pub(crate) fn in_words(view: &Tables, column: &Column, cell: &Cell) -> String {
 fn said(view: &Tables, look: Look, cx: &Context<Tables>) -> Option<impl IntoElement + use<>> {
     let Look { ladder, theme, .. } = look;
     let said = view.said.as_ref()?;
-    let back = said.back.map(|(table, change)| {
+    let back = said.back.clone().map(|(table, changes)| {
         let back = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.take_back(table, vec![change], cx);
+            view.take_back(table, changes.clone(), cx);
         });
         design::button("tables-said-back", say!(take_it_back), ladder, theme, back)
             .kind(design::Kind::Quiet)

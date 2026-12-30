@@ -1,10 +1,11 @@
 //! What stands over the page: the menus, whose lines each do one thing or open another, the forms, and
 //! where a cell's value is from.
-use tables_contract::{ColumnEdit, Every, Kind, Op, Total, ask};
+use tables_contract::{Cell, ColumnEdit, Every, Kind, Op, Total, ask};
 use view::prelude::*;
+use view::sentence::in_english;
 use view::{Pixels, Point};
 
-use crate::asks::hash;
+use crate::asks::{Drawing, hash};
 use crate::form::{Form, Naming};
 use crate::held::{Shows, Side};
 use crate::sends::Then;
@@ -31,6 +32,10 @@ pub(crate) enum Menu {
     ReadAs(usize),
     /// The sheets of a file.
     Sheets,
+    /// The ways to look at the rows that one more view can be.
+    NewView,
+    /// The rows on a day of a calendar, whose box has no room for all of them.
+    Day(i32),
 }
 
 pub(crate) enum Over {
@@ -92,6 +97,9 @@ pub(crate) enum Does {
     Saves(crate::leaves::As),
     ReadsAs(usize, crate::form::KindIs),
     TakesSheet(usize),
+    /// One more view of the rows that are looked at, drawn this way by this column.
+    AddsView(Drawing, Option<u32>),
+    OpensRow(u64),
 }
 
 pub(crate) struct Offer {
@@ -168,6 +176,70 @@ impl Tables {
             }
             Menu::ReadAs(at) => self.offers_to_read_as(at),
             Menu::Sheets => self.offers_of_sheets(),
+            Menu::NewView => self.offers_of_views(),
+            Menu::Day(day) => self.offers_of_a_day(day),
+        }
+    }
+
+    /// A list, a board by each column whose cells are few things, a calendar by each of dates.
+    fn offers_of_views(&self) -> Vec<Offer> {
+        let list = Does::AddsView(Drawing::Rows, None);
+        let mut offers = vec![offer("table", say!(a_list), list)];
+        let columns = self.open.columns.iter();
+        offers.extend(columns.clone().filter_map(|column| {
+            let of_few = matches!(column.kind, Kind::Choice | Kind::Person | Kind::YesNo);
+            let does = Does::AddsView(Drawing::Board, Some(column.column));
+            let words = say!(board_by, column = column.name.clone());
+            of_few.then(|| offer("square-kanban", words, does))
+        }));
+        offers.extend(columns.filter_map(|column| {
+            let of_days = matches!(column.kind, Kind::Date { .. });
+            let by = Drawing::Calendar(column.column);
+            let words = say!(calendar_by, column = column.name.clone());
+            of_days.then(|| offer("calendar", words, Does::AddsView(by, None)))
+        }));
+        offers
+    }
+
+    fn offers_of_a_day(&self, day: i32) -> Vec<Offer> {
+        let arranged = &self.open.arranged;
+        let is_it = |head: &&arranged::Head| head.is == Cell::Day(day.into());
+        let of = arranged.heads.iter().find(is_it);
+        let rows = of.map(|head| &arranged.order[head.of.clone()]);
+        let rows = rows.unwrap_or_default().iter();
+        let rows = rows.map(|row| {
+            let name = crate::ui::row_name(self, *row);
+            offer("table", name, Does::OpensRow(*row))
+        });
+        rows.collect()
+    }
+
+    /// Saves the rows that are looked at as a view that is drawn another way, and opens it. A list is
+    /// asked a name for, since nothing says what it is of; a board and a calendar are called by theirs.
+    fn adds_view(
+        &mut self,
+        drawn: Drawing,
+        by: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let column = |number: u32| self.open.column(number).map(|column| column.name.clone());
+        let name = match drawn {
+            Drawing::Rows => None,
+            Drawing::Board => by
+                .and_then(column)
+                .map(|column| in_english(|| say!(by_column, column))),
+            Drawing::Calendar(by) => column(by),
+        };
+        let now = &mut self.open.asks.now;
+        now.drawn = drawn;
+        if let Some(by) = by {
+            now.group_by(Some((by, None)));
+        }
+        self.asks_otherwise(cx);
+        match name {
+            Some(name) => self.saves_view(None, name, cx),
+            None => self.opens_form(Form::name(Naming::NewView, ""), window, cx),
         }
     }
 
@@ -210,7 +282,8 @@ impl Tables {
         for (offer, column) in offers.iter_mut().zip(&self.open.columns) {
             offer.is_picked = now == Some(column.column);
         }
-        if now.is_some() {
+        let is_a_board = self.open.asks.now.drawn == Drawing::Board;
+        if now.is_some() & !is_a_board {
             offers.push(offer("x", say!(not_grouped), Does::GroupsBy(None)));
         }
         offers
@@ -511,6 +584,8 @@ impl Tables {
             Does::Saves(what) => self.saves_a_file(what, cx),
             Does::ReadsAs(column, kind) => self.reads_as(column, kind, cx),
             Does::TakesSheet(sheet) => self.takes_sheet(sheet, cx),
+            Does::AddsView(drawn, by) => self.adds_view(drawn, by, window, cx),
+            Does::OpensRow(row) => self.opens_row(row, cx),
             Does::TakesColumnOff(_) | Does::TakesViewOff(_) | Does::TakesTableOff => {
                 self.takes_off(does, cx);
             }
@@ -590,12 +665,15 @@ impl Tables {
         self.act(op, Then::Says(say!(row_is_deleted).to_owned()), cx);
     }
 
-    /// Saves what is asked now over the view that is open.
+    /// Saves what is asked now over the view that is open, or as a new one. How a view is drawn is said
+    /// only where that changes: one drawn in a way that this code doesn't know stays so.
     pub(crate) fn saves_view(&mut self, view: Option<u64>, name: String, cx: &mut Context<Self>) {
         let Some(table) = self.route.table() else {
             return;
         };
         let now = self.open.asks.now.clone();
+        let is_drawn_anew = view.is_none() | self.open.asks.draws_otherwise();
+        let drawn = is_drawn_anew.then(|| now.drawn());
         let op = Op::SaveView {
             table,
             view,
@@ -603,7 +681,7 @@ impl Tables {
             pick: Some(now.pick),
             group: now.group,
             columns: Some(now.columns.into_iter().map(hash).collect()),
-            drawn: None,
+            drawn,
             from: None,
         };
         self.act(op, Then::OpensView, cx);

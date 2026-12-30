@@ -202,15 +202,17 @@ pub struct Group {
 }
 
 /// How a saved view draws its rows.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Drawn {
     /// One under the other, a column for each thing they say.
     #[default]
     Rows = 0,
+    /// As cards side by side in columns, one for each thing the view's `group` puts them together by.
+    Board = 1,
+    /// On the days of a month, each where a column of dates says.
+    Calendar { by: String } = 2,
 }
 
 /// A way of looking at a table that somebody saved for everyone.

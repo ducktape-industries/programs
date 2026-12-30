@@ -43,15 +43,21 @@ fn width(view: &Tables, column: &Column) -> f64 {
     }
 }
 
+/// Why no row can be shown, with a way back to what is saved.
+pub(super) fn refused(view: &Tables, look: Look, cx: &Context<Tables>) -> Option<AnyElement> {
+    let why = view.open.arranged.refused.clone()?;
+    let undo = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
+        view.open.asks.puts_back();
+        view.asks_otherwise(cx);
+    });
+    let refused = design::refused("table-asked", why, look.ladder, look.theme, undo);
+    Some(refused.into_any_element())
+}
+
 pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
     let (ladder, theme) = (*look.ladder, *look.theme);
-    if let Some(why) = &view.open.arranged.refused {
-        let undo = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.open.asks.puts_back();
-            view.asks_otherwise(cx);
-        });
-        return design::refused("table-asked", why.clone(), &ladder, &theme, undo)
-            .into_any_element();
+    if let Some(refused) = refused(view, look, cx) {
+        return refused;
     }
     let columns = view.open.shown();
     let widths: f64 = columns.iter().map(|column| width(view, column)).sum();
@@ -110,22 +116,14 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .child(lines)
         .child(foot(view, &columns, look));
     div()
+        .id("table-across")
         .flex_1()
         .min_h_0()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .id("table-across")
-                .flex_1()
-                .min_h_0()
-                .overflow_x_scroll()
-                .restrict_scroll_to_axis()
-                .border_t_1()
-                .border_color(theme.border)
-                .child(across),
-        )
-        .children(under_way(view, look, cx))
+        .overflow_x_scroll()
+        .restrict_scroll_to_axis()
+        .border_t_1()
+        .border_color(theme.border)
+        .child(across)
         .into_any_element()
 }
 
@@ -298,7 +296,7 @@ fn head_line(
     } else {
         "chevron-down"
     };
-    let named = head_words(view, head, look);
+    let named = head_words(view, &head.is, &head.said, look);
     let count = say!(rows_count, count = head.rows as u64);
     let label = div()
         .flex_none()
@@ -320,7 +318,7 @@ fn head_line(
     let totals = totals.map(|(column, total)| total_cell(view, column, total, look));
     let line = div()
         .id(SharedString::from(format!("table-group-{}", head.said)))
-        .aria_label(head.said.clone())
+        .aria_label(head_name(view, &head.is, &head.said))
         .aria_expanded(!head.is_folded)
         .w_full()
         .h(LINE_H)
@@ -336,14 +334,21 @@ fn head_line(
         .into_any_element()
 }
 
-/// What the rows under a head say, with the face of whoever it is.
-pub(super) fn head_words(view: &Tables, head: &Head, look: Look) -> Div {
-    let named = match &head.is {
+/// What the rows under a head have in common, as its reader says it.
+pub(super) fn head_name(view: &Tables, is: &Cell, said: &str) -> String {
+    let every = view.open.asks.now.heads().and_then(|group| group.every);
+    match is {
         cell if is_empty(cell) => say!(nothing_in_it).to_owned(),
         Cell::Person(account) => view.named(*account),
-        _ => head.said.clone(),
-    };
-    let face = match &head.is {
+        Cell::Day(day) => words::days(day.day, every),
+        _ => said.to_owned(),
+    }
+}
+
+/// The same with the face of whoever it is.
+pub(super) fn head_words(view: &Tables, is: &Cell, said: &str, look: Look) -> Div {
+    let named = head_name(view, is, said);
+    let face = match is {
         Cell::Person(account) => Some(face(view, *account, look)),
         _ => None,
     };
@@ -391,7 +396,7 @@ fn row_line(
     let cells = view.open.cells(row);
     let worked = sheet.line(&cells);
     let columns = view.open.shown();
-    let is_open = view.open.side.is_some_and(|side| side.row == Some(row));
+    let is_open = view.open.is_beside(row);
     let drawn = columns.iter().enumerate().map(|(place, column)| {
         let is_here = |of: &At| (of.row, of.column, of.among) == (row, column.column, Among::Rows);
         let frame = div()

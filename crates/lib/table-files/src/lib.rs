@@ -1,5 +1,7 @@
-//! The rows of an Excel or CSV file as values, whatever wrote it, and rows written as such a file.
+//! The rows of an Excel or CSV file as values, whatever wrote it, rows written as such a file, and the
+//! words of cells that were copied from a sheet.
 //! Nothing here knows of a table on a network: a cell is what the file says it is.
+mod copied;
 mod csv;
 mod excel;
 mod format;
@@ -8,6 +10,7 @@ mod written;
 mod xml;
 mod zip;
 
+pub use copied::copied;
 pub use written::{Column, Holds, Said, Wears as Shows, csv, excel};
 
 /// Why a file has no rows to show.

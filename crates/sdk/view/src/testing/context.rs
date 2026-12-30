@@ -608,6 +608,7 @@ impl TestAppContext {
         if let (true, Some(tree)) = (held_to.touch, tree) {
             super::assert_rows_tick(tree, styles);
             super::assert_rows_alike(tree, styles);
+            super::assert_one_more_in_a_title_row(tree);
         }
         if let (Some((width, ladder)), Some(tree)) = (&held_to.fits, tree) {
             super::assert_fits(tree, styles, &held_to.dense, *width, ladder);

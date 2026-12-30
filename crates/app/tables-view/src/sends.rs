@@ -1,24 +1,27 @@
 //! What a person did, sent as ops one after another in the order it was done. Cells typed while an op is
 //! out join the write that waits, so typing down a column makes few ops, and two writes to one cell never
 //! land in the wrong order. An op whose answer was lost is out until it is known what became of it.
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use tables_contract::day::Day;
 use tables_contract::{Column, Contract, Kind, Landed, NewColumn, Op, PROGRAM, Put, PutRow, Test};
 use view::host::Ended;
 use view::methods::Submit;
 use view::prelude::*;
 use view::sentence::in_english;
 
-use crate::asks::hash;
+use crate::asks::{Drawing, hash};
+use crate::month::Month;
+use crate::pasted::Paste;
 use crate::{Route, Tables};
 
-/// A cell to write: its row, its column and the words.
-type Wrote = (u64, u32, String);
+/// Words for cells, by their row and their column.
+pub(crate) type Cells = BTreeMap<(u64, u32), String>;
 
 enum Act {
     Write {
         table: u64,
-        cells: Vec<Wrote>,
+        cells: Cells,
     },
     /// A row begun here, under the number it goes by until it has one.
     Begin {
@@ -26,6 +29,7 @@ enum Act {
         draft: u64,
         cells: Vec<(u32, String)>,
     },
+    Paste(Paste),
     Op {
         op: Box<Op>,
         then: Then,
@@ -72,32 +76,72 @@ impl Act {
                 today,
                 from: None,
             },
-            Act::Write { table, cells } => {
-                let mut rows: Vec<PutRow> = Vec::new();
-                for (row, column, to) in cells {
-                    let put = Put {
-                        column: hash(*column),
-                        to: to.clone(),
-                        ..Put::default()
-                    };
-                    match rows.iter_mut().find(|of| of.row == *row) {
-                        Some(of) => of.cells.push(put),
-                        None => rows.push(PutRow {
-                            row: *row,
-                            cells: vec![put],
-                        }),
-                    }
-                }
-                Op::Write {
-                    table: *table,
-                    rows,
-                    since: None,
-                    today,
-                    from: None,
-                }
-            }
+            Act::Paste(paste) => paste.op(today),
+            Act::Write { table, cells } => Op::Write {
+                table: *table,
+                rows: put_rows(cells),
+                since: None,
+                today,
+                from: None,
+            },
         }
     }
+
+    /// The cells it writes of rows that are there, or will be once it is its turn.
+    fn over(&mut self) -> impl Iterator<Item = &mut Cells> {
+        let (written, pasted) = match self {
+            Act::Write { cells, .. } => (Some(cells), None),
+            Act::Paste(paste) => (None, Some(paste.over())),
+            Act::Begin { .. } | Act::Op { .. } => (None, None),
+        };
+        written.into_iter().chain(pasted.into_iter().flatten())
+    }
+
+    /// Lets go of what it would write into rows that are never begun, and says whether anything is left
+    /// to do.
+    fn drops_drafts(&mut self, drafts: &BTreeSet<u64>) -> bool {
+        match self {
+            Act::Write { cells, .. } => {
+                cells.retain(|(row, _), _| !drafts.contains(row));
+                !cells.is_empty()
+            }
+            Act::Paste(paste) => paste.drops_drafts(drafts),
+            Act::Begin { .. } | Act::Op { .. } => true,
+        }
+    }
+}
+
+/// The cells as an op writes them, row by row.
+pub(crate) fn put_rows(cells: &Cells) -> Vec<PutRow> {
+    let mut rows: Vec<PutRow> = Vec::new();
+    for ((row, column), to) in cells {
+        let put = Put {
+            column: hash(*column),
+            to: to.clone(),
+            ..Put::default()
+        };
+        match rows.last_mut() {
+            Some(of) if of.row == *row => of.cells.push(put),
+            _ => rows.push(PutRow {
+                row: *row,
+                cells: vec![put],
+            }),
+        }
+    }
+    rows
+}
+
+/// Puts what stands by rows begun here under the numbers the rows got. Until then they go by the
+/// highest numbers there are.
+pub(crate) fn renumber<T>(cells: &mut BTreeMap<(u64, u32), T>, numbers: &BTreeMap<u64, u64>) {
+    let Some((first, _)) = numbers.first_key_value() else {
+        return;
+    };
+    let begun = cells.split_off(&(*first, 0));
+    cells.extend(begun.into_iter().map(|((row, column), of)| {
+        let row = numbers.get(&row).copied().unwrap_or(row);
+        ((row, column), of)
+    }));
 }
 
 /// Sends an op and tells how it ended.
@@ -126,13 +170,13 @@ impl Sends {
         u64::MAX - self.begun
     }
 
-    fn begins_a_row(&mut self) -> u64 {
+    pub(crate) fn begins_a_row(&mut self) -> u64 {
         let draft = self.draft();
         self.begun += 1;
         draft
     }
 
-    fn writes(&mut self, table: u64, (row, column, to): Wrote) {
+    fn writes(&mut self, table: u64, (row, column): (u64, u32), to: String) {
         let begun = self.waiting.iter_mut().find_map(|act| match act {
             Act::Begin { draft, cells, .. } if *draft == row => Some(cells),
             _ => None,
@@ -142,36 +186,29 @@ impl Sends {
         }
         match self.waiting.back_mut() {
             Some(Act::Write { table: of, cells }) if *of == table => {
-                cells.retain(|(at, of, _)| (*at, *of) != (row, column));
-                cells.push((row, column, to));
+                cells.insert((row, column), to);
             }
             _ => {
-                let cells = vec![(row, column, to)];
+                let cells = Cells::from([((row, column), to)]);
                 self.waiting.push_back(Act::Write { table, cells });
             }
         }
     }
 
-    /// A row begun here got its number, which what waits for it is written to.
-    fn row_is(&mut self, begun: u64, row: u64) {
-        for act in &mut self.waiting {
-            if let Act::Write { cells, .. } = act {
-                for (of, _, _) in cells {
-                    if *of == begun {
-                        *of = row;
-                    }
-                }
-            }
+    /// What was pasted goes on with its next lot, before anything done since.
+    pub(crate) fn goes_on(&mut self, paste: Paste) {
+        self.waiting.push_front(Act::Paste(paste));
+    }
+
+    /// Rows begun here got their numbers, which what waits for them is written to.
+    pub(crate) fn rows_are(&mut self, numbers: &BTreeMap<u64, u64>) {
+        for cells in self.waiting.iter_mut().flat_map(Act::over) {
+            renumber(cells, numbers);
         }
     }
 
-    fn drops_draft(&mut self, begun: u64) {
-        for act in &mut self.waiting {
-            if let Act::Write { cells, .. } = act {
-                cells.retain(|(of, _, _)| *of != begun);
-            }
-        }
-        (self.waiting).retain(|act| !matches!(act, Act::Write { cells, .. } if cells.is_empty()));
+    pub(crate) fn drops_drafts(&mut self, drafts: &BTreeSet<u64>) {
+        self.waiting.retain_mut(|act| act.drops_drafts(drafts));
     }
 
     pub(crate) fn is_out(&self) -> bool {
@@ -193,9 +230,14 @@ impl Tables {
         };
         self.said = None;
         self.open.types(row, column, to.clone(), self.today);
-        self.sends.writes(table, (row, column, to));
+        self.sends.writes(table, (row, column), to);
         self.send_next(cx);
         self.rearrange(cx);
+    }
+
+    pub(crate) fn sends_paste(&mut self, paste: Paste, cx: &mut Context<Self>) {
+        self.sends.waiting.push_back(Act::Paste(paste));
+        self.send_next(cx);
     }
 
     /// Begins a row with words in one of its cells, and what the filters say every row here has in it.
@@ -222,7 +264,8 @@ impl Tables {
     }
 
     /// Adds a row with nothing in it but what the filters say, and opens it to be written in.
-    pub(crate) fn adds_a_row(&mut self, cx: &mut Context<Self>) {
+    /// `with` is a cell it begins with, such as the stage of the column of a board it is added in.
+    pub(crate) fn adds_a_row(&mut self, with: Option<(u32, String)>, cx: &mut Context<Self>) {
         let Some(table) = self.route.table() else {
             return;
         };
@@ -230,6 +273,9 @@ impl Tables {
         let first = self.open.columns.iter().find(takes_words);
         let first = first.map(|column| (column.column, String::new()));
         let mut cells = self.words_every_row_has();
+        if let Some((column, to)) = with {
+            put(&mut cells, column, to);
+        }
         if cells.is_empty() {
             cells.extend(first);
         }
@@ -241,6 +287,27 @@ impl Tables {
             from: None,
         };
         self.act(op, Then::OpensRow, cx);
+    }
+
+    /// Adds a row that shows where the reader is: on a calendar on the day it is, or on the first of the
+    /// month that it was turned to.
+    pub(crate) fn adds_a_row_here(&mut self, cx: &mut Context<Self>) {
+        let Drawing::Calendar(by) = self.open.asks.now.drawn else {
+            return self.adds_a_row(None, cx);
+        };
+        let month = Month::of(self.day_shown());
+        let day = match month.holds(self.today) {
+            true => self.today,
+            false => month.first(),
+        };
+        self.adds_a_row_on(by, day, cx);
+    }
+
+    pub(crate) fn adds_a_row_on(&mut self, by: u32, day: i32, cx: &mut Context<Self>) {
+        let with = self
+            .carries_cards()
+            .then(|| (by, Day::from(day).to_string()));
+        self.adds_a_row(with, cx);
     }
 
     /// Makes a table with a column to begin with.
@@ -259,7 +326,7 @@ impl Tables {
 
     /// The columns a filter here lets one value pass in, with it: a row without it would be gone as
     /// soon as it was begun.
-    fn words_every_row_has(&self) -> Vec<(u32, String)> {
+    pub(crate) fn words_every_row_has(&self) -> Vec<(u32, String)> {
         let filters = self.open.asks.now.filters().iter();
         let one = filters.filter_map(|filter| {
             let is_one = filter.test == Test::Is;
@@ -301,23 +368,25 @@ impl Tables {
         match (act, landed(ended)) {
             (Act::Write { table, cells }, Some(landed)) => {
                 if self.route.table() == Some(table) {
-                    for (row, column, to) in &cells {
+                    for ((row, column), to) in &cells {
                         self.open.landed(*row, *column, to, landed.change);
                     }
                 }
             }
-            (act @ Act::Write { .. }, None) if *ended == Ended::Lost => {
+            (Act::Paste(paste), Some(landed)) => self.paste_landed(paste, &landed),
+            (act @ (Act::Write { .. } | Act::Paste(_)), None) if *ended == Ended::Lost => {
                 self.sends.waiting.push_front(act);
             }
             (Act::Write { table, cells }, None) => {
                 if self.route.table() == Some(table) {
-                    for (row, column, to) in &cells {
+                    for ((row, column), to) in &cells {
                         self.open.forgets(*row, *column, to);
                     }
                 }
                 self.did_not_go_through(ended);
                 self.rearrange(cx);
             }
+            (Act::Paste(paste), None) => self.paste_refused(paste, ended, cx),
             (
                 Act::Begin {
                     table,
@@ -327,18 +396,20 @@ impl Tables {
                 Some(landed),
             ) => {
                 let row = landed.made.unwrap_or(draft);
-                self.sends.row_is(draft, row);
+                let numbers = BTreeMap::from([(draft, row)]);
+                self.sends.rows_are(&numbers);
                 if self.route.table() == Some(table) {
-                    self.open.row_is(draft, row);
+                    self.open.rows_are(&numbers);
                     for (column, to) in &cells {
                         self.open.landed(row, *column, to, landed.change);
                     }
                 }
             }
             (Act::Begin { table, draft, .. }, None) => {
-                self.sends.drops_draft(draft);
+                let drafts = BTreeSet::from([draft]);
+                self.sends.drops_drafts(&drafts);
                 if self.route.table() == Some(table) {
-                    self.open.drops_draft(draft);
+                    self.open.drops_drafts(&drafts);
                 }
                 self.did_not_go_through(ended);
                 self.rearrange(cx);
@@ -352,8 +423,9 @@ impl Tables {
     }
 
     fn did_not_go_through(&mut self, ended: &Ended) {
-        let why = design::ended(ended).unwrap_or_default();
-        self.refuses(why);
+        if let Some(why) = design::ended(ended) {
+            self.refuses(why);
+        }
     }
 
     fn went_through(&mut self, op: &Op, then: Then, landed: &Landed, cx: &mut Context<Self>) {
@@ -365,7 +437,10 @@ impl Tables {
         match then {
             Then::Nothing => {}
             Then::Says(words) => self.says(words, back),
-            Then::OpensTable => self.go(Route::Table(landed.table), cx),
+            Then::OpensTable => {
+                self.go(Route::Table(landed.table), cx);
+                self.open.begins_in_a_cell = true;
+            }
             Then::OpensRow if is_still_there => {
                 if let Some(row) = landed.made {
                     self.open.rows.entry(row).or_default();
