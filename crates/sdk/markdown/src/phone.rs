@@ -350,16 +350,18 @@ pub fn code_box_with(
 }
 
 // `end` on the panel's ground at the first line's end, no taller than that line, the line fading
-// out before it: letters never run under it, and the second line is whole.
+// out before it: no letter shows through it, and the second line is whole. On a message the panel is
+// a wash (`Theme::on_any_ground`), so the ground here is what that comes to on the page.
 fn over_first_line(key: &str, end: AnyElement, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let ground = theme.surface_raised;
+    let ground = theme.background.blend(theme.surface_raised);
     let height = design::space::LG + ladder.code.line_h();
     let faded = linear_gradient(
         90.,
         linear_color_stop(ground.opacity(0.), 0.),
         linear_color_stop(ground, 1.),
     );
-    let under = div().absolute().top_0().left_0().w_full().h(height);
+    let under = div().id(id(format!("{key}-end-ground"))).absolute();
+    let under = under.top_0().left_0().w_full().h(height).bg(ground);
     div()
         .id(id(format!("{key}-end")))
         .absolute()
@@ -368,7 +370,7 @@ fn over_first_line(key: &str, end: AnyElement, ladder: &Ladder, theme: &Theme) -
         .flex()
         .items_start()
         .child(div().w(FADE_W).h(height).bg(faded))
-        .child(div().relative().child(under.bg(ground)).child(end))
+        .child(div().relative().child(under).child(end))
 }
 
 // A run of prose (`Runs`): bold medium, italic, struck through, inline

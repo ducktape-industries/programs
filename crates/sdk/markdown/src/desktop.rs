@@ -586,16 +586,17 @@ mod view_tests {
     }
 
     impl Render for Copied {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let theme = *cx.global::<view::Theme>();
-            let copy = view::div().id("copy").into_any_element();
-            let boxed = |key: &str, end| {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let page = view::Theme::light();
+            let copy = |key: &'static str| Some(view::div().id(key).into_any_element());
+            let boxed = |key: &str, end, theme: &view::Theme| {
                 let touch = &view::design::TOUCH;
-                crate::phone::code_box_with(key, "rust", "fn a() {}", end, touch, &theme)
+                crate::phone::code_box_with(key, "rust", "fn a() {}", end, touch, theme)
             };
             view::div()
-                .child(boxed("copied", Some(copy)))
-                .child(boxed("bare", None))
+                .child(boxed("copied", copy("copy"), &page))
+                .child(boxed("bare", None, &page))
+                .child(boxed("said", copy("copy-said"), &page.on_any_ground()))
         }
     }
 
@@ -615,6 +616,13 @@ mod view_tests {
         let hit = view::design::TOUCH.hit.0 * view::design::ROOT as f32;
         assert!(after("copied-code") > hit, "the line scrolls clear of it");
         assert!(after("bare-code") < hit);
+        let page = view::Theme::light();
+        let said = page.background.blend(page.on_any_ground().surface_raised);
+        assert_eq!(said.a, 1., "no letter shows through it");
+        for (key, ground) in [("copied", page.surface_raised), ("said", said)] {
+            let under = cx.style(&format!("{key}-end-ground")).background.clone();
+            assert_eq!(under, Some(ground.into()), "{key}");
+        }
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]
