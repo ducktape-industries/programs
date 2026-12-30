@@ -607,8 +607,8 @@ as = "read"
 One call of a computer needs no file: send `ducktape-industries/workspace` its op `RouteTo` with
 `network_call`, `delivery` whole and `node` null for any that takes it, and the answer reads as a
 step's does: `node`, `status` and `body`. A command sent so reaches the network as you, as a step's
-does ("Ops sent from a shell"), unless you book the op for later. Write a file for what you do again,
-for a screenshot, which only a step shows, and for a command whose output you follow as it runs.
+does ("Ops sent from a shell"), unless you book the op for later. Write a file for what you do again
+and for a command whose output you follow as it runs.
 
 A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
 call as the agent, and workspace hands it to the only placed node whose workspace

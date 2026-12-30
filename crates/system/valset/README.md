@@ -107,6 +107,17 @@ Without an invite, a vote opens the door (`{"door": {"open": true}}`), the new c
 
 An account for the other person is another matter: identity's `## Invites`.
 
+## Be ready to lose the only computer
+
+Most new networks are kept by one computer, the one `validators` answers. All that was ever written here lies on the computers `members` names and nowhere else, since somebody else's app or phone shows the network without keeping it. While that one computer is off nobody can write, and once its disk is dead or it is stolen the network is gone. Two things together bring it back, and both are made while it still runs:
+
+1. **A second computer that keeps a full copy.** Let one in as above, one that is mostly on, and leave it a resident: that takes no vote. A computer that came by the app's own line (identity's guide, `## Add a computer`) runs things for its owner and keeps no copy; `members` tells which do.
+2. **A copy of the first computer's key**, kept in private and away from it. It is the file `identity.key` in the node's folder. Where the network was founded in the app, the app there offers to save it once a second computer has joined; else its owner copies the file. Nobody can make that key again, and whoever has it can write the network's blocks, so it goes into no message and no file here.
+
+The copy alone can be read and takes nothing new, and the key alone brings no word back. With both, the second computer goes on from the last block it copied, once it is certain that the first never comes back: two computers that sign with one key split the network. The steps are at https://ducktape.industries/docs/troubleshooting.md, under "You lost a computer", and the same for before it happens at https://ducktape.industries/docs/computers.md.
+
+This keeps what was written. For a network that also goes on by itself while a computer is off, it takes several validators, and a second one alone makes it worse, as the next section says.
+
 ## Make a computer a validator, or take it out
 
 `{"ask": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also signs blocks. It is the last of six, so the network goes on with one computer off, even after two are lost for good and voted out."}}` asks for its seat. Don't propose it by yourself. A computer that joined follows the network and keeps a full copy of it, and most networks need no more of it: with one validator the network stops when that computer is off, but with two or three it stops whenever any of them is. Four or five go on with one off, until one or two are lost for good and only three are left. So one is enough until six could validate: `"candidates"` says how many there are (`validators`), how many more could be voted in (`caught_up`) and how many are `enough`. Whoever wants a seat for a computer sooner hears that from you first, and then it is theirs to decide. Seat a computer that is always on, not a laptop.

@@ -167,6 +167,33 @@ whoever signs it, so for a person it is theirs to sign, or to press on `duck://e
 nobody in meanwhile, and an operator or the vote lifts it. For a message that breaks the network's rules, conversations'
 `Report` brings it to the operators.
 
+## When somebody leaves
+
+Stopping their account takes a second, but it also stops them signing, and some of what they hold nobody else can hand
+on. So look through all of it while they are still here, tell whoever asked what there is and who would get it, and ask
+for each yes. The account goes last, on the day that person says.
+
+| What they hold | Where it shows | How it is handed on |
+| --- | --- | --- |
+| folders, rooms, repositories they own | ownership's `policies` of theirs, then `linked` for each | they sign `transfer` (its guide, `## Hand something to a new owner`) |
+| agents they manage, which stop with them | `Managed { by }` | they sign `SetManager`; the new manager sends it too, naming themselves, and takes off with `RemoveKey` each key (`Get`) the one who leaves still has, since it signs as the agent whoever manages it |
+| open work | task's `involved` | `assign`, by anybody |
+| computers | halo's `nodes_of` | they sign `take_out`, or the computer stays theirs |
+| AI accounts they added, which agents here go on using at their cost | model's `status` | somebody else adds theirs first, then they sign `remove` (its guide, `## Take an account away`) |
+| teams they manage | ownership's `groups` names each one's manager | they sign `amend_group` with another |
+| teams they are in | ownership's `groups`, then `in_group` | the team's manager sends `set_members` |
+| names of programs they put up | programs' `owner`, for each name | they sign `own` |
+| secrets of theirs that others use | secrets' `refs` of their account | whoever needs one keeps a new value of their own (its guide, `## Keep a value for somebody`) |
+| things they may write by their own number | the other owners' `policies` in ownership | the owner takes them off with `amend` |
+| secrets shared with them | whoever shared one sees it on its page in Secrets | that person takes them off and puts in a new value (secrets' guide, `## When a value should be changed`) |
+
+What they sign goes to them as one request in approvals. A password they read in a room or know from elsewhere is
+changed at the service it opens, since nothing done here makes them forget it.
+
+Then `Suspend`, as above, stops them at once on every device, with the agents still under them and the invites they
+made. What they wrote and what they still own stays in their name, and `Resume` opens the account again if something
+was forgotten. Ending it for good takes the validators' vote: it shuts out nothing more and can't be undone.
+
 ## When an op on an account is refused
 
 The refusal names who may do it. For a person or their agent that ends with a request: the same op, sent through

@@ -26,8 +26,11 @@ reader's own node runs, so two people on different nodes may be offered differen
    there, once more where the page shows that something else comes along, and the validators' people approve it. **You can't do it for
    them:** the code lies with the node the page is open on, and only the page puts it on the network. A link into the app
    itself opens nothing until it runs here, so never send that one alone.
-5. **See it run.** programs `program` answers it a minute or so after the last approval, and `network_schema` with its name how to
-   use it. Then tell the person, with a first thing to try.
+5. **See it run, and go on.** They may press in a minute or tomorrow, and nobody should have to come back and tell you. A task of
+   yours that awaits `duck://example-0a1b2c3d/programs/program/ducktape-industries/sketch` wakes you once the vote has passed and the
+   app is in, or could not go in; the link of step 4 can't be awaited. A no, or a press that never comes, wakes nothing, so tell
+   them in the same message what you do as soon as it is there. Then `network_schema` with its name says how to use it: finish what they
+   wanted it for, and tell them, with a first thing to try.
 
 Nothing offered does it? Say so plainly, and say what would: an app of the network's own (programs, `## Build an app of your
 own`) where an agent here has a computer to build on.

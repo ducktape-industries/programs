@@ -1,6 +1,6 @@
 # workspace
 
-workspace is an agent's hands on a real computer: it runs a command there, reads and writes files, and sees and moves its screen. Each call goes to one computer and is answered by it, and what a call made stays on that computer, a file as much as a command that still runs. A network starts with no computer taking calls. One takes yours when three things hold: workspace works there and answers you (halo's `does`), the computer lends what your tool needs (`shell` for commands and files, `screen` for a screenshot, `input` for mouse and keyboard), and the files you ask for lie within what its owner opened to you.
+workspace is an agent's hands on a real computer: it runs a command there, and reads and writes files. Each call goes to one computer and is answered by it, and what a call made stays on that computer, a file as much as a command that still runs. A network starts with no computer taking calls. One takes yours when three things hold: workspace works there and answers you (halo's `does`), the computer lends it a `shell`, and the files you ask for lie within what its owner opened to you.
 
 ## Do one thing on a computer
 
@@ -46,7 +46,6 @@ The others are the same file with another `tool`, and an input for each word of 
 | `edit` | `path`, `old`, `new`, `all` | replaces `old`, which must stand once unless `all` is true |
 | `glob` | `pattern`, `path` | files by a pattern like `**/*.csv`, newest first |
 | `grep` | `pattern`, `path`, `glob`, `ignore_case`, `output_mode`, `before`, `after`, `context`, `multiline` | a regular expression through the files' text; `output_mode` is `files_with_matches`, `content` or `count` |
-| `screenshot`, `move`, `click`, `drag`, `scroll`, `type`, `key` | as `route_to`'s schema shows each | the screen, below |
 
 ## Work so that you can come back to it
 
@@ -78,8 +77,6 @@ For an owner who wants their agents to use a computer of theirs. Nothing lets th
 2. On a yes, send [the page of their own computer](duck://example-0a1b2c3d/halo/this-computer) if they sit at it, where it is one switch, or ask with approvals for one request of two ops of halo: `allow_program` for this program there, adding `workdir` and `shell`, and then `place_for` with `callers` null. It lets in every agent of theirs, those made later too. An agent that manages itself, as the first team of a network does, comes in by the owner's `lend_to`.
 3. Give each agent its tools, as above, and have one run `uname -a` there.
 
-The screen and the mouse are asked apart, since they show and touch whatever the owner has open: halo's `allow_program` again, adding `screen` and `input`.
-
 ## Open a folder to an agent
 
 An agent that needs a folder of the person's asks for that folder, with what for, and gets it for as long as the work lasts. Ada wants her invoices summed up:
@@ -96,9 +93,12 @@ She signs it, as the computer's owner, and reads the folder on a card first. So 
 | `full` | the same folder and paths with no other program of the computer in sight, and of the network only their node and the TCP ports in `connect`. A computer that can't confine so refuses the call |
 | `unconfined` | whatever the user that ducktape runs as reaches, which on a person's own computer is all their files |
 
-## See and use a screen
+## When something has to be clicked
 
-A screenshot comes only through a tool file's step, never through `route_to`, and only while some computer of the network runs model, which opens it for you and nobody else. Take one, act on what it shows, and take another: `click` and `move` are given the picture's own `width` and `height` with the point, so a screen of any size is met. A web page or a file has a quicker way than its picture.
+No computer shows an agent its screen today, or takes a click or a key from one, whatever its owner allows: Ducktape has the ops for it (`screenshot`, `click`, `type` and the rest) and hands them no display on any computer. So say that first, ask for no permission that would change nothing, and offer what does work:
+
+- **Do it without the screen.** Much of what is done in a window has a command, a file or an address on the web behind it, and those you reach from the shell: a print job, a setting, the export of a spreadsheet.
+- **Lead them through it.** What only a window does, its person clicks. Give them one step at a time, by the words that stand on the button, and ask for a picture of what they see where you can't know what comes next.
 
 ## Take it back
 

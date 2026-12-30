@@ -68,6 +68,9 @@ These make that minute enough:
   different now.
 - **Nothing only you need.** Ids, block heights, file paths and names of runs are the notes of whoever did
   the work. A link stands where they may want to look for themselves.
+- **By name, whoever is to do something.** In a room most people are told only of what names them (`<@30>`), so an
+  invitation, a question or a job that names nobody waits until somebody happens to look. News for whoever comes
+  by names no one.
 - **One message for a whole result.** Five about steps along the way are five times the reading, and none
   of them is the answer.
 

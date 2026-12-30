@@ -112,6 +112,8 @@ A computer that is on and keeps failing is mended where the cause is: the progra
 
 Only its person can start one whose halo is down, whose release is older than that op, or which is off. Its node comes back with the computer, or once the app there is opened. Say afterwards what it was, what you did and whether it can come back.
 
+What happens to the network itself when the computer that keeps it breaks, and what to do before that, is valset's guide, `## Be ready to lose the only computer`.
+
 ## Links
 
 - `duck://example-0a1b2c3d/halo/add` opens Nodes at Add a computer, with the line to paste on the new one. Send it to anybody who wants to bring a computer in, rather than explain how.
