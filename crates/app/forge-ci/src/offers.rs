@@ -199,7 +199,7 @@ fn needed(ctx: &QueryCtx, check: &CheckRow) -> Result<Vec<Input>, Error> {
         for output in met_by.outputs {
             if !keeps::is_there(ctx, &output) {
                 return Err(wrong_state(format!(
-                    "what `{}` left is gone, let go of as a newer run of this file passed or its change ended: run check {} again first, then this one",
+                    "what `{}` left is gone, let go of as a newer run of this file ended or its change did: run check {} again first, then this one",
                     need.job, met_by.id
                 )));
             }

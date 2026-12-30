@@ -141,9 +141,9 @@ needs = ["build"]
 steps = ["python3 links.py \"$NEEDS/build/site\""]
 ```
 
-- Each file becomes a blob, of the kind `outputs` names, as `outputs = "program"` does for code that programs can deploy. The network holds it until a newer run of the file for the same event passes whole.
+- Each file becomes a blob, of the kind `outputs` names, as `outputs = "program"` does for code that programs can deploy. The network holds what the newest run of the file for that event left, and what the last run that passed whole did. The rest goes as a newer run ends, passed or not.
 - With `keep = "files"` they stand in files beside the check's log, under `out`, for people to open. No other job can need those.
-- Build what is to last on a push. What a merge line's check left goes as soon as its change landed, and a change's run may have run steps that its commit does not hold, so don't trust a build by its commit there.
+- Build what is to last on a push. What a change's checks left, in the merge line too, goes as soon as it landed or closed, and a change's run may have run steps that its commit does not hold, so don't trust a build by its commit there.
 
 ## Run a check yourself
 
@@ -417,12 +417,14 @@ no protected branch, whose line nobody writes, so a change made on top of anothe
 
 ## What checks leave
 
-forge-ci holds each blob a check reports until a newer run of the same file and event passes whole,
-and what a squash's checks left until its change lands or closes. So what is to outlive a merge is
-built by a push of the branch it lands on. Outputs that cannot be held make a pass `Errored`, saying
-so. `Check` and `Checks` list the outputs the network still holds, so one let go of is listed no
-more, and a job run again after what it needs was let go ends `Errored`, naming the check to run
-first.
+forge-ci holds each blob a check reports until a newer run of the same file and event has ended and
+left its own, passed or not. Of the runs that passed whole, the last keeps what it left beside a
+newer one that did not, until one does. So a file with a check that stays red holds what two ended
+runs left, however many come (`src/keeps.rs`). What a change's checks left, its squash's among them,
+goes as it lands or closes, so what is to outlive a merge is built by a push of the branch it lands
+on. Outputs that cannot be held make a pass `Errored`, saying so. `Check` and `Checks` list the
+outputs the network still holds, so one let go of is listed no more, and a job run again after what
+it needs was let go ends `Errored`, naming the check to run first.
 
 ## Who hears of a red check
 

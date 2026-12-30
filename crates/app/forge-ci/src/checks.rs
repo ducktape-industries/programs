@@ -1,6 +1,6 @@
 //! Checks: one attempt of one job each, from queued to how it ended, what that lets go on in its
 //! run, and the status forge is told, which says it to whoever reads the commit.
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, code, not_found, wrong_state};
 use forge_ci_contract::{Event, Need, State};
@@ -222,7 +222,6 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
     release(ctx, &run)?;
     if passed_all(&of_run(ctx, run.id)?) {
         lines::passed_whole(ctx, &run)?;
-        keeps::passed_whole(ctx, &run)?;
     }
     lines::next_goes(ctx, &run)?;
     if matches!(check.state, State::Failed | State::Errored) {
@@ -240,6 +239,11 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
         };
         red::tell(ctx, &run, red)?;
     }
+    run_moved(ctx, &run)
+}
+
+fn run_moved(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
+    keeps::run_moved(ctx, run)?;
     asks::run_moved(ctx, run.id)
 }
 
@@ -295,7 +299,7 @@ pub(crate) fn newest_attempts(checks: &[CheckRow]) -> impl Iterator<Item = &Chec
     })
 }
 
-fn passed_all(checks: &[CheckRow]) -> bool {
+pub(crate) fn passed_all(checks: &[CheckRow]) -> bool {
     !checks.is_empty() && newest_attempts(checks).all(|check| check.state == State::Passed)
 }
 
@@ -445,20 +449,20 @@ fn end_each(ctx: &ExecCtx, run: &RunRow, ending: impl Fn() -> Ending) -> Result<
             close(ctx, run, check, ending())?;
         }
     }
-    asks::run_moved(ctx, run.id)
+    run_moved(ctx, run)
 }
 
 pub(crate) fn end_repository(ctx: &ExecCtx, repo: &str, why: &str) -> Result<(), Error> {
-    let mut ended = BTreeSet::new();
+    let mut ended = BTreeMap::new();
     for (_, id) in CHECKS_GOING.scan(ctx, CHECKS_GOING.prefix_of(&repo.to_owned()))? {
         let check = load_check(ctx, id)?;
         let run = load_run(ctx, check.run)?;
         RUNS_WAITING.remove(ctx, &run.id);
         close(ctx, &run, check, Ending::superseded(why, None))?;
-        ended.insert(run.id);
+        ended.insert(run.id, run);
     }
-    for run in ended {
-        asks::run_moved(ctx, run)?;
+    for run in ended.values() {
+        run_moved(ctx, run)?;
     }
     Ok(())
 }
