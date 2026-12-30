@@ -129,3 +129,16 @@ fn a_usage_it_does_not_tell_or_tells_another_way_is_read_as_none() {
     assert_eq!(It::left("I can't tell."), None);
     assert_eq!(It::left(""), None);
 }
+
+/// It closes a server that writes it a longer line, with every tool the agent has here.
+const LONGEST_LINE: u64 = 16 * 1024 * 1024;
+
+#[test]
+fn the_files_of_an_answer_fit_the_line_it_comes_in() {
+    let reads = It::about().reads.0.unwrap().read().unwrap();
+    assert!(reads.reads("video/quicktime"));
+    assert!(reads.hears());
+    let as_base64 = reads.most.div_ceil(3) * 4;
+    let beside_it = 1024 * 1024;
+    assert!(as_base64 + beside_it < LONGEST_LINE);
+}

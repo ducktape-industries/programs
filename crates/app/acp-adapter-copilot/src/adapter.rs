@@ -55,6 +55,7 @@ impl Adapter for AcpAdapterCopilot {
             terms: "GitHub offers its ACP server to other tools, as a preview that may change: https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server".into(),
             tried: None,
             sign_ins: vec!["gho_".into(), "ghu_".into(), "ghp_".into(), "github_pat_".into()],
+            reads: Later(None),
         }
     }
 

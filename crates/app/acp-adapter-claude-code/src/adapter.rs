@@ -58,6 +58,7 @@ impl Adapter for AcpAdapterClaudeCode {
                 systems: vec!["Linux x86_64".into()],
             }),
             sign_ins: vec!["sk-ant-".into()],
+            reads: Later(None),
         }
     }
 

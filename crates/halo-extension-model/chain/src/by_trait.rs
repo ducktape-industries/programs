@@ -155,6 +155,7 @@ impl HarnessProvider for Model {
             naming: Later(about.naming),
             adapter: Later(adapter.map(|adapter| adapter.program)),
             plans: Later(Vec::new()),
+            reads: Later(None),
         }))
     }
 

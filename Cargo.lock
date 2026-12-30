@@ -6202,6 +6202,7 @@ dependencies = [
  "access",
  "access-contract",
  "acp",
+ "acp-adapter-antigravity",
  "acp-adapter-claude-code",
  "activity",
  "agents-trait",

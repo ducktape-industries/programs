@@ -1514,7 +1514,15 @@ fn plan(
     if voices::holds(ctx, thread)? {
         return Ok(None);
     }
-    let opening = match prepared::opening(ctx, thread, agent, &pin, &config, whole, &tried.files)? {
+    let opening = match prepared::opening(
+        ctx,
+        thread,
+        agent,
+        &pin,
+        (&config, &model.provider),
+        whole,
+        &tried.files,
+    )? {
         Opens::With(opening) => opening,
         Opens::Reads(unread) => return Ok(Some(Step::Take(unread))),
         Opens::Lists(programs) => {

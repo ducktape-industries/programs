@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
 use abi::open::Open;
-use acp_adapter_trait::{self as adapter, About};
+use acp_adapter_trait::{self as adapter, About, Reads};
 use adapter_rule::Stands;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_contract::Command;
@@ -123,6 +123,15 @@ pub(crate) fn named(ctx: &QueryCtx, program: &str) -> Result<Adapter, Error> {
         sign_ins,
         ..off
     })
+}
+
+/// The files that the agents an adapter knows read whole, by its word. None: it says none, it is off, or
+/// the settings name acp itself, for an agent nobody here knows.
+pub(crate) fn reads(ctx: &QueryCtx, program: &str) -> Result<Option<Open<Reads>>, Error> {
+    let chosen = CHOSEN.get(ctx, &program.to_owned())?;
+    let is_on = code_of(ctx, program, chosen.as_ref())?.is_ok();
+    let about = is_on.then(|| about(ctx, program).ok()).flatten();
+    Ok(about.and_then(|about| about.reads.0))
 }
 
 fn programs(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {

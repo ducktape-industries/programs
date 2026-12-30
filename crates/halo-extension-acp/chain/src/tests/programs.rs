@@ -1,6 +1,6 @@
 //! The programs of a test's network: what the programs role says runs, and adapters of coding agents
 //! nobody makes.
-use acp_adapter_trait::{Adapter as Knows, Called, Opening, Value};
+use acp_adapter_trait::{Adapter as Knows, Called, Later, Open, Opening, Reads, Value};
 use programs_contract::{Entry, Holder, Query as Asked, Reply as Told, Running};
 use store::PageRows;
 
@@ -81,6 +81,15 @@ impl Program for Listed {
     }
 }
 
+/// What the models of every coding agent here are shown.
+pub(super) fn reads() -> Reads {
+    Reads {
+        media: vec!["video/mp4".into()],
+        most: 4096,
+        how: None,
+    }
+}
+
 fn about(product: &str, file: &str, sign_in: &str) -> acp_adapter_trait::About {
     acp_adapter_trait::About {
         product: product.into(),
@@ -89,6 +98,7 @@ fn about(product: &str, file: &str, sign_in: &str) -> acp_adapter_trait::About {
         terms: "Free for everyone.".into(),
         tried: None,
         sign_ins: vec![sign_in.into()],
+        reads: Later(Some(Open::of(&reads()))),
         files: vec![file.into()],
     }
 }

@@ -113,6 +113,7 @@ fn shown(look: &Look) -> Vec<Shown> {
             label,
             media,
             blobs,
+            ..
         } => vec![
             Shown::Text {
                 text: label.clone(),

@@ -55,6 +55,7 @@ impl Adapter for Gardener {
             terms: "Free for everyone.".into(),
             tried: None,
             sign_ins: vec![A_SIGN_IN.into()],
+            reads: Later(None),
             files: vec!["coder".into()],
         }
     }

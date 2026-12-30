@@ -204,7 +204,11 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    from somebody's own computer. `files` is what the file is called that the agent starts by, which is how acp tells the
    command of this product from another's, so give one that says nothing a start file with the product's name
    (`Line::starts`). `sign_ins` is how its keys and sign-ins begin, four letters or more: whatever begins so is taken
-   out of what the agent says, so one that words begin with too takes out words.
+   out of what the agent says, so one that words begin with too takes out words. `reads` names the PDFs, films and
+   sounds that its models read where a tool answers with one, and how much the files of one answer may have together,
+   once you have seen it: have a small MCP server answer with a film as a `resource` with its bytes, ask what happens in
+   it, and make it larger until the agent refuses it or loses the server. Harness then offers `image_view` to its agents for those too, with your
+   words `how`. Leave it out where you didn't try: its agents are shown images and PDFs then.
 4. `set_up` answers the line and the command. `Line` makes the line of what is fetched, each file from its maker by its
    version and its sha256 for every system, and of the steps after it. Never fetch what is newest: the line runs with
    all the person may do, before any computer confines the agent, and a file that isn't the one you read has to stop it.

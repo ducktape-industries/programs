@@ -6,7 +6,7 @@ mod entrusted;
 pub(crate) mod file;
 pub(crate) mod files;
 pub(crate) mod gather;
-mod image;
+pub(crate) mod image;
 pub(crate) mod inner_op;
 pub(crate) mod interface;
 pub(crate) mod left;

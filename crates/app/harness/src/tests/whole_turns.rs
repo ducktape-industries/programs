@@ -6,11 +6,13 @@ use std::cell::Cell;
 use ::program::Program as _;
 use abi::carrier::{self, halo as carried};
 use abi::role::halo::Capability;
+use acp_adapter_antigravity::PROGRAM as ANTIGRAVITY;
 use acp_adapter_claude_code::PROGRAM as CLAUDE_CODE;
 use harness_provider_trait::Answering;
 use model_wire::{Block, Class, Event as Says, Failure, Filled, Over, Stop as Stops, Usage};
 
 use super::buried::{link_to_the_thread, linked, starts};
+use super::pictures::{attached, put, put_with};
 use super::*;
 use crate::buried::NEWER_POSTS;
 use crate::{Draft, DraftHeld, PostFate, PostHeard};
@@ -1566,6 +1568,169 @@ fn an_agent_whose_settings_name_an_adapter_is_run_by_acp() {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let lane = crate::state::ASKED.get(&ctx, &thread).unwrap().unwrap();
     assert_eq!(lane.provider, CLAUDE_CODE);
+}
+
+const IMAGE_VIEW: &str = "image_view";
+const RECORDING: &str = "/chat/general/m1/Screen Recording.mov";
+const ANOTHER: &str = "/chat/general/m1/Screen Recording 2.mov";
+const GATHER: &str = "gather";
+
+/// Scout runs by Ada's Antigravity, whose models are shown films.
+fn watching() -> World {
+    let mut world = world();
+    world
+        .chain
+        .seat::<acp_adapter_antigravity::AcpAdapterAntigravity>(ANTIGRAVITY);
+    ALSO_RUNS.set(&[ANTIGRAVITY]);
+    let world = named(world, ANTIGRAVITY, &[IMAGE_VIEW, GATHER]);
+    approves(&world.chain, "/home/ada/bin/antigravity");
+    world
+}
+
+/// A file that begins as a Mac's screen recording does.
+fn recording(size: usize) -> Vec<u8> {
+    let mut film = b"\0\0\0\x14ftypqt  \0\0\x02\0qt  ".to_vec();
+    film.resize(size, 7);
+    film
+}
+
+fn view_as_offered(turn: &Turn) -> String {
+    let mut tools = turn.asked["tools"].as_array().unwrap().iter();
+    let view = tools.find(|tool| tool["name"] == IMAGE_VIEW);
+    view.unwrap()["description"].as_str().unwrap().to_owned()
+}
+
+/// What the turn is shown of the recording it opens.
+fn opens(chain: &MockChain, turn: &Turn) -> Vec<Value> {
+    begins(chain, turn);
+    let open = a_call("c1", IMAGE_VIEW, json!({ "path": RECORDING }));
+    says(chain, turn, 1, open);
+    runs(chain, "c1");
+    pictures_looked(chain);
+    let result = returned(chain, turn, "c1").expect("the turn has the result");
+    assert_eq!(result["failed"], false, "{result}");
+    result["content"].as_array().unwrap().clone()
+}
+
+fn is_a_file(shown: &&Value) -> bool {
+    shown["media"].is_string()
+}
+
+#[test]
+fn an_agent_whose_models_are_shown_films_opens_a_recording_whole_and_is_told_it_can() {
+    let world = watching();
+    let chain = &world.chain;
+    let film = recording(files::CHUNK_SIZE as usize + 9);
+    put(chain, RECORDING, &film);
+    mentions(&world, "m1", "what happens in the recording?");
+    let turn = turn(chain);
+    let view = view_as_offered(&turn);
+    assert!(view.contains("video/quicktime"), "{view}");
+    assert!(view.contains("11.0 MB"), "{view}");
+    assert!(view.contains("VideoOptions"), "{view}");
+    let shown = opens(chain, &turn);
+    let files: Vec<&Value> = shown.iter().filter(is_a_file).collect();
+    let [film] = files[..] else {
+        panic!("one film comes back: {shown:?}");
+    };
+    assert_eq!(film["media"], "video/quicktime");
+    assert_eq!(film["blobs"].as_array().unwrap().len(), 2, "its own chunks");
+    let told = shown[1]["text"].as_str().unwrap();
+    assert!(told.contains("video/quicktime, 1.1 MB"), "{told}");
+
+    // it ends before it took what came back, which the next turn is told without the film
+    says(chain, &turn, 2, text("I look at it later."));
+    ends(chain, &turn);
+    in_thread(&world, "m2", 1, "and now?");
+    let told = self::turn(chain).told();
+    assert!(
+        told.contains("not shown here; open it with image_view"),
+        "{told}"
+    );
+    assert!(!told.contains("\"blobs\""), "{told}");
+}
+
+#[test]
+fn a_film_too_large_for_the_agent_is_words_that_say_how_large_one_may_be() {
+    let world = watching();
+    let chain = &world.chain;
+    put(chain, RECORDING, &recording(11 * 1024 * 1024 + 1));
+    mentions(&world, "m1", "what happens in the recording?");
+    let shown = opens(chain, &turn(chain));
+    assert_eq!(shown.iter().filter(is_a_file).count(), 0, "{shown:?}");
+    let told = shown[1]["text"].as_str().unwrap();
+    assert!(told.contains("is shown one of up to 11.0 MB"), "{told}");
+}
+
+#[test]
+fn films_one_gather_opens_are_shown_as_far_as_an_answer_takes_them_together() {
+    let world = watching();
+    let chain = &world.chain;
+    for film in [RECORDING, ANOTHER] {
+        put(chain, film, &recording(7 * 1024 * 1024));
+    }
+    mentions(&world, "m1", "what is new in the second recording?");
+    let turn = turn(chain);
+    begins(chain, &turn);
+    let open = |film: &str| json!({ "tool": IMAGE_VIEW, "input": { "path": film } });
+    let both = json!({ "calls": [open(RECORDING), open(ANOTHER)] });
+    says(chain, &turn, 1, a_call("g", GATHER, both));
+    runs(chain, "g");
+    next_block(chain);
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
+    pictures_looked(chain);
+    let result = returned(chain, &turn, "g").expect("the turn has the result");
+    let shown = result["content"].as_array().unwrap();
+    assert_eq!(shown.iter().filter(is_a_file).count(), 1, "{result}");
+    let told = shown.last().unwrap()["text"].as_str().unwrap();
+    assert!(told.contains("may have 11.0 MB together"), "{told}");
+    assert!(told.contains("open it in a call of its own"), "{told}");
+}
+
+#[test]
+fn an_agent_whose_provider_names_no_films_is_told_so_and_offered_none() {
+    let world = brought(&[IMAGE_VIEW]);
+    let chain = &world.chain;
+    put(chain, RECORDING, &recording(4096));
+    mentions(&world, "m1", "what happens in the recording?");
+    let turn = turn(chain);
+    let offered = crate::tools::infos();
+    let view = offered.iter().find(|tool| tool.name == IMAGE_VIEW).unwrap();
+    assert_eq!(view_as_offered(&turn), view.description);
+    let shown = opens(chain, &turn);
+    assert_eq!(shown.iter().filter(is_a_file).count(), 0, "{shown:?}");
+    let told = shown[1]["text"].as_str().unwrap();
+    assert!(told.contains("it is video/quicktime, 4 KB"), "{told}");
+    assert!(told.contains("can't be shown"), "{told}");
+}
+
+#[test]
+fn an_agent_whose_models_hear_opens_a_voice_nobody_writes_down() {
+    for (world, hears) in [(watching(), true), (brought(&[IMAGE_VIEW]), false)] {
+        let chain = &world.chain;
+        let path = "/chat/general/m1/Voice message.ogg";
+        let length = (::conversations::SOUND_MS.to_owned(), "2780".to_owned());
+        let at = put_with(chain, path, b"OggS\0\x02", [length].into());
+        let mut blocks = ::conversations::parse_message(&format!("<@{}>", world.agent));
+        blocks.push(attached(path, at, "audio/ogg", 6));
+        let post = ::conversations::Op::Post {
+            at: ::conversations::Address::in_thread(chat::room(ROOM), None),
+            message_id: "m1".into(),
+            blocks,
+            in_timeline: false,
+        };
+        chain
+            .submit(signed(ADA), ::conversations::PROGRAM, &post)
+            .unwrap();
+        let told = turn(chain).told();
+        assert_eq!(
+            told.contains("open it with image_view and hear it"),
+            hears,
+            "{told}"
+        );
+        assert_eq!(told.contains("you cannot hear"), !hears, "{told}");
+    }
 }
 
 #[test]

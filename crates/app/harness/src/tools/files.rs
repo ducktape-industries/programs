@@ -72,6 +72,18 @@ pub(crate) fn content(
     })
 }
 
+pub(crate) fn begins(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    at: Option<&BlobId>,
+    len: u64,
+) -> Result<Vec<u8>, Error> {
+    read(ctx, agent, |ctx| {
+        files_trait::begins(ctx, path, at.copied().map(Snapshot::named), len)
+    })
+}
+
 // a file's bytes, for a tool that answers outside the block; one that runs in a block asks
 // `with_file`
 pub(crate) fn read_here(

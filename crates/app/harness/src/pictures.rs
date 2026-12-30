@@ -3,6 +3,8 @@
 //! a picture by the blobs that hold its bytes, which the model node reads: the file's own chunks, or a
 //! scaled copy's blob. Which of them is settled once: at once for a plain JPEG a call answered with its
 //! sides and chunks, else by a member that looks at it through `$reads`. One the model can't take is words.
+//! A PDF, a film or a sound that `image_view` opens is kept the same way, always as its file's own chunks,
+//! and which of them a model reads its provider says (`Reads`).
 mod kept;
 
 use std::borrow::Cow;
@@ -17,12 +19,13 @@ use files_trait::{EntryInfo, Node};
 use heard_text::amount;
 pub use kept::{Picture, PictureSource};
 pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
+use model_wire::playing::{PLAYING_BYTES, playing};
 
 use crate::calls::refusal;
 use crate::state::{
     CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN, THREADS,
 };
-use crate::tools::files::{Content, content, hold_blobs, read_here, resolved, stat};
+use crate::tools::files::{Content, begins, content, hold_blobs, read_here, resolved, stat};
 use crate::turns::held_on;
 use crate::{Frame, PART, ThreadRow, Wire};
 
@@ -90,6 +93,7 @@ pub(crate) enum Look {
         label: String,
         media: String,
         blobs: Vec<BlobId>,
+        size: u64,
     },
     Words(String),
 }
@@ -278,7 +282,32 @@ pub(crate) async fn of_a_call(
         .collect();
     keep(ctx, thread, seq, pictures);
     show(ctx, thread, wire, unshown).await?;
-    Ok(looks_at(ctx, thread, seq, wire, None)?.unwrap_or_default())
+    let looks = looks_at(ctx, thread, seq, wire, None)?.unwrap_or_default();
+    Ok(match crate::model_program::reads_in(ctx, thread) {
+        Some(reads) => together(looks, reads.most),
+        None => looks,
+    })
+}
+
+// One call answers with every file it opened, as a gather with those of all its calls. What would take them
+// past `most` bytes together is words
+fn together(mut looks: Vec<Look>, most: u64) -> Vec<Look> {
+    let mut room = most;
+    for look in &mut looks {
+        let Look::Kept { label, size, .. } = look else {
+            continue;
+        };
+        match room.checked_sub(*size) {
+            Some(left) => room = left,
+            None => {
+                *look = Look::Words(format!(
+                    "{label}: not shown, as the files one call opens may have {} together; open it in a call of its own",
+                    amount(most)
+                ));
+            }
+        }
+    }
+    looks
 }
 
 pub(crate) fn no_longer_of_a_call(ctx: &ExecCtx, thread: u64, index: u64) -> Result<(), Error> {
@@ -695,8 +724,8 @@ fn kept_look(
     kept: &[ShownPicture],
 ) -> Result<Look, Error> {
     if let PictureSource::Voice { sound, .. } = &picture.source {
-        let said = crate::voices::said(ctx, sound);
-        return Ok(Look::Words(heard_text::voice_told(&picture.label(), said)));
+        let told = crate::voices::told(ctx, at.thread, &picture.label(), sound);
+        return Ok(Look::Words(told));
     }
     if picture.source.of_a_screen() {
         return Ok(Look::Words(format!(
@@ -716,16 +745,22 @@ fn kept_look(
         .find(|shown| shown.wire == at.wire && shown.index == at.index);
     if let Some(shown) = shown_before {
         let (label, media) = (shown.label.clone(), shown.media.clone());
+        if plays(&media) && !is_shown_again(ctx, &at, &media)? {
+            return Ok(Look::Words(format!(
+                "{label}: not shown here; open it with image_view where you need it"
+            )));
+        }
         return Ok(match &shown.held {
             HeldPicture::Part(part) => Look::Image {
                 label,
                 media,
                 part: *part,
             },
-            HeldPicture::Bytes { blobs, .. } => Look::Kept {
+            HeldPicture::Bytes { blobs, size } => Look::Kept {
                 label,
                 media,
                 blobs: blobs.clone(),
+                size: *size,
             },
         });
     }
@@ -743,52 +778,94 @@ fn kept_look(
     }))
 }
 
+fn plays(media: &str) -> bool {
+    media.starts_with("video/") || media.starts_with("audio/")
+}
+
+// Whether a request carries a film or a sound the conversation keeps: not to a model that reads none, as after
+// a change of provider. Nor with a frame told to whoever does the turns whole: it is handed a film with the
+// call, and the frames of several calls, told at once, would be more than one request takes
+fn is_shown_again(ctx: &QueryCtx, at: &PictureAt, media: &str) -> Result<bool, Error> {
+    let is_told_a_frame = at.seq < NOT_IN_A_FRAME && crate::whole_turns::asks(ctx, at.thread);
+    if is_told_a_frame {
+        return Ok(false);
+    }
+    let reads = crate::model_program::reads_in(ctx, at.thread);
+    Ok(reads.is_some_and(|reads| reads.reads(media)))
+}
+
 fn look(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Seen {
     let label = picture.label();
-    let words = |why: String| Seen::Words(format!("{label}: not shown, {why}"));
-    let (file, read_at_head) = match source(ctx, thread, picture) {
-        Ok(read) => read,
-        Err(why) => return words(why),
-    };
-    let read = match read_at_head {
+    match looked_at(ctx, thread, picture, &label) {
+        Ok(seen) => seen,
+        Err(why) => Seen::Words(format!("{label}: not shown, {why}")),
+    }
+}
+
+fn looked_at(ctx: &QueryCtx, thread: u64, picture: &Picture, label: &str) -> Result<Seen, String> {
+    let found = found(ctx, thread, picture)?;
+    let size = found.size;
+    let read = match found.at_head {
         true => ", read at the head as that snapshot is pruned",
         false => "",
     };
-    let size = file.bytes.len() as u64;
-    let as_it_is = |media: &str, said: String| Seen::File {
-        label: format!("{label}: {said}"),
-        media: media.to_owned(),
-        size,
-        chunks: file.chunks.clone(),
+    let as_it_is = |media: &str, said: String| -> Result<Seen, String> {
+        Ok(Seen::File {
+            label: format!("{label}: {said}{read}"),
+            media: media.to_owned(),
+            size,
+            chunks: found.chunks(ctx)?,
+        })
     };
-    if is_pdf(&file.bytes) {
-        let said = format!("{}, {}{read}", model_wire::PDF, amount(size));
-        return as_it_is(model_wire::PDF, said);
+    if let Some(media) = whole_file(&found.begins(ctx)?) {
+        is_read(ctx, thread, media, size)?;
+        return as_it_is(media, format!("{media}, {}", amount(size)));
     }
-    let image = match image(&file.bytes) {
-        Ok(image) => image,
-        Err(why) => return words(why),
-    };
+    fits(size, &decoding_limits())?;
+    let image = image(&found.bytes(ctx)?)?;
     let media = image.format.media();
-    let said = format!("{}{read}", described(media, size, image.side));
-    match image.copy {
-        None => as_it_is(media, said),
-        Some(copy) => {
-            let transparency = match copy.transparency_on_white {
-                true => ", its transparency shown on white",
-                false => "",
-            };
-            let (width, height) = copy.side;
-            let media = Format::Jpeg.media();
-            let copied = amount(copy.bytes.len() as u64);
-            Seen::Copy {
-                label: format!(
-                    "{label}: {said}, shown as {media}, {copied}, {width}×{height} px{transparency}"
-                ),
-                media: media.to_owned(),
-                bytes: copy.bytes,
-            }
-        }
+    let said = described(media, size, image.side);
+    let Some(copy) = image.copy else {
+        return as_it_is(media, said);
+    };
+    let transparency = match copy.transparency_on_white {
+        true => ", its transparency shown on white",
+        false => "",
+    };
+    let (width, height) = copy.side;
+    let media = Format::Jpeg.media();
+    let copied = amount(copy.bytes.len() as u64);
+    Ok(Seen::Copy {
+        label: format!(
+            "{label}: {said}{read}, shown as {media}, {copied}, {width}×{height} px{transparency}"
+        ),
+        media: media.to_owned(),
+        bytes: copy.bytes,
+    })
+}
+
+// the media type of a file that goes to a model whole, and not as a picture made for it
+fn whole_file(begins: &[u8]) -> Option<&'static str> {
+    playing(begins).or_else(|| is_pdf(begins).then_some(model_wire::PDF))
+}
+
+// whether the conversation's model reads such a file, by its provider's word, and one so large
+fn is_read(ctx: &QueryCtx, thread: u64, media: &str, size: u64) -> Result<(), String> {
+    let large = amount(size);
+    let unread = || {
+        Err(format!(
+            "it is {media}, {large}, which the model of this conversation can't be shown"
+        ))
+    };
+    match crate::model_program::reads_in(ctx, thread) {
+        None if media == model_wire::PDF => fits(size, &decoding_limits()),
+        None => unread(),
+        Some(reads) if !reads.reads(media) => unread(),
+        Some(reads) if size > reads.most => Err(format!(
+            "it is {media}, {large}, and the model of this conversation is shown one of up to {}: a shorter or smaller copy would open",
+            amount(reads.most)
+        )),
+        Some(_) => Ok(()),
     }
 }
 
@@ -796,9 +873,33 @@ fn described(media: &str, size: u64, (width, height): (u32, u32)) -> String {
     format!("{media}, {}, {width}×{height} px", amount(size))
 }
 
-struct File {
-    bytes: Vec<u8>,
-    chunks: Vec<BlobId>,
+// a picture's file as files has it, at the head where the snapshot it was kept at is pruned
+struct Found {
+    agent: u64,
+    path: String,
+    at: Option<BlobId>,
+    at_head: bool,
+    file: BlobId,
+    size: u64,
+}
+
+impl Found {
+    fn begins(&self, ctx: &QueryCtx) -> Result<Vec<u8>, String> {
+        begins(ctx, self.agent, &self.path, self.at.as_ref(), PLAYING_BYTES).map_err(unread_file)
+    }
+
+    fn bytes(&self, ctx: &QueryCtx) -> Result<Vec<u8>, String> {
+        read_here(ctx, self.agent, &self.path, self.at.as_ref()).map_err(unread_file)
+    }
+
+    fn chunks(&self, ctx: &QueryCtx) -> Result<Vec<BlobId>, String> {
+        let Content { blobs, .. } = content(ctx, self.agent, self.file).map_err(unread_file)?;
+        Ok(blobs)
+    }
+}
+
+fn unread_file(error: Error) -> String {
+    format!("files answered {}", refusal(&error))
 }
 
 // what a request shows of an image: the file itself, or the copy made of it
@@ -814,12 +915,10 @@ struct Copied {
     transparency_on_white: bool,
 }
 
-fn source(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Result<(File, bool), String> {
+fn found(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Result<Found, String> {
     match &picture.source {
         PictureSource::File { path, snapshot }
-        | PictureSource::PlainJpeg { path, snapshot, .. } => {
-            file(ctx, thread, path, snapshot, &decoding_limits())
-        }
+        | PictureSource::PlainJpeg { path, snapshot, .. } => file(ctx, thread, path, snapshot),
         #[allow(deprecated)]
         PictureSource::Blob { .. } | PictureSource::Sealed { .. } => {
             Err("it is a picture of a screen, which nothing opens".into())
@@ -866,26 +965,19 @@ fn image(file: &[u8]) -> Result<Image, String> {
     Ok(Image { format, side, copy })
 }
 
-fn file(
-    ctx: &QueryCtx,
-    thread: u64,
-    path: &str,
-    snapshot: &BlobId,
-    limits: &::image::Limits,
-) -> Result<(File, bool), String> {
-    let unread = |error: Error| format!("files answered {}", refusal(&error));
+fn file(ctx: &QueryCtx, thread: u64, path: &str, snapshot: &BlobId) -> Result<Found, String> {
     let agent = match crate::threads::lasting(ctx, thread) {
         Ok(Some(owner)) => owner.agent,
         Ok(None) => return Err(format!("conversation {thread} is no longer kept")),
-        Err(error) => return Err(unread(error)),
+        Err(error) => return Err(unread_file(error)),
     };
     let pinned = stat(ctx, agent, path, Some(snapshot));
-    let read_at_head = matches!(&pinned, Err(pruned) if pruned.code == code::NOT_FOUND);
-    let (at, found) = match read_at_head {
-        false => (Some(*snapshot), pinned.map_err(unread)?),
+    let at_head = matches!(&pinned, Err(pruned) if pruned.code == code::NOT_FOUND);
+    let (at, found) = match at_head {
+        false => (Some(*snapshot), pinned.map_err(unread_file)?),
         true => {
-            let head = resolved(ctx, agent, None).map_err(unread)?;
-            let found = stat(ctx, agent, path, head.as_ref()).map_err(unread)?;
+            let head = resolved(ctx, agent, None).map_err(unread_file)?;
+            let found = stat(ctx, agent, path, head.as_ref()).map_err(unread_file)?;
             (head, found)
         }
     };
@@ -894,17 +986,20 @@ fn file(
         ..
     }) = found
     else {
-        let missing = match read_at_head {
+        let missing = match at_head {
             true => "it is no longer in files",
             false => "files holds no file there at that snapshot",
         };
         return Err(missing.to_owned());
     };
-    fits(size, limits)?;
-    let bytes = read_here(ctx, agent, path, at.as_ref()).map_err(unread)?;
-    let Content { blobs, .. } = content(ctx, agent, file).map_err(unread)?;
-    let chunks = blobs;
-    Ok((File { bytes, chunks }, read_at_head))
+    Ok(Found {
+        agent,
+        path: path.to_owned(),
+        at,
+        at_head,
+        file,
+        size,
+    })
 }
 
 fn fits(size: u64, limits: &::image::Limits) -> Result<(), String> {

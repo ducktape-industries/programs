@@ -33,6 +33,12 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   second after a session is open. Under `### Quota` that names each limit by its length and the models it holds for, how
   much of it is left, which this program turns into how much is used, and when it is full again (`left`). It says no
   time where nothing is used. Seen so on Linux with 1.6.4.
+- A PDF, a film or a sound that a tool of the network answers with (an MCP `resource` with its bytes) it saves in its
+  home and names to its model, which opens it with `read_file`. That one hands the model the file whole, goes by its
+  first bytes and not its name, and takes the seconds and the pictures a second to look at (`VideoOptions`), where the
+  model is asked by a way that has them: not by an API key. An MCP `audio` it drops with no word. A line of a server
+  past 16 MiB has it close that server, so the files of one answer have 11 MiB together at most (`MOST_READ`). Seen so
+  on Linux with 1.6.5: PDF, mp4, mov with H.264 and HEVC, webm, m4a, mp3, ogg, wav, flac and aac.
 - It updates itself nowhere: `bin` is not its to write. Seen answering: 1.6.4 on Linux.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer

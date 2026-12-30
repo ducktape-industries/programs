@@ -95,6 +95,7 @@ impl Adapter for AcpAdapterCodex {
             terms: "A person signs in with their own ChatGPT plan. OpenAI doesn't permit that sign-in for commercial or hosted services: https://learn.chatgpt.com/docs/app-server".into(),
             tried: None,
             sign_ins: vec!["sk-proj-".into(), "eyJhbGciOi".into()],
+            reads: Later(None),
         }
     }
 

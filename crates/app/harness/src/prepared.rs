@@ -5,7 +5,9 @@
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx};
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use harness_provider_trait::Reads;
 use store::Map;
 
 use crate::agents::{Agent, Answers, manual, opening_files};
@@ -14,7 +16,9 @@ use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
 use crate::network_list::{self, Told};
 use crate::post_input::posts;
+use crate::tools::Tool;
 use crate::tools::file;
+use crate::tools::image::{View, shows_too};
 use crate::tools::post::post_within_a_whole_turn;
 use crate::turns::held_on;
 use crate::whole_turns::{self, Known};
@@ -29,6 +33,8 @@ pub(crate) struct Prepared {
     sources: Sources,
     asks: Asks,
     pub parts: Vec<BlobId>,
+    /// What the provider's models read beside images, which `image_view` is offered with.
+    reads: Later<Option<Reads>>,
 }
 
 /// Each thing the words are made of as it stands: a file or a folder by the id of what it holds, the
@@ -144,15 +150,17 @@ pub(crate) fn opening(
     thread: &ThreadRow,
     agent: &Agent,
     pin: &Pin,
-    config: &Config,
+    (config, provider): (&Config, &str),
     whole: Option<Known>,
     tried: &BTreeSet<Unread>,
 ) -> Result<Opens, Error> {
+    let reads = Later(crate::model_program::reads(ctx, provider));
     let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
     let asks = Asks::of(config);
     if let Some(tools_since) = kept_tools::since(ctx, thread)? {
         let kept = PREPARED.get(ctx, &thread.id)?;
-        let stands = |kept: &Prepared| kept.sources == sources && kept.asks == asks;
+        let stands =
+            |kept: &Prepared| kept.sources == sources && kept.asks == asks && kept.reads == reads;
         if let Some(kept) = kept.filter(stands) {
             return Ok(Opens::With(Opening {
                 parts: kept.parts,
@@ -199,6 +207,10 @@ pub(crate) fn opening(
         let posts = offers.iter_mut().filter(|offer| posts(&offer.name));
         posts.for_each(|post| post.schema = post_within_a_whole_turn().to_string());
     }
+    if let Some(reads) = &reads.0 {
+        let views = offers.iter_mut().filter(|offer| offer.name == View::NAME);
+        views.for_each(|view| view.description.push_str(&shows_too(reads)));
+    }
     let tools = kept_tools::planned(ctx, thread, offers)?;
     let cache_key = whole_turns::name(ctx, thread, whole)?;
     let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent, &cache_key)?;
@@ -210,6 +222,7 @@ pub(crate) fn opening(
                 sources,
                 asks,
                 parts,
+                reads,
             },
             system,
             tools,

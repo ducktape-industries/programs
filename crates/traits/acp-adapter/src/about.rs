@@ -1,5 +1,7 @@
 //! What a person and the program that runs the agent know of a product before it is started.
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use harness_provider_trait::Reads;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct About {
@@ -19,6 +21,9 @@ pub struct About {
     /// How a sign-in or a key that the agent can hold begins. Whatever begins so is left out of what it
     /// is shown saying.
     pub sign_ins: Vec<String>,
+    /// The files beside images that its models were seen to read where a tool of an MCP server answered with
+    /// one as an embedded resource, and how much it takes in one answer. None: nobody tried.
+    pub reads: Later<Option<Open<Reads>>>,
 }
 
 /// The newest version seen answering on a network from a person's own computer.

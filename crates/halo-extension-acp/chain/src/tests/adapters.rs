@@ -180,3 +180,27 @@ fn an_adapter_that_cannot_say_what_it_knows_is_off_and_the_others_stand() {
     assert!(broken.off.unwrap().contains(COOKS));
     assert_eq!((whole.program.as_str(), whole.off), (OURS, None));
 }
+
+/// What whoever asks an agent's turn of acp is told that its models read beside images.
+fn read_by(world: &World, provider: &str) -> Option<acp_adapter_trait::Reads> {
+    let asked = provider::Query::Of {
+        provider: provider.into(),
+        asker: None,
+    };
+    let asked = Sealed::of::<provider::Op>(&asked);
+    let reply = world.chain.query(PROGRAM, &asked).unwrap();
+    let provider::Reply::Provider(Some(provider)) = reply else {
+        panic!("acp knows what it is asked after: {reply:?}");
+    };
+    provider.read().unwrap().reads.0?.read()
+}
+
+#[test]
+fn whoever_asks_is_told_what_the_agents_of_an_adapter_read_while_it_is_on() {
+    let mut world = owned(&[(OURS, 2, HOLDER)]);
+    world.chain.seat::<Gardener>(OURS);
+    assert_eq!(read_by(&world, OURS), Some(reads()));
+    assert_eq!(read_by(&world, PROGRAM), None, "an agent nobody knows");
+    adapts(&world, OWNER_KEY, OURS, Choice::Off).unwrap();
+    assert_eq!(read_by(&world, OURS), None);
+}

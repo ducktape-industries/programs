@@ -524,6 +524,20 @@ pub fn file_at(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Optio
     Ok(found.map(|(snapshot, file)| Found { snapshot, file }))
 }
 
+/// A file's first bytes, `len` of them where it has as many.
+pub fn begins(
+    ctx: &QueryCtx,
+    path: &str,
+    at: Option<Snapshot>,
+    len: u64,
+) -> Result<Vec<u8>, Error> {
+    let path = path.to_owned();
+    match ask::<Op>(ctx, &Query::Begins { path, at, len })? {
+        Reply::Contents(contents) => Ok(contents.bytes),
+        other => Err(unread(ctx, "Begins", &other)),
+    }
+}
+
 pub fn held(ctx: &QueryCtx, file: BlobId) -> Result<Option<Held>, Error> {
     match ask::<Op>(ctx, &Query::Held { file })? {
         Reply::Held(held) => Ok(held),

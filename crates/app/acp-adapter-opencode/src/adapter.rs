@@ -76,6 +76,7 @@ impl Adapter for AcpAdapterOpencode {
                 systems: vec!["Linux x86_64".into()],
             }),
             sign_ins: Vec::new(),
+            reads: Later(None),
         }
     }
 

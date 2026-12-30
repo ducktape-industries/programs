@@ -16,7 +16,7 @@ use pending_trait::Pending;
 use store::{PageRequest, PageRows};
 
 use crate::commands::{Stands, stands};
-use crate::{Acp, ITS_OWN_CHOICE, plans, turns};
+use crate::{Acp, ITS_OWN_CHOICE, adapters, plans, turns};
 
 fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: &Delivery) -> Result<bool, Error> {
     let one = PageRequest::first(1);
@@ -112,6 +112,7 @@ impl HarnessProvider for Acp {
             Some(agent) => plans::of(ctx, agent, &provider)?,
             None => Vec::new(),
         };
+        let reads = adapters::reads(ctx, &provider)?;
         Ok(Some(Provider {
             word: provider,
             remembers: None,
@@ -119,6 +120,7 @@ impl HarnessProvider for Acp {
             naming: Later(None),
             adapter: Later(None),
             plans: Later(plans.iter().map(Open::of).collect()),
+            reads: Later(reads),
         }))
     }
 

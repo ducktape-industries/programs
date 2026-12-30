@@ -8,8 +8,8 @@ every network that runs acp carries.
 
 An adapter is asked and does nothing else. It keeps nothing, sends nothing and starts nothing. It answers:
 
-- `About`: what a person knows of the agent before they start it, what the file is called that it is started by, and how
-  its keys and sign-ins begin.
+- `About`: what a person knows of the agent before they start it, what the file is called that it is started by, how
+  its keys and sign-ins begin, and which films, sounds and other files its models read.
 - `SetUp`: the one line that installs it on a person's computer, the line that signs them in, and the command they
   approve.
 - `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, where it

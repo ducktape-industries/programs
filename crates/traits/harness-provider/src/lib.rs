@@ -130,6 +130,29 @@ pub struct Provider {
     pub adapter: Later<Option<ProgramId>>,
     /// The plans of a person's own that the asker's answers use up, one for each computer that may answer.
     pub plans: Later<Vec<Open<Plan>>>,
+    /// The files beside images that its models read whole. None: it doesn't say, and is shown PDFs alone.
+    pub reads: Later<Option<Open<Reads>>>,
+}
+
+/// The files a provider's models read whole, such as a film or a sound, each as it is.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Reads {
+    /// Their media types: that of a PDF, and of a film or a sound as `model_wire::playing` has them.
+    pub media: Vec<String>,
+    /// The most bytes that the files of one answer may have together, images and PDFs among them.
+    pub most: u64,
+    /// What a model is told beside the tool that shows it one, such as where the file then lies for it.
+    pub how: Option<String>,
+}
+
+impl Reads {
+    pub fn reads(&self, media: &str) -> bool {
+        self.media.iter().any(|read| read == media)
+    }
+
+    pub fn hears(&self) -> bool {
+        self.media.iter().any(|read| read.starts_with("audio/"))
+    }
 }
 
 /// A plan that a person has with a product, whose own command answers for them.

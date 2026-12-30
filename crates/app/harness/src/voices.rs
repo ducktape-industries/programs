@@ -30,6 +30,20 @@ pub(crate) fn said(ctx: &QueryCtx, sound: &[BlobId]) -> Option<Said> {
     said_in(ctx, sound).ok().flatten()
 }
 
+/// What an agent is told of a voice where it heard it. One that nobody writes down it opens itself, where its
+/// provider's models hear.
+pub(crate) fn told(ctx: &QueryCtx, thread: u64, name: &str, sound: &[BlobId]) -> String {
+    let said = said(ctx, sound);
+    let is_unwritten = matches!(said, None | Some(Said::Off | Said::Unwritten(_)));
+    let hears = || crate::model_program::reads_in(ctx, thread).is_some_and(|reads| reads.hears());
+    match is_unwritten && hears() {
+        true => format!(
+            "{name}: a voice message nobody wrote down; open it with image_view and hear it yourself"
+        ),
+        false => voice_told(name, said),
+    }
+}
+
 fn writer(ctx: &QueryCtx, sound: &[BlobId]) -> Option<ProgramId> {
     match said_in(ctx, sound).ok()? {
         None | Some(Said::Writing) => filled_by::<transcripts_trait::Op>(ctx),
@@ -139,7 +153,7 @@ fn written_down(ctx: &ExecCtx, thread: &mut ThreadRow, seq: u64) -> Result<(), E
     let mut voices = Vec::new();
     for picture in &pictures {
         if let PictureSource::Voice { sound, .. } = &picture.source {
-            voices.push(voice_told(&picture.label(), said(ctx, sound)));
+            voices.push(told(ctx, thread.id, &picture.label(), sound));
         }
     }
     let notice = HarnessNotice::WrittenDown { voices };

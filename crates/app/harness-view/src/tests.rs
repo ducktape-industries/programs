@@ -142,6 +142,7 @@ fn known_of(provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
         naming: Later(naming),
         adapter: Later((provider != UNADAPTED).then(|| adapter_of(provider))),
         plans: Later::default(),
+        reads: Later::default(),
     }))
 }
 
@@ -3841,6 +3842,7 @@ fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Pr
         naming: Later(None),
         adapter: Later(None),
         plans: Later(plans.map(Open::of).collect()),
+        reads: Later::default(),
     })
 }
 

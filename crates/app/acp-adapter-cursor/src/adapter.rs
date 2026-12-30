@@ -60,6 +60,7 @@ impl Adapter for AcpAdapterCursor {
             terms: "Cursor offers ACP for clients of one's own: https://cursor.com/docs/cli/acp. Its acceptable use policy rules out access by automated means: https://cursor.com/acceptable-use-policy. Which of the two counts for an agent that answers here isn't clear, so whoever has the plan decides that before they sign in.".into(),
             tried: None,
             sign_ins: vec!["crsr_".into(), "eyJhbGciOi".into()],
+            reads: Later(None),
         }
     }
 

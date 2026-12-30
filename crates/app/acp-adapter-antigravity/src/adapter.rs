@@ -1,7 +1,7 @@
 //! Google's Antigravity, which speaks the protocol itself (`acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Lasts, Later, Limit, Line, Named, Opening, SetUp, System, Tried,
-    Value, alone, at_home, json, unix_ms,
+    About, Adapter, Called, Fetch, Lasts, Later, Limit, Line, Named, Open, Opening, Reads, SetUp,
+    System, Tried, Value, alone, at_home, json, unix_ms,
 };
 
 const NAME: &str = "Antigravity ACP Server";
@@ -40,6 +40,24 @@ const BUILDS: [(System, &[Fetch]); 4] = [
         )],
     ),
 ];
+
+/// What its `read_file` handed a model whole, each tried with 1.6.5 as the answer of an MCP server's tool.
+const READS: [&str; 10] = [
+    "application/pdf",
+    "video/mp4",
+    "video/quicktime",
+    "video/webm",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/wav",
+    "audio/flac",
+    "audio/aac",
+];
+/// It hears an MCP server by lines, one an answer, and past 16 MiB on one it closes the server, with every
+/// tool of it. Files that have so much together fit one as base64, with a mebibyte for the words beside them.
+const MOST_READ: u64 = 11 * 1024 * 1024;
+const HOW_IT_READS: &str = "Such a file is saved on your own disk and the result names its path: open that with `read_file`. Of a film it shows one picture a second unless `VideoOptions` ask for more, so where something moves, flashes or follows a press, take 10 or more a second over the seconds that matter.";
 
 /// Where it keeps its settings and its sign-in, in its home.
 const KEEPS: &str = ".gemini/antigravity-cli";
@@ -121,6 +139,11 @@ impl Adapter for AcpAdapterAntigravity {
                 systems: vec!["Linux x86_64".into()],
             }),
             sign_ins: vec!["ya29.".into(), "1//0".into(), "AIza".into()],
+            reads: Later(Some(Open::of(&Reads {
+                media: READS.map(str::to_owned).to_vec(),
+                most: MOST_READ,
+                how: Some(HOW_IT_READS.to_owned()),
+            }))),
         }
     }
 

@@ -8,7 +8,7 @@ use ::program::{
 };
 use abi::role::halo::http::{self, Response};
 use files_trait::{EntryInfo, Node, Op as Files, Query, Reply, Snapshot};
-use harness_provider_trait::{Answering, Capability};
+use harness_provider_trait::{Answering, Capability, Reads};
 use identity_contract::AccountNumber;
 use model_wire::picture::FORMAT_BYTES;
 use model_wire::{Block, Class, Failure, ImageMask, Message, ServerTool, Stop, Target, UserBlock};
@@ -68,6 +68,17 @@ impl Tool for View {
         pictures::opened(ctx, seat.thread, seat.call, vec![picture]);
         Ok(Run::Done(answer))
     }
+}
+
+/// What `View` says further to an agent whose provider's models read these files.
+pub(crate) fn shows_too(reads: &Reads) -> String {
+    let media = reads.media.join(", ");
+    let most = heard_text::amount(reads.most);
+    let how = reads.how.iter().map(|how| format!(" {how}"));
+    let how: String = how.collect();
+    format!(
+        " You are shown these files too, each whole: {media}. What one call opens may have {most} together, and a gather is one call. So open a film, a screen recording or a voice message that somebody speaks of here, and tell of what is in it only once you have.{how}"
+    )
 }
 
 const DRAW: &str =

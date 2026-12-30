@@ -7,10 +7,13 @@ use ::program::within::{Sealed, ask_of, filled_by, filler};
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use abi::open::Open;
 use harness_provider_trait::{
-    Answering, Capability, Feed, Op, Provider, Query, Reply, Request, Turns, in_the_role, through,
+    Answering, Capability, Feed, Op, Provider, Query, Reads, Reply, Request, Turns, in_the_role,
+    through,
 };
 use pending_trait::Delivery;
 use store::{Map, PageRequest};
+
+use crate::state::MODEL_KEPT;
 
 pub(crate) const ELSEWHERE: Map<u64, ProgramId> = Map::new("asked-elsewhere/");
 
@@ -234,6 +237,19 @@ pub(crate) fn remembers(ctx: &QueryCtx, id: u64, word: &str) -> Result<Option<u6
     };
     let known = spoken(known(ctx, program, word.to_owned()))?.flatten();
     Ok(known.and_then(|known| known.remembers))
+}
+
+/// The files beside images that a provider's models read whole, whichever way settings name it. None where
+/// it says nothing of it, or can't be asked.
+pub(crate) fn reads(ctx: &QueryCtx, provider: &str) -> Option<Reads> {
+    let known = of(ctx, provider).and_then(|program| known(ctx, program, provider.to_owned()));
+    known.ok().flatten()?.reads.0?.read()
+}
+
+/// `reads` of the provider a conversation goes on with.
+pub(crate) fn reads_in(ctx: &QueryCtx, id: u64) -> Option<Reads> {
+    let kept = MODEL_KEPT.get(ctx, &id).ok().flatten()?;
+    reads(ctx, &kept.provider)
 }
 
 /// The provider asked for what is needed where nobody named one.
