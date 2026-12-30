@@ -1016,6 +1016,10 @@
               [
                 "took_us",
                 "u64"
+              ],
+              [
+                "took",
+                "Later<BTreeMap<u16, u64>>"
               ]
             ]
           }
@@ -1204,6 +1208,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "BTreeMap<u16, u64>",
+      {
+        "sequence": {
+          "elements": "(u16, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -5633,6 +5650,16 @@
       }
     ],
     [
+      "Later<BTreeMap<u16, u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "BTreeMap<u16, u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<Pace>>",
       {
         "tuple": {
@@ -5648,6 +5675,16 @@
         "tuple": {
           "elements": [
             "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<PacedSpread>",
+      {
+        "tuple": {
+          "elements": [
+            "PacedSpread"
           ]
         }
       }
@@ -10108,6 +10145,33 @@
               [
                 "output",
                 "u64"
+              ],
+              [
+                "spread",
+                "Later<PacedSpread>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PacedSpread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first",
+                "BTreeMap<u16, u64>"
+              ],
+              [
+                "token",
+                "BTreeMap<u16, u64>"
+              ],
+              [
+                "ours",
+                "BTreeMap<u16, u64>"
               ]
             ]
           }

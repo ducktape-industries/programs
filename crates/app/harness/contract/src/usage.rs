@@ -11,7 +11,7 @@ pub use stats::{
     UsageStat, UsageStatRow, UsageStats, UsageSum,
 };
 pub use stats::{FacetName, cause_code, facets, named};
-pub use totals::{AskedOfAModel, Paced, UsagePace, UsageTotal};
+pub use totals::{AskedOfAModel, Paced, PacedSpread, UsagePace, UsageTotal};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UsageRecord {

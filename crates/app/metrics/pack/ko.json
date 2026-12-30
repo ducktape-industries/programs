@@ -240,8 +240,8 @@
     "거절된 실행"
   ],
   "placed_runs_refused_means": [
-    "How many of those runs ended with a reason why they could not do what they were for.",
-    "그 가운데 하려던 일을 못 한 이유를 남기고 끝난 횟수입니다."
+    "How many of those runs ended refused. Work that ends so is mostly handed out again a block later, and some programs end a run so on purpose for just that, so a steady number need not be a fault.",
+    "그 가운데 거절로 끝난 횟수입니다. 그렇게 끝난 일은 대개 다음 블록에 다시 맡겨집니다. 바로 그러려고 일부러 거절로 끝내는 프로그램도 있어서, 늘 비슷한 수가 나온다면 고장이 아닐 수 있습니다."
   ],
   "queries": [
     "Questions answered",

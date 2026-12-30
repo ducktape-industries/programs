@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
+
 use super::hours::{HOUR, PROVIDERS, by_model, by_stretch, by_thread, fill_page};
 use super::*;
 use crate::state::{PACES, PRICES};
 use crate::{ModelPrice, Price};
+use abi::open::Later;
+use abi::spread::bucket_of;
 use model_wire::pace::Pace;
 use program::{MockHost, Principal};
 
@@ -150,19 +154,20 @@ fn a_models_totals_only_grow_and_hold_its_answers_its_failures_and_its_time() {
         .map(|total| -> crate::UsageTotal { total.read().unwrap() })
         .map(|total| (total.model, total.asked))
         .collect();
-    let of = |answers, failed, input, timed, took_us| crate::AskedOfAModel {
+    let of = |answers, failed, input, took: &[u64]| crate::AskedOfAModel {
         answers,
         failed,
         usage: Usage {
             input,
             ..Usage::default()
         },
-        timed,
-        took_us,
+        timed: took.len() as u64,
+        took_us: took.iter().sum(),
+        took: Later(took.iter().map(|took| (bucket_of(*took), 1)).collect()),
     };
     let expected = [
-        ("m1".to_owned(), of(2, 1, 200, 1, 2_500_000)),
-        ("m2".to_owned(), of(1, 0, 5, 0, 0)),
+        ("m1".to_owned(), of(2, 1, 200, &[2_500_000])),
+        ("m2".to_owned(), of(1, 0, 5, &[])),
     ];
     assert_eq!(totals, expected);
 }
@@ -197,17 +202,29 @@ fn an_answers_time_is_parted_by_the_computer_that_received_it_and_counted_once()
     insert(&ctx, answered(1_000)).unwrap();
     let paces = totals::paces(&ctx, &PageRequest::default()).unwrap().items;
     let paces: Vec<crate::UsagePace> = paces.iter().map(|pace| pace.read().unwrap()).collect();
-    let of = |of: &str, answers, output| crate::UsagePace {
-        of: of.to_owned(),
-        paced: crate::Paced {
-            answers,
-            first_us: answers * 400_000,
-            written_us: answers * 1_600_000,
-            ours_us: answers * 500_000,
-            output,
-        },
+    let of = |of: &str, outputs: &[u64]| {
+        let answers = outputs.len() as u64;
+        let mut token = BTreeMap::new();
+        for output in outputs {
+            *token.entry(bucket_of(1_600_000 / output)).or_default() += output;
+        }
+        crate::UsagePace {
+            of: of.to_owned(),
+            paced: crate::Paced {
+                answers,
+                first_us: answers * 400_000,
+                written_us: answers * 1_600_000,
+                ours_us: answers * 500_000,
+                output: outputs.iter().sum(),
+                spread: Later(crate::PacedSpread {
+                    first: [(bucket_of(400_000), answers)].into(),
+                    token,
+                    ours: [(bucket_of(500_000), answers)].into(),
+                }),
+            },
+        }
     };
-    assert_eq!(paces, [of("m1 ab", 2, 160), of("m1 cd", 1, 7)]);
+    assert_eq!(paces, [of("m1 ab", &[100, 60]), of("m1 cd", &[7])]);
 }
 
 const DAY: u64 = 24 * HOUR;

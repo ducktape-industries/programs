@@ -1,7 +1,10 @@
 //! All there has been of each model, and where the time of its answers went, added to as a usage record
 //! is saved: each number only grows, so what came of any time is the difference of two reads, and nobody
 //! has to add up the hours for it.
+use std::collections::BTreeMap;
+
 use abi::open::Open;
+use abi::spread::bucket_of;
 use program::{Error, ExecCtx, QueryCtx};
 use store::{Map, PageRequest, PageRows};
 
@@ -23,6 +26,10 @@ fn plus(all: Usage, more: &Usage) -> Usage {
         cache_read: all.cache_read + more.cache_read,
         cache_write: all.cache_write + more.cache_write,
     }
+}
+
+fn hold(spread: &mut BTreeMap<u16, u64>, each_us: u64, held: u64) {
+    *spread.entry(bucket_of(each_us)).or_default() += held;
 }
 
 fn model_of(ctx: &ExecCtx, record: &UsageRecord) -> Result<Option<String>, Error> {
@@ -64,6 +71,7 @@ pub(crate) fn saved(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
         let took_us = finished.saturating_sub(started) * MICROSECONDS;
         asked.timed += 1;
         asked.took_us += took_us;
+        hold(&mut asked.took.0, took_us, 1);
         paced(ctx, record.conversation, &model, took_us, usage.output)?;
     }
     TOTALS.put(ctx, &model, &asked);
@@ -87,12 +95,20 @@ fn paced(
     };
     let computer = halo_contract::computer(&halo, halo_contract::beside(ctx, &halo)?);
     let of = (model.to_owned(), abi::hex(&computer));
+    let written_us = pace.whole_us.saturating_sub(pace.first_us);
+    let ours_us = took_us.saturating_sub(pace.whole_us);
     let mut paced = PACED.get(ctx, &of)?.unwrap_or_default();
     paced.answers += 1;
     paced.first_us += pace.first_us;
-    paced.written_us += pace.whole_us.saturating_sub(pace.first_us);
-    paced.ours_us += took_us.saturating_sub(pace.whole_us);
+    paced.written_us += written_us;
+    paced.ours_us += ours_us;
     paced.output += output;
+    let spread = &mut paced.spread.0;
+    hold(&mut spread.first, pace.first_us, 1);
+    hold(&mut spread.ours, ours_us, 1);
+    if let Some(a_token_us) = written_us.checked_div(output) {
+        hold(&mut spread.token, a_token_us, output);
+    }
     PACED.put(ctx, &of, &paced);
     Ok(())
 }

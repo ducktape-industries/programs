@@ -5,6 +5,8 @@ use super::accounts::{
     turns_open,
 };
 use super::*;
+use abi::open::Later;
+use abi::spread::bucket_of;
 use model_wire::pace::Pace;
 use model_wire::{Block, Usage};
 
@@ -110,6 +112,11 @@ fn an_answer_that_says_how_long_it_took_where_it_was_received_is_counted_there()
         written_us: 600,
         ours_us: 5_000 - 900,
         output: 40,
+        spread: Later(PacedSpread {
+            first: [(bucket_of(300), 1)].into(),
+            token: [(bucket_of(600 / 40), 40)].into(),
+            ours: [(bucket_of(5_000 - 900), 1)].into(),
+        }),
     };
     assert_eq!(of_it.paced, paced);
 }

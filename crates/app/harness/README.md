@@ -2847,9 +2847,9 @@ one agent's hours read as one range, and filled back to the first record.
 ## All there has been of a model
 
 `UsageTotals { page }` answers what each model was asked since harness began to count it: its answers,
-the asks that failed (each try counted), its tokens, and how long the timed answers took together
-(`src/usage/totals.rs`, `usage-total/`). Each number only grows, so what came of any time is the difference
-of two reads. It is what the figures harness says of itself are read from (`src/figures.rs`, the `figures`
+the asks that failed (each try counted), its tokens, how long the timed answers took together and, by the
+buckets of `abi::spread`, how many of them took how long (`src/usage/totals.rs`, `usage-total/`). Each number
+only grows, so what came of any time is the difference of two reads. It is what the figures harness says of itself are read from (`src/figures.rs`, the `figures`
 trait), beside `AtWork`: a figure's query is fixed text, so it cannot ask for the hours since a time, and
 adding up all the hours at each reading would cost more with every hour there is. An unattributed record
 counts in none, and the count begins with the code that keeps it.
@@ -2858,8 +2858,12 @@ counts in none, and the count begins with the code that keeps it.
 answers (`usage-pace/`). A computer is named by the key it is a member of the network with, its node's, or its
 halo's where it runs no node (`halo_contract::computer`), as `metrics` names it. An answer says in a header how
 long its computer waited until it began and for the last of it (`docs/harness-wire.md`, "Answer header"); a
-conversation keeps that beside its row until the answer's usage is saved, which counts it once. `first_us` and `written_us` are the provider's and the way to it, and
-`ours_us` is the rest of the time by the blocks: the wait for an account, the way to the computer, and back. The
+conversation keeps that beside its row until the answer's usage is saved, which counts it once. `first_us` and
+`written_us` are the provider's and the way to it, and `ours_us` is the rest of the time by the blocks: the wait
+for an account, the way to the computer, and back. Beside each sum `spread` holds how many were how large, in the
+buckets of `abi::spread`, so that the figures say also what 95 of 100 stayed under. The time of a token is
+the average of its answer, counted once for each token, as the mean does, so a long answer weighs more than a
+short one. The
 three figures made of it are of the same things, so that a trigger can lay one beside another. A computer that
 is no member of the network is in them too, since they are told by the answer and not by the computer. A
 summary, and an answer of a computer that cannot tell, count only in `UsageTotals`.

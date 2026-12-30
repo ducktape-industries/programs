@@ -1,5 +1,5 @@
 //! Which figures a program says of its own answers: asked of each program once, and again whenever its code
-//! changed, one program in each run.
+//! changed, or that of metrics, which may read what an earlier one passed over. One program in each run.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, wrong_state};
 use programs_contract::{Query as Programs, Reply as FromPrograms};
 use store::PageRequest;
@@ -47,12 +47,12 @@ pub(crate) fn changes(ctx: &ExecCtx) -> Result<(), Error> {
         Some(height) => changed_since(ctx, height)?,
         None => None,
     };
+    let me = &ctx.env().program;
     let changed = match changed {
-        Some(changed) => changed,
-        None => every_program(ctx)?,
+        Some(changed) if !changed.contains(me) => changed,
+        _ => every_program(ctx)?,
     };
     LOOKED.put(ctx, &ctx.env().height);
-    let me = &ctx.env().program;
     TO_LOOK_AT.insert_all(ctx, changed.iter().filter(|program| *program != me));
     go_on(ctx)
 }

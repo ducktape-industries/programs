@@ -38,11 +38,11 @@ const START: u64 = 1_800_000_000_000;
 const CODE_KIND: &str = "program";
 const BLOCKS_A_ROUND: u64 = 12;
 
-/// What runs as the shop's program, and at which height each change of it landed.
+/// What runs as the shop's program, and which program's change landed at which height.
 #[derive(Default)]
 struct Roster {
     shop: Option<BlobId>,
-    landed: Vec<u64>,
+    landed: Vec<(u64, ProgramId)>,
 }
 
 thread_local! {
@@ -193,11 +193,11 @@ impl Program for Programs {
             }
             programs_contract::Query::Landed { page } => {
                 let landed = ROSTER.with_borrow(|roster| roster.landed.clone());
-                let landed = landed.into_iter().rev().map(|height| Landed {
+                let landed = landed.into_iter().rev().map(|(height, program)| Landed {
                     height,
                     time: START,
-                    program: SHOP.to_owned(),
-                    change: Change::Remove(SHOP.to_owned()),
+                    change: Change::Remove(program.clone()),
+                    program,
                     before: None,
                     by: None,
                     asked: None,
@@ -432,7 +432,23 @@ fn tells_since(began: u64, counts: &[(Option<&str>, Option<&str>, Counted, u64)]
 }
 
 impl World {
+    fn lands(&self, program: &str) {
+        let height = self.chain.borrow().env(PROGRAM).height;
+        let landed = (height, program.to_owned());
+        ROSTER.with_borrow_mut(|roster| roster.landed.push(landed));
+    }
+
     fn installs<P: Program>(&self)
+    where
+        P::Op: BorshSchema,
+        P::Query: BorshSchema,
+        P::Reply: BorshSchema,
+    {
+        self.seats::<P>();
+        self.lands(SHOP);
+    }
+
+    fn seats<P: Program>(&self)
     where
         P::Op: BorshSchema,
         P::Query: BorshSchema,
@@ -444,11 +460,7 @@ impl World {
         let host = chain.seat::<P>(SHOP);
         host.borrow_mut().state = kept.unwrap_or_default();
         let runs = chain.put_blob(CODE_KIND, interface_code::<P>()).unwrap();
-        let height = chain.env(PROGRAM).height;
-        ROSTER.with_borrow_mut(|roster| {
-            roster.shop = Some(runs);
-            roster.landed.push(height);
-        });
+        ROSTER.with_borrow_mut(|roster| roster.shop = Some(runs));
     }
 
     fn shop(&self, name: &str, waiting: u64, sent: u64) {

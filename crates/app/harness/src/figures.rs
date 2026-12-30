@@ -40,19 +40,19 @@ fn how_long_an_answer_takes() -> Own {
     let said = Tongue::each(&PACK, || (say!(answer_time), say!(answer_time_means)));
     let mut own = of_a_model("model-time", "took_us", said);
     own.figure.unit = Unit::Microseconds;
-    own.figure.takes = Takes::Mean;
-    own.figure.source.per = Some("/usage_totals/items/*/asked/timed".to_owned());
+    own.figure.takes = Takes::Spread;
+    own.figure.source.per = Some("/usage_totals/items/*/asked/took".to_owned());
     own
 }
 
 /// Where an answer's time went, by the model and the computer that received it.
-fn paced(word: &str, field: &str, per: &str, (title, meaning, also): Worded) -> Own {
+fn paced(word: &str, field: &str, spread: &str, (title, meaning, also): Worded) -> Own {
     let (models, others) = Named::each(&PACK, || say!(models_on_computers));
     let source = Source {
         query: r#"{"usage_paces":{"page":{"limit":500}}}"#.to_owned(),
         at: format!("/usage_paces/items/*/paced/{field}"),
         thing: Some("/usage_paces/items/*/of".to_owned()),
-        per: Some(format!("/usage_paces/items/*/paced/{per}")),
+        per: Some(format!("/usage_paces/items/*/paced/spread/{spread}")),
     };
     Own {
         word: word.to_owned(),
@@ -66,7 +66,7 @@ fn paced(word: &str, field: &str, per: &str, (title, meaning, also): Worded) -> 
                 title: models,
                 also: others,
             }),
-            takes: Takes::Mean,
+            takes: Takes::Spread,
             source,
         },
     }
@@ -140,9 +140,9 @@ impl Figures for Harness {
             of_a_model("model-answers", "answers", answers),
             of_a_model("model-failures", "failed", failed),
             how_long_an_answer_takes(),
-            paced("model-answer-begins", "first_us", "answers", begins),
-            paced("model-token-time", "written_us", "output", token),
-            paced("model-own-time", "ours_us", "answers", ours),
+            paced("model-answer-begins", "first_us", "first", begins),
+            paced("model-token-time", "written_us", "token", token),
+            paced("model-own-time", "ours_us", "ours", ours),
             of_a_model("tokens-out", "usage/output", written),
             of_a_model("tokens-in", "usage/input", read),
             of_a_model("tokens-kept", "usage/cache_write", kept),

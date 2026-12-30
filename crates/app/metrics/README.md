@@ -326,7 +326,8 @@ A figure is counted where it is known, and metrics only keeps it.
   as long as its place is there, whatever else the program changed.
 - **A program's own figures** come through the `figures` trait (`crates/traits/figures`), because what an answer
   means is known where it is made. `src/looked.rs` asks each program that `landed` of the programs role names
-  since it looked last, one in each run, and every program the first time.
+  since it looked last, one in each run, and every program the first time and after metrics itself changed: a
+  figure an earlier metrics could not read was left out, and its program need not change again to be asked.
 - **What went silent** (`src/unread.rs`) metrics says itself, first in each round and before anything else is
   read in it: a source that told in every round stands at one round, and one that missed it at a round more than
   before. A round begins with the first block after it is due, so how late it is says how long the network stood.

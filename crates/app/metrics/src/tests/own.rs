@@ -138,6 +138,24 @@ fn what_a_program_says_of_itself_comes_goes_and_changes_with_its_code() {
 }
 
 #[test]
+fn what_an_earlier_metrics_left_out_comes_once_a_newer_one_runs() {
+    let world = goes_round();
+    world.installs::<Shops>();
+    world.opens_three();
+    world.rounds(2);
+    world.seats::<SaysWaiting>();
+    world.rounds(2);
+    assert!(
+        world.of_the_shop().is_empty(),
+        "the shop's code said it all along, and nothing of the shop landed since"
+    );
+    world.lands(PROGRAM);
+    world.rounds(2);
+    let figure = own_figure(SHOP, WAITING);
+    assert_eq!(world.newest(&figure)[1], ("Mill".into(), Some(4)));
+}
+
+#[test]
 fn a_figure_of_a_program_is_called_by_its_word_and_goes_on_under_the_programs_new_name() {
     let world = goes_round();
     world.installs::<SaysWaiting>();
