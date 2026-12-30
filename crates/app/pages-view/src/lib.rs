@@ -217,6 +217,11 @@ pub struct Pages {
     pub(crate) outbox: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) heads: Option<Task<()>>,
+    /// The pages no node answered for as they were read on, and what asks again once one may.
+    #[serde(skip)]
+    pub(crate) unanswered: BTreeSet<unsent::Key>,
+    #[serde(skip)]
+    pub(crate) asks_again: Option<Task<()>>,
     #[serde(default)]
     pub(crate) wide: bool,
     #[serde(default)]
@@ -310,6 +315,8 @@ impl Default for Pages {
             slots: Default::default(),
             outbox: None,
             heads: None,
+            unanswered: BTreeSet::new(),
+            asks_again: None,
             wide: false,
             unfolded: BTreeSet::new(),
             tree_pick: None,

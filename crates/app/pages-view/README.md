@@ -257,6 +257,13 @@ theirs was joined to or cut into. A block someone removes while the reader has u
 has put a block under it, stays on their page whole and goes back with the next save. A block the
 reader removed stays when someone has written in it since.
 
+The page's row tells the view once that the page moved. Where no node answered as the view then read
+on, the connection having gone just then, nothing is decided and nothing is said here: the app says
+that the network is away. The view reads the page again as soon as a node may answer
+(`Pages::ask_once_answered`, over the view crate's `AskAgain`), whole where it was to be read whole. So
+what someone wrote meanwhile comes without a further change of the page, and what is typed behind an
+edit whose end no node told goes by itself once one does.
+
 What is sent is the difference between the page shown and the page heard (`sync.rs`), and in a text
 only the places that differ (`splices.rs`), so words the reader left alone are in no edit. A cut and a
 join can't be told from a difference: each is kept as the key that made it is pressed, with what was

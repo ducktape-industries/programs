@@ -1317,8 +1317,13 @@ impl Sync {
         matches!(teller, Some(Teller::Gone { .. }))
     }
 
+    /// The edit in flight lands in no block to come, so what the page is now tells how it ended.
+    pub(crate) fn is_over(&self) -> bool {
+        self.feed_tells() | self.told_by(Teller::Landed)
+    }
+
     pub(crate) fn is_judged_by_the_page(&self) -> bool {
-        self.feed_tells() | self.may_land() | self.told_by(Teller::Landed)
+        self.is_over() | self.may_land()
     }
 
     pub(crate) fn block_landed(&mut self, height: u64) -> Option<Teller> {

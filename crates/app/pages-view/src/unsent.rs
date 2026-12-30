@@ -7,6 +7,7 @@ use std::rc::Rc;
 use borsh::{BorshDeserialize, BorshSerialize};
 use pages_contract::{BlockEdit, Event, PageId, Since};
 use program::code::UNAUTHORIZED;
+use view::AskAgain;
 use view::methods::{Call, ChainHeads, Held, HeldEnd, OpHeld, Submitted};
 use view::prelude::*;
 
@@ -421,6 +422,8 @@ impl Pages {
         Some(words::left_unsaved(&doc.called(), why))
     }
 
+    /// Reads what the page's feed tells since. A page to be read whole takes nothing of it, neither
+    /// from one asked before that was known: it may hold the rest of a change that could not be laid.
     fn read_on(&mut self, key: Key, cx: &mut Context<Self>) {
         let Some(doc) = self.held(key).filter(|doc| !doc.stale) else {
             return;
@@ -430,18 +433,26 @@ impl Pages {
             judges: doc.held_back.is_some(),
         };
         let read = store::since(cx.host(), key.1, doc.sync.seq);
-        cx.land(read, move |view, since, cx| match since {
-            Ok(Since::Events { events, more }) => view.heard(key, events, more, asked, cx),
-            Ok(Since::Behind { .. }) => view.read_again(key, cx),
-            Err(refusal) => view.unheard(key, &refusal, cx),
+        cx.land(read, move |view, since, cx| {
+            if view.held(key).is_some_and(|doc| doc.stale) {
+                return;
+            }
+            match since {
+                Ok(Since::Events { events, more }) => view.heard(key, events, more, asked, cx),
+                Ok(Since::Behind { .. }) => view.read_again(key, cx),
+                Err(refusal) => view.unheard(key, &refusal, cx),
+            }
         })
         .detach();
     }
 
     fn unheard(&mut self, key: Key, refusal: &Error, cx: &mut Context<Self>) {
         cx.log_refused("the page's edits", refusal);
+        if view::host::unanswered(refusal) {
+            return self.ask_once_answered(key, cx);
+        }
         let Some(doc) = self.held(key) else { return };
-        let waits = doc.sync.feed_tells() | doc.sync.told_by(Teller::Landed);
+        let waits = doc.sync.is_over();
         let was_refused = doc.held_back.take();
         let is_to_be_said = waits | was_refused.is_some();
         if waits {
@@ -454,6 +465,34 @@ impl Pages {
             cx.notify();
             self.say_refused(key);
         }
+    }
+
+    /// No node said how the page now is, so nothing of it is decided: what is typed in it waits as it
+    /// did, and the page is read once a node answers. Its row, which has not moved since, tells nothing
+    /// twice.
+    fn ask_once_answered(&mut self, key: Key, cx: &mut Context<Self>) {
+        self.unanswered.insert(key);
+        if self.asks_again.is_some() {
+            return;
+        }
+        let mut again = AskAgain::new(cx.host());
+        self.asks_again = Some(cx.spawn(async move |this, cx| {
+            while again.due().await {
+                let asked = this.update(cx, Self::ask_what_was_unanswered);
+                if !asked.unwrap_or_default() {
+                    break;
+                }
+            }
+            let _ = this.update(cx, |view, _| view.asks_again = None);
+        }));
+    }
+
+    fn ask_what_was_unanswered(&mut self, cx: &mut Context<Self>) -> bool {
+        let unanswered = std::mem::take(&mut self.unanswered);
+        for key in &unanswered {
+            self.read_the_end(*key, cx);
+        }
+        !unanswered.is_empty()
     }
 
     fn heard(
@@ -557,6 +596,12 @@ impl Pages {
         let landed = self.held(key).and_then(|doc| doc.sync.flown());
         let read = store::open(cx.host(), key.1);
         cx.land(read, move |view, read, cx| {
+            if let Err(refusal) = &read
+                && view::host::unanswered(refusal)
+            {
+                cx.log_refused("the page read whole", refusal);
+                return view.ask_once_answered(key, cx);
+            }
             let Some(doc) = view.held(key) else { return };
             cx.notify();
             doc.stale = false;
@@ -721,7 +766,7 @@ impl Pages {
         let Some(doc) = self.held(key) else { return };
         let refused = doc.saving.why_not().is_some();
         let flying = doc.sync.flight.is_some();
-        if doc.stale & doc.sync.told_by(Teller::Landed) {
+        if doc.stale & doc.sync.is_over() {
             return self.read_again(key, cx);
         }
         self.read_on(key, cx);

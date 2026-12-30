@@ -70,6 +70,20 @@ impl Written {
     }
 }
 
+type Which = fn(&Query) -> bool;
+type Tells = fn(&Chain);
+
+const NO_ANSWER: &str = "the node did not answer";
+
+/// Each read a page is brought up to date by, and how a change of it is told so that this read is made.
+const READS: [(Which, Tells); 2] = [
+    (|query| matches!(query, Query::Since { .. }), |_| {}),
+    (
+        |query| matches!(query, Query::Blocks { .. }),
+        Chain::is_past_what_the_feed_tells,
+    ),
+];
+
 /// Two pages the pages program would keep, each edit it applies told on its page's feed.
 #[derive(Clone)]
 pub(super) struct Chain(pub(super) Rc<RefCell<BTreeMap<PageId, Written>>>);
@@ -119,12 +133,25 @@ impl Chain {
         });
     }
 
-    fn tells_no_edits(&self, host: &view::testing::FakeHost, why: &'static str) {
+    fn refuses_to_read(&self, host: &view::testing::FakeHost, which: Which, code: &'static str) {
         let asked = self.clone();
-        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
-            Query::Since { .. } => Err(view::host::Error::new("node_failed", why)),
-            query => asked.answer(query),
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match which(&query) {
+            true => Err(view::host::Error::new(code, NO_ANSWER)),
+            false => asked.answer(query),
         });
+    }
+
+    /// The first change on the feed is of a revision past the next, as a page read while it moved
+    /// hears it, so the page is read whole.
+    fn is_past_what_the_feed_tells(&self) {
+        let mut pages = self.0.borrow_mut();
+        let written = pages.get_mut(&PLANS).expect("a page of this test");
+        written.blocks[0].rev += 1;
+        for change in &mut written.feed[0].changes {
+            if let Change::Text { rev, .. } = change {
+                *rev += 1;
+            }
+        }
     }
 
     fn forgets(&self, host: &view::testing::FakeHost) {
@@ -811,18 +838,91 @@ fn a_feed_that_does_not_answer_is_said_and_saving_again_reads_it_again() {
     let (mut cx, _, chain) = at_plans();
     types(&mut cx, "Plans");
     types(&mut cx, "Plans for May");
-    chain.tells_no_edits(&cx.host(), "the node did not answer");
+    chain.refuses_to_read(&cx.host(), READS[0].0, "unavailable");
     chain.takes_edits_of(&cx.host(), 15);
     cx.host().answer_held::<Send>();
     cx.run_until_parked();
-    let said = cx.texts();
-    let why = said.iter().any(|text| text.contains("did not answer"));
-    assert!(why, "{said:?}");
+    assert!(says_no_answer(&cx), "{:?}", cx.texts());
     chain.answers(&cx.host());
     types(&mut cx, "Plans for June");
     assert_eq!(chain.title(PLANS), "Plans for June");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
     assert!(cx.has_text(&words::SAVED));
+}
+
+fn says_no_answer(cx: &TestAppContext) -> bool {
+    cx.texts().iter().any(|text| text.contains(NO_ANSWER))
+}
+
+fn blocks_land(cx: &mut TestAppContext, heads: &view::testing::StreamSender<ChainHeads>) {
+    for height in [20, 21] {
+        heads.send(block(height));
+        cx.run_until_parked();
+    }
+}
+
+#[test]
+fn what_was_typed_goes_on_by_itself_once_a_node_tells_how_the_last_edit_ended() {
+    let (mut cx, _, chain) = at_plans();
+    let heads = cx.host().stream::<ChainHeads>();
+    types(&mut cx, "Plans");
+    types(&mut cx, "Plans for May");
+    chain.refuses_to_read(&cx.host(), READS[0].0, refusal::NODE_FAILED);
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.host().answer_held::<Send>();
+    cx.run_until_parked();
+    assert_eq!(chain.title(PLANS), "Plans");
+    assert!(!says_no_answer(&cx), "{:?}", cx.texts());
+    chain.answers(&cx.host());
+    blocks_land(&mut cx, &heads);
+    assert_eq!(chain.title(PLANS), "Plans for May");
+    assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
+    assert!(cx.has_text(&words::SAVED), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_edit_that_never_landed_goes_again_by_itself_once_a_node_says_so() {
+    let (mut cx, _, chain) = at_plans();
+    types(&mut cx, "Plans");
+    let host = cx.host();
+    let saved = cx.snapshot().expect("the view is saved");
+    chain.takes_edits_of(&host, 15);
+    comes_back(&mut cx, &saved);
+    outbox_is_empty(&mut cx);
+    chain.refuses_to_read(&host, READS[0].0, refusal::NODE_FAILED);
+    no_block_can_carry_it_any_more(&mut cx);
+    assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 0);
+    assert!(!says_no_answer(&cx), "{:?}", cx.texts());
+    chain.answers(&host);
+    let heads = host.stream::<ChainHeads>();
+    blocks_land(&mut cx, &heads);
+    assert_eq!(chain.title(PLANS), "Plans");
+    assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
+    assert!(cx.has_text(&words::SAVED), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_edit_refused_as_the_network_went_away_is_judged_once_a_node_answers() {
+    for (read, tells) in READS {
+        let (mut cx, _, chain) = at_plans();
+        let host = cx.host();
+        let heads = host.stream::<ChainHeads>();
+        types(&mut cx, "Plans");
+        chain.edits(16, vec![put_in_front_of_the_title("Team ")]);
+        tells(&chain);
+        chain.refuses_to_read(&host, read, refusal::NODE_FAILED);
+        refuses(&cx, "page 3 has moved");
+        host.answer_held::<Send>();
+        cx.run_until_parked();
+        assert!(!says_no_answer(&cx), "{:?}", cx.texts());
+        assert!(!cx.has_text("page 3 has moved"), "{:?}", cx.texts());
+        chain.takes_edits_of(&host, 15);
+        chain.answers(&host);
+        blocks_land(&mut cx, &heads);
+        let title = chain.title(PLANS);
+        assert!(title.contains("Team") & title.contains("Plans"), "{title}");
+        assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
+    }
 }
 
 #[test]
@@ -844,6 +944,31 @@ fn a_page_that_could_not_be_read_again_is_read_at_its_next_change() {
     node.moved();
     cx.run_until_parked();
     assert!(cx.has_text(&words::MAY_HAVE_LANDED), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_someone_wrote_as_the_network_went_away_is_read_once_a_node_answers() {
+    for (read, tells) in READS {
+        let (mut cx, _, chain) = at_plans();
+        let host = cx.host();
+        let (node, heads) = (host.stand::<pages::Pages>(), host.stream::<ChainHeads>());
+        chain.refuses_to_read(&host, read, refusal::NODE_FAILED);
+        chain.edits(16, vec![put_in_front_of_the_title("Team ")]);
+        tells(&chain);
+        node.moved();
+        cx.run_until_parked();
+        for height in [10, 11] {
+            heads.send(block(height));
+            cx.run_until_parked();
+        }
+        let title = cx.field_text(TITLE_FIELD).unwrap_or_default();
+        assert!(!title.contains("Team"), "{title}");
+        assert!(!says_no_answer(&cx), "{:?}", cx.texts());
+        chain.answers(&host);
+        blocks_land(&mut cx, &heads);
+        let title = cx.field_text(TITLE_FIELD).unwrap_or_default();
+        assert!(title.contains("Team"), "{title}");
+    }
 }
 
 const TO_KEEP_IT: &str = "Create an account to keep what you write here";
