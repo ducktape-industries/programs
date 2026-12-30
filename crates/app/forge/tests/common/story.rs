@@ -304,11 +304,28 @@ impl Story {
         tree.entries.push(entry(Mode::Regular, name, file));
         let new_tree = put_tree(s, tree.entries);
         let tip = commit(s, new_tree, &[parent], TIME as i64, name);
-        let pack = held_blob(
-            &rig.sandbox,
-            forge::PACK_KIND,
-            &pack_of(s, &[file, new_tree, tip]),
-        );
+        self.push_new_branch(rig, branch, &[file, new_tree, tip])
+    }
+
+    pub fn push_branch_with_the_files_of(
+        &mut self,
+        rig: &mut Rig,
+        branch: &str,
+        parent: &str,
+        source: &str,
+    ) -> String {
+        let [parent, source] =
+            [parent, source].map(|id| Oid::from_hex(Hash::Sha1, id.as_bytes()).unwrap());
+        let s = &mut self.objects;
+        let tree = tree_of(s, &source);
+        let tip = commit(s, tree, &[parent], TIME as i64, branch);
+        self.push_new_branch(rig, branch, &[tip])
+    }
+
+    fn push_new_branch(&self, rig: &mut Rig, branch: &str, brought: &[Oid]) -> String {
+        let tip = *brought.last().unwrap();
+        let pack = pack_of(&self.objects, brought);
+        let pack = held_blob(&rig.sandbox, forge::PACK_KIND, &pack);
         let reference = format!("refs/heads/{branch}");
         rig.execute(&Op::Push {
             repo: REPO.into(),

@@ -5,7 +5,7 @@ use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;
 use common::*;
-use forge::{CheckState, MergeTested, StagedMerge};
+use forge::{CheckState, MergeTested, OpReply, StagedMerge};
 
 fn set_depth(depth: u64) -> Op {
     Op::SetMergeDepth {
@@ -371,6 +371,46 @@ fn a_change_that_conflicts_with_one_that_leaves_is_tested_without_it() {
 
     let after = stacked_on(&rig, &story.root);
     assert_eq!(numbers(&after), [5, 3]);
+}
+
+fn two_at_once_on_a_main_that_conflicts_with_feature() -> (Rig, Story) {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    main_takes(&mut rig, &story, &story.conflict);
+    require_merge(&mut rig);
+    run(&mut rig, &set_depth(2));
+    (rig, story)
+}
+
+#[test]
+fn a_change_its_target_conflicts_with_leaves_as_it_is_asked_when_its_turn_has_come() {
+    let (mut rig, story) = two_at_once_on_a_main_that_conflicts_with_feature();
+    open(&mut rig, "clean");
+    open(&mut rig, "feature");
+    asked(&mut rig, 1, &story.clean);
+    let before = squashes(&rig);
+
+    let answer = asked(&mut rig, 2, &story.feature);
+
+    assert!(matches!(answer, OpReply::Left { n: 2, .. }), "{answer:?}");
+    assert_eq!(numbers(&before), [1]);
+    assert_eq!(squashes(&rig), before);
+}
+
+#[test]
+fn a_change_is_tested_behind_one_that_makes_the_edit_its_target_conflicts_with() {
+    let (mut rig, mut story) = two_at_once_on_a_main_that_conflicts_with_feature();
+    let (main, feature) = (story.conflict.clone(), story.feature.clone());
+    let same_edit = story.push_branch_with_the_files_of(&mut rig, "same-edit", &main, &feature);
+    let upper = story.push_branch(&mut rig, "upper", &feature, "z-upper.txt", b"upper\n");
+    open(&mut rig, "same-edit");
+    open(&mut rig, "upper");
+
+    asked(&mut rig, 1, &same_edit);
+    asked(&mut rig, 2, &upper);
+
+    assert_eq!(numbers(&stacked_on(&rig, &main)), [1, 2]);
+    assert!(left(&rig).is_empty());
 }
 
 #[test]

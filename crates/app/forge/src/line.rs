@@ -25,8 +25,8 @@ use crate::state::{
     load_ref, load_repo, next, parse_oid, protected, repo_hash, resolve, set_ref,
 };
 use crate::{
-    Change, CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply,
-    PageResponse, Principal, RefusedMerge, Repo, StagedMerge, Watched,
+    CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply, PageResponse,
+    Principal, RefusedMerge, Repo, StagedMerge, Watched,
 };
 use std::collections::BTreeSet;
 
@@ -376,14 +376,10 @@ pub(crate) fn enter(
     if let Some((seq, _)) = waiting_of(ctx, repo, n)? {
         return stands_at(ctx, &line, seq, &waiting);
     }
-    let ahead = comes_in(ctx, &line, &waiting)?;
-    let unbuildable = refused_whatever_is_ahead(ctx, &line, &change, source, &ahead)?;
+    comes_in(ctx, &line, &waiting)?;
     MERGE_LEFT.remove(ctx, &place);
     crate::announced::merge_asked(ctx, repo, n, actor);
-    match unbuildable {
-        Some(reason) => left(ctx, repo, n, &reason, Turn::Kept).map(|_| ()),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 fn turn_of(ctx: &QueryCtx, line: &Line, n: u64, seq: u64) -> Result<u64, Error> {
@@ -399,13 +395,7 @@ fn waits_at(ctx: &ExecCtx, line: &Line, seq: u64, turn: u64, waiting: &MergeWait
     MERGE_TURN.put(ctx, &change, &(into, turn));
 }
 
-/// Puts a change in at its turn, in front of those whose turn is later and are not tested yet, and
-/// answers those it stands behind.
-fn comes_in(
-    ctx: &ExecCtx,
-    line: &Line,
-    waiting: &MergeWaiting,
-) -> Result<Vec<MergeWaiting>, Error> {
+fn comes_in(ctx: &ExecCtx, line: &Line, waiting: &MergeWaiting) -> Result<(), Error> {
     let mut free = next(MERGE_ASKS.get(ctx)?.unwrap_or(0))?;
     MERGE_ASKS.put(ctx, &free);
     let turn = turn_of(ctx, line, waiting.n, free)?;
@@ -420,7 +410,13 @@ fn comes_in(
         ahead.pop();
     }
     waits_at(ctx, line, free, turn, waiting);
-    Ok(ahead.into_iter().map(|(_, waiting)| waiting).collect())
+    Ok(())
+}
+
+fn in_front_of(ctx: &QueryCtx, line: &Line, seq: u64) -> Result<Vec<MergeWaiting>, Error> {
+    let places = MERGE_LINE.scan(ctx, MERGE_LINE.prefix_of(line))?;
+    let ahead = places.into_iter().take_while(|((_, _, at), _)| *at < seq);
+    Ok(ahead.map(|(_, waiting)| waiting).collect())
 }
 
 /// Has a waiting change stand at another head of its source where it is.
@@ -457,21 +453,24 @@ fn follow(ctx: &ExecCtx, line: &Line, n: u64) -> Result<(), Error> {
     left(ctx, repo, n, &reason, Turn::Kept).map(|_| ())
 }
 
-fn refused_whatever_is_ahead(
-    ctx: &QueryCtx,
-    (repo, into): &Line,
-    change: &Change,
-    source: Oid,
-    ahead: &[MergeWaiting],
-) -> Result<Option<String>, Error> {
-    let the_front_is_built_at_once = ahead.is_empty();
-    if the_front_is_built_at_once {
+fn refused_whatever_is_ahead(ctx: &QueryCtx, line: &Line, n: u64) -> Result<Option<String>, Error> {
+    let (repo, into) = line;
+    let Some((seq, waiting)) = waiting_of(ctx, repo, n)? else {
+        return Ok(None);
+    };
+    let tested = MERGE_TESTED.get(ctx, &place_at(line, seq))?;
+    let has_its_squash = tested.as_ref().and_then(MergeTested::staged).is_some();
+    let ahead = in_front_of(ctx, line, seq)?;
+    let its_step_judged_it = has_its_squash || ahead.is_empty();
+    if its_step_judged_it {
         return Ok(None);
     }
+    let change = load_change(ctx, repo, n)?;
+    let source = parse_oid(repo_hash(&load_repo(ctx, repo)?), &waiting.source)?;
     let Some(target) = load_ref(ctx, repo, into, source.hash())? else {
         return Ok(None);
     };
-    let built = crate::changes::squash_merge(ctx, Some(change), (source, target));
+    let built = crate::changes::squash_merge(ctx, Some(&change), (source, target));
     let Err(refused) = built else {
         return Ok(None);
     };
@@ -514,7 +513,10 @@ pub(crate) async fn entered(ctx: &Ctx, repo: &str, n: u64) -> Result<(), Error> 
             step_refused(ctx, &line, &refused.message)?;
         }
     }
-    Ok(())
+    match refused_whatever_is_ahead(ctx, &line, n)? {
+        Some(reason) => left(ctx, repo, n, &reason, Turn::Kept).map(|_| ()),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn became(ctx: &QueryCtx, repo: &str, n: u64) -> Result<OpReply, Error> {

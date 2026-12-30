@@ -696,10 +696,13 @@ behind it do:
   the role `ci` refused it. It keeps its place, because the one it conflicts with may still leave,
   and the ones behind it are tested on what is in front of it, as behind one that failed. Once all in front of it landed it
   leaves with that reason, and theirs still stand.
-- **One conflicts with the target itself** as it is asked, and its source shares no commit the target
-  lacks with any change in front of it: what lands before it settles nothing, so it leaves at once with
-  the conflict, not after hours in the line. One that does share such a commit (it stands on a change in
-  front of it, or both on a third) waits as any other. A line that is too long to tell by
+- **One conflicts with the target itself** as it is asked, has no squash on what is in front of it,
+  and its source shares no commit the target lacks with any change there: what lands before it settles
+  nothing, so it leaves at once with the conflict, not after hours in the line. One that does share such
+  a commit (it stands on a change in front of it, or both on a third) waits as any other. The target is
+  tried only after the ask's step, and only for a change that step gave no squash, since it conflicts
+  there or its turn to be tested is yet to come (`refused_whatever_is_ahead`, `src/line.rs`): each try
+  reads all the history the branch brings, and two would hold the one block an ask runs in twice as long. A line that is too long to tell by
   (`Bounds.log_walk`) counts as sharing.
 - **The target moves another way**, or what the repository requires changes: every squash is built
   and tested again, and none built before lands.

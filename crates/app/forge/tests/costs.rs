@@ -212,6 +212,15 @@ impl Repository {
         }
     }
 
+    fn grows(&mut self, topic: &mut Topic, commits: usize) {
+        let name = format!("refs/heads/{}", topic.branch);
+        for n in 0..commits {
+            let (brought, head) = self.commit_on(topic.head, &format!("{}-{n}", topic.branch));
+            self.push(&[(topic.head, head, &name)], &brought);
+            topic.head = head;
+        }
+    }
+
     fn squash(&mut self, topic: &Topic) {
         let op = Op::SquashMerge {
             repo: REPO.into(),
@@ -254,6 +263,10 @@ fn open(branch: &str) -> Op {
         body: String::new(),
         reviewers: vec![Principal::Account(2)],
     }
+}
+
+fn ask_of(topic: &Topic) -> Op {
+    common::line::merge_ask(topic.change, &topic.head.to_hex())
 }
 
 type Question = fn(&Topic) -> Query;
@@ -590,13 +603,41 @@ fn a_way_through_the_merge_line_costs_what_it_brings() {
         repository.move_main();
         require_merge(&mut repository.rig);
         repository.worked(|it| {
-            let ask = common::line::merge_ask(topic.change, &topic.head.to_hex());
-            it.run(&ask);
+            it.run(&ask_of(&topic));
             let squash = staged(&it.rig).commit;
             report(&mut it.rig, &squash, CheckState::Passed);
             come_to_rest(&it.rig.sandbox);
         })
     });
+}
+
+#[test]
+fn an_ask_behind_another_change_reads_its_branch_as_often_as_one_alone() {
+    let rows = |commits: usize, stands_behind_another: bool| {
+        let mut repository = Repository::of(SMALL);
+        let front = repository.opened("front");
+        let mut topic = repository.opened("topic");
+        repository.grows(&mut topic, commits);
+        repository.move_main();
+        require_merge(&mut repository.rig);
+        repository.run(&Op::SetMergeDepth {
+            repo: REPO.into(),
+            depth: 2,
+        });
+        if stands_behind_another {
+            repository.run(&ask_of(&front));
+        }
+        let asked = repository.worked(|it| {
+            it.run(&ask_of(&topic));
+        });
+        asked.gets
+    };
+    let of_a_longer_branch = |behind: bool| rows(48, behind) - rows(8, behind);
+    let [alone, behind] = [false, true].map(of_a_longer_branch);
+    assert!(
+        behind <= alone + ROWS_OF_A_LONGER_WAY_DOWN,
+        "a longer branch reads {behind} rows more behind another change, and {alone} alone"
+    );
 }
 
 #[test]
