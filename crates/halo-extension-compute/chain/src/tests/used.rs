@@ -1,6 +1,6 @@
 //! What the network uses of a computer, as the computer itself says it: averages of CPUs, a run's share of
 //! the machine, and what a run that ended had used, whichever of its end and its last reading comes first.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::Share;
 
 use super::*;
@@ -11,9 +11,21 @@ const SECOND: u64 = 1_000;
 /// A second of one CPU, as a halo counts it.
 const CPU_SECOND: u64 = 1_000_000;
 
-fn said(chain: &MockChain, used: &InUse) -> Result<Vec<u8>, Error> {
+/// What a computer counted once it had read its last word.
+fn counted(chain: &MockChain, used: &InUse) -> InUse {
+    InUse {
+        after: Later(uses(chain).map(|(last, _)| last.at)),
+        ..used.clone()
+    }
+}
+
+fn lands(chain: &MockChain, used: &InUse) -> Result<Vec<u8>, Error> {
     let used = Open::of(used);
     from_the_node(chain, &Op::Uses { used })
+}
+
+fn said(chain: &MockChain, used: &InUse) -> Result<Vec<u8>, Error> {
+    lands(chain, &counted(chain, used))
 }
 
 fn of(chain: &MockChain, id: u64, cpu_us: u64, memory: u64) -> RunInUse {
@@ -279,6 +291,71 @@ fn a_halo_that_counts_from_nothing_again_takes_no_cpu_time_back() {
     said(&chain, &all_of(4 * CPU_SECOND, &[])).unwrap();
     let (used, _) = uses(&chain).unwrap();
     assert_eq!((used.cpus, used.cpu_us), (None, Some(74 * CPU_SECOND)));
+}
+
+#[test]
+fn a_count_that_lands_after_a_later_one_changes_nothing_that_was_measured() {
+    let World { chain, .. } = two_runs();
+    let both = |cpu_us| [of(&chain, 1, cpu_us, 2 * GB), of(&chain, 2, 0, GB)];
+    said(&chain, &all_of(1_000 * CPU_SECOND, &both(0))).unwrap();
+    let earlier = InUse {
+        disk_free: Some(GB),
+        ..all_of(1_120 * CPU_SECOND, &both(118 * CPU_SECOND))
+    };
+    let side_by_side = [
+        counted(&chain, &all_of(1_122 * CPU_SECOND, &both(120 * CPU_SECOND))),
+        counted(&chain, &earlier),
+    ];
+    chain.at(71, 61 * SECOND);
+    lands(&chain, &side_by_side[0]).unwrap();
+    let (first, runs) = uses(&chain).unwrap();
+    assert_eq!(first.cpu_us, Some(122 * CPU_SECOND));
+    chain.at(72, 62 * SECOND);
+    lands(&chain, &side_by_side[1]).unwrap();
+    let (then, runs_then) = uses(&chain).unwrap();
+    assert_eq!((&then, runs_then), (&ComputerUse { at: 72, ..first }, runs));
+    assert_eq!(disks(&chain)[0].free, 400 * GB);
+
+    chain.at(100, 90 * SECOND);
+    said(&chain, &all_of(1_150 * CPU_SECOND, &both(140 * CPU_SECOND))).unwrap();
+    assert_eq!(uses(&chain).unwrap().0.cpu_us, Some(150 * CPU_SECOND));
+}
+
+#[test]
+fn a_count_that_lands_after_a_later_one_still_says_what_a_run_that_ended_had_used() {
+    let World { chain, .. } = two_runs();
+    let going = [of(&chain, 1, 0, GB), of(&chain, 2, 0, GB)];
+    said(&chain, &all_of(0, &going)).unwrap();
+    let last = RunInUse {
+        ran_out_of_memory: true,
+        ..of(&chain, 1, 9 * CPU_SECOND, GB)
+    };
+    let earlier = counted(&chain, &all_of(10 * CPU_SECOND, &[last]));
+    let left = [of(&chain, 2, CPU_SECOND, GB)];
+    let later = counted(&chain, &all_of(11 * CPU_SECOND, &left));
+    chain.at(20, 11 * SECOND);
+    lands(&chain, &later).unwrap();
+    kept(&chain, 1, Outcome::Errored);
+    lands(&chain, &earlier).unwrap();
+    let run = ended(&chain).remove(0);
+    assert_eq!(run.cpu_us, Some(9 * CPU_SECOND));
+    assert!(run.ran_out_of_memory);
+    let (used, runs) = uses(&chain).unwrap();
+    assert_eq!((used.cpu_us, runs.len()), (Some(11 * CPU_SECOND), 1));
+}
+
+#[test]
+fn an_upgrade_adds_up_anew_the_cpu_time_an_earlier_build_added_more_than_once() {
+    let World { chain, .. } = two_runs();
+    said(&chain, &all_of(100 * CPU_SECOND, &[])).unwrap();
+    chain.at(80, 71 * SECOND);
+    said(&chain, &all_of(170 * CPU_SECOND, &[])).unwrap();
+    carried_on_from_the_first_move(&chain);
+    let (used, _) = uses(&chain).unwrap();
+    assert_eq!((used.cpus, used.cpu_us), (Some(100), Some(0)));
+    chain.at(90, 81 * SECOND);
+    said(&chain, &all_of(174 * CPU_SECOND, &[])).unwrap();
+    assert_eq!(uses(&chain).unwrap().0.cpu_us, Some(4 * CPU_SECOND));
 }
 
 #[test]

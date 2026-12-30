@@ -37,6 +37,15 @@ impl Use {
     fn run(&self, id: u64, assigned: u64) -> Option<&Going> {
         (self.runs.iter()).find(|run| (run.id, run.assigned) == (id, assigned))
     }
+
+    /// Whether `used` was counted before the word this row holds and landed after it. A halo's count only
+    /// grows while the halo goes on, so a lower one is that, unless its computer had read this very word
+    /// before it counted: then its halo has begun again from nothing.
+    fn is_newer_than(&self, used: &InUse) -> bool {
+        let last = self.pace.as_ref().map(|pace| pace.cpu_us);
+        let is_lower = (used.cpu_us.zip(last)).is_some_and(|(now, last)| now < last);
+        is_lower & (used.after.0 != Some(self.at))
+    }
 }
 
 /// A run that goes on, and what was seen of it so far.
@@ -79,8 +88,8 @@ impl Pace {
 
     fn told(self, ctx: &QueryCtx, cpu_us: u64) -> Pace {
         let (height, time) = (ctx.env().height, ctx.env().time);
-        if cpu_us < self.counted {
-            return Pace::from(height, time, cpu_us);
+        if cpu_us < self.cpu_us {
+            return self;
         }
         let ms = time.saturating_sub(self.time);
         let is_due = (height >= self.from.saturating_add(TOLD_EVERY)) & (ms > 0);
@@ -161,10 +170,8 @@ impl Going {
 pub(crate) fn said(ctx: &ExecCtx, used: &Open<InUse>) -> Result<(), Error> {
     let node = computer_of_compute(ctx)?;
     let used = (used.read()).ok_or_else(|| invalid("what is in use does not read as that"))?;
-    if let Some(free) = used.disk_free {
-        disk_free(ctx, &node, free);
-    }
     let was = USES.get(ctx, &node)?;
+    let newer = was.clone().filter(|was| was.is_newer_than(&used));
     let told: Vec<RunInUse> = used.runs.iter().filter_map(Open::read).collect();
     let page = PageRequest {
         after: None,
@@ -179,14 +186,22 @@ pub(crate) fn said(ctx: &ExecCtx, used: &Open<InUse>) -> Result<(), Error> {
             None => Going::begun(call.id, call.assigned),
         };
         let now = (told.iter()).find(|now| (now.id, now.assigned) == (call.id, call.assigned));
-        runs.push(match now {
+        runs.push(match now.filter(|_| newer.is_none()) {
             Some(now) => run.told(ctx, now, calls.len() as u64 - 1)?,
             None => run,
         });
     }
     last_seen(ctx, &node, &told, was.as_ref(), &runs)?;
+    let at = ctx.env().height;
+    if let Some(newer) = newer {
+        USES.put(ctx, &node, &Use { at, runs, ..newer });
+        return Ok(());
+    }
+    if let Some(free) = used.disk_free {
+        disk_free(ctx, &node, free);
+    }
     let now = Use {
-        at: ctx.env().height,
+        at,
         computer: halo_queue::computer_of(ctx, &node)?,
         pace: used
             .cpu_us
@@ -205,14 +220,15 @@ pub(crate) fn said(ctx: &ExecCtx, used: &Open<InUse>) -> Result<(), Error> {
 /// A computer that ran nothing said nothing either, so no average reaches back over that.
 fn pace(ctx: &QueryCtx, was: Option<&Use>, runs: &[Going], cpu_us: u64) -> Pace {
     let went_on = was.filter(|was| !was.runs.is_empty() & !runs.is_empty());
-    match went_on.and_then(|was| was.pace.clone()) {
+    let last = went_on.and_then(|was| was.pace.clone());
+    match last.filter(|last| last.cpu_us <= cpu_us) {
         Some(pace) => pace.told(ctx, cpu_us),
         None => Pace::from(ctx.env().height, ctx.env().time, cpu_us),
     }
 }
 
-/// All the CPU time there was while runs went on. What its halo counts starts again from nothing with the
-/// halo, and what other programs used while none went on isn't the next run's.
+/// All the CPU time there was while runs went on. A count lower than the last is of a halo that began again
+/// from nothing, and what other programs used while none went on isn't the next run's.
 fn grown(was: Option<&Use>, cpu_us: Option<u64>) -> Option<u64> {
     let so_far = was.and_then(|was| was.cpu_us);
     let Some(now) = cpu_us else {
@@ -222,6 +238,22 @@ fn grown(was: Option<&Use>, cpu_us: Option<u64>) -> Option<u64> {
     let more = (went_on.and_then(|was| was.pace.as_ref()))
         .map_or(0, |pace| now.checked_sub(pace.cpu_us).unwrap_or(now));
     Some(so_far.unwrap_or(0).saturating_add(more))
+}
+
+/// An earlier build took a word that landed late for one of a halo that began again, and added all its halo
+/// had counted once more each time. How often it did isn't known, so what each computer took adds up from
+/// here on.
+pub(crate) fn adds_up_anew(
+    ctx: &ExecCtx,
+    after: Option<&[u8]>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let kept = USES.batch(ctx, after, limit)?;
+    for (node, used) in kept.rows {
+        let cpu_us = used.cpu_us.map(|_| 0);
+        USES.put(ctx, &node, &Use { cpu_us, ..used });
+    }
+    Ok(kept.next)
 }
 
 /// What its computer saw of each run that has ended there, told once the run itself had closed. The

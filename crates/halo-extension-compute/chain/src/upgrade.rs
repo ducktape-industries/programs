@@ -41,6 +41,9 @@ pub(crate) const MOVES: &[Move] = &[
         }
         Ok(kept.next)
     }),
+    Move::new("CPU time that was added more than once", |ctx, after| {
+        crate::used::adds_up_anew(ctx, moves::row(after).as_deref(), u64::from(PAGE))
+    }),
 ];
 
 pub(crate) async fn carried_on(ctx: &Ctx) -> Result<(), Error> {

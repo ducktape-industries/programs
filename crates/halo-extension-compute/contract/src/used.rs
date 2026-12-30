@@ -1,6 +1,6 @@
 //! What the network's runs use of the computers they run on: what a computer says of itself, and what
 //! compute answers of each computer and of each run that ended there.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::Share;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -31,6 +31,10 @@ pub struct InUse {
     pub disk_free: Option<u64>,
     /// The runs it holds, one that ended just now too.
     pub runs: Vec<Open<RunInUse>>,
+    /// The block of this computer's last word (`ComputerUse.at`) that was read before this one was counted.
+    /// Two that are counted side by side land in either order, and this tells an earlier count from one
+    /// that began again from nothing: both are lower than the last.
+    pub after: Later<Option<u64>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

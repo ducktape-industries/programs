@@ -152,7 +152,7 @@ pub enum Op {
     CarryOn = 22,
     #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed and its core counts nothing else yet: how many bytes are free on the disk its runs are built on, once a run there has ended. Any later one says it with Uses. Disks answers what each said last.", example = crate::examples::disk_free)]
     DiskFree { free: u64 } = 23,
-    #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed: what the network uses of that computer as its halo counts it, and what each run there uses, one that has just ended too. Its placed code sends it as a run starts where none ran, as each one ends, and every 60 blocks while any goes on, so a computer that runs nothing sends nothing. null is what a computer doesn't measure. Uses answers what each said last, EndedRuns what the runs that ended had used.", example = crate::examples::uses)]
+    #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed: what the network uses of that computer as its halo counts it, and what each run there uses, one that has just ended too. Its placed code sends it as a run starts where none ran, as each one ends, and every 60 blocks while any goes on, so a computer that runs nothing sends nothing. null is what a computer doesn't measure. after is the block of its last word, as it read that before it counted: a lower cpu_us than the last is of a halo that began again from nothing where after names that word, and else a count that lands late, which changes nothing measured since. Uses answers what each said last, EndedRuns what the runs that ended had used.", example = crate::examples::uses)]
     Uses { used: Open<InUse> } = 24,
 }
 

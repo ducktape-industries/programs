@@ -1,6 +1,6 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use abi::open::Open;
+use abi::open::{Later, Open};
 
 use crate::{
     Alive, End, Event, InUse, Job, KeptFile, KeptFiles, Offer, Op, Outcome, RunInUse, Told, Want,
@@ -132,6 +132,7 @@ pub(crate) fn uses() -> Op {
         disk_room: Some(52_000_000_000),
         disk_free: Some(1_400_000_000_000),
         runs: vec![Open::of(&run)],
+        after: Later(Some(4_156)),
     };
     Op::Uses {
         used: Open::of(&used),

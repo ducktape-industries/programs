@@ -846,6 +846,10 @@
               [
                 "runs",
                 "Vec<Open<RunInUse>>"
+              ],
+              [
+                "after",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -1027,6 +1031,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
         }
       }
     ],
@@ -3902,6 +3916,10 @@
               ],
               [
                 "nodes by places free",
+                "()"
+              ],
+              [
+                "CPU time that was added more than once",
                 "()"
               ]
             ]

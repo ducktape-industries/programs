@@ -2059,7 +2059,7 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
 
 fn carried_on_from_the_first_move(chain: &MockChain) {
     (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"moves/"));
-    let pages_until_the_end = 9;
+    let pages_until_the_end = 10;
     for _ in 0..pages_until_the_end {
         let anyone = Origin::Signed(OTHER_KEY.to_vec());
         chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();

@@ -134,7 +134,8 @@ impl Awaiting for ComputeHalo {
                 let offer = offer(&ctx, &node, since)?;
                 let mut work: Vec<Work<'_>> = Vec::new();
                 for (row, come) in assigned.each() {
-                    work.push(Box::pin(ran::taken_up(&ctx, row, come, offer.clone())));
+                    let offer = offer.clone();
+                    work.push(Box::pin(ran::taken_up(&ctx, &node, row, come, offer)));
                 }
                 if !work.is_empty() {
                     work.push(Box::pin(used::begins(&ctx, &node)));

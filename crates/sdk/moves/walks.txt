@@ -34,6 +34,7 @@ compute: cancelled runs that waited for their node
 compute: checks told of as runs
 compute: offers by toolchain
 compute: nodes by places free
+compute: CPU time that was added more than once
 conversations: who takes part
 conversations: who replied let go
 conversations: who was mentioned let go

@@ -141,6 +141,7 @@ pub fn left(held: Result<Option<Started>, Error>, ran_here: bool) -> Left {
 
 pub(crate) async fn taken_up(
     ctx: &Ctx,
+    node: &Vec<u8>,
     row: Call,
     come: Come,
     offer: Option<Offer>,
@@ -151,7 +152,7 @@ pub(crate) async fn taken_up(
         Come::Refused(why) => refused(ctx, row, why).await,
     };
     ended?;
-    used::left(ctx).await
+    used::left(ctx, node).await
 }
 
 async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
