@@ -77,8 +77,10 @@ pub(crate) fn plan(
     if is_new_to_it {
         TOLD.put(ctx, &thread.id, &thread.seen);
     }
-    // the program is sent both whole at each turn, so neither is told as a change of the last
-    crate::kept_system::let_go(ctx, thread.id);
+    if !knows_the_talk {
+        crate::kept_system::let_go(ctx, thread.id);
+    }
+    // the program is sent the tools whole at each turn, so none is told as a change of the last
     crate::kept_tools::let_go(ctx, thread.id);
     Ok(Some(Known(knows_the_talk)))
 }
@@ -154,8 +156,11 @@ pub(crate) fn is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> 
     model_program::waits(ctx, thread, crate::turns::delivered(thread))
 }
 
-/// What the talk was not told yet, before it all that was said at its places where it is not known.
-pub(crate) fn news(ctx: &ExecCtx, thread: &ThreadRow, known: Known) -> Result<Vec<Frame>, Error> {
+pub(crate) fn has_news(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
+    Ok(!untold(ctx, thread)?.is_empty())
+}
+
+fn untold(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
     let told = TOLD.get(ctx, &thread.id)?.unwrap_or(0);
     let whole = FRAMES.prefix_of(&thread.id);
     let since = Range::new(FRAMES.key(&(thread.id, told + 1)), whole.end);
@@ -166,10 +171,15 @@ pub(crate) fn news(ctx: &ExecCtx, thread: &ThreadRow, known: Known) -> Result<Ve
         };
         news.push(crate::turns::shown(ctx, thread.id, Frame { body, ..frame }));
     }
-    let wants_the_record = !news.is_empty() && !known.0;
-    let record = match wants_the_record {
-        true => record(ctx, thread, &news)?,
-        false => None,
+    Ok(news)
+}
+
+/// What the talk was not told yet, before it all that was said at its places where it is not known.
+pub(crate) fn news(ctx: &ExecCtx, thread: &ThreadRow, known: Known) -> Result<Vec<Frame>, Error> {
+    let mut news = untold(ctx, thread)?;
+    let record = match known.0 {
+        true => None,
+        false => record(ctx, thread, &news)?,
     };
     if let Some(text) = record {
         let author = Principal::Account(thread.agent);

@@ -554,20 +554,22 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> String {
-    let chat_at = chat_at();
+fn conversation_words(
+    title: &str,
+    bound: Option<&Place>,
+    also: &[Place],
+    answers: Answers,
+) -> String {
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
     let Some(place) = bound else {
         return format!(
             "- Conversation: {title}. It is your canonical conversation: every message to you \
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
-             names who wrote it and where. Answer each in its thread with post at the place \
-             it names (a chat channel's at is {chat_at}) and reply_to its thread's root, the \
-             message itself when it was said at a top level that keeps threads."
+             names who wrote it and where. {}",
+            answers.at_several_places(),
         );
     };
-    let answer = post_text_at(&place.address(), place.root());
     let several = !others.is_empty();
     if several {
         let mut every = vec![place];
@@ -576,17 +578,17 @@ pub(crate) fn conversation_words(title: &str, bound: Option<&Place>, also: &[Pla
             "- Conversation: {title}. It is one of several conversations you hold at once, bound \
              to {places}: only messages from these places arrive here, and messages from \
              anywhere else go to your other conversations. Each names who wrote it and where. \
-             Answer each in its thread with post at the place it names (a chat channel's \
-             at is {chat_at}) and reply_to its thread's root, the message itself when it was \
-             said at a top level that keeps threads.",
+             {how}",
             places = listed(&every),
+            how = answers.at_several_places(),
         );
     }
     format!(
         "- Conversation: {title}. It is one of several conversations you hold at once, bound \
          to {words}: only messages from there arrive here, and messages from anywhere else go \
-         to your other conversations. Each names who wrote it. Answer there: {answer}.",
+         to your other conversations. Each names who wrote it. {how}",
         words = place.words(),
+        how = answers.at_one_place(place),
     )
 }
 
@@ -675,6 +677,32 @@ impl Answers {
                  post it with no tool. What you write before a step or a call reaches nobody. An answer of yours that turned out \
                  wrong is put right by another."
             }
+        }
+    }
+
+    fn at_one_place(self, place: &Place) -> String {
+        match self {
+            Answers::ByReplies => {
+                let post = post_text_at(&place.address(), place.root());
+                format!("Answer there: {post}.")
+            }
+            Answers::InWholeTurns => "The text you end your turn on is posted there.".to_owned(),
+        }
+    }
+
+    fn at_several_places(self) -> String {
+        let with_post = format!(
+            "in its thread with post at the place it names (a chat channel's at is {}) and \
+             reply_to its thread's root, the message itself when it was said at a top level that \
+             keeps threads.",
+            chat_at()
+        );
+        match self {
+            Answers::ByReplies => format!("Answer each {with_post}"),
+            Answers::InWholeTurns => format!(
+                "The text you end your turn on answers the newest that waits. Answer one that \
+                 waits at another place {with_post}"
+            ),
         }
     }
 
@@ -836,7 +864,7 @@ pub(crate) fn manual(
         number = agent.number,
         manager = agent.manager,
         path = agent.path,
-        conversation = conversation_words(title, bound, also),
+        conversation = conversation_words(title, bound, also, answers),
         links = links(network),
         words = answers.words(),
         tools = answers.tools(agent),

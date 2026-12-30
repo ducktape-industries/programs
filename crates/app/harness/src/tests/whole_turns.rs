@@ -344,6 +344,30 @@ fn a_thread_is_one_talk_that_is_told_only_what_is_new_there() {
 }
 
 #[test]
+fn a_talk_keeps_the_system_prompt_it_began_with_and_is_told_what_changed() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let first = answers(chain, "At noon.");
+    let began_with = first.asked["system"].to_string();
+    assert!(began_with.contains("The text you end your turn on is posted there."));
+    assert!(!began_with.contains("Answer there: post at"));
+    posted(chain, the_thread(&world));
+
+    let edited = format!("{}\n\nLunch is at one now.", settings(&[]));
+    commit(chain, ADA, CONFIG, &edited);
+    next_block(chain);
+    assert!(turns_open(chain).is_empty(), "a change alone asks nothing");
+    in_thread(&world, "m2", 1, "and dinner?");
+    let second = turn(chain);
+    assert_eq!(second.asked["system"].to_string(), began_with);
+    assert!(second.told().contains("Lunch is at one now."));
+    let again = begins_again_with_no_session(chain, &second);
+    let anew = again.asked["system"].to_string();
+    assert!(anew.contains("Lunch is at one now."), "{anew}");
+}
+
+#[test]
 fn each_thread_and_each_direct_room_is_a_talk_of_its_own() {
     let world = brought(&[]);
     let chain = &world.chain;
@@ -401,6 +425,8 @@ fn what_is_said_at_a_place_it_bound_to_a_conversation_of_its_own_goes_on_with_th
     in_thread(&world, "m3", opened.seq, "dig the left one deeper");
     let second = answers(chain, "It is deeper now.");
     assert_eq!(second.talk(), first.talk());
+    assert_eq!(second.asked["system"], first.asked["system"]);
+    assert!(second.told().contains("answers the newest that waits"));
     assert!(second.told().contains("dig the left one deeper"));
     assert!(!second.told().contains("dig the beds"), "{}", second.told());
     let answer = posted(chain, the_thread(&world));

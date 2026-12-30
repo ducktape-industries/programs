@@ -1990,7 +1990,12 @@ editing a file.
   What is said at a place the agent bound to that conversation as well (`Bind`), as `forge_change_open` does with the
   change it opened, belongs to the same talk, and is answered where it was said.
 - **It is told what is new, and once** (`whole-turns-told/`): what was said to it and results that came late. The
-  prompt and the tools go whole each time. harness summarizes nothing of it.
+  tools go whole each time. harness summarizes nothing of it.
+- **A talk keeps the system prompt it began with.** That goes whole with each turn, word for word the same, and what
+  changed of it since is told beside the next message, as any agent's conversation is told (`src/kept_system.rs`): some
+  agents add a changed prompt to the one they have, so that every edit and every program that is Set would stand in the
+  talk once more in full. A change alone starts no turn. A talk that is not known begins with the prompt as it is now,
+  and so does the next conversation at the place of one that closed.
 - **A talk it does not know** (`knows_the_talk` false: a first word, or a session that is gone) is told the network's
   rules again and what was said at each of its places, which are named where it has several. It is read from the
   network, newest first until 120,000 bytes in all, which the places share. Where it had spoken there, it is told to

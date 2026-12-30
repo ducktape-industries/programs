@@ -884,17 +884,14 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     Ok(parts)
 }
 
-/// The one message a whole turn is asked with: what is new. None where nothing is.
+/// The one message a whole turn is asked with: what is new.
 fn news_parts(
     ctx: &ExecCtx,
     thread: &ThreadRow,
     turn: &Turn,
     known: Known,
-) -> Result<Option<Vec<BlobId>>, Error> {
+) -> Result<Vec<BlobId>, Error> {
     let news = whole_turns::news(ctx, thread, known)?;
-    if news.is_empty() {
-        return Ok(None);
-    }
     let beside = beside(ctx, thread.id, &news, &turn.asked)?;
     let message = wire::message(Role::User, &news, &beside, &Lanes::new(), true);
     let mut marks = read_marks(&news);
@@ -903,7 +900,7 @@ fn news_parts(
     let mut parts = turn.opening.parts.clone();
     parts.extend(last_parts(ctx, thread.id, message, &marks)?);
     parts.push(close_part(ctx, &turn.asked)?);
-    Ok(Some(parts))
+    Ok(parts)
 }
 
 fn last_parts(
@@ -1439,14 +1436,15 @@ fn plan(
 }
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
+    let has_nothing_to_tell = turn.whole.is_some() && !whole_turns::has_news(ctx, thread)?;
+    if has_nothing_to_tell {
+        thread.seen = thread.seen.max(thread.last_input);
+        return Ok(None);
+    }
     prepared::delivered(ctx, thread, &turn.opening)?;
     let parts = match turn.whole {
         Some(known) => news_parts(ctx, thread, &turn, known)?,
-        None => Some(turn_parts(ctx, thread, &turn)?),
-    };
-    let Some(parts) = parts else {
-        thread.seen = thread.seen.max(thread.last_input);
-        return Ok(None);
+        None => turn_parts(ctx, thread, &turn)?,
     };
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
