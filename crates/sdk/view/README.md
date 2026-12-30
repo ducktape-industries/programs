@@ -1677,7 +1677,8 @@ An answer whose bytes differ only by the block it was read at says what it said 
   whether it goes again, and `design::sentence` says of it that the app had just reconnected.
 - The clock moves no answer: a program that says what is due by now wrote nothing when it came due.
   Ask it for the times and compare them with the head's (`ChainHeads`), or, at the head where a time
-  the view holds has passed, `slot.ask_anew()` and read again.
+  the view holds has passed, `slot.ask_anew()` and read again. Once for each such time: a page made of
+  several reads that are begun again at every head never has them all where they take longer than a block.
 - Only questions to programs stand. What a read asks of the host itself (`blob.get`, `chain.ask`) is
   asked again when an answer beside it moves, or when the read is made anew. Where it got to no node
   (`host::unreached`), the read is made anew by itself as `AskAgain::due` says so, whether it failed or

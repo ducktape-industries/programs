@@ -100,6 +100,29 @@ fn a_time_an_app_changes_at_moves_with_blocks_that_come_late() {
     reads(&cx, &["Updates around 3:46 PM"]);
 }
 
+/// What programs was asked before the newest block is answered, and what it is asked from here on waits.
+fn answers_what_was_asked_before(cx: &TestAppContext, chain: &Held) {
+    programs_answer(cx, chain.clone());
+    cx.host().answer_held::<Asked<Programs>>();
+    cx.host().never::<Asked<Programs>>();
+}
+
+#[test]
+fn a_change_that_landed_is_said_to_have_where_each_answer_takes_the_node_a_block() {
+    let (mut cx, chain) = on_chain(Network::default());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
+    agreed(&mut cx, &chain);
+    reads(&cx, &["Updates around 3:41 PM"]);
+    cx.host().never::<Asked<Programs>>();
+    comes(&mut cx, &chain, LANDS);
+    for block in 1..=12 {
+        answers_what_was_asked_before(&cx, &chain);
+        hears_of(&mut cx, LANDS + block);
+    }
+    assert!(!says(&cx, "Updates around"), "{:?}", cx.texts());
+}
+
 #[test]
 fn new_code_built_before_an_app_it_calls_answered_one_more_query_goes_with_it() {
     let mut cx = network(Network {

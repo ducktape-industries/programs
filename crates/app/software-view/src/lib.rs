@@ -108,6 +108,9 @@ pub struct Software {
     /// The newest block heard of, 0 before the first.
     #[serde(skip)]
     height: u64,
+    /// The head at which everything was last read anew, since a block that something waited for had passed.
+    #[serde(skip)]
+    read_anew_at: u64,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -428,8 +431,12 @@ impl Software {
         let to_come = self.pack().into_iter().flat_map(Pack::blocks_to_come);
         let begins = self.core.ready().and_then(|core| core.standing.begins);
         let to_come: Vec<u64> = to_come.chain(begins).collect();
-        let has_passed = to_come.iter().any(|at| head.height >= *at);
+        // once for each block: the reads this starts take longer than a block on a node that is far away, and the
+        // heads meanwhile would begin them again before the plan is made of them
+        let passed = self.read_anew_at + 1..=head.height;
+        let has_passed = to_come.iter().any(|at| passed.contains(at));
         if has_passed {
+            self.read_anew_at = head.height;
             self.roster.ask_anew();
             self.sent.ask_anew();
             self.plan.ask_anew();

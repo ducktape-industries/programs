@@ -501,6 +501,8 @@ so in place of the node's words, and the next one brings what took its place.
 
 The rest are programs' answers, and those stand: the node says when one moved, and the page also reads them
 after each press and as a block something waits for passes, one a change lands in or one newer rules begin at.
+That is once for each such block (`read_anew_at`): in a browser or on a phone the reads take longer than a block
+where many newer versions wait, and begun again at each head they would never all be in.
 What is planned is made of the first three, so it starts once none of those is on its way, and the page changes
 once that and how the apps stand on a node are in: an app that has just landed is not shown as one to update
 between two reads, and one that waits to be allowed is not first shown among those that run.
