@@ -860,6 +860,10 @@ conversation said in a room to the task. A pointer over the words reads the
 resource's title, the conversation's topic and its number, a line each. The place's key is never
 drawn.
 
+On a computer the badge gives up the manager's name first, but keeps room for “Agent”
+(`ui/message.rs`, `header_badge`). Then the place is shortened, then the author's name, so the
+clock still fits in a thread beside the room.
+
 On a phone an agent's name, these words, its badge and the time stand on one line
 (`ui/phone/message.rs`, `byline`), so a post is as tall before who manages the agent is read as after.
 What does not fit is cut in this order: the badge, never past "Agent", then these words, then the

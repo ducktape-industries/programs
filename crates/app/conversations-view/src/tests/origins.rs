@@ -64,6 +64,37 @@ fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) ->
 }
 
 #[test]
+fn a_narrow_thread_shortens_the_task_title_before_cutting_into_agent_or_the_time() {
+    let mut cx = opened_under(TASK, None, false);
+    let row = "chat-message-m2-row";
+    let wide = view::testing::laid::laid(cx.node(row), cx.styles(), 900.);
+    frame::framed(&mut cx, None, false);
+    let thread = crate::place::in_thread(&place(), Some(2));
+    cx.simulate_resize(330., 860.);
+    cx.host()
+        .stream::<HostRoute>()
+        .send(conversations::link::path(&thread, None).join("/"));
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-rows").is_none());
+    assert!(cx.has_text("· task 1952 The build passes again"));
+    let narrow = view::testing::laid::laid(cx.node(row), cx.styles(), 330.);
+    let widths = |part: &str| {
+        let id = format!("chat-message-m2-{part}");
+        [&wide, &narrow].map(|layout| layout.place(&id).expect(part).width())
+    };
+    for part in ["author", "time"] {
+        let [whole, shown] = widths(part);
+        assert_eq!(shown, whole, "{part}");
+    }
+    let [title, shortened] = widths("conversation-cell");
+    assert!(shortened < title);
+    let [managed, agent] = widths("badge");
+    assert!(managed > agent);
+    assert_eq!(agent, 56.);
+    assert!(narrow.place("chat-message-m2-time").unwrap().right <= 330.);
+}
+
+#[test]
 fn on_a_phone_an_agents_line_is_one_and_its_badge_then_its_place_give_way_to_its_name() {
     let mut cx = opened_under(TASK, None, true);
     let part = |cx: &TestAppContext, part: &str| {

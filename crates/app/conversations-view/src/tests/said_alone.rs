@@ -379,7 +379,10 @@ fn who_manages_an_agent_gives_way_to_the_time_where_a_pane_is_narrow() {
     let (mut cx, _view, _) = open_on(holding(an_agents_work()), with_agents);
     framed(&mut cx, false);
     let badge = cx.style("chat-message-m2-badge");
-    assert_eq!(badge.min_size.width, Some(px(0.).into()));
+    assert_eq!(
+        badge.min_size.width,
+        Some(crate::ui::columns::CUT_TO.into())
+    );
     assert!(badge.text.text_overflow.is_some(), "it ends in an ellipsis");
 }
 

@@ -1422,13 +1422,37 @@ fn replies(
     Some(separator.into_any_element())
 }
 
-pub(super) fn badge_said<'a>(
+pub(super) fn header_badge(
     chat: &Conversation,
     pane: Pane,
-    message: &'a ChatMessage,
-) -> Option<&'a str> {
+    message: &ChatMessage,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     let is_left_out = chat.full_width || chat.said_alone || chat.hangs(pane);
-    message.badge.as_deref().filter(|_| !is_left_out)
+    let shown = !is_left_out && (!ladder.touch || message.agent);
+    let label = message.badge.as_ref().filter(|_| shown)?;
+    let (foreground, background) = match message.agent {
+        true => (theme.highlight, theme.highlight_soft),
+        false => (theme.muted, theme.surface_raised),
+    };
+    let badge = badge(
+        format!("chat-message-{}-badge", message.id),
+        label.clone(),
+        ladder,
+        foreground,
+        background,
+    );
+    let wraps = ladder.touch && ladder.narrow;
+    if wraps {
+        return Some(badge.into_any_element());
+    }
+    let badge = badge.min_w(CUT_TO).flex_shrink(BADGE_YIELDS).truncate();
+    let badge = badge.when(ladder.touch, |badge| {
+        let height = design::rem(design::height::touch::BADGE);
+        badge.block().line_height(height).text_center()
+    });
+    Some(badge.into_any_element())
 }
 
 fn header(
@@ -1442,8 +1466,10 @@ fn header(
 ) -> AnyElement {
     let name = Head::of(chat, pane, ladder).name;
     let stands = super::story::by_the_name(chat, message, name.size, (theme, ladder));
+    let badge = header_badge(chat, pane, message, theme, ladder);
     let author = div()
         .id(format!("chat-message-{}-author", message.id))
+        .when(badge.is_some(), |author| author.min_w(px(0.)).truncate())
         .text_type(name)
         .font_weight(view::FontWeight::MEDIUM)
         .child(message.author.clone());
@@ -1478,25 +1504,10 @@ fn header(
             None => origin.flex_shrink(ORIGIN_YIELDS).into_any_element(),
         });
     }
-    if let Some(label) = badge_said(chat, pane, message) {
-        let (foreground, background) = match message.agent {
-            true => (theme.highlight, theme.highlight_soft),
-            false => (theme.muted, theme.surface_raised),
-        };
-        let badge = badge(
-            format!("chat-message-{}-badge", message.id),
-            label.to_owned(),
-            ladder,
-            foreground,
-            background,
-        );
-        let badge = badge.min_w(px(0.)).flex_shrink(BADGE_YIELDS);
-        header = header.child(badge.truncate());
-    }
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
     let status = status.map(|status| div().flex_1().min_w(CUT_TO).flex().child(status));
     let after = after_the_name(chat, message, pane, cells, cx, theme, ladder);
-    let header = header.children(after).children(status);
+    let header = header.children(badge).children(after).children(status);
     (chat.accounts.once_named(header, [message.author.as_str()])).into_any_element()
 }
 

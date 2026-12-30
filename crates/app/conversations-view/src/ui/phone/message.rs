@@ -13,8 +13,8 @@ use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
 use crate::shortcuts::{DELETE, EDIT};
 use crate::state::Spot;
-use crate::ui::columns::{BADGE_YIELDS, CUT_TO, Head, ORIGIN_YIELDS};
-use crate::ui::message::{RowDeps, Seen, Shared, taken};
+use crate::ui::columns::{CUT_TO, Head, ORIGIN_YIELDS};
+use crate::ui::message::{RowDeps, Seen, Shared, header_badge, taken};
 use crate::ui::proof;
 use crate::ui::reply_mark::ThreadButton;
 use crate::ui::story::by_the_name;
@@ -34,7 +34,6 @@ const CHIP_PLUS: Rems = design::rem(14.);
 const THREAD_BUTTON: Rems = design::rem(32.);
 const THREAD_ICON: Rems = design::rem(16.);
 const ACTIONS: i32 = 1;
-const BADGE: Rems = design::rem(20.);
 
 pub(super) fn row(
     chat: &Conversation,
@@ -345,7 +344,7 @@ fn content(
     let written_by = crate::post_debug::draw(chat, message, theme, ladder);
     let name = Head::of(chat, pane, ladder).name;
     let byline = message.show_author.then(|| {
-        let badge = badge(chat, pane, message, theme, ladder);
+        let badge = header_badge(chat, pane, message, theme, ladder);
         let stands = by_the_name(chat, message, name.size, (theme, ladder));
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
         let after = (stands, badge, beside);
@@ -501,31 +500,6 @@ pub(super) fn profile(
         .on_click(open)
         .consumes_click();
     design::focus_shown(design::pressed(element, ladder), theme, |style| style)
-}
-
-fn badge(
-    chat: &Conversation,
-    pane: Pane,
-    message: &ChatMessage,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let label = crate::ui::message::badge_said(chat, pane, message).filter(|_| message.agent)?;
-    let badge = design::badge(
-        format!("chat-message-{}-badge", message.id),
-        label.to_owned(),
-        ladder,
-        theme.highlight,
-        theme.highlight_soft,
-    );
-    let badge = match ladder.narrow {
-        true => badge,
-        false => (badge.block().flex_shrink(BADGE_YIELDS).min_w(CUT_TO))
-            .truncate()
-            .line_height(BADGE)
-            .text_center(),
-    };
-    Some(badge.into_any_element())
 }
 
 fn byline(
