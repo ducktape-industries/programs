@@ -60,7 +60,7 @@ fn place(language: &str, wording: &Wording) -> Place {
     (language.to_owned(), of, name, english)
 }
 
-fn written_as_known(language: &str) -> Result<(), Error> {
+pub(crate) fn written_as_known(language: &str) -> Result<(), Error> {
     match known::tag(language) {
         Some(tag) if tag == language => Ok(()),
         Some(tag) => Err(invalid(format!(

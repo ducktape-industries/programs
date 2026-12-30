@@ -802,6 +802,29 @@
       }
     ],
     [
+      "PageResponse<Sentence>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Sentence>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<String>",
       {
         "struct": {
@@ -920,6 +943,11 @@
               8,
               "Languages",
               "Query__Languages"
+            ],
+            [
+              9,
+              "Sentences",
+              "Query__Sentences"
             ]
           ]
         }
@@ -1017,6 +1045,33 @@
               ],
               [
                 "of",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sentences",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "of",
+                "Option<String>"
+              ],
+              [
+                "language",
                 "String"
               ],
               [
@@ -1135,6 +1190,11 @@
               8,
               "Languages",
               "Reply__Languages"
+            ],
+            [
+              9,
+              "Sentences",
+              "Reply__Sentences"
             ]
           ]
         }
@@ -1225,6 +1285,18 @@
       }
     ],
     [
+      "Reply__Sentences",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Sentence>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Spoken",
       {
         "struct": {
@@ -1292,6 +1364,41 @@
               [
                 "revision",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sentence",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "english",
+                "String"
+              ],
+              [
+                "line",
+                "Option<String>"
+              ],
+              [
+                "brought",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
               ]
             ]
           }
@@ -1543,6 +1650,19 @@
       {
         "sequence": {
           "elements": "(u64, Option<LinkedLogo>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sentence>",
+      {
+        "sequence": {
+          "elements": "Sentence",
           "length_range": {
             "end": 4294967295,
             "start": 0

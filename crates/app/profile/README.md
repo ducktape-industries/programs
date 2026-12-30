@@ -39,11 +39,15 @@ which may be a room shared with another network that looks after this one.
 "Call the button Errand here" and "call the whole app Errands" are lines put here with `Say`: every screen on this
 network says them from then on, with no build and no update, and no other network does.
 
-1. **Find the sentence.** programs
-   `{"carried_by": {"program": "ducktape-industries/task", "sections": ["ducktape.words"]}}` answers, in hex, one line
-   of JSON for each part the screen is drawn with: `of` (its crate), `languages` it speaks already, `sentences` by name
-   in English, and `closed`, the names no network may word, because somebody signs, votes or gives away by them. The
-   app's own menus and Settings are in `/app/sentences.json` of a node that serves the web app.
+1. **Find the sentence.** This answers what the program's screen says, a hundred sentences at a time (`next` goes on),
+   each with the line this network has for it in that language:
+
+   ```json
+   {"sentences": {"program": "ducktape-industries/task", "of": null, "language": "en", "page": {"after": null, "limit": 100}}}
+   ```
+
+   `closed` is true for one no network may word, because somebody signs, votes or gives away by it. What the app says
+   itself, its menus and Settings, is in `/app/sentences.json` of a node that serves the web app.
 2. **Put the line**, `english` copied exactly:
 
    ```json
@@ -67,8 +71,8 @@ it is put for the new English, so look after an update.
 
 ## Put the screens in another language
 
-"Can it speak Japanese?" It can, in any language: each sentence is a line as above, put for that language. Nobody has to
-finish them all, since a screen is readable once its own lines stand.
+"Can it speak Japanese?" It can, in any language: each sentence is a line as above, put for that language. It goes screen by
+screen: one can be used once all of its own sentences are put, and the others follow.
 
 1. **Name the language**, with the name its readers have for it. Settings lists it by that:
 
@@ -82,10 +86,17 @@ finish them all, since a screen is readable once its own lines stand.
    with a second op, which lets you put all the others: ownership's `{"amend_item": {"program":
    "ducktape-industries/profile", "key": {"utf8": "say"}, "name": "Who words the screens", "add": [{"account": 41}],
    "remove": [], "like": null}}`.
-2. **Put a whole screen, the one they use most**: every sentence of the crate named after it (`chat-view`), read as above.
-   A screen speaks the language as soon as that crate has one line, and what has none stays English, so part of one reads
-   as a mix. Then the names the sidebar shows (`chat-view/manifest` and the others), the app's own menus
-   (`ducktape-app`), and the next screen.
+2. **Put a whole screen, the one they use most, before you say that it is ready.** A screen speaks the language as soon
+   as the crate named after it (`chat-view`) has one line, and what has none stays English, so somebody who reads no
+   English can't use one that is done in part. Go through it with
+
+   ```json
+   {"sentences": {"program": "ducktape-industries/chat", "of": "chat-view", "language": "ja", "page": {"after": null, "limit": 100}}}
+   ```
+
+   and put a line with `Say` for each whose `line` is null and that is not `closed`, `of`, `name` and `english` as they
+   stand and what is in `{}` kept, then ask again with `next` as `after`, until `next` is null. Do the same for the names
+   the sidebar shows (`chat-view/manifest` and the others). Then the app's own menus (`ducktape-app`) and the next screen.
 3. **Have them choose it**, on their own device: Settings, Appearance, **Language**. A device that is in that language
    already needs no choice. `{"languages": {"of": "ducktape-app", "name": "this_language"}}` answers what is listed there
    beside the languages the app brings.
@@ -127,7 +138,7 @@ A new kind of information is a new name added at the end of that table. A name i
 
 A view brings what it says in the languages of its crate's `pack/` folder (view SDK README, "The language a view speaks"). They come with the program to every network that runs it, so a language for everyone is a file more in each pack and nothing here. A network that wants a sentence worded its own way, or a language its programs do not bring, in any that Unicode's CLDR knows, puts lines of its own here. Every view it runs says them from then on, with no build and no update of the app, and no other network does.
 
-A line is kept by its language, the crate whose pack has the sentence, the sentence's name there and the English it was put for. The English is part of the place, so a changed sentence is never said with the translation of the old one, and lines for both stand side by side while views built from either run. What a running view says, in English and by name, is the section `ducktape.words` of its code, which programs' `Carried` answers: a line of JSON for each crate it draws with, and one for what its manifest shows (`chat-view/manifest`), its name among them.
+A line is kept by its language, the crate whose pack has the sentence, the sentence's name there and the English it was put for. The English is part of the place, so a changed sentence is never said with the translation of the old one, and lines for both stand side by side while views built from either run. What a running view says, in English and by name, is the section `ducktape.words` of its code: a line of JSON for each crate it draws with, and one for what its manifest shows (`chat-view/manifest`), its name among them. `Sentences` asks programs for it (`CarriedBy`) and answers it as text, each sentence beside the line kept here, so whoever translates needs no way to read bytes.
 
 `Say` takes only lines that can be said: `language::fits` holds each to its English, and refuses one that takes a value the English does not give or leaves out one it shows. Whether a sentence may be worded at all is not known here: a view never says a network's line for a sentence its crate closed.
 

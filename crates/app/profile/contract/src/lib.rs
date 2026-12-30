@@ -90,6 +90,17 @@ pub struct Wording {
     pub line: String,
 }
 
+/// One sentence a running screen says, and what this network says in its place in the language asked.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sentence {
+    pub of: String,
+    pub name: String,
+    pub english: String,
+    pub line: Option<String>,
+    pub brought: bool,
+    pub closed: bool,
+}
+
 /// What a language does to a number, as Unicode's CLDR writes it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Numbers {
@@ -153,7 +164,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "For crosspond alone: exchange logos with the network over link, whose other end is known from now on, or with every linked network for null.", example = crate::examples::linked)]
     Linked { link: Option<LinkId> },
-    #[tool_op(ends = at_once, description = "Word what this network's screens say, in one language: other words than they bring, or a language they lack. Everybody here reads the lines from then on, with no build and no update of the app; no other network does. The guide's ## Word a screen another way finds the sentence, and ## Put the screens in another language is the way to a whole one. A line names the crate that has the sentence (of), the sentence's name there and its english, exactly as the running code has them, and line, the words instead: {name} for a value, {n, plural, one {# room} other {# rooms}} for a count, {name, particle, 이/가} for the particle a Korean word takes. An empty line gives the screen its own words back. language is a tag as Unicode writes it: ja, pt-BR, zh-Hant. All lines are kept or none: one that does not read, takes a value the English does not give or leaves one out is refused, each named. One for a sentence no screen has is kept and shows nowhere. A line stands for its English, so once a screen's English changes it is said no more until it is put for the new one. One of the network's owners sends the first; whoever they then let in on this program's item say (ownership's AmendItem) may too.", example = crate::examples::say)]
+    #[tool_op(ends = at_once, description = "Word what this network's screens say, in one language: other words than they bring, or a language they lack. Everybody here reads the lines from then on, with no build and no update of the app; no other network does. Sentences lists what a screen says with the lines that stand, and the guide's ## Put the screens in another language is the way to a whole one. A line names the crate that has the sentence (of), the sentence's name there and its english, exactly as the running code has them, and line, the words instead: {name} for a value, {n, plural, one {# room} other {# rooms}} for a count, {name, particle, 이/가} for the particle a Korean word takes. An empty line gives the screen its own words back. language is a tag as Unicode writes it: ja, pt-BR, zh-Hant. All lines are kept or none: one that does not read, takes a value the English does not give or leaves one out is refused, each named. One for a sentence no screen has is kept and shows nowhere. A line stands for its English, so once a screen's English changes it is said no more until it is put for the new one. One of the network's owners sends the first; whoever they then let in on this program's item say (ownership's AmendItem) may too.", example = crate::examples::say)]
     Say {
         language: String,
         lines: Vec<Wording>,
@@ -208,6 +219,14 @@ pub enum Query {
     #[ask(Reply::Languages(Vec<(String, Option<String>)>))]
     #[tool_query(description = "Every language this network has lines of its own in, whichever screen they are for, each with its line there for the sentence name of the crate of, null where it has none. With the sentence a screen says its own language by, it is the list a reader chooses a language from.", example = crate::examples::languages)]
     Languages { of: String, name: String },
+    #[ask(Reply::Sentences(PageResponse<Sentence>))]
+    #[tool_query(description = "What the screen of a running program says, sentence by sentence, each with this network's line for it in one language: where to find a sentence to word another way, and the list to go through to put a screen in a language it lacks. of and name say whose it is and english how it reads, all three as Say takes them. line is what the network says in its place, null where nobody put one; then the screen says its own words, in that language where brought is true and in English where it is false. closed is true for one no network may word, because somebody signs, votes or gives away by it: a line for it would show nowhere. Asked of one crate with of, such as chat-view, the screen's own, or chat-view/manifest, its name and menu; of every crate the screen is drawn with where of is null, by crate and then name. What the app says itself, its menus and Settings, is no program's and isn't here (guide: ## Word a screen another way). Refused for a program that doesn't run here, one with no screen, a crate its screen isn't drawn with, naming those it is, and a language written another way than Unicode does.", example = crate::examples::sentences)]
+    Sentences {
+        program: String,
+        of: Option<String>,
+        language: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -221,6 +240,7 @@ pub enum Reply {
     Said(PageResponse<Wording>),
     Worded(PageResponse<Worded>),
     Languages(Vec<(String, Option<String>)>),
+    Sentences(PageResponse<Sentence>),
 }
 
 #[test]
@@ -246,7 +266,8 @@ fn query_and_reply_variants_only_append() {
             "Spoken",
             "Said",
             "Worded",
-            "Languages"
+            "Languages",
+            "Sentences"
         ]
     );
     assert_eq!(
@@ -260,7 +281,8 @@ fn query_and_reply_variants_only_append() {
             "Spoken",
             "Said",
             "Worded",
-            "Languages"
+            "Languages",
+            "Sentences"
         ]
     );
 }

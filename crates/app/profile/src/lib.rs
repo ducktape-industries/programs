@@ -4,6 +4,7 @@
 mod linked;
 mod program;
 mod rules;
+mod sentences;
 mod state;
 #[cfg(test)]
 mod tests;

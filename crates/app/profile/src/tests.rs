@@ -7,6 +7,7 @@ use crate::rules::blob_line;
 use crate::*;
 
 mod linked;
+mod sentences;
 mod words;
 
 const ORTHORY: u64 = 15;
@@ -518,6 +519,37 @@ fn each_shape_encodes_to_its_pinned_bytes() {
     ]
     .concat();
     assert_eq!(abi::encode(&spoken), spoken_bytes);
+    let asked = Query::Sentences {
+        program: "tally".into(),
+        of: Some("view".into()),
+        language: "ja".into(),
+        page: page(),
+    };
+    let asked_bytes = [
+        &[9u8][..],
+        &string("tally")[..],
+        &[1u8][..],
+        &["view", "ja"].map(string).concat()[..],
+        &abi::encode(&page())[..],
+    ]
+    .concat();
+    assert_eq!(abi::encode(&asked), asked_bytes);
+    let sentence = Sentence {
+        of: "view".into(),
+        name: "save".into(),
+        english: "Save".into(),
+        line: Some("保存".into()),
+        brought: false,
+        closed: true,
+    };
+    let sentence_bytes = [
+        &["view", "save", "Save"].map(string).concat()[..],
+        &[1u8][..],
+        &string("保存")[..],
+        &[0u8, 1][..],
+    ]
+    .concat();
+    assert_eq!(abi::encode(&sentence), sentence_bytes);
 }
 
 #[test]

@@ -9645,9 +9645,12 @@ dependencies = [
  "profile-contract",
  "profile-protocol",
  "program",
+ "programs-contract",
  "protocol",
  "scheduler",
  "scheduler-contract",
+ "serde",
+ "serde_json",
  "store",
 ]
 

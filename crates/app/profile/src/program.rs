@@ -9,7 +9,7 @@ use protocol::Peer;
 
 use crate::linked;
 use crate::rules::{clear, entries, named, set};
-use crate::{Op, PROGRAM, Query, Reply, kinds, words};
+use crate::{Op, PROGRAM, Query, Reply, kinds, sentences, words};
 
 pub struct Profile;
 
@@ -90,6 +90,12 @@ impl Program for Profile {
             }
             Query::Worded { page } => Reply::Worded(words::worded(ctx, &page)?),
             Query::Languages { of, name } => Reply::Languages(words::languages(ctx, of, name)?),
+            Query::Sentences {
+                program,
+                of,
+                language,
+                page,
+            } => Reply::Sentences(sentences::sentences(ctx, program, of, language, &page)?),
             Query::Owners => Reply::Owners(ownership_contract::network_owners_or(
                 ctx,
                 &crate::state::OWNERS,

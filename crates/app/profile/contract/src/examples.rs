@@ -89,6 +89,15 @@ pub(crate) fn languages() -> Query {
     }
 }
 
+pub(crate) fn sentences() -> Query {
+    Query::Sentences {
+        program: "ducktape-industries/task".into(),
+        of: Some("task-view".into()),
+        language: "ja".into(),
+        page: PageRequest::first(100),
+    }
+}
+
 pub(crate) fn linked_logos() -> Query {
     Query::LinkedLogos { links: vec![1] }
 }

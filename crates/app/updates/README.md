@@ -19,8 +19,9 @@ reader's own node runs, so two people on different nodes may be offered differen
    what one computer offers, named in `halo`. Where neither is there, you cannot see the offers, so say that and send
    the person to the end of the list on the page; it doesn't mean that there is no such app.
 3. **Say what they get.** The app by its title and what it does for what they asked, which others come along because it needs
-   them, and what is left to do after: one that works on a computer reads "Needs a node" until somebody lets it run on one
-   (halo), and others want an account or a key first, as their own guides say.
+   them, and what it needs beyond Add. Its own line names an https address, an account or a key where it wants one, and
+   one that works on a computer reads "Needs a node" until somebody lets it run on one (halo). They decide by this
+   whether to press at all, so it goes in the message that has the link and not in a later one.
 4. **Send the link to that app,** `duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/sketch`. They press Add
    there, once more where the page shows that something else comes along, and the validators' people approve it. **You can't do it for
    them:** the code lies with the node the page is open on, and only the page puts it on the network. A link into the app
