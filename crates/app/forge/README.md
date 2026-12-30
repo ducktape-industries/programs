@@ -968,9 +968,10 @@ The places themselves hold to this:
   each question more than its answer does. `PLACED_TO` keeps where the next run takes both up.
   A run that looked for the first row instead would walk past every row taken out before it, which stay in the
   store until its files are merged (the same README, rule 3).
-- **What a side holds alone is read commit by commit**: the source's commits of a merge, `ahead` of a
-  `Compare`, with what they stand on in the target. `log_walk` bounds that. Once the target has its
-  places it bounds no merge by how old its branch is.
+- **What a side holds alone is read commit by commit**: the source's commits of a merge, and of a `Compare`
+  what the shorter of the two histories holds beside the longer, with what they stand on there. `log_walk`
+  bounds that. Once the target has its places it bounds no merge by how old its branch is, and once the
+  branch has its own a `Compare` costs no more the further ahead it is.
 
 ## What forge holds
 

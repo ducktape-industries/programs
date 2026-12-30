@@ -534,7 +534,8 @@ fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
     let (git, sides) = Shortened::of_the_first(store.clone(), &two, other, WALK).unwrap();
     let left_out = |id: &Oid| git.left_out(id);
     let compared = apart(&git, left_out, other, sides, WALK).unwrap();
-    let only = commits(&git, &[one], &[other], WALK).unwrap();
+    let log = Shortened::between(store.clone(), Reads::AsGit, &[one], &[other], WALK).unwrap();
+    let only = commits(&log, &[one], &[other], WALK).unwrap();
     let brought = brought(host, &merging(&ctx, one, other), one, other);
     let three = ThroughSquashes::between(store, &[one, other], &[third], WALK).unwrap();
     let shared = merge_bases(&three, &[one], &other, WALK).unwrap();
@@ -678,6 +679,20 @@ impl Drawn {
     }
 
     #[track_caller]
+    fn rows_to_compare(&self, from: Oid, into: Oid, stands: Apart) -> u64 {
+        self.place();
+        self.rows_read_by(|| {
+            let ctx = ctx(&self.placed);
+            let store = ObjectStore::new(&ctx);
+            let from = [from];
+            let (git, from) = Shortened::of_the_first(store, &from, into, WALK).unwrap();
+            let left_out = |id: &Oid| git.left_out(id);
+            let compared = apart(&git, left_out, into, from, WALK).unwrap();
+            assert_eq!(compared, [Some(stands)]);
+        })
+    }
+
+    #[track_caller]
     fn rows_to_find(&self, base: Oid, sides: &[Oid], long: &[Oid]) -> u64 {
         self.place();
         let [one, other] = [sides, long].concat()[..] else {
@@ -717,6 +732,19 @@ fn a_merge_of_main_costs_what_main_gained_however_often_the_branch_took_it_in() 
         let long = LongLived::that_took_main_in(times);
         let sides = [long.branch, long.main];
         long.drawn.rows_to_merge(sides, long.taken_last)
+    }));
+}
+
+#[test]
+fn a_compare_costs_what_the_target_gained_however_far_ahead_the_branch_is() {
+    costs_no_more([10, 300].map(|times| {
+        let long = LongLived::that_took_main_in(times);
+        let stands = Apart {
+            ahead: 10 + times as u64,
+            behind: 5,
+            base: Some(long.taken_last),
+        };
+        (long.drawn).rows_to_compare(long.branch, long.main, stands)
     }));
 }
 

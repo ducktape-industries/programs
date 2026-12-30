@@ -52,14 +52,15 @@ impl<'a> Shortened<'a> {
         }
     }
 
+    /// `into` beside as many of the first `sides` as one read fits.
     pub(crate) fn of_the_first<'s>(
         store: ObjectStore<'a>,
         mut sides: &'s [Oid],
-        long: Oid,
+        into: Oid,
         walk: usize,
     ) -> Result<(Shortened<'a>, &'s [Oid])> {
         loop {
-            match Shortened::within(store.clone(), Reads::AsGit, sides, &[long], walk) {
+            match Shortened::beside(store.clone(), sides, into, walk) {
                 Err(Error::CapReached) if sides.len() > 1 => {
                     sides = &sides[..sides.len().div_ceil(2)];
                 }
@@ -69,6 +70,22 @@ impl<'a> Shortened<'a> {
                 read => return Ok((read?, sides)),
             }
         }
+    }
+
+    /// The longest of them all is the one not walked, so a side far ahead costs what `into` holds beside it.
+    fn beside(
+        store: ObjectStore<'a>,
+        sides: &[Oid],
+        into: Oid,
+        walk: usize,
+    ) -> Result<Shortened<'a>> {
+        let mut long = vec![into];
+        for side in sides {
+            if store.on_spine(side)?.is_some() {
+                long.push(*side);
+            }
+        }
+        Shortened::within(store, Reads::AsGit, sides, &long, walk)
     }
 
     pub(crate) fn within(
